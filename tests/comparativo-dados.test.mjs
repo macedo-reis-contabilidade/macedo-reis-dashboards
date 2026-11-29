@@ -8,7 +8,7 @@ import { entradaDoSistema, aplicarRelatorios, premissasParaTestar, prazosDaEscol
   pareceFolha, cnpjsDoCabecalho, juntarFolha, folhaDoAno, aplicarFolha, mesesDaPonte, seriePonte, somaDaPonte, objetivoSugerido, porQueDoObjetivo, objetivoValido, doRegimeGeral, simplesNoEstudo,
   presuncaoPeloCnae, periodoCurto, mesesDeAte, janelaDaReceita, periodoDaDre, dreSugerida,
   CAMPOS_PONTE, CAMPOS_PISCOFINS, CAMPOS_RESULTADO, pisCofinsDaPonte, cstVale, resultadoDaPonte, listaDoResultado, lucroDaPonte, aplicarLucroDaPonte, origemDoLucroDaPonte,
-  CAMPOS_APURACAO, apuracaoPisCofins, MES_LC224, aberturaDaPonte, antesDoEscritorio, serieComAntes } from '../assets/js/comparativo-dados.js';
+  CAMPOS_APURACAO, apuracaoPisCofins, MES_LC224, aberturaDaPonte, ATIVO_FISCAL, ATIVO_FOLHA, antesDoEscritorio, serieComAntes } from '../assets/js/comparativo-dados.js';
 import { comparar, testarPremissas } from '../assets/js/comparativo-motor.js';
 
 let falhas = 0, total = 0;
@@ -743,6 +743,27 @@ console.log('=== os meses de antes de a empresa vir pro escritório (27/11/2026)
   ok('a folha e o pró-labore desde julho (o primeiro mês da folha aqui), as compras desde agosto: os meses de antes não contam como zero',
     sis.entrada.folha === 51000 && sis.entrada.proLabore === 24000 && sis.entrada.compras === 480000
     && /de jul\/26 a out\/26 \(4 meses, anualizado\)/.test(sis.origens.folha.texto) && /de ago\/26 a out\/26 \(3 meses, anualizado\)/.test(sis.origens.compras.texto), [sis.entrada.folha, sis.entrada.proLabore, sis.entrada.compras]);
+  // a abertura lançada no último mês do escritório anterior (29/11/2026): julho tem só os lançamentos dela (a receita e o
+  // resultado de janeiro a julho), sem nota nem folha daqui; as notas e o pró-labore começam em agosto
+  const z0 = c => ({ ...z(c), salarios: 0, pro_labore_valor: 0 });
+  const fim = ['2025-11', '2025-12', '2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06'].map(z0);
+  fim.push({ ...z0('2026-07'), receita_lancada: 700000, lancamentos: 55, lanc_resultado: 27, resultado_antes_ir: 200000 });
+  fim.push({ ...z0('2026-08'), receita_bruta: 100000, receita_simples: 100000, notas_saida: 30, notas_entrada: 35, receita_lancada: 100000, pro_labore_valor: 2000, compras: 40000, servicos_tomados: 300, lancamentos: 85, lanc_resultado: 46, resultado_antes_ir: 30000 });
+  fim.push({ ...z0('2026-09'), receita_bruta: 110000, receita_simples: 110000, notas_saida: 32, notas_entrada: 35, receita_lancada: 110000, pro_labore_valor: 2000, compras: 44000, servicos_tomados: 300, lancamentos: 79, lanc_resultado: 41, resultado_antes_ir: 30000 });
+  fim.push({ ...z0('2026-10'), receita_bruta: 90000, receita_simples: 90000, notas_saida: 28, notas_entrada: 43, receita_lancada: 90000, pro_labore_valor: 2000, compras: 36000, servicos_tomados: 300, lancamentos: 68, lanc_resultado: 33, resultado_antes_ir: 25000 });
+  const mf = mesesDaPonte(fim);
+  ok('a abertura no último mês do escritório anterior: julho, com a receita de janeiro a julho', (() => { const a = aberturaDaPonte(mf); return a.length === 1 && a[0].competencia === '2026-07' && a[0].receita === 700000 && a[0].cobre.length === 7; })());
+  ok('as compras, as despesas com nota e o pró-labore dos 3 meses daqui são anualizados: o mês da abertura não conta como zero',
+    somaDaPonte(mf, ['compras'], ATIVO_FISCAL).soma === 480000 && somaDaPonte(mf, ['compras'], ATIVO_FISCAL).n === 3 && somaDaPonte(mf, ['compras'], ATIVO_FISCAL).de === '2026-08'
+    && somaDaPonte(mf, ['servicos_tomados', 'ativo_e_consumo'], ATIVO_FISCAL).soma === 3600 && somaDaPonte(mf, ['pro_labore_valor'], ATIVO_FOLHA).soma === 24000
+    && somaDaPonte(mf, ['salarios', 'decimo_terceiro'], ATIVO_FOLHA).soma === 0 && somaDaPonte(mf, ['salarios', 'decimo_terceiro'], ATIVO_FOLHA).n === 3, somaDaPonte(mf, ['compras'], ATIVO_FISCAL));
+  const sf = entradaDoSistema({ cliente: cli, pgdas, dominio: fim });
+  ok('no estudo: compras de 480 mil e pró-labore de 24 mil nos 12 meses (antes, 120 mil e 6 mil: os de 3 meses como os de 12), sem empregados',
+    sf.entrada.compras === 480000 && sf.entrada.proLabore === 24000 && sf.entrada.folha === 0 && /de ago\/26 a out\/26 \(3 meses, anualizado\)/.test(sf.origens.compras.texto)
+    && /sem empregados na folha de ago\/26 a out\/26/.test(sf.origens.folha.texto), [sf.entrada.compras, sf.entrada.proLabore, sf.origens.compras.texto, sf.origens.folha.texto]);
+  ok('um mês de antes com lançamento que não é a abertura (a contabilidade daqui já tinha começado): os meses seguem contando como zero',
+    somaDaPonte(mesesDaPonte(fim.map(m => (m.competencia === '2026-06' ? { ...m, lancamentos: 12 } : m))), ['compras'], ATIVO_FISCAL).n === 12
+    && somaDaPonte(mesesDaPonte(fim.map(m => (m.competencia === '2026-07' ? { ...m, receita_lancada: 0 } : m))), ['compras'], ATIVO_FISCAL).n === 12);
   ok('a série tem as marcas: os estimados, os meses que a abertura cobre e o mês dela', (() => {
     const m = new Map(sis.serie.map(x => [x.competencia, x]));
     return m.get('2025-11').estimado === 'rbt12' && m.get('2026-03').estimado === 'abertura' && m.get('2026-03').coberto === '2026-08' && m.get('2026-08').aberturaDe === '2026-01' && !m.get('2026-09').estimado;

@@ -266,14 +266,20 @@ const oQueDaPonte = s => (s.simples === 'todos' ? 'a receita da apuração do Si
 // anualizada; com menos de 3 meses, null (pouco pra anualizar). Os meses do começo em que o Domínio não tem nada da
 // empresa — nenhum lançamento e nada no bloco (`ativo`: os campos que dizem que aquele setor já estava aqui) — são de
 // antes de ela vir pro escritório (ou de antes de abrir) e não contam como zero, quando o bloco aparece depois (27/11/2026,
-// a empresa que veio de outro escritório em agosto: a folha e as compras de antes entravam como zero)
+// a empresa que veio de outro escritório em agosto: a folha e as compras de antes entravam como zero). O mês da abertura
+// de balanço também é de antes, quando o bloco só começa depois dele (29/11/2026: a abertura lançada no último mês do
+// escritório anterior — o mês tem os lançamentos dela e mais nada daqui, e segurava os meses de antes como zero: as
+// compras de 3 meses saíam como as de 12)
 export const ATIVO_FISCAL = ['notas_saida', 'notas_entrada', 'receita_bruta', 'receita_simples', 'compras', 'servicos_tomados', 'ativo_e_consumo'];
 export const ATIVO_FOLHA = ['salarios', 'decimo_terceiro', 'pro_labore_valor'];
 export function somaDaPonte(meses, campos, ativo = campos) {
   let com = (meses || []).filter(m => campos.some(c => m[c] != null)).slice(-12);
   const temAlgo = m => ativo.some(c => num(m[c]) > 0);
   const k = com.findIndex(temAlgo);
-  if (k > 0 && com.slice(0, k).every(m => m.lancamentos != null && num(m.lancamentos) === 0)) com = com.slice(k);
+  if (k > 0) {
+    const aberturas = new Set(aberturaDaPonte(meses).map(a => a.competencia));
+    if (com.slice(0, k).every(m => m.lancamentos != null && (num(m.lancamentos) === 0 || aberturas.has(m.competencia)))) com = com.slice(k);
+  }
   if (com.length < 3) return null;
   const soma = com.reduce((s, m) => s + campos.reduce((t, c) => t + num(m[c]), 0), 0) * 12 / com.length;
   return { soma, n: com.length, de: com[0].competencia, ate: com[com.length - 1].competencia };
