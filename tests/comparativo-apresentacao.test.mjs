@@ -70,7 +70,7 @@ const SIMPLES = { objetivo: 'todos', regimeAtual: 'simples', atividades: [{ tipo
   const { conta, a } = estudo(SIMPLES, { serie: sr });
   const r = decisao(conta);
   verdade('o ano da decisão é 2027, e o título o do estudo', a.ano === 2027 && a.titulo === TITULO && a.empresa === 'Empresa Inventada Ltda' && a.data === '29 de Novembro de 2026');
-  verdade('o recomendado é seguir no Simples, com o selo do ano', a.resposta.regime === 'simples' && a.resposta.fica && a.resposta.nome === 'Seguir no Simples Nacional' && a.resposta.selo === 'Recomendado pra 2027', JSON.stringify(a.resposta));
+  verdade('o recomendado é seguir no Simples, com o selo do ano', a.resposta.regime === 'simples' && a.resposta.fica && a.resposta.nome === 'Seguir no Simples Nacional' && a.resposta.selo === 'Recomendado para 2027', JSON.stringify(a.resposta));
   verdade('o imposto do recomendado é o da conta', perto(a.resposta.total, r.simples.total, 0.01) && perto(a.resposta.aliquota, r.simples.total / r.receita, 1e-9));
   const seg = a.linhas[1];
   verdade('a economia contra o segundo mais barato (o regime de hoje é o próprio recomendado)', a.economia && !a.economia.deHoje && a.economia.contra === seg.id && perto(a.economia.valor, seg.total - a.resposta.total, 0.01), JSON.stringify(a.economia));
@@ -88,7 +88,7 @@ const SIMPLES = { objetivo: 'todos', regimeAtual: 'simples', atividades: [{ tipo
   verdade('no Simples, a guia (com o que fica fora dela, quando fica); no Presumido, as vendas, a folha e o lucro',
     a.composicao[0].partes[0].grupo === 'das' && JSON.stringify(a.composicao.find(c => c.id === 'presumido').partes.map(p => p.grupo)) === '["vendas","folha","lucro"]');
   verdade('a legenda só com os tipos que aparecem, e a nota do lucro com os dois regimes', a.legenda.map(l => l.grupo).join(',') === 'das,vendas,folha,lucro' && /Presumido.*Real/.test(a.notaDoLucro));
-  verdade('o que decide: o faturamento, a folha, as compras e o regime de hoje', a.numeros.map(n => n.rotulo).join(',') === 'Faturamento,Folha e pró-labore,Compras,Regime de hoje' && a.numeros[1].valor === 156000 && a.numeros[3].texto === 'Simples Nacional');
+  verdade('o que decide: o faturamento, a folha, as compras e o regime atual', a.numeros.map(n => n.rotulo).join(',') === 'Faturamento,Folha e pró-labore,Compras,Regime atual' && a.numeros[1].valor === 156000 && a.numeros[3].texto === 'Simples Nacional');
   verdade('sem a escolha entre o Presumido e o Real, sem a régua da margem', a.margem === null);
   verdade('o limite do Simples, pelo ano de agora (a receita datada): abaixo dele',
     a.limite && a.limite.modo === 'ano' && !a.limite.perto && a.limite.frase === 'O faturamento de 2026 chega a R$ 900 mil até setembro; no ritmo dos últimos 3 meses, fecha o ano em R$ 1,2 milhão, abaixo do limite de R$ 4,8 milhões.', a.limite && a.limite.frase);
@@ -99,7 +99,7 @@ const SIMPLES = { objetivo: 'todos', regimeAtual: 'simples', atividades: [{ tipo
   verdade('a mensagem: o primeiro nome de quem recebe e quem manda', m.startsWith('Oi, Maria! Tudo bem? Aqui é a Thalia, da Macedo & Reis Contabilidade.'), m.split('\n')[0]);
   verdade('a mensagem: o estudo, o período e o resumo', m.includes('Segue o estudo tributário da Empresa Inventada Ltda, feito com os números de out/25 a set/26.') &&
     m.includes('Em 2027, o que custa menos é seguir no Simples Nacional: cerca de ' + reais(a.economia.valor) + ' a menos de impostos no ano do que no ' + a.linhas[1].rotulo + '.'), m);
-  verdade('a mensagem: o que cada imagem mostra e o fecho', m.includes('Nas 5 imagens: a resposta, o ano a ano, pra onde vai o imposto, o que decide e os próximos passos.') && m.trim().endsWith('Qualquer dúvida, me chama por aqui!'));
+  verdade('a mensagem: o que cada imagem mostra e o fecho', m.includes('Nas 5 imagens: a resposta, o ano a ano, para onde vai o imposto, o que decide e os próximos passos.') && m.trim().endsWith('Qualquer dúvida, me chama por aqui!'));
   verdade('a mensagem do estudo provisório avisa; a do pronto, não',
     a.preliminar === conta.roteiro.provisorio && msgDe(a).includes('É um estudo preliminar') === a.preliminar && !msgDe({ ...a, preliminar: false }).includes('preliminar'));
   verdade('sem quem manda nem o cliente', mensagemDaApresentacao(a, {}).startsWith('Oi! Tudo bem? Aqui é da Macedo & Reis Contabilidade.'));
@@ -131,12 +131,12 @@ const PR = { objetivo: 'presumido_real', regimeAtual: 'presumido', atividades: [
   verdade('a frase do empate e a da empresa (pelo resultado da contabilidade)',
     a.margem.frase === 'Com o lucro abaixo de ' + porcento(d.real.empate.presumido.margem) + ' do faturamento (cerca de ' + reais(d.real.empate.presumido.lucro) + ' em 2027), o Lucro Real custa menos; acima disso, o Lucro Presumido.' &&
     a.margem.daEmpresa.endsWith('pelo resultado da contabilidade.'), a.margem.frase + ' | ' + a.margem.daEmpresa);
-  verdade('os passos: passar pro Real no primeiro pagamento do IRPJ, e rever o estudo',
-    a.passos[0].quando === 'Fevereiro ou abril de 2027' && a.passos[0].titulo === 'Passar pro Lucro Real' && /não dá pra trocar no meio do ano/.test(a.passos[0].texto) && a.passos[1].titulo === 'Rever o estudo', JSON.stringify(a.passos[0]));
+  verdade('os passos: passar para o Real no primeiro pagamento do IRPJ, e rever o estudo',
+    a.passos[0].quando === 'Fevereiro ou abril de 2027' && a.passos[0].titulo === 'Passar para o Lucro Real' && /não é possível trocar no meio do ano/.test(a.passos[0].texto) && a.passos[1].titulo === 'Rever o estudo', JSON.stringify(a.passos[0]));
   verdade('a mensagem diz o regime de hoje', msgDe(a).includes('Em 2027, o regime que custa menos é o Lucro Real: cerca de ' + reais(a.economia.valor) + ' a menos de impostos no ano do que no Lucro Presumido, o regime de hoje.'));
   // em maio de 2027, a escolha de 2027 já foi feita: o Real não dá mais, e a apresentação diz quanto ele economizaria
   const maio = estudo(PR, { serie: sr, hoje: '2027-05-10' }).a;
-  verdade('em maio de 2027: segue no Presumido, e o Real fica como "não dá pra optar"',
+  verdade('em maio de 2027: segue no Presumido, e o Real fica como "não é possível optar"',
     maio.ano === 2027 && maio.resposta.regime === 'presumido' && maio.resposta.fica && maio.naoDa && maio.naoDa.id === 'real' && maio.naoDa.porque === 'a escolha de 2027 já foi feita no primeiro pagamento do IRPJ do ano' && !maio.economia,
     JSON.stringify({ r: maio.resposta.regime, naoDa: maio.naoDa, ec: maio.economia }));
   verdade('...a frase do recomendado diz que é o único possível, e a mensagem explica o mais barato que não dá',
@@ -156,13 +156,13 @@ const JANELA = { objetivo: 'todos', regimeAtual: 'presumido', atividades: [{ tip
   const r = decisao(conta);
   const maisBarato = ['simples', 'presumido', 'real'].filter(g => r[g].disponivel).sort((x, y) => r[x].total - r[y].total)[0];
   verdade('pela conta, o Simples é o mais barato de 2027', maisBarato === 'simples');
-  verdade('mas a entrada fechou: o recomendado é o mais barato entre os outros dois', a.resposta.regime !== 'simples' && a.naoDa && a.naoDa.id === 'simples' && a.naoDa.porque === 'a entrada no Simples pra 2027 fechou em 30/09/2026' &&
+  verdade('mas a entrada fechou: o recomendado é o mais barato entre os outros dois', a.resposta.regime !== 'simples' && a.naoDa && a.naoDa.id === 'simples' && a.naoDa.porque === 'a entrada no Simples para 2027 fechou em 30/09/2026' &&
     perto(a.naoDa.diferenca, a.resposta.total - r.simples.total, 0.01), JSON.stringify(a.naoDa));
   verdade('a linha do Simples diz por que não dá', a.linhas.find(l => l.id === 'simples').impede === a.naoDa.porque);
-  verdade('o ano a ano termina dizendo por que o Simples não dá', a.fraseDosAnos.endsWith(' Só que a entrada no Simples pra 2027 fechou em 30/09/2026.'), a.fraseDosAnos);
+  verdade('o ano a ano termina dizendo por que o Simples não dá', a.fraseDosAnos.endsWith(' Porém, a entrada no Simples para 2027 fechou em 30/09/2026.'), a.fraseDosAnos);
   verdade('o limite aparece (o Simples importa: é o mais barato que não dá)', a.limite && a.limite.modo === 'ano', a.limite && a.limite.frase);
   if (a.anos.find(x => x.ano === 2028).melhor === 'simples')
-    verdade('com o Simples na frente também em 2028: a próxima janela, de 01 a 30/09/2027', a.passos.some(p => p.quando === 'De 01 a 30/09/2027' && p.titulo === 'A entrada no Simples pra 2028'), JSON.stringify(a.passos.map(p => p.titulo)));
+    verdade('com o Simples na frente também em 2028: a próxima janela, de 01 a 30/09/2027', a.passos.some(p => p.quando === 'De 01 a 30/09/2027' && p.titulo === 'A entrada no Simples para 2028'), JSON.stringify(a.passos.map(p => p.titulo)));
   // em setembro de 2026, a janela estava aberta
   const set = estudo(JANELA, { serie: sr, hoje: '2026-09-15' }).a;
   verdade('em 15/09/2026, a janela aberta: o Simples é o recomendado, com o prazo da entrada',
@@ -181,8 +181,8 @@ const SAIR = { objetivo: 'todos', regimeAtual: 'simples', atividades: [{ tipo: '
   verdade('a mensagem lembra o prazo do primeiro passo', msgDe(a).includes('O primeiro passo tem prazo: comunicar a saída do Simples até 31/12/2026.'), msgDe(a));
   // em janeiro de 2027, a saída comunicada já só vale pra 2028: segue no Simples
   const jan = estudo(SAIR, { serie: sr, hoje: '2027-01-10' }).a;
-  verdade('em 10/01/2027: a saída só vale pra 2028, então segue no Simples, e o Real fica como "não dá"',
-    jan.resposta.regime === 'simples' && jan.resposta.fica && jan.naoDa && jan.naoDa.id === 'real' && jan.naoDa.porque === 'a saída do Simples comunicada agora só vale pra 2028', JSON.stringify(jan.naoDa));
+  verdade('em 10/01/2027: a saída só vale para 2028, então segue no Simples, e o Real fica como "não dá"',
+    jan.resposta.regime === 'simples' && jan.resposta.fica && jan.naoDa && jan.naoDa.id === 'real' && jan.naoDa.porque === 'a saída do Simples comunicada agora só vale para 2028', JSON.stringify(jan.naoDa));
   // o cadastro que veda o Simples
   const { conta } = estudo(SAIR, { serie: sr });
   const vedado = apresentacaoDoEstudo({ conta: { ...conta, vedado: 'A atividade impede o Simples.' }, empresa: 'X', hoje: '2026-11-29', serie: sr });
@@ -210,6 +210,29 @@ console.log('=== o que falta no estudo (o aviso da janela) ===');
   const esperado = conta.roteiro.passos.filter(p => p.estado !== 'feito' && p.peso === 'decide').map(p => p.curto || p.titulo);
   verdade('as missões que decidem e ainda faltam', conta.roteiro.provisorio && JSON.stringify(f) === JSON.stringify(esperado) && f.length > 0, JSON.stringify(f));
   verdade('estudo pronto: nada', faltasDoEstudo({ roteiro: { provisorio: false, passos: [{ estado: 'aberta', peso: 'decide' }] } }).length === 0 && faltasDoEstudo(null).length === 0);
+}
+
+console.log('=== o tom das imagens: formal, sem "pra" nem "pro" ===');
+{
+  // tudo o que as imagens escrevem, nos estudos acima (a mensagem do WhatsApp é conversa e fica de fora)
+  const textos = a => [a.titulo, a.empresa, a.data, a.resposta.selo, a.resposta.nome, a.resposta.destaque, a.resposta.frase, a.fraseDosAnos, a.notaDoLucro,
+    ...a.linhas.map(l => l.impede), ...a.anos.flatMap(x => [x.rotulo, x.sub]), ...a.legenda.flatMap(g => [g.rotulo, g.desc]),
+    ...a.numeros.flatMap(n => [n.rotulo, n.texto]), ...(a.margem ? [a.margem.titulo, a.margem.frase, a.margem.daEmpresa] : []),
+    ...(a.limite ? [a.limite.titulo, a.limite.frase] : []), ...a.passos.flatMap(p => [p.quando, p.titulo, p.texto]), ...a.notas].filter(Boolean);
+  const informal = /(^|[^\p{L}])(pra|pro|pros|pras)(?![\p{L}])/iu;
+  const casos = [
+    estudo(SIMPLES, { serie: serieDe(100000) }).a, estudo(PR, { serie: serieDe(250000) }).a, estudo(PR, { serie: serieDe(250000), hoje: '2027-05-10' }).a,
+    estudo(JANELA, { serie: serieDe(1000000 / 12) }).a, estudo(JANELA, { serie: serieDe(1000000 / 12), hoje: '2026-09-15' }).a,
+    estudo(SAIR, { serie: serieDe(4400000 / 12) }).a, estudo(SAIR, { serie: serieDe(4400000 / 12), hoje: '2027-01-10' }).a,
+    estudo(LIMITE, { serie: serieDe(420000) }).a, estudo({ ...SIMPLES, regimeAtual: null }, { serie: serieDe(100000) }).a
+  ].filter(Boolean);
+  const achados = casos.flatMap(a => textos(a).filter(t => informal.test(t)));
+  verdade('nenhum texto das imagens com "pra" ou "pro" (' + casos.length + ' estudos)', casos.length === 9 && achados.length === 0, JSON.stringify(achados));
+  // e o que o próprio desenho escreve (os títulos das páginas, a legenda, o "Não é possível optar")
+  const { readFileSync } = await import('node:fs');
+  const fonte = readFileSync(new URL('../assets/js/comparativo-apresentacao-imagem.js', import.meta.url), 'utf8');
+  const literais = [...fonte.matchAll(/'((?:[^'\\\n]|\\.)*)'/g)].map(m => m[1]).filter(t => informal.test(t));
+  verdade('...nem no que o desenho escreve', literais.length === 0, JSON.stringify(literais));
 }
 
 console.log('=== sem resultado, sem apresentação ===');

@@ -97,10 +97,10 @@ function impedimento(g, { atual, ano, hoje, rDec, conta }) {
   if (g === 'simples') {
     if (conta.limite) return 'pelo faturamento de ' + (ano - 1) + ', a empresa passa do limite do Simples';
     if (conta.vedado) return 'a atividade ou o quadro de sócios impede o Simples hoje';
-    if (hoje && (atual === 'presumido' || atual === 'real') && hoje > (ano - 1) + '-09-30') return 'a entrada no Simples pra ' + ano + ' fechou em 30/09/' + (ano - 1);
+    if (hoje && (atual === 'presumido' || atual === 'real') && hoje > (ano - 1) + '-09-30') return 'a entrada no Simples para ' + ano + ' fechou em 30/09/' + (ano - 1);
     return null;
   }
-  if (hoje && atual === 'simples' && simplesFica && hoje > (ano - 1) + '-12-31') return 'a saída do Simples comunicada agora só vale pra ' + (ano + 1);
+  if (hoje && atual === 'simples' && simplesFica && hoje > (ano - 1) + '-12-31') return 'a saída do Simples comunicada agora só vale para ' + (ano + 1);
   if (hoje && (atual === 'presumido' || atual === 'real') && g !== atual && hoje > ano + '-04-30') return 'a escolha de ' + ano + ' já foi feita no primeiro pagamento do IRPJ do ano';
   return null;
 }
@@ -116,23 +116,23 @@ function proximosPassos({ atual, rec, ano, anos, naoDa, exObr, situacao }) {
       out.push({ quando: 'Até ' + fmtData(exObr.ate), titulo: 'Comunicar a saída obrigatória do Simples',
         texto: (grupo ? 'Somado às outras empresas dos mesmos sócios, o faturamento' : 'O faturamento') + ' passa do limite de R$ 4,8 milhões por ano: a saída vale a partir de ' + situacao.saiEm + '.' });
     } else if (rec !== 'simples') {
-      out.push({ quando: 'Até 31/12/' + (ano - 1), titulo: 'Comunicar a saída do Simples', texto: 'No Portal do Simples, pra valer a partir de 01/01/' + ano + '. Depois disso, a saída só vale pra ' + (ano + 1) + '.' });
+      out.push({ quando: 'Até 31/12/' + (ano - 1), titulo: 'Comunicar a saída do Simples', texto: 'No Portal do Simples, para valer a partir de 01/01/' + ano + '. Depois disso, a saída só vale para ' + (ano + 1) + '.' });
     }
-    if (rec !== 'simples') out.push({ quando: quandoIrpj(rec), titulo: 'Confirmar o ' + R[rec], texto: 'O ' + R[rec] + ' se confirma no primeiro pagamento do IRPJ de ' + ano + ' (' + prazoIrpj(rec) + ') e vale pro ano inteiro.' });
+    if (rec !== 'simples') out.push({ quando: quandoIrpj(rec), titulo: 'Confirmar o ' + R[rec], texto: 'O ' + R[rec] + ' se confirma no primeiro pagamento do IRPJ de ' + ano + ' (' + prazoIrpj(rec) + ') e vale para o ano inteiro.' });
     else if (!exObr) out.push({ quando: null, titulo: 'Seguir no Simples Nacional', texto: 'Nada a mudar: a empresa segue no Simples em ' + ano + '.' });
   } else if (atual === 'presumido' || atual === 'real') {
-    if (rec === atual) out.push({ quando: quandoIrpj(rec), titulo: 'Seguir no ' + R[rec], texto: 'Nada a mudar: o ' + R[rec] + ' se confirma no primeiro pagamento do IRPJ de ' + ano + ' (' + prazoIrpj(rec) + ') e vale pro ano inteiro.' });
-    else if (rec === 'simples') out.push({ quando: 'De 01 a 30/09/' + (ano - 1), titulo: 'Pedir a entrada no Simples', texto: 'No Portal do Simples, pra valer a partir de janeiro de ' + ano + '.' });
-    else out.push({ quando: quandoIrpj(rec), titulo: 'Passar pro ' + R[rec], texto: 'A troca se faz no primeiro pagamento do IRPJ de ' + ano + ' (' + prazoIrpj(rec) + ') e vale pro ano inteiro: não dá pra trocar no meio do ano.' });
+    if (rec === atual) out.push({ quando: quandoIrpj(rec), titulo: 'Seguir no ' + R[rec], texto: 'Nada a mudar: o ' + R[rec] + ' se confirma no primeiro pagamento do IRPJ de ' + ano + ' (' + prazoIrpj(rec) + ') e vale para o ano inteiro.' });
+    else if (rec === 'simples') out.push({ quando: 'De 01 a 30/09/' + (ano - 1), titulo: 'Pedir a entrada no Simples', texto: 'No Portal do Simples, para valer a partir de janeiro de ' + ano + '.' });
+    else out.push({ quando: quandoIrpj(rec), titulo: 'Passar para o ' + R[rec], texto: 'A troca se faz no primeiro pagamento do IRPJ de ' + ano + ' (' + prazoIrpj(rec) + ') e vale para o ano inteiro: não é possível trocar no meio do ano.' });
   } else {
-    out.push({ quando: null, titulo: 'Escolher o ' + R[rec] + ' pra ' + ano, texto: rec === 'simples' ? 'A opção pelo Simples se faz no Portal do Simples, no prazo do caso da empresa.' : 'A escolha se faz no primeiro pagamento do IRPJ de ' + ano + ' (' + prazoIrpj(rec) + ') e vale pro ano inteiro.' });
+    out.push({ quando: null, titulo: 'Escolher o ' + R[rec] + ' para ' + ano, texto: rec === 'simples' ? 'A opção pelo Simples se faz no Portal do Simples, no prazo do caso da empresa.' : 'A escolha se faz no primeiro pagamento do IRPJ de ' + ano + ' (' + prazoIrpj(rec) + ') e vale para o ano inteiro.' });
   }
   // o Simples mais barato que não dá pro ano da decisão porque a janela fechou: a próxima janela, se no ano seguinte a conta
   // também o põe na frente
   const seguinte = anos.find(a => a.ano === ano + 1);
   if (naoDa && naoDa.id === 'simples' && /fechou/.test(naoDa.porque || '') && seguinte && seguinte.melhor === 'simples')
-    out.push({ quando: 'De 01 a 30/09/' + ano, titulo: 'A entrada no Simples pra ' + (ano + 1), texto: 'Se os números seguirem assim, o Simples fica mais barato em ' + (ano + 1) + ': a opção vai de 01 a 30/09/' + ano + '.' });
-  out.push({ quando: 'Fim de ' + ano, titulo: 'Rever o estudo', texto: 'Com os números do ano, pra conferir se o regime segue sendo o que custa menos em ' + (ano + 1) + '.' });
+    out.push({ quando: 'De 01 a 30/09/' + ano, titulo: 'A entrada no Simples para ' + (ano + 1), texto: 'Se os números seguirem assim, o Simples fica mais barato em ' + (ano + 1) + ': a opção vai de 01 a 30/09/' + ano + '.' });
+  out.push({ quando: 'Fim de ' + ano, titulo: 'Rever o estudo', texto: 'Com os números do ano, para conferir se o regime segue sendo o que custa menos em ' + (ano + 1) + '.' });
   return out;
 }
 
@@ -191,11 +191,11 @@ export function apresentacaoDoEstudo({ conta, empresa = '', hoje = null, serie =
   const fica = rec.id === atual;
   let frase;
   if (!economia) frase = 'É o único regime possível em ' + ano + ' nesta comparação.';
-  else if (economia.quaseEmpate) frase = 'de impostos em ' + ano + ': fica quase empatado com o ' + R[economia.contra] + (economia.deHoje ? ', o regime de hoje.' : '.');
-  else frase = 'de impostos em ' + ano + ' do que no ' + R[economia.contra] + (economia.deHoje ? ', o regime de hoje.' : segundo && possiveis.length > 2 ? ', o segundo mais barato.' : '.');
+  else if (economia.quaseEmpate) frase = 'de impostos em ' + ano + ': fica quase empatado com o ' + R[economia.contra] + (economia.deHoje ? ', o regime atual.' : '.');
+  else frase = 'de impostos em ' + ano + ' do que no ' + R[economia.contra] + (economia.deHoje ? ', o regime atual.' : segundo && possiveis.length > 2 ? ', o segundo mais barato.' : '.');
   const resposta = {
     regime: rec.id, rotulo: rec.rotulo, fica, total: rec.total, aliquota: rec.aliquota,
-    selo: 'Recomendado pra ' + ano,
+    selo: 'Recomendado para ' + ano,
     nome: fica ? 'Seguir no ' + rec.rotulo : rec.rotulo,
     destaque: economia ? reais(economia.valor) + ' a menos' : null,
     frase
@@ -237,7 +237,7 @@ export function apresentacaoDoEstudo({ conta, empresa = '', hoje = null, serie =
     { icone: 'nota', rotulo: 'Faturamento', valor: base.receita },
     num(e.folha) + num(e.proLabore) > 0.5 ? { icone: 'pessoas', rotulo: 'Folha e pró-labore', valor: num(e.folha) + num(e.proLabore) } : null,
     num(e.compras) > 0 ? { icone: 'caixa', rotulo: 'Compras', valor: num(e.compras) } : null,
-    atual ? { icone: 'predio', rotulo: 'Regime de hoje', texto: R[atual] } : null
+    atual ? { icone: 'predio', rotulo: 'Regime atual', texto: R[atual] } : null
   ].filter(Boolean);
   // a margem de lucro em que o Presumido e o Real empatam, quando a escolha é entre os dois
   let margem = null;
@@ -303,7 +303,7 @@ export function apresentacaoDoEstudo({ conta, empresa = '', hoje = null, serie =
     titulo: TITULO, empresa: nome, data: dataPorExtenso(h), hoje: h, ano, periodo, preliminar, regimeAtual: atual, regimes: regs,
     resposta, linhas: ordem, naoDa, economia,
     // o mais barato da conta que não dá no ano da decisão: a frase do ano a ano diz por quê
-    anos, fraseDosAnos: fraseDosAnos(anos) + (naoDa && (anos.find(x => x.ano === ano) || {}).melhor === naoDa.id ? ' Só que ' + naoDa.porque + '.' : ''),
+    anos, fraseDosAnos: fraseDosAnos(anos) + (naoDa && (anos.find(x => x.ano === ano) || {}).melhor === naoDa.id ? ' Porém, ' + naoDa.porque + '.' : ''),
     composicao, legenda, notaDoLucro,
     numeros, margem, limite,
     passos, notas,
@@ -319,7 +319,7 @@ export function faltasDoEstudo(conta) {
 }
 
 // ---------- a mensagem pro WhatsApp e o nome dos arquivos ----------
-export const IMAGENS = ['a resposta', 'o ano a ano', 'pra onde vai o imposto', 'o que decide', 'os próximos passos'];
+export const IMAGENS = ['a resposta', 'o ano a ano', 'para onde vai o imposto', 'o que decide', 'os próximos passos'];
 // a mensagem que vai junto das imagens (a janela deixa mudar antes de copiar). cliente: o nome de quem recebe (pra falar com
 // ele); quem: o nome de quem manda (o da equipe)
 export function mensagemDaApresentacao(a, { cliente = '', quem = '', imagens = IMAGENS.length } = {}) {

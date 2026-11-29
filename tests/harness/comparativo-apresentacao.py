@@ -121,7 +121,7 @@ def main():
         ok(len(tam) == 5 and all(w == 1080 for w, h in tam) and len({h for w, h in tam}) == 1 and 1300 <= tam[0][1] <= 1600,
            'todas com 1080 px de largura e a mesma altura, de 1300 a 1600 → ' + str(tam))
         legendas = p.evaluate("() => [...document.querySelectorAll('#aprImagens figcaption > span')].map(s => s.textContent)")
-        ok(legendas == ['1 · a resposta', '2 · o ano a ano', '3 · pra onde vai o imposto', '4 · o que decide', '5 · os próximos passos'], 'as legendas, na ordem de mandar → ' + str(legendas))
+        ok(legendas == ['1 · a resposta', '2 · o ano a ano', '3 · para onde vai o imposto', '4 · o que decide', '5 · os próximos passos'], 'as legendas, na ordem de mandar → ' + str(legendas))
         aviso = txt('#aprPrelim') if p.is_visible('#aprPrelim') else ''
         ok(aviso.startswith('O estudo ainda é provisório.') and 'a folha e o pró-labore' in aviso, 'o aviso do estudo provisório, com o que ainda pode virar o resultado → ' + aviso)
         ok(p.input_value('#aprEmpresa') == 'LOJA INVENTADA' and p.input_value('#aprCliente') == '', 'a empresa pelo nome fantasia; o cliente em branco')
