@@ -190,6 +190,9 @@
     .ct-bloco li + li { margin-top:4px; }
     .ct-bloco li.ct-muda { color:var(--warn); }
     .ct-prazos li b { color:var(--text); }
+    /* a apresentação pro cliente (29/11/2026): o botão no alto do resultado e o aviso de quando não abre */
+    .ct-res-cab { margin-bottom:12px; }
+    #btnApresentacao[hidden], #apErro[hidden] { display:none; }
     .ct-gravado { font-size:12.5px; color:var(--text-muted); margin-top:14px; min-height:18px; }
     .ct-gravado.ct-erro { color:var(--err); }
     .ct-so-leitor { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
@@ -290,7 +293,8 @@
           <div id="form"></div>
         </section>
         <section class="ct-sec ct-res" aria-labelledby="tResultado">
-          <h2 id="tResultado">Resultado</h2>
+          <div class="ct-rot-cab ct-res-cab"><h2 id="tResultado">Resultado</h2><button type="button" class="btn btn-primary btn-sm" id="btnApresentacao" hidden title="As imagens do estudo pro cliente, com a mensagem pro WhatsApp e o PDF">📊 Apresentação pro cliente</button></div>
+          <p class="ct-sub ct-alerta" id="apErro" role="alert" hidden></p>
           <div id="resultado" aria-live="polite"></div>
           <div class="ct-gravado" id="gravado" role="status"></div>
         </section>
@@ -822,16 +826,20 @@
     }
 
     // ---------- a conta ----------
-    let tCalc = null, tGravar = null;
+    let tCalc = null, tGravar = null, calcPendente = false;
     function mudou() {
+      calcPendente = true;
       clearTimeout(tCalc); tCalc = setTimeout(calcular, 250);
       clearTimeout(tGravar); tGravar = setTimeout(gravar, 1500);
     }
     let ultimo = null;
+    // a última conta inteira (contaDoEstudo), pra apresentação pro cliente
+    let ultimaConta = null;
     function calcular() {
+      calcPendente = false;
       const box = $('resultado');
       // sem o comparativo escolhido, a tela ainda está na pergunta: nada de conta
-      if (!st.entrada || !st.entrada.objetivo) { ultimo = null; box.innerHTML = ''; return; }
+      if (!st.entrada || !st.entrada.objetivo) { ultimo = null; ultimaConta = null; $('btnApresentacao').hidden = true; box.innerHTML = ''; return; }
       if ($('grupoSit')) { const tg = textoGrupo(); $('grupoSit').textContent = tg.txt; $('grupoSit').classList.toggle('ct-alerta', tg.alerta); }
       // a conta do INSS acompanha o RAT, o FAP, os terceiros, a CPRB e o regime de hoje
       if ($('folhaInss')) $('folhaInss').innerHTML = htmlDoInss();
@@ -839,6 +847,8 @@
       const conta = contaDoEstudo({ entrada: st.entrada, origens: st.origens, conferencia: st.conferencia, notas: st.notas, notasSimples: st.notasSimples, serie: st.serie,
         grupoSeries: st.grupoSeries, grupoFora: st.grupoFora, socios: st.socios, aliq2027, hoje: hojeLocal(), vedacoes: st.vedacoes, contabil: st.contabil, atividade: st.atividade,
         resultadoPonte: st.resultadoPonte });
+      ultimaConta = conta.comparacao ? conta : null;
+      $('btnApresentacao').hidden = !ultimaConta;
       if (!conta.comparacao) {
         ultimo = null;
         box.innerHTML = '<p class="ct-vazio">' + esc(conta.erro) + '</p>';
@@ -959,7 +969,8 @@
       const f = rot.fases[vista];
       let html = '<p class="ct-fase-obj">' + esc(f.objetivo) + '</p>' + blocoFontes(f.fontes);
       if (f.id === 'veredito') {
-        if (rot.pronto) html += '<p class="ct-veredito">' + esc(f.conquista) + '</p><button type="button" class="btn btn-ghost btn-sm" data-ver-resultado="1">Ver o resultado</button>';
+        if (rot.pronto) html += '<p class="ct-veredito">' + esc(f.conquista) + '</p><div class="ct-m-acoes"><button type="button" class="btn btn-ghost btn-sm" data-ver-resultado="1">Ver o resultado</button>' +
+          '<button type="button" class="btn btn-primary btn-sm" data-apresentacao="1">📊 Apresentação pro cliente</button></div>';
         else {
           const faltam = rot.passos.filter(p => p.estado !== 'feito' && p.peso !== 'detalhe');
           html += '<p class="ct-m-txt">Faltam ' + faltam.length + (faltam.length === 1 ? ' missão: ' : ' missões: ') + esc(faltam.map(p => p.curto || p.titulo).join(', ').replace(/, ([^,]*)$/, ' e $1')) + '.</p>' +
@@ -1021,6 +1032,7 @@
       const fb = e.target.closest('button[data-fase]');
       if (fb) { st.faseVista = +fb.dataset.fase; if (ultimoRoteiro) renderJornada(ultimoRoteiro); return; }
       if (e.target.closest('[data-ver-resultado]')) { $('tResultado').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); return; }
+      if (e.target.closest('[data-apresentacao]')) { abrirApresentacao(); return; }
       if (e.target.closest('[data-relatorio]')) { chamarRelatorio(); return; }
       if (e.target.closest('[data-mais-grupo]')) { maisGrupo(); return; }
       const ir = e.target.closest('[data-ir]');
@@ -1256,6 +1268,25 @@
       assistente.definirContexto({ id: 'comparativo:' + (c ? c.id : 'nome:' + st.nome), tipo: 'comparativo', clienteId: c ? c.id : null,
         nome: c ? c.nome_principal : st.nome, rotulo: 'Sobre o estudo aberto', nota: 'Sobre o estudo de ' });
     }
+
+    // ---------- a apresentação pro cliente (29/11/2026) ----------
+    // as cinco imagens do estudo, a mensagem pro WhatsApp e o PDF, com a conta como está na tela (a que estava marcada pra
+    // daqui a pouco sai agora); a janela é carregada só no clique
+    async function abrirApresentacao() {
+      if (calcPendente) { clearTimeout(tCalc); calcular(); }
+      const conta = ultimaConta;
+      if (!conta) return;
+      const c = st.cliente;
+      $('apErro').hidden = true;
+      try {
+        const { abrirApresentacao: abrir } = await import('./assets/js/comparativo-apresentacao-janela.js');
+        await abrir({ conta, empresa: c ? (c.nome_fantasia || c.nome_principal) : st.nome, hoje: hojeLocal(), serie: st.serie, quem: usuario ? nomePorEmail(usuario) || '' : '' });
+      } catch (e) {
+        $('apErro').textContent = 'Não deu pra abrir a apresentação agora: recarregue a página e tente de novo.';
+        $('apErro').hidden = false;
+      }
+    }
+    $('btnApresentacao').addEventListener('click', abrirApresentacao);
 
     // ---------- o link direto: ?cliente=<id> ----------
     const pedido = new URLSearchParams(location.search).get('cliente');

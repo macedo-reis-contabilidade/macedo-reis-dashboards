@@ -2,7 +2,8 @@
 // MACEDO & REIS — A janela do material pro WhatsApp (24/11/2026). É uma só pros produtos da Vitrine que mandam imagens
 // direto na conversa: os planos do MEI (mei-planos-janela.js) e os produtos do societário, a transformação do MEI em ME
 // e a abertura de empresa (societario-produtos-janela.js). O Samuel: "enviar a imagem direto sem necessidade de clique
-// em link ou em arquivo é a forma ideal, dificultar o menos possível pra pessoa abrir e ver".
+// em link ou em arquivo é a forma ideal, dificultar o menos possível pra pessoa abrir e ver". Desde 29/11/2026, também a
+// apresentação do estudo do Comparativo tributário (comparativo-apresentacao-janela.js), com o botão do PDF a mais.
 //
 // O que fica aqui, igual pra todos:
 // - a janela por cima da tela;
@@ -28,16 +29,19 @@ export const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, m => ({ '
 //   iniciar(s, opc): põe nos campos o que veio de quem abriu (s: a sessão, abaixo);
 //   preparar(s, opc): async e opcional, lê o que falta antes do primeiro desenho; false = não deu (já avisou);
 //   gerar(s): async, devolve { canvases, mensagem, pronto? (o aviso do fim) };
-//   legenda(i, n): o texto de cada imagem; nomeDoArquivo(s, i, n): o nome do arquivo de cada uma }
-// A sessão (s) é a janela aberta: s.st (o estado do produto, livre), s.logo, s.ativa() (segue aberta?), s.aviso(texto,
-// cor). O que o produto liga em ligar(j) usa j.sessao() (a sessão aberta, ou null), j.redesenhar() e j.redesenharDepois().
+//   legenda(i, n): o texto de cada imagem; nomeDoArquivo(s, i, n): o nome do arquivo de cada uma;
+//   botoes (opcional, 29/11/2026, o PDF da apresentação do Comparativo): [{ id, rotulo, titulo, acao(s, j) }], os botões
+//     do produto antes do "Baixar todas" (o id vira P + id); a ação só roda com as imagens prontas (s.canvases) }
+// A sessão (s) é a janela aberta: s.st (o estado do produto, livre), s.logo, s.canvases (as imagens desenhadas), s.ativa()
+// (segue aberta?), s.aviso(texto, cor). O que o produto liga em ligar(j) usa j.sessao() (a sessão aberta, ou null),
+// j.redesenhar(), j.redesenharDepois(), j.aviso(texto, cor) e j.baixar(blob, nome) (o arquivo que o produto montou).
 export function criarJanelaWhats(def) {
   const P = def.id;
   const $ = id => document.getElementById(id);
   let s = null;           // a sessão aberta
   let espera = null;      // o redesenho que espera a pessoa parar de digitar
 
-  const j = { sessao: () => s, redesenhar: () => redesenhar(), redesenharDepois, aviso };
+  const j = { sessao: () => s, redesenhar: () => redesenhar(), redesenharDepois, aviso, baixar: (blob, nome) => baixarUm(blob, nome) };
 
   function montar() {
     let ov = $(def.ov);
@@ -58,6 +62,7 @@ export function criarJanelaWhats(def) {
       <div style="display:flex; gap:10px; align-items:center; margin-top:8px; flex-wrap:wrap;">
         <span id="${P}Status" role="status" style="margin-right:auto; font-size:12.5px; color:var(--text-dim);"></span>
         <button class="btn btn-ghost btn-sm" type="button" id="${P}Compartilhar" style="display:none;" title="Manda todas as imagens e a mensagem de uma vez, pelo compartilhar do sistema">Compartilhar todas…</button>
+        ${(def.botoes || []).map(b => `<button class="btn btn-ghost btn-sm" type="button" id="${P}${b.id}"${b.titulo ? ` title="${esc(b.titulo)}"` : ''}>${esc(b.rotulo)}</button>`).join('')}
         <button class="btn btn-ghost btn-sm" type="button" id="${P}BaixarTodas">Baixar todas</button>
         <button class="btn btn-primary btn-sm" type="button" id="${P}CopiarMsg">Copiar a mensagem</button>
       </div>
@@ -71,6 +76,9 @@ export function criarJanelaWhats(def) {
     });
     $(P + 'BaixarTodas').addEventListener('click', baixarTodas);
     $(P + 'Compartilhar').addEventListener('click', compartilhar);
+    (def.botoes || []).forEach(b => $(P + b.id).addEventListener('click', () => {
+      if (s && s.canvases && s.canvases.length) b.acao(s, j);
+    }));
     $(P + 'CopiarMsg').addEventListener('click', copiarMensagem);
     if (def.ligar) def.ligar(j);
     return ov;
@@ -90,7 +98,7 @@ export function criarJanelaWhats(def) {
   function soltarImagens() {
     if (!s) return;
     s.urls.forEach(u => u && URL.revokeObjectURL(u));
-    s.urls = []; s.blobs = [];
+    s.urls = []; s.blobs = []; s.canvases = [];
   }
 
   async function redesenhar() {
@@ -105,6 +113,7 @@ export function criarJanelaWhats(def) {
       const blobs = await Promise.all(r.canvases.map(cv => paraBlob(cv)));
       if (s !== eu || vez !== eu.vez) return;
       soltarImagens();
+      eu.canvases = r.canvases;
       eu.blobs = blobs;
       eu.urls = blobs.map(b => URL.createObjectURL(b));
       eu.copiadas = new Set();
@@ -229,7 +238,7 @@ export function criarJanelaWhats(def) {
     if (s) fechar();
     let img = opc.logo;
     if (!img) { img = new Image(); img.src = opc.logoSrc || 'assets/logo-mr.png'; }
-    const eu = { st: {}, logo: img, vez: 0, pronta: false, blobs: [], urls: [], copiadas: new Set(), voltar: document.activeElement };
+    const eu = { st: {}, logo: img, vez: 0, pronta: false, blobs: [], urls: [], canvases: [], copiadas: new Set(), voltar: document.activeElement };
     eu.ativa = () => s === eu;
     eu.aviso = (t, cor) => { if (s === eu) aviso(t, cor); };
     s = eu;
