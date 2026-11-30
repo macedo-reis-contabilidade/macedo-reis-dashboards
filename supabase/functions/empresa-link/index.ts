@@ -9,6 +9,9 @@
 // que se pede vai no pedido (pedir), e a conferência é a mesma, pelo tipo. A pasta é ALTERAÇÃO - <o nome de quem
 // preencheu>, na mesma CONSTITUIÇÕES E TRANSFORMAÇÕES, e a tarefa, "Alteração de empresa: <o nome>" (o gatilho usa o
 // nome quando a empresa vem vazia). Nos três, a certidão de casamento do sócio casado vai junto, sem ser obrigatória.
+// Desde 30/11/2026, a alteração da empresa que não é cliente do escritório (o &c=1 do link): o formulário pede também os
+// dados de hoje (a razão social e o CNPJ, o contrato social anexado, os sócios e o WhatsApp e o e-mail de quem preenche);
+// a tarefa e a pasta saem com a razão social. A regra toda está em empresa-pedido.js: aqui só mudou o commit fixado.
 // O pedido nasce em pedidos_empresa e, pelo gatilho do banco (empresa_sincronizar_tarefa), na agenda do Samuel (Societário),
 // com o resumo e o link da pasta, e o aviso na conversa Avisos do sistema. As perguntas e a conferência são as de
 // assets/js/empresa-pedido.js, importado do repositório num commit fixado (abaixo), como o resto do sistema faz.
@@ -35,7 +38,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.0";
 // as perguntas, a conferência, o resumo e o nome dos anexos (os da página) vêm do repositório, no commit fixado: a função
 // roda o que estava nele. Mudou assets/js/empresa-pedido.js (ou o mei-abertura.js e o utils.js, que ele importa)? Publique,
 // troque o commit da linha e reimplante — tests/empresa-pedido.test.mjs falha enquanto o commit fixado estiver atrás.
-import { conferirPedido, resumoDoPedido, textoDasRespostas, alertasDoPedido, nomeDoAnexo, pastaDoPedido, empresaDoPedido } from "https://raw.githubusercontent.com/macedo-reis-contabilidade/macedo-reis-dashboards/42a04fc36c2df8cde22bbbf91da7f675e881c5cc/assets/js/empresa-pedido.js";
+import { conferirPedido, resumoDoPedido, textoDasRespostas, alertasDoPedido, nomeDoAnexo, pastaDoPedido, empresaDoPedido } from "https://raw.githubusercontent.com/macedo-reis-contabilidade/macedo-reis-dashboards/4dc6ea4ef0d5ea1209e0f8aa0de3d0b671b8e7e1/assets/js/empresa-pedido.js";
 
 const ENVIOS_HORA = 30;                  // trava contra enxurrada (o link é público)
 const TABELA = "pedidos_empresa";
