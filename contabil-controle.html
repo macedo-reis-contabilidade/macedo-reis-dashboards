@@ -464,12 +464,20 @@
       if (!l.r.faltam) return '<span class="cc-ok">Em dia até ' + esc(rotuloMes(l.r.alvo)) + '</span>';
       return '<strong>' + esc(textoDeMeses(l.r.faltam)) + '</strong>' + (l.r.andamento.length ? ' <span class="cc-mut">(' + l.r.andamento.length + ' em andamento)</span>' : '') + '<small>' + esc(textoDasFaixas(l.r.abertos)) + '</small>';
     }
+    // A saída marcada pra frente na Carteira (30/11/2026): até o dia a empresa segue cliente. O aviso é o mesmo (o controle
+    // precisa do fim, e o botão encerra no mês da saída), dito como "sai", não "saiu". O texto de sempre vem de
+    // contabil-controle.js, que a função do assistente importa num commit fixado: a troca da palavra fica aqui, na tela
+    function avisosDe(emp, ctx) {
+      const sai = String((ctx && ctx.carteira && ctx.carteira.saida) || '').slice(0, 10);
+      return avisosDaEmpresa(emp, ctx).map(a => (a.tipo === 'saida' && sai > HOJE
+        ? { ...a, aFrente: true, texto: String(a.texto).replace(/^Saiu da carteira/, 'Sai da carteira') } : a));
+    }
     function chipsDe(l) {
       const ch = [];
       if (l.pend.length) ch.push('<span class="cc-chip cc-chip-pend">' + (l.pend.length === 1 ? '1 pendência' : l.pend.length + ' pendências') + '</span>');
       if (l.disc && l.disc.length) ch.push('<span class="cc-chip cc-chip-dom" title="' + esc('A marcação e o Domínio não batem em ' + textoDasFaixas(l.disc, 4) + '. Clique no mês pra ver o porquê.') + '">O Domínio discorda: ' + esc(textoDeMeses(l.disc.length)) + '</span>');
-      for (const a of avisosDaEmpresa(l.emp, ctxDe(l.id))) {
-        const curto = { saida: 'Saiu da carteira', carteira: 'Fora da carteira', dominio: 'Inativa no Domínio', cadastro: 'Inativa no cadastro', mei: 'MEI' }[a.tipo];
+      for (const a of avisosDe(l.emp, ctxDe(l.id))) {
+        const curto = { saida: a.aFrente ? 'Sai da carteira' : 'Saiu da carteira', carteira: 'Fora da carteira', dominio: 'Inativa no Domínio', cadastro: 'Inativa no cadastro', mei: 'MEI' }[a.tipo];
         if (curto) ch.push('<span class="cc-chip" title="' + esc(a.texto) + '">' + esc(curto) + '</span>');
       }
       return ch.join('');
@@ -714,7 +722,7 @@
         res += '</p>';
       }
       $('eResumo').innerHTML = res;
-      const av = avisosDaEmpresa(emp, ctxDe(id));
+      const av = avisosDe(emp, ctxDe(id));
       $('eAvisos').innerHTML = av.length ? '<ul class="cc-avisos">' + av.map(a => '<li>' + esc(a.texto) + (a.acao ? ' <button class="btn btn-ghost btn-sm" data-encerrar="' + esc(a.acao.fim) + '">' + esc(a.acao.rotulo) + '</button>' : '') + '</li>').join('') + '</ul>' : '';
       // no Domínio: até onde o banco, o extrato e o caixa estão lançados, o fechamento, o zeramento e onde discorda
       const and = andDe(id), enc = st.encerramento.get(id) || [], disc = discordamDe(id);

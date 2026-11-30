@@ -202,6 +202,7 @@
       <div class="fa-modal-head"><h3 id="saiTitulo">Registrar saída</h3><button class="fa-modal-close" id="saiClose">&times;</button></div>
       <div class="fa-modal-body">
         <label class="fa-field"><span>Data da saída</span><input type="date" id="saiData" class="input"></label>
+        <p id="saiDica" style="margin:-4px 0 10px; font-size:12px; color:var(--text-muted);">Pode ser um dia à frente: até lá, o cliente segue na carteira.</p>
         <label class="fa-field"><span>Motivo</span><select id="saiMotivo">
           <option>FECHOU</option><option>INADIMPLÊNCIA</option><option>OUTRO ESCRITÓRIO</option><option>ENCERROU ATIVIDADE</option><option>OUTRO</option>
         </select></label>
@@ -238,6 +239,12 @@
     const docFmt = d => formatDocumento(String(d || ''));   // CNPJ numérico ou alfanumérico (IN RFB 2.229/2024) e CPF
     const hoje = new Date();
     const ymNow = hoje.getFullYear() + '-' + String(hoje.getMonth() + 1).padStart(2, '0');
+    // A saída vale a partir do dia dela (30/11/2026, pedido do Samuel: "preciso que eles continuem aparecendo enquanto não
+    // chegar a data de registro de saída"): com a data ainda por chegar, o cliente segue na carteira — na lista, na
+    // contagem, na Análise, no PDF e no Excel —, com a marca "sai em dd/mm/aaaa"; chegou o dia, saiu. É a regra que o
+    // resto do sistema já usava (a entrada marcada e sem a saída, ou com a saída depois de hoje).
+    const jaSaiu = r => !!r.saida && String(r.saida).slice(0, 10) <= hojeLocal();
+    const saidaMarcada = r => !!r.saida && !jaSaiu(r);
 
     let rows = [], filtro = { busca: '', regime: '', mun: '', seg: '', saidas: false, soPend: false };
     let foraCarteira = [];
@@ -292,7 +299,7 @@
     function passa(r){
       if (filtro.inad && !r.inadimplente_desde) return false;
       if (filtro.soPend && !pendenteSaida(r)) return false;
-      if (!filtro.saidas && r.saida && !filtro.soPend) return false;
+      if (!filtro.saidas && jaSaiu(r) && !filtro.soPend) return false;
       if (filtro.busca && !r._busca.includes(filtro.busca)) return false;
       if (filtro.regime && r.clientes.regime_tributario !== filtro.regime) return false;
       if (filtro.mun && r.clientes.cidade !== filtro.mun) return false;
@@ -315,14 +322,17 @@
           ' no cadastro mas sem saída registrada na carteira.';
         document.getElementById('ctAlertaBtn').textContent = filtro.soPend ? 'Mostrar todos' : 'Revisar';
       }
+      const naCarteira = rows.filter(r => !jaSaiu(r));
+      const marcadas = naCarteira.filter(saidaMarcada).length;
       document.getElementById('ctCont').textContent =
-        vis.length + ' de ' + rows.filter(r => !r.saida).length + ' ativos' + (filtro.saidas ? ' (+saídas)' : '');
+        vis.length + ' de ' + naCarteira.length + ' ativos' + (marcadas ? ' · ' + marcadas + ' com saída marcada' : '') + (filtro.saidas ? ' (+saídas)' : '');
       tb.innerHTML = vis.map(r => {
         const c = r.clientes;
         const emTransicao = c.status === 'em_transicao';
         const inativo = c.status && c.status !== 'ativo' && !emTransicao;
         const inad = !!r.inadimplente_desde;
-        const estilo = r.saida ? ' style="opacity:.55;"' : (inad ? ' style="background:rgba(208,113,90,.07); box-shadow:inset 3px 0 0 #D0715A;"' : '');
+        const saiu = jaSaiu(r);
+        const estilo = saiu ? ' style="opacity:.55;"' : (inad ? ' style="background:rgba(208,113,90,.07); box-shadow:inset 3px 0 0 #D0715A;"' : '');
         return `<tr${estilo}>
           <td class="ct-emp"><span data-inad="${r.cliente_id}" title="${inad ? 'Marcar como em dia' : 'Marcar como inadimplente'}" style="cursor:pointer; margin-right:6px; opacity:${inad ? '1' : '.35'};">${inad ? '⚠' : '💰'}</span><a href="clientes/editar.html?id=${c.id}" target="_blank" rel="noopener"${nomeVis(c) !== c.nome_principal ? ` title="Nome oficial: ${esc(c.nome_principal)}"` : ''}>${esc(nomeVis(c))}</a>${/^https?:\/\//i.test(c.drive_folder_url || '') ? ` <a href="${String(c.drive_folder_url).replace(/"/g, '&quot;')}" target="_blank" rel="noopener" title="Abrir a pasta do cliente no Drive" style="text-decoration:none;">📁</a>` : ''}
             ${c.nome_fantasia ? `<small>${esc(c.nome_fantasia)}</small>` : ''}${emTransicao ? ' <span class="chip" style="background:rgba(91,130,166,.16); color:var(--brand-light);">em transição</span>' : ''}${inativo ? ' <span class="chip c-ama">inativo no cadastro</span>' : ''}${inad ? ` <span class="chip c-verm">⚠ inadimplente desde ${dBR(r.inadimplente_desde)}</span>` : ''}</td>
@@ -333,9 +343,11 @@
           <td>${ed(r, 'sistemas', r.sistemas)}</td>
           <td>${ed(r, 'contato', r.contato)}</td>
           <td>${ed(r, 'ramo', r.ramo)}</td>
-          <td>${r.saida
+          <td>${saiu
             ? `<span class="chip c-verm" style="cursor:pointer;" data-sai="${r.cliente_id}" title="${esc(r.motivo_saida || '')}">✕ ${dBR(r.saida)}</span>`
-            : `<button class="btn-mini" data-sai="${r.cliente_id}">Registrar</button>`}</td>
+            : r.saida
+              ? `<span class="chip c-ama" style="cursor:pointer;" data-sai="${r.cliente_id}" data-marcada="1" title="${esc('Saída marcada' + (r.motivo_saida ? ' (' + r.motivo_saida + ')' : '') + ': segue na carteira até esse dia. Clique pra mudar.')}">sai em ${dBR(r.saida)}</span>`
+              : `<button class="btn-mini" data-sai="${r.cliente_id}">Registrar</button>`}</td>
         </tr>`;
       }).join('');
       tb.querySelectorAll('[data-ed]').forEach(sp => sp.addEventListener('click', () => editarCampo(sp)));
@@ -428,8 +440,14 @@
       const { error } = await supabase.from('carteira_info').update(patch).eq('cliente_id', saiCid);
       if (error) { alert('Erro: ' + error.message); return; }
       Object.assign(r, patch); fecharSaida();
-      // ponte inversa: saiu da carteira → oferecer a inativação no cadastro
-      if (patch.saida && r.clientes.status === 'ativo' &&
+      if (saidaMarcada(r)) {
+        // a saída marcada pra frente não oferece inativar o cadastro: até o dia ele segue cliente (tarefas, alvarás e
+        // campanhas contam com ele); chegando o dia, o vigia avisa que o cadastro segue ativo, com o acerto num clique
+        const inativo = r.clientes.status && r.clientes.status !== 'ativo' && r.clientes.status !== 'em_transicao';
+        toastDrive('Saída marcada pra ' + dBR(patch.saida) + ': até lá, ' + nomeVis(r.clientes) + ' segue na carteira.'
+          + (inativo ? ' O cadastro está inativo: se ele ainda é atendido, reative na ficha do cliente.' : ''));
+      } else if (patch.saida && r.clientes.status === 'ativo' &&
+          // ponte inversa: saiu da carteira → oferecer a inativação no cadastro
           confirm('Inativar ' + nomeVis(r.clientes) + ' também no cadastro? (deixa de aparecer em tarefas, alvarás e campanhas)')) {
         const { error: eInat } = await supabase.from('clientes').update({ status: 'inativo' }).eq('id', r.cliente_id);
         if (eInat) alert('A saída foi registrada, mas a inativação no cadastro falhou: ' + eInat.message);
@@ -461,11 +479,20 @@
       clearTimeout(addTimer);
       addTimer = setTimeout(buscarCadastro, 300);
     });
-    // aviso discreto pro nascimento de pasta no Drive (a página não navega — dá pra rodar em segundo plano)
+    // aviso discreto pro nascimento de pasta no Drive (a página não navega — dá pra rodar em segundo plano) e pra saída
+    // marcada pra frente. Centrado embaixo, como o aviso da Agenda: no canto direito ficava por baixo do "?" do tour e
+    // do balão do assistente (na tela estreita, em que o aviso alcança os dois, ele fica acima deles)
     function toastDrive(txt){
       const el = document.createElement('div');
+      el.setAttribute('role', 'status');
       el.textContent = txt;
-      el.style.cssText = 'position:fixed;right:18px;bottom:18px;z-index:1200;background:var(--surface);border:1px solid var(--fill-3);border-radius:10px;padding:10px 14px;color:var(--text);font-size:13px;box-shadow:0 6px 24px rgba(0,0,0,.4);max-width:340px;';
+      const direita = Math.min(window.innerWidth - 16, (window.innerWidth + 560) / 2);   // até onde o aviso vai
+      let baixo = 28;
+      ['.as-lancador', '.mrt-help'].forEach(s => {
+        const e = document.querySelector(s), r = e && e.getBoundingClientRect();
+        if (r && r.width && r.left < direita) baixo = Math.max(baixo, Math.round(window.innerHeight - r.top + 10));
+      });
+      el.style.cssText = 'position:fixed;left:16px;right:16px;margin:0 auto;width:fit-content;max-width:560px;bottom:' + baixo + 'px;z-index:1200;background:var(--surface);border:1px solid var(--fill-3);border-radius:10px;padding:10px 14px;color:var(--text);font-size:13px;text-wrap:balance;box-shadow:0 6px 24px rgba(0,0,0,.4);';
       document.body.appendChild(el);
       setTimeout(() => el.remove(), 6000);
     }
@@ -530,7 +557,7 @@
       const presenteEm = fim => rows.filter(r =>
         (!r.entrada || String(r.entrada).slice(0, 10) <= fim) &&
         (!r.saida || String(r.saida).slice(0, 10) > fim));
-      const ativos = rows.filter(r => !r.saida);
+      const ativos = rows.filter(r => !jaSaiu(r));   // o retrato de hoje: quem tem a saída marcada pra frente ainda está
       const entrouRows = rows.filter(r => ymDe(r.entrada) === mes)
         .sort(porNome);
       const saiuRows = rows.filter(r => ymDe(r.saida) === mes)
@@ -813,7 +840,7 @@
       saiu.forEach(r => linhaTxt('• ' + nomeVis(r.clientes) + '  (dia ' + String(r.saida).slice(8, 10) + ' · ' + (r.motivo_saida || 'sem motivo') + ')'));
       y += 4;
 
-      const ativosAtu = rows.filter(r => !r.saida);
+      const ativosAtu = rows.filter(r => !jaSaiu(r));
       const conta = (arr, fn) => arr.reduce((m, r) => { const k = fn(r); if (k) m[k] = (m[k] || 0) + 1; return m; }, {});
       const blocoDist = (titulo, mapa, x, topo) => {
         let yy = topo;
@@ -917,7 +944,7 @@
         .sort(porNome);
       const saiu = rows.filter(r => String(r.saida || '').slice(0, 7) === mes)
         .sort(porNome);
-      const ativosAtu = rows.filter(r => !r.saida);
+      const ativosAtu = rows.filter(r => !jaSaiu(r));
       const conta = (arr, fn) => arr.reduce((m, r) => { const k = fn(r); if (k) m[k] = (m[k] || 0) + 1; return m; }, {});
       const aoa = [];
       aoa.push(['Resumo da carteira — ' + rot]);
@@ -967,7 +994,7 @@
         { el: '#fBusca', titulo: 'Busca bilíngue', texto: 'Procura por razão social OU nome fantasia — e trata & como "e".' },
         { el: '#ctBody', titulo: 'Lista viva', texto: 'Regime e município chegam do cadastro ao vivo. O chip do regime edita aqui mesmo (clique nele — grava direto no cadastro). Os campos da carteira: clique, edite, Enter. O nome abre o cadastro completo.' },
         { el: '#btnAdd', titulo: 'Cliente novo', texto: 'Busca no cadastro (razão ou fantasia), escolhe a data de entrada — pode ser futura ou retroativa — e adiciona. O resto preenche na linha.' },
-        { el: '#fSaidas', titulo: 'Saídas e a sentinela', texto: 'Cliente que saiu: Registrar na última coluna, com data (pode ser retroativa) e motivo. E se alguém for inativado no cadastro sem saída aqui, um aviso amarelo aparece sozinho no topo — é a carteira se vigiando.' }
+        { el: '#fSaidas', titulo: 'Saídas e a sentinela', texto: 'Cliente que saiu: Registrar na última coluna, com data e motivo. A data pode ser retroativa ou à frente: com a saída marcada pra frente, ele segue na lista até o dia, com a marca "sai em". E se alguém for inativado no cadastro sem saída aqui, um aviso amarelo aparece sozinho no topo — é a carteira se vigiando.' }
       ], 'carteira_v2', new URLSearchParams(location.search).has('tour'), user ? (user.id || user.email) : '');
     });
   </script>

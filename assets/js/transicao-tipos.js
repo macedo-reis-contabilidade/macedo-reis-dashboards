@@ -109,7 +109,8 @@ const nomeDoSetor = s => NOME_SETOR[s] || String(s || 'sem setor');
  *  clientes: [{ id, status }], cobrancas: [{ cliente_id, ativo, valor_base }], obrigacoes: [{ cliente_id, ativo, nome }],
  *  recorrentes: [{ cliente_id, ativo, setor, titulo, data_fim }], tarefas: [{ cliente_id, status, prazo, titulo, transicao_id }],
  *  alvaras: [{ cliente_id, tipo, vencimento }], certificados: [{ cliente_id, acompanhar, titular, validade }],
- *  fim (o fim do aviso, AAAA-MM-DD), transicaoId }.
+ *  fim (o fim do aviso, AAAA-MM-DD), transicaoId, hoje (AAAA-MM-DD: com ele, a saída marcada pra frente é dita como
+ *  marcada, não como já feita; sem ele, toda data de saída vale como chegada) }.
  *  → [{ chave, rotulo, ligado: true | false | null (não deu pra conferir), texto, link, rotuloLink }]. */
 export function encerramentoDaSaida(d) {
   const emp = (d && d.empresas) || [];
@@ -123,20 +124,35 @@ export function encerramentoDaSaida(d) {
   const naoLeu = (chave, rotulo, link, rotuloLink) => ({ chave, rotulo, ligado: null, texto: 'Não deu pra conferir agora: abra a tela e confira.', link, rotuloLink });
   const itens = [];
 
-  // 1. a carteira e o cadastro: a geração dos boletos pula quem já tem data de saída, então a saída entra depois do
-  //    boleto do último mês (pela cláusula 18.3, o cliente paga até o fim do aviso)
+  // 1. a carteira e o cadastro. A saída vale a partir do dia dela (30/11/2026): registrada pra frente — o fim do aviso —,
+  //    a empresa segue na carteira e ativa no cadastro até lá, e a geração dos boletos cobra até o mês da saída (pela
+  //    cláusula 18.3, o cliente paga até o fim do aviso); até 30/11/2026 a geração pulava quem tinha qualquer data de
+  //    saída, e por isso a saída só entrava na Carteira depois do boleto do último mês
   if (!d.carteira || !d.clientes) itens.push(naoLeu('carteira', 'Carteira e cadastro', 'comercial-carteira.html', 'Abrir a Carteira'));
   else {
-    const saidaDe = id => ((d.carteira.find(c => c.cliente_id === id) || {}).saida || null);
+    const hoje = d.hoje ? String(d.hoje).slice(0, 10) : '';
+    const saidaDe = id => { const s = (d.carteira.find(c => c.cliente_id === id) || {}).saida; return s ? String(s).slice(0, 10) : null; };
     const semSaida = emp.filter(e => !saidaDe(e.id));
     const ativas = emp.filter(e => ['ativo', 'em_transicao'].includes(String((d.clientes.find(c => c.id === e.id) || {}).status || '')));
+    const aFrente = hoje ? emp.filter(e => saidaDe(e.id) && saidaDe(e.id) > hoje) : [];
     if (semSaida.length) itens.push({ chave: 'carteira', rotulo: 'Carteira e cadastro', ligado: true,
-      texto: 'Sem a data de saída na Carteira' + (varias && semSaida.length < emp.length ? ': ' + juntar(semSaida.map(e => e.nome)) : '') + '. Registre lá só depois de gerar o boleto do último mês: a geração dos boletos pula quem já tem data de saída. Ao registrar, a Carteira oferece inativar no cadastro.',
+      texto: 'Sem a data de saída na Carteira' + (varias && semSaida.length < emp.length ? ': ' + juntar(semSaida.map(e => e.nome)) : '') + '. Registre lá o dia em que ela sai, que pode ser à frente (o fim do aviso): até esse dia ela segue na carteira, e o boleto sai até o mês da saída. Com a data chegada, a Carteira oferece inativar no cadastro.',
       link: 'comercial-carteira.html', rotuloLink: 'Abrir a Carteira' });
-    else {
+    else if (aFrente.length) {
+      // a saída ainda não chegou: segue ligada até o dia (o cadastro já inativo é que destoa)
+      const datas = juntar([...new Set(aFrente.map(e => dataBR(saidaDe(e.id))))]);
+      const inativas = aFrente.filter(e => !ativas.includes(e));
+      itens.push({ chave: 'carteira', rotulo: 'Carteira e cadastro', ligado: true,
+        texto: 'Saída marcada na Carteira pra ' + datas + (varias && aFrente.length < emp.length ? ' (' + juntar(aFrente.map(e => e.nome)) + ')' : '')
+          + ': até lá segue na carteira, e o boleto sai até o mês da saída.'
+          + (inativas.length ? ' ' + (varias ? juntar(inativas.map(e => e.nome)) + (inativas.length > 1 ? ' já estão inativas' : ' já está inativa') : 'Já está inativa') + ' no cadastro: se ainda é atendida, reative na ficha.'
+            : ' No dia, inative no cadastro (o vigia avisa).'),
+        link: inativas.length ? 'clientes/editar.html?id=' + encodeURIComponent(inativas[0].id) : 'comercial-carteira.html',
+        rotuloLink: inativas.length ? 'Abrir o cadastro' : 'Abrir a Carteira' });
+    } else {
       const datas = juntar([...new Set(emp.map(e => dataBR(saidaDe(e.id))))]);
       if (ativas.length) itens.push({ chave: 'carteira', rotulo: 'Carteira e cadastro', ligado: true,
-        texto: 'Saída registrada na Carteira em ' + datas + ', mas ' + (varias ? juntar(ativas.map(e => e.nome)) + ' segue' : 'segue') + ' ativa no cadastro: tarefas, alvarás e campanhas ainda contam com ela.',
+        texto: 'Saída registrada na Carteira em ' + datas + ', mas ' + (varias ? juntar(ativas.map(e => e.nome)) + ' ' : '') + (ativas.length > 1 ? 'seguem ativas' : 'segue ativa') + ' no cadastro: tarefas, alvarás e campanhas ainda contam com ' + (ativas.length > 1 ? 'elas' : 'ela') + '.',
         link: 'clientes/editar.html?id=' + encodeURIComponent(ativas[0].id), rotuloLink: 'Abrir o cadastro' });
       else itens.push({ chave: 'carteira', rotulo: 'Carteira e cadastro', ligado: false, texto: 'Saída registrada na Carteira em ' + datas + ', e inativa no cadastro.', link: 'comercial-carteira.html', rotuloLink: 'Abrir a Carteira' });
     }
@@ -148,7 +164,7 @@ export function encerramentoDaSaida(d) {
   else {
     const ativas = daqui(d.cobrancas).filter(c => c.ativo);
     itens.push({ chave: 'cobranca', rotulo: 'Cobrança', ligado: ativas.length > 0,
-      texto: (ativas.length ? 'Base de boletos ativa: ' + ativas.map(c => (varias ? nome(c.cliente_id) + ', ' : '') + reais(c.valor_base)).join('; ') + '. Desligue depois do boleto do último mês.'
+      texto: (ativas.length ? 'Base de boletos ativa: ' + ativas.map(c => (varias ? nome(c.cliente_id) + ', ' : '') + reais(c.valor_base)).join('; ') + '. Desligue depois do boleto do último mês (com a data de saída na Carteira, a geração dos boletos para sozinha depois do mês dela).'
         : 'Nenhuma base de boletos ativa.') + CA,
       link: 'financeiro-boletos.html', rotuloLink: 'Abrir Boletos' });
   }

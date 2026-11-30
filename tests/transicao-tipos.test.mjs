@@ -96,7 +96,8 @@ let it = encerramentoDaSaida(tudoLigado);
 const de = c => it.find(i => i.chave === c) || {};
 chk('as sete coisas, na ordem de desligar', it.map(i => i.chave).join(',') === 'carteira,cobranca,obrigacoes,recorrentes,tarefas,alvaras,certificados', it.map(i => i.chave));
 chk('tudo ligado', it.every(i => i.ligado === true), it.filter(i => i.ligado !== true).map(i => i.chave));
-chk('a carteira: sem a data de saída, e o porquê de registrar depois do último boleto', de('carteira').texto.startsWith('Sem a data de saída na Carteira.') && /depois de gerar o boleto do último mês/.test(de('carteira').texto)
+chk('a carteira: sem a data de saída, e que ela pode ser registrada pra frente (o boleto sai até o mês da saída)', de('carteira').texto.startsWith('Sem a data de saída na Carteira.') && /pode ser à frente \(o fim do aviso\)/.test(de('carteira').texto)
+  && /o boleto sai até o mês da saída/.test(de('carteira').texto) && !/só depois de gerar o boleto/.test(de('carteira').texto)
   && de('carteira').link === 'comercial-carteira.html', de('carteira').texto);
 chk('a cobrança: as bases das duas, sem a de outra empresa, e o lembrete do Conta Azul', de('cobranca').texto.includes('EMPRESA UM LTDA, R$ 1.007,25; EMPRESA DOIS ME, R$ 450,50') && !de('cobranca').texto.includes('99,00')
   && de('cobranca').texto.includes('Conta Azul'), de('cobranca').texto);
@@ -117,8 +118,29 @@ chk('a saída na Carteira, mas ativa no cadastro: o link é o cadastro dela', de
   && de('carteira').link === 'clientes/editar.html?id=c1', de('carteira'));
 it = encerramentoDaSaida({ ...tudoLigado, carteira: [{ cliente_id: 'c1', saida: '2026-12-01' }] });
 chk('só uma das duas com a saída: diz qual falta', de('carteira').texto.startsWith('Sem a data de saída na Carteira: EMPRESA DOIS ME.'), de('carteira').texto);
+// a saída marcada pra frente (30/11/2026): com o dia de hoje, a data que ainda não chegou é dita como marcada
+const marcada = { ...tudoLigado, hoje: '2026-11-30', carteira: [{ cliente_id: 'c1', saida: '2026-12-31' }, { cliente_id: 'c2', saida: '2026-12-31' }] };
+it = encerramentoDaSaida(marcada);
+chk('a saída marcada pra frente, com o cadastro ativo: segue na carteira até o dia, e o cadastro se inativa no dia', de('carteira').ligado === true
+  && de('carteira').texto === 'Saída marcada na Carteira pra 31/12/2026: até lá segue na carteira, e o boleto sai até o mês da saída. No dia, inative no cadastro (o vigia avisa).'
+  && de('carteira').link === 'comercial-carteira.html' && de('carteira').rotuloLink === 'Abrir a Carteira', de('carteira'));
+it = encerramentoDaSaida({ ...marcada, clientes: [{ id: 'c1', status: 'ativo' }, { id: 'c2', status: 'inativo' }] });
+chk('a saída marcada pra frente, mas uma já inativa no cadastro: diz qual, e o link é o cadastro dela', de('carteira').ligado === true
+  && de('carteira').texto.endsWith('EMPRESA DOIS ME já está inativa no cadastro: se ainda é atendida, reative na ficha.') && de('carteira').link === 'clientes/editar.html?id=c2'
+  && de('carteira').rotuloLink === 'Abrir o cadastro', de('carteira'));
+it = encerramentoDaSaida({ ...marcada, clientes: [{ id: 'c1', status: 'inativo' }, { id: 'c2', status: 'inativo' }] });
+chk('as duas já inativas: no plural', de('carteira').texto.includes('EMPRESA UM LTDA e EMPRESA DOIS ME já estão inativas no cadastro'), de('carteira').texto);
+it = encerramentoDaSaida({ ...marcada, empresas: [EMP[0]], clientes: [{ id: 'c1', status: 'inativo' }] });
+chk('uma empresa só, já inativa: sem o nome', de('carteira').texto.endsWith('saída. Já está inativa no cadastro: se ainda é atendida, reative na ficha.'), de('carteira').texto);
+it = encerramentoDaSaida({ ...marcada, carteira: [{ cliente_id: 'c1', saida: '2026-12-31' }, { cliente_id: 'c2', saida: '2026-11-20' }] });
+chk('uma marcada pra frente e a outra já saída: a marcada, com o nome dela', de('carteira').texto.startsWith('Saída marcada na Carteira pra 31/12/2026 (EMPRESA UM LTDA): até lá segue na carteira'), de('carteira').texto);
+it = encerramentoDaSaida({ ...marcada, hoje: '2026-12-31' });
+chk('chegou o dia: a saída vale, e o cadastro ativo é que falta', de('carteira').ligado === true && de('carteira').texto.startsWith('Saída registrada na Carteira em 31/12/2026, mas EMPRESA UM LTDA e EMPRESA DOIS ME seguem ativas no cadastro: tarefas, alvarás e campanhas ainda contam com elas.')
+  && de('carteira').link === 'clientes/editar.html?id=c1', de('carteira'));
+it = encerramentoDaSaida({ ...marcada, hoje: undefined });
+chk('sem o dia de hoje: toda data de saída vale como chegada (como era)', de('carteira').texto.startsWith('Saída registrada na Carteira em 31/12/2026, mas'), de('carteira').texto);
 it = encerramentoDaSaida({ ...tudoLigado, empresas: [EMP[0]] });
-chk('uma empresa só: sem o nome dela em cada linha', de('cobranca').texto.startsWith('Base de boletos ativa: R$ 1.007,25.') && de('obrigacoes').texto.startsWith('2 obrigações ligadas: DCTFWeb e EFD-Contribuições.'), [de('cobranca').texto, de('obrigacoes').texto]);
+chk('uma empresa só: sem o nome dela em cada linha', de('cobranca').texto.startsWith('Base de boletos ativa: R$ 1.007,25. Desligue depois do boleto do último mês (com a data de saída na Carteira, a geração dos boletos para sozinha depois do mês dela).') && de('obrigacoes').texto.startsWith('2 obrigações ligadas: DCTFWeb e EFD-Contribuições.'), [de('cobranca').texto, de('obrigacoes').texto]);
 it = encerramentoDaSaida({ ...tudoLigado, cobrancas: null, obrigacoes: null });
 chk('a lista que não deu pra ler: "não conferi", e nunca "nada ligado"', de('cobranca').ligado === null && de('obrigacoes').ligado === null && /Não deu pra conferir/.test(de('cobranca').texto)
   && de('carteira').ligado === true, [de('cobranca'), de('obrigacoes')]);

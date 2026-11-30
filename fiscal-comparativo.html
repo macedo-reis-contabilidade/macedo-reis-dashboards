@@ -349,7 +349,8 @@
       supabase.from('rt_parametros').select('chave, valor').eq('chave', 'aliq_ref_2027').maybeSingle()
     ]);
     const clientes = (rCli && rCli.data) || [];
-    const naCarteira = new Set(((rCart && rCart.data) || []).filter(c => !c.saida).map(c => c.cliente_id));
+    // (na carteira: sem a saída, ou com a saída marcada pra frente — até o dia, segue cliente)
+    const naCarteira = new Set(((rCart && rCart.data) || []).filter(c => !c.saida || String(c.saida).slice(0, 10) > hojeLocal()).map(c => c.cliente_id));
     const aliq2027 = rPar && rPar.data && rPar.data.valor ? rPar.data.valor : null;
 
     // o estudo aberto

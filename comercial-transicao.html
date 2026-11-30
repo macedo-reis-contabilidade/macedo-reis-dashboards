@@ -482,7 +482,7 @@
       encItens = encerramentoDaSaida({
         empresas: empresasAtual.filter(e => e.cliente_id).map(e => ({ id: e.cliente_id, nome: e.clientes?.nome_principal || 'empresa' })),
         carteira, clientes: cadastro, cobrancas, obrigacoes, recorrentes, tarefas, alvaras, certificados,
-        fim: prazoDaTransicao(t, hojeISO()).fim, transicaoId: t.id
+        fim: prazoDaTransicao(t, hojeISO()).fim, transicaoId: t.id, hoje: hojeISO()
       });
       renderDetalhe();
     }
@@ -574,8 +574,9 @@
       const fechar = atual.status !== 'concluida';
       const saida = atual.tipo === 'saida';
       if (fechar) {
-        // a saída não mexe no cadastro nem na Carteira: a geração dos boletos pula quem tem data de saída, então a saída
-        // entra na Carteira depois do boleto do último mês, e o quadro "Encerrar no escritório" leva a cada tela
+        // concluir a saída não mexe no cadastro nem na Carteira: a data de saída se registra lá — pode ser à frente, o fim
+        // do aviso: até o dia a empresa segue na carteira e o boleto sai até o mês da saída (30/11/2026) —, e o quadro
+        // "Encerrar no escritório" leva a cada tela
         const ligados = (encItens || []).filter(i => i.ligado === true).map(i => i.rotulo.toLowerCase());
         const msg = !saida ? 'Concluir esta transição? O cliente vira ativo no cadastro e entra na carteira de clientes.'
           : 'Concluir esta saída?' + (ligados.length

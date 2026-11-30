@@ -167,8 +167,10 @@
           .select('id', { count: 'exact', head: true })
           .not('status', 'in', '("fechada","descartada")');
         setBadge('comercial-precificacao.html', (props ?? 0) + ' em aberto');
+        // os ativos da Carteira: sem a saída, ou com a saída marcada pra frente (30/11/2026: quem sai em dezembro segue
+        // contando até o dia) — o mesmo número da tela
         const { count: cart } = await supabase.from('carteira_info')
-          .select('cliente_id', { count: 'exact', head: true }).is('saida', null);
+          .select('cliente_id', { count: 'exact', head: true }).or('saida.is.null,saida.gt.' + hojeLocal());
         setBadge('comercial-carteira.html', (cart ?? 0) + ' ativos');
         const { count: trans } = await supabase.from('transicoes')
           .select('id', { count: 'exact', head: true }).eq('status', 'em_andamento');

@@ -210,7 +210,32 @@ function calcVencimento(competencia, dia){ return vencimentoDaCompetencia(compet
 let clientesMap={};      // id -> {nome, doc}
 let clientesList=[];     // [{id,nome,doc}]
 let configMap={};        // cliente_id -> config
+let saidaMap=new Map();  // cliente_id -> 'AAAA-MM-DD', a saída registrada na Carteira (pra geração do mês e pra marca da linha)
 let rows=[];             // linhas da competência (objetos editáveis)
+
+// Quem saiu da carteira não entra no boleto — a partir do mês seguinte ao da saída (30/11/2026, pedido do Samuel: com a
+// saída marcada pra frente, o cliente sumia antes da hora; até ali, qualquer data de saída pulava, e por isso a saída só
+// podia entrar na Carteira depois do boleto do último mês). A competência M é de quem ainda era cliente em algum dia de
+// M: a saída até o dia 1º de M pula; a saída dentro de M, ou depois, entra — o boleto do último mês nasce "a emitir", e
+// cobrar o mês inteiro, o proporcional ou tirar no ✕ é de quem gera (a linha leva a marca da saída).
+const saiuAntesDoMes = (saida, comp) => !!saida && String(saida).slice(0,10) <= comp + '-01';
+// o último mês de boleto de quem tem a saída registrada: o mês da saída (o anterior, se ela é no dia 1º)
+const ultimaCompetencia = saida => { const s=String(saida).slice(0,10); if(s.slice(8,10)!=='01') return s.slice(0,7); const t=Number(s.slice(0,4))*12+Number(s.slice(5,7))-2; return Math.floor(t/12)+'-'+String(t%12+1).padStart(2,'0'); };
+async function carregarSaidas(){
+  const { data, error } = await supabase.from('carteira_info').select('cliente_id, saida').not('saida','is',null);
+  if(error) throw error;
+  saidaMap = new Map((data||[]).map(x => [x.cliente_id, String(x.saida).slice(0,10)]));
+}
+// a marca da linha de quem tem a saída registrada na Carteira (vazia pros outros)
+function marcaDaSaida(clienteId, comp){
+  const s = saidaMap.get(clienteId);
+  if(!s) return '';
+  const ult = ultimaCompetencia(s), foi = s <= hojeLocal();
+  if(comp < ult && foi) return '';   // mês antigo de quem já saiu: nada a avisar
+  const quando = (foi ? 'saiu' : 'sai') + ` da carteira em ${fmtDia(s)}`;
+  const txt = comp > ult ? quando + ': confira se este boleto vale' : (comp === ult ? 'último boleto: ' : '') + quando;
+  return `<small data-saida="${esc(s)}" style="color:var(--warn);" title="${esc('Pela data de saída da Carteira, o último mês de boleto é ' + ult.slice(5,7) + '/' + ult.slice(0,4) + '.')}">${esc(txt)}</small>`;
+}
 let emailUsuario='';     // quem gera (marca o reajuste aplicado)
 
 const STATUS=[['a_emitir','A emitir'],['emitido','Emitido'],['enviado','Enviado'],['pago','Pago'],['cancelado','Cancelado']];
@@ -275,6 +300,7 @@ async function carregarClientesEConfig(){
   clientesMap = Object.fromEntries(clientesList.map(c=>[c.id,{nome:c.nome,doc:c.doc,regime:c.regime}]));
   const { data: cfg } = await supabase.from('cobrancas_config').select('*');
   configMap = Object.fromEntries((cfg||[]).map(c=>[c.cliente_id,c]));
+  try { await carregarSaidas(); } catch(e) { console.warn('Saídas da carteira indisponíveis: ' + (e.message||e)); }   // sem elas, a grade abre sem a marca
 }
 
 async function carregarMes(){
@@ -293,10 +319,10 @@ async function gerarMes(){
   try{
     const { data: cfg, error } = await supabase.from('cobrancas_config').select('*').eq('ativo',true);
     if(error) throw error;
-    // saiu da carteira = não cobra mais (cinto e suspensório automático)
-    const saidasCart = new Set();
-    const { data: cart } = await supabase.from('carteira_info').select('cliente_id').not('saida','is',null);
-    (cart||[]).forEach(x => saidasCart.add(x.cliente_id));
+    // saiu da carteira antes do mês = não cobra mais (cinto e suspensório automático); com a saída dentro do mês da
+    // competência, ou marcada pra frente, o boleto ainda nasce (saiuAntesDoMes, acima). A leitura que falha para a geração:
+    // sem as saídas, entraria boleto de quem já saiu
+    await carregarSaidas();
     // fonte viva: a última competência anterior à selecionada
     let fonte = {}, fonteComp = null;
     const { data: ant } = await supabase.from('cobrancas_mensais')
@@ -311,9 +337,12 @@ async function gerarMes(){
     const novos=[];
     let copiados=0, daBase=0;
     let puladasSaida=0;
+    const ultimos=[];    // os que entraram no último mês de boleto deles, pela saída registrada na Carteira
     (cfg||[]).forEach(c=>{
       if(existentes.has(c.cliente_id)) return;
-      if(saidasCart.has(c.cliente_id)){ puladasSaida++; return; }
+      const sai = saidaMap.get(c.cliente_id);
+      if(saiuAntesDoMes(sai, comp)){ puladasSaida++; return; }
+      if(sai && ultimaCompetencia(sai) === comp) ultimos.push({ cliente_id:c.cliente_id, saida:sai });
       const f = fonte[c.cliente_id];
       if (f) {
         // o dia é o do contrato, o da base (31/10/2026); o do boleto anterior só sem ele — copiar o dia do anterior levava
@@ -371,12 +400,16 @@ async function gerarMes(){
     await carregarMes();
     const [fa, fm] = fonteComp ? fonteComp.split('-') : [];
     const nomeFonte = fonteComp ? new Date(Number(fa), Number(fm)-1, 1).toLocaleDateString('pt-BR',{month:'long',year:'numeric'}) : null;
+    // quem entrou no último mês de boleto (o da saída registrada na Carteira): pelo nome e a data, pra conferir o valor
+    // antes de emitir — o mês inteiro, o proporcional, ou fora (o ✕ da linha). Quem sai num mês adiante só leva a marca da linha
+    const nomesSaida = ultimos.slice(0,5).map(x => `${clientesMap[x.cliente_id]?.nome || 'empresa'}, ${fmtDia(x.saida)}`).join('; ') + (ultimos.length > 5 ? `; e mais ${ultimos.length - 5}` : '');
     msg(novos.length
-      ? `${novos.length} empresa(s) adicionada(s)` + (copiados ? ` — ${copiados} copiada(s) de ${nomeFonte}` : '') + (daBase ? `, ${daBase} da base (sem histórico)` : '') + (puladasSaida ? `; ${puladasSaida} pulada(s) por saída na carteira` : '')
+      ? `${novos.length} empresa(s) adicionada(s)` + (copiados ? ` — ${copiados} copiada(s) de ${nomeFonte}` : '') + (daBase ? `, ${daBase} da base (sem histórico)` : '') + (puladasSaida ? `; ${puladasSaida} pulada(s) por já ter saído da carteira` : '')
+        + (ultimos.length ? `; ${ultimos.length} no último boleto, pela saída registrada na carteira (${nomesSaida}): confira o valor antes de emitir` : '')
         + (reajustados.length ? `; ${reajustados.length} com o reajuste combinado na Carteira (Precificação)` : '')
         + (adicionais ? `; ${adicionais} com o honorário adicional anual no boleto` : '')
         + (adicionalFicou ? '; algum adicional anual não entrou no boleto: confira em "Honorário adicional anual" › "Pôr no boleto as que faltam"' : '') + '.'
-      : 'Mês já estava completo (nada novo a gerar)' + (puladasSaida ? ` — ${puladasSaida} pulada(s) por saída na carteira.` : '.'));
+      : 'Mês já estava completo (nada novo a gerar)' + (puladasSaida ? ` — ${puladasSaida} pulada(s) por já ter saído da carteira.` : '.'));
     // o passo seguinte (05/11/2026): o que vence no Conta Azul no mês de cada empresa entra sozinho nos boletos que acabaram
     // de nascer (ainda sem ajuste à mão) — a janela abre com o que foi feito, pro Desfazer. Só os sócios (a função confere)
     if(novos.length && SOCIOS.includes(String(emailUsuario).toLowerCase())) abrirContaAzul({ aplicarEm: new Set(novos.map(n => n.cliente_id)) });
@@ -402,7 +435,7 @@ function render(){
     const tr=document.createElement('tr');
     tr.innerHTML=`
       <td class="num">${i}</td>
-      <td class="bo-emp">${esc(c.nome)}<small>${fmtDoc(c.doc)}</small></td>
+      <td class="bo-emp">${esc(c.nome)}<small>${fmtDoc(c.doc)}</small>${marcaDaSaida(r.cliente_id, r.competencia || $('comp').value)}</td>
       <td><input class="ci val" type="number" step="0.01" value="${totalLinha(r)}" data-f="valor" aria-label="Valor do boleto${extrasAtivos(r.itens_extras).length ? ' (com os extras)' : ''}"${extrasAtivos(r.itens_extras).length ? ` title="O total do boleto: a mensalidade (${BRL(r.valor)}) e os extras"` : ''}>${extrasDe(r).length ? `<button type="button" class="bo-extra" data-extras aria-expanded="${r._open ? 'true' : 'false'}" title="ver o que está no boleto">${extrasAtivos(r.itens_extras).length ? `+${extrasAtivos(r.itens_extras).length} extra(s) · ${BRL(somaExtras(r))}` : 'extras fora do boleto'}</button><span class="bo-tot">mensalidade ${BRL(r.valor)}</span>` : ''}</td>
       <td><input class="ci dt" type="date" value="${r.vencimento||''}" data-f="vencimento"></td>
       <td><select class="ci sel" data-f="canal">

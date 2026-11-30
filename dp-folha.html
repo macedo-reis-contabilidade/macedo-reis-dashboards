@@ -365,7 +365,8 @@
       supabase.from('folha_funcionarios').select('id, cliente_id, saida')
     ]);
     clientes = (rCli && rCli.data) || [];
-    naCarteira = new Set(((rCart && rCart.data) || []).filter(c => !c.saida).map(c => c.cliente_id));
+    // (na carteira: sem a saída, ou com a saída marcada pra frente — até o dia, segue cliente)
+    naCarteira = new Set(((rCart && rCart.data) || []).filter(c => !c.saida || String(c.saida).slice(0, 10) > HOJE).map(c => c.cliente_id));
     ((rFun && rFun.data) || []).forEach(f => { if (!f.saida || f.saida >= primeiroDia(HOJE.slice(0, 7))) comFuncionarios.set(f.cliente_id, (comFuncionarios.get(f.cliente_id) || 0) + 1); });
     function atalhos() {
       const lista = [...comFuncionarios.entries()].map(([id, n]) => ({ c: clientes.find(x => x.id === id), n })).filter(x => x.c)
