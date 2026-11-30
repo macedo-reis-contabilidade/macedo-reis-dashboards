@@ -10,6 +10,8 @@
 // Na alteração de empresa (26/11/2026), a janela tem mais duas listas: o que muda e o que pedir ao cliente (os itens do
 // que muda, todos marcados; o Samuel desmarca o que o escritório já tem). O passo a passo, a documentação, o que muda no
 // orçamento e o link do formulário saem do que está marcado (produtoDaSelecao, linkDoFormulario).
+// Desde 30/11/2026, a caixa "Não é cliente do escritório": o que pedir ganha os dados de hoje (a empresa, o contrato
+// social e cada sócio, todos marcados), mude o que mudar; o que muda segue o que foi marcado.
 // ============================================================================
 import { DIAS_DA_PARCELA, produtoDe, valoresDosParametros, dadosDoOrcamento, mensagemDoProduto, nomeDoArquivo, resumoDosValores,
   hojeEmBrasilia, linkDoFormulario, produtoDaSelecao, ALTERACOES, ITENS } from './societario-produtos.js';
@@ -27,21 +29,23 @@ const CAMPOS = { aVista: 'spAVista', entrada: 'spEntrada', parcela: 'spParcela' 
 const MARCA = 'display:flex; gap:8px; align-items:flex-start; font-size:13.5px; line-height:1.35; cursor:pointer;';
 const SUB = 'font-size:12px; color:var(--text-dim); margin:6px 0 2px;';
 
-// a seleção da alteração: o que muda e, dos itens disso, os que o escritório não desmarcou
-const selecaoDe = st => ({ alteracoes: st.alt.slice(), pedir: itensDe(st.alt).filter(i => !st.fora.has(i)) });
-// as duas listas da alteração: o que muda (as caixas, com o que está marcado) e o que pedir (os itens do que muda, por
-// de quem é, marcados os que o escritório não desmarcou)
+// a seleção da alteração: o que muda e, dos itens disso (e dos dados de hoje, na empresa que não é cliente), os que o
+// escritório não desmarcou
+const selecaoDe = st => ({ alteracoes: st.alt.slice(), pedir: itensDe(st.alt, st.cadastro).filter(i => !st.fora.has(i)), ...(st.cadastro ? { cadastro: true } : {}) });
+// as duas listas da alteração: o que muda (as caixas, com o que está marcado) e o que pedir (os itens do que muda e, na
+// empresa que não é cliente, os dados de hoje, por de quem é, marcados os que o escritório não desmarcou)
 function pintarAlteracao(st) {
   $('spAlt').hidden = !st.p.selecionavel;
   if (!st.p.selecionavel) return;
+  $('spCadastro').checked = st.cadastro;
   $('spMuda').innerHTML = ALTERACOES.map(a => `<label style="${MARCA}"><input type="checkbox" data-sp-alt="${a.id}"${st.alt.includes(a.id) ? ' checked' : ''} style="margin-top:2px;"><span>${esc(a.rotulo)}</span></label>`).join('');
-  const itens = itensDe(st.alt);
+  const itens = itensDe(st.alt, st.cadastro);
   if (!itens.length) { $('spPedir').innerHTML = `<p style="margin:0; font-size:13px; color:var(--text-muted);">Marque o que muda: os itens a pedir aparecem aqui, todos marcados.</p>`; return; }
   const grupo = (de, titulo) => {
     const l = itens.filter(i => ITENS[i].de === de);
     return l.length ? `<div style="${SUB}">${titulo}</div>` + l.map(i => `<label style="${MARCA}"><input type="checkbox" data-sp-item="${i}"${st.fora.has(i) ? '' : ' checked'} style="margin-top:2px;"><span>${esc(ITENS[i].t)}</span></label>`).join('') : '';
   };
-  $('spPedir').innerHTML = grupo('empresa', 'Da empresa') + grupo('socio', 'De cada sócio');
+  $('spPedir').innerHTML = grupo('empresa', 'Da empresa') + grupo('socio', st.cadastro ? 'De cada sócio, ou do titular' : 'De cada sócio');
 }
 
 // o resumo de cima: o a prazo somado, o desconto e a validade; o que falta, em vermelho (com o porquê, quando os valores
@@ -77,6 +81,7 @@ const janela = criarJanelaWhats({
           </fieldset>
           <fieldset style="flex:1 1 300px; min-width:0; border:0; margin:0; padding:0;">
             <legend style="${ROTULO} padding:0; margin-bottom:6px;">O que pedir ao cliente: desmarque o que o escritório já tem</legend>
+            <label style="${MARCA} margin-bottom:8px; padding-bottom:8px; border-bottom:1px solid var(--line);"><input type="checkbox" id="spCadastro" style="margin-top:2px;"><span>Não é cliente do escritório: pedir também os dados de hoje (a empresa, o contrato social e os sócios)</span></label>
             <div id="spPedir" style="display:flex; flex-direction:column; gap:5px;"></div>
           </fieldset>
         </div>
@@ -111,6 +116,15 @@ const janela = criarJanelaWhats({
       if (caixa) caixa.focus();
       j.redesenharDepois();
     });
+    // a empresa que não é cliente: o que pedir ganha os dados de hoje, todos marcados (o que muda não mexe)
+    $('spCadastro').addEventListener('change', () => {
+      const s = j.sessao();
+      if (!s) return;
+      s.st.cadastro = $('spCadastro').checked;
+      pintarAlteracao(s.st);
+      $('spCadastro').focus();
+      j.redesenharDepois();
+    });
     $('spPedir').addEventListener('change', e => {
       const s = j.sessao(), id = e.target && e.target.getAttribute('data-sp-item');
       if (!s || !id) return;
@@ -120,7 +134,7 @@ const janela = criarJanelaWhats({
   },
   iniciar(s, { produto = 'transformacao', cliente = '', quem = '', dia = '', valores = null }) {
     const p = produtoDe(produto) || produtoDe('transformacao');
-    s.st = { p, cliente: String(cliente || ''), quem, dia: dia || hojeEmBrasilia(), valores: { ...(valores || {}) }, avisoValores: '', alt: [], fora: new Set() };
+    s.st = { p, cliente: String(cliente || ''), quem, dia: dia || hojeEmBrasilia(), valores: { ...(valores || {}) }, avisoValores: '', alt: [], fora: new Set(), cadastro: false };
     $('spTitulo').textContent = `${p.titulo} pro WhatsApp`;
     $('spClienteRotulo').textContent = p.cliente;
     $('spCliente').value = s.st.cliente;

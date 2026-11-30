@@ -29,7 +29,13 @@ Confere:
      administra;
   9. a alteração sem a seleção: o cliente marca o que muda (sem marcar, falta), o endereço de outra cidade desmarca o da
      mesma cidade (e não pede o imóvel), o quadro de sócios pede o documento; o pedido só do e-mail e do telefone; o ?m=
-     que não existe abre as caixas; a 400 px não rola de lado.
+     que não existe abre as caixas; a 400 px não rola de lado;
+ 10. a alteração da empresa que não é cliente do escritório (30/11/2026, o &c=1): o que muda segue o do link, e o
+     formulário pede também os dados de hoje — o WhatsApp e o e-mail de quem preenche, a razão social e o CNPJ, o contrato
+     social anexado e os sócios de hoje, com o documento; enviar vazio marca cada um; o CNPJ errado é marcado; o pedido
+     vai com o cadastro, a empresa e os anexos na ordem (o contrato e o documento do sócio); o que o escritório
+     desmarcou (o &n=) não aparece; sem o &m, o cliente marca o que muda e os dados de hoje já estão na tela; o link de
+     sempre segue sem nada disso.
 Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -338,6 +344,83 @@ def main():
         largo = p.evaluate('() => document.documentElement.scrollWidth')
         ok(largo <= 400, f'a 400 px a alteração não rola de lado ({largo} px)')
         p.screenshot(path=str(FOTOS / 'empresa-alteracao-celular.png'), full_page=True)
+        p.close()
+
+        print('10. A alteração da empresa que não é cliente do escritório: os dados de hoje')
+        p = pagina(b, base, 'empresa.html?t=alteracao&m=atividades&c=1', erros)
+        vis = p.is_visible
+        ok(p.inner_text('#muda') == 'As atividades.' and p.locator('[data-alt]').count() == 0, 'o que muda segue o do link: só as atividades → ' + p.inner_text('#muda'))
+        ok('dados de hoje' in p.inner_text('.cab .intro') and '10 minutos' in p.inner_text('.cab .intro'), 'a abertura diz os dados de hoje e os 10 minutos')
+        ok(vis('#id_contato_nome') and vis('#id_contato_telefone') and vis('#id_contato_email'), 'de quem preenche: o nome, o WhatsApp e o e-mail')
+        titulos = p.eval_on_selector_all('h3.bloco', 'hs => hs.filter(h => h.offsetParent).map(h => h.textContent)')
+        ok('A empresa, hoje' in titulos and vis('#id_empresaNome') and vis('#id_cnpj') and vis('.campo[data-id="contrato"]') and p.locator('input[data-grupo="contrato"]').count() == 1,
+           f'a empresa de hoje: a razão social, o CNPJ e onde anexar o contrato social ({titulos})')
+        ok(vis('#id_atividades') and not vis('#id_fantasia') and not vis('#id_endereco_cep') and not vis('#id_capital') and not vis('#id_empresaTelefone'),
+           'do que muda, só as atividades')
+        ok(vis('#cardSocios') and p.text_content('#tituloSocios') == 'Os sócios de hoje (ou o titular da empresa)' and vis('#id_socios_0_estadoCivil') and vis('#id_socios_0_profissao')
+           and vis('#id_socios_0_endereco_cep') and vis('.campo[data-id="socios.0.govbr"]') and vis('.campo[data-id="socios.0.documento"]') and not vis('[data-mesmo-rotulo]'),
+           'os sócios de hoje, com o estado civil, a profissão, o endereço, o gov.br e o documento (sem o "Mora no endereço novo")')
+        p.click('#btnEnviar'); p.wait_for_timeout(300)
+        f = faltas(p)
+        esperadas = ['contato.nome', 'contato.telefone', 'contato.email', 'empresaNome', 'cnpj', 'contrato', 'atividades', 'socios.0.nome', 'socios.0.cpf', 'socios.0.estadoCivil',
+                     'socios.0.profissao', 'socios.0.endereco.cep', 'socios.0.endereco.logradouro', 'socios.0.endereco.numero', 'socios.0.endereco.bairro', 'socios.0.endereco.cidade',
+                     'socios.0.govbr', 'socios.0.documento']
+        ok(sorted(f) == sorted(esperadas) and not chamadas(p, 'enviar'), f'enviar vazio marca cada um (a mais: {[k for k in f if k not in esperadas]}, a menos: {[k for k in esperadas if k not in f]})')
+        ok('Anexe o contrato social.' in p.inner_text('.campo[data-id="contrato"]') and 'Confira o CNPJ da empresa.' in p.inner_text('.campo[data-id="cnpj"]'), 'o contrato e o CNPJ, com a frase de cada um')
+        p.fill('#id_contato_nome', 'Ana'); p.fill('#id_contato_telefone', '(51) 99999-0000'); p.fill('#id_contato_email', 'ana@exemplo.com')
+        p.fill('#id_empresaNome', 'Oficina <b>Exemplo</b> Ltda'); p.fill('#id_cnpj', '11.222.333/0001-82')
+        p.fill('#id_atividades', 'Manutenção de motocicletas e venda de peças')
+        p.fill('#id_socios_0_nome', 'Ana Teste da Silva'); p.fill('#id_socios_0_cpf', '529.982.247-25'); p.fill('#id_socios_0_profissao', 'Comerciante')
+        p.select_option('#id_socios_0_estadoCivil', 'solteiro'); p.check('input[name="id_socios_0_govbr"][value="sim"]')
+        p.fill('#id_socios_0_endereco_cep', '95660-000')
+        p.wait_for_function("() => document.getElementById('id_socios_0_endereco_logradouro').value === 'Rua das Flores'", timeout=3000)
+        p.fill('#id_socios_0_endereco_numero', '45')
+        p.set_input_files('input[data-grupo="contrato"]', [arquivo('contrato social.pdf', 2500)])
+        p.set_input_files('input[data-grupo="socio-0"]', [arquivo('cnh.pdf', 1200)])
+        p.click('#btnEnviar'); p.wait_for_timeout(250)
+        ok(faltas(p) == ['cnpj'] and not chamadas(p, 'enviar'), f'o CNPJ com o dígito errado é marcado, e só ele ({faltas(p)})')
+        p.fill('#id_cnpj', '11.222.333/0001-81')
+        p.click('#btnEnviar'); p.wait_for_selector('.aviso', timeout=8000)
+        env = chamadas(p, 'enviar')
+        e = env[0] if env else {}
+        ok(len(env) == 1 and e.get('tipo') == 'alteracao' and e.get('alteracoes') == ['atividades'] and e.get('cadastro') is True
+           and e.get('pedir') == ['empresa', 'contrato', 'atividades', 'doc', 'civil', 'profissao', 'residencia', 'gov'],
+           f'o pedido vai com o que muda, o cadastro e o que se pediu ({json.dumps({k: e.get(k) for k in ("tipo", "alteracoes", "cadastro", "pedir")}, ensure_ascii=False)})')
+        ok(e.get('contato') == {'nome': 'Ana', 'telefone': '(51) 99999-0000', 'email': 'ana@exemplo.com'} and e.get('empresaNome') == 'Oficina <b>Exemplo</b> Ltda' and e.get('cnpj') == '11.222.333/0001-81',
+           f'quem preencheu, com o WhatsApp e o e-mail, e a empresa com o CNPJ ({e.get("contato")})')
+        ss = e.get('socios', [])
+        ok(len(ss) == 1 and ss[0]['nome'] == 'Ana Teste da Silva' and ss[0]['estadoCivil'] == 'solteiro' and (ss[0]['endereco'] or {}).get('numero') == '45' and ss[0]['govbr'] == 'sim'
+           and e.get('atividades') == 'Manutenção de motocicletas e venda de peças' and e.get('fantasia') == '' and e.get('endereco') is None, 'o sócio de hoje, com o endereço dele, e só as atividades do que muda')
+        ok([(a['nome'], a['grupo']) for a in e.get('arquivos', [])] == [('contrato social.pdf', 'contrato'), ('cnh.pdf', 'socio-0')], f'os anexos na ordem: o contrato e o documento do sócio ({e.get("arquivos")})')
+        ok('2 documentos enviados' in p.inner_text('.aviso'), 'o recebido diz os dois documentos')
+        p.close()
+        p = pagina(b, base, 'empresa.html?t=alteracao&m=atividades&n=contrato,doc,civil,profissao,residencia,gov&c=1', erros)
+        vis = p.is_visible
+        ok(vis('#id_empresaNome') and vis('#id_cnpj') and vis('#id_contato_telefone') and not vis('.campo[data-id="contrato"]') and not vis('#cardSocios') and vis('#id_atividades'),
+           'o que o escritório desmarcou não aparece: sem o contrato e sem os sócios, ficam a empresa, o contato e as atividades')
+        p.fill('#id_contato_nome', 'Ana'); p.fill('#id_contato_telefone', '(51) 99999-0000'); p.fill('#id_contato_email', 'ana@exemplo.com')
+        p.fill('#id_empresaNome', 'Oficina Exemplo Ltda'); p.fill('#id_cnpj', '11.222.333/0001-81'); p.fill('#id_atividades', 'Manutenção de motocicletas e venda de peças')
+        p.click('#btnEnviar'); p.wait_for_selector('.aviso', timeout=8000)
+        e = (chamadas(p, 'enviar') or [{}])[0]
+        ok(e.get('cadastro') is True and e.get('pedir') == ['empresa', 'atividades'] and e.get('socios') == [] and e.get('arquivos') == [], f'e o pedido vai sem sócios e sem anexos ({e.get("pedir")})')
+        p.close()
+        p = pagina(b, base, 'empresa.html?t=alteracao&c=1', erros, largura=400)
+        vis = p.is_visible
+        ok(p.locator('[data-alt]').count() == 9 and vis('#id_empresaNome') and vis('.campo[data-id="contrato"]') and vis('#cardSocios') and not vis('#id_atividades'),
+           'sem o que muda no link, o cliente marca, e os dados de hoje já estão na tela')
+        p.click('#btnEnviar'); p.wait_for_timeout(200)
+        ok('alteracoes' in faltas(p) and 'contrato' in faltas(p) and not chamadas(p, 'enviar'), 'sem marcar, falta o que muda (e os dados de hoje)')
+        p.check('[data-alt="atividades"]')
+        ok(vis('#id_atividades') and vis('#id_empresaNome') and vis('#cardSocios') and p.text_content('#tituloSocios') == 'Os sócios de hoje (ou o titular da empresa)', 'marcar as atividades mostra a pergunta delas, e os dados de hoje seguem')
+        p.check('[data-alt="socios"]')
+        ok(p.text_content('#tituloSocios') == 'Os sócios, como ficam depois da alteração', 'com o quadro de sócios marcado, os sócios são os de depois da alteração')
+        largo = p.evaluate('() => document.documentElement.scrollWidth')
+        ok(largo <= 400, f'a 400 px não rola de lado ({largo} px)')
+        p.screenshot(path=str(FOTOS / 'empresa-alteracao-nao-cliente-celular.png'), full_page=True)
+        p.close()
+        p = pagina(b, base, 'empresa.html?t=alteracao&m=atividades', erros)
+        ok(p.locator('#id_empresaNome').count() == 0 and p.locator('#id_cnpj').count() == 0 and p.locator('input[data-grupo="contrato"]').count() == 0 and p.locator('#id_contato_telefone').count() == 0
+           and not p.is_visible('#cardSocios') and '5 minutos' in p.inner_text('.cab .intro'), 'o link de sempre (sem o c=1) segue sem nada disso')
         p.close()
         b.close()
     srv.shutdown()

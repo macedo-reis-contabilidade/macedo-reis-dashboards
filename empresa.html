@@ -120,17 +120,21 @@
   import { supabase } from './assets/js/supabase.js';
   import { buscarCEP } from './assets/js/utils.js';
   import { TIPOS, tipoDe, AVISO_GOV, AVISO_GOV_AJUDA, AVISO_GOV_ALT, ESTADOS_CIVIS, REGIMES, GOVBR, SIM_NAO, MAX_SOCIOS, MAX_ARQ, MAX_QTD, MAX_TOTAL, OUTROS,
-    grupoDoSocio, grupoDaCertidao, PERGUNTAS, PERGUNTAS_ALT, UFS, CAMPOS_ENDERECO, ALTERACOES, conferirPedido, selecaoDoEndereco, comSocios, oQueMuda } from './assets/js/empresa-pedido.js';
+    grupoDoSocio, grupoDaCertidao, PERGUNTAS, PERGUNTAS_ALT, UFS, CAMPOS_ENDERECO, ALTERACOES, conferirPedido, selecaoDoEndereco, comSocios, pedeSocios, GRUPO_CONTRATO,
+    oQueMuda } from './assets/js/empresa-pedido.js';
 
   const PARAMS = new URLSearchParams(location.search);
   const TIPO = tipoDe(PARAMS.get('t')) || 'constituicao';
   const T = TIPOS[TIPO];
   // a alteração: o link da janela da Vitrine traz o que muda (m) e o que o escritório já tem (n); sem o m (ou com um que
-  // não vale), o cliente marca o que muda, e tudo do que ele marcar é perguntado
+  // não vale), o cliente marca o que muda, e tudo do que ele marcar é perguntado. Com o c=1 (a empresa que não é cliente
+  // do escritório, 30/11/2026), o formulário pede também os dados de hoje: a empresa, o contrato social, cada sócio e o
+  // WhatsApp e o e-mail de quem preenche
   const ALT = TIPO === 'alteracao';
-  const DO_LINK = ALT ? selecaoDoEndereco(PARAMS.get('m'), PARAMS.get('n')) : null;
+  const DO_LINK = ALT ? selecaoDoEndereco(PARAMS.get('m'), PARAMS.get('n'), PARAMS.get('c')) : null;
   const FIXA = !!(DO_LINK && DO_LINK.alteracoes.length);
-  let sel = FIXA ? DO_LINK : { alteracoes: [], pedir: [] };
+  const CAD = !!(DO_LINK && DO_LINK.cadastro);
+  let sel = DO_LINK || { alteracoes: [], pedir: [] };
   const RODAPE = 'Macedo e Reis Contabilidade Ltda · Rua Luiz Volkart, 35, 1º andar – Centro – Três Coroas/RS · CEP 95660-000 · (51) 3546-1385'
     + '\nAs informações e os documentos vão direto para o escritório Macedo & Reis e são usados só para este processo.';
   const FUNCAO = 'empresa-link';
@@ -174,7 +178,8 @@
     cnpjMei: 'Confira o CNPJ do MEI.', razao2: 'Escreva uma 2ª opção diferente da 1ª.', atividades: 'Conte um pouco mais do que a empresa vai fazer.',
     capital: 'Informe o valor em reais.', areaTotal: 'Informe a área em m².', areaUtilizada: 'Informe a área em m² (até a área total).',
     empresaTelefone: 'Informe o telefone com o DDD.', empresaEmail: 'Confira o e-mail.',
-    alteracoes: 'Marque o que vai mudar.', fantasia: 'Escreva o nome fantasia novo.' };
+    alteracoes: 'Marque o que vai mudar.', fantasia: 'Escreva o nome fantasia novo.',
+    empresaNome: 'Escreva a razão social da empresa.', cnpj: 'Confira o CNPJ da empresa.', contrato: 'Anexe o contrato social.' };
   const msgSocio = { nome: 'Escreva o nome completo.', cpf: 'Confira o CPF (e se não é o de outro sócio).', profissao: 'Informe a profissão.',
     participacao: 'Informe a participação em %.', documento: 'Anexe a CNH ou a identidade deste sócio.' };
 
@@ -220,17 +225,20 @@
     + `<div class="card"><h3 class="bloco">${esc(PERGUNTAS.obs)}</h3>${area('obs', '', { max: 2000, obrig: false })}</div>`
     + '<div class="card"><button class="botao" id="btnEnviar">Enviar</button><div class="erro" id="msgErro" role="alert"></div>'
     + '<div class="progresso" id="progresso" aria-live="polite"></div><div class="barra" id="barra" hidden><div></div></div></div>';
-  // na alteração, só o nome: o escritório já fala com a pessoa pelo WhatsApp
+  // na alteração, só o nome: o escritório já fala com a pessoa pelo WhatsApp (na empresa que não é cliente, também o
+  // WhatsApp e o e-mail)
   const seusDados = () => '<div class="card"><h3 class="bloco">Seus dados</h3>'
-    + (ALT ? caixa('contato.nome', PERGUNTAS_ALT['contato.nome'], { auto: 'name' }) + '</div>'
+    + (ALT ? caixa('contato.nome', PERGUNTAS_ALT['contato.nome'], { auto: 'name' })
+        + (CAD ? `<div class="linha">${caixa('contato.telefone', PERGUNTAS['contato.telefone'], { tipo: 'tel', dica: 'Com o DDD.', auto: 'tel', max: 20 })}${caixa('contato.email', PERGUNTAS['contato.email'], { tipo: 'email', auto: 'email' })}</div>` : '') + '</div>'
       : caixa('contato.nome', PERGUNTAS['contato.nome'], { auto: 'name' })
         + `<div class="linha">${caixa('contato.telefone', PERGUNTAS['contato.telefone'], { tipo: 'tel', dica: 'Com o DDD.', auto: 'tel', max: 20 })}${caixa('contato.email', PERGUNTAS['contato.email'], { tipo: 'email', auto: 'email' })}</div></div>`);
 
   // a alteração: o que muda (o do link, só pra ler, ou as caixas, pro cliente marcar), o nome de quem preenche e um cartão
   // por item do que se pede (data-card: os itens dele; data-item: cada um), que aparecem conforme o que muda e o que pedir
-  // (aplicarSelecao). A empresa não se pergunta: o escritório sabe de quem é
+  // (aplicarSelecao). A empresa não se pergunta: o escritório sabe de quem é — fora a que não é cliente (CAD), que diz a
+  // razão social e o CNPJ, anexa o contrato social e informa os sócios de hoje
   function desenharAlteracao() {
-    let html = `<div class="card cab"><h2>${esc(T.titulo)}</h2><div class="intro">${esc(T.intro)}</div>`
+    let html = `<div class="card cab"><h2>${esc(T.titulo)}</h2><div class="intro">${esc(CAD ? T.introCadastro : T.intro)}</div>`
       + `<div class="gov" role="note" id="avisoGov" hidden><b>⚠ ${esc(AVISO_GOV_ALT)}</b>${esc(AVISO_GOV_AJUDA)}</div></div>`;
     html += '<div class="card"><h3 class="bloco">O que vai mudar</h3>' + (FIXA
       ? `<p class="muda" id="muda">${esc(oQueMuda(sel.alteracoes).replace(/^./, c => c.toUpperCase()))}.</p>`
@@ -238,6 +246,10 @@
         + ALTERACOES.map(a => `<label class="op"><input type="checkbox" data-alt="${esc(a.id)}"><span>${esc(a.rotulo)}</span></label>`).join('')
         + '</div><div class="falta-msg">Marque o que vai mudar.</div></div>') + '</div>';
     html += seusDados();
+    // os dados de hoje, só no link da empresa que não é cliente
+    if (CAD) html += '<div class="card" data-card="empresa,contrato"><h3 class="bloco">A empresa, hoje</h3>'
+      + `<div data-item="empresa">${caixa('empresaNome', PERGUNTAS_ALT.empresaNome, { dica: 'Como está no CNPJ.' })}<div class="linha">${caixa('cnpj', PERGUNTAS_ALT.cnpj, { modo: 'numeric', max: 18 })}<div></div></div></div>`
+      + `<div data-item="contrato">${slot(GRUPO_CONTRATO, PERGUNTAS_ALT.contrato, 'O contrato com todas as alterações, ou só a última, se ela for a consolidada. Pode ser o PDF ou fotos.', true)}</div></div>`;
     html += '<div class="card" data-card="razao"><h3 class="bloco">O nome empresarial novo</h3><div data-item="razao">'
       + caixa('razao1', PERGUNTAS_ALT.razao1, { dica: 'Mandamos duas opções à Junta Comercial, caso a 1ª já exista.' }) + caixa('razao2', PERGUNTAS_ALT.razao2) + '</div></div>';
     html += '<div class="card" data-card="fantasia"><h3 class="bloco">O nome fantasia</h3><div data-item="fantasia">'
@@ -251,7 +263,7 @@
     html += `<div class="card" data-card="capital"><h3 class="bloco">O capital social</h3><div data-item="capital"><div class="linha">${caixa('capital', PERGUNTAS_ALT.capital, { modo: 'decimal', max: 20 })}<div></div></div></div></div>`;
     html += '<div class="card" data-card="contato"><h3 class="bloco">O telefone e o e-mail novos</h3><div data-item="contato">'
       + `<div class="linha">${caixa('empresaTelefone', PERGUNTAS_ALT.empresaTelefone, { tipo: 'tel', max: 20 })}${caixa('empresaEmail', PERGUNTAS_ALT.empresaEmail, { tipo: 'email' })}</div></div></div>`;
-    html += '<div class="card" id="cardSocios" hidden><h3 class="bloco">Os sócios, como ficam depois da alteração</h3><div id="socios"></div><div class="soma" id="soma" aria-live="polite"></div>'
+    html += '<div class="card" id="cardSocios" hidden><h3 class="bloco" id="tituloSocios">Os sócios, como ficam depois da alteração</h3><div id="socios"></div><div class="soma" id="soma" aria-live="polite"></div>'
       + '<button type="button" class="botao sec" id="maisSocio">+ Adicionar sócio</button></div>';
     html += cartoesDoFim();
     app.innerHTML = html;
@@ -264,7 +276,7 @@
   // o que se pede agora: o do link, ou o que o cliente marcou (tudo do que ele marcou)
   function selecaoAgora() {
     if (FIXA) return sel;
-    return selecaoDoEndereco([...app.querySelectorAll('[data-alt]:checked')].map(x => x.dataset.alt).join(','), null);
+    return selecaoDoEndereco([...app.querySelectorAll('[data-alt]:checked')].map(x => x.dataset.alt).join(','), CAD ? PARAMS.get('n') : null, CAD ? '1' : null);
   }
   // mostra só o que se pede: os itens, os cartões que têm algum, os sócios (quando muda a natureza jurídica ou o quadro), o
   // que se pergunta de cada sócio e o aviso do gov.br (com alguma coisa a mudar)
@@ -274,7 +286,9 @@
     const tem = i => sel.pedir.includes(i);
     app.querySelectorAll('[data-item]').forEach(el => { el.hidden = !tem(el.dataset.item); });
     app.querySelectorAll('[data-card]').forEach(el => { el.hidden = !el.dataset.card.split(',').some(tem); });
-    $('cardSocios').hidden = !comSocios(sel.alteracoes);
+    $('cardSocios').hidden = !pedeSocios(sel);
+    // sem mudança no quadro, os sócios são os de hoje (a empresa que não é cliente)
+    $('tituloSocios').textContent = comSocios(sel.alteracoes) ? 'Os sócios, como ficam depois da alteração' : 'Os sócios de hoje (ou o titular da empresa)';
     app.querySelectorAll('[data-socio-item]').forEach(el => { el.hidden = !tem(el.dataset.socioItem); });
     // "Mora no endereço novo da empresa" só com o endereço novo perguntado
     app.querySelectorAll('[data-mesmo-rotulo]').forEach(el => {
@@ -452,13 +466,13 @@
       empresaTelefone: valor('empresaTelefone'), empresaEmail: valor('empresaEmail'), endereco: empresa, socios: lista, obs: valor('obs'), arquivos }, files };
   }
   // a alteração: o que muda, o que pedir, o nome de quem preenche e só as respostas do que se pede (os sócios, quando muda a
-  // natureza jurídica ou o quadro); os anexos na ordem dos sócios da tela (o documento e a certidão de quem é casado) e os
-  // outros
+  // natureza jurídica ou o quadro, ou na empresa que não é cliente); os anexos: o contrato social, quando pedido, depois
+  // na ordem dos sócios da tela (o documento e a certidão de quem é casado) e os outros
   function coletarAlteracao() {
     sel = selecaoAgora();
     const tem = i => sel.pedir.includes(i);
     const empresa = tem('endereco') ? endereco_('endereco') : null;
-    const comS = comSocios(sel.alteracoes);
+    const comS = pedeSocios(sel);
     const lista = comS ? socios.map(v => {
       const pre = `socios.${v}`;
       const mesmo = app.querySelector(`[data-mesmo="${v}"]`);
@@ -470,11 +484,14 @@
     }) : [];
     const arquivos = [], files = [];
     const por = (grupo, comoVai) => (anexos.get(grupo) || []).forEach(f => { arquivos.push({ nome: f.name, tamanho: f.size, tipo: f.type || 'application/octet-stream', grupo: comoVai }); files.push(f); });
+    if (tem('contrato')) por(GRUPO_CONTRATO, GRUPO_CONTRATO);
     if (comS && tem('doc')) socios.forEach((v, i) => por(grupoDoSocio(v), grupoDoSocio(i)));
     if (comS) socios.forEach((v, i) => { if (lista[i].estadoCivil === 'casado') por(grupoDaCertidao(v), grupoDaCertidao(i)); });
     por(OUTROS, OUTROS);
     const se = (i, id) => (tem(i) ? valor(id) : '');
-    return { corpo: { tipo: 'alteracao', alteracoes: sel.alteracoes, pedir: sel.pedir, contato: { nome: valor('contato.nome') },
+    const cad = sel.cadastro ? { cadastro: true, empresaNome: se('empresa', 'empresaNome'), cnpj: se('empresa', 'cnpj') } : {};
+    return { corpo: { tipo: 'alteracao', alteracoes: sel.alteracoes, pedir: sel.pedir, ...cad,
+      contato: sel.cadastro ? { nome: valor('contato.nome'), telefone: valor('contato.telefone'), email: valor('contato.email') } : { nome: valor('contato.nome') },
       razao1: se('razao', 'razao1'), razao2: se('razao', 'razao2'), fantasia: se('fantasia', 'fantasia'),
       endereco: empresa, areaTotal: se('area', 'areaTotal'), areaUtilizada: se('area', 'areaUtilizada'), funcionamento: se('horario', 'funcionamento'),
       atividades: se('atividades', 'atividades'), capital: se('capital', 'capital'), empresaTelefone: se('contato', 'empresaTelefone'),

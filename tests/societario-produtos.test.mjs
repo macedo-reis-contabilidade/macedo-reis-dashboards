@@ -6,7 +6,8 @@
 // texto da apresentação (sem valor nenhum: serve pra qualquer cliente e pro anúncio). A abertura tem a mesma
 // documentação, os mesmos prazos e os mesmos primeiros passos da transformação, sem o desenquadramento (o pedido do
 // Samuel). A alteração de empresa (26/11/2026): o que muda decide as etapas, a documentação, o começo dos prazos, o
-// que vai no orçamento e o link do formulário (produtoDaSelecao, linkDoFormulario). E a base comum das imagens
+// que vai no orçamento e o link do formulário (produtoDaSelecao, linkDoFormulario); na empresa que não é cliente do
+// escritório (30/11/2026), a documentação e o link levam também os dados de hoje, e o que muda não mexe. E a base comum das imagens
 // (assets/js/imagens-whats.js), que os planos do MEI também usam.
 // Os valores daqui são inventados.
 // Rodar com: node tests/societario-produtos.test.mjs
@@ -83,7 +84,20 @@ chk('outra cidade: a inscrição na prefeitura nova e a baixa na de antes', igua
   ['Inscrição na prefeitura da cidade nova (Alvará de Localização) e baixa na prefeitura de antes']));
 chk('o escritório que já tem tudo: só confirmar os dados no formulário', igual(produtoDaSelecao(A, { alteracoes: ['contato'], pedir: [] }).documentos,
   [{ grupo: 'Da empresa', itens: [{ t: 'Só confirmar os dados no formulário: o resto o escritório já tem' }] }]) && documentosDaSelecao(null).length === 2);
-chk('a lista do que muda e do que se pede é a do formulário (sem o documento do imóvel, desde 26/11/2026)', ALTERACOES.length === 9 && Object.keys(ITENS).length === 13 && !ITENS.imovel);
+chk('a lista do que muda e do que se pede é a do formulário (sem o documento do imóvel, desde 26/11/2026; com a empresa e o contrato da que não é cliente, desde 30/11/2026)',
+  ALTERACOES.length === 9 && Object.keys(ITENS).length === 15 && !ITENS.imovel && !!ITENS.empresa && !!ITENS.contrato);
+// a empresa que não é cliente do escritório: só as atividades mudam, e a documentação pede também os dados de hoje
+const FORA = { alteracoes: ['atividades'], cadastro: true };
+const F = produtoDaSelecao(A, FORA), SO = produtoDaSelecao(A, { alteracoes: ['atividades'] });
+chk('a empresa que não é cliente: a documentação leva os dados de hoje (a empresa, o contrato e cada sócio) e o que muda', igual(F.documentos.map(g => [g.grupo, g.itens.map(i => i.t)]), [
+  ['Da empresa', ['Razão social e CNPJ da empresa', 'Contrato social com a última alteração (ou o requerimento de empresário)', 'Descrição de todas as atividades, como vão ficar']],
+  ['De cada sócio, ou do titular', ['CNH ou identidade', 'Estado civil e, se for casado, o regime de bens e a certidão de casamento', 'Profissão', 'Endereço completo', 'Conta gov.br nível prata ou ouro']]]), F.documentos);
+chk('e o que muda não mexe: as etapas, o começo e o que vai no orçamento são os de quem marcou só as atividades', igual(itensDa(F), itensDa(SO)) && F.escopo === 'as atividades' && SO.escopo === 'as atividades'
+  && F.inicio === SO.inicio && F.inicio === A.inicio.viabilidade && igual(SO.documentos, [{ grupo: 'Da empresa', itens: [{ t: 'Descrição de todas as atividades, como vão ficar' }] }]));
+chk('o formulário dela leva uns 10 minutos, e a frase da documentação fala dos dados de hoje', F.minutos === 10 && SO.minutos === 5 && /dados de hoje da empresa/.test(F.docSubtitulo) && /Só o que precisamos/.test(SO.docSubtitulo));
+chk('o que o escritório desmarca sai da documentação dela também', igual(produtoDaSelecao(A, { ...FORA, pedir: ['empresa', 'atividades', 'gov'] }).documentos.map(g => [g.grupo, g.itens.length]),
+  [['Da empresa', 2], ['De cada sócio, ou do titular', 1]]));
+chk('a apresentação do anúncio (sem nada marcado) segue sem os dados de hoje', !JSON.stringify(G.documentos).includes('Razão social e CNPJ') && !JSON.stringify(G.documentos).includes('Contrato social'));
 chk('sem preço de sempre: a janela pede pra digitar o do orçamento', /depende do que muda/.test(A.semValores) && T.semValores === undefined && A.minutos === 5);
 
 console.log('A validade do orçamento: o último dia útil do mês seguinte');
@@ -181,6 +195,11 @@ chk('na alteração, o link leva o que muda e o que o escritório já tem; sem a
   linkDoFormulario(A, BASE, VANIR) === 'https://exemplo.github.io/sistema/empresa.html?t=alteracao&m=fantasia,natureza,endereco,contato&n=doc,residencia'
   && linkDoFormulario(A, BASE) === 'https://exemplo.github.io/sistema/empresa.html?t=alteracao' && linkDoFormulario(A, BASE, { alteracoes: [] }) === 'https://exemplo.github.io/sistema/empresa.html?t=alteracao'
   && linkDoFormulario(T, BASE, VANIR) === 'https://exemplo.github.io/sistema/empresa.html?t=transformacao', linkDoFormulario(A, BASE, VANIR));
+chk('na empresa que não é cliente, o link leva o c=1 (os dados de hoje), e a mensagem, os 10 minutos',
+  linkDoFormulario(A, BASE, FORA) === 'https://exemplo.github.io/sistema/empresa.html?t=alteracao&m=atividades&c=1'
+  && linkDoFormulario(A, BASE, { ...FORA, pedir: ['empresa', 'atividades', 'doc', 'civil', 'profissao', 'residencia', 'gov'] }) === 'https://exemplo.github.io/sistema/empresa.html?t=alteracao&m=atividades&n=contrato&c=1'
+  && mensagemDoProduto(F, { nome: 'Fulano', quem: 'Samuel', formulario: linkDoFormulario(A, BASE, FORA) }).includes('(leva uns 10 minutos):\nhttps://exemplo.github.io/sistema/empresa.html?t=alteracao&m=atividades&c=1')
+  && mensagemDoProduto(F, { nome: 'Fulano', quem: 'Samuel' }).includes('O que muda: as atividades.'), linkDoFormulario(A, BASE, FORA));
 const comFormA = mensagemDoProduto(V, { nome: 'Fulano', quem: 'Samuel', formulario: linkDoFormulario(A, BASE, VANIR) });
 chk('e a mensagem da alteração diz que leva uns 5 minutos', comFormA.includes('(leva uns 5 minutos):\nhttps://exemplo.github.io/sistema/empresa.html?t=alteracao&m='), comFormA);
 chk('todo produto da família tem o formulário (o id é um tipo do formulário)', Object.values(PRODUTOS).every(p => tipoDe(p.id) === p.id), Object.values(PRODUTOS).map(p => p.id));

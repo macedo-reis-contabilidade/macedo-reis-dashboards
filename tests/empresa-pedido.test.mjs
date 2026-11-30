@@ -3,13 +3,14 @@
 // avisos pro escritório, o resumo da tarefa (sem CPF nem endereço dos sócios), o texto das respostas que vai pro Drive, o
 // nome de cada anexo na pasta e a pasta do pedido. E a Edge Function empresa-link: importa este arquivo num commit fixado
 // (e o commit tem o de agora), o envio dos documentos é o do mei-link (o das admissões) e a trava de 30 pedidos por hora.
+// A alteração da empresa que não é cliente do escritório (30/11/2026): o cadastro (&c=1) pede os dados de hoje.
 // Os dados daqui são inventados (os CPFs e o CNPJ, válidos pelo dígito, não são de ninguém conhecido).
 // Rodar com: node tests/empresa-pedido.test.mjs
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { TIPOS, tipoDe, ESTADOS_CIVIS, REGIMES, GOVBR, MAX_SOCIOS, MAX_ARQ, MAX_QTD, OUTROS, grupoDoSocio, conferirAnexos, conferirPedido, alertasDoPedido,
   resumoDoPedido, textoDasRespostas, nomeDoAnexo, pastaDoPedido, empresaDoPedido, ALTERACOES, ITENS, itensDe, selecao, paramsDaSelecao, selecaoDoEndereco,
-  emFrase, oQueMuda, comSocios, PERGUNTAS, PERGUNTAS_ALT, AVISO_GOV_ALT, CIVIL, grupoDaCertidao } from '../assets/js/empresa-pedido.js';
+  emFrase, oQueMuda, comSocios, PERGUNTAS, PERGUNTAS_ALT, AVISO_GOV_ALT, CIVIL, grupoDaCertidao, CADASTRO, GRUPO_CONTRATO, pedeSocios } from '../assets/js/empresa-pedido.js';
 import { DOCUMENTOS } from '../assets/js/societario-produtos.js';
 
 const raiz = new URL('../', import.meta.url).pathname;
@@ -119,11 +120,11 @@ chk('a pasta: a 1ª opção de razão social, em maiúsculas', pastaDoPedido(p) 
 console.log('A alteração de empresa (26/11/2026): o que muda e o que pedir');
 chk('o que pode mudar, na ordem da tela', igual(ALTERACOES.map(a => a.id), ['nome', 'fantasia', 'natureza', 'endereco', 'cidade', 'atividades', 'capital', 'socios', 'contato'])
   && TIPOS.alteracao.titulo === 'Alteração de empresa' && TIPOS.alteracao.tarefa === 'Alteração de empresa');
-chk('cada coisa pede itens que existem, e todo item é pedido por alguma', ALTERACOES.every(a => a.pedir.length && a.pedir.every(i => ITENS[i]))
-  && Object.keys(ITENS).every(i => ALTERACOES.some(a => a.pedir.includes(i))));
+chk('cada coisa pede itens que existem, e todo item é pedido por alguma (ou pelo cadastro, na empresa que não é cliente)', ALTERACOES.every(a => a.pedir.length && a.pedir.every(i => ITENS[i]))
+  && Object.keys(ITENS).every(i => ALTERACOES.some(a => a.pedir.includes(i)) || CADASTRO.includes(i)));
 chk('o endereço na mesma cidade e o de outra cidade não vão juntos, e pedem o mesmo', ALTERACOES.find(a => a.id === 'endereco').sai === 'cidade'
   && ALTERACOES.find(a => a.id === 'cidade').sai === 'endereco' && igual(ALTERACOES.find(a => a.id === 'endereco').pedir, ALTERACOES.find(a => a.id === 'cidade').pedir));
-chk('o anexo que se pede: o documento de cada sócio (o do imóvel saiu em 26/11/2026)', igual(Object.keys(ITENS).filter(i => ITENS[i].anexo), ['doc']) && !ITENS.imovel
+chk('os anexos que se pedem: o contrato social (só na empresa que não é cliente) e o documento de cada sócio (o do imóvel saiu em 26/11/2026)', igual(Object.keys(ITENS).filter(i => ITENS[i].anexo), ['contrato', 'doc']) && !ITENS.imovel
   && /gov\.br/.test(ITENS.gov.t) && /Não pedimos a sua senha/.test(ITENS.gov.nota));
 chk('os itens, na ordem da lista', igual(itensDe(['contato', 'fantasia']), ['fantasia', 'contato']) && igual(itensDe(['natureza', 'socios']), ['doc', 'civil', 'profissao', 'residencia', 'gov'])
   && igual(itensDe(['nada']), []) && igual(itensDe(null), []));
@@ -142,9 +143,9 @@ chk('o link de antes com o imóvel no "n" (o escritório já tinha) é lido igua
 chk('o que muda, numa frase', oQueMuda(VANIR.alteracoes) === 'o nome fantasia, a natureza jurídica, o endereço (na mesma cidade) e os contatos (e-mail e telefone)'
   && oQueMuda(['capital']) === 'o capital social' && emFrase(['a', 'b']) === 'a e b' && emFrase([]) === '');
 chk('os sócios, só quando muda a natureza jurídica ou o quadro', comSocios(['natureza']) && comSocios(['socios']) && !comSocios(['endereco', 'contato']));
-chk('o aviso do gov.br da alteração e as perguntas dela: de quem preenche, só o nome; nem a empresa nem o CNPJ',
+chk('o aviso do gov.br da alteração e as perguntas dela: de quem preenche, só o nome; a empresa e o CNPJ, só na que não é cliente',
   /Quem administra/.test(AVISO_GOV_ALT) && /prata ou ouro/.test(AVISO_GOV_ALT) && PERGUNTAS_ALT['contato.nome'] === 'Seu nome'
-  && !('razaoAtual' in PERGUNTAS_ALT) && !('cnpj' in PERGUNTAS_ALT) && !('imovel' in PERGUNTAS_ALT));
+  && !('razaoAtual' in PERGUNTAS_ALT) && PERGUNTAS_ALT.cnpj === 'CNPJ da empresa' && PERGUNTAS_ALT.empresaNome === 'Razão social da empresa' && !('imovel' in PERGUNTAS_ALT));
 
 const END2 = { cep: '95660-000', logradouro: 'Rua Nova Inventada', numero: '20', complemento: '', bairro: 'Centro', cidade: 'Três Coroas', uf: 'RS' };
 const alt = (o = {}) => ({ tipo: 'alteracao', ...VANIR, contato: { nome: 'Beltrano Pai' },
@@ -201,6 +202,66 @@ chk('a empresa e a pasta da alteração: sem a empresa, o nome de quem preencheu
 chk('os avisos do sócio valem na alteração (a certidão que não veio); o sócio único não é aviso',
   alertasDoPedido(pa).length === 1 && /não anexou a certidão de casamento/.test(alertasDoPedido(pa)[0])
   && alertasDoPedido({ ...pa, socios: [{ ...pa.socios[0], govbr: 'bronze' }] }).length === 2 && alertasDoPedido(ccA.pedido).length === 0, alertasDoPedido(pa));
+
+console.log('A alteração da empresa que não é cliente do escritório (30/11/2026): os dados de hoje');
+// o caso: tirar uma atividade de uma empresa que o escritório não atende — só as atividades mudam, e o resto ele não tem
+const FORA = { alteracoes: ['atividades'], pedir: ['empresa', 'contrato', 'atividades', 'doc', 'civil', 'profissao', 'residencia', 'gov'], cadastro: true };
+chk('o cadastro: a empresa, o contrato social e os dados de cada sócio', igual(CADASTRO, ['empresa', 'contrato', 'doc', 'civil', 'profissao', 'residencia', 'gov'])
+  && CADASTRO.every(i => ITENS[i]) && /Razão social e CNPJ/.test(ITENS.empresa.t) && /Contrato social/.test(ITENS.contrato.t) && /requerimento de empresário/.test(ITENS.contrato.t)
+  && ITENS.empresa.de === 'empresa' && ITENS.contrato.de === 'empresa' && GRUPO_CONTRATO === 'contrato');
+chk('os itens com o cadastro, na ordem da lista (os dados de hoje antes do que muda)', igual(itensDe(['atividades'], true), FORA.pedir)
+  && igual(itensDe(['atividades']), ['atividades']) && igual(itensDe(['atividades'], 'sim'), ['atividades']) && igual(itensDe([], true), CADASTRO));
+chk('a seleção com o cadastro diz que é; a de sempre segue só com as duas chaves', igual(selecao(['atividades'], null, true), FORA)
+  && igual(selecao(['atividades']), { alteracoes: ['atividades'], pedir: ['atividades'] }) && igual(selecao(['atividades'], null, 'sim'), { alteracoes: ['atividades'], pedir: ['atividades'] }));
+chk('o link: o c=1, depois do que muda e do que o escritório já tem', paramsDaSelecao(FORA) === 'm=atividades&c=1'
+  && paramsDaSelecao({ ...FORA, pedir: FORA.pedir.filter(i => i !== 'contrato' && i !== 'gov') }) === 'm=atividades&n=contrato,gov&c=1'
+  && paramsDaSelecao({ alteracoes: [], cadastro: true }) === 'c=1' && paramsDaSelecao({ alteracoes: [], cadastro: true, pedir: ['empresa'] }) === 'n=contrato,doc,civil,profissao,residencia,gov&c=1',
+  paramsDaSelecao(FORA));
+chk('e o link lido de volta dá a mesma seleção; sem o c (ou com outro valor), a de sempre', igual(selecaoDoEndereco('atividades', null, '1'), FORA)
+  && igual(selecaoDoEndereco('atividades', 'contrato,gov', '1').pedir, ['empresa', 'atividades', 'doc', 'civil', 'profissao', 'residencia'])
+  && igual(selecaoDoEndereco('atividades', null, '0'), { alteracoes: ['atividades'], pedir: ['atividades'] }) && igual(selecaoDoEndereco('atividades', null, 'true'), { alteracoes: ['atividades'], pedir: ['atividades'] })
+  && igual(selecaoDoEndereco('', null, '1'), { alteracoes: [], pedir: CADASTRO, cadastro: true }));
+chk('os sócios: pelo que muda ou, com o cadastro, com algum item do sócio pedido', pedeSocios(FORA) && !pedeSocios({ alteracoes: ['atividades'], pedir: ['atividades'] })
+  && !pedeSocios({ ...FORA, pedir: ['empresa', 'contrato', 'atividades'] }) && pedeSocios({ alteracoes: ['natureza'], pedir: [] }) && !pedeSocios(null));
+const CNPJ_FORA = '11.222.333/0001-81';
+const fora = (o = {}) => ({ tipo: 'alteracao', alteracoes: ['atividades'], cadastro: true, contato: { nome: 'Beltrano Pai', telefone: '(51) 99999-0000', email: 'Beltrano@Exemplo.com' },
+  empresaNome: 'Oficina Inventada Ltda', cnpj: CNPJ_FORA, atividades: 'Manutenção de motocicletas e venda de peças', socios: [socio()],
+  arquivos: [doc(GRUPO_CONTRATO, 'contrato.pdf'), doc(grupoDoSocio(0))], obs: '', ...o });
+const cf = conferirPedido(fora());
+chk('o caso: o pedido completo passa', !!cf.pedido, cf.faltam);
+const pf = cf.pedido || {};
+chk('limpo: o cadastro, a empresa, o CNPJ só com os dígitos e o WhatsApp e o e-mail de quem preenche', pf.cadastro === true && pf.empresaNome === 'Oficina Inventada Ltda' && pf.cnpj === '11222333000181'
+  && igual(pf.contato, { nome: 'Beltrano Pai', telefone: '51999990000', email: 'beltrano@exemplo.com' }) && igual(pf.alteracoes, ['atividades']) && igual(pf.pedir, FORA.pedir)
+  && pf.socios.length === 1 && pf.socios[0].endereco.cidade === 'Três Coroas' && pf.socios[0].govbr === 'sim' && igual(cf.arquivos.map(a => a.grupo), ['contrato', 'socio-0']), pf);
+chk('sem o WhatsApp, o e-mail, a razão social ou o CNPJ certo, falta cada um', igual(conferirPedido(fora({ contato: { nome: 'Beltrano' } })).faltam, ['contato.telefone', 'contato.email'])
+  && igual(conferirPedido(fora({ empresaNome: 'X', cnpj: '11.222.333/0001-82' })).faltam, ['empresaNome', 'cnpj']) && igual(conferirPedido(fora({ atividades: '' })).faltam, ['atividades']));
+chk('o contrato social e o documento do sócio, pedidos, são obrigatórios', igual(conferirPedido(fora({ arquivos: [doc(grupoDoSocio(0))] })).faltam, ['contrato'])
+  && igual(conferirPedido(fora({ arquivos: [doc(GRUPO_CONTRATO)] })).faltam, ['socios.0.documento']) && igual(conferirPedido(fora({ arquivos: [] })).faltam, ['contrato', 'socios.0.documento']));
+const semDocs = conferirPedido(fora({ pedir: ['empresa', 'atividades'], socios: [socio()], arquivos: [] }));
+chk('o que o escritório desmarcou não se pede: sem o contrato e sem os sócios, passa só com a empresa e as atividades', !!semDocs.pedido && igual(semDocs.pedido.socios, []) && semDocs.pedido.cadastro === true
+  && conferirPedido(fora({ pedir: ['empresa', 'atividades'], arquivos: [doc(GRUPO_CONTRATO)] })).erro === 'Arquivo inválido.');
+chk('sem a empresa pedida, a razão social e o CNPJ ficam vazios, e a tarefa volta a levar o nome de quem preencheu', (() => {
+  const x = conferirPedido(fora({ pedir: FORA.pedir.filter(i => i !== 'empresa') })).pedido;
+  return x.empresaNome === '' && x.cnpj === '' && empresaDoPedido(x) === '' && pastaDoPedido(x) === 'ALTERAÇÃO - BELTRANO PAI';
+})());
+chk('o cadastro só vale dito (true): outro valor é a alteração de sempre, e o contrato anexado não vale', conferirPedido(fora({ cadastro: 'sim', socios: [], arquivos: [doc(GRUPO_CONTRATO)] })).erro === 'Arquivo inválido.'
+  && (() => { const x = conferirPedido(fora({ cadastro: 1, socios: [], arquivos: [] })).pedido; return !('cadastro' in x) && !('cnpj' in x) && x.contato.telefone === '' && igual(x.pedir, ['atividades']); })()
+  && conferirPedido(alt({ arquivos: [doc(GRUPO_CONTRATO)] })).erro === 'Arquivo inválido.');
+chk('a certidão de casamento do sócio casado vale também aqui', (() => {
+  const x = conferirPedido(fora({ socios: [socio({ estadoCivil: 'casado', regime: 'nao_sei' })], arquivos: [doc(GRUPO_CONTRATO), doc(grupoDoSocio(0)), doc(grupoDaCertidao(0), 'certidao.pdf')] }));
+  return !!x.pedido && x.pedido.socios[0].certidao === true && igual(x.arquivos.map(a => a.grupo), ['contrato', 'socio-0', 'certidao-0']);
+})());
+const rf = resumoDoPedido(pf);
+chk('o resumo da tarefa: quem preencheu com o WhatsApp e o e-mail, e a empresa que não é cliente, com o CNPJ',
+  rf.startsWith('Alteração de empresa: o formulário preenchido pelo link.\nQuem preencheu: Beltrano Pai · WhatsApp (51) 99999-0000 · beltrano@exemplo.com\nNão é cliente do escritório: Oficina Inventada Ltda (CNPJ 11.222.333/0001-81).\nO que muda: as atividades')
+  && rf.includes('Atividades: Manutenção de motocicletas e venda de peças') && rf.includes('Sócios (1): Fulana de Tal') && !rf.includes('Não pedido no formulário') && !rf.includes('529') && !rf.includes('Rua Inventada'), rf);
+chk('e o que o escritório desmarcou do cadastro aparece como não pedido', resumoDoPedido(semDocs.pedido).includes('Não pedido no formulário (o escritório já tem): Contrato social com a última alteração (ou o requerimento de empresário) · CNH ou identidade (do sócio)'), resumoDoPedido(semDocs.pedido));
+const tf = textoDasRespostas(pf, '30/11/2026 às 11:00');
+chk('as respostas pro Drive: a empresa antes do que muda', tf.includes('QUEM PREENCHEU\nNome: Beltrano Pai\nWhatsApp: (51) 99999-0000\nE-mail: beltrano@exemplo.com\n\nA EMPRESA (NÃO É CLIENTE DO ESCRITÓRIO)\nRazão social: Oficina Inventada Ltda\nCNPJ: 11.222.333/0001-81\n\nO QUE MUDA\n- Atividades (CNAE)')
+  && tf.includes('SÓCIO 1\nNome: Fulana de Tal\nCPF: 529.982.247-25\nEstado civil: Solteiro(a)') && tf.includes('Conta gov.br prata ou ouro: Sim, prata ou ouro'), tf);
+chk('a tarefa e a pasta saem com a razão social, e o contrato com o nome dele no Drive', empresaDoPedido(pf) === 'Oficina Inventada Ltda' && pastaDoPedido(pf) === 'ALTERAÇÃO - OFICINA INVENTADA LTDA'
+  && nomeDoAnexo(GRUPO_CONTRATO, pf.socios, 'contrato social.pdf') === 'CONTRATO SOCIAL - contrato social.pdf' && nomeDoAnexo('socio-0', pf.socios, 'cnh.pdf') === 'SÓCIO 1 - FULANA DE TAL - cnh.pdf');
+chk('a abertura do formulário diz os dados de hoje e os 10 minutos', /dados de hoje/.test(TIPOS.alteracao.introCadastro) && /10 minutos/.test(TIPOS.alteracao.introCadastro) && /5 minutos/.test(TIPOS.alteracao.intro));
 
 console.log('A Edge Function empresa-link');
 {

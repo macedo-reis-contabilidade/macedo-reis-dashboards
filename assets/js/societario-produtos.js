@@ -16,6 +16,10 @@
 //   que tenhamos e outros não"). Na janela, marca-se o que muda e o que pedir (ALTERACOES e ITENS, de empresa-pedido.js);
 //   as etapas, a documentação, o começo dos prazos, o que muda no orçamento e o link do formulário saem da seleção
 //   (produtoDaSelecao, linkDoFormulario). O preço depende do que muda: sem valor de sempre, digita-se o do orçamento.
+//   Desde 30/11/2026, a empresa que não é cliente do escritório (o caso do Samuel: tirar um CNAE de uma empresa que ele
+//   não atende, "eu precisaria de todos os demais dados mesmo marcando apenas alteração de atividade"): a caixa "Não é
+//   cliente do escritório" da janela põe na documentação e no formulário os dados de hoje (o cadastro: a empresa, o
+//   contrato social e cada sócio); o que muda, que vai no passo a passo e no orçamento, segue o que foi marcado.
 //
 // Aqui ficam o texto de cada produto (PRODUTOS), os valores de sempre (lidos do banco), a validade e a mensagem. Puro,
 // sem DOM e sem banco: as imagens saem de societario-produtos-imagem.js, e a janela, de societario-produtos-janela.js,
@@ -25,7 +29,7 @@
 // ============================================================================
 import { diaUtil, somaDias, isoValida, fmtData } from './rescisao-datas.js';
 import { primeiroNome, reais, artigo } from './mei-planos.js';
-import { ALTERACOES, ITENS, CIVIL, selecao, paramsDaSelecao, oQueMuda } from './empresa-pedido.js';
+import { ALTERACOES, ITENS, CIVIL, selecao, paramsDaSelecao, oQueMuda, itensDe } from './empresa-pedido.js';
 
 // ---------- o que os produtos têm em comum ----------
 // a apresentação (as duas primeiras imagens: servem pra qualquer cliente e não têm valor nenhum)
@@ -159,16 +163,17 @@ export const produtoDe = id => (Object.prototype.hasOwnProperty.call(PRODUTOS, i
 
 // ---------- a alteração: o produto da seleção ----------
 // a documentação da seleção: o que pedir, da empresa e de cada sócio; sem nada marcado (a apresentação do anúncio), tudo o
-// que a alteração pode pedir, conforme o que muda
+// que a alteração pode pedir, conforme o que muda (sem os dados de hoje, que são só da empresa que não é cliente)
 export function documentosDaSelecao(sel) {
-  const marcou = !!(sel && sel.alteracoes && sel.alteracoes.length);
-  const ids = marcou ? (sel.pedir || []) : Object.keys(ITENS);
+  const cadastro = !!(sel && sel.cadastro);
+  const marcou = !!(sel && sel.alteracoes && sel.alteracoes.length) || cadastro;
+  const ids = marcou ? (sel.pedir || []) : itensDe(ALTERACOES.map(a => a.id));
   const de = quem => ids.filter(i => ITENS[i] && ITENS[i].de === quem).map(i => (ITENS[i].nota ? { t: ITENS[i].t, nota: ITENS[i].nota } : { t: ITENS[i].t }));
   const empresa = de('empresa'), socio = de('socio');
   if (!marcou) return [{ grupo: 'Da empresa, conforme o que muda', itens: empresa }, { grupo: 'De cada sócio, quando muda a natureza jurídica ou o quadro de sócios', itens: socio }];
   const g = [];
   if (empresa.length) g.push({ grupo: 'Da empresa', itens: empresa });
-  if (socio.length) g.push({ grupo: 'De cada sócio', itens: socio });
+  if (socio.length) g.push({ grupo: cadastro ? 'De cada sócio, ou do titular' : 'De cada sócio', itens: socio });
   if (!g.length) g.push({ grupo: 'Da empresa', itens: [{ t: 'Só confirmar os dados no formulário: o resto o escritório já tem' }] });
   return g;
 }
@@ -181,17 +186,20 @@ function linhaDaEtapa(it, ids) {
   return it.t;
 }
 // o produto como a imagem e a mensagem o usam: na alteração, as etapas, a documentação, o começo dos prazos e o que muda
-// (escopo) saem da seleção ({ alteracoes, pedir }); os outros produtos voltam como são
+// (escopo) saem da seleção ({ alteracoes, pedir, cadastro }); os outros produtos voltam como são. Na empresa que não é
+// cliente (cadastro), a documentação leva também os dados de hoje, e o formulário, uns 10 minutos
 export function produtoDaSelecao(p, sel) {
   if (!p || !p.selecionavel) return p;
-  const s = selecao(sel && sel.alteracoes, sel && sel.pedir != null ? sel.pedir : null);
+  const s = selecao(sel && sel.alteracoes, sel && sel.pedir != null ? sel.pedir : null, !!(sel && sel.cadastro));
   const ids = s.alteracoes;
   const etapas = p.etapas.map(e => ({ ...e, itens: e.itens.map(it => linhaDaEtapa(it, ids)).filter(Boolean) }))
     .filter(e => e.itens.length).map((e, i) => ({ ...e, n: i + 1 }));
   const viab = (p.etapas[0].itens[0].se || []).some(x => ids.includes(x));
   return {
     ...p, selecao: s, etapas, documentos: documentosDaSelecao(s),
-    docSubtitulo: ids.length ? 'Só o que precisamos para o que muda. Vai tudo pelo formulário do link.' : 'Conforme o que muda, pedimos só o que for preciso.',
+    docSubtitulo: s.cadastro ? 'O que precisamos para o que muda e os dados de hoje da empresa. Vai tudo pelo formulário do link.'
+      : ids.length ? 'Só o que precisamos para o que muda. Vai tudo pelo formulário do link.' : 'Conforme o que muda, pedimos só o que for preciso.',
+    minutos: s.cadastro ? 10 : p.minutos,
     inicio: !ids.length ? p.inicio.geral : viab ? p.inicio.viabilidade : p.inicio.dbe,
     escopo: ids.length ? oQueMuda(ids) : ''
   };
@@ -279,8 +287,9 @@ export function dadosDoOrcamento({ cliente = '', dia, valores = {} } = {}) {
 // o link do formulário do produto (empresa.html?t=<id do produto>, 24/11/2026): o cliente preenche os dados da empresa e
 // de cada sócio e anexa os documentos; o pedido vira tarefa na agenda (a Edge Function empresa-link). base: o endereço da
 // tela que monta o link (location.href)
-// Na alteração, o link leva a seleção (sel: { alteracoes, pedir }): "&m=…" (o que muda) e, quando não se pede tudo,
-// "&n=…" (o que o escritório já tem) — o formulário pergunta só o resto; sem a seleção, o cliente marca o que muda
+// Na alteração, o link leva a seleção (sel: { alteracoes, pedir, cadastro }): "&m=…" (o que muda), quando não se pede
+// tudo, "&n=…" (o que o escritório já tem) e, na empresa que não é cliente, "&c=1" (os dados de hoje) — o formulário
+// pergunta só o resto; sem a seleção, o cliente marca o que muda
 export function linkDoFormulario(p, base, sel = null) {
   if (!p || !p.id) return '';
   const extra = p.selecionavel && sel ? paramsDaSelecao(sel) : '';

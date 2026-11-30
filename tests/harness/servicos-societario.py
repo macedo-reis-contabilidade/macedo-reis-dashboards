@@ -25,6 +25,9 @@ Confere:
  11. a alteração de empresa: o que muda e o que pedir (nada marcado, a janela pede pra marcar; o endereço na mesma cidade
      e o de outra cidade não vão juntos; desmarcar o que o escritório já tem), o link com a seleção, a mensagem com o que
      muda, o preço digitado (não há valor de sempre), o nome dos arquivos e o formulário na ficha;
+ 12. a alteração da empresa que não é cliente do escritório (30/11/2026): a caixa "Não é cliente do escritório" põe no
+     que pedir os dados de hoje (a empresa, o contrato social e cada sócio, todos marcados), sem mexer no que muda; o
+     link ganha o &c=1 e a mensagem, os 10 minutos; desmarcar um item vai pro &n=; desmarcar a caixa volta ao de antes;
 e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -328,6 +331,39 @@ def main():
            and 'pergunta ao cliente o que muda' in txt('#sFormTexto'), 'na ficha, o material e o formulário de quem marca o que muda')
         p.keyboard.press('Escape')
         ok(espera(p, "() => !document.getElementById('ovServico').classList.contains('is-open')"), 'Esc fecha a ficha')
+
+        print('12. A alteração da empresa que não é cliente do escritório')
+        p.click('[data-material="alteracao-empresa"]')
+        ok(espera(p, ABERTA) and espera(p, PRONTAS_ALT, 12000) and p.is_visible('#spCadastro') and not p.is_checked('#spCadastro')
+           and 'Não é cliente do escritório' in txt('#spAlt'), 'a caixa "Não é cliente do escritório", desmarcada')
+        p.check('#spMuda [data-sp-alt="atividades"]')
+        ok(p.evaluate(ITENS) == 'atividades', 'só as atividades: pede só a descrição delas → ' + p.evaluate(ITENS))
+        link_so = base + 'empresa.html?t=alteracao&m=atividades'
+        ok(espera(p, "() => document.getElementById('spMsg').value.split('\\n').includes(%s)" % json.dumps(link_so)), 'e o link só com o que muda')
+        p.check('#spCadastro')
+        ok(p.evaluate(ITENS) == 'empresa,contrato,atividades,doc,civil,profissao,residencia,gov' and p.evaluate(MARCADAS) == 'atividades',
+           'com a caixa, o que pedir ganha os dados de hoje, todos marcados, e o que muda não mexe → ' + p.evaluate(ITENS))
+        ok('Razão social e CNPJ da empresa' in txt('#spPedir') and 'Contrato social com a última alteração' in txt('#spPedir') and 'De cada sócio, ou do titular' in txt('#spPedir'),
+           'a empresa, o contrato social e cada sócio (ou o titular)')
+        link_c = base + 'empresa.html?t=alteracao&m=atividades&c=1'
+        ok(espera(p, "() => document.getElementById('spMsg').value.split('\\n').includes(%s)" % json.dumps(link_c)), 'o link ganha o c=1')
+        msg = p.input_value('#spMsg')
+        ok('O que muda: as atividades.' in msg and '(leva uns 10 minutos)' in msg, 'a mensagem segue dizendo só as atividades, e que leva uns 10 minutos')
+        ok(espera(p, PRONTAS_ALT, 12000), 'as imagens se refazem')
+        tam = p.evaluate(TAMANHOS)
+        ok(len(tam) == 3 and all(850 <= w <= 1080 and 400 < h <= 1600 for w, h in tam), 'as três seguem no tamanho → ' + str(tam))
+        p.uncheck('#spPedir [data-sp-item="contrato"]')
+        link_n = base + 'empresa.html?t=alteracao&m=atividades&n=contrato&c=1'
+        ok(espera(p, "() => document.getElementById('spMsg').value.split('\\n').includes(%s)" % json.dumps(link_n)), 'desmarcar o contrato (o escritório já tem) vai pro link')
+        p.uncheck('#spCadastro')
+        ok(p.evaluate(ITENS) == 'atividades' and espera(p, "() => document.getElementById('spMsg').value.split('\\n').includes(%s)" % json.dumps(link_so))
+           and '(leva uns 5 minutos)' in p.input_value('#spMsg'), 'desmarcar a caixa volta ao de antes')
+        p.keyboard.press('Escape')
+        ok(espera(p, FECHADA), 'Esc fecha')
+        p.click('[data-material="alteracao-empresa"]')
+        ok(espera(p, ABERTA) and espera(p, PRONTAS_ALT, 12000) and not p.is_checked('#spCadastro') and p.evaluate(MARCADAS) == '', 'abre de novo limpa, com a caixa desmarcada')
+        p.keyboard.press('Escape')
+        ok(espera(p, FECHADA), 'Esc fecha')
 
         ok(not erros, 'nenhum erro de JavaScript' + ('' if not erros else ' → ' + ' | '.join(erros[:3])))
         b.close()

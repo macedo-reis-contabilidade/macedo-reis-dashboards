@@ -13,6 +13,11 @@
 // email nao faz sentido por nesse caso"), sem a razão social e o CNPJ da empresa (o escritório sabe de quem é: a tarefa e
 // a pasta levam o nome de quem preencheu) e sem o documento do imóvel; e, nos três, o sócio casado ganha onde anexar a
 // certidão de casamento (opcional: sem ela, a tarefa avisa).
+// Desde 30/11/2026, a alteração da empresa que não é cliente do escritório (o caso do Samuel: tirar um CNAE de uma empresa
+// que ele não atende — "eu precisaria de todos os demais dados mesmo marcando apenas alteração de atividade"): o link leva
+// &c=1 (o cadastro) e, além do que muda, o formulário pede os dados de hoje — a razão social e o CNPJ, o contrato social
+// com a última alteração (anexo), os dados e o documento de cada sócio, ou do titular (CADASTRO), e o WhatsApp e o e-mail
+// de quem preenche. Cada item segue podendo ficar de fora (&n=…). A tarefa e a pasta saem com a razão social.
 // Aqui ficam as perguntas, a conferência do pedido, o resumo da tarefa, o texto das respostas que vai pro Drive e o nome de
 // cada anexo. Um arquivo só pro link e pra Edge Function empresa-link, que importa este do repositório num commit fixado
 // (tests/empresa-pedido.test.mjs confere). Puro, sem DOM e sem banco.
@@ -29,7 +34,9 @@ export const TIPOS = {
   transformacao: { titulo: 'Transformação do MEI em ME', tarefa: 'Transformação do MEI em ME',
     intro: 'Preencha os dados da empresa e de cada sócio e anexe o documento de cada um. Leva uns 10 minutos. Com tudo em mãos, a gente começa a transformação e fala com você pelo WhatsApp.' },
   alteracao: { titulo: 'Alteração de empresa', tarefa: 'Alteração de empresa',
-    intro: 'Preencha o que vai mudar na empresa e anexe o que for pedido. Leva uns 5 minutos. Com tudo em mãos, a gente começa a alteração e fala com você pelo WhatsApp.' }
+    intro: 'Preencha o que vai mudar na empresa e anexe o que for pedido. Leva uns 5 minutos. Com tudo em mãos, a gente começa a alteração e fala com você pelo WhatsApp.',
+    // a empresa que não é cliente do escritório: o formulário pede também os dados de hoje
+    introCadastro: 'Preencha o que vai mudar na empresa e os dados de hoje, dela e de cada sócio, e anexe o que for pedido. Leva uns 10 minutos. Com tudo em mãos, a gente começa a alteração e fala com você pelo WhatsApp.' }
 };
 export const tipoDe = t => (Object.prototype.hasOwnProperty.call(TIPOS, t) ? t : null);
 
@@ -53,6 +60,8 @@ export const CIVIL = 'Estado civil e, se for casado, o regime de bens e a certid
 // o que se pede: o texto da documentação (a imagem, a janela e o formulário) e de quem é (da empresa ou de cada sócio);
 // a ordem daqui é a da lista
 export const ITENS = {
+  empresa: { de: 'empresa', t: 'Razão social e CNPJ da empresa' },
+  contrato: { de: 'empresa', t: 'Contrato social com a última alteração (ou o requerimento de empresário)', anexo: true },
   razao: { de: 'empresa', t: 'Nome empresarial novo: duas opções' },
   fantasia: { de: 'empresa', t: 'Nome fantasia novo' },
   endereco: { de: 'empresa', t: 'Endereço novo, completo' },
@@ -69,12 +78,19 @@ export const ITENS = {
 };
 const ALT = new Map(ALTERACOES.map(a => [a.id, a]));
 const listaDe = v => (Array.isArray(v) ? v : String(v == null ? '' : v).split(',')).map(x => String(x == null ? '' : x).trim()).filter(Boolean);
-// os itens que as alterações pedem, na ordem de ITENS
-export const itensDe = ids => Object.keys(ITENS).filter(i => (ids || []).some(id => ALT.has(id) && ALT.get(id).pedir.includes(i)));
+// o cadastro (30/11/2026): o que se pede a mais da empresa que não é cliente do escritório, mude o que mudar — a empresa
+// (a razão social e o CNPJ), o contrato social (anexo) e os dados e o documento de cada sócio, ou do titular
+export const CADASTRO = ['empresa', 'contrato', 'doc', 'civil', 'profissao', 'residencia', 'gov'];
+// o grupo do anexo do contrato social
+export const GRUPO_CONTRATO = 'contrato';
+// os itens que as alterações pedem (com o cadastro, também os dele), na ordem de ITENS
+export const itensDe = (ids, cadastro = false) => Object.keys(ITENS).filter(i => (cadastro === true && CADASTRO.includes(i))
+  || (ids || []).some(id => ALT.has(id) && ALT.get(id).pedir.includes(i)));
 // a seleção: as alterações marcadas (conferidas, sem repetir, na ordem de ALTERACOES; das duas do endereço, fica a
-// primeira) e o que pedir (os itens delas que vieram; sem a lista — null —, todos). Vem do endereço do link ("a,b") ou de
-// uma lista
-export function selecao(alteracoes, pedir = null) {
+// primeira), o que pedir (os itens delas que vieram; sem a lista — null —, todos) e, na empresa que não é cliente, o
+// cadastro (a chave só existe quando é: a seleção de sempre segue com as duas de antes). Vem do endereço do link ("a,b")
+// ou de uma lista
+export function selecao(alteracoes, pedir = null, cadastro = false) {
   const marcadas = [];
   for (const id of listaDe(alteracoes)) {
     const a = ALT.get(id);
@@ -82,24 +98,29 @@ export function selecao(alteracoes, pedir = null) {
     marcadas.push(id);
   }
   const ids = ALTERACOES.map(a => a.id).filter(id => marcadas.includes(id));
-  const todos = itensDe(ids);
-  if (pedir == null) return { alteracoes: ids, pedir: todos };
+  const cad = cadastro === true ? { cadastro: true } : {};
+  const todos = itensDe(ids, cadastro === true);
+  if (pedir == null) return { alteracoes: ids, pedir: todos, ...cad };
   const quer = new Set(listaDe(pedir));
-  return { alteracoes: ids, pedir: todos.filter(i => quer.has(i)) };
+  return { alteracoes: ids, pedir: todos.filter(i => quer.has(i)), ...cad };
 }
-// o endereço do link: "m=…" (o que muda) e, quando o escritório não pede tudo, "&n=…" (o que não pedir, que ele já tem);
-// sem alteração, nada
+// o endereço do link: "m=…" (o que muda), quando o escritório não pede tudo, "&n=…" (o que não pedir, que ele já tem) e,
+// na empresa que não é cliente, "&c=1" (o cadastro); sem alteração e sem cadastro, nada
 export function paramsDaSelecao(sel) {
-  const s = selecao(sel && sel.alteracoes, sel && sel.pedir != null ? sel.pedir : null);
-  if (!s.alteracoes.length) return '';
-  const fora = itensDe(s.alteracoes).filter(i => !s.pedir.includes(i));
-  return 'm=' + s.alteracoes.join(',') + (fora.length ? '&n=' + fora.join(',') : '');
+  const s = selecao(sel && sel.alteracoes, sel && sel.pedir != null ? sel.pedir : null, !!(sel && sel.cadastro));
+  const partes = [];
+  if (s.alteracoes.length) partes.push('m=' + s.alteracoes.join(','));
+  const fora = itensDe(s.alteracoes, !!s.cadastro).filter(i => !s.pedir.includes(i));
+  if (fora.length) partes.push('n=' + fora.join(','));
+  if (s.cadastro) partes.push('c=1');
+  return partes.join('&');
 }
-// a seleção que o link traz (o m e o n do endereço)
-export function selecaoDoEndereco(m, n) {
-  const s = selecao(m, null);
+// a seleção que o link traz (o m, o n e o c do endereço)
+export function selecaoDoEndereco(m, n, c = null) {
+  const cad = c === true || c === '1';
+  const s = selecao(m, null, cad);
   const fora = new Set(listaDe(n));
-  return { alteracoes: s.alteracoes, pedir: s.pedir.filter(i => !fora.has(i)) };
+  return { alteracoes: s.alteracoes, pedir: s.pedir.filter(i => !fora.has(i)), ...(cad ? { cadastro: true } : {}) };
 }
 // "o nome fantasia, a natureza jurídica e o endereço (na mesma cidade)"
 export function emFrase(partes) {
@@ -109,6 +130,9 @@ export function emFrase(partes) {
 export const oQueMuda = ids => emFrase(listaDe(ids).filter(id => ALT.has(id)).map(id => ALT.get(id).curto));
 // pede os dados de cada sócio: quando muda a natureza jurídica ou o quadro de sócios
 export const comSocios = ids => (ids || []).some(id => id === 'natureza' || id === 'socios');
+// a seleção pede os sócios: pelo que muda (acima) ou, na empresa que não é cliente, com algum item do sócio pedido
+export const pedeSocios = sel => comSocios(sel && sel.alteracoes)
+  || !!(sel && sel.cadastro && (sel.pedir || []).some(i => ITENS[i] && ITENS[i].de === 'socio'));
 export const AVISO_GOV_ALT = 'Quem administra a empresa precisa da conta gov.br nível prata ou ouro para assinar a alteração.';
 
 export const AVISO_GOV = 'Cada sócio precisa da conta gov.br nível prata ou ouro para assinar o Contrato Social.';
@@ -149,7 +173,10 @@ export const PERGUNTAS_ALT = {
   'contato.nome': 'Seu nome', alteracoes: 'O que vai mudar na empresa?',
   razao1: 'Nome empresarial novo: 1ª opção', razao2: 'Nome empresarial novo: 2ª opção', fantasia: 'Nome fantasia novo',
   atividades: 'Descrição de todas as atividades, como vão ficar', capital: 'Capital social novo (R$)',
-  empresaTelefone: 'Telefone novo da empresa', empresaEmail: 'E-mail novo da empresa', endereco: 'Endereço novo da empresa'
+  empresaTelefone: 'Telefone novo da empresa', empresaEmail: 'E-mail novo da empresa', endereco: 'Endereço novo da empresa',
+  // a empresa que não é cliente do escritório
+  empresaNome: 'Razão social da empresa', cnpj: 'CNPJ da empresa',
+  contrato: 'Contrato social com a última alteração (ou o requerimento de empresário)'
 };
 
 const texto = (v, n) => [...String(v == null ? '' : v).replace(/\s+/g, ' ').trim()].slice(0, n).join('').trim();
@@ -224,15 +251,17 @@ const TODOS_DO_SOCIO = { civil: true, profissao: true, residencia: true, gov: tr
 
 // a alteração: quem preenche (só o nome: o escritório sabe de quem é a empresa e fala com a pessoa pelo WhatsApp), o que
 // muda e só o que foi pedido. O que muda e o que pedir vêm do corpo e são conferidos de novo aqui (selecao): pedir menos só
-// tira perguntas
+// tira perguntas. Na empresa que não é cliente (b.cadastro), também o WhatsApp e o e-mail de quem preenche, a razão social
+// e o CNPJ, o contrato social anexado e os sócios, cada um quando pedido
 function conferirAlteracao(b) {
   const faltam = [];
-  const sel = selecao(b.alteracoes, Array.isArray(b.pedir) ? b.pedir : null);
+  const sel = selecao(b.alteracoes, Array.isArray(b.pedir) ? b.pedir : null, b.cadastro === true);
   const tem = i => sel.pedir.includes(i);
+  const cad = !!sel.cadastro;
   const c = b.contato && typeof b.contato === 'object' ? b.contato : {};
   const p = {
     tipo: 'alteracao', alteracoes: sel.alteracoes, pedir: sel.pedir,
-    contato: { nome: texto(c.nome, 160), telefone: '', email: '' },
+    contato: { nome: texto(c.nome, 160), telefone: cad ? soDigitos(c.telefone).slice(0, 13) : '', email: cad ? texto(c.email, 160).toLowerCase() : '' },
     razao1: tem('razao') ? texto(b.razao1, 160) : '', razao2: tem('razao') ? texto(b.razao2, 160) : '', fantasia: tem('fantasia') ? texto(b.fantasia, 120) : '',
     atividades: tem('atividades') ? textoLongo(b.atividades, 3000) : '', capital: tem('capital') ? lerValor(b.capital) : null,
     funcionamento: tem('horario') ? textoLongo(b.funcionamento, 500) : '',
@@ -240,8 +269,17 @@ function conferirAlteracao(b) {
     empresaTelefone: tem('contato') ? soDigitos(b.empresaTelefone).slice(0, 13) : '', empresaEmail: tem('contato') ? texto(b.empresaEmail, 160).toLowerCase() : '',
     obs: textoLongo(b.obs, 2000)
   };
+  if (cad) {
+    p.cadastro = true;
+    p.empresaNome = tem('empresa') ? texto(b.empresaNome, 160) : '';
+    p.cnpj = tem('empresa') ? normalizarDocumento(b.cnpj).slice(0, 14) : '';
+  }
   if (!sel.alteracoes.length) faltam.push('alteracoes');
   if ([...p.contato.nome].length < 2) faltam.push('contato.nome');
+  if (cad && p.contato.telefone.length < 10) faltam.push('contato.telefone');
+  if (cad && !emailOk(p.contato.email)) faltam.push('contato.email');
+  if (tem('empresa') && [...p.empresaNome].length < 3) faltam.push('empresaNome');
+  if (tem('empresa') && !cnpjValido(p.cnpj)) faltam.push('cnpj');
   if (tem('razao') && [...p.razao1].length < 3) faltam.push('razao1');
   if (tem('razao') && ([...p.razao2].length < 3 || (p.razao1 && semAcento(p.razao2) === semAcento(p.razao1)))) faltam.push('razao2');
   if (tem('fantasia') && [...p.fantasia].length < 2) faltam.push('fantasia');
@@ -253,12 +291,14 @@ function conferirAlteracao(b) {
   if (tem('contato') && p.empresaTelefone.length < 10) faltam.push('empresaTelefone');
   if (tem('contato') && !emailOk(p.empresaEmail)) faltam.push('empresaEmail');
   p.endereco = tem('endereco') ? endereco(b.endereco, 'endereco', faltam) : null;
-  p.socios = comSocios(sel.alteracoes)
+  p.socios = pedeSocios(sel)
     ? conferirSocios(b.socios, faltam, { civil: tem('civil'), profissao: tem('profissao'), residencia: tem('residencia'), gov: tem('gov') }) : [];
 
-  // o documento de cada sócio, quando pedido, é obrigatório; a certidão de casamento e os outros documentos, não
-  const anexos = conferirAnexos(b.arquivos, p.socios.length, certidoesDe(p.socios));
+  // o contrato social e o documento de cada sócio, quando pedidos, são obrigatórios; a certidão de casamento e os outros
+  // documentos, não
+  const anexos = conferirAnexos(b.arquivos, p.socios.length, [...certidoesDe(p.socios), ...(tem('contrato') ? [GRUPO_CONTRATO] : [])]);
   if (anexos.erro) return { faltam: ['arquivos'], erro: anexos.erro };
+  if (tem('contrato') && !anexos.lista.some(a => a.grupo === GRUPO_CONTRATO)) faltam.push('contrato');
   if (tem('doc')) p.socios.forEach((_, i) => { if (!anexos.lista.some(a => a.grupo === grupoDoSocio(i))) faltam.push(`socios.${i}.documento`); });
   if (faltam.length) return { faltam, erro: faltam.length === 1 ? 'Falta 1 resposta.' : 'Faltam ' + faltam.length + ' respostas.' };
   marcarCertidoes(p.socios, anexos.lista);
@@ -336,7 +376,9 @@ const civil = s => opcao(ESTADOS_CIVIS, s.estadoCivil) + (s.estadoCivil === 'cas
 const certidao = s => (s.estadoCivil === 'casado' && typeof s.certidao === 'boolean' ? [`Certidão de casamento: ${s.certidao ? 'anexada' : 'não anexada'}`] : []);
 
 // o que o escritório não pediu (desmarcou na janela da Vitrine, porque já tem): os textos dos itens
-const naoPedidos = p => itensDe(p.alteracoes || []).filter(i => !(p.pedir || []).includes(i)).map(i => ITENS[i].t + (ITENS[i].de === 'socio' ? ' (do sócio)' : ''));
+const naoPedidos = p => itensDe(p.alteracoes || [], p.cadastro === true).filter(i => !(p.pedir || []).includes(i)).map(i => ITENS[i].t + (ITENS[i].de === 'socio' ? ' (do sócio)' : ''));
+// a empresa do pedido de quem não é cliente: "RAZÃO SOCIAL (CNPJ 12.345.678/0001-90)"
+const empresaComCnpj = p => [p.empresaNome, p.cnpj ? `(CNPJ ${formatCNPJ(p.cnpj)})` : ''].filter(Boolean).join(' ');
 const cidadeUf = e => [e && e.cidade, e && e.uf].filter(Boolean).join('/');
 
 // o resumo da tarefa (a agenda, que a equipe toda vê): sem CPF e sem endereço dos sócios — o resto está no Drive
@@ -348,6 +390,7 @@ export function resumoDoPedido(p = {}) {
     `Quem preencheu: ${c.nome || '—'}` + (c.telefone ? ' · WhatsApp ' + formatarTelefone(c.telefone) : '') + (c.email ? ' · ' + c.email : '')
   ];
   if (p.tipo === 'alteracao') {
+    if (p.cadastro) linhas.push('Não é cliente do escritório' + (empresaComCnpj(p) ? ': ' + empresaComCnpj(p) : '') + '.');
     linhas.push('O que muda: ' + (oQueMuda(p.alteracoes) || '—'));
     if (p.razao1) linhas.push(`Razão social nova: 1ª opção ${p.razao1} · 2ª opção ${p.razao2}`);
     if (p.fantasia) linhas.push('Nome fantasia novo: ' + p.fantasia);
@@ -381,6 +424,12 @@ export function textoDasRespostas(p = {}, quando = '') {
   if (c.email) L.push(`E-mail: ${c.email}`);
   L.push('');
   if (p.tipo === 'alteracao') {
+    if (p.cadastro) {
+      L.push('A EMPRESA (NÃO É CLIENTE DO ESCRITÓRIO)');
+      if (p.empresaNome) L.push(`Razão social: ${p.empresaNome}`);
+      if (p.cnpj) L.push(`CNPJ: ${formatCNPJ(p.cnpj)}`);
+      L.push('');
+    }
     L.push('O QUE MUDA', ...(p.alteracoes || []).map(id => '- ' + ((ALTERACOES.find(a => a.id === id) || {}).rotulo || id)), '');
     if (p.razao1) L.push('NOME EMPRESARIAL NOVO', `1ª opção: ${p.razao1}`, `2ª opção: ${p.razao2}`, '');
     if (p.fantasia) L.push('NOME FANTASIA NOVO', p.fantasia, '');
@@ -425,9 +474,10 @@ export function textoDasRespostas(p = {}, quando = '') {
 }
 
 // o nome de cada anexo na pasta do Drive: "SÓCIO 1 - FULANO DE TAL - cnh.pdf", "SÓCIO 2 - FULANA - CERTIDÃO DE CASAMENTO -
-// certidao.pdf" ou "OUTROS - contrato.pdf"
+// certidao.pdf", "CONTRATO SOCIAL - contrato.pdf" (o da empresa que não é cliente) ou "OUTROS - contrato.pdf"
 export function nomeDoAnexo(grupo, socios, nome) {
   const arq = String(nome || 'arquivo').replace(/[\u0000-\u001f\/\\]+/g, ' ').trim().slice(0, 120) || 'arquivo';
+  if (String(grupo || '') === GRUPO_CONTRATO) return 'CONTRATO SOCIAL - ' + arq;
   const m = /^(socio|certidao)-(\d+)$/.exec(String(grupo || ''));
   if (!m) return 'OUTROS - ' + arq;
   const i = Number(m[2]);
@@ -436,13 +486,14 @@ export function nomeDoAnexo(grupo, socios, nome) {
 }
 
 // a empresa do pedido (a coluna empresa e o título da tarefa): a 1ª opção de razão social; na alteração, nenhuma (o
-// formulário não pergunta: o escritório sabe de quem é), e a tarefa leva o nome de quem preencheu
-export const empresaDoPedido = p => String((p && p.tipo !== 'alteracao' && p.razao1) || '');
+// formulário não pergunta: o escritório sabe de quem é), e a tarefa leva o nome de quem preencheu — fora a empresa que não
+// é cliente, que diz a razão social
+export const empresaDoPedido = p => String((p && (p.tipo === 'alteracao' ? p.empresaNome : p.razao1)) || '');
 // a pasta do pedido no Drive, em maiúsculas (o padrão do Drive): a empresa; na alteração, "ALTERAÇÃO - " e o nome de quem
-// preencheu
+// preencheu (ou a razão social, na empresa que não é cliente)
 export const pastaDoPedido = p => {
   const alt = !!(p && p.tipo === 'alteracao');
-  const base = alt ? ((p.contato || {}).nome || '') : empresaDoPedido(p);
+  const base = alt ? (empresaDoPedido(p) || (p.contato || {}).nome || '') : empresaDoPedido(p);
   const nome = String(base).toUpperCase().replace(/[\u0000-\u001f\/\\]+/g, ' ').replace(/\s+/g, ' ').trim();
   if (!nome) return 'PEDIDO';
   return ((alt ? 'ALTERAÇÃO - ' : '') + nome).slice(0, 150);
