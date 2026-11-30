@@ -222,6 +222,10 @@ def main():
            '7. "Sem prazo definido" recolhido, com quantas')
         p.click('#agSemPrazo summary')
         p.wait_for_selector('[data-sptask="t41"]', timeout=4000)
+        # a escolha é gravada no evento toggle do <details>, que chega um instante depois de ele abrir: ler na hora (e
+        # recarregar em seguida) às vezes passava na frente dele, e o teste falhava sem nada errado na tela (30/11/2026)
+        try: p.wait_for_function("() => localStorage.getItem('mr_agenda_semprazo') === '1'", timeout=4000)
+        except Exception: pass
         ok(p.evaluate("() => localStorage.getItem('mr_agenda_semprazo')") == '1', '7. aberto, e a escolha fica no navegador')
         p.reload()
         p.wait_for_selector('#sdDia .sd-anel', timeout=8000)
