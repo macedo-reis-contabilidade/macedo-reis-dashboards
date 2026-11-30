@@ -77,18 +77,31 @@ export function regraDoItem(item, ufOrigem, regras) {
 // de outro NCM da mesma posição da regra (os 4 primeiros dígitos), vindo dos estados dela, entra no ST quando o nome tem
 // uma palavra de `nomes_entram` (cão, gato, a marca) e fica fora com uma de `nomes_fora` (cavalo, bezerro…); com as
 // duas, entra (o "sabor peixe" da ração de gato); sem nenhuma, fica a conferir — fora das contas até a palavra entrar
-// numa das listas
+// numa das listas.
+// O que não é ração (30/11/2026, pedido da Thalia: o "MOLHO P/ CAES…" de uma nota entrava no ST pela palavra CÃES): a
+// palavra de `nomes_fora` tira o item SEMPRE — mesmo com palavra de `nomes_entram` e mesmo com o NCM da regra — quando
+// abre o nome (o nome começa pelo que o produto é: MOLHO P/ CÃES…) ou quando é um trecho de duas palavras ou mais
+// (TAPETE HIGIÊNICO), em qualquer lugar do nome. A palavra sozinha no meio do nome segue cedendo (pode ser só o sabor:
+// a ração de gato "carne ao molho" não é molho)
 export const semAcento = s => String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '');
 // o nome em palavras: maiúsculas, sem acento e sem pontuação ("G. N. ADULTO" → G, N, ADULTO)
 export const palavrasDoNome = s => semAcento(s).toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
 // a palavra (ou o trecho, "GRAN NATURE") está no nome: cada pedaço, em sequência, no começo de uma palavra do nome — o
 // plural entra ("GATO" pega "GATOS") —; o pedaço de até 3 letras, só a palavra inteira ("CAT" não pega "CATARINENSE")
-export function nomeTem(nome, termo) {
+export const nomeTem = (nome, termo) => ondeNoNome(nome, termo) >= 0;
+// onde o trecho está no nome: a posição da palavra em que ele começa (0 = abre o nome), ou -1
+export function ondeNoNome(nome, termo) {
   const p = Array.isArray(nome) ? nome : palavrasDoNome(nome), t = palavrasDoNome(termo);
-  if (!t.length) return false;
+  if (!t.length) return -1;
   const bate = (a, b) => b.length <= 3 ? a === b : a.startsWith(b);
-  for (let k = 0; k + t.length <= p.length; k++) if (t.every((b, j) => bate(p[k + j], b))) return true;
-  return false;
+  for (let k = 0; k + t.length <= p.length; k++) if (t.every((b, j) => bate(p[k + j], b))) return k;
+  return -1;
+}
+// a palavra de nomes_fora que tira o item sempre (30/11/2026): a que abre o nome, ou o trecho de duas palavras ou mais
+// em qualquer lugar dele; null = nenhuma
+export function foraQueTira(regra, nome) {
+  const p = Array.isArray(nome) ? nome : palavrasDoNome(nome);
+  return ((regra && regra.nomes_fora) || []).find(t => { const k = ondeNoNome(p, t); return k === 0 || (k > 0 && palavrasDoNome(t).length >= 2); }) || null;
 }
 // a lista digitada na regra ("cão, gato; GRAN NATURE" ou uma por linha) → em maiúsculas, como os nomes das notas, sem
 // repetir (sem olhar maiúscula e acento), até 300 nomes de até 60 letras
@@ -103,11 +116,21 @@ export function lerNomes(texto) {
 }
 
 // como o item entra no ICMS-ST (28/10/2026): { regra, como } — 'ncm' (o NCM da regra), 'nome' (outro NCM da mesma posição
-// e uma palavra de nomes_entram, em `palavra`), 'fora' (a mesma posição e uma de nomes_fora, em `palavra`: segue como
-// qualquer item — a 4%, vai pro DIFAL) ou 'conferir' (a mesma posição, sem palavra de nenhuma lista); null = sem regra
+// e uma palavra de nomes_entram, em `palavra`), 'fora' (uma de nomes_fora, em `palavra`: segue como qualquer item — a
+// 4%, vai pro DIFAL) ou 'conferir' (a mesma posição, sem palavra de nenhuma lista); null = sem regra. O 'fora' (30/11/2026):
+// a palavra que tira sempre (foraQueTira), também do item com o NCM da regra; ou, no outro NCM da posição, a palavra
+// sozinha no meio do nome sem nenhuma de nomes_entram. O item que entra com uma palavra de nomes_fora no meio do nome a
+// leva em `cede` (a tela diz por que ela não tirou)
 export function classificarItem(item, ufOrigem, regras) {
+  const nome = palavrasDoNome(item && item.descricao);
+  const cedeDe = regra => ((regra && regra.nomes_fora) || []).find(t => nomeTem(nome, t)) || null;
   const direta = regraDoItem(item, ufOrigem, regras);
-  if (direta) return { regra: direta, como: 'ncm' };
+  if (direta) {
+    const tira = foraQueTira(direta, nome);
+    if (tira) return { regra: direta, como: 'fora', palavra: tira };
+    const cede = cedeDe(direta);
+    return cede ? { regra: direta, como: 'ncm', cede } : { regra: direta, como: 'ncm' };
+  }
   const ncm = digitos(item && item.ncm), uf = String(ufOrigem || '').toUpperCase();
   if (ncm.length < 4 || !uf) return null;
   const regra = (regras || []).filter(r => {
@@ -115,10 +138,11 @@ export function classificarItem(item, ufOrigem, regras) {
     return rn && rn.length > 4 && ncm.slice(0, 4) === rn.slice(0, 4) && (r.ufs || []).includes(uf);
   }).sort((a, b) => ncmDaRegra(b.ncm).length - ncmDaRegra(a.ncm).length)[0];
   if (!regra) return null;
-  const nome = palavrasDoNome(item.descricao);
+  const tira = foraQueTira(regra, nome);
+  if (tira) return { regra, como: 'fora', palavra: tira };
   const entra = (regra.nomes_entram || []).find(t => nomeTem(nome, t));
-  if (entra) return { regra, como: 'nome', palavra: entra };
-  const fora = (regra.nomes_fora || []).find(t => nomeTem(nome, t));
+  const fora = cedeDe(regra);
+  if (entra) return fora ? { regra, como: 'nome', palavra: entra, cede: fora } : { regra, como: 'nome', palavra: entra };
   if (fora) return { regra, como: 'fora', palavra: fora };
   return { regra, como: 'conferir' };
 }
@@ -147,7 +171,9 @@ export const semAliquota = i => n(i && i.icms_valor) > 0 && (i.icms_aliquota == 
 // nota com os totais dela (o totalizador por nota da tela, 27/10/2026, pedido da Thalia: comparar nota a nota com a
 // conferência dela sem somar produto por produto); no ST, a base e o ICMS são os dos itens que entram na conta (sem o ST
 // retido e com a base do ICMS). Os itens da mesma posição do NCM da regra (28/10/2026, classificarItem): pelo nome, no
-// ST; os de nome de fora, em `fora` (e a 4%, no DIFAL); os sem palavra, em `conferir`, fora das duas contas
+// ST; os de nome de fora, em `fora` (e a 4%, no DIFAL); os sem palavra, em `conferir`, fora das duas contas. Desde
+// 30/11/2026, o `fora` leva também o item com o NCM da regra que o nome tirou (o que não é ração), e o item do ST com
+// uma palavra de fora no meio do nome a leva em `cede`
 export function conferirEmpresa(docs, itensPorDoc, regras, docEmpresa) {
   const diferencial = [], st = [], conferir = [], fora = [], incompletas = [];
   const totais = {
@@ -160,7 +186,7 @@ export function conferirEmpresa(docs, itensPorDoc, regras, docEmpresa) {
     if (itens.some(semAliquota)) incompletas.push(d);
     const cls = itens.map(i => ({ i, c: classificarItem(i, d.emit_uf, regras) }));
     const comSt = cls.filter(x => x.c && (x.c.como === 'ncm' || x.c.como === 'nome'))
-      .map(x => ({ ...x.i, regra: x.c.regra, como: x.c.como, palavra: x.c.palavra || null }));
+      .map(x => ({ ...x.i, regra: x.c.regra, como: x.c.como, palavra: x.c.palavra || null, ...(x.c.cede ? { cede: x.c.cede } : {}) }));
     const duvida = cls.filter(x => x.c && x.c.como === 'conferir').map(x => ({ ...x.i, regra: x.c.regra }));
     const peloNome = cls.filter(x => x.c && x.c.como === 'fora').map(x => ({ ...x.i, regra: x.c.regra, palavra: x.c.palavra }));
     // o item da regra de ST vai só pro ST, mesmo a 4%: o ST já leva o imposto até a alíquota do RS, e o DIFAL dele seria

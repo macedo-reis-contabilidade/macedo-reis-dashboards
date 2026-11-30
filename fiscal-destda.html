@@ -162,7 +162,7 @@
     .ds-regra-nomes { grid-column:1 / -1; display:grid; grid-template-columns:1fr 1fr; gap:8px 12px; }
     .ds-regra-nomes label { display:flex; flex-direction:column; gap:4px; font-size:12px; font-weight:600; color:var(--brand-light); }
     .ds-regra-nomes label small { font-weight:400; color:var(--text-muted); }
-    .ds-regra-nomes .textarea { width:100%; min-height:62px; font-size:12.5px; }
+    .ds-regra-nomes .textarea { width:100%; min-height:62px; font-size:12.5px; margin-top:auto; }   /* as duas caixas na mesma linha, com a explicação de uma maior que a da outra */
     .ds-regra-cab { font-size:11px; color:var(--brand-light); font-weight:600; border-bottom:1px solid var(--line); padding-bottom:6px; }
     @media (max-width:760px){ .ds-regra { grid-template-columns:1fr; } .ds-regra-cab { display:none; } .ds-regra-nomes { grid-template-columns:1fr; } }
     /* a data de entrada (26/11/2026): a nota conta no mês em que entrou na empresa, como na Domínio — a marca na linha da
@@ -297,7 +297,8 @@
       <details class="ds-sec" id="secRegras">
         <summary><h2>Regras de ICMS-ST na entrada</h2><div class="ds-regras-resumo" id="regrasResumo"></div></summary>
         <p class="ds-vazio" style="margin-top:12px;">O NCM (pode ser só o começo dele) vindo destes estados entra na conferência com qualquer alíquota — o ICMS-ST é recolhido aqui, mesmo que a nota não traga. Vale pra todas as empresas da lista.<br>
-          Com o NCM completo, o item de outro NCM da mesma posição (os 4 primeiros dígitos — como a ração pet que o fornecedor pôs no 2309.90.10) é separado pelo nome: com uma palavra de "Nomes que entram", entra na conta; com uma de "Nomes que ficam fora" (de cavalo, de gado), não; sem nenhuma, fica "a conferir". As palavras vão separadas por vírgula, sem diferença de acento e de maiúscula, e valem pelo começo da palavra no nome (GATO acha GATOS); com até 3 letras, só a palavra inteira (CAT não acha CATARINENSE). Com uma palavra de cada lista, entra.</p>
+          Com o NCM completo, o item de outro NCM da mesma posição (os 4 primeiros dígitos — como a ração pet que o fornecedor pôs no 2309.90.10) é separado pelo nome: com uma palavra de "Nomes que entram", entra na conta; com uma de "Nomes que ficam fora" (de cavalo, de gado), não; sem nenhuma, fica "a conferir". As palavras vão separadas por vírgula, sem diferença de acento e de maiúscula, e valem pelo começo da palavra no nome (GATO acha GATOS); com até 3 letras, só a palavra inteira (CAT não acha CATARINENSE). Com uma palavra de cada lista, entra (pode ser só o sabor: a ração de gato sabor peixe).<br>
+          Pra tirar o que não é ração: a palavra de "Nomes que ficam fora" que abre o nome do item (MOLHO, no "MOLHO P/ CÃES…") ou que é um trecho de duas palavras ou mais (TAPETE HIGIÊNICO) tira o item sempre, mesmo com palavra de "Nomes que entram" e mesmo com o NCM da regra.</p>
         <div id="regras"></div>
         <div class="ds-acoes"><button class="btn btn-ghost btn-sm" id="btnNovaRegra">+ Nova regra</button></div>
       </details>
@@ -1008,6 +1009,7 @@ function linhasDasNotas(empId, cat, notas, cel){
           return '<tr class="ds-i" data-n="' + esc(k) + '"' + g + (noGrupo && abre ? '' : ' hidden') + '><td></td><td></td>'
             + '<td>' + esc(i.descricao || '—') + '<small>NCM ' + esc(ncmFormatado(i.ncm) || '—') + (i.cfop ? ' · CFOP ' + esc(i.cfop) : '') + '</small>'
             + (i.como === 'nome' ? '<small class="ds-pelo-nome">entrou pelo nome: ' + esc(i.palavra) + '</small>' : '')
+            + (i.cede ? '<small>tem ' + esc(i.cede) + ', de "Nomes que ficam fora", no meio do nome: sozinha, não tira</small>' : '')
             + (aviso ? '<small class="ds-sem">' + esc(aviso) + '</small>' : '') + '</td>' + cel.item(i) + '</tr>';
         }).join('')
       + linhaDaEntrada(x.doc, k, g, noGrupo && abre, cel.colunas);
@@ -1029,7 +1031,7 @@ function textoDaConta(){
 }
 function textoDaContaSt(){
   return 'ICMS-ST = a base do ICMS dos itens da regra × ' + ALIQUOTA_INTERNA_RS + '% (a alíquota do RS) − o ICMS destacado neles, nota por nota, sem MVA. '
-    + 'O item com o ST já retido pelo fornecedor fica fora da conta. O de outro NCM da mesma posição (os 4 primeiros dígitos, como o 2309.90.10 da ração) entra pelo nome, pelas listas da regra.';
+    + 'O item com o ST já retido pelo fornecedor fica fora da conta. O de outro NCM da mesma posição (os 4 primeiros dígitos, como o 2309.90.10 da ração) entra pelo nome, pelas listas da regra; o que o nome diz que não é ração fica fora, mesmo com o NCM da regra.';
 }
 // os itens a conferir (28/10/2026): outro NCM da mesma posição da regra, sem palavra de nenhuma lista dela — fora da conta
 // até a Thalia pôr uma palavra do nome (a marca) numa das listas, em Regras
@@ -1048,7 +1050,8 @@ function itensAConferir(conf){
       + celulasDoItem(i) + '</tr>')).join('')
     + '</tbody></table></div>';
 }
-// os que o nome tirou da regra (o EQUIMIL, de cavalo): a lista embaixo, pra ver o que ficou de fora e por quê
+// os que o nome tirou da regra (o EQUIMIL, de cavalo; o MOLHO P/ CÃES, que não é ração — 30/11/2026): a lista embaixo, pra
+// ver o que ficou de fora e por quê
 function itensForaPeloNome(conf){
   if (!conf.fora.length) return '';
   return '<p class="ds-fora">Ficou fora pelo nome: ' + conf.fora.flatMap(x => x.itens.map(i => esc(i.descricao || '—') + ' (nota ' + esc(x.doc.numero || '—') + ', por "' + esc(i.palavra) + '")')).join('; ') + '.</p>';
@@ -1232,8 +1235,8 @@ function desenharRegras(){
       + '<div class="ds-regra-nomes">'
       + '<label>Nomes que entram <small>outro NCM da mesma posição com uma destas palavras entra na conta</small>'
       + '<textarea class="textarea" data-campo="nomes_entram" rows="2" placeholder="CÃO, GATO, a marca da ração…">' + esc((r.nomes_entram || []).join(', ')) + '</textarea></label>'
-      + '<label>Nomes que ficam fora <small>com uma destas e nenhuma da outra lista, fica fora</small>'
-      + '<textarea class="textarea" data-campo="nomes_fora" rows="2" placeholder="CAVALO, BOVINO, AVES…">' + esc((r.nomes_fora || []).join(', ')) + '</textarea></label>'
+      + '<label>Nomes que ficam fora <small>abrindo o nome do item, ou em trecho de duas palavras ou mais, tira sempre; no meio do nome, só sem palavra da outra lista</small>'
+      + '<textarea class="textarea" data-campo="nomes_fora" rows="2" placeholder="CAVALO, BOVINO, MOLHO, TAPETE HIGIÊNICO…">' + esc((r.nomes_fora || []).join(', ')) + '</textarea></label>'
       + '</div>'
       + '<span class="ds-regra-msg" role="status"></span></div>').join('');
 }
@@ -1277,7 +1280,9 @@ $('regras').addEventListener('click', async ev => {
   const mesma = [...document.querySelectorAll('.ds-regra')].find(l => salva.id && l.dataset.id === String(salva.id));
   if (mesma) {
     const m = mesma.querySelector('.ds-regra-msg');
-    m.textContent = 'Salva — a conferência já usa.' + (nasDuas.length ? ' ' + nasDuas.join(', ') + (nasDuas.length === 1 ? ' está' : ' estão') + ' nas duas listas: vale a de entrar.' : '');
+    // nas duas listas (30/11/2026): a de ficar fora vence quando abre o nome do item ou é um trecho; no meio do nome, entra
+    m.textContent = 'Salva — a conferência já usa.' + (nasDuas.length ? ' ' + nasDuas.join(', ') + (nasDuas.length === 1 ? ' está' : ' estão')
+      + ' nas duas listas: fica fora quando abre o nome do item ou é um trecho de duas palavras ou mais; no meio do nome, entra.' : '');
     m.className = 'ds-regra-msg ds-ok';
   }
 });

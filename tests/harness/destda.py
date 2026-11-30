@@ -55,6 +55,11 @@ Confere, nos temas escuro e claro:
      mês" na linha; a sem nota de entrada que a Domínio diz que não comprou mercadoria no mês (as saídas lá, as compras
      zeradas) vai sozinha pra "Sem nada a recolher", sem botão; a que a Domínio diz que comprou segue em "Falta importar",
      com o "Não teve"; o mês da Domínio que não se lê não para a conferência; o card no Fiscal conta todas;
+  9. o que não é ração (30/11/2026, pedido da Thalia: o "molho p/ cães" entrava no ST pela palavra CÃES): sem a palavra
+     na regra, o molho entra pelo nome; com MOLHO e TAPETE HIGIÊNICO em "Nomes que ficam fora", o molho sai — o de outro
+     NCM da posição e o do NCM da regra —, o tapete sai pelo trecho, mesmo depois da marca, e os três aparecem em "Ficou
+     fora pelo nome"; a ração "carne ao molho" segue na conta, dizendo por que a palavra não a tirou; o tapete de outra
+     posição do NCM nunca entra; a palavra nas duas listas avisa como vale;
 e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -772,7 +777,8 @@ def fluxo(b, base, tema, erros):
     p.fill('.ds-regra[data-id="rg1"] [data-campo="nomes_entram"]', 'CÃO, CÃES, GATO, FILHOTE, GRAN NATURE, G. N., MARCA NOVA, Aves')
     salvar_regra(p, 'rg1')
     p.wait_for_function("() => /Salva/.test(document.querySelector('.ds-regra[data-id=\"rg1\"] .ds-regra-msg').textContent)", timeout=3000)
-    ok(msg_regra(p, 'rg1') == 'Salva — a conferência já usa. AVES está nas duas listas: vale a de entrar.', f'a palavra nas duas listas avisa ({msg_regra(p, "rg1")!r})')
+    ok(msg_regra(p, 'rg1') == 'Salva — a conferência já usa. AVES está nas duas listas: fica fora quando abre o nome do item ou é um trecho de duas palavras ou mais; no meio do nome, entra.',
+       f'a palavra nas duas listas avisa ({msg_regra(p, "rg1")!r})')
     p.click('#secRegras > summary')
     abrir_aba(p, 'difal')
     ok(valores(p, 'd1') == ['DIFAL: R$ 91,00 1 nota'] and '4% ficou fora do DIFAL' not in p.inner_text('.ds-emp[data-empresa="d1"]'),
@@ -922,6 +928,83 @@ def simples(b, base, tema, erros):
     ok(selo == '6 empresas', f'o card no Fiscal conta as do Simples também ({selo})')
     cx.close()
 
+# 9. o que não é ração (30/11/2026, pedido da Thalia): num contexto à parte, com uma nota de SC de 07/2026 — o molho p/
+# cães (outro NCM da posição), o tapete higiênico (outra posição do NCM), a ração de gato, a ração "carne ao molho", o
+# molho com o NCM da regra e o tapete que o fornecedor pôs na posição da ração, depois da marca
+def item_nr(n, ncm, desc, valor):
+    return {'id': 'nr' + str(n), 'documento_id': 'ndnr', 'n_item': n, 'ncm': ncm, 'descricao': desc, 'cfop': '6102', 'valor_total': valor,
+            'icms_valor': round(valor * 0.12, 2), 'icms_st_valor': 0, 'icms_base': valor, 'icms_aliquota': 12, 'icms_st_base': None}
+NAO_RACAO = {
+    'docs': [{'id': 'ndnr', 'cliente_id': 'd1', 'importacao_id': None, 'chave': '42260789000000000100550010000010101000010109', 'modelo': '55', 'numero': '1010',
+              'data_emissao': '2026-07-10', 'tipo': 'entrada', 'status': 'autorizada', 'emit_doc': '89000000000100', 'emit_nome': 'RACOES SC TESTE SA',
+              'emit_uf': 'SC', 'dest_doc': EMP['d1'], 'tp_nf': 1, 'data_entrada': None, 'entrada_origem': None}],
+    'itens': [item_nr(1, '23099060', 'MOLHO P/ CAES GRAN NATURE (12X1) 3KG', 20), item_nr(2, '96190000', 'TAPETE HIGIENICO GRAN NATURE (12X7) FD', 80),
+              item_nr(3, '23099010', 'RACAO GRAN NATURE GATOS CASTRADOS 10KG', 200), item_nr(4, '23099010', 'SACHE GATO ADULTO CARNE AO MOLHO 85G', 100),
+              item_nr(5, '23091000', 'MOLHO P/ GATOS 1KG', 50), item_nr(6, '23099010', 'GRAN NATURE TAPETE HIGIENICO PET (7X1)', 30)],
+}
+SEMEAR_NAO_RACAO = """
+(() => {
+  const X = %s;
+  const d = Object.getOwnPropertyDescriptor(window, '__mockDb');
+  Object.defineProperty(window, '__mockDb', { configurable: true, get: d.get, set(v) {
+    d.set(v);
+    v.nf_documentos = v.nf_documentos.concat(X.docs);
+    v.nf_itens = v.nf_itens.concat(X.itens);
+  } });
+})();
+""" % json.dumps(NAO_RACAO, ensure_ascii=False)
+
+def nao_racao(b, base, tema, erros):
+    cx = b.new_context(viewport={'width': 1400, 'height': 900})
+    p = cx.new_page()
+    p.on('pageerror', lambda e: erros.append(f'{tema} (9): {e}'))
+    p.add_init_script(f"localStorage.setItem('mr_tema', '{tema}');")
+    p.add_init_script(TOUR); p.add_init_script(SEMEAR); p.add_init_script(SEMEAR_NAO_RACAO)
+    p.clock.set_fixed_time('2026-10-27T12:00:00')
+    p.route('**/cdnjs.cloudflare.com/**', lambda r: r.abort())
+    emp = '.ds-emp[data-empresa="d1"]'
+    st_da = lambda: linhas(p, emp + ' table.ds-st tbody tr')
+
+    print(f'[{tema}] 9. O que não é ração (30/11/2026, pedido da Thalia: o molho p/ cães e o tapete higiênico)')
+    p.goto(base + 'fiscal-destda.html?mes=2026-07')
+    esperar_mes(p, '07/2026')
+    abrir_aba(p, 'st')
+    abrir_empresa(p, 'd1')
+    ok(cards(p) == ['d1'] and valores(p, 'd1') == ['ICMS-ST a recolher: R$ 20,00 1 nota']
+       and st_da() == [['10/07/2026', '1010', 'RACOES SC TESTE SA SC', '5', '400,00', '400,00', '', '48,00', '0,00', '20,00']],
+       f'sem a palavra na regra, o molho entra pelo nome: 5 itens, 17% de 400 − 48 = 20,00; o tapete de outra posição do NCM, nunca ({valores(p, "d1")}, {st_da()})')
+    abrir_nota(p, 'd1', 'ds-st', '1010')
+    nomes = [l[2] for l in st_da()[1:]]
+    ok(nomes[0] == 'MOLHO P/ CAES GRAN NATURE (12X1) 3KG NCM 2309.90.60 · CFOP 6102 entrou pelo nome: CÃES' and not any('TAPETE HIGIENICO GRAN NATURE (12X7)' in t for t in nomes)
+       and 'Ficou fora pelo nome' not in p.inner_text(emp), f'o molho na conta, pela palavra CÃES ({nomes})')
+
+    p.click('#secRegras > summary')
+    fora = '.ds-regra[data-id="rg1"] [data-campo="nomes_fora"]'
+    ok('abrindo o nome do item, ou em trecho de duas palavras ou mais, tira sempre' in p.inner_text('.ds-regra[data-id="rg1"]')
+       and 'Pra tirar o que não é ração' in p.inner_text('#secRegras'), 'as regras dizem como se tira o que não é ração')
+    p.fill(fora, p.input_value(fora) + ', molho, tapete higiênico')
+    salvar_regra(p, 'rg1')
+    p.wait_for_function("() => /Salva/.test(document.querySelector('.ds-regra[data-id=\"rg1\"] .ds-regra-msg').textContent)", timeout=3000)
+    ok(db(p, "window.__mockDb.destda_regras_st.find(r => r.id === 'rg1').nomes_fora") == ['CAVALO', 'EQUINO', 'BEZERRO', 'TERNERON', 'AVES', 'MOLHO', 'TAPETE HIGIÊNICO']
+       and msg_regra(p, 'rg1') == 'Salva — a conferência já usa.', 'MOLHO e TAPETE HIGIÊNICO entram em "Nomes que ficam fora"')
+    linhas_st = st_da()
+    ok(valores(p, 'd1') == ['ICMS-ST a recolher: R$ 15,00 1 nota']
+       and linhas_st[0] == ['10/07/2026', '1010', 'RACOES SC TESTE SA SC', '2', '300,00', '300,00', '', '36,00', '0,00', '15,00'],
+       f'na hora, só as duas rações na conta: 17% de 300 − 36 = 15,00 ({valores(p, "d1")}, {linhas_st[:1]})')
+    nomes = [l[2] for l in linhas_st[1:]]
+    ok(nomes == ['RACAO GRAN NATURE GATOS CASTRADOS 10KG NCM 2309.90.10 · CFOP 6102 entrou pelo nome: GATO',
+                 'SACHE GATO ADULTO CARNE AO MOLHO 85G NCM 2309.90.10 · CFOP 6102 entrou pelo nome: GATO tem MOLHO, de "Nomes que ficam fora", no meio do nome: sozinha, não tira'],
+       f'a ração "carne ao molho" segue na conta e diz por que a palavra não a tirou; a outra ração, sem o aviso ({nomes})')
+    c1 = p.inner_text(emp)
+    ok('Ficou fora pelo nome: MOLHO P/ CAES GRAN NATURE (12X1) 3KG (nota 1010, por "MOLHO"); MOLHO P/ GATOS 1KG (nota 1010, por "MOLHO"); '
+       'GRAN NATURE TAPETE HIGIENICO PET (7X1) (nota 1010, por "TAPETE HIGIÊNICO").' in c1,
+       'o molho (o de outro NCM da posição e o do NCM da regra) e o tapete depois da marca ficam fora, com a palavra de cada um')
+    ok('MOLHO P/' not in p.text_content(emp + ' table.ds-st') and 'TAPETE' not in p.text_content(emp + ' table.ds-st')
+       and p.locator(emp + ' table.ds-conf').count() == 0 and p.locator(emp + ' table.ds-dif').count() == 0,
+       'nenhum deles na tabela do ST, nada a conferir e nada no DIFAL (os itens são a 12%)')
+    p.screenshot(path=str(FOTOS / f'{tema}-destda-nao-racao.png'), full_page=True)
+    cx.close()
+
 def main():
     from playwright.sync_api import sync_playwright
     montar_site()
@@ -932,6 +1015,7 @@ def main():
         for tema in ('escuro', 'claro'):
             fluxo(b, base, tema, erros)
             simples(b, base, tema, erros)
+            nao_racao(b, base, tema, erros)
         b.close()
     srv.shutdown()
     for e in erros:

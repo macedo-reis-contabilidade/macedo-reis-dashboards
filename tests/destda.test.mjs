@@ -2,7 +2,7 @@
 // ração pet dos estados da regra (o ICMS-ST na entrada), a leitura dos estados e o mês. Dados inventados (CNPJ com o
 // dígito errado, nada de cliente). Rodar com: node tests/destda.test.mjs
 import { lerUfs, ncmDaRegra, ncmFormatado, ehQuatro, regraDoItem, notaDeFora, conferirEmpresa, mesAnterior, limitesDoMes,
-  rotuloDoMes, situacaoDaEmpresa, difalDaNota, stDaNota, stRetido, stSemBase, agruparNotas, nomeTem, lerNomes, classificarItem,
+  rotuloDoMes, situacaoDaEmpresa, difalDaNota, stDaNota, stRetido, stSemBase, agruparNotas, nomeTem, ondeNoNome, foraQueTira, lerNomes, classificarItem,
   ALIQUOTA_INTERNA_RS, UFS, dataDoMes, noMes, entrouNoutroMes, saiuDoMes, viradaDoMes, DIAS_DA_VIRADA, primeiroDoMesSeguinte,
   problemaDaEntrada, entradaSugerida, dadosDaChave, cnpjFormatado, chaveDaNota, datasDaLista, aplicarLista, faltamPorEmpresa,
   empresasDaConferencia, semCompraNaDominio, MERCADORIA_NA_DOMINIO } from '../assets/js/destda.js';
@@ -151,7 +151,10 @@ chk('o trecho em sequência, sem a pontuação: GRAN NATURE, G. N. e SOFT C.', n
 chk('a lista digitada: vírgula, ponto e vírgula ou linha, sem repetir (maiúscula e acento não contam), em maiúsculas como os nomes das notas',
   JSON.stringify(lerNomes('cão, gato; GRAN NATURE\nG. N.,  CAO , Gato,,')) === JSON.stringify(['CÃO', 'GATO', 'GRAN NATURE', 'G. N.']), lerNomes('cão, gato; GRAN NATURE\nG. N.,  CAO , Gato,,'));
 const cl = (descricao, ncm = '23099010', uf = 'SC', regras = [PET]) => classificarItem({ ncm, descricao }, uf, regras);
-chk('o NCM da regra entra direto, sem olhar o nome', cl('EQUIMIL', '23091000').como === 'ncm');
+chk('o NCM da regra entra direto: a palavra de fora sozinha no meio do nome não tira (o sabor), e o item a leva em `cede`',
+  cl('RACAO GATOS ADULTOS SABOR PEIXE', '23091000').como === 'ncm' && cl('RACAO GATOS ADULTOS SABOR PEIXE', '23091000').cede === 'PEIXE'
+  && cl('RACAO CAES ADULTOS', '23091000').como === 'ncm' && !('cede' in cl('RACAO CAES ADULTOS', '23091000')));
+chk('o NCM da regra com o nome que abre por uma palavra de fora: fica fora (30/11/2026)', cl('EQUIMIL', '23091000').como === 'fora' && cl('EQUIMIL', '23091000').palavra === 'EQUIMIL');
 chk('2309.90.10 com cão ou gato no nome: entra, dizendo a palavra', cl('RACAO CAES ADULTOS ZIGDOG CARNE PREMIUM').como === 'nome' && cl('RACAO CAES ADULTOS').palavra === 'CÃES'
   && cl('GRAN NATURE GATOS CASTRADOS SALMAO 10,1 KG').como === 'nome');
 chk('pela marca: GRAN NATURE, G. N. e SOFT C. entram', ['GRAN NATURE ADULTOS 15 KG', 'G. N. ADULTO XTREME SUP. PREM. 15 KG', 'SOFT C. PREMIUM FRANGO E ARROZ 10,1 KG'].every(d => cl(d).como === 'nome'));
@@ -160,7 +163,9 @@ chk('com as duas palavras, entra: o "sabor peixe" da ração de gato', cl('RACAO
 chk('sem palavra de nenhuma lista: a conferir', cl('MARCA NOVA ADULTOS 15 KG').como === 'conferir' && cl('MARCA NOVA ADULTOS 15 KG').regra === PET);
 chk('de estado fora da regra ou de outra posição do NCM: sem regra', cl('RACAO GATOS', '23099010', 'PR') === null && cl('RACAO GATOS', '23011000') === null
   && cl('RACAO GATOS', '') === null);
-chk('a regra com o NCM de 4 dígitos pega a posição toda direto, sem os nomes', cl('EQUIMIL', '23099010', 'SC', [{ ...PET, ncm: '2309' }]).como === 'ncm');
+chk('a regra com o NCM de 4 dígitos pega a posição toda direto, sem os nomes — salvo o nome que abre por uma palavra de fora',
+  cl('RACAO EQUINOS 40KG', '23099010', 'SC', [{ ...PET, ncm: '2309' }]).como === 'ncm' && cl('MARCA NOVA ADULTOS', '23099010', 'SC', [{ ...PET, ncm: '2309' }]).como === 'ncm'
+  && cl('EQUIMIL', '23099010', 'SC', [{ ...PET, ncm: '2309' }]).como === 'fora');
 const nm = conferirEmpresa([nota('p1', { numero: '601' }), nota('p2', { numero: '602', data_emissao: '2026-09-11' })], new Map([
   ['p1', [item(1, { ncm: '23099010', descricao: 'RACAO GATOS ADULTOS', icms_aliquota: 12, icms_base: 1000, icms_valor: 120, valor_total: 1000 }),
           item(2, { ncm: '23099010', descricao: 'EQUIMIL WL SC/40KG', icms_aliquota: 12, icms_base: 2000, icms_valor: 240, valor_total: 2000 }),
@@ -190,6 +195,56 @@ const tres = conferirEmpresa([nota('t1', { numero: '1' }), nota('t2', { numero: 
 ]), [PET], EMPRESA);
 chk('as três notas da Thalia, com a bonificação: 88,16 + 87,71 + 7,38 = 183,25, tudo pelo nome', tres.st.map(x => x.recolher).join('|') === '88.16|87.71|7.38'
   && tres.totais.st.recolher === 183.25 && tres.conferir.length === 0, [tres.st.map(x => x.recolher), tres.totais.st.recolher]);
+
+// 30/11/2026, pedido da Thalia: numa nota de SC, o "molho p/ cães" entrava no ST pela palavra CÃES (e pela marca), e o
+// tapete higiênico não é ração. A palavra de nomes_fora que abre o nome, ou o trecho de duas palavras ou mais, tira sempre
+console.log('O que não é ração (30/11/2026, pedido da Thalia):');
+const NAO_RACAO = { ...PET, nomes_fora: [...PET.nomes_fora, 'MOLHO', 'TAPETE HIGIÊNICO', 'FRANGO DE CORTE'] };
+const MOLHO = 'MOLHO P/ CAES G.N. GRAN FINALE (12X1) 3KG', TAPETE = 'TAPETE HIGIENICO GRAN NATURE (12X7) FD';
+const SACHE = 'Racao Umida Whiskas Sache Gato Adulto Carne Ao Molho 85g 20';
+const cn = (descricao, ncm = '23099010', uf = 'SC') => classificarItem({ ncm, descricao }, uf, [NAO_RACAO]);
+chk('onde o trecho está no nome: 0 quando abre o nome, a posição da palavra no meio, -1 sem ele',
+  ondeNoNome(MOLHO, 'MOLHO') === 0 && ondeNoNome(SACHE, 'MOLHO') === 8 && ondeNoNome(SACHE, 'TAPETE') === -1 && ondeNoNome('', 'MOLHO') === -1
+  && ondeNoNome(TAPETE, 'TAPETE HIGIÊNICO') === 0 && ondeNoNome('GRAN NATURE TAPETE HIGIENICO', 'TAPETE HIGIÊNICO') === 2,
+  [ondeNoNome(MOLHO, 'MOLHO'), ondeNoNome(SACHE, 'MOLHO'), ondeNoNome('GRAN NATURE TAPETE HIGIENICO', 'TAPETE HIGIÊNICO')]);
+chk('tira sempre: a palavra que abre o nome e o trecho de duas palavras ou mais em qualquer lugar; a sozinha no meio do nome, não',
+  foraQueTira(NAO_RACAO, MOLHO) === 'MOLHO' && foraQueTira(NAO_RACAO, 'GRAN NATURE TAPETE HIGIENICO (12X7)') === 'TAPETE HIGIÊNICO'
+  && foraQueTira(NAO_RACAO, 'RACAO INICIAL FRANGO DE CORTE 25KG') === 'FRANGO DE CORTE' && foraQueTira(NAO_RACAO, SACHE) === null
+  && foraQueTira(NAO_RACAO, 'RACAO GATOS ADULTOS SABOR PEIXE') === null && foraQueTira(NAO_RACAO, 'PEIXES ORNAMENTAIS 100G') === 'PEIXE'
+  && foraQueTira({}, MOLHO) === null && foraQueTira(null, MOLHO) === null);
+chk('o molho p/ cães fica fora, mesmo com CÃES e a marca no nome, dizendo a palavra', cn(MOLHO, '23099060').como === 'fora' && cn(MOLHO, '23099060').palavra === 'MOLHO'
+  && cl(MOLHO, '23099060').como === 'nome', [cn(MOLHO, '23099060'), cl(MOLHO, '23099060').como]);
+chk('a ração de gato "carne ao molho" segue no ST: a palavra no meio do nome cede, e o item a leva em `cede`',
+  cn(SACHE, '23099010', 'SP').como === 'nome' && cn(SACHE, '23099010', 'SP').palavra === 'GATO' && cn(SACHE, '23099010', 'SP').cede === 'MOLHO'
+  && !('cede' in cn('RACAO GATOS ADULTOS')), cn(SACHE, '23099010', 'SP'));
+chk('com o NCM da regra também: o molho fica fora; a ração "ao molho", não', cn(MOLHO, '23091000').como === 'fora' && cn(SACHE, '23091000', 'SP').como === 'ncm'
+  && cn(SACHE, '23091000', 'SP').cede === 'MOLHO');
+chk('o tapete higiênico: fora da posição da regra, a regra nem o vê; na posição dela, fica fora — no começo do nome ou depois da marca',
+  cn(TAPETE, '96190000') === null && cn(TAPETE).como === 'fora' && cn(TAPETE).palavra === 'TAPETE HIGIÊNICO'
+  && cn('GRAN NATURE TAPETE HIGIENICO (12X7) FD').como === 'fora' && cn(TAPETE, '23091000').como === 'fora', [cn(TAPETE), cn('GRAN NATURE TAPETE HIGIENICO (12X7) FD')]);
+// a nota da Thalia (os valores da nota; os nomes dos produtos, sem fornecedor): três rações, o molho e o tapete
+const itensDaNota = [
+  item(1, { ncm: '23099060', descricao: MOLHO, icms_aliquota: 12, valor_total: 19.61, icms_base: 19.61, icms_valor: 2.35 }),
+  item(2, { ncm: '96190000', descricao: TAPETE, icms_aliquota: 12, valor_total: 79.5, icms_base: 79.5, icms_valor: 9.54 }),
+  item(3, { ncm: '23099010', descricao: 'SOFT CAT SELECT CASTRADOS FRUTOS DO MAR 10,1 KG', icms_aliquota: 12, valor_total: 299.1, icms_base: 299.1, icms_valor: 35.89 }),
+  item(4, { ncm: '23099010', descricao: 'GRAN NATURE ADULTOS 15 KG', icms_aliquota: 12, valor_total: 415.5, icms_base: 415.5, icms_valor: 49.86 }),
+  item(5, { ncm: '23099010', descricao: 'SOFT C. PREMIUM FRANGO E ARROZ 10,1 KG', icms_aliquota: 12, valor_total: 277.3, icms_base: 277.3, icms_valor: 33.28 })];
+const comMolho = conferirEmpresa([nota('m1', { numero: '39' })], new Map([['m1', itensDaNota]]), [PET], EMPRESA);
+const semMolho = conferirEmpresa([nota('m1', { numero: '39' })], new Map([['m1', itensDaNota]]), [NAO_RACAO], EMPRESA);
+chk('a nota da Thalia como estava: o molho entrava pelo nome (4 itens, 17% de 1.011,51 − 121,38 = 50,58); o tapete, nunca',
+  comMolho.st[0].itens.map(i => i.n_item).join() === '1,3,4,5' && comMolho.st[0].recolher === 50.58 && comMolho.fora.length === 0, comMolho.st.map(x => [x.itens.map(i => i.n_item), x.recolher]));
+chk('com MOLHO em "ficam fora": só as três rações (base 991,90, ICMS 119,03 → ST 49,59), e o molho na lista do que ficou fora',
+  semMolho.st.length === 1 && semMolho.st[0].itens.map(i => i.n_item).join() === '3,4,5' && semMolho.st[0].base === 991.9 && semMolho.st[0].icms === 119.03
+  && semMolho.st[0].recolher === 49.59 && semMolho.totais.st.recolher === 49.59 && semMolho.totais.st.itens === 3 && semMolho.totais.st.fora === 1
+  && semMolho.fora.length === 1 && semMolho.fora[0].itens[0].descricao === MOLHO && semMolho.fora[0].itens[0].palavra === 'MOLHO'
+  && semMolho.conferir.length === 0 && semMolho.diferencial.length === 0, [semMolho.st.map(x => [x.itens.map(i => i.n_item), x.base, x.icms, x.recolher]), semMolho.totais.st]);
+const molho4 = conferirEmpresa([nota('m2')], new Map([['m2', [item(1, { ncm: '23091000', descricao: MOLHO, icms_aliquota: 4, valor_total: 100, icms_base: 100, icms_valor: 4 }),
+  item(2, { ncm: '23091000', descricao: SACHE, icms_aliquota: 12, valor_total: 200, icms_base: 200, icms_valor: 24 })]]]), [NAO_RACAO], EMPRESA);
+chk('o que o nome tirou segue como qualquer item: o molho a 4% com o NCM da regra vai pro DIFAL (13% de 100 = 13); a ração "ao molho" fica no ST, com o `cede`',
+  molho4.diferencial.length === 1 && molho4.diferencial[0].difal === 13 && molho4.st.length === 1 && molho4.st[0].itens.length === 1 && molho4.st[0].recolher === 10
+  && molho4.st[0].itens[0].como === 'ncm' && molho4.st[0].itens[0].cede === 'MOLHO' && molho4.fora[0].itens[0].palavra === 'MOLHO',
+  [molho4.diferencial.map(x => x.difal), molho4.st.map(x => [x.recolher, x.itens.map(i => i.como + ':' + i.cede)])]);
+chk('o item do ST sem palavra de fora no nome segue sem o `cede` (o objeto de antes)', !('cede' in nm.st[0].itens[0]) && !('cede' in tres.st[0].itens[0]));
 
 console.log('A situação e o mês:');
 chk('sem notas no mês, com algo a conferir, nada', situacaoDaEmpresa(c, false) === 'sem_notas' && situacaoDaEmpresa(c, true) === 'a_conferir'
