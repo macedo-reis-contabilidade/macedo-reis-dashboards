@@ -18,6 +18,7 @@ import { avisarDependentes } from './tarefas-acoes.js';
 import { montarChecklist, rotuloDoProgresso } from './checklist.js';
 import { EQUIPE as EQUIPE_ATUAL, saiuDaEquipe } from './equipe.js';
 import { corDaPessoa, inicialDaPessoa } from './cores-pessoas.js';   // cada pessoa com a sua cor (13/11/2026)
+import { linkDaRotina, linkDeFora, linkParaGravar } from './rotina-link.js';   // a tela da rotina (01/12/2026)
 
 const CSS = `
   /* o visual da Agenda nova (24/11/2026): as listas em pílulas, os grupos em cartão, o progresso em champanhe e as
@@ -355,6 +356,7 @@ export function initTarefas(userCfg) {
           </div>
           <label class="fa-checkline" id="campoUtil" style="display:none;"><input type="checkbox" id="rDiaUtil"><span>Cair sempre em dia útil (fim de semana empurra pra segunda)</span></label>
           <label class="fa-field"><span>Descrição</span><textarea id="rDesc" class="input" rows="3" placeholder="O que fazer nessa rotina (opcional)"></textarea></label>
+          <label class="fa-field"><span>Tela da rotina (opcional: o “abrir” da rotina leva pra ela)</span><input type="text" id="rLink" class="input" placeholder="Ex.: comercial-carteira.html" autocomplete="off" spellcheck="false" inputmode="url" maxlength="300"></label>
           <label class="fa-checkline"><input type="checkbox" id="rAtivo" checked><span>Rotina ativa (aparece no checklist)</span></label>
         </div>
         <div class="fa-modal-foot">
@@ -577,7 +579,7 @@ export function initTarefas(userCfg) {
     overlay.classList.remove('is-open');
     rotinaEditando = null;
     document.querySelectorAll('#rResp option[data-legado]').forEach(o => o.remove());   // opção só valia pra aquela edição
-    ['fTitulo','fCliente','fResponsavel','fPrazo','fDescricao','qTitulo','qCliente','qDia','qResp','qDesc','rTitulo','rResp','rDiaMes','rDiaAnualD','rDesc'].forEach(id => { const el = $(id); if (el) el.value = ''; });
+    ['fTitulo','fCliente','fResponsavel','fPrazo','fDescricao','qTitulo','qCliente','qDia','qResp','qDesc','rTitulo','rResp','rDiaMes','rDiaAnualD','rDesc','rLink'].forEach(id => { const el = $(id); if (el) el.value = ''; });
     limparCliSel();
     $('fPrioridade').value = 'media';
     const qp = $('qPeri'); if (qp) { qp.value = 'mensal'; camposRecorrente(); }
@@ -658,8 +660,10 @@ export function initTarefas(userCfg) {
     const titulo = $('rTitulo').value.trim();
     if (!titulo) { alert('Informe o título da rotina.'); return; }
     const peri = $('rPeri').value;
+    const lk = linkParaGravar($('rLink').value, location.href);
+    if (lk.erro) { alert('Tela da rotina: ' + lk.erro); return; }
     const campos = {
-      titulo,
+      titulo, link: lk.link,
       responsavel: $('rResp').value || null,
       descricao: $('rDesc').value.trim() || null,
       ativo: $('rAtivo').checked,
@@ -1312,6 +1316,14 @@ export function initTarefas(userCfg) {
   // a lista de gerenciar re-renderiza quando está visível: modal aberto (setores) ou inline (modo rotinas)
   function refreshGerenciar(){ if (MODO_ROTINAS || $('rotOverlay').classList.contains('is-open')) renderRotinasGerenciar(); }
 
+  // o Abrir da rotina com a tela dela (rotinas.link, 01/12/2026): só o endereço que passa na conferência vira link
+  function irDaRotina(r){
+    const href = linkDaRotina(r.link);
+    if (!href) return '';
+    const fora = linkDeFora(href);
+    return '<a class="rt-link" style="text-decoration:none;" href="' + escF(href) + '"' + (fora ? ' target="_blank" rel="noopener noreferrer"' : '')
+      + ' data-rotir="' + escF(r.id) + '" aria-label="' + escF('Abrir a tela da rotina: ' + (r.titulo || '') + (fora ? ' (abre noutra aba)' : '')) + '">abrir ↗</a>';
+  }
   function renderRotinasFaixa(){
     const box = $('teRotFaixa');
     const pendentes = rotinasDevidasHoje().filter(r => !feitaNoPeriodo(r));
@@ -1325,6 +1337,7 @@ export function initTarefas(userCfg) {
           + (r.adiada_para === hojeStr ? ' <small>↪ adiada pra hoje</small>' : '')
           + (r.responsavel ? ' <small>' + escF(r.responsavel) + '</small>' : '') + '</span>'
         + '<span class="rt-pill">' + pillTexto(r) + '</span>'
+        + irDaRotina(r)
         + '<button class="rt-link" data-adia="' + r.id + '">adiar</button>'
         + '</div>').join('')
       + '</div>';
@@ -1421,6 +1434,7 @@ export function initTarefas(userCfg) {
         + '<div class="rt-meta">' + meta + '</div>'
         + (r.descricao ? '<div class="rt-desc">' + escF(r.descricao) + '</div>' : '') + '</div>'
       + '<div class="rt-acoes">' + setas
+        + irDaRotina(r)
         + '<button class="rt-link" data-act="editar" data-id="' + r.id + '">Editar</button>'
         + (C.recorrentes && periDe(r) === 'mensal' ? '<button class="rt-link" data-act="converter" data-id="' + r.id + '" title="Cria a tarefa recorrente equivalente e desativa a rotina">→ recorrente</button>' : '')
         + '<button class="rt-link" data-act="desativar" data-id="' + r.id + '">Pausar</button>'
@@ -1523,6 +1537,7 @@ export function initTarefas(userCfg) {
       }
       $('rResp').value = r.responsavel || '';
       $('rDesc').value = r.descricao || '';
+      $('rLink').value = linkDaRotina(r.link) || '';
       $('rAtivo').checked = !!r.ativo;
       $('rPeri').value = periDe(r);
       $('rDiaSemana').value = String(r.dia_semana || 1);

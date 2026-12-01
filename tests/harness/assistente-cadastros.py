@@ -168,7 +168,9 @@ def main():
         ok(len(novos) == 2 and n1.get('valor') == 450 and n1.get('status') == 'a_emitir' and n1.get('contato_envio') == 'Fulano' and n1.get('vencimento') == venc
            and n4.get('valor') == 1234.5 and n4.get('status') == 'a_emitir', f'pôs as duas "a emitir", com o valor, o vencimento e os dados de envio ({[(x.get("valor"), x.get("status")) for x in novos]})')
         base4 = db(f'() => window.__mockDb.cobrancas_config.find(c => c.cliente_id === "{E4}")')
-        ok(bool(base4) and base4['valor_base'] == 1234.5 and base4['dia_vencimento'] == int(venc[8:10]) and base4['ativo'] is True, 'a empresa sem base ganhou a base de cobrança (os próximos meses geram)')
+        # a base nasce com o dia do contrato (10, o padrão de quem não tem nada), não o do vencimento: quando o 10 do mês
+        # seguinte cai no fim de semana, o boleto vence no dia útil depois e a base segue no 10 (o teste falhava nesses meses)
+        ok(bool(base4) and base4['valor_base'] == 1234.5 and base4['dia_vencimento'] == 10 and base4['ativo'] is True, f'a empresa sem base ganhou a base de cobrança, no dia do contrato (os próximos meses geram) ({base4 and base4.get("dia_vencimento")}, vencimento {venc})')
         p.wait_for_function("() => document.querySelectorAll('#tbody tr').length === 3", timeout=6000)
         ok(grade() == 3, 'a grade do mês recarrega sozinha, com as duas novas')
         ok(p.inner_text(ultimo).startswith(f'✓ 2 boletos postos em {MES_BR}, a emitir.') and 'ganhou a base' in p.inner_text(ultimo)

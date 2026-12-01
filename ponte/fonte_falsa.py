@@ -72,7 +72,9 @@ class FonteFalsa(Fonte):
     def contabil(self, mes):
         ano, m = _ano_mes(mes)
         ontem = datetime.date.today() - datetime.timedelta(days=1)
-        fim = min(datetime.date(ano, m, calendar.monthrange(ano, m)[1]), ontem)
+        # sempre dentro do mês: no dia 1º, o ontem é do mês passado, e o último lançamento do mês de hoje saía fora dele
+        # (a função recusava a linha: o teste do pacote falhava todo dia 1º)
+        fim = max(datetime.date(ano, m, 1), min(datetime.date(ano, m, calendar.monthrange(ano, m)[1]), ontem))
         return [
             {'codigo': 101, 'lancamentos': 120 + m, 'ultimo_lancamento': fim},
             {'codigo': 102, 'lancamentos': 35, 'ultimo_lancamento': datetime.datetime(fim.year, fim.month, 1, 9, 30)},

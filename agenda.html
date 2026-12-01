@@ -262,6 +262,11 @@
     .sd-rot-t { flex:1; min-width:0; padding:6px 0; border:none; background:none; color:var(--text); font:inherit; font-size:14px; font-weight:600; text-align:left; cursor:pointer; overflow-wrap:anywhere; }
     .sd-rot-t small { display:block; font-size:11.5px; font-weight:600; color:var(--sol); }
     .sd-rot.on .sd-rot-t { color:var(--text-dim); text-decoration:line-through; }
+    /* a tela da rotina (rotinas.link, 01/12/2026): o Abrir ao lado do nome */
+    .sd-rot-ir, .ag-pil-ir { display:inline-flex; align-items:center; gap:3px; flex:none; padding:6px 10px; border-radius:999px; color:var(--accent); font-size:12.5px; font-weight:700; text-decoration:none; }
+    .sd-rot-ir:hover, .ag-pil-ir:hover { background:var(--fill-2); }
+    .sd-rot-ir svg, .ag-pil-ir svg { width:14px; height:14px; }
+    .ag-pil-ir { margin-right:-8px; padding:6px 8px; }
     .sd-atras { margin:0; display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 8px; font-size:15px; font-weight:700; color:var(--text); }
     .sd-atras .n { font-family:var(--font-display); font-size:40px; font-weight:600; line-height:1; color:var(--err); }
     .sd-atras small { flex-basis:100%; font-size:13px; font-weight:500; color:var(--text-muted); }
@@ -567,6 +572,9 @@
       <h3 style="margin:0 0 4px; font-size:14px; color:var(--accent); text-transform:uppercase; letter-spacing:.05em;">Rotina</h3>
       <input type="text" id="raNomeInp" class="input" style="width:100%; font-size:14px;" placeholder="Nome da rotina">
       <div id="raNomeStatus" style="font-size:11px; color:var(--text-dim); min-height:14px; text-align:right; margin:2px 0 6px;"></div>
+      <label for="raLink" style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Tela da rotina <span style="color:var(--text-dim);">(opcional: o Abrir da rotina leva pra ela)</span></label>
+      <input type="text" id="raLink" class="input" style="width:100%; font-size:13px;" placeholder="ex.: comercial-carteira.html" autocomplete="off" spellcheck="false" inputmode="url" maxlength="300">
+      <div id="raLinkStatus" role="status" style="font-size:11px; color:var(--text-dim); min-height:14px; text-align:right; margin:2px 0 8px;"></div>
       <div id="raAtual" style="font-size:12px; color:#C6A75A; margin-bottom:8px;"></div>
       <label style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Fazer em</label>
       <input type="date" id="raData" class="input" style="width:100%;">
@@ -589,6 +597,7 @@
     import { lerNoticias, destaquesPraMim, CAMPOS_LEVES, ROTULO_SETOR, ROTULO_RELEVANCIA, setoresDe, dataCurta, quando } from './assets/js/noticias.js';
     import { alterarTarefas, desfazerAlteracao, concluirTarefas, desfazerConclusao } from './assets/js/tarefas-acoes.js';
     import { feriado } from './assets/js/rescisao-datas.js';
+    import { linkDaRotina, linkDeFora, linkParaGravar } from './assets/js/rotina-link.js';   // a tela da rotina (01/12/2026)
 
     // ---- identidade visual por setor ----
     const SETOR_INFO = {
@@ -1261,7 +1270,8 @@
       hora: svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
       chev: svg('<path d="M6 9l6 6 6-6"/>').replace('<svg ', '<svg class="ag-chev" '),
       alerta: svg('<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.01"/>').replace('<svg ', '<svg class="ag-alerta" '),
-      carinha: svg('<circle cx="12" cy="12" r="9"/><path d="M9 10.5v.01M15 10.5v.01M8.5 14.5q3.5 3 7 0"/>')
+      carinha: svg('<circle cx="12" cy="12" r="9"/><path d="M9 10.5v.01M15 10.5v.01M8.5 14.5q3.5 3 7 0"/>'),
+      ir: svg('<path d="M8 16L16 8M9.5 8H16v6.5"/>')
     };
     const CONFETE = '<svg class="ag-confete" viewBox="0 0 600 170" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><circle cx="150" cy="44" r="5" style="fill:var(--sol-forte)"/><circle cx="198" cy="112" r="3.5" style="fill:var(--brand-light)"/><rect x="232" y="30" width="9" height="9" rx="2" transform="rotate(24 236 34)" style="fill:var(--brand-primary)"/><circle cx="408" cy="38" r="4" style="fill:var(--brand-light)"/><rect x="376" y="104" width="8" height="8" rx="2" transform="rotate(-18 380 108)" style="fill:var(--sol-forte)"/><circle cx="456" cy="92" r="5.5" style="fill:var(--sol)"/><circle cx="112" cy="128" r="3" style="fill:var(--sol)"/><circle cx="494" cy="146" r="3" style="fill:var(--brand-primary)"/></svg>';
     const CARA = '<svg class="ag-cara" viewBox="0 0 104 104" aria-hidden="true"><circle cx="52" cy="52" r="48" style="fill:var(--sol-forte)"/><path d="M30 46q7-9 14 0M60 46q7-9 14 0" style="fill:none;stroke:var(--sol-tinta);stroke-width:5;stroke-linecap:round"/><path d="M32 62q20 22 40 0" style="fill:none;stroke:var(--sol-tinta);stroke-width:5.5;stroke-linecap:round"/></svg>';
@@ -1518,10 +1528,17 @@
       const f = rotinaFeita(r, d), nome = rotuloRotina(r);
       return `<button type="button" class="ag-ck ag-ck-s ag-rot-check${f ? ' on' : ''}" data-rotid="${escA(r.id)}" data-feita="${f ? 1 : 0}" aria-pressed="${f}" aria-label="${escA((f ? 'Desfazer a rotina: ' : 'Concluir a rotina: ') + nome)}">${IC.check}</button>`;
     }
+    // o Abrir da rotina com a tela dela (só o endereço que passa na conferência vira link; o de fora abre noutra aba)
+    function irDaRotina(r, cls){
+      const href = linkDaRotina(r.link);
+      if (!href) return '';
+      const fora = linkDeFora(href);
+      return `<a class="${cls}" href="${escA(href)}"${fora ? ' target="_blank" rel="noopener noreferrer"' : ''} data-rotir="${escA(r.id)}" aria-label="${escA('Abrir a tela da rotina: ' + rotuloRotina(r) + (fora ? ' (abre noutra aba)' : ''))}">Abrir${IC.ir}</a>`;
+    }
     function rotinasCelular(rs, d){
       const feitas = rs.filter(r => rotinaFeita(r, d)).length;
       return `<section class="ag-rot-cel" aria-labelledby="agTitRotCel"><div class="ag-sec-cab"><h2 class="ag-sec-t" id="agTitRotCel">Rotinas</h2><span class="ag-cont">${feitas} de ${rs.length}</span></div>`
-        + `<div class="ag-pilulas">${rs.map(r => `<div class="ag-pilula${rotinaFeita(r, d) ? ' on' : ''}">${botaoDaRotina(r, d)}<button type="button" class="ag-pil-t" data-rotcard="${escA(r.id)}" title="Adiar ou renomear">${esc(rotuloRotina(r))}</button></div>`).join('')}</div></section>`;
+        + `<div class="ag-pilulas">${rs.map(r => `<div class="ag-pilula${rotinaFeita(r, d) ? ' on' : ''}">${botaoDaRotina(r, d)}<button type="button" class="ag-pil-t" data-rotcard="${escA(r.id)}" title="Renomear, pôr a tela ou adiar">${esc(rotuloRotina(r))}</button>${irDaRotina(r, 'ag-pil-ir')}</div>`).join('')}</div></section>`;
     }
 
     function renderDia(){
@@ -1574,8 +1591,8 @@
       if (!rs.length) { el.innerHTML = ''; return; }
       const feitas = rs.filter(r => rotinaFeita(r, d)).length;
       el.innerHTML = `<div class="sd-cab"><h2 class="sd-t">Rotinas</h2><span class="ag-cont">${feitas} de ${rs.length}</span><span class="ag-minibar" aria-hidden="true"><i style="width:${Math.round(feitas / rs.length * 100)}%"></i></span></div>`
-        + `<div class="sd-rots">${rs.map(r => `<div class="sd-rot${rotinaFeita(r, d) ? ' on' : ''}">${botaoDaRotina(r, d)}<button type="button" class="sd-rot-t" data-rotcard="${escA(r.id)}" title="Adiar ou renomear">`
-          + `${esc(rotuloRotina(r))}${r.adiada_para === ymd(d) ? '<small>↪ adiada pra hoje</small>' : ''}</button></div>`).join('')}</div>`;
+        + `<div class="sd-rots">${rs.map(r => `<div class="sd-rot${rotinaFeita(r, d) ? ' on' : ''}">${botaoDaRotina(r, d)}<button type="button" class="sd-rot-t" data-rotcard="${escA(r.id)}" title="Renomear, pôr a tela ou adiar">`
+          + `${esc(rotuloRotina(r))}${r.adiada_para === ymd(d) ? '<small>↪ adiada pra hoje</small>' : ''}</button>${irDaRotina(r, 'sd-rot-ir')}</div>`).join('')}</div>`;
     }
     // as atrasadas da pessoa do filtro (sem filtro, de quem entrou): de todos os setores, as mesmas da revisão do assistente
     function pintarAtrasadas(){
@@ -2188,13 +2205,41 @@
       rotAdiando = r;
       document.getElementById('raNomeInp').value = r.titulo || '';
       document.getElementById('raNomeStatus').textContent = '';
+      clearTimeout(raLinkTimer); raLinkTimer = null;
+      document.getElementById('raLink').value = linkDaRotina(r.link) || '';
+      document.getElementById('raLinkStatus').textContent = '';
       const amanha = new Date(estado.cursor.getTime() + 864e5);
       document.getElementById('raData').value = r.adiada_para || ymd(amanha);
       document.getElementById('raAtual').textContent = r.adiada_para ? ('Adiada pra ' + r.adiada_para.split('-').reverse().join('/') + '.') : '';
       document.getElementById('raVoltar').style.display = r.adiada_para ? 'inline-block' : 'none';
       document.getElementById('raOverlay').style.display = 'flex';
     }
+    // a tela da rotina (rotinas.link, 01/12/2026): grava sozinha, como o nome; o que não passa na conferência não grava
+    let raLinkTimer = null;
+    async function salvarLinkRotina(){
+      clearTimeout(raLinkTimer); raLinkTimer = null;
+      const r = rotAdiando;
+      if (!r) return;
+      const inp = document.getElementById('raLink'), st = document.getElementById('raLinkStatus');
+      const { link, erro } = linkParaGravar(inp.value, location.href);
+      if (erro) { st.style.color = 'var(--warn)'; st.textContent = erro + ' Não salvei.'; return; }
+      if ((r.link || null) === link) { st.textContent = ''; return; }
+      const { error } = await supabase.from('rotinas').update({ link }).eq('id', r.id);
+      if (error) { st.style.color = 'var(--err)'; st.textContent = 'Não consegui salvar a tela da rotina.'; return; }
+      r.link = link;
+      if (rotAdiando === r && (link || '') !== inp.value.trim()) inp.value = link || '';   // o endereço inteiro do sistema vira o caminho da tela
+      st.style.color = 'var(--ok)';
+      st.textContent = (link ? 'salvo ✓ ' : 'tela tirada ✓ ') + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    }
+    document.getElementById('raLink').addEventListener('input', () => {
+      clearTimeout(raLinkTimer);
+      const st = document.getElementById('raLinkStatus');
+      st.style.color = 'var(--text-dim)'; st.textContent = 'digitando…';
+      raLinkTimer = setTimeout(salvarLinkRotina, 800);
+    });
     async function salvarAdiarRotina(valor){
+      if (!rotAdiando) return;
+      if (raLinkTimer) await salvarLinkRotina();   // o link digitado agora vai junto
       if (!rotAdiando) return;
       const { error } = await supabase.from('rotinas').update({ adiada_para: valor }).eq('id', rotAdiando.id);
       if (error) { alert('Erro ao adiar: ' + error.message); return; }
@@ -2219,7 +2264,11 @@
         st.textContent = 'salvo ✓ ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
       }, 800);
     });
-    document.getElementById('raCancelar').addEventListener('click', () => { clearTimeout(raNomeTimer); document.getElementById('raOverlay').style.display = 'none'; rotAdiando = null; render(); });
+    document.getElementById('raCancelar').addEventListener('click', async () => {
+      clearTimeout(raNomeTimer);
+      if (raLinkTimer) await salvarLinkRotina();   // o link grava sozinho, como o nome: fechar não perde o que foi digitado
+      document.getElementById('raOverlay').style.display = 'none'; rotAdiando = null; render();
+    });
     document.getElementById('raConfirmar').addEventListener('click', () => {
       const v = document.getElementById('raData').value;
       if (!v) { alert('Escolhe a data.'); return; }
