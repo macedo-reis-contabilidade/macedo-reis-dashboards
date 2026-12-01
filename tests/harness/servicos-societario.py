@@ -165,7 +165,11 @@ def main():
         ok(p.evaluate("() => document.getElementById('spResumo').style.color") == 'var(--err)', 'em vermelho')
         ok(espera(p, "() => document.getElementById('spStatus').textContent.includes('confira os valores do orçamento')"), 'e o aviso de baixo pede pra conferir')
         p.fill('#spAVista', '1.000,00')
-        ok(espera(p, "() => document.getElementById('spResumo').textContent.startsWith('A prazo: R$')") and espera(p, PRONTAS), 'o valor certo volta o resumo e as imagens')
+        # o "confira os valores" também começa com "As imagens": espera o "Pronto:" da imagem refeita, senão o
+        # copiar do passo 6 corria com o redesenho ainda no ar (e o redesenho voltava o botão pra "Copiar")
+        ok(espera(p, "() => document.getElementById('spResumo').textContent.startsWith('A prazo: R$')")
+           and espera(p, "() => document.getElementById('spStatus').textContent.startsWith('Pronto:')") and espera(p, PRONTAS),
+           'o valor certo volta o resumo e as imagens')
 
         print('6. Copiar, baixar e compartilhar')
         p.click('#spCopiarMsg')
