@@ -12,6 +12,10 @@
      de trabalho C:\ponte-dominio\app. Roda sem ninguém logado e sem guardar a senha do Windows (S4U) e, se o PC
      estava desligado no horário, roda assim que puder. Quem tenta de novo quando o envio falha é a própria ponte,
      não o agendador.
+  5. Registra também a tarefa "Ponte Domínio (pedidos)" (30/11/2026): de 5 em 5 minutos, o dia todo,
+     "py -3 -m ponte dominio pedidos" — olha se alguém pediu a leitura na tela (o botão "Ler o Domínio agora", em
+     Integrações › Domínio) e, se pediu, roda a mesma leitura das 7h, fora das horas das outras tarefas. Quase sempre
+     não há pedido: uma pergunta ao sistema e nada no log.
 
   Com -Receita, a ponte da Receita (Integra Contador do Serpro) em vez da do Domínio: os passos 1 a 3 iguais; se a
   seção [integra] do config.ini ainda não tem as chaves, a senha e o certificado, pergunta aqui mesmo (as chaves e a
@@ -32,8 +36,8 @@
   às 07:00 o dia anterior já está inteiro.
 
 .PARAMETER Remover
-  Tira a tarefa (com -Receita, só a "Ponte Receita"). Não apaga C:\ponte-dominio: a configuração, os logs e os
-  pendentes ficam.
+  Tira as tarefas "Ponte Domínio" e "Ponte Domínio (pedidos)" (com -Receita, só a "Ponte Receita"). Não apaga
+  C:\ponte-dominio: a configuração, os logs e os pendentes ficam.
 
 .PARAMETER Receita
   A ponte da Receita (o LEIA-ME explica): pergunta o que falta na [integra] e registra a tarefa "Ponte Receita".
@@ -71,6 +75,7 @@ if ($Procurador -and -not $Receita -and -not $Remover) {
 $Base = 'C:\ponte-dominio'
 $App = Join-Path $Base 'app'
 $NomeTarefa = if ($Receita) { 'Ponte Receita' } else { 'Ponte Domínio' }
+$NomePedidos = 'Ponte Domínio (pedidos)'
 if ($Receita -and -not $PSBoundParameters.ContainsKey('Hora')) { $Hora = '08:30' }
 $Usuario = "$env:USERDOMAIN\$env:USERNAME"
 
@@ -81,12 +86,16 @@ if (-not $ehAdmin) {
 }
 
 if ($Remover) {
-  if (Get-ScheduledTask -TaskName $NomeTarefa -ErrorAction SilentlyContinue) {
-    Unregister-ScheduledTask -TaskName $NomeTarefa -Confirm:$false
-    Write-Host "Tarefa '$NomeTarefa' removida. A pasta $Base (configuração, logs e pendentes) ficou."
-  } else {
-    Write-Host "Não há tarefa '$NomeTarefa' pra remover."
+  $nomes = if ($Receita) { @($NomeTarefa) } else { @($NomeTarefa, $NomePedidos) }
+  foreach ($n in $nomes) {
+    if (Get-ScheduledTask -TaskName $n -ErrorAction SilentlyContinue) {
+      Unregister-ScheduledTask -TaskName $n -Confirm:$false
+      Write-Host "Tarefa '$n' removida."
+    } else {
+      Write-Host "Não há tarefa '$n' pra remover."
+    }
   }
+  Write-Host "A pasta $Base (configuração, logs e pendentes) ficou."
   return
 }
 
@@ -308,6 +317,21 @@ $ajustes = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatte
 Register-ScheduledTask -TaskName $NomeTarefa -Action $acao -Trigger $gatilho -Principal $quem -Settings $ajustes `
   -Description $descricao -Force | Out-Null
 
+if (-not $Receita) {
+  # 5. o pedido de leitura fora da hora (30/11/2026, o botão "Ler o Domínio agora"): de 5 em 5 minutos, o dia todo. As
+  # horas das outras tarefas e a outra tarefa rodando, quem confere é o ponte\pedidos.py. Sem o "executar assim que
+  # possível" (a próxima vez já é em 5 minutos); o limite de 1 hora cobre a leitura, que leva uns 15 minutos.
+  $acaoP = New-ScheduledTaskAction -Execute $py -Argument '-3 -m ponte dominio pedidos' -WorkingDirectory $App
+  $gatilhoP = New-ScheduledTaskTrigger -Daily -At '00:00'
+  $gatilhoP.Repetition = (New-ScheduledTaskTrigger -Once -At '00:00' -RepetitionInterval (New-TimeSpan -Minutes 5) `
+    -RepetitionDuration (New-TimeSpan -Hours 24)).Repetition
+  $ajustesP = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+    -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 1)
+  Register-ScheduledTask -TaskName $NomePedidos -Action $acaoP -Trigger $gatilhoP -Principal $quem -Settings $ajustesP `
+    -Description 'Olha de 5 em 5 minutos se alguém pediu a leitura do Domínio na tela (o botão "Ler o Domínio agora", em Integrações) e, se pediu, roda a mesma leitura das 7h. Logs em C:\ponte-dominio\logs.' `
+    -Force | Out-Null
+}
+
 if ($Receita) {
   Write-Host "Tarefa '$NomeTarefa' registrada: de segunda a sexta às $Hora, como $Usuario (sem guardar senha)."
   if ($ambiente -ne 'producao') {
@@ -335,6 +359,7 @@ if ($Receita) {
   }
 } else {
   Write-Host "Tarefa '$NomeTarefa' registrada: todo dia às $Hora (os últimos 14 meses), como $Usuario (sem guardar senha)."
+  Write-Host "Tarefa '$NomePedidos' registrada: de 5 em 5 minutos (o botão `"Ler o Domínio agora`" da tela), como $Usuario."
   Write-Host "Antes da primeira rodada: preencha $config e rode, em $App :"
   Write-Host '  py -3 -m ponte conferir'
   Write-Host '  py -3 -m ponte rodar --sem-enviar'

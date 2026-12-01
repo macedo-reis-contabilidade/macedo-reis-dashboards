@@ -10,7 +10,8 @@ contado, e o que vier além dos campos do contrato é descartado antes de montar
     py -3 -m ponte notas rodar [--sem-enviar] [--tudo] [--empresa CODIGO]   (as notas de compra das autorizadas)
     py -3 -m ponte entradas rodar [--sem-enviar]        (a data de entrada das notas de fora do RS da SEDIF/DeSTDA)
     py -3 -m ponte sedif rodar [--sem-enviar] [--tudo]  (as notas de entrada da SEDIF/DeSTDA, com os itens, do XML)
+    py -3 -m ponte dominio pedidos                      (o pedido de leitura fora da hora, de 5 em 5 minutos, 30/11/2026)
 
 Leia ponte/LEIA-ME.md.
 """
-VERSAO = '0.7.0'
+VERSAO = '0.8.0'

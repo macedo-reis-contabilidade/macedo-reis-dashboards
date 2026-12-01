@@ -7,6 +7,8 @@
 // empresa (clicar na linha; o endereço ganha ?empresa=<id> e o Voltar do navegador funciona).
 // Só leitura. As regras e as leituras ficam em assets/js/integracoes.js; o perfil do Domínio usa a mesma peça da ficha
 // da empresa (assets/js/dominio-ficha.js). Tudo que vem do banco entra escapado.
+// A exceção (30/11/2026): no Domínio, o botão "Ler o Domínio agora" pede a leitura fora da hora (dominio_pedir_leitura,
+// no banco); o PC do escritório lê, e a tela acompanha o pedido e se atualiza sozinha no fim.
 // Testes: tests/integracoes.test.mjs (as regras) e tests/harness/integracoes.py (as telas).
 // =====================================================================
 import { supabase, getCurrentUser, signOut } from './supabase.js';
@@ -16,12 +18,14 @@ import { oRelatorio, diaEmBrasilia } from './receita-ficha.js';
 import { textoDoAndamento, textoDasOrigens } from './contabil-controle.js';
 import { fmtHoras } from './jornada-6x1.js';
 import { assistenteDaTela } from './assistente-escritorio.js';
+import { nomePorEmail } from './equipe.js';
 import {
   dataBR, diaMes, mesBR, inteiro, dinheiro, plural, rotuloDoDia, emFechamento, ultimoMesFechado,
   lerSaude, TETO_MES, CONSULTAS, proximasConsultas, BLOCOS_DO_DOMINIO,
   carregarCarteira, carregarListaDominio, carregarListaReceita, carregarPerfilDominio, carregarPerfilReceita,
   linhasDoDominio, mesesDoDominio, FOCOS_DOMINIO, focosDominio, linhasDaReceita, FOCOS_RECEITA, focosReceita,
-  contarFocos, filtrar, ordenar, proximaOrdem, procuracaoDe, procuracoesPorVia, DE_QUEM, foraDaConsulta, tipoDoFiltro, totaisDasGuias, anosDasGuias, MESES_NO_PERFIL
+  contarFocos, filtrar, ordenar, proximaOrdem, procuracaoDe, procuracoesPorVia, DE_QUEM, foraDaConsulta, tipoDoFiltro, totaisDasGuias, anosDasGuias, MESES_NO_PERFIL,
+  estadoDoPedido, lerPedidos
 } from './integracoes.js';
 
 const ESTILO = `
@@ -37,6 +41,14 @@ const ESTILO = `
   .ig-barra { height:6px; border-radius:999px; background:var(--fill-3); overflow:hidden; margin:3px 0 1px; }
   .ig-barra i { display:block; height:100%; border-radius:999px; background:var(--brand-primary); }
   .ig-barra.is-perto i { background:var(--warn); }
+  .ig-ler { display:flex; align-items:center; justify-content:space-between; gap:10px 18px; flex-wrap:wrap; background:var(--fill-1); border:1px solid var(--line); border-radius:14px; padding:12px 16px; margin:-4px 0 18px; }
+  .ig-ler[hidden] { display:none; }
+  .ig-ler[data-fase="feito"], .ig-ler[data-fase="atendido"] { border-color:color-mix(in srgb, var(--ok) 45%, var(--line)); }
+  .ig-ler[data-fase="erro"], .ig-ler[data-fase="expirado"] { border-color:color-mix(in srgb, var(--warn) 50%, var(--line)); }
+  .ig-ler-txt { flex:1 1 360px; min-width:0; margin:0; font-size:13px; line-height:1.55; color:var(--text-2); }
+  .ig-ler-txt b { color:var(--text); font-weight:600; }
+  .ig-ler-acoes { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .ig-ler-falha { flex-basis:100%; margin:0; font-size:12.5px; line-height:1.5; color:var(--err); }
 
   .ig-sobre { border:1px solid var(--line); border-radius:14px; background:var(--surface); margin-bottom:24px; }
   .ig-sobre > summary { cursor:pointer; padding:13px 18px; font-weight:600; font-size:.95rem; color:var(--text); list-style:none; display:flex; align-items:center; gap:10px; border-radius:14px; }
@@ -252,6 +264,7 @@ export async function initIntegracao(cfg) {
         <div class="ig-tile"><b>&nbsp;</b><small>&nbsp;</small></div>
         <div class="ig-tile"><b>&nbsp;</b><small>&nbsp;</small></div>
       </section>
+      ${DOMINIO ? '<section class="ig-ler" id="igLer" aria-label="Ler o Domínio agora" aria-live="polite" hidden></section>' : ''}
       <details class="ig-sobre" id="igSobre"${sobreAberto ? ' open' : ''}>
         <summary>O que esta integração faz <small>${DOMINIO ? 'o que lê, quando e onde aparece no sistema' : 'o que consulta, quando e onde aparece no sistema'}</small></summary>
         <div class="ig-sobre-corpo">${sobreHtml()}</div>
@@ -328,6 +341,76 @@ export async function initIntegracao(cfg) {
         + (st.base ? [deQuem, sem ? esc(inteiro(sem)) + ' sem procuração ou com ela vencida' : '', fora ? esc(inteiro(fora)) + ' fora da consulta' : ''].filter(Boolean).join(' · ') || 'Todas com procuração.' : '&nbsp;') + '</small></div>');
     }
     $('igHoje').innerHTML = tiles.join('');
+  }
+
+  // ---------- ler o Domínio agora (30/11/2026): o pedido fica no banco, o PC do escritório lê ----------
+  // A tela acompanha o pedido de 20 em 20 segundos enquanto o PC não termina (só com a aba à vista) e, no fim, lê de novo
+  // a lista e a saúde. A leitura dos pedidos que falha some com a faixa: o resto da tela segue como era.
+  const ler = { pedidos: null, estado: null, chave: '', timer: null, ativo: false, ocupado: false, falha: '', esperando: false };
+  const ESPERA_MS = () => (typeof window.__igEsperaMs === 'number' ? window.__igEsperaMs : 20000);   // o teste encurta
+  function desenharLer() {
+    const el = $('igLer');
+    if (!el) return;
+    if (!ler.pedidos) { el.hidden = true; ler.estado = null; return; }
+    const e = estadoDoPedido(ler.pedidos, Date.now(), nomePorEmail);
+    ler.estado = e;
+    const chave = [e.fase, e.titulo, e.texto, e.podePedir, e.podeCancelar, ler.ocupado, ler.falha].join('|');
+    if (chave === ler.chave && !el.hidden) return;      // nada mudou: o leitor de tela não ouve de novo
+    ler.chave = chave;
+    const tinhaFoco = el.contains(document.activeElement);
+    const botao = e.podeCancelar
+      ? '<button type="button" class="btn btn-ghost btn-sm" id="igLerCancelar"' + (ler.ocupado ? ' disabled' : '') + '>Cancelar o pedido</button>'
+      : e.fase === 'lendo' ? ''
+        : '<button type="button" class="btn btn-primary btn-sm" id="igLerPedir"' + (e.podePedir && !ler.ocupado ? '' : ' disabled') + '>Ler o Domínio agora</button>';
+    el.dataset.fase = e.fase;
+    el.innerHTML = '<p class="ig-ler-txt">' + (e.fase === 'lendo' ? '<span class="spinner spinner-sm" aria-hidden="true"></span>' : '')
+      + '<b>' + esc(e.titulo) + '</b> ' + esc(e.texto) + '</p>'
+      + (botao ? '<div class="ig-ler-acoes">' + botao + '</div>' : '')
+      + (ler.falha ? '<p class="ig-ler-falha" role="alert">' + esc(ler.falha) + '</p>' : '');
+    el.hidden = false;
+    if (tinhaFoco) { const b = el.querySelector('button:not([disabled])'); if (b) b.focus(); else { el.tabIndex = -1; el.focus(); } }
+  }
+  async function acompanhar() {
+    clearTimeout(ler.timer); ler.timer = null; ler.esperando = false;
+    const lidos = await lerPedidos(supabase);
+    if (lidos) ler.pedidos = lidos;
+    else if (!ler.pedidos) { desenharLer(); return; }
+    const antes = ler.ativo;
+    desenharLer();
+    ler.ativo = !!(ler.estado && ler.estado.ativo);
+    if (antes && !ler.ativo && ler.estado && ['feito', 'atendido'].includes(ler.estado.fase)) await recarregar();
+    if (ler.ativo) ler.timer = setTimeout(() => { if (document.visibilityState === 'hidden') ler.esperando = true; else acompanhar(); }, ESPERA_MS());
+  }
+  // a leitura terminou: a lista e a saúde de novo (o perfil aberto fica como está: abrir de novo lê o novo)
+  async function recarregar() {
+    try {
+      st.base = await carregarListaDominio(supabase, st.empresas.map(e => e.id));
+      st.meses = mesesDoDominio(st.base.mensal);
+      if (!st.meses.includes(st.mes)) { const fechado = ultimoMesFechado(HOJE); st.mes = st.meses.includes(fechado) ? fechado : (st.meses[0] || fechado); }
+      if (!st.meses.length) st.meses = [st.mes];
+      desenharMeses(); refazerLinhas(); desenharFocos(); desenharLista();
+    } catch (e) { /* fica a lista que estava */ }
+    desenharHoje(await lerSaude(supabase).then(s => s[C.tipo]).catch(() => null));
+  }
+  if (DOMINIO) {
+    $('igLer').addEventListener('click', async e => {
+      const pedir = e.target.closest('#igLerPedir'), cancelar = e.target.closest('#igLerCancelar');
+      if ((!pedir && !cancelar) || ler.ocupado) return;
+      ler.ocupado = true; ler.falha = ''; desenharLer();
+      try {
+        const r = pedir ? await supabase.rpc('dominio_pedir_leitura') : await supabase.rpc('dominio_cancelar_pedido', { p_id: ler.estado && ler.estado.id });
+        if (r.error) throw r.error;
+        const linha = r.data;
+        if (linha && linha.id) ler.pedidos = [linha, ...(ler.pedidos || []).filter(x => x && x.id !== linha.id)];
+      } catch (err) {
+        // a recusa da regra (o limite do dia, quem não é do escritório) chega com o texto da função; o resto, não
+        ler.falha = err && ['P0001', '42501'].includes(err.code) && err.message ? err.message
+          : (pedir ? 'Não consegui pedir a leitura agora. Tente de novo.' : 'Não consegui cancelar o pedido agora. Tente de novo.');
+      }
+      ler.ocupado = false;
+      await acompanhar();
+    });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ler.esperando) acompanhar(); });
   }
 
   // ---------- a lista ----------
@@ -697,6 +780,7 @@ export async function initIntegracao(cfg) {
     $('igVazio').hidden = false; $('igVazio').className = 'ig-erro-geral'; $('igVazio').textContent = 'Não consegui ler as empresas: ' + ((e && e.message) || e);
   }
   desenharHoje(await saudeP);
+  if (DOMINIO) acompanhar();
   const pedida = idDoEndereco();
   if (pedida) mostrarPerfil(pedida);
 }

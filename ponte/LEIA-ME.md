@@ -72,6 +72,9 @@ instalada se recusa: apagaria a própria pasta antes de copiá-la). Com o banco 
 às 07:00 o dia anterior já está inteiro (o `dados_ate` do pacote é o dia da rodada). A pasta `C:\ponte-dominio` fica só pro seu usuário, o sistema e os administradores; o `config.ini`, só pro
 seu usuário.
 
+O mesmo `instalar.ps1` registra a tarefa **"Ponte Domínio (pedidos)"** (abaixo, "A leitura pedida na tela"): de 5 em 5
+minutos, o dia todo. O `-Remover` tira as duas.
+
 ## Onde ficam as coisas
 
 - `C:\ponte-dominio\config.ini` — a configuração.
@@ -79,6 +82,8 @@ seu usuário.
 - `C:\ponte-dominio\pendentes\` — pacote que não foi (sistema fora, sem internet). A rodada seguinte manda antes,
   do mais velho pro mais novo, e apaga cada um que foi; pendente com mais de 30 dias é apagado com aviso no log.
 - `C:\ponte-dominio\notas\estado.json` — o que a ponte das notas já mandou (abaixo, "As notas de compra").
+- `C:\ponte-dominio\pedidos\estado.json` — a hora do último aviso de cada tipo dos pedidos de leitura (abaixo, "A
+  leitura pedida na tela"), pra o mesmo aviso ir pro log no máximo uma vez por hora.
 
 ## A ligação com o Domínio Web (29/10/2026)
 
@@ -350,6 +355,37 @@ pelo código, só com números: as notas da janela, as já mandadas, as que vão
 respondeu (recebidas, novas na base, as que já estavam, os itens completados, as datas novas, as recusadas sem números).
 O sistema fora: a rodada para e o resto vai na seguinte (nada fica como mandado). O pacote de uma empresa recusado: ela
 espera a próxima rodada, as outras seguem.
+
+## A leitura pedida na tela (30/11/2026)
+
+O pedido do Samuel: a contabilidade acerta lançamentos depois da leitura das 7h, e o estudo que usa esses números é
+apresentado no mesmo dia. Até aqui, ler de novo era uma fila pro pedreiro (a de 30/11 de manhã). Agora o botão **Ler o
+Domínio agora**, em Integrações › Domínio, deixa o pedido no sistema (a tabela `dominio_pedidos`), e a tarefa **"Ponte
+Domínio (pedidos)"** roda, de 5 em 5 minutos, o dia todo:
+
+    py -3 -m ponte dominio pedidos [--falso]
+
+Quase sempre não há pedido: uma pergunta ao sistema (`{tipo: 'dominio', pedido: 'olhar'}`), **nenhuma linha no log**, e
+acabou. Com um pedido (`ponte\pedidos.py`):
+
+1. **Não começa nas horas das outras tarefas** (`JANELAS`): de 06h30 às 07h30 (a "Ponte Domínio" das 7h) e de 08h05 às
+   09h00 (a "Ponte Receita" das 8h30), todo dia. Nem pergunta: o pedido espera — e o sistema dá como atendido o pedido
+   que uma leitura começada depois dele já cobriu (a das 7h, por exemplo), sem ler de novo.
+2. **Não começa com outra tarefa da ponte rodando**: pergunta ao Agendador (`Get-ScheduledTask -TaskName 'Ponte*'`, sem
+   a dos pedidos). Rodando, o pedido espera; sem conseguir perguntar, valem só as horas.
+3. **Pega o pedido** (`pegar`: o sistema o põe em "lendo") e **roda a mesma leitura das 7h**: `rodar --meses 14`, com as
+   etapas das notas no fim. Leva uns 15 minutos.
+4. **Diz como terminou** (`fim`): a rodada, o código de saída e, se não foi até o fim, o porquê — um texto fixo, sem
+   dado de cliente (`MENSAGENS`). O fim que falha tenta de novo 3 vezes; sem ele, o sistema dá a leitura como travada
+   em 90 minutos.
+
+No sistema: um pedido aberto por vez (outro clique mostra o mesmo), até **4 leituras pedidas por dia**, o pedido que o
+PC não pega em 3 horas expira, e quem ainda espera pode ser cancelado na tela.
+
+O mesmo aviso (o sistema fora, a configuração, a outra tarefa rodando) vai pro log no máximo uma vez por hora
+(`pedidos\estado.json`). Código de saída: 0 nada a fazer, ou a leitura foi · 1 o sistema não respondeu, ou a leitura não
+foi até o fim (o que foi lido vai na próxima) · 2 a configuração não deixa, ou o sistema recusou. Teste:
+`tests/ponte-pedidos.test.py` (o sistema de mentira com a regra do banco; a leitura de verdade, com o Domínio de mentira).
 
 ---
 

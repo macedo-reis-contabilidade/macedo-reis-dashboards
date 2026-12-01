@@ -17,15 +17,16 @@ OK, TENTAR_DE_NOVO, NAO_ADIANTA = 0, 1, 2
 AVISO_TAMANHO = 14 * 1024 * 1024
 
 
-def rodar(falso=False, sem_enviar=False, saida=None, meses=None):
+def rodar(falso=False, sem_enviar=False, saida=None, meses=None, info=None):
     """A rodada dos totais e, no fim, a etapa das notas das empresas autorizadas (ponte/notas/), a das datas de entrada
     das notas de fora do RS (ponte/entradas.py) e a das notas de entrada da SEDIF/DeSTDA (ponte/sedif.py), no mesmo modo
-    — um erro nelas vai pro log e não muda o que a rodada dos totais fez nem o código de saída dela."""
+    — um erro nelas vai pro log e não muda o que a rodada dos totais fez nem o código de saída dela.
+    `info` (um dict, do pedido de leitura fora da hora — ponte/pedidos.py) recebe o id da rodada, quando ela é montada."""
     base = config.pasta()
     cfg = config.carregar()
     reg = Registro(base / 'logs', segredos=cfg.segredos())
     reg.limpar_antigos()
-    codigo = _rodar_totais(base, cfg, reg, falso, sem_enviar, saida, meses)
+    codigo = _rodar_totais(base, cfg, reg, falso, sem_enviar, saida, meses, info)
     try:
         from .notas.rodada import etapa
         etapa(falso=falso, sem_enviar=sem_enviar, registro=reg)
@@ -46,7 +47,7 @@ def rodar(falso=False, sem_enviar=False, saida=None, meses=None):
     return codigo
 
 
-def _rodar_totais(base, cfg, reg, falso, sem_enviar, saida, meses):
+def _rodar_totais(base, cfg, reg, falso, sem_enviar, saida, meses, info=None):
 
     # ---- o que a configuração precisa ter pra esta rodada
     precisa = []
@@ -103,6 +104,8 @@ def _rodar_totais(base, cfg, reg, falso, sem_enviar, saida, meses):
         except Exception:
             pass
 
+    if info is not None:
+        info['rodada'] = pac['rodada']['id']
     reg('lido: ' + pacote.resumo(pac))
     # o que vai pro sistema (e pros pendentes) é o pacote compacto: cada linha do mês só com os campos que têm valor
     corpo = pacote.corpo(pac)

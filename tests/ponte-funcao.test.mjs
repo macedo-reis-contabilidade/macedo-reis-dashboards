@@ -13,6 +13,7 @@ import { validarPacoteDominio, LIMITES_DOMINIO, BLOCOS_DA_VERSAO, BLOCOS_DOMINIO
 import { validarPacoteNotas, empresasAutorizadas, destinosDaConfig, dvDaChave, pareceCpf, semCpf, LIMITES_NOTAS, SEM_DESTINO, SEM_AUTORIZACAO, DESTINO_FORA } from '../supabase/functions/ponte/notas.js';
 import { validarPacoteEntradas, janelaDasEntradas, empresasDasEntradas, notasParaGravar, clientesParaVarrer, clientesDaSedif, LIMITES_ENTRADAS, SEM_SEDIF } from '../supabase/functions/ponte/entradas.js';
 import { validarPacoteSedif, notasDaEmpresa, docNorm, avulsa, LIMITES_SEDIF, NAO_E_DA_EMPRESA } from '../supabase/functions/ponte/sedif.js';
+import { validarPedido, textoLimpo, ACOES_DO_PEDIDO } from '../supabase/functions/ponte/pedido.js';
 
 let falhas = 0;
 const chk = (nome, cond, extra) => { if (!cond) falhas++; console.log((cond ? '  ✓ ' : '  ✗ ') + nome + (!cond && extra !== undefined ? ' → ' + JSON.stringify(extra) : '')); };
@@ -1544,6 +1545,55 @@ console.log('As notas de entrada das empresas da SEDIF/DeSTDA, do XML que a Dom�
   chk('o banco falhou: 500 (a ponte manda de novo na próxima rodada)', rs.status === 500, rs);
   rs = await pedirS(dbSedif(), PAC(p => { p.rodada.id = 'x'; }));
   chk('o pacote fora do contrato: 422 com o campo', rs.status === 422 && /rodada\.id/.test(rs.corpo.erro), rs);
+}
+
+console.log('O pedido de leitura do Domínio fora da hora (o botão "Ler o Domínio agora", 30/11/2026):');
+{
+  const ID = '0F1E2D3C-4B5A-4978-8695-A4B3C2D1E0F9', ROD = 'AABBCCDD-0000-4111-8222-333344445555';
+  let v = validarPedido({ versao: 1, tipo: 'dominio', pedido: 'olhar', maquina: 'PC-PONTE\n\tX', ponte: '0.8.0', extra: 'some' });
+  chk('olhar: só diz se há um pedido; a máquina numa linha só, sem o que sobra', v.ok && v.acao === 'olhar'
+    && JSON.stringify(v.p) === JSON.stringify({ olhar: true, maquina: 'PC-PONTE X', ponte: '0.8.0' }), v);
+  v = validarPedido({ pedido: 'pegar', maquina: 'M'.repeat(90) });
+  chk('pegar: sem o olhar, e a máquina cortada em 60', v.ok && v.acao === 'pegar' && !('olhar' in v.p) && v.p.maquina.length === 60, v);
+  v = validarPedido({ pedido: 'fim', id: ID, ok: true, rodada: ROD, codigo: 0, erro: 'não vai' });
+  chk('fim bem: o id e a rodada em minúscula, o código, e o erro não vai com ok', v.ok && v.acao === 'fim'
+    && JSON.stringify(v.p) === JSON.stringify({ id: ID.toLowerCase(), ok: true, rodada: ROD.toLowerCase(), codigo: 0 }), v);
+  v = validarPedido({ pedido: 'fim', id: ID, ok: false, codigo: 1, erro: '  O envio\r\nnão foi.  ' + 'x'.repeat(400) });
+  chk('fim com erro: o texto numa linha só, até 300', v.ok && v.p.ok === false && v.p.codigo === 1 && v.p.erro.startsWith('O envio não foi. x') && v.p.erro.length === 300 && !('rodada' in v.p), v);
+  const recusas = [
+    [{ pedido: 'apagar' }, 'pedido'], [{}, 'pedido'], [{ pedido: 'fim', id: 'x', ok: true }, 'id'], [{ pedido: 'fim', id: ID, ok: 'sim' }, 'ok'],
+    [{ pedido: 'fim', id: ID, ok: true, rodada: 'r1' }, 'rodada'], [{ pedido: 'fim', id: ID, ok: true, codigo: 256 }, 'codigo'],
+    [{ pedido: 'fim', id: ID, ok: true, codigo: 1.5 }, 'codigo'], [{ pedido: 'fim', id: ID, ok: false, erro: 7 }, 'erro']
+  ];
+  const errados = recusas.filter(([c, campo]) => { const r = validarPedido(c); return r.ok || r.campo !== campo; });
+  chk('fora do contrato: recusado com o campo (a ação, o id, o ok, a rodada, o código, o erro)', errados.length === 0, errados);
+  chk('as três ações, e o texto limpo sem caractere de controle', ACOES_DO_PEDIDO.join() === 'olhar,pegar,fim'
+    && textoLimpo('a\u0000b\u007fc\n d', 10) === 'a b c d' && textoLimpo(5, 10) === '');
+
+  const dbP = fakeDb();
+  dbP.rpc = async (nome, args) => {
+    dbP.chamadas.push({ nome, args });
+    if (nome === 'dominio_pedido_fim') return { data: { pedido: { id: args.p.id, situacao: args.p.ok ? 'feito' : 'erro' } }, error: null };
+    return { data: args.p.olhar ? { pedido: { id: ID.toLowerCase(), pedido_em: '2026-11-30T22:00:00-03:00' }, olhar: true } : { pedido: null }, error: null };
+  };
+  let rp = await pedir(dbP, { versao: 1, tipo: 'dominio', pedido: 'olhar', maquina: 'PC' });
+  chk('olhar vai pro banco (dominio_pedido_pegar com o olhar) e volta o pedido', rp.status === 200 && rp.corpo.ok === true
+    && rp.corpo.pedido.id === ID.toLowerCase() && dbP.chamadas.length === 1 && dbP.chamadas[0].nome === 'dominio_pedido_pegar'
+    && dbP.chamadas[0].args.p.olhar === true && dbP.chamadas[0].args.p.maquina === 'PC', rp);
+  rp = await pedir(dbP, { versao: 1, tipo: 'dominio', pedido: 'pegar' });
+  chk('pegar sem pedido: 200 com o pedido nulo', rp.status === 200 && rp.corpo.pedido === null && dbP.chamadas[1].nome === 'dominio_pedido_pegar' && !('olhar' in dbP.chamadas[1].args.p), rp);
+  rp = await pedir(dbP, { versao: 1, tipo: 'dominio', pedido: 'fim', id: ID, ok: true, rodada: ROD, codigo: 0 });
+  chk('o fim vai pro banco (dominio_pedido_fim) e volta a situação', rp.status === 200 && rp.corpo.pedido.situacao === 'feito'
+    && dbP.chamadas[2].nome === 'dominio_pedido_fim' && dbP.chamadas[2].args.p.rodada === ROD.toLowerCase(), rp);
+  const antes = dbP.chamadas.length;
+  rp = await pedir(dbP, { versao: 1, tipo: 'dominio', pedido: 'fim', id: 'x', ok: true });
+  chk('o fim fora do formato: 422 com o campo, sem ir pro banco', rp.status === 422 && /\(id\)/.test(rp.corpo.erro) && dbP.chamadas.length === antes, rp);
+  rp = await pedir(dbP, { versao: 2, tipo: 'dominio', pedido: 'olhar' });
+  chk('o pedido só na versão 1 (a 2 a 5 são do pacote do Domínio)', rp.status === 422 && dbP.chamadas.length === antes, rp);
+  rp = await pedir(dbP, { versao: 1, tipo: 'dominio', pedido: 'olhar' }, 'outra');
+  chk('com a chave errada: 401, sem ir pro banco', rp.status === 401 && dbP.chamadas.length === antes, rp);
+  rp = await pedir(fakeDb({ rpcErro: { message: 'a função não existe' } }), { versao: 1, tipo: 'dominio', pedido: 'pegar' });
+  chk('o banco falhou: 500 (a ponte olha de novo em 5 minutos)', rp.status === 500, rp);
 }
 
 console.log('O código que a função roda:');

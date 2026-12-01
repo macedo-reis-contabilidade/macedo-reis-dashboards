@@ -10,8 +10,16 @@ import {
   procuracaoDe, procuracoesPorVia, DE_QUEM, ehDasDoMes, ehParcelaDoSimples, mesesDoDas, valorNoMes, comDasSemPagar, dasPorMes, mesesSemPagamento, naoLidasRecentes, linhaReceita, linhasDaReceita, FOCOS_RECEITA, focosReceita,
   contarFocos, filtrar, ordenar, proximaOrdem, COLUNAS,
   conferenciaDoFaturamento, jornadasDoPerfil, resumoDasPartes, guiasDoPerfil, tipoDoFiltro, totaisDasGuias, anosDasGuias, pgdasDoPerfil, mensagensDoPerfil,
-  carregarListaReceita, carregarPerfilReceita
+  carregarListaReceita, carregarPerfilReceita,
+  LIMITE_DE_LEITURAS, JANELAS_DO_PC, janelaDoPc, leiturasPedidasHoje, estadoDoPedido, lerPedidos, COLS_PEDIDO
 } from '../assets/js/integracoes.js';
+import { readFileSync } from 'node:fs';
+// as horas em que o PC não começa um pedido de leitura, como a ponte as tem (ponte/pedidos.py, JANELAS), em minutos do dia
+const JANELAS_DO_PC_NO_PC = (() => {
+  const py = readFileSync(new URL('../ponte/pedidos.py', import.meta.url), 'utf8');
+  const m = /JANELAS = \(\(datetime\.time\((\d+), (\d+)\), datetime\.time\((\d+), (\d+)\)\), \(datetime\.time\((\d+), (\d+)\), datetime\.time\((\d+), (\d+)\)\)\)/.exec(py);
+  return m ? [[+m[1] * 60 + +m[2], +m[3] * 60 + +m[4]], [+m[5] * 60 + +m[6], +m[7] * 60 + +m[8]]] : null;
+})();
 import { dominioPorMes } from '../assets/js/contabil-controle.js';
 import { ultimoMesFechado as fechadoDoComparativo } from '../assets/js/comparativo-roteiro.js';
 import { ultimoMesFechado as fechadoDoFatorR } from '../assets/js/fator-r-monitor.js';
@@ -382,6 +390,59 @@ console.log('As leituras da Receita:');
   chk('o perfil lê de quem é a procuração e as guias inteiras', sb.pedidos.find(q => q.tabela === 'receita_empresas').cols.includes('autorizacao_via') && perfil.receita.autorizacao_via === 'procurador'
     && sb.pedidos.find(q => q.tabela === 'receita_pagamentos').cols.includes('partes') && perfil.guias.find(x => x.numero === '07202600000011').parcela === true
     && perfil.pgdas.find(m => m.competencia === '2026-06').guias.length === 0, perfil.receita);
+}
+
+console.log('A leitura pedida na tela (o botão "Ler o Domínio agora", 30/11/2026):');
+{
+  const nome = e => ({ 'financeiro@macedoereis.com.br': 'Samuel', 'contabil@macedoereis.com.br': 'Adaini' })[e] || null;
+  const AG = brt('2026-11-30', '21:50');
+  const iso = (dia, hora) => new Date(brt(dia, hora)).toISOString();
+  const P = (situacao, pedido, extra = {}) => ({ id: 'p-' + situacao + '-' + pedido, pedido_por: 'financeiro@macedoereis.com.br', pedido_em: iso('2026-11-30', pedido), situacao, lendo_em: null, fim_em: null, erro: null, nota: null, cancelado_por: null, ...extra });
+  chk('as horas do PC são as da ponte (ponte/pedidos.py, JANELAS): de 06h30 às 07h30 e de 08h05 às 09h00', igual(JANELAS_DO_PC, JANELAS_DO_PC_NO_PC), JANELAS_DO_PC);
+  chk('a hora das outras tarefas, em Brasília', janelaDoPc(brt('2026-11-30', '07:05')) === '07h30' && janelaDoPc(brt('2026-11-30', '08:30')) === '09h00'
+    && janelaDoPc(brt('2026-11-30', '06:29')) === null && janelaDoPc(brt('2026-11-30', '07:30')) === null && janelaDoPc(brt('2026-11-30', '09:00')) === null && janelaDoPc('x') === null);
+  let e = estadoDoPedido([], AG, nome);
+  chk('sem pedido: pode pedir, e a tela diz quanto leva e o limite do dia', e.fase === 'livre' && e.podePedir && !e.ativo && !e.podeCancelar
+    && /começa em até 5 minutos e leva uns 15/.test(e.texto) && /Até 4 leituras pedidas por dia/.test(e.texto), e);
+  e = estadoDoPedido([P('pedido', '21:45')], AG, nome);
+  chk('pedido há 5 minutos: quem pediu e a hora, pode cancelar, e o PC começa em até 5 minutos', e.fase === 'pedido' && e.ativo && e.podeCancelar && !e.podePedir
+    && e.titulo === 'Leitura pedida por Samuel às 21h45.' && /em até 5 minutos/.test(e.texto) && e.id === 'p-pedido-21:45', e);
+  e = estadoDoPedido([P('pedido', '21:20')], AG, nome);
+  chk('pedido há 30 minutos sem o PC pegar: a tela diz que ele pode estar desligado', e.fase === 'pedido' && /ainda não pegou/.test(e.texto) && /desligado/.test(e.texto), e);
+  e = estadoDoPedido([P('pedido', '06:50')], brt('2026-11-30', '07:05'), nome);
+  chk('nas horas das outras tarefas: o PC começa depois delas, se a leitura das 7h não tiver atendido', /começa às 07h30/.test(e.texto) && /leitura das 7h já não tiver atendido/.test(e.texto), e);
+  e = estadoDoPedido([P('lendo', '21:30', { lendo_em: iso('2026-11-30', '21:33') })], AG, nome);
+  chk('lendo: desde quando, a pedido de quem, sem botão (nem pedir nem cancelar)', e.fase === 'lendo' && e.ativo && !e.podePedir && !e.podeCancelar
+    && e.titulo === 'Lendo o Domínio agora.' && /Começou às 21h33, a pedido de Samuel/.test(e.texto) && /se atualiza sozinha/.test(e.texto), e);
+  e = estadoDoPedido([P('lendo', '21:00', { lendo_em: iso('2026-11-30', '21:02') })], AG, nome);
+  chk('lendo há mais de 40 minutos: a tela diz que está demorando', /mais que o normal/.test(e.texto), e);
+  e = estadoDoPedido([P('feito', '21:00', { lendo_em: iso('2026-11-30', '21:02'), fim_em: iso('2026-11-30', '21:18') })], AG, nome);
+  chk('feito: a hora do fim e quem pediu, e pode pedir de novo', e.fase === 'feito' && !e.ativo && e.podePedir && e.titulo === 'Lido de novo às 21h18, a pedido de Samuel.', e);
+  e = estadoDoPedido([P('feito', '06:50', { fim_em: iso('2026-11-30', '07:31'), nota: 'Atendido pela leitura que começou às 07h00.' })], brt('2026-11-30', '08:00'), nome);
+  chk('atendido por outra leitura: a nota do banco', e.fase === 'atendido' && e.titulo === 'Pedido de Samuel às 06h50.' && e.texto.startsWith('Atendido pela leitura que começou às 07h00.'), e);
+  e = estadoDoPedido([P('erro', '21:00', { lendo_em: iso('2026-11-30', '21:02'), fim_em: iso('2026-11-30', '21:20'), erro: 'A leitura não foi até o fim.' })], AG, nome);
+  chk('erro: o porquê que o PC disse, e pode pedir de novo', e.fase === 'erro' && e.podePedir && e.titulo === 'A leitura pedida às 21h00 não foi até o fim.' && e.texto.startsWith('A leitura não foi até o fim.'), e);
+  e = estadoDoPedido([P('expirado', '18:00', { fim_em: iso('2026-11-30', '21:05') })], AG, nome);
+  chk('expirado: o PC não pegou em 3 horas', e.fase === 'expirado' && /pode estar desligado/.test(e.texto) && e.podePedir, e);
+  e = estadoDoPedido([P('cancelado', '21:40', { fim_em: iso('2026-11-30', '21:41'), cancelado_por: 'contabil@macedoereis.com.br' })], AG, nome);
+  chk('cancelado: por quem, e nada foi lido', e.fase === 'cancelado' && e.titulo === 'Pedido das 21h40 cancelado por Adaini.' && e.texto.startsWith('Nada foi lido.'), e);
+  e = estadoDoPedido([P('feito', '08:00', { lendo_em: iso('2026-11-30', '08:01'), fim_em: iso('2026-11-30', '08:15') })], AG, nome);
+  chk('o fim de mais de 12 horas atrás: a faixa volta a só oferecer a leitura', e.fase === 'livre', e);
+  e = estadoDoPedido([P('pedido', '21:45', { pedido_por: 'alguem@macedoereis.com.br' })], AG, nome);
+  chk('quem a equipe não conhece pelo e-mail: "alguém da equipe"', e.titulo === 'Leitura pedida por alguém da equipe às 21h45.', e);
+  const hoje4 = ['10:00', '12:00', '15:00', '18:00'].map(h => P('feito', h, { id: 'f' + h, lendo_em: iso('2026-11-30', h), fim_em: iso('2026-11-30', h) }));
+  const naoContam = [P('cancelado', '19:00', { id: 'c', fim_em: iso('2026-11-30', '19:01') }), P('expirado', '09:00', { id: 'x', fim_em: iso('2026-11-30', '12:00') }),
+    P('feito', '06:50', { id: 'a', fim_em: iso('2026-11-30', '07:31'), nota: 'Atendido pela leitura que começou às 07h00.' }),
+    { ...P('feito', '20:00', { id: 'ontem', lendo_em: iso('2026-11-29', '20:01') }), pedido_em: iso('2026-11-29', '20:00') }];
+  chk('a conta do dia: as que leram ou vão ler; o cancelado, o expirado, o atendido sem ler e o de ontem não contam', leiturasPedidasHoje([...hoje4, ...naoContam], AG) === 4
+    && leiturasPedidasHoje([P('pedido', '21:45'), ...hoje4.slice(0, 2)], AG) === 3 && LIMITE_DE_LEITURAS === 4);
+  e = estadoDoPedido([...hoje4.slice().reverse(), ...naoContam], AG, nome);
+  chk('com 4 no dia: não pode pedir, e a tela diz até quando', !e.podePedir && /Hoje já foram 4 leituras pedidas: a próxima é a das 7h de amanhã/.test(e.texto), e);
+  const banco = { from: () => ({ select: c => ({ order: () => ({ limit: async () => ({ data: [P('feito', '10:00', { id: 'v' }), P('pedido', '21:45', { id: 'n' })], error: null, cols: c }) }) }) }) };
+  const lidos = await lerPedidos(banco);
+  const erro = await lerPedidos({ from: () => ({ select: () => ({ order: () => ({ limit: async () => ({ data: null, error: { message: 'x' } }) }) }) }) });
+  chk('a leitura: o mais recente primeiro (mesmo se vier fora de ordem), e o erro vira null (a faixa some)', lidos.map(x => x.id).join() === 'n,v' && erro === null
+    && COLS_PEDIDO.split(', ').length === 9 && !/pedido_por\b.*pedido_por/.test(COLS_PEDIDO));
 }
 
 console.log(falhas ? '\n' + falhas + ' falha(s).' : '\nTudo certo.');

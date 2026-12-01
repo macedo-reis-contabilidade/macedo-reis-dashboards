@@ -53,6 +53,11 @@
 //                                                              conferidas e gravadas como a importação dos XMLs grava
 //                                                              (nf_gravar_notas_entrada: a nova com os itens e a data de
 //                                                              entrada; a que já estava ganha a data e os itens do XML)
+//   { versao: 1, tipo: 'dominio', pedido: 'olhar' | 'pegar' | 'fim', … }
+//                                                            → o pedido de leitura do Domínio fora da hora (30/11/2026, o
+//                                                              botão "Ler o Domínio agora"): a ponte do PC olha de 5 em 5
+//                                                              minutos, pega o pedido e diz o fim da leitura (pedido.js;
+//                                                              no banco, dominio_pedido_pegar e dominio_pedido_fim)
 // Respostas que a ponte entende (ponte/envio.py): 2xx foi · 4xx recusado (não repete) · 5xx tenta de novo.
 // Puro: env, banco, relógio, o envio ao destino e o Google injetados (index.ts monta). Testes: tests/ponte-funcao.test.mjs.
 // ============================================================
@@ -65,6 +70,7 @@ import { validarRelatorio, nomeDoRelatorio, pastaFiscal, pastaSituacao, idDaPast
 import { criarDrive, ErroDrive } from './drive.js';
 import { validarPacoteEntradas, janelaDasEntradas, empresasDasEntradas, notasParaGravar, clientesParaVarrer, clientesDaSedif, LIMITES_ENTRADAS, SEM_SEDIF } from './entradas.js';
 import { validarPacoteSedif, notasDaEmpresa, LIMITES_SEDIF } from './sedif.js';
+import { validarPedido } from './pedido.js';
 
 const CABECALHOS = { 'Content-Type': 'application/json' };
 const resposta = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: CABECALHOS });
@@ -398,6 +404,14 @@ export function criarServidor({ criarDb, agora = () => Date.now(), enviar = (url
         const { data, error } = await db.rpc('receita_gravar', { p: v.pacote });
         if (error) throw error;
         return resposta({ ok: true, gravado: true, ...(data || {}), recusadas: v.recusadas });
+      }
+      if (corpo.tipo === 'dominio' && corpo.pedido != null) {
+        // o pedido de leitura fora da hora (30/11/2026): quem decide é o banco
+        const v = validarPedido(corpo);
+        if (!v.ok) return resposta({ erro: 'Pedido de leitura recusado: ' + v.erro + ' (' + v.campo + ').' }, 422);
+        const { data, error } = await db.rpc(v.acao === 'fim' ? 'dominio_pedido_fim' : 'dominio_pedido_pegar', { p: v.p });
+        if (error) throw error;
+        return resposta({ ok: true, pedido: null, ...(data || {}) });
       }
       if (doDominio) {
         const v = validarPacoteDominio(corpo);

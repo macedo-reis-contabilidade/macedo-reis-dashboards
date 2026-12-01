@@ -13,7 +13,9 @@
    py -3 -m ponte chave [--trocar]          (gera a chave da ponte no config.ini e mostra só a impressão digital)
    py -3 -m ponte dominio conexao [--esperar] | tabelas [--procurar termo] [--saida arquivo.txt]
                           | sql "SELECT …" | --arquivo consulta.sql [--mes AAAA-MM] [--linhas N]
-                                            (a ligação com o banco do Domínio Web — ponte/dominio.py)"""
+                                            (a ligação com o banco do Domínio Web — ponte/dominio.py)
+   py -3 -m ponte dominio pedidos [--falso] (o pedido de leitura fora da hora, o botão "Ler o Domínio agora": a tarefa
+                                             "Ponte Domínio (pedidos)", de 5 em 5 minutos — ponte/pedidos.py)"""
 import argparse
 import sys
 
@@ -131,6 +133,8 @@ def main(argv=None):
     ds.add_argument('--arquivo', metavar='consulta.sql', help='lê a consulta deste arquivo')
     ds.add_argument('--mes', type=_mes, metavar='AAAA-MM', help='passa o primeiro e o último dia do mês nos dois ?')
     ds.add_argument('--linhas', type=_linhas, metavar='N', help='quantas linhas mostrar (padrão 50)')
+    dp = dsub.add_parser('pedidos', help='olha se pediram a leitura na tela (o botão "Ler o Domínio agora") e, se sim, lê agora')
+    dp.add_argument('--falso', action='store_true', help='lê do Domínio de mentira (só fala com um sistema local)')
     args = p.parse_args(argv)
 
     if args.comando == 'chave':
@@ -143,6 +147,9 @@ def main(argv=None):
             return dominio.conexao(esperar=args.esperar)
         if args.acao == 'tabelas':
             return dominio.tabelas(procurar=args.procurar, saida=args.saida)
+        if args.acao == 'pedidos':
+            from .pedidos import rodar as rodar_pedidos
+            return rodar_pedidos(falso=args.falso)
         if bool(args.consulta) == bool(args.arquivo):
             p.error('dominio sql: passe a consulta entre aspas OU --arquivo consulta.sql')
         return dominio.sql(consulta=args.consulta, arquivo=args.arquivo, mes=args.mes, linhas=args.linhas)

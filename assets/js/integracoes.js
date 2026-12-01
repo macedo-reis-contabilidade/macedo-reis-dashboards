@@ -115,6 +115,91 @@ export function ultimaRodada(rodadas) {
   return melhor;
 }
 
+// ---------- a leitura pedida na tela (30/11/2026, o botão "Ler o Domínio agora") ----------
+// O pedido fica no banco (dominio_pedidos, pela dominio_pedir_leitura); o PC do escritório olha de 5 em 5 minutos (a
+// tarefa "Ponte Domínio (pedidos)", ponte/pedidos.py) e roda a mesma leitura das 7h. As regras do banco: um pedido
+// aberto por vez, até 4 leituras pedidas por dia, o pedido que o PC não pega em 3 horas expira, a leitura que não diz o
+// fim em 90 minutos vira erro. A do PC: não começa de 06h30 às 07h30 nem de 08h05 às 09h00 (as outras tarefas da ponte).
+export const LIMITE_DE_LEITURAS = 4;
+export const JANELAS_DO_PC = [[6 * 60 + 30, 7 * 60 + 30], [8 * 60 + 5, 9 * 60]];     // minutos do dia, em Brasília
+export const PEDIDO_DEMORA_MS = 15 * 60 * 1000;   // pedido sem o PC pegar há mais que isso: a tela diz por quê
+export const LEITURA_DEMORA_MS = 40 * 60 * 1000;  // a leitura leva uns 15 minutos
+export const FIM_RECENTE_MS = 12 * 60 * 60 * 1000;  // como terminou o último pedido aparece por 12 horas
+export const COLS_PEDIDO = 'id, pedido_por, pedido_em, situacao, lendo_em, fim_em, erro, nota, cancelado_por';
+
+/** O fim ("07h30") da hora das outras tarefas da ponte em que o momento cai; null fora delas. */
+export function janelaDoPc(momento) {
+  const h = horaEmBrasilia(momento);
+  if (!h) return null;
+  const m = +h.slice(0, 2) * 60 + +h.slice(3, 5);
+  const j = JANELAS_DO_PC.find(([a, b]) => m >= a && m < b);
+  return j ? String(Math.floor(j[1] / 60)).padStart(2, '0') + 'h' + String(j[1] % 60).padStart(2, '0') : null;
+}
+
+/** Quantas leituras foram pedidas hoje, em Brasília: as que leram ou ainda vão ler (o cancelado, o expirado e o atendido
+ *  por outra leitura sem ler não contam — a conta do banco). */
+export function leiturasPedidasHoje(pedidos, agora) {
+  const hoje = diaEmBrasilia(agora);
+  return (pedidos || []).filter(p => p && diaEmBrasilia(p.pedido_em) === hoje && (['pedido', 'lendo'].includes(p.situacao) || !!p.lendo_em)).length;
+}
+
+/** O pedido de leitura como a tela mostra. pedidos: os mais recentes primeiro; nome: e-mail → o nome (ou null).
+ *  → { fase, titulo, texto, ativo, podePedir, podeCancelar, id }. fase: livre, pedido, lendo, feito, atendido, erro,
+ *  expirado ou cancelado. Ativo = o PC ainda vai ler ou está lendo (a tela acompanha). */
+export function estadoDoPedido(pedidos, agora, nome = () => null) {
+  const t = new Date(agora).getTime();
+  const p = (pedidos || []).find(Boolean) || null;
+  const quem = e => nome(e) || 'alguém da equipe';
+  const hora = m => horaEmBrasilia(m);
+  const desde = m => t - new Date(m).getTime();
+  if (p && p.situacao === 'pedido') {
+    const janela = janelaDoPc(agora);
+    const texto = janela
+      ? 'Agora o PC do escritório está com as leituras de todo dia (a do Domínio às 7h, a da Receita às 8h30): ele começa às ' + janela + ', se a leitura das 7h já não tiver atendido o pedido.'
+      : desde(p.pedido_em) > PEDIDO_DEMORA_MS
+        ? 'O PC do escritório ainda não pegou o pedido. Ele olha de 5 em 5 minutos: se demorar, pode estar desligado.'
+        : 'O PC do escritório começa em até 5 minutos, e a leitura leva uns 15.';
+    return { fase: 'pedido', titulo: 'Leitura pedida por ' + quem(p.pedido_por) + ' às ' + hora(p.pedido_em) + '.', texto, ativo: true, podePedir: false, podeCancelar: true, id: p.id };
+  }
+  if (p && p.situacao === 'lendo') {
+    const inicio = p.lendo_em || p.pedido_em;
+    return { fase: 'lendo', titulo: 'Lendo o Domínio agora.', ativo: true, podePedir: false, podeCancelar: false, id: p.id,
+      texto: 'Começou às ' + hora(inicio) + ', a pedido de ' + quem(p.pedido_por) + '. '
+        + (desde(inicio) > LEITURA_DEMORA_MS ? 'Está levando mais que o normal (uns 15 minutos).' : 'Leva uns 15 minutos: a tela se atualiza sozinha no fim.') };
+  }
+  const limite = leiturasPedidasHoje(pedidos, agora) >= LIMITE_DE_LEITURAS;
+  const fimDoDia = limite ? ' Hoje já foram ' + LIMITE_DE_LEITURAS + ' leituras pedidas: a próxima é a das 7h de amanhã.' : '';
+  const base = { ativo: false, podePedir: !limite, podeCancelar: false, id: p ? p.id : null };
+  const recente = p && p.fim_em && desde(p.fim_em) < FIM_RECENTE_MS && desde(p.fim_em) > -36e5;
+  if (recente && p.situacao === 'feito' && p.nota) {
+    return { ...base, fase: 'atendido', titulo: 'Pedido de ' + quem(p.pedido_por) + ' às ' + hora(p.pedido_em) + '.', texto: p.nota + fimDoDia };
+  }
+  if (recente && p.situacao === 'feito') {
+    return { ...base, fase: 'feito', titulo: 'Lido de novo às ' + hora(p.fim_em) + ', a pedido de ' + quem(p.pedido_por) + '.', texto: 'Os números da tela já são os desta leitura.' + fimDoDia };
+  }
+  if (recente && p.situacao === 'erro') {
+    return { ...base, fase: 'erro', titulo: 'A leitura pedida às ' + hora(p.pedido_em) + ' não foi até o fim.', texto: (p.erro || 'O PC do escritório não disse o porquê.') + fimDoDia };
+  }
+  if (recente && p.situacao === 'expirado') {
+    return { ...base, fase: 'expirado', titulo: 'O PC do escritório não pegou o pedido das ' + hora(p.pedido_em) + '.', texto: 'Em 3 horas, nada: ele pode estar desligado, ou sem a tarefa dos pedidos.' + fimDoDia };
+  }
+  if (recente && p.situacao === 'cancelado') {
+    return { ...base, fase: 'cancelado', titulo: 'Pedido das ' + hora(p.pedido_em) + ' cancelado' + (p.cancelado_por ? ' por ' + quem(p.cancelado_por) : '') + '.', texto: 'Nada foi lido.' + fimDoDia };
+  }
+  return { ...base, fase: 'livre', titulo: 'Lançaram algo no Domínio depois da leitura?',
+    texto: limite ? fimDoDia.trim() : 'O PC do escritório lê de novo agora: começa em até 5 minutos e leva uns 15. Até ' + LIMITE_DE_LEITURAS + ' leituras pedidas por dia.' };
+}
+
+/** A leitura dos pedidos (os 10 mais recentes, que dão o último e a conta de hoje). Erro: null (a tela some com o botão). */
+export async function lerPedidos(supabase) {
+  try {
+    const r = await supabase.from('dominio_pedidos').select(COLS_PEDIDO).order('pedido_em', { ascending: false }).limit(10);
+    const ms = x => new Date(x && x.pedido_em).getTime() || 0;
+    const aberto = x => (x && ['pedido', 'lendo'].includes(x.situacao) ? 1 : 0);
+    return r.error ? null : (r.data || []).slice().sort((a, b) => ms(b) - ms(a) || aberto(b) - aberto(a));
+  } catch (e) { return null; }
+}
+
 // O Integra Contador cobra por consulta: a ponte para no teto do mês (teto_mes, no config.ini do PC do escritório).
 // O número daqui é o combinado; mudou lá, mude aqui.
 export const TETO_MES = 1500;

@@ -28,6 +28,9 @@ Confere:
   8. a página Integrações (os dois cards com o que cada uma traz e como está) e o card do Painel (em dia; com as
      pontes paradas, quantas);
   9. o celular (nada passa da largura da tela) e os dois temas;
+ 10. o botão "Ler o Domínio agora" (30/11/2026): pedir, o PC pegar e ler (a tela acompanha e, no fim, lê de novo a lista
+     e a saúde), cancelar, o limite do dia, a recusa da regra e a falha, as horas das outras tarefas, o texto do banco
+     como texto, a leitura dos pedidos que falha (a faixa some) e a Receita sem a faixa;
 e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -189,7 +192,7 @@ DADOS = {
 # a empresa com o nome que parece HTML (o cadastro vem de fora: a leitura de documentos, o formulário da proposta)
 EXTRA_CARTEIRA = {'cliente_id': 'k15', 'entrada': '2026-06-01', 'saida': None, 'clientes': {'id': 'k15', 'nome_principal': XSS + ' NOME DE FORA LTDA', 'nome_fantasia': None,
                   'regime_tributario': 'Simples Nacional', 'cidade': 'Gramado', 'uf': 'RS', 'status': 'ativo', 'documento': '10000000000115', 'tipo_pessoa': 'PJ'}}
-SEMEAR = """
+SEMEAR_MODELO = """
 (() => {
   const EXTRA = %s, CARTEIRA = %s;
   let db;
@@ -200,7 +203,11 @@ SEMEAR = """
     v.carteira_info.forEach(k => { if (k.clientes && !k.clientes.tipo_pessoa) k.clientes.tipo_pessoa = 'PJ'; });
   } });
 })();
-""" % (json.dumps(DADOS, ensure_ascii=False), json.dumps(EXTRA_CARTEIRA, ensure_ascii=False))
+"""
+def semear_com(**mais):
+    """A semeadura de sempre, com mais tabelas (os pedidos de leitura do Domínio)."""
+    return SEMEAR_MODELO % (json.dumps({**DADOS, **mais}, ensure_ascii=False), json.dumps(EXTRA_CARTEIRA, ensure_ascii=False))
+SEMEAR = semear_com()
 
 falhas = 0
 def ok(cond, msg):
@@ -499,6 +506,111 @@ def main(fotos=False):
             ok(p.evaluate("() => document.documentElement.dataset.theme") == 'light', f'{tela} no tema claro')
             foto(p, 'claro-' + nome)
             p.close()
+
+        print('10. Ler o Domínio agora (o pedido da leitura fora da hora)')
+        RPC = """() => { window.__igEsperaMs = 150; window.__mockRpc = (nome, args) => {
+          const db = window.__mockDb, agora = new Date().toISOString();
+          db.dominio_pedidos = db.dominio_pedidos || [];
+          if (window.__rpcFalha) return { data: null, error: window.__rpcFalha };
+          if (nome === 'dominio_pedir_leitura') {
+            const aberto = db.dominio_pedidos.find(x => ['pedido', 'lendo'].includes(x.situacao));
+            if (aberto) return { data: { ...aberto, nova: false }, error: null };
+            const linha = { id: 'pd' + (db.dominio_pedidos.length + 1), pedido_por: 'financeiro@macedoereis.com.br', pedido_em: agora, situacao: 'pedido',
+              lendo_em: null, fim_em: null, erro: null, nota: null, cancelado_por: null };
+            db.dominio_pedidos.push(linha); window.__pedidos = (window.__pedidos || 0) + 1;
+            return { data: { ...linha, nova: true }, error: null };
+          }
+          if (nome === 'dominio_cancelar_pedido') {
+            const x = db.dominio_pedidos.find(y => y.id === args.p_id);
+            if (x && x.situacao === 'pedido') Object.assign(x, { situacao: 'cancelado', fim_em: agora, cancelado_por: 'contabil@macedoereis.com.br' });
+            return { data: x ? { ...x } : null, error: null };
+          }
+          return { data: null, error: { message: 'função desconhecida' } };
+        }; }"""
+        FAIXA = "() => { const f = document.getElementById('igLer'); return f && !f.hidden ? { fase: f.dataset.fase, texto: f.innerText.replace(/\\s+/g, ' ').trim(), pedir: !!f.querySelector('#igLerPedir:not([disabled])'), pedirDesligado: !!f.querySelector('#igLerPedir[disabled]'), cancelar: !!f.querySelector('#igLerCancelar'), girando: !!f.querySelector('.spinner'), falha: (f.querySelector('.ig-ler-falha') || {}).textContent || '' } : null; }"
+        fase = lambda p, f: p.wait_for_function("(f) => { const x = document.getElementById('igLer'); return x && !x.hidden && x.dataset.fase === f; }", arg=f, timeout=8000)
+        p = contexto()
+        p.goto(base + 'integracao-dominio.html'); lista_pronta(p)
+        p.wait_for_selector('#igLer:not([hidden])', timeout=8000)
+        fx = p.evaluate(FAIXA)
+        ok(fx and fx['fase'] == 'livre' and fx['pedir'] and 'Lançaram algo no Domínio depois da leitura?' in fx['texto'] and 'leva uns 15' in fx['texto'],
+           f'sem pedido: a faixa oferece a leitura, com quanto leva ({fx})')
+        ok(p.evaluate("() => { const h = document.getElementById('igHoje'), f = document.getElementById('igLer'); return !!(h.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING); }"),
+           'a faixa fica logo abaixo de como a integração está hoje')
+        p.evaluate(RPC)
+        p.click('#igLerPedir'); fase(p, 'pedido')
+        fx = p.evaluate(FAIXA)
+        ok(fx['cancelar'] and not fx['pedir'] and 'Leitura pedida por Samuel às 18h40.' in fx['texto'] and 'começa em até 5 minutos' in fx['texto'] and p.evaluate('window.__pedidos') == 1,
+           f'pedir: um pedido, com quem pediu e a hora, e o Cancelar no lugar do botão ({fx["texto"][:90]})')
+        ok(p.evaluate("() => document.activeElement && document.activeElement.id") == 'igLerCancelar', 'o foco vai pro Cancelar (o botão de pedir saiu)')
+        foto(p, 'dominio-ler-pedido')
+        p.evaluate("() => { const x = window.__mockDb.dominio_pedidos[0]; x.situacao = 'lendo'; x.lendo_em = new Date().toISOString(); }")
+        fase(p, 'lendo')
+        fx = p.evaluate(FAIXA)
+        ok(fx['girando'] and not fx['cancelar'] and not fx['pedir'] and 'Lendo o Domínio agora.' in fx['texto'] and 'Começou às 18h40, a pedido de Samuel' in fx['texto'],
+           f'o PC pegou: "lendo", sem botão, e a tela acompanha sozinha ({fx["texto"][:80]})')
+        p.evaluate("""() => { const db = window.__mockDb, agora = new Date().toISOString();
+          db.dominio_mensal.filter(l => l.cliente_id === 'k1' && l.competencia === '2026-09').forEach(l => { l.funcionarios_ativos = 15; });
+          db.dominio_rodadas.push({ id: 'rd-2', inicio: agora, fim: agora, dados_ate: '2026-11-19', ponte: '0.8.0', empresas: 474, ligadas: 236, linhas: 3402, faltou: [], recebida_em: agora });
+          Object.assign(db.dominio_pedidos[0], { situacao: 'feito', fim_em: agora }); }""")
+        fase(p, 'feito')
+        p.wait_for_function("() => { const tr = document.querySelector('#igCorpo tr[data-id=\"k1\"]'); return tr && tr.children[1].innerText.trim() === '15'; }", timeout=8000)
+        fx = p.evaluate(FAIXA)
+        hoje = p.inner_text('#igHoje')
+        ok(fx['pedir'] and 'Lido de novo às 18h40, a pedido de Samuel.' in fx['texto'] and 'Os números da tela já são os desta leitura.' in fx['texto'],
+           f'no fim: lido de novo, e pode pedir outra ({fx["texto"][:80]})')
+        ok('Lida hoje às 18h40' in hoje and '236 ligadas ao cadastro' in hoje, f'a lista e a saúde lidas de novo sozinhas: 15 funcionários, a leitura das 18h40 ({hoje.splitlines()[0]})')
+        foto(p, 'dominio-ler-feito')
+        p.clock.set_fixed_time('2026-11-19T18:55:00')
+        p.click('#igLerPedir'); fase(p, 'pedido')
+        p.clock.set_fixed_time('2026-11-19T18:56:00')
+        p.click('#igLerCancelar'); fase(p, 'cancelado')
+        fx = p.evaluate(FAIXA)
+        ok(fx['pedir'] and 'Pedido das 18h55 cancelado por Adaini.' in fx['texto'] and 'Nada foi lido.' in fx['texto'], f'cancelar: por quem, e pode pedir de novo ({fx["texto"][:70]})')
+        p.evaluate("() => { window.__rpcFalha = { code: 'P0001', message: 'Hoje já foram 4 leituras pedidas: a próxima é a das 7h de amanhã.' }; }")
+        p.click('#igLerPedir')
+        p.wait_for_selector('#igLer .ig-ler-falha', timeout=6000)
+        fx = p.evaluate(FAIXA)
+        ok(fx['falha'] == 'Hoje já foram 4 leituras pedidas: a próxima é a das 7h de amanhã.' and p.get_attribute('#igLer .ig-ler-falha', 'role') == 'alert',
+           f'a recusa da regra chega com o texto da função ({fx["falha"]})')
+        p.evaluate("() => { window.__rpcFalha = { message: 'TypeError: Failed to fetch' }; }")
+        p.click('#igLerPedir')
+        p.wait_for_function("() => (document.querySelector('#igLer .ig-ler-falha') || {}).textContent === 'Não consegui pedir a leitura agora. Tente de novo.'", timeout=6000)
+        ok(True, 'a falha de rede: "Não consegui pedir a leitura agora", sem o erro técnico')
+        p.close()
+
+        agora_iso = lambda hora: '2026-11-19T' + hora + ':00.000Z'
+        quatro = [{'id': f'q{i}', 'pedido_por': 'financeiro@macedoereis.com.br', 'pedido_em': agora_iso(h), 'situacao': 'feito', 'lendo_em': agora_iso(h), 'fim_em': agora_iso(h),
+                   'erro': None, 'nota': None, 'cancelado_por': None} for i, h in enumerate(['12:00', '14:00', '16:00', '18:00'])]
+        p = contexto(semear=semear_com(dominio_pedidos=quatro))
+        p.goto(base + 'integracao-dominio.html'); lista_pronta(p); p.wait_for_selector('#igLer:not([hidden])', timeout=8000)
+        fx = p.evaluate(FAIXA)
+        ok(fx['pedirDesligado'] and 'Hoje já foram 4 leituras pedidas: a próxima é a das 7h de amanhã.' in fx['texto'], f'com 4 leituras no dia: o botão desligado, e até quando ({fx["texto"][-70:]})')
+        p.close()
+        erro = [{'id': 'e1', 'pedido_por': 'financeiro@macedoereis.com.br', 'pedido_em': agora_iso('21:00'), 'situacao': 'erro', 'lendo_em': agora_iso('21:01'), 'fim_em': agora_iso('21:20'),
+                 'erro': XSS + ' não foi até o fim.', 'nota': None, 'cancelado_por': None}]
+        p = contexto(semear=semear_com(dominio_pedidos=erro))
+        p.goto(base + 'integracao-dominio.html'); lista_pronta(p); p.wait_for_selector('#igLer:not([hidden])', timeout=8000)
+        fx = p.evaluate(FAIXA)
+        ok(fx['fase'] == 'erro' and fx['pedir'] and '<img' in fx['texto'] and not p.evaluate('window.__xss') and not p.query_selector('#igLer img'),
+           f'o porquê do banco entra como texto ({fx["texto"][:60]})')
+        p.close()
+        cedo = [{'id': 'c1', 'pedido_por': 'contabil@macedoereis.com.br', 'pedido_em': '2026-11-19T09:55:00.000Z', 'situacao': 'pedido', 'lendo_em': None, 'fim_em': None,
+                 'erro': None, 'nota': None, 'cancelado_por': None}]
+        p = contexto(relogio='2026-11-19T07:05:00', semear=semear_com(dominio_pedidos=cedo))
+        p.goto(base + 'integracao-dominio.html'); lista_pronta(p); p.wait_for_selector('#igLer:not([hidden])', timeout=8000)
+        fx = p.evaluate(FAIXA)
+        ok(fx['fase'] == 'pedido' and 'Leitura pedida por Adaini às 06h55.' in fx['texto'] and 'ele começa às 07h30' in fx['texto'],
+           f'pedido nas horas da leitura das 7h: a tela diz que o PC começa depois ({fx["texto"][:120]})')
+        p.close()
+        p = contexto()
+        p.add_init_script("window.__mockErroTabela = { dominio_pedidos: 'permission denied for table dominio_pedidos' };")
+        p.goto(base + 'integracao-dominio.html'); lista_pronta(p); p.wait_for_timeout(500)
+        escondida, n = p.is_hidden('#igLer'), len(p.evaluate(LISTA))
+        ok(escondida and n == 14, f'a leitura dos pedidos que falha: a faixa some, e o resto da tela segue ({escondida}, {n})')
+        p.goto(base + 'integracao-receita.html'); lista_pronta(p)
+        ok(p.query_selector('#igLer') is None, 'a Receita não tem a faixa (o pedido é só do Domínio)')
+        p.close()
 
         ok(not erros, f'nenhum erro de JavaScript ({erros[:3]})')
         b.close()
