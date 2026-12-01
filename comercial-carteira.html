@@ -60,6 +60,13 @@
     .mov-item a:hover { color:var(--brand-pale); }
     .mov-item small { display:block; color:var(--text-dim); font-size:11px; }
     .mov-item .mt { color:var(--text-muted); font-size:11.5px; }
+    .mov-item .chip { margin-left:6px; }
+    /* registrado depois do fim do mês da data (01/12/2026): o amarelo do aviso, como o "sai em" */
+    .ana-retro { border:1px solid rgba(227,179,65,.35); background:rgba(227,179,65,.06); border-radius:10px; padding:12px 14px 4px; margin-bottom:22px; }
+    .ana-retro h3 { font-size:13px; color:var(--warn); margin:2px 0 4px; text-transform:uppercase; letter-spacing:.05em; }
+    .ana-retro .ar-sub { margin:0 0 10px; font-size:12.5px; color:var(--text-muted); max-width:72ch; }
+    .ana-retro .ar-conta { margin:4px 0 10px; font-size:13px; color:var(--text-2); }
+    .mov-tab .tarde { color:var(--warn); font-size:11px; white-space:nowrap; margin-left:4px; cursor:help; }
     .fa-modal-overlay { position:fixed; inset:0; background:var(--overlay); display:none; align-items:center; justify-content:center; z-index:999; }
     .fa-modal-overlay.is-open { display:flex; }
     .fa-modal { background:var(--surface); border:1px solid var(--fill-3); border-radius:16px; width:min(480px,92vw); max-height:88vh; overflow:auto; }
@@ -159,6 +166,8 @@
             <div class="ana-card"><div class="num" id="cSaldo">—</div><div class="lbl">saldo do mês</div></div>
           </div>
           <div class="ana-grid" id="anaMov" style="margin-bottom:22px;"></div>
+          <div id="anaRetro"></div>
+          <div id="anaFuturas"></div>
           <div class="ana-grid">
             <div class="ana-bloco"><h3>Por regime</h3><div id="dRegime"></div></div>
             <div class="ana-bloco"><h3>Por município</h3><div id="dMun"></div></div>
@@ -245,6 +254,13 @@
     // resto do sistema já usava (a entrada marcada e sem a saída, ou com a saída depois de hoje).
     const jaSaiu = r => !!r.saida && String(r.saida).slice(0, 10) <= hojeLocal();
     const saidaMarcada = r => !!r.saida && !jaSaiu(r);
+    // quando a entrada e a saída foram registradas (01/12/2026): quem grava é o banco (o gatilho
+    // carteira_quando_registrou); depois de gravar, a tela lê de volta, e a Análise mostra o "registrada em" sem recarregar
+    const COLS_REGISTRO = 'entrada_registrada_em, saida_registrada_em';
+    const registroDe = gravada => {
+      const g = Array.isArray(gravada) ? gravada[0] : gravada;
+      return g ? { entrada_registrada_em: g.entrada_registrada_em ?? null, saida_registrada_em: g.saida_registrada_em ?? null } : {};
+    };
 
     let rows = [], filtro = { busca: '', regime: '', mun: '', seg: '', saidas: false, soPend: false };
     let foraCarteira = [];
@@ -406,10 +422,10 @@
         if (feito) return; feito = true;
         if (salvar) {
           const novo = inp.value.trim() || null;
-          const { error } = await supabase.from('carteira_info')
-            .update({ [campo]: novo, atualizado_em: new Date().toISOString() }).eq('cliente_id', r.cliente_id);
+          const { data: gravada, error } = await supabase.from('carteira_info')
+            .update({ [campo]: novo, atualizado_em: new Date().toISOString() }).eq('cliente_id', r.cliente_id).select(COLS_REGISTRO);
           if (error) alert('Erro: ' + error.message);
-          else r[campo] = novo;
+          else Object.assign(r, { [campo]: novo }, registroDe(gravada));   // a entrada mudada: o banco grava quando
         }
         preencherFiltros(); render(); renderAnalise();
       };
@@ -437,9 +453,9 @@
       const r = rows.find(x => x.cliente_id === saiCid);
       const patch = { saida: document.getElementById('saiData').value || null,
         motivo_saida: document.getElementById('saiMotivo').value, atualizado_em: new Date().toISOString() };
-      const { error } = await supabase.from('carteira_info').update(patch).eq('cliente_id', saiCid);
+      const { data: gravada, error } = await supabase.from('carteira_info').update(patch).eq('cliente_id', saiCid).select(COLS_REGISTRO);
       if (error) { alert('Erro: ' + error.message); return; }
-      Object.assign(r, patch); fecharSaida();
+      Object.assign(r, patch, registroDe(gravada)); fecharSaida();
       if (saidaMarcada(r)) {
         // a saída marcada pra frente não oferece inativar o cadastro: até o dia ele segue cliente (tarefas, alvarás e
         // campanhas contam com ele); chegando o dia, o vigia avisa que o cadastro segue ativo, com o acerto num clique
@@ -458,9 +474,9 @@
     document.getElementById('saiLimpar').addEventListener('click', async () => {
       const r = rows.find(x => x.cliente_id === saiCid);
       const patch = { saida: null, motivo_saida: null, atualizado_em: new Date().toISOString() };
-      const { error } = await supabase.from('carteira_info').update(patch).eq('cliente_id', saiCid);
+      const { data: gravada, error } = await supabase.from('carteira_info').update(patch).eq('cliente_id', saiCid).select(COLS_REGISTRO);
       if (error) { alert('Erro: ' + error.message); return; }
-      Object.assign(r, patch); fecharSaida(); render(); renderAnalise();
+      Object.assign(r, patch, registroDe(gravada)); fecharSaida(); render(); renderAnalise();
     });
 
     // ---------- adicionar ----------
@@ -551,6 +567,65 @@
 
     // ---------- análise ----------
     const ymDe = d => d ? String(d).slice(0, 7) : null;
+
+    // ---------- registrado depois do fim do mês da data (01/12/2026, pedido do Samuel) ----------
+    // A entrada de 01/10 registrada só em 01/12 segue contando em outubro (a data manda), mas a carteira de novembro, que
+    // ele mostra ao Diego, tem de dizer que ela foi registrada depois — e o mesmo com as saídas. O banco grava quando a
+    // data de entrada e a de saída foram registradas (entrada_registrada_em, saida_registrada_em, pelo gatilho
+    // carteira_quando_registrou); as registradas antes de novembro de 2026 ficaram sem a hora e contam como em dia.
+    const fimDoMes = ym => { const [a, m] = ym.split('-').map(Number); return dataLocal(new Date(a, m, 0)); };
+    // o dia (AAAA-MM-DD) em que a entrada ou a saída foi registrada, quando foi depois do fim do mês da data; senão null
+    // o dia (AAAA-MM-DD, no fuso daqui) de uma hora gravada pelo banco; null sem ela
+    const diaDoRegistro = ts => { if (!ts) return null; const d = new Date(ts); return isNaN(d) ? null : dataLocal(d); };
+    function registradaDepois(r, campo){
+      const data = r[campo], dia = diaDoRegistro(r[campo + '_registrada_em']);
+      if (!data || !dia) return null;
+      return dia > fimDoMes(String(data).slice(0, 7)) ? dia : null;
+    }
+    // as do mês `ym` registradas depois dele (entradas ou saídas)
+    const tardesDoMes = (ym, campo) => rows.filter(r => ymDe(r[campo]) === ym && registradaDepois(r, campo)).sort(porNome);
+    const rotuloMes = ym => ym.split('-')[1] + '/' + ym.split('-')[0];
+    const nomesMes = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+    // No mês escolhido: o que foi registrado a partir do dia 1º dele com a data num mês anterior — conta no mês da data, e
+    // mudou o fim do mês anterior (a carteira com que o mês escolhido começa): agora × sem esses registros.
+    function registradosDepoisDoMes(mes){
+      const ini = mes + '-01';
+      const [a, m] = mes.split('-').map(Number);
+      const fimAnt = dataLocal(new Date(a, m - 1, 0));
+      const itens = [];
+      rows.forEach(r => ['entrada', 'saida'].forEach(campo => {
+        const reg = registradaDepois(r, campo);
+        if (reg && reg >= ini && String(r[campo]).slice(0, 10) < ini) itens.push({ r, campo, data: String(r[campo]).slice(0, 10), reg });
+      }));
+      itens.sort((x, y) => (x.campo === y.campo ? 0 : x.campo === 'entrada' ? -1 : 1) || x.data.localeCompare(y.data) || porNome(x.r, y.r));
+      const tirar = new Map();   // cliente_id → { entrada, saida }: o que "sem esses registros" desfaz
+      itens.forEach(i => tirar.set(i.r.cliente_id, { ...(tirar.get(i.r.cliente_id) || {}), [i.campo]: true }));
+      const presente = (r, t = {}) => !t.entrada
+        && (!r.entrada || String(r.entrada).slice(0, 10) <= fimAnt)
+        && (t.saida || !r.saida || String(r.saida).slice(0, 10) > fimAnt);
+      return {
+        ini, fimAnt, itens,
+        entradas: itens.filter(i => i.campo === 'entrada').length,
+        saidas: itens.filter(i => i.campo === 'saida').length,
+        agora: rows.filter(r => presente(r)).length,
+        antes: rows.filter(r => presente(r, tirar.get(r.cliente_id))).length,
+      };
+    }
+    // As saídas já marcadas e ainda por vir (01/12/2026, o Samuel: "saídas futuras também acho interessante já aparecer
+    // agora ... registrei saídas ontem que são em 31/12, seria interessante já constar no relatório de novembro"): no mês
+    // de hoje e no anterior (os que se mostram agora; num mês mais antigo, o que veio depois já está nos meses seguintes),
+    // com o que fica na carteira depois delas. null = mês antigo.
+    function saidasMarcadasNoMes(mes){
+      const [a, m] = ymNow.split('-').map(Number);
+      if (mes < dataLocal(new Date(a, m - 2, 1)).slice(0, 7)) return null;
+      const itens = rows.filter(saidaMarcada).sort((x, y) => String(x.saida).localeCompare(String(y.saida)) || porNome(x, y));
+      const ativos = rows.filter(r => !jaSaiu(r) && (!r.entrada || String(r.entrada).slice(0, 10) <= hojeLocal())).length;
+      return { itens, ativos, depois: ativos - itens.length };
+    }
+    // "+1 entrada e 2 saídas" (o que mudou nos meses anteriores)
+    const textoDoEfeito = rd => [rd.entradas ? rd.entradas + (rd.entradas === 1 ? ' entrada' : ' entradas') : '',
+      rd.saidas ? rd.saidas + (rd.saidas === 1 ? ' saída' : ' saídas') : ''].filter(Boolean).join(' e ');
+
     function renderAnalise(){
       const mes = document.getElementById('anaMes').value || ymNow;
       const fimDe = ym => { const [a, m] = ym.split('-').map(Number); return dataLocal(new Date(a, m, 0)); };
@@ -573,12 +648,53 @@
       const itemMov = (r, sai) => {
         const c = r.clientes;
         const dia = String(sai ? r.saida : r.entrada).slice(8, 10);
+        const reg = registradaDepois(r, sai ? 'saida' : 'entrada');
         return `<div class="mov-item${sai ? ' sai' : ''}">
           <a href="clientes/editar.html?id=${c.id}" target="_blank" rel="noopener">${esc(nomeVis(c))}</a>
           ${c.nome_fantasia ? `<small>${esc(c.nome_fantasia)}</small>` : ''}
-          <span class="mt">dia ${dia}${sai ? ' · ' + esc(r.motivo_saida || 'sem motivo') : ''}</span>
+          <span class="mt">dia ${dia}${sai ? ' · ' + esc(r.motivo_saida || 'sem motivo') : ''}</span>${reg
+            ? `<span class="chip c-ama" data-registrada title="Registrada depois do fim do mês: já conta em ${rotMes}">registrada em ${dBR(reg)}</span>` : ''}
         </div>`;
       };
+
+      // o que foi registrado a partir do dia 1º do mês escolhido com data de mês anterior
+      const rd = registradosDepoisDoMes(mes);
+      const retro = document.getElementById('anaRetro');
+      if (!rd.itens.length) retro.innerHTML = '';
+      else {
+        const nomeMes = nomesMes[Number(mesM) - 1];
+        retro.innerHTML = `<div class="ana-retro">
+          <h3>Registrado depois, com data de mês anterior (${rd.itens.length})</h3>
+          <p class="ar-sub">Registros feitos a partir de ${dBR(rd.ini)} com a data antes de ${nomeMes}: contam no mês da data, não em ${rotMes}.</p>
+          ${rd.itens.map(i => {
+            const c = i.r.clientes, sai = i.campo === 'saida';
+            return `<div class="mov-item${sai ? ' sai' : ''}" data-retro="${i.campo}">
+              <a href="clientes/editar.html?id=${c.id}" target="_blank" rel="noopener">${esc(nomeVis(c))}</a>
+              ${c.nome_fantasia ? `<small>${esc(c.nome_fantasia)}</small>` : ''}
+              <span class="mt">${sai ? 'saída em ' + dBR(i.data) + ' · ' + esc(i.r.motivo_saida || 'sem motivo') : 'entrada em ' + dBR(i.data)}</span><span class="chip c-ama">registrada em ${dBR(i.reg)}</span>
+            </div>`;
+          }).join('')}
+          <p class="ar-conta" id="anaRetroConta">Ativos ao fim de ${rotuloMes(ymDe(rd.fimAnt))}: <b>${rd.agora}</b>. Sem esses registros (${textoDoEfeito(rd)}), eram <b>${rd.antes}</b>.</p>
+        </div>`;
+      }
+
+      // as saídas já marcadas, ainda por vir
+      const sm = saidasMarcadasNoMes(mes);
+      const fut = document.getElementById('anaFuturas');
+      if (!sm || !sm.itens.length) fut.innerHTML = '';
+      else fut.innerHTML = `<div class="ana-retro">
+          <h3>Saídas já marcadas (${sm.itens.length})</h3>
+          <p class="ar-sub">Ainda estão na carteira e saem nas datas abaixo: contam no mês da saída.</p>
+          ${sm.itens.map(r => {
+            const c = r.clientes, reg = diaDoRegistro(r.saida_registrada_em);
+            return `<div class="mov-item sai" data-futura>
+              <a href="clientes/editar.html?id=${c.id}" target="_blank" rel="noopener">${esc(nomeVis(c))}</a>
+              ${c.nome_fantasia ? `<small>${esc(c.nome_fantasia)}</small>` : ''}
+              <span class="mt">sai em ${dBR(r.saida)} · ${esc(r.motivo_saida || 'sem motivo')}${reg ? ' · registrada em ' + dBR(reg) : ''}</span>
+            </div>`;
+          }).join('')}
+          <p class="ar-conta" id="anaFuturasConta">Hoje são <b>${sm.ativos}</b> ativos; com essas saídas, ficam <b>${sm.depois}</b>.</p>
+        </div>`;
       const mov = document.getElementById('anaMov');
       if (!entrouRows.length && !saiuRows.length) mov.innerHTML = '';
       else mov.innerHTML = `
@@ -611,6 +727,13 @@
         const d = new Date(hoje.getFullYear(), hoje.getMonth() - i, 1);
         meses.push(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'));
       }
+      // as registradas depois do fim do mês: "· 1 depois", com quem e quando no título
+      const marcaTarde = (ym, campo) => {
+        const t = tardesDoMes(ym, campo);
+        if (!t.length) return '';
+        const quem = t.map(r => nomeVis(r.clientes) + ' (em ' + dBR(registradaDepois(r, campo)) + ')').join(', ');
+        return ` <span class="tarde" data-tarde="${campo}" title="${esc((t.length === 1 ? 'Registrada' : 'Registradas') + ' depois do fim do mês: ' + quem)}">· ${t.length} depois</span>`;
+      };
       document.getElementById('movBody').innerHTML = meses.map(ym => {
         const e = rows.filter(r => ymDe(r.entrada) === ym).length;
         const s = rows.filter(r => ymDe(r.saida) === ym).length;
@@ -618,7 +741,7 @@
         const fim = fimDe(ym);
         const cart = presenteEm(fim).length;
         const [a, m] = ym.split('-');
-        return `<tr><td>${m}/${a}</td><td>${e || ''}</td><td>${s || ''}</td>
+        return `<tr data-ym="${ym}"><td>${m}/${a}</td><td>${e || ''}${marcaTarde(ym, 'entrada')}</td><td>${s || ''}${marcaTarde(ym, 'saida')}</td>
           <td class="${sal > 0 ? 'pos' : sal < 0 ? 'neg' : ''}">${sal > 0 ? '+' + sal : sal || ''}</td><td>${cart}</td></tr>`;
       }).join('');
 
@@ -831,14 +954,33 @@
         doc.text(t, MX + 4, y); y += 10;
       };
 
+      // registrada depois do fim do mês da data: " · registrada em dd/mm/aaaa"
+      const regPdf = (r, campo) => { const reg = registradaDepois(r, campo); return reg ? ' · registrada em ' + dBR(reg) : ''; };
       secao('Entraram em ' + rot + ' (' + entrou.length + ')');
       if (!entrou.length) linhaTxt('Ninguém.');
-      entrou.forEach(r => linhaTxt('• ' + nomeVis(r.clientes) + '  (dia ' + String(r.entrada).slice(8, 10) + ')'));
+      entrou.forEach(r => linhaTxt('• ' + nomeVis(r.clientes) + '  (dia ' + String(r.entrada).slice(8, 10) + regPdf(r, 'entrada') + ')'));
       y += 4;
       secao('Saíram em ' + rot + ' (' + saiu.length + ')');
       if (!saiu.length) linhaTxt('Ninguém.');
-      saiu.forEach(r => linhaTxt('• ' + nomeVis(r.clientes) + '  (dia ' + String(r.saida).slice(8, 10) + ' · ' + (r.motivo_saida || 'sem motivo') + ')'));
+      saiu.forEach(r => linhaTxt('• ' + nomeVis(r.clientes) + '  (dia ' + String(r.saida).slice(8, 10) + ' · ' + (r.motivo_saida || 'sem motivo') + regPdf(r, 'saida') + ')'));
       y += 4;
+      const rd = registradosDepoisDoMes(mes);
+      if (rd.itens.length) {
+        secao('Registrado depois, com data de mês anterior (' + rd.itens.length + ')');
+        linhaTxt('Registros feitos a partir de ' + dBR(rd.ini) + ' com a data antes de ' + nomesMes[Number(mesM) - 1] + ': contam no mês da data, não em ' + rot + '.');
+        rd.itens.forEach(i => linhaTxt('• ' + nomeVis(i.r.clientes) + '  (' + (i.campo === 'saida' ? 'saída em ' + dBR(i.data) + ' · ' + (i.r.motivo_saida || 'sem motivo') : 'entrada em ' + dBR(i.data)) + ' · registrada em ' + dBR(i.reg) + ')'));
+        linhaTxt('Ativos ao fim de ' + rotuloMes(ymDe(rd.fimAnt)) + ': ' + rd.agora + '. Sem esses registros (' + textoDoEfeito(rd) + '), eram ' + rd.antes + '.');
+        y += 4;
+      }
+      const sm = saidasMarcadasNoMes(mes);
+      if (sm && sm.itens.length) {
+        secao('Saídas já marcadas (' + sm.itens.length + ')');
+        linhaTxt('Ainda estão na carteira e saem nas datas abaixo: contam no mês da saída.');
+        sm.itens.forEach(r => { const reg = diaDoRegistro(r.saida_registrada_em);
+          linhaTxt('• ' + nomeVis(r.clientes) + '  (sai em ' + dBR(r.saida) + ' · ' + (r.motivo_saida || 'sem motivo') + (reg ? ' · registrada em ' + dBR(reg) : '') + ')'); });
+        linhaTxt('Hoje são ' + sm.ativos + ' ativos; com essas saídas, ficam ' + sm.depois + '.');
+        y += 4;
+      }
 
       const ativosAtu = rows.filter(r => !jaSaiu(r));
       const conta = (arr, fn) => arr.reduce((m, r) => { const k = fn(r); if (k) m[k] = (m[k] || 0) + 1; return m; }, {});
@@ -884,11 +1026,17 @@
         const s = rows.filter(r => String(r.saida || '').slice(0, 7) === ym).length;
         const cart = presenteEm(fimDe(ym)).length;
         if (y > 800) { doc.addPage(); cabecalho('Resumo — ' + rot + ' (continuação)'); doc.setFont('helvetica', 'normal').setFontSize(7.5).setTextColor(...ESCURO); }
+        const te = tardesDoMes(ym, 'entrada').length, ts = tardesDoMes(ym, 'saida').length;
         doc.text(ym.split('-')[1] + '/' + ym.split('-')[0], MX + 4, y);
-        doc.text(String(e || ''), MX + 90, y); doc.text(String(s || ''), MX + 160, y);
+        doc.text(String(e || '') + (te ? ' (' + te + ' depois)' : ''), MX + 90, y); doc.text(String(s || '') + (ts ? ' (' + ts + ' depois)' : ''), MX + 160, y);
         doc.text(e - s ? ((e - s > 0 ? '+' : '') + (e - s)) : '', MX + 220, y);
         doc.text(String(cart), MX + 280, y);
         y += 9.5;
+      }
+      if (rows.some(r => registradaDepois(r, 'entrada') || registradaDepois(r, 'saida'))) {
+        doc.setTextColor(...CINZA);
+        linhaTxt('(N depois) = registradas depois do fim do mês; contam no mês da data.');
+        doc.setTextColor(...ESCURO);
       }
       y += 6;
 
@@ -954,14 +1102,35 @@
       aoa.push(['Saídas no mês', saiu.length]);
       aoa.push(['Saldo do mês', entrou.length - saiu.length]);
       aoa.push([]);
+      const regXls = (r, campo) => { const reg = registradaDepois(r, campo); return reg ? 'registrada em ' + dBR(reg) : ''; };
       aoa.push(['Entraram em ' + rot + ' (' + entrou.length + ')']);
       if (!entrou.length) aoa.push(['— ninguém']);
-      entrou.forEach(r => aoa.push([nomeVis(r.clientes), 'dia ' + String(r.entrada).slice(8, 10)]));
+      entrou.forEach(r => aoa.push([nomeVis(r.clientes), 'dia ' + String(r.entrada).slice(8, 10), '', regXls(r, 'entrada')]));
       aoa.push([]);
       aoa.push(['Saíram em ' + rot + ' (' + saiu.length + ')']);
       if (!saiu.length) aoa.push(['— ninguém']);
-      saiu.forEach(r => aoa.push([nomeVis(r.clientes), 'dia ' + String(r.saida).slice(8, 10), r.motivo_saida || 'sem motivo']));
+      saiu.forEach(r => aoa.push([nomeVis(r.clientes), 'dia ' + String(r.saida).slice(8, 10), r.motivo_saida || 'sem motivo', regXls(r, 'saida')]));
       aoa.push([]);
+      const rd = registradosDepoisDoMes(mes);
+      if (rd.itens.length) {
+        aoa.push(['Registrado depois, com data de mês anterior (' + rd.itens.length + ')']);
+        aoa.push(['Registros feitos a partir de ' + dBR(rd.ini) + ' com a data antes de ' + nomesMes[Number(mesM) - 1] + ': contam no mês da data, não em ' + rot + '.']);
+        rd.itens.forEach(i => aoa.push([nomeVis(i.r.clientes), (i.campo === 'saida' ? 'saída em ' : 'entrada em ') + dBR(i.data),
+          i.campo === 'saida' ? (i.r.motivo_saida || 'sem motivo') : '', 'registrada em ' + dBR(i.reg)]));
+        aoa.push(['Ativos ao fim de ' + rotuloMes(ymDe(rd.fimAnt)), rd.agora]);
+        aoa.push(['Sem esses registros (' + textoDoEfeito(rd) + ')', rd.antes]);
+        aoa.push([]);
+      }
+      const sm = saidasMarcadasNoMes(mes);
+      if (sm && sm.itens.length) {
+        aoa.push(['Saídas já marcadas (' + sm.itens.length + ')']);
+        aoa.push(['Ainda estão na carteira e saem nas datas abaixo: contam no mês da saída.']);
+        sm.itens.forEach(r => { const reg = diaDoRegistro(r.saida_registrada_em);
+          aoa.push([nomeVis(r.clientes), 'sai em ' + dBR(r.saida), r.motivo_saida || 'sem motivo', reg ? 'registrada em ' + dBR(reg) : '']); });
+        aoa.push(['Ativos hoje', sm.ativos]);
+        aoa.push(['Depois dessas saídas', sm.depois]);
+        aoa.push([]);
+      }
       const despeja = (titulo, mapa) => {
         aoa.push([titulo]);
         Object.entries(mapa).sort((a, b) => b[1] - a[1]).forEach(([k, v]) => aoa.push([k, v]));
@@ -973,16 +1142,18 @@
       const motivos = conta(rows.filter(r => r.saida), r => r.motivo_saida || '(sem motivo)');
       if (Object.keys(motivos).length) despeja('Saídas por motivo (acumulado)', motivos);
       aoa.push(['Mês a mês (últimos 13)']);
-      aoa.push(['Mês', 'Entradas', 'Saídas', 'Saldo', 'Carteira']);
+      aoa.push(['Mês', 'Entradas', 'Saídas', 'Saldo', 'Carteira', 'Registradas depois do fim do mês']);
       for (let i = 12; i >= 0; i--) {
         const d = new Date(hoje.getFullYear(), hoje.getMonth() - i, 1);
         const ym = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
         const e = rows.filter(r => String(r.entrada || '').slice(0, 7) === ym).length;
         const s2 = rows.filter(r => String(r.saida || '').slice(0, 7) === ym).length;
-        aoa.push([ym.split('-')[1] + '/' + ym.split('-')[0], e, s2, e - s2, presenteEm(fimDe(ym)).length]);
+        const te = tardesDoMes(ym, 'entrada').length, ts = tardesDoMes(ym, 'saida').length;
+        const depois = [te ? te + (te === 1 ? ' entrada' : ' entradas') : '', ts ? ts + (ts === 1 ? ' saída' : ' saídas') : ''].filter(Boolean).join(' e ');
+        aoa.push([ym.split('-')[1] + '/' + ym.split('-')[0], e, s2, e - s2, presenteEm(fimDe(ym)).length, depois]);
       }
       const ws2 = XLSX.utils.aoa_to_sheet(aoa);
-      ws2['!cols'] = [{ wch: 44 }, { wch: 12 }, { wch: 12 }, { wch: 10 }, { wch: 10 }];
+      ws2['!cols'] = [{ wch: 44 }, { wch: 16 }, { wch: 16 }, { wch: 22 }, { wch: 10 }, { wch: 30 }];
       XLSX.utils.book_append_sheet(wb, ws2, 'Resumo ' + mesM + '-' + anoM);
 
       XLSX.writeFile(wb, 'Carteira de clientes - ' + mesM + '-' + anoM + '.xlsx');
