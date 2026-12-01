@@ -9,10 +9,11 @@ procuração eletrônica do serviço da NFS-e consulta a API de distribuição p
 chamada traz até 50 documentos depois do NSU informado, na ordem em que o ADN os recebeu; sem documento novo, esperar 1
 hora antes de perguntar de novo pela mesma empresa. Este teste diz se isso vale pras nossas procurações.
 
-SÓ LÊ. Nada sai do PC: as notas ficam na memória enquanto o teste conta e são descartadas (nenhum XML é gravado). No
-fim, escreve em C:\\ponte-dominio\\nfse-teste\\ (fora do repositório) a cobertura de cada empresa (o documento, qual
-certificado a API aceitou e quantos documentos vieram no primeiro lote) e, na tela, só os totais de todas as empresas —
-nunca um CNPJ, um nome, uma chave de nota ou um valor.
+SÓ LÊ. Nada sai do PC: as notas ficam na memória enquanto o teste conta e são descartadas (nenhum XML é gravado). A
+cada empresa, grava em C:\\ponte-dominio\\nfse-teste\\ (fora do repositório) a cobertura de cada empresa (o documento,
+qual certificado a API aceitou e quantos documentos vieram no primeiro lote) e, no fim, mostra na tela só os totais de
+todas as empresas — nunca um CNPJ, um nome, uma chave de nota ou um valor. A conexão que o ADN fecha sem responder
+ganha uma nova tentativa, como o 5xx; sem resposta em 3 empresas seguidas, a parte 1 para (e o resumo sai do que foi).
 
     py -3 ponte\\rascunhos\\nfse_teste.py --empresas 3 --so 1   (o ensaio: 3 empresas, só a parte 1)
     py -3 ponte\\rascunhos\\nfse_teste.py                       (a parte 1 em todas e a parte 2 nas 3 com mais notas)
@@ -29,6 +30,7 @@ import base64
 import collections
 import datetime
 import gzip
+import http.client
 import json
 import pathlib
 import re
@@ -48,6 +50,7 @@ LOTE = 50
 LOTES_MAX = 80
 PAUSA = 1.0        # segundos entre as chamadas
 PRAZO = 60         # segundos por chamada
+FORA_SEGUIDAS = 3  # empresas seguidas sem resposta do ADN: a parte 1 para
 FAIXAS = ((5, 'até 5 dias'), (15, '6 a 15 dias'), (31, '16 a 31 dias'), (60, '32 a 60 dias'), (180, '61 a 180 dias'),
           (10 ** 6, 'mais de 180 dias'))
 
@@ -102,10 +105,10 @@ VAZIO = re.compile(r'nenhum|não (foram )?encontrad|nao (foram )?encontrad|not f
 
 
 def classificar(status, js):
-    """'docs' | 'vazio' | 'recusada' | 'limite' | 'fora' (o ADN fora) | 'erro'."""
+    """'docs' | 'vazio' | 'recusada' | 'limite' | 'fora' (o ADN fora, ou a conexão sem resposta: status 0) | 'erro'."""
     if status == 429:
         return 'limite'
-    if status >= 500:
+    if status == 0 or status >= 500:
         return 'fora'
     itens = itens_do_lote(js)
     if 200 <= status < 300 and itens:
@@ -253,9 +256,14 @@ class Adn:
                 return r.status, r.read(), r.headers.get('Content-Type', '')
         except urllib.error.HTTPError as e:
             return e.code, e.read(), e.headers.get('Content-Type', '') if e.headers else ''
+        except (OSError, http.client.HTTPException) as e:
+            # a conexão que o ADN fecha sem responder (01/12/2026, na 21ª empresa: RemoteDisconnected, que derrubava o
+            # teste inteiro), o tempo esgotado, a rede fora: vira "o ADN fora" (status 0), que ganha uma nova tentativa,
+            # com o nome do erro no lugar do tipo do conteúdo (nada da empresa)
+            return 0, b'', f'(sem resposta: {type(e).__name__})'
 
     def lote(self, documento, nsu, via):
-        """(situação, json, itens): uma chamada, com uma nova tentativa no 429 e no 5xx."""
+        """(situação, json, itens): uma chamada, com uma nova tentativa no 429, no 5xx e na conexão sem resposta."""
         url = f'{ADN}{int(nsu)}?cnpjConsulta={documento}&lote=true'
         for tentativa in range(2):
             if self.chamadas:
@@ -288,16 +296,24 @@ def max_nsu(itens):
     return max(nsus) if nsus else None
 
 
-def parte1(adn, empresas, vias_receita, reg, recentes=None):
-    """A cobertura: [{documento, via, situacao, primeiro_lote, ultimo_nsu}]. `recentes`: o que um teste de menos de 1 hora
-    já perguntou ({documento: resultado}); a empresa que respondeu sem nota, ou recusou, não é perguntada de novo (sem
-    documento novo, a API pede 1 hora antes de outra consulta da mesma empresa)."""
-    cobertura = []
+def parte1(adn, empresas, vias_receita, reg, recentes=None, ao_avancar=None):
+    """A cobertura: [{documento, via, situacao, primeiro_lote, ultimo_nsu}] e o porquê de ter parado no meio ('' quando
+    foi até o fim). `recentes`: o que um teste de menos de 1 hora já perguntou ({documento: resultado}); a empresa que
+    respondeu sem nota, ou recusou, não é perguntada de novo (sem documento novo, a API pede 1 hora antes de outra
+    consulta da mesma empresa). `ao_avancar(cobertura)`: chamado a cada empresa (o main grava o arquivo ali, pra uma
+    queda no meio não perder o que já foi perguntado). O ADN sem responder em FORA_SEGUIDAS empresas seguidas para."""
+    cobertura, fora_seguidas = [], 0
+
+    def avancou():
+        if ao_avancar:
+            ao_avancar(cobertura)
+
     for i, emp in enumerate(empresas, 1):
         doc = emp['documento']
         antes = (recentes or {}).get(doc)
         if antes and antes.get('situacao') in ('vazio', 'recusada'):
             cobertura.append(dict(antes, reaproveitada=True))
+            avancou()
             continue
         tentadas, res = [], None
         for via in ordem_das_vias(vias_receita.get(doc), adn.contextos):
@@ -306,7 +322,8 @@ def parte1(adn, empresas, vias_receita, reg, recentes=None):
             if situacao == 'limite':
                 reg('nfse-teste: a API mandou esperar (429) duas vezes: paro a parte 1 aqui', 'erro')
                 cobertura.append({'documento': doc, 'via': None, 'situacao': 'limite', 'tentadas': tentadas})
-                return cobertura, True
+                avancou()
+                return cobertura, 'a API mandou esperar'
             # recusada, ou um erro que pode ser do certificado (a API pode conferir a raiz do CNPJ): tenta o outro
             if situacao not in ('recusada', 'erro'):
                 res = {'documento': doc, 'via': via if situacao in ('docs', 'vazio') else None, 'situacao': situacao,
@@ -316,9 +333,14 @@ def parte1(adn, empresas, vias_receita, reg, recentes=None):
             res = {'documento': doc, 'via': None, 'primeiro_lote': 0, 'ultimo_nsu': None, 'tentadas': tentadas,
                    'situacao': 'recusada' if any(s == 'recusada' for _, s in tentadas) else 'erro'}
         cobertura.append(res)
+        avancou()
+        fora_seguidas = fora_seguidas + 1 if res['situacao'] == 'fora' else 0
+        if fora_seguidas >= FORA_SEGUIDAS:
+            reg(f'nfse-teste: o ADN não respondeu em {FORA_SEGUIDAS} empresas seguidas: paro a parte 1 aqui', 'erro')
+            return cobertura, f'o ADN não respondeu em {FORA_SEGUIDAS} empresas seguidas'
         if i % 10 == 0:
             print(f'  … {i} de {len(empresas)} empresas')
-    return cobertura, False
+    return cobertura, ''
 
 
 def coberturas_recentes(pasta, agora=None, horas=1):
@@ -431,7 +453,8 @@ def resumo_parte1(cob, interrompida):
     cont = collections.Counter(c['situacao'] for c in cob)
     por_via = collections.Counter(c['via'] for c in cob if c['situacao'] in ('docs', 'vazio'))
     cheios = sum(1 for c in cob if c['situacao'] == 'docs' and c.get('primeiro_lote', 0) >= LOTE)
-    linhas = [f'parte 1: {len(cob)} empresa(s) consultada(s)' + (' (parou no meio: a API mandou esperar)' if interrompida else ''),
+    motivo = interrompida if isinstance(interrompida, str) else ('a API mandou esperar' if interrompida else '')
+    linhas = [f'parte 1: {len(cob)} empresa(s) consultada(s)' + (f' (parou no meio: {motivo})' if motivo else ''),
               f'  com nota: {cont["docs"]} (o primeiro lote cheio, {LOTE}: {cheios})',
               f'  a API respondeu sem nota: {cont["vazio"]}',
               f'  aceitas pelo certificado do escritório: {por_via["escritorio"]} · pelo do procurador: {por_via["procurador"]}',
@@ -500,7 +523,20 @@ def main(argv=None):
     saida = config.pasta() / 'nfse-teste'
     saida.mkdir(parents=True, exist_ok=True)
     recentes = coberturas_recentes(saida)
-    cob, interrompida = parte1(adn, empresas, vias, reg, recentes)
+    agora = datetime.datetime.now().strftime('%Y%m%d-%H%M%S')
+    arq_cob = saida / f'cobertura-{agora}.json'
+    parcial = []
+
+    def guardar(cobertura):
+        # a cada empresa: uma queda no meio não perde o que já foi perguntado (e a regra da 1 hora vale pra elas)
+        parcial[:] = cobertura
+        arq_cob.write_text(json.dumps(cobertura, ensure_ascii=False, indent=1), encoding='utf-8')
+
+    try:
+        cob, interrompida = parte1(adn, empresas, vias, reg, recentes, ao_avancar=guardar)
+    except Exception as e:   # o que o rascunho não previu: o resumo sai com o que já foi perguntado
+        reg(f'nfse-teste: a parte 1 parou com um erro ({type(e).__name__})', 'erro')
+        cob, interrompida = list(parcial), f'um erro que o rascunho não previu ({type(e).__name__})'
     if any(c.get('reaproveitada') for c in cob):
         print(f'  {sum(1 for c in cob if c.get("reaproveitada"))} empresa(s) sem nota ou recusada(s) no ensaio de menos de 1 hora: não perguntei de novo')
     linhas = resumo_parte1(cob, interrompida)
@@ -509,7 +545,12 @@ def main(argv=None):
         alvos = sorted([c for c in cob if c['situacao'] == 'docs'], key=lambda c: -c.get('primeiro_lote', 0))[:3]
         for letra, c in zip('ABC', alvos):
             print(f'  parte 2: empresa {letra}…')
-            por_letra[letra] = parte2(adn, c, reg)
+            try:
+                por_letra[letra] = parte2(adn, c, reg)
+            except Exception as e:
+                reg(f'nfse-teste: a parte 2 parou com um erro ({type(e).__name__})', 'erro')
+                linhas.append(f'parte 2, empresa {letra}: parou com um erro que o rascunho não previu ({type(e).__name__})')
+                break
             linhas += resumo_parte2(letra, por_letra[letra])
     linhas.append(f'chamadas ao ADN: {adn.chamadas}, em {adn.segundos:.0f} s de resposta ({adn.segundos / max(adn.chamadas, 1):.1f} s por chamada); '
                   f'o teste levou {time.monotonic() - t0:.0f} s')
@@ -517,9 +558,7 @@ def main(argv=None):
     for f in adn.formas.values():
         linhas.append('  ' + json.dumps(f, ensure_ascii=False))
 
-    agora = datetime.datetime.now().strftime('%Y%m%d-%H%M')
-    (saida / f'cobertura-{agora}.json').write_text(json.dumps(
-        [{k: v for k, v in c.items()} for c in cob], ensure_ascii=False, indent=1), encoding='utf-8')
+    arq_cob.write_text(json.dumps(cob, ensure_ascii=False, indent=1), encoding='utf-8')
     (saida / f'resumo-{agora}.txt').write_text('\n'.join(linhas) + '\n', encoding='utf-8')
     print('\n===== PARA O REGISTRO (só totais) =====')
     print('\n'.join(linhas))

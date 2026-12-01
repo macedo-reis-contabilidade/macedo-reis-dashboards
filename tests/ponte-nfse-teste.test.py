@@ -153,6 +153,49 @@ def main():
     cob2, parou2 = T.parte1(adn2, empresas, {}, lambda m, n='info': msgs.append(m))
     ok(parou2 and len(cob2) == 1 and cob2[0]['situacao'] == 'limite' and vez['n'] == 2 and msgs, 'o 429 duas vezes para a parte 1 na primeira empresa, com o aviso')
 
+    print('A conexão que o ADN fecha sem responder (01/12/2026, a 21ª empresa):')
+    import http.client
+    import urllib.request
+    class _Abridor:
+        def open(self, req, timeout=None):
+            raise http.client.RemoteDisconnected('Remote end closed connection without response')
+    original = urllib.request.build_opener
+    urllib.request.build_opener = lambda *a, **k: _Abridor()
+    try:
+        r = T.Adn({'escritorio': None})._abrir(T.ADN + '0?cnpjConsulta=X&lote=true', 'escritorio')
+    finally:
+        urllib.request.build_opener = original
+    ok(r == (0, b'', '(sem resposta: RemoteDisconnected)') and T.classificar(r[0], None) == 'fora',
+       f'o _abrir não derruba o teste: vira "o ADN fora", com o nome do erro ({r})')
+    vez3, dorm3 = {'n': 0}, []
+    def cai_uma_vez(url, via):
+        vez3['n'] += 1
+        return (0, b'', '(sem resposta: RemoteDisconnected)') if vez3['n'] == 1 else abrir(url, via)
+    adn3 = T.Adn({'escritorio': object(), 'procurador': object()}, abrir=cai_uma_vez, dormir=dorm3.append)
+    sit3, _, itens3 = adn3.lote(B, 0, 'escritorio')
+    ok(sit3 == 'docs' and len(itens3) == 3 and vez3['n'] == 2 and 5 in dorm3, 'a queda ganha uma nova tentativa depois de 5 s, e a segunda responde')
+    gravados = []
+    def mudo(url, via):
+        return 0, b'', '(sem resposta: TimeoutError)'
+    adn4 = T.Adn({'escritorio': object()}, abrir=mudo, dormir=lambda s: None)
+    msgs4 = []
+    cob4, parou4 = T.parte1(adn4, empresas, {}, lambda m, n='info': msgs4.append(m), ao_avancar=lambda c: gravados.append(len(c)))
+    ok(parou4 == f'o ADN não respondeu em {T.FORA_SEGUIDAS} empresas seguidas' and len(cob4) == T.FORA_SEGUIDAS and msgs4,
+       f'sem resposta em {T.FORA_SEGUIDAS} empresas seguidas, a parte 1 para, com o aviso ({parou4!r})')
+    ok(gravados == list(range(1, T.FORA_SEGUIDAS + 1)), f'a cobertura vai pro arquivo a cada empresa ({gravados})')
+    r4 = T.resumo_parte1(cob4, parou4)
+    ok(r4[0].endswith(f'(parou no meio: o ADN não respondeu em {T.FORA_SEGUIDAS} empresas seguidas)') and r4[-1].endswith(f'o ADN fora: {T.FORA_SEGUIDAS} · limite: 0'),
+       f'o resumo diz por que parou ({r4[0]})')
+    gravados5 = []
+    cob5, parou5 = T.parte1(adn, empresas, {B: 'escritorio'}, lambda m, n='info': None, ao_avancar=lambda c: gravados5.append(len(c)))
+    ok(parou5 == '' and gravados5 == [1, 2, 3, 4, 5], 'até o fim: o porquê vazio e o arquivo gravado a cada uma das 5')
+    def fora_e_volta(url, via):
+        return (0, b'', '(sem resposta: OSError)') if re.search(r'cnpjConsulta=(%s|%s)&' % (A, B), url) else abrir(url, via)
+    adn6 = T.Adn({'escritorio': object(), 'procurador': object()}, abrir=fora_e_volta, dormir=lambda s: None)
+    cob6, parou6 = T.parte1(adn6, empresas, {}, lambda m, n='info': None)
+    ok(parou6 == '' and [c['situacao'] for c in cob6][:2] == ['fora', 'fora'] and len(cob6) == 5,
+       'duas empresas sem resposta e a terceira responde: segue até o fim')
+
     print('\nTudo certo.' if not falhas else f'\n{falhas} falha(s).')
     sys.exit(1 if falhas else 0)
 

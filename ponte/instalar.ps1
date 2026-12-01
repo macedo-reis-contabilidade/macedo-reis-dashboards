@@ -333,7 +333,8 @@ if (-not $Receita) {
 }
 
 if ($Receita) {
-  Write-Host "Tarefa '$NomeTarefa' registrada: de segunda a sexta às $Hora, como $Usuario (sem guardar senha)."
+  # o nome do PC fica fora do que aparece na tela: o registro das filas vai pro repositório, que é público
+  Write-Host "Tarefa '$NomeTarefa' registrada: de segunda a sexta às $Hora, com o usuário de agora (sem guardar senha)."
   if ($ambiente -ne 'producao') {
     Write-Host "Atenção: o [integra] ambiente ainda não é producao — a tarefa não manda nada até ele ser trocado (o LEIA-ME,"
     Write-Host '  "O primeiro uso": liga direto na carteira toda e a conferência é pelo sistema, depois da primeira rodada).'
@@ -358,8 +359,8 @@ if ($Receita) {
     Write-Host '  e-CPF, e "Token do procurador: ok".'
   }
 } else {
-  Write-Host "Tarefa '$NomeTarefa' registrada: todo dia às $Hora (os últimos 14 meses), como $Usuario (sem guardar senha)."
-  Write-Host "Tarefa '$NomePedidos' registrada: de 5 em 5 minutos (o botão `"Ler o Domínio agora`" da tela), como $Usuario."
+  Write-Host "Tarefa '$NomeTarefa' registrada: todo dia às $Hora (os últimos 14 meses), com o usuário de agora (sem guardar senha)."
+  Write-Host "Tarefa '$NomePedidos' registrada: de 5 em 5 minutos (o botão `"Ler o Domínio agora`" da tela), com o usuário de agora."
   Write-Host "Antes da primeira rodada: preencha $config e rode, em $App :"
   Write-Host '  py -3 -m ponte conferir'
   Write-Host '  py -3 -m ponte rodar --sem-enviar'
