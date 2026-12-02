@@ -188,6 +188,16 @@
     document.getElementById('btnLogout').addEventListener('click', () => signOut());
     const brl = v => fmt.format(Number(v || 0));
     const el = id => document.getElementById(id);
+    // O erro do banco em palavras de gente, sempre escapado (02/12/2026: o realizado de novembro passava dos 8 s que o
+    // banco dá a cada consulta, e o DRE ficava pra sempre em "Montando o mês…", sem dizer nada).
+    const escHtml = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+    function textoDoErro(e) {
+      const msg = String((e && (e.message || e.details)) || e || '');
+      if ((e && e.code === '57014') || /statement timeout/i.test(msg)) return 'o banco demorou demais pra responder';
+      if (/failed to fetch|networkerror|load failed/i.test(msg)) return 'sem conexão com o servidor';
+      return msg || 'erro desconhecido';
+    }
+    const linhaDeErro = (cols, e) => '<tr><td colspan="' + cols + '" style="text-align:center;color:var(--danger);padding:30px;">Erro ao carregar: ' + escHtml(textoDoErro(e)) + '</td></tr>';
 
     // O PostgREST devolve no máximo 1000 linhas por request. Consultas que crescem
     // com o tempo são pagas em lotes até o fim (mesma mecânica do todosClientes);
@@ -317,7 +327,7 @@
     }
     async function renderCaixa(mesIso) {
       const errCx = await carregarCaixaMensal();
-      if (errCx) { el('relCorpo').innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--danger);padding:30px;">Erro ao carregar: ' + errCx.message + '</td></tr>'; return; }
+      if (errCx) { el('relCorpo').innerHTML = linhaDeErro(7, errCx); return; }
       if (mesIso) { renderCaixaDia(mesIso); return; }
       el('relTitulo').textContent = 'Caixa — Tudo que Entra e Sai';
       el('relCabecalho').innerHTML = '<tr><th>Mês</th><th>Entradas previstas</th><th>Saídas previstas</th><th>Líquido previsto</th><th>Entradas realizadas</th><th>Saídas realizadas</th><th>Líquido realizado</th></tr>';
@@ -371,7 +381,7 @@
         el('relRodape').innerHTML = '';
       }
       const { dias, error: errDia } = await carregarDiasDoMes(iso);
-      if (errDia) { el('relCorpo').innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--danger);padding:30px;">Erro ao carregar: ' + errDia.message + '</td></tr>'; return; }
+      if (errDia) { el('relCorpo').innerHTML = linhaDeErro(6, errDia); return; }
       // A coluna realizada por dia depende de a view expor real_in/real_out (dia
       // exato de cada pagamento, gravado pelo sync). Sem as COLUNAS, a tela mostra
       // o previsto e avisa — fallback gracioso enquanto o deploy não acontece.
@@ -461,7 +471,7 @@
         el('relRodape').innerHTML = '';
       }
       const errPl = await carregarPlanilha();
-      if (errPl) { el('relCorpo').innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--danger);padding:30px;">Erro ao carregar: ' + errPl.message + '</td></tr>'; return; }
+      if (errPl) { el('relCorpo').innerHTML = linhaDeErro(8, errPl); return; }
       const { ops, alv } = planCache;
       const hojeStr = dataLocal(hoje);
       el('relCabecalho').innerHTML = '<tr><th>#</th><th>Banco</th><th>Titular</th><th style="text-align:right;">Parcela (R$)</th><th>Início</th><th>Última parcela</th><th style="text-align:right;">Restante (R$)</th><th>Obs.</th></tr>';
@@ -979,18 +989,29 @@
       }));
       el('relCabecalho').innerHTML = '<tr><th>Linha</th><th>Previsto</th><th>%</th><th>Realizado</th><th>%</th><th>Diferença</th></tr>';
       el('relCorpo').innerHTML = '<tr><td colspan="6" style="color:var(--text-muted);padding:16px 4px;">Montando o mês…</td></tr>';
-      const d = await montarDRE(iso);
+      // Enquanto o mês carrega (ou se falhar), o PDF não leva o mês de antes com o título deste.
+      dreCache = null;
+      let d;
+      try {
+        d = await montarDRE(iso);
+      } catch (e) {
+        if (dreMesSel !== iso) return;
+        el('relCorpo').innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--danger);padding:30px;">Não consegui montar o mês: ' +
+          escHtml(textoDoErro(e)) + '. <button type="button" class="btn-voltar" id="dreTentar" style="margin-left:8px;">Tentar de novo</button></td></tr>';
+        el('dreTentar').addEventListener('click', () => renderDRE(iso));
+        return;
+      }
       if (dreMesSel !== iso) return;
       dreCache = d;
       const pct = (v, b) => b > 0.004 ? (100 * v / b).toFixed(1).replace('.', ',') + '%' : '—';
       let h = '';
       for (const it of d.itens) {
-        if (it.t === 'grupo') h += '<tr><td colspan="6" style="padding:14px 4px 6px;font-weight:700;' + (it.alerta ? 'color:var(--err);' : 'color:var(--brand-pale);') + '">' + it.rot + '</td></tr>';
-        else if (it.t === 'subcab') h += '<tr><td colspan="6" style="padding:8px 4px 2px 14px;font-weight:600;color:var(--brand-light);">' + it.rot + '</td></tr>';
-        else if (it.t === 'cat') h += '<tr><td style="white-space:normal;padding-left:' + (it.sub2 ? '28px' : '14px') + ';color:var(--text-muted);">' + it.rot + '</td><td>' + brl(it.prev) + '</td><td style="color:var(--text-muted);">' + pct(it.prev, d.spPrev) + '</td><td>' + brl(it.real) + '</td><td style="color:var(--text-muted);">' + pct(it.real, d.spReal) + '</td><td>' + brl(it.prev - it.real) + '</td></tr>';
-        else if (it.t === 'sub') h += '<tr><td style="padding-left:14px;font-weight:600;">' + it.rot + '</td><td style="font-weight:600;">' + brl(it.prev) + '</td><td>' + pct(it.prev, d.spPrev) + '</td><td style="font-weight:600;">' + brl(it.real) + '</td><td>' + pct(it.real, d.spReal) + '</td><td style="font-weight:600;">' + brl(it.prev - it.real) + '</td></tr>';
-        else if (it.t === 'calc') h += '<tr><td style="font-weight:700;border-top:1px solid var(--brand-dark);padding-top:10px;">' + it.rot + '</td><td style="font-weight:700;border-top:1px solid var(--brand-dark);">' + brl(it.prev) + '</td><td style="border-top:1px solid var(--brand-dark);">' + pct(it.prev, d.spPrev) + '</td><td style="font-weight:700;border-top:1px solid var(--brand-dark);">' + brl(it.real) + '</td><td style="border-top:1px solid var(--brand-dark);">' + pct(it.real, d.spReal) + '</td><td style="font-weight:700;border-top:1px solid var(--brand-dark);">' + brl(it.prev - it.real) + '</td></tr>';
-        else if (it.t === 'info') h += '<tr><td colspan="3" style="white-space:normal;padding-left:14px;font-style:italic;color:var(--text-muted);">' + it.rot + '</td><td style="font-style:italic;color:var(--text-muted);">' + brl(it.real) + '</td><td colspan="2"></td></tr>';
+        if (it.t === 'grupo') h += '<tr><td colspan="6" style="padding:14px 4px 6px;font-weight:700;' + (it.alerta ? 'color:var(--err);' : 'color:var(--brand-pale);') + '">' + escHtml(it.rot) + '</td></tr>';
+        else if (it.t === 'subcab') h += '<tr><td colspan="6" style="padding:8px 4px 2px 14px;font-weight:600;color:var(--brand-light);">' + escHtml(it.rot) + '</td></tr>';
+        else if (it.t === 'cat') h += '<tr><td style="white-space:normal;padding-left:' + (it.sub2 ? '28px' : '14px') + ';color:var(--text-muted);">' + escHtml(it.rot) + '</td><td>' + brl(it.prev) + '</td><td style="color:var(--text-muted);">' + pct(it.prev, d.spPrev) + '</td><td>' + brl(it.real) + '</td><td style="color:var(--text-muted);">' + pct(it.real, d.spReal) + '</td><td>' + brl(it.prev - it.real) + '</td></tr>';
+        else if (it.t === 'sub') h += '<tr><td style="padding-left:14px;font-weight:600;">' + escHtml(it.rot) + '</td><td style="font-weight:600;">' + brl(it.prev) + '</td><td>' + pct(it.prev, d.spPrev) + '</td><td style="font-weight:600;">' + brl(it.real) + '</td><td>' + pct(it.real, d.spReal) + '</td><td style="font-weight:600;">' + brl(it.prev - it.real) + '</td></tr>';
+        else if (it.t === 'calc') h += '<tr><td style="font-weight:700;border-top:1px solid var(--brand-dark);padding-top:10px;">' + escHtml(it.rot) + '</td><td style="font-weight:700;border-top:1px solid var(--brand-dark);">' + brl(it.prev) + '</td><td style="border-top:1px solid var(--brand-dark);">' + pct(it.prev, d.spPrev) + '</td><td style="font-weight:700;border-top:1px solid var(--brand-dark);">' + brl(it.real) + '</td><td style="border-top:1px solid var(--brand-dark);">' + pct(it.real, d.spReal) + '</td><td style="font-weight:700;border-top:1px solid var(--brand-dark);">' + brl(it.prev - it.real) + '</td></tr>';
+        else if (it.t === 'info') h += '<tr><td colspan="3" style="white-space:normal;padding-left:14px;font-style:italic;color:var(--text-muted);">' + escHtml(it.rot) + '</td><td style="font-style:italic;color:var(--text-muted);">' + brl(it.real) + '</td><td colspan="2"></td></tr>';
       }
       el('relCorpo').innerHTML = h || '<tr><td colspan="6" style="color:var(--text-muted);">Sem lançamentos neste mês.</td></tr>';
       pintarNota('dre');
@@ -1047,6 +1068,8 @@
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, 'DRE ' + anoSel);
         XLSX.writeFile(wb, 'DRE Gerencial - ' + anoSel + '.xlsx');
+      } catch (e) {
+        alert('Não consegui montar o Excel: ' + textoDoErro(e) + '. Tente de novo.');
       } finally {
         btn.textContent = 'Baixar Excel'; btn.disabled = false;
       }
@@ -1134,7 +1157,7 @@
       saudeInfo = saude || null;
       pintarSaude(saude);
       if (e1 || e2) {
-        el('vistaEstante').insertAdjacentHTML('afterbegin', '<p style="color:var(--err);">Erro ao carregar o espelho: ' + ((e1||e2).message) + '</p>');
+        el('vistaEstante').insertAdjacentHTML('afterbegin', '<p style="color:var(--err);">Erro ao carregar o espelho: ' + escHtml(textoDoErro(e1 || e2)) + '</p>');
         return;
       }
       pr = prData || [];
