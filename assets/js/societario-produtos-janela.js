@@ -6,7 +6,8 @@
 // A janela em si (as imagens com o Copiar e o Baixar, o Compartilhar todas, a mensagem) é a de janela-whats.js, a mesma
 // dos planos do MEI. Uma janela só pros produtos da família: o título e o rótulo do cliente são os do produto aberto.
 // A mensagem leva o link do formulário do produto (empresa.html?t=…, 24/11/2026), por onde o cliente manda as
-// informações e os documentos. Nada é gravado.
+// informações e os documentos; a extinção de empresa (02/12/2026) não tem formulário, e a mensagem sai sem ele. Nada é
+// gravado.
 // Na alteração de empresa (26/11/2026), a janela tem mais duas listas: o que muda e o que pedir ao cliente (os itens do
 // que muda, todos marcados; o Samuel desmarca o que o escritório já tem). O passo a passo, a documentação, o que muda no
 // orçamento e o link do formulário saem do que está marcado (produtoDaSelecao, linkDoFormulario).
@@ -183,7 +184,7 @@ const janela = criarJanelaWhats({
   }
 });
 
-// abre a janela. opc: { produto ('transformacao', 'constituicao' ou 'alteracao', de PRODUTOS), supabase, cliente, quem (o
+// abre a janela. opc: { produto ('transformacao', 'constituicao', 'alteracao' ou 'extincao', de PRODUTOS), supabase, cliente, quem (o
 // nome de quem manda), dia ('AAAA-MM-DD'; sem ele, hoje), valores ({ aVista, entrada, parcela }; sem eles, os de sempre,
 // lidos do banco), logo (Image da logo; sem ela, carrega assets/logo-mr.png) }
 export function abrirProdutoSocietario(opc = {}) {

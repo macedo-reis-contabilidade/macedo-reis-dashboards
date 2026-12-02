@@ -1,5 +1,6 @@
 """Os produtos do societário pro WhatsApp (24/11/2026): a "Transformação do MEI em ME", a "Constituição de CNPJ" (a
-abertura de empresa) e, desde 26/11/2026, a "Alteração de empresa" da Vitrine de serviços (comercial-servicos.html) abrem a mesma janela
+abertura de empresa), desde 26/11/2026, a "Alteração de empresa" e, desde 02/12/2026, a "Extinção de empresa" da Vitrine de
+serviços (comercial-servicos.html) abrem a mesma janela
 (assets/js/societario-produtos-janela.js), com o título e o rótulo do produto, as três imagens (o passo a passo e a
 documentação, sem valores, e o orçamento à parte) e a mensagem pronta. A janela é a mesma base da dos planos do MEI
 (assets/js/janela-whats.js). Os valores de sempre do orçamento vêm do banco (a aba Parâmetros da Precificação,
@@ -28,6 +29,9 @@ Confere:
  12. a alteração da empresa que não é cliente do escritório (30/11/2026): a caixa "Não é cliente do escritório" põe no
      que pedir os dados de hoje (a empresa, o contrato social e cada sócio, todos marcados), sem mexer no que muda; o
      link ganha o &c=1 e a mensagem, os 10 minutos; desmarcar um item vai pro &n=; desmarcar a caixa volta ao de antes;
+ 13. a extinção de empresa (02/12/2026): o botão dela, o título, os valores de sempre zerados nos Parâmetros (os campos
+     vazios, o porquê no resumo), a mensagem do encerramento sem formulário do cliente, o preço digitado, o nome dos
+     arquivos e a ficha sem o formulário;
 e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -52,6 +56,7 @@ def V(id, slug, nome, **o):
 VITRINE = [V('sMei', 'planos-mei', 'Planos do MEI'), V('sTransf', 'transformacao-mei', 'Transformação do MEI em ME', preco=1000, ordem=1),
            V('sConst', 'constituicao-cnpj', 'Constituição de CNPJ', preco=1100, ordem=2),
            V('sAlt', 'alteracao-empresa', 'Alteração de empresa', preco=None, ordem=3),
+           V('sExt', 'extincao-empresa', 'Extinção de empresa', preco=None, ordem=4),
            V('sOutro', 'outro-servico', 'Outro serviço inventado', situacao='ideia')]
 # os valores de sempre do orçamento (inventados), como a aba Parâmetros da Precificação grava; a linha de outro grupo fica fora
 PARAMETROS = [{'id': 901, 'grupo': 'transformacao_mei', 'chave': 'Valor à vista', 'valor': 1000, 'limite_inferior': None, 'ordem': 1},
@@ -60,6 +65,10 @@ PARAMETROS = [{'id': 901, 'grupo': 'transformacao_mei', 'chave': 'Valor à vista
               {'id': 905, 'grupo': 'constituicao_cnpj', 'chave': 'Valor à vista', 'valor': 1100, 'limite_inferior': None, 'ordem': 1},
               {'id': 906, 'grupo': 'constituicao_cnpj', 'chave': 'Entrada do a prazo', 'valor': 800, 'limite_inferior': None, 'ordem': 2},
               {'id': 907, 'grupo': 'constituicao_cnpj', 'chave': 'Parcela do a prazo, em 30 dias', 'valor': 400, 'limite_inferior': None, 'ordem': 3},
+              # a extinção, como o banco tem desde 02/12/2026: o grupo com zero até o Samuel pôr o preço (zero vale como vazio)
+              {'id': 908, 'grupo': 'extincao_empresa', 'chave': 'Valor à vista', 'valor': 0, 'limite_inferior': None, 'ordem': 1},
+              {'id': 909, 'grupo': 'extincao_empresa', 'chave': 'Entrada do a prazo', 'valor': 0, 'limite_inferior': None, 'ordem': 2},
+              {'id': 910, 'grupo': 'extincao_empresa', 'chave': 'Parcela do a prazo, em 30 dias', 'valor': 0, 'limite_inferior': None, 'ordem': 3},
               {'id': 904, 'grupo': 'p01', 'chave': 'Valor à vista', 'valor': 9, 'limite_inferior': None, 'ordem': 1}]
 SEMEAR = """
 (() => {
@@ -117,9 +126,9 @@ def main():
 
         print('1. O botão no cartão do produto')
         p.goto(base + 'comercial-servicos.html')
-        ok(espera(p, "() => document.querySelectorAll('#vitrine .sv-card').length === 5"), 'a vitrine com os cinco serviços')
-        ok(p.evaluate("() => [...document.querySelectorAll('[data-material]')].map(b => b.closest('.sv-card').dataset.slug).sort().join(',')") == 'alteracao-empresa,constituicao-cnpj,planos-mei,transformacao-mei',
-           'o botão do material nos quatro produtos que têm, e só neles')
+        ok(espera(p, "() => document.querySelectorAll('#vitrine .sv-card').length === 6"), 'a vitrine com os seis serviços')
+        ok(p.evaluate("() => [...document.querySelectorAll('[data-material]')].map(b => b.closest('.sv-card').dataset.slug).sort().join(',')")
+           == 'alteracao-empresa,constituicao-cnpj,extincao-empresa,planos-mei,transformacao-mei', 'o botão do material nos cinco produtos que têm, e só neles')
         ok(txt('[data-material="transformacao-mei"]') == '📲 Transformação pro WhatsApp', 'o botão: "Transformação pro WhatsApp"')
         p.click('[data-material="transformacao-mei"]')
         ok(espera(p, ABERTA), 'o botão abre a janela')
@@ -224,7 +233,7 @@ def main():
         ok(p.evaluate(FECHADA), 'a da transformação segue fechada')
         p.keyboard.press('Escape')
         ok(espera(p, "() => getComputedStyle(document.getElementById('ovPlanosMei')).display === 'none'"), 'Esc fecha')
-        ok(p.evaluate('() => window.__mockDb.servicos_vendas.length') == 0 and p.evaluate('() => window.__mockDb.servicos_digitais.length') == 5, 'nada gravado')
+        ok(p.evaluate('() => window.__mockDb.servicos_vendas.length') == 0 and p.evaluate('() => window.__mockDb.servicos_digitais.length') == 6, 'nada gravado')
         p.click('#vitrine .sv-card[data-slug="planos-mei"] .sv-nome')
         ok(espera(p, FICHA_ABERTA) and p.is_visible('#sMaterial') and not p.is_visible('#sMaterialForm'), 'a ficha dos planos do MEI não tem o formulário')
         p.keyboard.press('Escape')
@@ -368,6 +377,37 @@ def main():
         ok(espera(p, ABERTA) and espera(p, PRONTAS_ALT, 12000) and not p.is_checked('#spCadastro') and p.evaluate(MARCADAS) == '', 'abre de novo limpa, com a caixa desmarcada')
         p.keyboard.press('Escape')
         ok(espera(p, FECHADA), 'Esc fecha')
+
+        print('13. A extinção de empresa')
+        ok(txt('[data-material="extincao-empresa"]') == '📲 Extinção pro WhatsApp', 'o botão: "Extinção pro WhatsApp"')
+        p.click('[data-material="extincao-empresa"]')
+        ok(espera(p, ABERTA) and espera(p, PRONTAS, 12000), 'abre a mesma janela, com as três imagens')
+        ok(txt('#spTitulo') == 'Extinção de empresa pro WhatsApp' and txt('#spClienteRotulo') == 'Cliente' and not p.is_visible('#spAlt'),
+           'o título e o rótulo da extinção, sem as listas da alteração')
+        ok(val('#spAVista') == '' and val('#spEntrada') == '' and val('#spParcela') == '', 'o preço de sempre zerado nos Parâmetros: os campos vazios')
+        ok(txt('#spResumo').startswith('Falta valor de sempre deste produto na Precificação, aba Parâmetros: digite o do orçamento.'), 'o resumo diz por quê → ' + txt('#spResumo'))
+        msg = p.input_value('#spMsg')
+        ok('Segue como funciona, na prática, o encerramento da sua empresa:' in msg and 'as 5 etapas' in msg, 'a mensagem fala do encerramento e das 5 etapas')
+        ok('formulário' not in msg and 'empresa.html' not in msg, 'e sai sem o formulário do cliente')
+        p.fill('#spCliente', 'Fulana de Tal'); p.fill('#spAVista', '800,00'); p.fill('#spEntrada', '500'); p.fill('#spParcela', '400,00')
+        ok(espera(p, "() => document.getElementById('spResumo').textContent.replace(/\\u00a0/g, ' ').startsWith('A prazo: R$ 900,00 (entrada de R$ 500,00 + R$ 400,00 em 30 dias). À vista: R$ 800,00')")
+           and espera(p, "() => /^Pronto/.test(document.getElementById('spStatus').textContent)", 12000), 'com o preço digitado, o resumo e o pronto → ' + txt('#spStatus'))
+        ok(espera(p, PRONTAS, 12000), 'as imagens se refazem')
+        tam = p.evaluate(TAMANHOS)
+        ok(len(tam) == 3 and all(850 <= w <= 1080 and 400 < h <= 1600 for w, h in tam), 'as três com até 1080 px de largura e no máximo 1600 de altura → ' + str(tam))
+        del baixados[:]
+        p.click('#spBaixarTodas')
+        espera(p, "() => document.getElementById('spStatus').textContent.includes('baixadas')", 5000)
+        p.wait_for_timeout(800)
+        ok(baixados == ['Extinção de empresa (1 de 2).png', 'Extinção de empresa (2 de 2).png', 'Orçamento - Extinção de empresa - Fulana.png'],
+           'os nomes dos arquivos da extinção → ' + str(baixados))
+        p.keyboard.press('Escape')
+        ok(espera(p, FECHADA), 'Esc fecha')
+        p.click('#vitrine .sv-card[data-slug="extincao-empresa"] .sv-nome')
+        ok(espera(p, FICHA_ABERTA) and p.is_visible('#sMaterial') and txt('#sMaterialBtn') == '📲 Extinção pro WhatsApp' and not p.is_visible('#sMaterialForm'),
+           'na ficha, o material, sem o formulário do cliente')
+        p.keyboard.press('Escape')
+        ok(espera(p, "() => !document.getElementById('ovServico').classList.contains('is-open')"), 'Esc fecha a ficha')
 
         ok(not erros, 'nenhum erro de JavaScript' + ('' if not erros else ' → ' + ' | '.join(erros[:3])))
         b.close()

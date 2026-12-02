@@ -1,7 +1,8 @@
 // ============================================================================
 // MACEDO & REIS — As imagens dos produtos do societário pro WhatsApp (24/11/2026: a transformação do MEI em ME e a
 // abertura de empresa; 26/11/2026, a alteração de empresa, com as etapas, a documentação e o que muda da seleção, que
-// chegam prontas no produto: produtoDaSelecao, de societario-produtos.js). São três, pra cada produto:
+// chegam prontas no produto: produtoDaSelecao, de societario-produtos.js; 02/12/2026, a extinção de empresa, com o que
+// não está incluso dela). São três, pra cada produto:
 // 1. o passo a passo (1/2): os primeiros passos, que são com o cliente, e as etapas nos órgãos, numa linha do tempo;
 // 2. a documentação (2/2), que é a lista do Samuel;
 // 3. o orçamento, à parte: o cliente, a data e a validade, os dois jeitos de pagar, os prazos com a barra de cada etapa
@@ -266,18 +267,18 @@ function pintarOrcamento(ctx, o) {
   ctx.fillStyle = COR.cinza; fonte(ctx, 400, 23, f.texto);
   y = escrever(ctx, quebrar(ctx, NOTA_PRAZOS, W), M, y, 23, 31) + 22;
 
-  // o que não está incluso
+  // o que não está incluso (o do produto, quando ele tem outro: a extinção)
   ctx.fillStyle = COR.tinta; fonte(ctx, 600, 40, f.titulo);
   ctx.fillText('Não está incluso', M, y + 36);
   y += 50;
   fonte(ctx, 500, 26, f.texto);
-  NAO_INCLUSO.forEach(t => {
+  (p.naoIncluso || NAO_INCLUSO).forEach(t => {
     bolinha(ctx, M + 7, y + 17);
     ctx.fillStyle = COR.tinta;
     y = escrever(ctx, quebrar(ctx, t, W - 30), M + 30, y, 26, 34) + 6;
   });
   ctx.fillStyle = COR.cinza; fonte(ctx, 400, 24, f.texto);
-  y = escrever(ctx, quebrar(ctx, NOTA_NAO_INCLUSO, W), M, y + 4, 24, 32) + 26;
+  y = escrever(ctx, quebrar(ctx, p.notaNaoIncluso || NOTA_NAO_INCLUSO, W), M, y + 4, 24, 32) + 26;
   return { altura: rodape(ctx, y, f) };
 }
 

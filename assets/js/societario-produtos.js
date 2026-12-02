@@ -1,5 +1,5 @@
 // ============================================================================
-// MACEDO & REIS — Os produtos do societário pro WhatsApp (24/11/2026). São dois, com o mesmo material:
+// MACEDO & REIS — Os produtos do societário pro WhatsApp (24/11/2026). Todos com o mesmo material:
 // - a transformação do MEI em ME (o caso real 2 dos produtos: o gerente de uma empresa, pela transformação do MEI do
 //   titular). O pedido do Samuel: "passo a passos com prazos em cada etapa e valores, algo objetivo, visual e de simples
 //   entendimento", com "a apresentação do que é o serviço de transformação" e, "em documento separado, o orçamento,
@@ -20,6 +20,13 @@
 //   não atende, "eu precisaria de todos os demais dados mesmo marcando apenas alteração de atividade"): a caixa "Não é
 //   cliente do escritório" da janela põe na documentação e no formulário os dados de hoje (o cadastro: a empresa, o
 //   contrato social e cada sócio); o que muda, que vai no passo a passo e no orçamento, segue o que foi marcado.
+//
+// - a extinção de empresa (02/12/2026, o caso de uma cliente que vai fechar a empresa; o Samuel: "o mais importante aqui
+//   pra mim é o orçamento, pois documentos na maioria dos casos já temos ou é só contrato social e documento do sócio
+//   mesmo"). As etapas são as do encerramento: o pedido de baixa na Receita e o distrato, o registro na Junta (que baixa
+//   o CNPJ), a SEFAZ, a prefeitura e as últimas declarações (as tarefas do processo EXTINÇÃO da ficha da empresa). A
+//   documentação é curta e não há formulário do cliente (formulario: false: o link sai da mensagem e da ficha). O que não
+//   está incluso é o do produto (naoIncluso, notaNaoIncluso): os débitos em aberto da empresa.
 //
 // Aqui ficam o texto de cada produto (PRODUTOS), os valores de sempre (lidos do banco), a validade e a mensagem. Puro,
 // sem DOM e sem banco: as imagens saem de societario-produtos-imagem.js, e a janela, de societario-produtos-janela.js,
@@ -61,6 +68,8 @@ export const COMECO = 'Com tudo em mãos e o acerto feito, começamos em até 24
 export const DIAS_DA_PARCELA = 30;
 export const PAGAMENTO = 'Aceitamos Pix ou dinheiro. Para o cartão de crédito, consultamos as taxas.';
 export const NOTA_PRAZOS = 'O prazo depende do retorno dos órgãos públicos. Por isso, trazemos a média dos últimos processos que fizemos: o seu pode demorar um pouco mais ou um pouco menos.';
+// o que não está incluso: o da abertura, da transformação e da alteração (o produto que tem outro diz o dele: naoIncluso
+// e notaNaoIncluso, como a extinção)
 export const NAO_INCLUSO = ['Alvará dos Bombeiros (se for necessário)', 'Alvará Sanitário (se for necessário)'];
 export const NOTA_NAO_INCLUSO = 'Mesmo assim, podemos ajudar a obter esses alvarás. O sanitário, que pode ser preciso para a inscrição municipal, encaminhamos sem cobrança adicional.';
 // os valores de sempre ficam no banco, nunca aqui: o repositório é público, e o anúncio não mostra valores ("claro que sem
@@ -156,9 +165,47 @@ export const PRODUTOS = {
     naMensagem: 'a alteração da sua empresa',
     minutos: 5,
     semValores: 'O preço da alteração depende do que muda: digite os valores deste orçamento.'
+  },
+  // a extinção (02/12/2026): as tarefas do processo EXTINÇÃO da ficha da empresa, vistas pelo cliente. A documentação é
+  // curta e, quase sempre, o escritório já tem: sem formulário do cliente. Os prazos somam 24 dias úteis, o tempo das
+  // extinções de 2026 do escritório (da tarefa aberta à concluída); a divisão por etapa é estimativa, a conferir
+  extincao: {
+    ...COMUM, id: 'extincao', slug: 'extincao-empresa', grupo: 'extincao_empresa',
+    titulo: 'Extinção de empresa',
+    subtitulo: 'Como funciona, na prática, do primeiro passo até as últimas declarações.',
+    cliente: 'Cliente',
+    obrigatorio: 'Daqui em diante, tudo o que fazemos é obrigatório para a empresa ser encerrada de forma regular, conforme as disposições legais vigentes.',
+    formulario: false,
+    documentos: [
+      { grupo: 'Da empresa', itens: [{ t: 'Contrato social com a última alteração (ou o requerimento de empresário)' }] },
+      { grupo: 'De cada sócio, ou do titular', itens: [
+        { t: 'CNH ou identidade' },
+        { t: 'Conta gov.br nível prata ou ouro, para assinar o distrato', nota: 'O nível aparece no app gov.br, em "Nível da conta". Não pedimos a sua senha.' }] }
+    ],
+    docSubtitulo: 'O que o escritório já tiver não precisa mandar de novo. O resto pode vir por aqui mesmo, em foto ou PDF.',
+    etapas: [
+      // cada linha cabe numa linha da imagem: com 5 etapas, o passo a passo fica no limite dos 1600 px
+      { n: 1, titulo: 'Receita Federal e Junta Comercial', dias: 10, itens: [
+        'Pedido de baixa na Receita Federal (o DBE)',
+        'Assinatura do distrato pelo gov.br, que encerra a empresa'] },
+      { n: 2, titulo: 'Junta Comercial', dias: 5, itens: [
+        'Registro do distrato na Junta Comercial e baixa do CNPJ'] },
+      { n: 3, titulo: 'Receita Estadual (SEFAZ RS)', dias: 2, itens: [
+        'Baixa da Inscrição Estadual (comércio e indústria)'] },
+      { n: 4, titulo: 'Prefeitura Municipal', dias: 2, itens: [
+        'Baixa da inscrição municipal (Alvará de Localização)'] },
+      { n: 5, titulo: 'Últimas declarações', dias: 5, itens: [
+        'As últimas declarações (no Simples, a DEFIS de extinção)',
+        'O balanço de encerramento e o fim da folha (eSocial), se houver'] }
+    ],
+    pronto: 'Pronto: a empresa está encerrada.',
+    inicio: 'Em até 24 horas depois das informações e do acerto, fazemos o pedido de baixa na Receita Federal e na Junta Comercial.',
+    naMensagem: 'o encerramento da sua empresa',
+    naoIncluso: ['Impostos, multas e parcelamentos em aberto da empresa, se houver'],
+    notaNaoIncluso: 'Encerrar a empresa não apaga os débitos: o que ficar em aberto pode ser cobrado depois, inclusive do sócio. Se for preciso regularizar algo, orçamos à parte.'
   }
 };
-// o produto pelo id ('transformacao', 'constituicao', 'alteracao'); o que não existe, null
+// o produto pelo id ('transformacao', 'constituicao', 'alteracao', 'extincao'); o que não existe, null
 export const produtoDe = id => (Object.prototype.hasOwnProperty.call(PRODUTOS, id) ? PRODUTOS[id] : null);
 
 // ---------- a alteração: o produto da seleção ----------
@@ -289,9 +336,10 @@ export function dadosDoOrcamento({ cliente = '', dia, valores = {} } = {}) {
 // tela que monta o link (location.href)
 // Na alteração, o link leva a seleção (sel: { alteracoes, pedir, cadastro }): "&m=…" (o que muda), quando não se pede
 // tudo, "&n=…" (o que o escritório já tem) e, na empresa que não é cliente, "&c=1" (os dados de hoje) — o formulário
-// pergunta só o resto; sem a seleção, o cliente marca o que muda
+// pergunta só o resto; sem a seleção, o cliente marca o que muda. O produto sem formulário (formulario: false, a extinção)
+// não tem link: a mensagem e a ficha ficam sem ele
 export function linkDoFormulario(p, base, sel = null) {
-  if (!p || !p.id) return '';
+  if (!p || !p.id || p.formulario === false) return '';
   const extra = p.selecionavel && sel ? paramsDaSelecao(sel) : '';
   try { return new URL('empresa.html?t=' + encodeURIComponent(p.id) + (extra ? '&' + extra : ''), base).href; } catch (e) { return ''; }
 }

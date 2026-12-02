@@ -17,10 +17,11 @@
        a venda, cancelada. Quem e quando, o banco grava (o gatilho servicos_quem). A venda paga entra na tarefa das
        NFS-e da Thalia ("Emitir as NFS-e dos serviços digitais"), uma linha por venda. O produto com material pro cliente
        (MATERIAL, no script: os Planos do MEI, a Transformação do MEI em ME, a Constituição de CNPJ, a Alteração de
-       empresa e os Honorários contábeis) tem o botão no cartão e na ficha, que abre o que se manda direto na conversa. A
-       transformação, a constituição e a alteração têm também o formulário do cliente (empresa.html?t=…; na alteração, o
-       link da mensagem leva o que muda e o que pedir), e os honorários, o questionário da proposta (proposta.html), com o
-       link na ficha e na mensagem pronta. -->
+       empresa, a Extinção de empresa e os Honorários contábeis) tem o botão no cartão e na ficha, que abre o que se manda
+       direto na conversa. A transformação, a constituição e a alteração têm também o formulário do cliente
+       (empresa.html?t=…; na alteração, o link da mensagem leva o que muda e o que pedir), e os honorários, o
+       questionário da proposta (proposta.html), com o link na ficha e na mensagem pronta; a extinção não tem formulário
+       (a documentação é curta e, quase sempre, o escritório já tem). -->
   <div class="app-shell">
     <header class="topbar">
       <div class="topbar-brand">
@@ -263,6 +264,9 @@
       'alteracao-empresa': { rotulo: '📲 Alteração pro WhatsApp', texto: 'você marca o que muda e o que pedir ao cliente: o passo a passo e a documentação, sem valores, o orçamento à parte e a mensagem pronta com o link do formulário, que pergunta só o que você marcou.',
         abrir: () => abrirProdutoSocietario({ produto: 'alteracao', supabase, quem }), produto: 'alteracao',
         textoForm: 'este pergunta ao cliente o que muda; o da mensagem da janela já leva o que você marcou e pergunta só isso. O pedido vira tarefa na agenda.' },
+      // a extinção não tem formulário do cliente (o linkDoFormulario dela é vazio, e a ficha fica sem ele)
+      'extincao-empresa': { rotulo: '📲 Extinção pro WhatsApp', texto: 'o passo a passo e a documentação, sem valores, e o orçamento à parte, com os prazos, o que não está incluso, a validade e a mensagem pronta, pra mandar direto na conversa.',
+        abrir: () => abrirProdutoSocietario({ produto: 'extincao', supabase, quem }), produto: 'extincao' },
       'honorarios-contabeis': { rotulo: '📲 Honorários pro WhatsApp', texto: 'o que está incluso, como funciona e o que é cobrado à parte, sem valores, e a mensagem pronta com o link do questionário da proposta, pra mandar direto na conversa.',
         abrir: () => abrirHonorarios({ quem }),
         formulario: { link: () => linkDaProposta('constituida', location.href), texto: 'o questionário da proposta: o cliente responde, e a proposta chega na Precificação (Propostas), com a tarefa na agenda. Pra empresa que ainda vai abrir, a janela troca o link.' } }

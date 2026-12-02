@@ -7,7 +7,9 @@
 // documentação, os mesmos prazos e os mesmos primeiros passos da transformação, sem o desenquadramento (o pedido do
 // Samuel). A alteração de empresa (26/11/2026): o que muda decide as etapas, a documentação, o começo dos prazos, o
 // que vai no orçamento e o link do formulário (produtoDaSelecao, linkDoFormulario); na empresa que não é cliente do
-// escritório (30/11/2026), a documentação e o link levam também os dados de hoje, e o que muda não mexe. E a base comum das imagens
+// escritório (30/11/2026), a documentação e o link levam também os dados de hoje, e o que muda não mexe. A extinção de
+// empresa (02/12/2026): as etapas do encerramento, a documentação curta, sem formulário do cliente, e o que não está
+// incluso dela (os débitos em aberto). E a base comum das imagens
 // (assets/js/imagens-whats.js), que os planos do MEI também usam.
 // Os valores daqui são inventados.
 // Rodar com: node tests/societario-produtos.test.mjs
@@ -25,15 +27,17 @@ import { feriado } from '../assets/js/rescisao-datas.js';
 let falhas = 0;
 const chk = (nome, cond, extra) => { if (!cond) falhas++; console.log((cond ? '  ✓ ' : '  ✗ ') + nome + (!cond && extra !== undefined ? ' → ' + JSON.stringify(extra) : '')); };
 const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const T = PRODUTOS.transformacao, C = PRODUTOS.constituicao, A = PRODUTOS.alteracao;
+const T = PRODUTOS.transformacao, C = PRODUTOS.constituicao, A = PRODUTOS.alteracao, E = PRODUTOS.extincao;
 
 console.log('Os produtos');
-chk('três: a transformação, a abertura e a alteração de empresa, pelo id', igual(Object.keys(PRODUTOS), ['transformacao', 'constituicao', 'alteracao'])
-  && produtoDe('constituicao') === C && produtoDe('transformacao') === T && produtoDe('alteracao') === A && produtoDe('nada') === null && produtoDe('toString') === null);
-chk('o endereço curto de cada um é o do produto na Vitrine', T.slug === 'transformacao-mei' && C.slug === 'constituicao-cnpj' && A.slug === 'alteracao-empresa');
-chk('os títulos', T.titulo === 'Transformação do MEI em ME' && C.titulo === 'Abertura de empresa' && A.titulo === 'Alteração de empresa');
+chk('quatro: a transformação, a abertura, a alteração e a extinção de empresa, pelo id', igual(Object.keys(PRODUTOS), ['transformacao', 'constituicao', 'alteracao', 'extincao'])
+  && produtoDe('constituicao') === C && produtoDe('transformacao') === T && produtoDe('alteracao') === A && produtoDe('extincao') === E
+  && produtoDe('nada') === null && produtoDe('toString') === null);
+chk('o endereço curto de cada um é o do produto na Vitrine', T.slug === 'transformacao-mei' && C.slug === 'constituicao-cnpj' && A.slug === 'alteracao-empresa'
+  && E.slug === 'extincao-empresa');
+chk('os títulos', T.titulo === 'Transformação do MEI em ME' && C.titulo === 'Abertura de empresa' && A.titulo === 'Alteração de empresa' && E.titulo === 'Extinção de empresa');
 chk('cada um com o grupo dele nos Parâmetros, com as 3 primeiras letras diferentes', T.grupo === 'transformacao_mei' && C.grupo === 'constituicao_cnpj'
-  && A.grupo === 'alteracao_empresa' && new Set(Object.values(PRODUTOS).map(p => p.grupo.slice(0, 3))).size === 3);
+  && A.grupo === 'alteracao_empresa' && E.grupo === 'extincao_empresa' && new Set(Object.values(PRODUTOS).map(p => p.grupo.slice(0, 3))).size === 4);
 
 console.log('A abertura: os moldes da transformação, sem o desenquadramento');
 chk('a mesma documentação, os mesmos primeiros passos, o mesmo começo e o mesmo subtítulo',
@@ -100,6 +104,33 @@ chk('o que o escritório desmarca sai da documentação dela também', igual(pro
 chk('a apresentação do anúncio (sem nada marcado) segue sem os dados de hoje', !JSON.stringify(G.documentos).includes('Razão social e CNPJ') && !JSON.stringify(G.documentos).includes('Contrato social'));
 chk('sem preço de sempre: a janela pede pra digitar o do orçamento', /depende do que muda/.test(A.semValores) && T.semValores === undefined && A.minutos === 5);
 
+console.log('A extinção: o encerramento, sem formulário do cliente');
+chk('as 5 etapas do encerramento, com 10, 5, 2, 2 e 5 dias úteis (24, o tempo das extinções do escritório)', igual(E.etapas.map(e => [e.n, e.titulo, e.dias]), [
+  [1, 'Receita Federal e Junta Comercial', 10], [2, 'Junta Comercial', 5], [3, 'Receita Estadual (SEFAZ RS)', 2], [4, 'Prefeitura Municipal', 2], [5, 'Últimas declarações', 5]])
+  && totalDeDias(E) === 24, E.etapas.map(e => [e.n, e.titulo, e.dias]));
+chk('o pedido de baixa (o DBE), o distrato pelo gov.br, o CNPJ baixado com o registro, a SEFAZ, a prefeitura e as últimas declarações',
+  E.etapas[0].itens.includes('Pedido de baixa na Receita Federal (o DBE)') && /distrato pelo gov\.br/.test(E.etapas[0].itens[1])
+  && igual(E.etapas[1].itens, ['Registro do distrato na Junta Comercial e baixa do CNPJ']) && /Inscrição Estadual \(comércio e indústria\)/.test(E.etapas[2].itens[0])
+  && /inscrição municipal/.test(E.etapas[3].itens[0]) && E.etapas[4].itens.some(i => /DEFIS de extinção/.test(i)) && E.etapas[4].itens.some(i => /balanço de encerramento/.test(i)),
+  E.etapas.map(e => e.itens));
+chk('a documentação curta: o contrato social e, de cada sócio, o documento e o gov.br pra assinar o distrato', igual(E.documentos.map(g => [g.grupo, g.itens.map(i => i.t)]), [
+  ['Da empresa', ['Contrato social com a última alteração (ou o requerimento de empresário)']],
+  ['De cada sócio, ou do titular', ['CNH ou identidade', 'Conta gov.br nível prata ou ouro, para assinar o distrato']]])
+  && /Não pedimos a sua senha/.test(E.documentos[1].itens[1].nota) && /já tiver não precisa mandar/.test(E.docSubtitulo), E.documentos);
+chk('o fim, o começo dos prazos e os primeiros passos de sempre', E.pronto === 'Pronto: a empresa está encerrada.' && /24 horas/.test(E.inicio) && /pedido de baixa/.test(E.inicio)
+  && E.primeiros === PRIMEIROS && E.comeco === COMECO && E.subtitulo !== SUBTITULO && E.cliente === 'Cliente');
+const BASE_E = 'https://exemplo.github.io/sistema/comercial-servicos.html';
+chk('sem formulário do cliente: o link é vazio, e a mensagem sai sem ele', E.formulario === false && linkDoFormulario(E, BASE_E) === ''
+  && !mensagemDoProduto(E, { nome: 'Fulana', quem: 'Samuel', formulario: linkDoFormulario(E, BASE_E) }).includes('formulário'));
+const msgE = mensagemDoProduto(E, { nome: 'Fulana de Tal', quem: 'Samuel', validade: '2026-12-31' });
+chk('a mensagem fala do encerramento, das 5 etapas e do orçamento à parte', msgE.includes('Segue como funciona, na prática, o encerramento da sua empresa:') && msgE.includes('as 5 etapas')
+  && msgE.includes('(vale até 31/12/2026).') && msgE.endsWith('Qualquer dúvida, me chama por aqui!'), msgE);
+chk('o que não está incluso é o dela: os débitos em aberto, que encerrar não apaga', igual(E.naoIncluso, ['Impostos, multas e parcelamentos em aberto da empresa, se houver'])
+  && /não apaga os débitos/.test(E.notaNaoIncluso) && /inclusive do sócio/.test(E.notaNaoIncluso) && !/Alvará/.test(E.naoIncluso.join(' ')));
+chk('não se escolhe nada nela, e o preço de sempre vem do grupo dela, com o zero valendo como vazio', produtoDaSelecao(E, VANIR) === E && E.semValores === undefined
+  && igual(valoresDosParametros([{ grupo: 'extincao_empresa', chave: 'Valor à vista', valor: 0 }, { grupo: 'transformacao_mei', chave: 'Valor à vista', valor: 1000 }], E),
+    { aVista: null, entrada: null, parcela: null }));
+
 console.log('A validade do orçamento: o último dia útil do mês seguinte');
 chk('de 24/11/2026, até 31/12/2026 (uma quinta)', validadeDoOrcamento('2026-11-24') === '2026-12-31', validadeDoOrcamento('2026-11-24'));
 chk('o primeiro e o último dia do mês dão o mesmo', validadeDoOrcamento('2026-11-01') === '2026-12-31' && validadeDoOrcamento('2026-11-30') === '2026-12-31');
@@ -153,8 +184,9 @@ chk('sem linha nenhuma, ou sem produto, nada', igual(valoresDosParametros([], C)
 const fonte = readFileSync(new URL('../assets/js/societario-produtos.js', import.meta.url), 'utf8');
 chk('o código não tem preço: nenhum valor escrito nas chaves do orçamento', !/\b(aVista|entrada|parcela)\s*:\s*\d/.test(fonte));
 const precificacao = readFileSync(new URL('../comercial-precificacao.html', import.meta.url), 'utf8');
-chk('a aba Parâmetros da Precificação dá nome aos três grupos (pelas 3 primeiras letras, que não batem com as do motor, p01 a p16)',
+chk('a aba Parâmetros da Precificação dá nome aos quatro grupos (pelas 3 primeiras letras, que não batem com as do motor, p01 a p16)',
   /"tra":\s*"Transformação do MEI em ME/.test(precificacao) && /"con":\s*"Constituição de CNPJ/.test(precificacao) && /"alt":\s*"Alteração de empresa/.test(precificacao)
+  && /"ext":\s*"Extinção de empresa/.test(precificacao)
   && Object.values(PRODUTOS).every(p => !/^p\d\d$/.test(p.grupo.slice(0, 3))));
 const vitrine = readFileSync(new URL('../comercial-servicos.html', import.meta.url), 'utf8');
 chk('cada produto tem o material na Vitrine, pelo endereço curto', Object.values(PRODUTOS).every(p => vitrine.includes(`'${p.slug}': {`) && vitrine.includes(`produto: '${p.id}'`)));
@@ -202,7 +234,9 @@ chk('na empresa que não é cliente, o link leva o c=1 (os dados de hoje), e a m
   && mensagemDoProduto(F, { nome: 'Fulano', quem: 'Samuel' }).includes('O que muda: as atividades.'), linkDoFormulario(A, BASE, FORA));
 const comFormA = mensagemDoProduto(V, { nome: 'Fulano', quem: 'Samuel', formulario: linkDoFormulario(A, BASE, VANIR) });
 chk('e a mensagem da alteração diz que leva uns 5 minutos', comFormA.includes('(leva uns 5 minutos):\nhttps://exemplo.github.io/sistema/empresa.html?t=alteracao&m='), comFormA);
-chk('todo produto da família tem o formulário (o id é um tipo do formulário)', Object.values(PRODUTOS).every(p => tipoDe(p.id) === p.id), Object.values(PRODUTOS).map(p => p.id));
+chk('todo produto da família com formulário tem o tipo dele no formulário (o id); só a extinção não tem formulário',
+  Object.values(PRODUTOS).filter(p => p.formulario !== false).every(p => tipoDe(p.id) === p.id)
+  && Object.values(PRODUTOS).filter(p => p.formulario === false).map(p => p.id).join() === 'extincao', Object.values(PRODUTOS).map(p => p.id));
 const comForm = mensagemDoProduto(C, { nome: 'Fulano', quem: 'Samuel', validade: '2026-12-31', formulario: linkDoFormulario(C, BASE) });
 const linhasForm = comForm.split('\n');
 chk('com o link, a mensagem pede o formulário antes da despedida', linhasForm.includes('https://exemplo.github.io/sistema/empresa.html?t=constituicao')
@@ -216,11 +250,13 @@ chk('as duas da apresentação, sem o cliente', nomeDoArquivo(T, 'Fulano Beltran
   && nomeDoArquivo(T, 'Fulano Beltrano da Silva', 1) === 'Transformação do MEI em ME (2 de 2).png' && nomeDoArquivo(C, 'Fulano', 0) === 'Abertura de empresa (1 de 2).png');
 chk('o orçamento, com o primeiro nome', nomeDoArquivo(T, 'Fulano Beltrano da Silva', 2) === 'Orçamento - Transformação do MEI em ME - Fulano.png'
   && nomeDoArquivo(T, '', 2) === 'Orçamento - Transformação do MEI em ME.png' && nomeDoArquivo(C, 'Fulano Beltrano', 2) === 'Orçamento - Abertura de empresa - Fulano.png'
-  && nomeDoArquivo(A, 'Fulano', 2) === 'Orçamento - Alteração de empresa - Fulano.png' && nomeDoArquivo(A, 'Fulano', 1) === 'Alteração de empresa (2 de 2).png');
+  && nomeDoArquivo(A, 'Fulano', 2) === 'Orçamento - Alteração de empresa - Fulano.png' && nomeDoArquivo(A, 'Fulano', 1) === 'Alteração de empresa (2 de 2).png'
+  && nomeDoArquivo(E, 'Fulana', 0) === 'Extinção de empresa (1 de 2).png' && nomeDoArquivo(E, 'Fulana de Tal', 2) === 'Orçamento - Extinção de empresa - Fulana.png');
 
 console.log('A apresentação: as etapas, a documentação e nenhum valor');
 chk('as 4 etapas, na ordem, com os prazos de 15, 5, 2 e 2 dias úteis', igual(T.etapas.map(e => [e.n, e.dias]), [[1, 15], [2, 5], [3, 2], [4, 2]]) && T.etapas.every(e => e.itens.length));
-chk('somando, 24 dias úteis: um pouco mais de um mês, nos três', totalDeDias(T) === 24 && totalDeDias(C) === 24 && totalDeDias(A) === 24 && emPalavras(24) === 'um pouco mais de um mês');
+chk('somando, 24 dias úteis: um pouco mais de um mês, nos quatro', totalDeDias(T) === 24 && totalDeDias(C) === 24 && totalDeDias(A) === 24 && totalDeDias(E) === 24
+  && emPalavras(24) === 'um pouco mais de um mês');
 chk('as palavras do tempo', emPalavras(10) === 'umas 2 semanas' && emPalavras(20) === 'cerca de um mês' && emPalavras(60) === 'uns 3 meses');
 chk('a documentação do Samuel: 8 itens da empresa e 5 de cada sócio, com o gov.br prata ou ouro', igual(DOCUMENTOS.map(g => [g.grupo, g.itens.length]), [['Da empresa', 8], ['De cada sócio', 5]])
   && DOCUMENTOS[1].itens.some(i => /gov\.br nível prata ou ouro/.test(i.t) && /Não pedimos a sua senha/.test(i.nota || '')));
