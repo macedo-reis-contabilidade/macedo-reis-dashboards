@@ -123,7 +123,7 @@ export async function abrirFechamento({ supabase, raiz, mes, irPara, hoje = new 
           <select id="feMes" aria-label="Mês do fechamento" style="border:0;background:transparent;color:var(--text);font:700 13px var(--font-body);padding:0 6px;cursor:pointer;"></select>
           <button type="button" data-fe-nav="1" aria-label="Mês seguinte">›</button>
         </div>
-        <button type="button" class="btn-voltar" id="fePdf" disabled>Salvar em PDF</button>
+        <button type="button" class="btn-voltar" id="fePdf" disabled>Baixar o PDF</button>
         <button type="button" class="btn-voltar" id="feCopiar" disabled>Copiar o resumo</button>
       </div>
       <div class="fe-tela">
@@ -131,7 +131,7 @@ export async function abrirFechamento({ supabase, raiz, mes, irPara, hoje = new 
           <div class="mes-secao" id="feResumoTit" style="margin-top:0;">Resumo pro grupo</div>
           <pre class="fe-resumo" id="feResumo">—</pre>
           <p class="nota-semantica" id="feEstado" role="status" aria-live="polite"></p>
-          <p class="nota-semantica">Vai junto com o PDF no grupo do WhatsApp com o Diego. Os números são os da hora: acertou algo no Conta Azul, espere a leitura seguinte (de 10 em 10 minutos) e abra o mês de novo. O PDF sai pela impressão do navegador: no Salvar em PDF, escolha <b>Destino: Salvar como PDF</b>.</p>
+          <p class="nota-semantica">Vai junto com o PDF no grupo do WhatsApp com o Diego. Os números são os da hora: acertou algo no Conta Azul, espere a leitura seguinte (de 10 em 10 minutos) e abra o mês de novo. O PDF sai pela impressão do navegador: na janela que abre, escolha <b>Destino: Salvar como PDF</b>.</p>
         </section>
         <div class="fe-folhas fe-doc" id="feFolhas" aria-label="O fechamento como vai no PDF"></div>
       </div>`;

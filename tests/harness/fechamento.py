@@ -10,7 +10,7 @@ Confere:
   1. a estante tem o Fechamento, e ele abre no mês passado (novembro), com as páginas, o resumo e o mês certo no seletor;
   2. o nome com HTML, no relatório e no resumo, sai como texto;
   3. as páginas: cada uma cabe na folha (nada cortado), e cada seção começa numa folha nova;
-  4. o Salvar em PDF: o título da tela é o nome do PDF na hora de imprimir, e volta depois; na impressão só vão as
+  4. o Baixar o PDF: o título da tela é o nome do PDF na hora de imprimir, e volta depois; na impressão só vão as
      folhas, e o PDF sai com o mesmo número de páginas, em A4;
   5. o Copiar o resumo, e sem a área de transferência, o resumo selecionado pra copiar à mão;
   6. o endereço do botão do aviso (#fechamento-2026-10) e o seletor e as setas do mês;
@@ -159,7 +159,8 @@ def main():
         ok(topo[:5] == ['Fechamento de novembro de 2026', 'Receitas', 'Inadimplentes', 'Despesas pagas em novembro', 'Empréstimos'],
            f'cada seção começa numa folha nova ({topo})')
 
-        print('\n4. o Salvar em PDF')
+        print('\n4. o Baixar o PDF')
+        ok(p.inner_text('#fePdf') == 'Baixar o PDF', 'o botão tem o nome da tarefa da Agenda ("Baixar o PDF")')
         titulo_antes = p.title()
         p.click('#fePdf')
         ok(p.evaluate('window.__impressoes') == 1 and p.evaluate('window.__tituloNaImpressao') == 'Fechamento de novembro de 2026', 'na hora de imprimir, o título da tela é o nome do PDF')
