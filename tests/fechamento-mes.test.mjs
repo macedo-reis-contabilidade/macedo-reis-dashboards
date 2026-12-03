@@ -183,6 +183,8 @@ console.log('\n— o erro do banco e o estilo');
 {
   verdade('o tempo do banco estourado, em português', textoDoErro({ code: '57014', message: 'canceling statement due to statement timeout' }) === 'o banco demorou demais pra responder');
   verdade('quem não é sócio', textoDoErro({ code: '42501', message: 'Só os sócios veem o fechamento do mês.' }) === 'só os sócios veem o fechamento do mês');
+  verdade('quem não é sócio, na previsão: a frase da função', textoDoErro({ code: '42501', message: 'Só os sócios veem a previsão do mês.' }) === 'só os sócios veem a previsão do mês');
+  verdade('a recusa do banco, sem a frase da função', textoDoErro({ code: '42501', message: 'permission denied for function relatorio_previsao_dados' }) === 'só os sócios veem este relatório');
   verdade('sem conexão', textoDoErro(new Error('Failed to fetch')) === 'sem conexão com o servidor');
   const regras = CSS.replace(/\/\*[\s\S]*?\*\//g, '').split('}').map(r => r.split('{')[0].trim()).filter(Boolean);
   const fora = regras.flatMap(r => r.split(',').map(s => s.trim())).filter(s => !s.startsWith('.fe-doc'));

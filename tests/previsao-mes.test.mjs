@@ -6,12 +6,15 @@
 // saldo das semanas), a semana cortada no mês, os rótulos curtos do gráfico, o texto do que mudou ("subiram 1,5%"),
 // a comparação com o começo do mês e com a semana anterior, o que foi pago na semana (o pró-labore só quando foi
 // pago), o que saiu do relatório a pedido do Samuel (os adiamentos, as perdidas, os clientes em atraso de meses
-// anteriores e o total dos empréstimos), o que vem do banco escapado, as listas longas cortadas, a quebra das páginas
-// (cada seção numa página nova) e o estilo todo dentro de .fe-doc. E que o fechamento segue igual.
+// anteriores, o total dos empréstimos e, às 19h23, as despesas que venceram antes do mês: ficam só no fechamento),
+// o título da comparação nos três casos (o começo do mês, a semana anterior, um dia), o que vem do banco escapado,
+// as listas longas cortadas, a quebra das páginas (cada seção numa página nova) e o estilo todo dentro de .fe-doc.
+// E que o fechamento segue igual.
 
 import {
   contas, secoesDaPrevisao, htmlDasPaginasDaPrevisao, paginar, CSS, CORES, tituloDaPrevisao, textoDaSemana,
-  semanaNoMes, nomeDoArquivo, mil, rotuloDaSemana, delta, porCento, variacao, linhasDaComparacao, comparaComOComeco
+  semanaNoMes, nomeDoArquivo, mil, rotuloDaSemana, delta, porCento, variacao, linhasDaComparacao, comparaComOComeco,
+  textoDesde
 } from '../assets/js/previsao-mes.js';
 import { htmlDoBloco, htmlDasPaginas, tituloDoFechamento } from '../assets/js/fechamento-mes.js';
 
@@ -72,9 +75,9 @@ function mesDeTeste({ comparacao = null, hoje = '2026-12-03', pagouPro = 0, tomo
       { de: '2026-12-21', ate: '2026-12-27', entra: 5000, entra_aberto: 5000, sai_op: 3000, sai_op_aberto: 3000, sai_emp: 20000, sai_emp_aberto: 20000 },
       { de: '2026-12-28', ate: '2026-12-31', entra: 1000, entra_aberto: 1000, sai_op: 1000, sai_op_aberto: 1000, sai_emp: 0, sai_emp_aberto: 0 }
     ],
+    // o formato do rascunho de antes: o relatório não mostra mais o que venceu antes do mês (fica com o fechamento)
     atrasados: {
       despesas: { valor: 9000, parcelas: 4, desde: '2026-05-19', grupos: [{ nome: 'Imposto Teste', n: 3, v: 8000, desde: '2026-05-19' }, { nome: 'Outra ' + ESTRANHO, n: 1, v: 1000, desde: '2026-09-28' }] },
-      // o formato do rascunho de antes: o relatório não mostra mais os clientes em atraso de meses anteriores
       receitas: { valor: 1000, parcelas: 20, clientes_n: 10, desde: '2026-07-30', clientes: [{ cli: 'Atrasado Teste', n: 2, desde: '2026-10-30', v: 100 }] }
     },
     na_semana: {
@@ -139,13 +142,13 @@ verdade('sem nada antes, só os reais', variacao(100, 0) === 'subiram ' + R$('10
   verdade('fora do relatório: o "saiu da operação e do pró-labore", os lançados, os adiamentos e as perdidas', !html.includes('Saiu da operação') && !html.includes('Lançado na semana') && !html.includes('Adiado') && !html.includes('perdidas'));
   verdade('fora do relatório: os clientes em atraso de meses anteriores', !html.includes('Clientes em atraso') && !html.includes('Atrasado Teste') && !html.includes('a receber de'));
   verdade('fora do relatório: o total que falta pagar dos empréstimos', !html.includes('O que falta pagar') && !html.includes('juros a ser calculado') && !html.includes('No fim de dezembro'));
-  verdade('os pontos de atenção: a semana mais pesada, o que já venceu no mês e as despesas de meses anteriores', html.includes('A semana mais pesada: 21 a 27/12') && html.includes('Receitas de dezembro que venceram e não entraram (2 parcelas)') && html.includes('Despesas de dezembro que venceram e não foram pagas (1 parcela)') && html.includes('Despesas de meses anteriores sem pagar (4 parcelas, desde maio/2026)'));
+  verdade('os pontos de atenção: a semana mais pesada e o que já venceu no mês', html.includes('A semana mais pesada: 21 a 27/12') && html.includes('Receitas de dezembro que venceram e não entraram (2 parcelas)') && html.includes('Despesas de dezembro que venceram e não foram pagas (1 parcela)'));
+  verdade('fora do relatório: as despesas que venceram antes do mês (ficam no fechamento)', !html.includes('meses anteriores sem pagar') && !html.includes('Venceram antes de dezembro') && !html.includes('Imposto Teste') && !html.includes('19/05/2026') && !html.includes('Fora daqui'));
   verdade('o gráfico das semanas com as três cores, a semana de hoje marcada e o saldo', html.includes(`fill="${CORES.entra}"`) && html.includes(`fill="${CORES.op}"`) && html.includes(`fill="${CORES.emp}"`) && conta(html, '· esta semana') === 1 && html.includes('saldo −12,0 mil') && html.includes('saldo 17,5 mil'));
-  verdade('a tabela das semanas com o que falta entre parênteses, o total e as despesas de meses anteriores fora', html.includes('(' + R$('1.000,00') + ')') && html.includes('−' + R$('25.000,00')) && html.includes('Fora daqui, as despesas que venceram antes de dezembro e seguem sem pagar: ' + R$('9.000,00') + ' (4 parcelas).'));
+  verdade('a tabela das semanas com o que falta entre parênteses e o total', html.includes('(' + R$('1.000,00') + ')') && html.includes('−' + R$('25.000,00')) && html.includes('sem o que ficou de meses anteriores (esse fica com o fechamento)'));
   verdade('as consultorias como um tipo de receita', html.includes('<td>Consultorias</td>'));
   verdade('o grupo Outras das despesas: os 5 maiores e o resto', html.includes('Tipo Teste 5') && !html.includes('Tipo Teste 6 ') && html.includes('e mais 2 tipos menores'));
   verdade('as maiores que faltam pagar: só 8, com a vencida em vermelho', conta(html, 'Despesa Teste ') === 7 && !html.includes('Despesa Teste 9') && html.includes('<td class="num err">02/12</td>'));
-  verdade('as despesas que venceram antes do mês, com a data inteira', html.includes('Venceram antes de dezembro e seguem sem pagar: ' + R$('9.000,00')) && html.includes('<td class="num">19/05/2026</td>'));
   verdade('os empréstimos: a parcela estornada pelo banco, a paga em parte e a vencida', html.includes('o banco estornou') && html.includes('faltam ' + R$('2.450,00')) && html.includes('<td class="num err">02/12</td><td>Giro &lt;img'));
   verdade('nada do banco entra cru: os nomes escapados', !html.includes(ESTRANHO) && html.includes('&lt;img src=x onerror=&quot;window.__xss=1&quot;&gt;'));
 }
@@ -158,7 +161,10 @@ verdade('sem nada antes, só os reais', variacao(100, 0) === 'subiram ' + R$('10
   });
   d.semana_de = '2026-12-07'; d.semana_ate = '2026-12-13';
   const html = juntar(d);
-  verdade('a comparação com a semana anterior, sem a nota da previsão remontada', html.includes('O que mudou desde a semana anterior') && html.includes('<th class="num">Em 07/12</th>') && html.includes('<th class="num">Em 14/12</th>') && !html.includes('remontada') && !comparaComOComeco(d));
+  verdade('a comparação com a semana anterior, sem a nota da previsão remontada', html.includes('O que mudou desde a semana anterior') && html.includes('<th class="num">Em 07/12</th>') && html.includes('<th class="num">Em 14/12</th>') && !html.includes('remontada') && !comparaComOComeco(d) && textoDesde(d) === 'desde a semana anterior');
+  // a aba aberta no meio da semana: os números da hora contra a foto da segunda, com o dia
+  const meio = { ...d, hoje: '2026-12-16' }, hm = juntar(meio);
+  verdade('aberta no meio da semana: o que mudou desde o dia da foto', textoDesde(meio) === 'desde 07/12' && hm.includes('O que mudou desde 07/12') && hm.includes('<th class="num">Em 16/12</th>'), textoDesde(meio));
   verdade('as despesas que caíram em verde e os empréstimos que subiram em vermelho', html.includes('<td class="num dif cinza">sem mudança</td>') && html.includes('<td class="num dif ok">caíram 3,8%') && html.includes('<td class="num dif err">subiram 16,7%'));
   verdade('o pró-labore pago e o empréstimo tomado na semana aparecem quando houve', html.includes('<span>Pró-labore pago</span><span class="q">' + R$('2.500,00')) && html.includes('<span>Empréstimos tomados</span><span class="q">' + R$('8.000,00')));
   verdade('o prejuízo previsto com o sinal na comparação', (() => {
@@ -174,11 +180,29 @@ verdade('sem nada antes, só os reais', variacao(100, 0) === 'subiram ' + R$('10
   const d = mesDeTeste();
   d.receitas.vencido = 0; d.receitas.vencido_n = 0; d.receitas.vencidas = [];
   d.despesas.vencido = 0; d.despesas.vencido_n = 0;
-  d.atrasados.despesas = { valor: 0, parcelas: 0, desde: null, grupos: [] };
   d.semanas = d.semanas.map(s => ({ ...s, sai_emp: 0, sai_op: 0 }));
   const html = juntar(d);
   verdade('sem a comparação, sem o quadro dela', !html.includes('O que mudou') && linhasDaComparacao(d).length === 0);
   verdade('sem pontos de atenção quando não há o que apontar', !html.includes('Pontos de atenção') && html.includes('nada vencido até agora') && !html.includes('Fora daqui'));
+}
+
+// ---------------------------------------------------------------- desde quando é a comparação (o título e o resumo do banco)
+{
+  const base = { mes: '2026-12', hoje: '2026-12-07' };
+  verdade('a primeira semana, com a foto da segunda anterior tirada ainda no mês de antes: desde o começo do mês',
+    textoDesde({ ...base, comparacao: { desde: '2026-11-30', base: 'foto' } }) === 'desde o começo do mês');
+  verdade('a primeira semana, com a previsão do dia 1º remontada: desde o começo do mês',
+    textoDesde({ ...base, comparacao: { desde: '2026-12-01', base: 'refeita' } }) === 'desde o começo do mês');
+  verdade('o mês que começa numa segunda: a foto do dia 1º é o começo do mês',
+    textoDesde({ mes: '2027-02', hoje: '2027-02-08', comparacao: { desde: '2027-02-01', base: 'foto' } }) === 'desde o começo do mês');
+  verdade('a foto de 7 dias antes: desde a semana anterior',
+    textoDesde({ mes: '2026-12', hoje: '2026-12-21', comparacao: { desde: '2026-12-14', base: 'foto' } }) === 'desde a semana anterior');
+  verdade('a virada do ano conta os dias certos', textoDesde({ mes: '2027-01', hoje: '2027-01-11', comparacao: { desde: '2027-01-04', base: 'foto' } }) === 'desde a semana anterior');
+  verdade('a foto que faltou (a de 14 dias antes): desde o dia',
+    textoDesde({ mes: '2026-12', hoje: '2026-12-21', comparacao: { desde: '2026-12-07', base: 'foto' } }) === 'desde 07/12');
+  verdade('sem a comparação, nada', textoDesde({ mes: '2026-12', hoje: '2026-12-07' }) === '' && textoDesde({ mes: '2026-12', comparacao: {} }) === '');
+  const h = juntar(mesDeTeste({ hoje: '2026-12-07', comparacao: { desde: '2026-11-30', base: 'foto', receitas_previstas: 58000, despesas_previstas: 49000, resultado: 14000, emprestimos_vence: 35000 } }));
+  verdade('a primeira semana pela foto: o título do começo do mês, a data da foto na coluna e sem a nota da remontada', h.includes('O que mudou desde o começo do mês') && h.includes('<th class="num">Em 30/11</th>') && h.includes('<th class="num">Em 07/12</th>') && !h.includes('remontada'));
 }
 
 // ---------------------------------------------------------------- as páginas

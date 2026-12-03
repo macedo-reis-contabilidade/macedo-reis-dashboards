@@ -60,7 +60,10 @@ export function mesDoEndereco(hash) {
 export function textoDoErro(e) {
   const msg = String((e && (e.message || e.details)) || e || '');
   if ((e && e.code === '57014') || /statement timeout/i.test(msg)) return 'o banco demorou demais pra responder';
-  if ((e && e.code === '42501') || /Só os sócios/.test(msg)) return 'só os sócios veem o fechamento do mês';
+  // a recusa da regra vem com a frase da função ("Só os sócios veem a previsão do mês."); a do banco, sem ela
+  const socios = msg.match(/Só os sócios[^.]*/);
+  if (socios) return 'só' + socios[0].slice(2);
+  if (e && e.code === '42501') return 'só os sócios veem este relatório';
   if (/failed to fetch|networkerror|load failed/i.test(msg)) return 'sem conexão com o servidor';
   return msg || 'erro desconhecido';
 }

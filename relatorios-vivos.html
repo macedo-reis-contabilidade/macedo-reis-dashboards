@@ -128,6 +128,11 @@
             <div class="estante-info"><h3>Fechamento do Mês — PDF e Resumo</h3><p>O mês que fechou, pro grupo do WhatsApp com o Diego: receitas, inadimplentes, despesas, empréstimos e atrasados, em PDF, e o resumo pra colar junto.</p></div>
             <span class="badge-vivo">● AO VIVO</span>
           </button>
+          <button class="estante-item" data-rel="previsao">
+            <div class="estante-icone"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 17 9 11 13 15 21 7"/><polyline points="14 7 21 7 21 14"/></svg></div>
+            <div class="estante-info"><h3>Previsão do Mês — PDF e Resumo</h3><p>O mês que está correndo, toda segunda pro grupo do WhatsApp com o Diego: o que vence, o que já entrou e saiu, o que mudou desde a semana anterior e os empréstimos do mês, em PDF, e o resumo pra colar junto.</p></div>
+            <span class="badge-vivo">● AO VIVO</span>
+          </button>
           <button class="estante-item" data-rel="dre">
             <div class="estante-icone"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg></div>
             <div class="estante-info"><h3>DRE Gerencial — Previsto × Realizado</h3><p>A cascata completa no layout do Diego: receitas, deduções, EBITDA, empréstimos contrato a contrato e resultado final, mês a mês.</p></div>
@@ -261,7 +266,8 @@
     // ---------- navegação por hash ----------
     function irPara(hash) { location.hash = hash; }
     window.addEventListener('hashchange', rotear);
-    // o Fechamento do mês: #fechamento, #fechamento/2026-11 ou #fechamento-2026-11 (o botão do aviso no chat)
+    // o Fechamento do mês: #fechamento, #fechamento/2026-11 ou #fechamento-2026-11 (o botão do aviso no chat); a Previsão
+    // do mês: #previsao (sempre a mais recente; o botão do aviso de segunda), na mesma vista e no mesmo módulo
     let fechamentoTela = null;
     const telaDoFechamento = () => (fechamentoTela ||= import('./assets/js/fechamento-tela.js'));
     function rotear() {
@@ -277,7 +283,13 @@
           .catch(e => { el('vistaFechamento').innerHTML = '<p style="color:var(--err);">Não consegui abrir o fechamento: ' + escHtml(textoDoErro(e)) + '</p>'; });
         return;
       }
-      if (fechamentoTela) fechamentoTela.then(m => m.fecharFechamento()).catch(() => {});
+      if (/^previsao(?:[-/].*)?$/.test(h)) {
+        el('vistaFechamento').classList.remove('hidden');
+        telaDoFechamento().then(m => m.abrirPrevisao({ supabase, raiz: el('vistaFechamento'), irPara }))
+          .catch(e => { el('vistaFechamento').innerHTML = '<p style="color:var(--err);">Não consegui abrir a previsão: ' + escHtml(textoDoErro(e)) + '</p>'; });
+        return;
+      }
+      if (fechamentoTela) fechamentoTela.then(m => m.fecharRelatorio()).catch(() => {});
       if (rel === 'dre') {
         renderRelatorio('dre', mes || null); el('vistaRelatorio').classList.remove('hidden');
       } else if (rel === 'planilha') {

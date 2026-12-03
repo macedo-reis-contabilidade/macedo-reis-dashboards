@@ -1,20 +1,51 @@
-// A aba Fechamento dos Relatórios Vivos (03/12/2026, o "Vai" do Samuel às 14h11): o fechamento do mês que vai pro
-// grupo do WhatsApp com o Diego, com os números da hora (a função relatorio_fechamento_dados do banco, só dos sócios),
-// o PDF no layout aprovado e o resumo pra colar junto. No dia do envio (o último dia útil até o dia 5), o banco manda o
-// aviso com o botão desta aba e cria a tarefa de revisar e mandar (relatorio_fechamento_avisar).
+// As abas do Fechamento e da Previsão dos Relatórios Vivos: os relatórios que vão pro grupo do WhatsApp com o Diego,
+// com os números da hora (as funções do banco, só dos sócios), o PDF no layout aprovado e o resumo pra colar junto.
+// - O fechamento do mês (03/12/2026, o "Vai" do Samuel às 14h11): o mês que fechou, um por mês, com o seletor do mês.
+//   No dia do envio (o último dia útil até o dia 5), o banco manda o aviso com o botão desta aba e cria a tarefa de
+//   revisar e mandar (relatorio_fechamento_avisar).
+// - A previsão do mês (03/12/2026, o "pode prosseguir com a parte do sistema" das 19h23): o mês que está correndo, toda
+//   segunda, a da semana que acabou no domingo. Sem seletor: a aba mostra sempre a mais recente, com o Atualizar (os
+//   números são os da hora). Toda segunda às 7h07, o banco tira a foto do mês, cria a tarefa e manda o aviso
+//   (relatorio_previsao_avisar).
 //
-// O PDF sai pela impressão do navegador (Destino: Salvar como PDF): as páginas são as do fechamento-mes.js, com a
-// margem dentro delas e a do papel em zero, e só elas vão pra impressão enquanto a aba está aberta (o Ctrl+P também).
+// O PDF sai pela impressão do navegador (Destino: Salvar como PDF): as páginas são as do fechamento-mes.js (e do
+// previsao-mes.js, que o reaproveita), com a margem dentro delas e a do papel em zero, e só elas vão pra impressão
+// enquanto a aba está aberta (o Ctrl+P também).
 import {
   secoesDoFechamento, paginar, htmlDasPaginas, CSS, alturaUtilPx, larguraUtilMm, nomeDoArquivo, tituloDoFechamento, esc,
   mesesDoFechamento, mesAnterior, mesSeguinte, rotuloDoMes, textoDoErro
 } from './fechamento-mes.js';
+import {
+  secoesDaPrevisao, htmlDasPaginasDaPrevisao, CSS_SEMANAS, nomeDoArquivo as nomeDaPrevisao, tituloDaPrevisao, textoDaSemana
+} from './previsao-mes.js';
+
+// o que muda de um relatório pro outro
+const TIPOS = {
+  fechamento: {
+    rpc: 'relatorio_fechamento_dados',
+    secoes: secoesDoFechamento,
+    paginas: htmlDasPaginas,
+    arquivo: nomeDoArquivo,
+    titulo: tituloDoFechamento,
+    nome: 'o fechamento',
+    aoVivo: 'Os números são os da hora: acertou algo no Conta Azul, espere a leitura seguinte (de 10 em 10 minutos) e abra o mês de novo.'
+  },
+  previsao: {
+    rpc: 'relatorio_previsao_dados',
+    secoes: secoesDaPrevisao,
+    paginas: htmlDasPaginasDaPrevisao,
+    arquivo: nomeDaPrevisao,
+    titulo: d => tituloDaPrevisao(d) + ' · ' + textoDaSemana(d),
+    nome: 'a previsão',
+    aoVivo: 'Toda segunda, a da semana que acabou no domingo. Os números são os da hora: acertou algo no Conta Azul, espere a leitura seguinte (de 10 em 10 minutos) e clique em Atualizar.'
+  }
+};
 
 const estilo = () => {
-  if (document.getElementById('feCss')) return;
-  const s = document.createElement('style');
-  s.id = 'feCss';
-  s.textContent = CSS + `
+  if (!document.getElementById('feCss')) {
+    const s = document.createElement('style');
+    s.id = 'feCss';
+    s.textContent = CSS + `
 @media screen { #feImpressao { display:none; } }
 @page fechamento { size:A4; margin:0; }
 @media print {
@@ -31,7 +62,15 @@ const estilo = () => {
 .fe-folhas .fe-pagina { margin:0 auto 18px; box-shadow:0 8px 28px rgba(8,16,28,.28); border-radius:2px; }
 .fe-resumo { white-space:pre-wrap; overflow-wrap:anywhere; font:13px/1.55 var(--font-body); color:var(--text); background:var(--fill-1); border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin:0; }
 `;
-  document.head.appendChild(s);
+    document.head.appendChild(s);
+  }
+  // o gráfico das semanas e a diferença da previsão (o resto do estilo é o do fechamento)
+  if (!document.getElementById('pvCss')) {
+    const s = document.createElement('style');
+    s.id = 'pvCss';
+    s.textContent = CSS_SEMANAS;
+    document.head.appendChild(s);
+  }
 };
 
 // a altura de cada bloco com a largura da página, numa caixa fora da tela
@@ -62,16 +101,17 @@ async function letrasProntas() {
   await Promise.race([Promise.all(pedidos).then(() => document.fonts.ready), new Promise(r => setTimeout(r, 4000))]);
 }
 
-export async function montarPaginas(d) {
+export async function montarPaginas(d, tipo = 'fechamento') {
+  const T = TIPOS[tipo];
   await letrasProntas();
   const m = medidor();
   try {
-    const paginas = paginar(secoesDoFechamento(d), html => m.medir(html), alturaUtilPx() - 2);
-    return htmlDasPaginas(d, paginas);
+    const paginas = paginar(T.secoes(d), html => m.medir(html), alturaUtilPx() - 2);
+    return T.paginas(d, paginas);
   } finally { m.fim(); }
 }
 
-let estado = null;   // { raiz, mes, pedido, dados }
+let estado = null;   // { raiz, tipo, mes, pedido, dados }
 
 function raizDaImpressao() {
   let r = document.getElementById('feImpressao');
@@ -89,7 +129,7 @@ let tituloAntes = null;
 function antesDeImprimir() {
   if (!estado || !estado.dados || !document.body.classList.contains('fe-imprime')) return;
   if (tituloAntes === null) tituloAntes = document.title;
-  document.title = nomeDoArquivo(estado.dados);
+  document.title = TIPOS[estado.tipo].arquivo(estado.dados);
 }
 function depoisDeImprimir() {
   if (tituloAntes !== null) { document.title = tituloAntes; tituloAntes = null; }
@@ -98,7 +138,7 @@ window.addEventListener('beforeprint', antesDeImprimir);
 window.addEventListener('afterprint', depoisDeImprimir);
 
 // sair da aba: nada mais vai pra impressão
-export function fecharFechamento() {
+export function fecharRelatorio() {
   if (!estado) return;
   estado.pedido++;
   estado.dados = null;
@@ -106,23 +146,26 @@ export function fecharFechamento() {
   const r = document.getElementById('feImpressao');
   if (r) r.innerHTML = '';
 }
+export const fecharFechamento = fecharRelatorio;
 
-export async function abrirFechamento({ supabase, raiz, mes, irPara, hoje = new Date() }) {
-  estilo();
-  const meses = mesesDoFechamento(hoje);
-  const alvo = mes && meses.includes(mes) ? mes : meses[0];
-  if (!estado || estado.raiz !== raiz) {
-    estado = { raiz, mes: null, pedido: 0, dados: null };
-    raiz.innerHTML = `
-      <div class="rel-topo">
-        <button type="button" class="btn-voltar" id="feVoltar">← Relatórios</button>
-        <span class="rel-titulo" id="feTitulo">Fechamento do mês</span>
-        <span style="flex:1"></span>
-        <div class="seletor-ano" role="group" aria-label="Mês do fechamento">
+// o esqueleto da aba: o alto (com o seletor do mês no fechamento e o Atualizar na previsão), o resumo e as folhas
+function montarAba(raiz, tipo, irPara) {
+  const T = TIPOS[tipo];
+  // o contador dos pedidos segue de uma aba pra outra: a resposta atrasada da aba de antes não cai nesta
+  estado = { raiz, tipo, mes: null, pedido: estado ? estado.pedido + 1 : 0, dados: null };
+  const meio = tipo === 'fechamento'
+    ? `<div class="seletor-ano" role="group" aria-label="Mês do fechamento">
           <button type="button" data-fe-nav="-1" aria-label="Mês anterior">‹</button>
           <select id="feMes" aria-label="Mês do fechamento" style="border:0;background:transparent;color:var(--text);font:700 13px var(--font-body);padding:0 6px;cursor:pointer;"></select>
           <button type="button" data-fe-nav="1" aria-label="Mês seguinte">›</button>
-        </div>
+        </div>`
+    : `<button type="button" class="btn-voltar" id="feAtualizar" disabled>Atualizar</button>`;
+  raiz.innerHTML = `
+      <div class="rel-topo">
+        <button type="button" class="btn-voltar" id="feVoltar">← Relatórios</button>
+        <span class="rel-titulo" id="feTitulo">${tipo === 'fechamento' ? 'Fechamento do mês' : 'Previsão do mês'}</span>
+        <span style="flex:1"></span>
+        ${meio}
         <button type="button" class="btn-voltar" id="fePdf" disabled>Baixar o PDF</button>
         <button type="button" class="btn-voltar" id="feCopiar" disabled>Copiar o resumo</button>
       </div>
@@ -131,22 +174,30 @@ export async function abrirFechamento({ supabase, raiz, mes, irPara, hoje = new 
           <div class="mes-secao" id="feResumoTit" style="margin-top:0;">Resumo pro grupo</div>
           <pre class="fe-resumo" id="feResumo">—</pre>
           <p class="nota-semantica" id="feEstado" role="status" aria-live="polite"></p>
-          <p class="nota-semantica">Vai junto com o PDF no grupo do WhatsApp com o Diego. Os números são os da hora: acertou algo no Conta Azul, espere a leitura seguinte (de 10 em 10 minutos) e abra o mês de novo. O PDF sai pela impressão do navegador: na janela que abre, escolha <b>Destino: Salvar como PDF</b>.</p>
+          <p class="nota-semantica">Vai junto com o PDF no grupo do WhatsApp com o Diego. ${esc(T.aoVivo)} O PDF sai pela impressão do navegador: na janela que abre, escolha <b>Destino: Salvar como PDF</b>.</p>
         </section>
-        <div class="fe-folhas fe-doc" id="feFolhas" aria-label="O fechamento como vai no PDF"></div>
+        <div class="fe-folhas fe-doc" id="feFolhas" aria-label="${tipo === 'fechamento' ? 'O fechamento como vai no PDF' : 'A previsão como vai no PDF'}"></div>
       </div>`;
-    raiz.querySelector('#feVoltar').addEventListener('click', () => irPara(''));
+  raiz.querySelector('#feVoltar').addEventListener('click', () => irPara(''));
+  raiz.querySelector('#fePdf').addEventListener('click', () => {
+    if (!estado.dados) return;
+    antesDeImprimir();
+    try { window.print(); } finally { depoisDeImprimir(); }
+  });
+  raiz.querySelector('#feCopiar').addEventListener('click', () => copiarResumo(raiz));
+}
+
+export async function abrirFechamento({ supabase, raiz, mes, irPara, hoje = new Date() }) {
+  estilo();
+  const meses = mesesDoFechamento(hoje);
+  const alvo = mes && meses.includes(mes) ? mes : meses[0];
+  if (!estado || estado.raiz !== raiz || estado.tipo !== 'fechamento') {
+    montarAba(raiz, 'fechamento', irPara);
     raiz.querySelector('#feMes').addEventListener('change', e => irPara('fechamento/' + e.target.value));
     raiz.querySelectorAll('[data-fe-nav]').forEach(b => b.addEventListener('click', () => {
       const atual = estado.mes, prox = b.dataset.feNav === '1' ? mesSeguinte(atual) : mesAnterior(atual);
       if (meses.includes(prox)) irPara('fechamento/' + prox);
     }));
-    raiz.querySelector('#fePdf').addEventListener('click', () => {
-      if (!estado.dados) return;
-      antesDeImprimir();
-      try { window.print(); } finally { depoisDeImprimir(); }
-    });
-    raiz.querySelector('#feCopiar').addEventListener('click', () => copiarResumo(raiz));
   }
   const sel = raiz.querySelector('#feMes');
   sel.innerHTML = meses.map(m => `<option value="${m}"${m === alvo ? ' selected' : ''}>${esc(rotuloDoMes(m))}</option>`).join('');
@@ -161,26 +212,43 @@ export async function abrirFechamento({ supabase, raiz, mes, irPara, hoje = new 
   await carregar(supabase, raiz, alvo);
 }
 
+// a previsão: sempre a mais recente (a da segunda desta semana), sem seletor; o Atualizar lê os números de novo
+export async function abrirPrevisao({ supabase, raiz, irPara }) {
+  estilo();
+  if (!estado || estado.raiz !== raiz || estado.tipo !== 'previsao') {
+    montarAba(raiz, 'previsao', irPara);
+    raiz.querySelector('#feAtualizar').addEventListener('click', () => carregar(supabase, raiz, null));
+  }
+  if (estado.dados) { document.body.classList.add('fe-imprime'); return; }
+  await carregar(supabase, raiz, null);
+}
+
 async function carregar(supabase, raiz, mes) {
+  const T = TIPOS[estado.tipo];
   const pedido = ++estado.pedido;
   estado.dados = null;
   document.body.classList.remove('fe-imprime');
   const $ = s => raiz.querySelector(s);
-  $('#feTitulo').textContent = 'Fechamento de ' + rotuloDoMes(mes);
+  const atualizar = $('#feAtualizar');
+  const oQue = mes ? 'o fechamento de ' + rotuloDoMes(mes) : T.nome;
+  if (mes) $('#feTitulo').textContent = 'Fechamento de ' + rotuloDoMes(mes);
   $('#fePdf').disabled = true; $('#feCopiar').disabled = true;
+  if (atualizar) atualizar.disabled = true;
   $('#feResumo').textContent = '—';
-  $('#feEstado').textContent = 'Montando o fechamento de ' + rotuloDoMes(mes) + '…';
+  $('#feEstado').textContent = 'Montando ' + oQue + '…';
   $('#feFolhas').innerHTML = '';
-  let r = await supabase.rpc('relatorio_fechamento_dados', { p_mes: mes + '-01' });
+  const args = mes ? { p_mes: mes + '-01' } : {};
+  let r = await supabase.rpc(T.rpc, args);
   // o banco frio (a primeira leitura depois de um tempo parado) pode passar dos 8 s: a segunda já vem quente
   if (r.error && (r.error.code === '57014' || /statement timeout/i.test(r.error.message || '')) && pedido === estado.pedido) {
     $('#feEstado').textContent = 'O banco demorou: tentando de novo…';
-    r = await supabase.rpc('relatorio_fechamento_dados', { p_mes: mes + '-01' });
+    r = await supabase.rpc(T.rpc, args);
   }
   if (pedido !== estado.pedido) return;
+  if (atualizar) atualizar.disabled = false;
   if (r.error || !r.data) {
-    $('#feEstado').innerHTML = (r.error ? 'Não consegui montar o fechamento: ' + esc(textoDoErro(r.error)) + '.'
-      : 'Sem números do Conta Azul pra ' + esc(rotuloDoMes(mes)) + '.') +
+    $('#feEstado').innerHTML = (r.error ? 'Não consegui montar ' + esc(T.nome) + ': ' + esc(textoDoErro(r.error)) + '.'
+      : 'Sem números do Conta Azul' + (mes ? ' pra ' + esc(rotuloDoMes(mes)) : '') + '.') +
       ' <button type="button" class="btn-voltar" id="feTentar" style="margin-left:6px;">Tentar de novo</button>';
     $('#feTentar').addEventListener('click', () => carregar(supabase, raiz, mes));
     return;
@@ -188,7 +256,7 @@ async function carregar(supabase, raiz, mes) {
   const d = r.data;
   let paginas;
   try {
-    paginas = await montarPaginas(d);
+    paginas = await montarPaginas(d, estado.tipo);
   } catch (e) {
     if (pedido !== estado.pedido) return;
     $('#feEstado').textContent = 'Não consegui montar as páginas do PDF: ' + textoDoErro(e) + '.';
@@ -196,7 +264,7 @@ async function carregar(supabase, raiz, mes) {
   }
   if (pedido !== estado.pedido) return;
   estado.dados = d;
-  $('#feTitulo').textContent = tituloDoFechamento(d);
+  $('#feTitulo').textContent = T.titulo(d);
   $('#feResumo').textContent = d.resumo || '';
   $('#feFolhas').innerHTML = paginas;
   raizDaImpressao().innerHTML = paginas;
