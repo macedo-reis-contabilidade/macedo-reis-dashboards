@@ -12,14 +12,14 @@ export const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho'
 
 export const brl = v => 'R$' + NB + Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const pct = (v, t) => (t ? Math.round(100 * v / t) : 0) + '%';
+export const pct = (v, t) => (t ? Math.round(100 * v / t) : 0) + '%';
 const dataOk = iso => typeof iso === 'string' && /^\d{4}-\d{2}-\d{2}/.test(iso);
 export const ddmm = iso => dataOk(iso) ? iso.slice(8, 10) + '/' + iso.slice(5, 7) : '';
 export const ddmmaaaa = iso => dataOk(iso) ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : '';
-const mesAno = iso => (typeof iso === 'string' && /^\d{4}-\d{2}/.test(iso)) ? MESES[Number(iso.slice(5, 7)) - 1] + '/' + iso.slice(0, 4) : '';
+export const mesAno = iso => (typeof iso === 'string' && /^\d{4}-\d{2}/.test(iso)) ? MESES[Number(iso.slice(5, 7)) - 1] + '/' + iso.slice(0, 4) : '';
 export const lista = a => a.length <= 1 ? (a[0] || '') : a.slice(0, -1).join(', ') + ' e ' + a[a.length - 1];
-const plural = (n, um, varios) => n + ' ' + (n === 1 ? um : varios);
-const num = v => Number(v || 0);
+export const plural = (n, um, varios) => n + ' ' + (n === 1 ? um : varios);
+export const num = v => Number(v || 0);
 
 // "2026-12-03T14:20:17-03:00" → "03/12/2026, às 14h20"
 export function textoDaPosicao(posicao) {
@@ -94,7 +94,7 @@ export function contas(d) {
 }
 
 // ---------------------------------------------------------------- peças
-const tile = (rotulo, valor, sub, tom = 'marinho') => `
+export const tile = (rotulo, valor, sub, tom = 'marinho') => `
   <div class="tile tom-${tom}">
     <div class="tile-rot">${rotulo}</div>
     <div class="tile-val">${valor}</div>
@@ -102,7 +102,7 @@ const tile = (rotulo, valor, sub, tom = 'marinho') => `
   </div>`;
 
 // barras horizontais de uma série só: o rótulo, a barra e o valor (com o % do total, se pedir)
-function barras(itens, { cor = 'azul', total = null, nota = null } = {}) {
+export function barras(itens, { cor = 'azul', total = null, nota = null } = {}) {
   if (!itens.length) return '';
   const m = Math.max(...itens.map(i => num(i.v)), 0.01);
   return `<div class="barras">${itens.map(i => `
@@ -159,7 +159,7 @@ const cabecalho = cab => `${cab.some(c => c.w) ? `<colgroup>${cab.map(c => `<col
     <thead><tr>${cab.map(c => `<th class="${c.n ? 'num' : ''}">${c.t}</th>`).join('')}</tr></thead>`;
 
 // uma tabela que pode quebrar de página: o que vem antes (o título), as linhas, o total, o que vem depois (a nota)
-const tabela = ({ antes = '', cab, linhas, total = '', depois = '', cls = '', continua = '' }) =>
+export const tabela = ({ antes = '', cab, linhas, total = '', depois = '', cls = '', continua = '' }) =>
   ({ tabela: { antes, cab, linhas, total, depois, cls, continua } });
 
 // o HTML de uma tabela com as linhas de..ate (o título só no primeiro pedaço, o total e a nota só no último)
@@ -426,12 +426,12 @@ export function paginar(secoes, medir, alturaUtil) {
   return paginas;
 }
 
-// o rodapé de cada página, como o do PDF aprovado
-export const rodapeDaPagina = (d, pagina, total) =>
-  `<div class="rodape"><span>Macedo &amp; Reis Contabilidade · ${esc(tituloDoFechamento(d))} · uso interno dos sócios</span><span>página ${pagina} de ${total}</span></div>`;
+// o rodapé de cada página, como o do PDF aprovado (o título é o do relatório: o fechamento, a previsão)
+export const rodapeDaPagina = (d, pagina, total, titulo = tituloDoFechamento(d)) =>
+  `<div class="rodape"><span>Macedo &amp; Reis Contabilidade · ${esc(titulo)} · uso interno dos sócios</span><span>página ${pagina} de ${total}</span></div>`;
 
-export const htmlDasPaginas = (d, paginas) => paginas.map((blocos, i) =>
-  `<section class="fe-pagina"><div class="fe-corpo">${blocos.map(h => `<div class="fe-bloco">${h}</div>`).join('')}</div>${rodapeDaPagina(d, i + 1, paginas.length)}</section>`).join('');
+export const htmlDasPaginas = (d, paginas, titulo = tituloDoFechamento(d)) => paginas.map((blocos, i) =>
+  `<section class="fe-pagina"><div class="fe-corpo">${blocos.map(h => `<div class="fe-bloco">${h}</div>`).join('')}</div>${rodapeDaPagina(d, i + 1, paginas.length, titulo)}</section>`).join('');
 
 // ---------------------------------------------------------------- o estilo (o do PDF aprovado, tudo dentro de .fe-doc)
 export const CSS = `
