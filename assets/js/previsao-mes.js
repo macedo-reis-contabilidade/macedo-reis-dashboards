@@ -1,11 +1,18 @@
 // A previsão do mês pros sócios (03/12/2026, o pedido do Samuel: "outro relatório nos mesmos moldes, mas agora falando
 // de presente/futuro" e "os relatórios, por serem vivos, precisam ser semanais e trazer junto no resumo as diferenças
 // entre uma semana em outra"): o mês que está correndo, com o que vence, o que já entrou e saiu, o que falta, os
-// empréstimos, as semanas pela data de vencimento e o que mudou desde a previsão anterior. Os números vêm da função
-// relatorio_previsao_dados do banco; o desenho é o do fechamento do mês (fechamento-mes.js), que este módulo reaproveita.
-// Puro (sem DOM): quem mede e imprime é a tela.
+// empréstimos do mês e as semanas pela data de vencimento. Os ajustes do Samuel no rascunho (03/12, 18h49 e 19h05):
+// - uma atualização semanal do mês, mandada na segunda de manhã: a semana de segunda a domingo, cortada no mês (a
+//   primeira de dezembro vai de 01/12 a 06/12, a seguinte de 07/12 a 13/12);
+// - a comparação é nos números do mês ("a previsão de receitas subiu X% em relação à semana anterior", "a despesa
+//   subiu tanto"): as receitas e as despesas previstas, o lucro previsto e os empréstimos que vencem no mês;
+// - fora: os adiamentos, as receitas marcadas como perdidas, os clientes em atraso de meses anteriores e o total que
+//   falta pagar dos empréstimos (não são do mês);
+// - o que foi pago na semana sem misturar o pró-labore: a linha dele só aparece quando ele foi pago.
+// Os números vêm do banco (a futura relatorio_previsao_dados); o desenho é o do fechamento do mês (fechamento-mes.js),
+// que este módulo reaproveita. Puro (sem DOM): quem mede e imprime é a tela.
 import {
-  MESES, brl, esc, ddmm, ddmmaaaa, lista, textoDaPosicao, tile, barras, tabela, plural, num, pct, mesAno,
+  MESES, brl, esc, ddmm, ddmmaaaa, tile, barras, tabela, plural, num, mesAno, textoDaPosicao,
   paginar, htmlDasPaginas, CSS as CSS_DO_FECHAMENTO
 } from './fechamento-mes.js';
 
@@ -13,14 +20,31 @@ export { paginar };
 
 export const tituloDaPrevisao = d => 'Previsão de ' + d.mes_nome + ' de ' + d.ano;
 
-// "Semana de 30/11 a 06/12" (a semana do relatório: de segunda a domingo)
+// a semana do relatório, de segunda a domingo, cortada no mês: a primeira começa no dia 1º e a última acaba no fim
+export function semanaNoMes(d) {
+  if (!d || !d.semana_de || !d.semana_ate) return null;
+  let de = String(d.semana_de).slice(0, 10), ate = String(d.semana_ate).slice(0, 10);
+  if (/^\d{4}-\d{2}$/.test(d.mes || '')) {
+    const [a, m] = d.mes.split('-').map(Number);
+    const ini = d.mes + '-01', fim = d.mes + '-' + String(new Date(Date.UTC(a, m, 0)).getUTCDate()).padStart(2, '0');
+    if (de < ini) de = ini;
+    if (ate > fim) ate = fim;
+  }
+  return de <= ate ? { de, ate } : null;
+}
+
+// "Semana de 01/12 a 06/12" ("Dia 01/11" quando o mês começa num domingo)
 export function textoDaSemana(d) {
-  if (!d.semana_de || !d.semana_ate) return '';
-  return 'Semana de ' + ddmm(d.semana_de) + ' a ' + ddmm(d.semana_ate);
+  const s = semanaNoMes(d);
+  if (!s) return '';
+  return s.de === s.ate ? 'Dia ' + ddmm(s.de) : 'Semana de ' + ddmm(s.de) + ' a ' + ddmm(s.ate);
 }
 
 // o nome do PDF (o título da tela na hora de imprimir): sem barra, que o nome de arquivo não aceita
-export const nomeDoArquivo = d => tituloDaPrevisao(d) + (d.semana_de ? ', semana de ' + ddmm(d.semana_de).replace('/', '.') : '');
+export function nomeDoArquivo(d) {
+  const s = semanaNoMes(d);
+  return tituloDaPrevisao(d) + (s ? ', semana de ' + ddmm(s.de).replace('/', '.') : '');
+}
 
 // o valor curto dos rótulos do gráfico: 55.382,95 → "55,4 mil"; 331,40 → "331"
 export function mil(v) {
@@ -39,10 +63,25 @@ export function delta(v) {
   return (n > 0 ? '+' : '−') + brl(Math.abs(n));
 }
 
+// "1,5%" (sem sinal; o verbo diz se subiu ou caiu)
+export const porCento = v => Math.abs(num(v)).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%';
+
+// o que mudou num número, como o Samuel fala: "subiram 1,5% (+R$ 1.160,27)", "caiu R$ 518,60", "sem mudança".
+// plural: "receitas subiram", "lucro subiu"; comPct: o lucro vai só em reais (passa de positivo a negativo)
+export function variacao(agora, antes, { plural = true, comPct = true } = {}) {
+  const dif = Math.round((num(agora) - num(antes)) * 100) / 100;
+  if (dif === 0) return 'sem mudança';
+  const verbo = dif > 0 ? (plural ? 'subiram' : 'subiu') : (plural ? 'caíram' : 'caiu');
+  const base = Math.abs(num(antes));
+  if (!comPct || base < 0.005) return verbo + ' ' + brl(Math.abs(dif));
+  const p = 100 * dif / base;
+  return verbo + ' ' + (Math.abs(p) < 0.05 ? 'menos de 0,1%' : porCento(p)) + ' (' + delta(dif) + ')';
+}
+
 // ---------------------------------------------------------------- as contas que o relatório mostra
 export function contas(d) {
   const R = d.receitas, D = d.despesas, E = d.emprestimos || {};
-  const grupos = E.grupos || [], falta = E.falta || [];
+  const grupos = E.grupos || [];
   const soma = (l, k) => l.reduce((s, x) => s + num(x[k]), 0);
   // o resultado da operação pelo caixa, como o fechamento: o que entra no mês (o que já entrou, de qualquer vencimento,
   // e o que falta receber do que vence no mês) menos o que sai da operação e do pró-labore (o que já saiu e o que falta)
@@ -57,11 +96,27 @@ export function contas(d) {
     pagasDoMes: num(D.pago_antes) + num(D.pago_mes),
     empVence: soma(grupos, 'vence'), empPago: soma(grupos, 'pago'), empAberto: soma(grupos, 'aberto'),
     empGiros: soma(grupos.filter(g => g.grupo === 'giros'), 'vence'),
-    faltaHoje: soma(falta, 'hoje'), faltaFim: soma(falta, 'fim'),
     semanas,
     saldoMes: semanas.reduce((s, w) => s + w.saldo, 0)
   };
 }
+
+// a comparação com a semana anterior (ou, na primeira semana do mês, com o começo do mês): os quatro números de cima,
+// como estavam e como estão. A foto da semana anterior vem do banco; na primeira previsão, ela é refeita pelo Conta Azul
+export function linhasDaComparacao(d, c = contas(d)) {
+  const C = d.comparacao;
+  if (!C) return [];
+  const R = d.receitas, D = d.despesas, MES = d.mes_nome;
+  return [
+    { rotulo: 'Receitas previstas pra ' + MES, antes: num(C.receitas_previstas), agora: num(R.previstas), plural: true, comPct: true, bom: 'sobe' },
+    { rotulo: 'Despesas previstas: operação e pró-labore', antes: num(C.despesas_previstas), agora: num(D.previstas), plural: true, comPct: true, bom: 'desce' },
+    { rotulo: 'Lucro previsto da operação', antes: num(C.resultado), agora: c.resultado, plural: false, comPct: false, bom: 'sobe' },
+    { rotulo: 'Empréstimos que vencem em ' + MES, antes: num(C.emprestimos_vence), agora: c.empVence, plural: true, comPct: true, bom: 'desce' }
+  ].map(l => ({ ...l, texto: variacao(l.agora, l.antes, l), dif: Math.round((l.agora - l.antes) * 100) / 100 }));
+}
+
+// a comparação é com o começo do mês (a primeira semana) ou com a semana anterior
+export const comparaComOComeco = d => !!d.comparacao && String(d.comparacao.desde || '').slice(0, 10) === d.mes + '-01';
 
 // ---------------------------------------------------------------- peças
 // o mês semana a semana, pelo vencimento: o que entra (azul) e o que sai (a operação e o pró-labore embaixo, os
@@ -104,21 +159,6 @@ function graficoSemanas(d, c) {
   </div>`;
 }
 
-// as n primeiras linhas de uma lista e, se sobrar, uma linha com o resto (quantos, as parcelas e o valor)
-function maiores(lista, n, linha, resto) {
-  const fica = lista.slice(0, n).map(linha);
-  const sobra = lista.slice(n);
-  if (sobra.length) fica.push(resto(sobra, sobra.reduce((s, x) => s + num(x.n), 0), sobra.reduce((s, x) => s + num(x.v), 0)));
-  return fica;
-}
-
-// uma linha do quadro do que mudou: o rótulo, o valor e a diferença
-const linhaMudou = (rotulo, valor, dif, bom = 'sobe') => {
-  const n = Math.round(num(dif) * 100) / 100;
-  const tom = n === 0 ? 'cinza' : ((n > 0) === (bom === 'sobe') ? 'ok' : 'err');
-  return `<li><span>${rotulo}</span><span class="q">${valor}<span class="dif ${tom}">${esc(delta(n))}</span></span></li>`;
-};
-
 // ---------------------------------------------------------------- as seções (cada uma começa numa página nova)
 export function secoesDaPrevisao(d, { logo = 'assets/logo-mr.png' } = {}) {
   const R = d.receitas, D = d.despesas, E = d.emprestimos || {}, A = d.atrasados || {}, N = d.na_semana || {}, C = d.comparacao;
@@ -126,39 +166,11 @@ export function secoesDaPrevisao(d, { logo = 'assets/logo-mr.png' } = {}) {
   const MES = esc(d.mes_nome), MES_ANT = esc(d.mes_ant_nome || MESES[(Number(String(d.mes).slice(5, 7)) + 10) % 12]);
   const titulo = esc(tituloDaPrevisao(d));
   const posTxt = textoDaPosicao(d.posicao);
-  const AD = A.despesas || { valor: 0, parcelas: 0, grupos: [] }, AR = A.receitas || { valor: 0, parcelas: 0, clientes_n: 0, clientes: [] };
+  const AD = A.despesas || { valor: 0, parcelas: 0, grupos: [] };
   const grupos = E.grupos || [];
-  const L = N.lancadas || {};
+  const sinal = v => (num(v) < 0 ? '−' : '') + brl(Math.abs(num(v)));
 
-  // 1. o resumo
-  const desdeTxt = C ? 'Desde a previsão de ' + ddmm(String(C.desde).slice(0, 10)) : (N.desde ? 'Desde segunda, ' + ddmm(N.desde) : 'Na semana');
-  const mov = [];
-  mov.push(`<li><span>Entrou de receitas</span><span class="q">${brl(N.entrou)}</span></li>`);
-  mov.push(`<li><span>Saiu da operação e do pró-labore</span><span class="q">${brl(N.pagou_op)}</span></li>`);
-  mov.push(`<li><span>Pago de empréstimos e giros</span><span class="q">${brl(N.pagou_emp)}</span></li>`);
-  if (num(N.tomou) > 0) mov.push(`<li><span>Tomado de empréstimos e giros</span><span class="q">${brl(N.tomou)}</span></li>`);
-  const lanc = [['emprestimos', 'empréstimo novo', 'empréstimos novos'], ['receitas', 'receita nova', 'receitas novas'], ['despesas', 'despesa nova', 'despesas novas']];
-  for (const [k, um, varios] of lanc) {
-    const l = L[k];
-    if (l && num(l.n) > 0) mov.push(`<li><span>Lançado na semana, vencendo em ${MES}: ${plural(num(l.n), um, varios)}</span><span class="q">${brl(l.v)}</span></li>`);
-  }
-  const adiadas = N.adiadas || [];
-  if (adiadas.length) {
-    const soma = adiadas.reduce((s, a) => s + num(a.v), 0);
-    const curto = t => String(t || '').replace(/\s*\([^)]*\)\s*$/, '');
-    const itens = adiadas.slice(0, 4).map(a => `${esc(curto(a.desc))}, de ${ddmm(a.de)} pra ${ddmm(a.para)}`);
-    if (adiadas.length > 4) itens.push('mais ' + (adiadas.length - 4));
-    mov.push(`<li><span>Adiado: ${lista(itens)}</span><span class="q">${brl(soma)}</span></li>`);
-  }
-  if (N.perdidas && num(N.perdidas.n) > 0) mov.push(`<li><span>Receitas de ${MES} marcadas como perdidas no Conta Azul: ${num(N.perdidas.n)}</span><span class="q err">${brl(N.perdidas.v)}</span></li>`);
-
-  const compara = C ? `<ul class="destaques">
-      ${linhaMudou('Receitas previstas pro mês', brl(R.previstas), num(R.previstas) - num(C.receitas_previstas))}
-      ${linhaMudou('Despesas previstas (operação e pró-labore)', brl(D.previstas), num(D.previstas) - num(C.despesas_previstas), 'desce')}
-      ${linhaMudou(c.resultado >= 0 ? 'Lucro previsto da operação' : 'Prejuízo previsto da operação', brl(Math.abs(c.resultado)), c.resultado - num(C.resultado))}
-      ${linhaMudou('Empréstimos que vencem no mês', brl(c.empVence), c.empVence - num(C.emprestimos_vence), 'desce')}
-    </ul>` : '';
-
+  // 1. o resumo: os quatro números do mês, o que mudou desde a semana anterior e o que entrou e saiu na semana
   const resumo = [
     { html: `<header class="marca">
       ${logo ? `<img src="${esc(logo)}" alt="">` : ''}
@@ -174,11 +186,34 @@ export function secoesDaPrevisao(d, { logo = 'assets/logo-mr.png' } = {}) {
       ${tile(c.resultado >= 0 ? 'Lucro previsto da operação' : 'Prejuízo previsto da operação', brl(Math.abs(c.resultado)), `se o que vence em ${MES} entrar e for pago`, c.resultado >= 0 ? 'ok' : 'err')}
       ${tile('Empréstimos que vencem em ' + MES, brl(c.empVence), c.empGiros > 0 ? `<b>${brl(c.empGiros)}</b> em giros, faltam <b>${brl(c.empAberto)}</b>` : `faltam <b>${brl(c.empAberto)}</b>`, 'champ')}
     </div>
-    <p class="nota">O lucro previsto é pelo caixa, como no fechamento: o que entra no mês (o que já entrou e o que falta receber do que vence) menos o que sai da operação e do pró-labore (o que já saiu e o que falta pagar).${num(D.pago_antes) > 0 ? ` ${brl(D.pago_antes)} das despesas de ${MES} foram pagos ainda em ${MES_ANT} e não entram.` : ''}</p>` },
-    { html: `<h3>${esc(desdeTxt)}</h3>${compara}
-    <ul class="destaques">${mov.join('')}</ul>
-    ${C ? '' : '<p class="aviso">É a primeira previsão: a partir da próxima, este quadro também compara com a anterior (o que subiu e o que caiu no previsto).</p>'}` }
+    <p class="nota">O lucro previsto é pelo caixa, como no fechamento: o que entra no mês (o que já entrou e o que falta receber do que vence) menos o que sai da operação e do pró-labore (o que já saiu e o que falta pagar).${num(D.pago_antes) > 0 ? ` ${brl(D.pago_antes)} das despesas de ${MES} foram pagos ainda em ${MES_ANT} e não entram.` : ''}</p>` }
   ];
+
+  const comp = linhasDaComparacao(d, c);
+  if (comp.length) {
+    const desde = String(C.desde || '').slice(0, 10);
+    const inicio = comparaComOComeco(d);
+    const hoje = String(d.hoje || (d.posicao || '').slice(0, 10)).slice(0, 10);
+    const tom = l => l.dif === 0 ? 'cinza' : ((l.dif > 0) === (l.bom === 'sobe') ? 'ok' : 'err');
+    resumo.push(tabela({
+      antes: `<h3>${inicio ? 'O que mudou desde o começo do mês' : 'O que mudou desde a semana anterior'}</h3>`,
+      continua: 'O que mudou, continuação',
+      cab: [{ t: '' }, { t: 'Em ' + ddmm(desde), n: 1, w: '28mm' }, { t: 'Em ' + ddmm(hoje), n: 1, w: '28mm' }, { t: 'Diferença', n: 1, w: '52mm' }],
+      linhas: comp.map(l => `<tr><td>${esc(l.rotulo)}</td><td class="num">${sinal(l.antes)}</td><td class="num">${sinal(l.agora)}</td><td class="num dif ${tom(l)}">${esc(l.texto)}</td></tr>`),
+      depois: C.base === 'refeita'
+        ? `<p class="nota">A previsão de ${ddmm(desde)} foi remontada pelo Conta Azul: sem o que foi lançado depois e com o que foi marcado como perdido. Das próximas em diante, a comparação é com a previsão da semana anterior.</p>`
+        : ''
+    }));
+  }
+
+  // o que entrou e saiu na semana: o pró-labore só aparece quando foi pago (o pedido do Samuel, 03/12, 19h05)
+  const mov = [`<li><span>Receitas recebidas</span><span class="q">${brl(N.entrou)}</span></li>`,
+    `<li><span>Despesas da operação pagas</span><span class="q">${brl(N.pagou_op)}</span></li>`];
+  if (num(N.pagou_pro) > 0) mov.push(`<li><span>Pró-labore pago</span><span class="q">${brl(N.pagou_pro)}</span></li>`);
+  mov.push(`<li><span>Parcelas de empréstimos pagas</span><span class="q">${brl(N.pagou_emp)}</span></li>`);
+  if (num(N.tomou) > 0) mov.push(`<li><span>Empréstimos tomados</span><span class="q">${brl(N.tomou)}</span></li>`);
+  resumo.push({ html: `<h3>Na semana: o que entrou e o que foi pago</h3><ul class="destaques">${mov.join('')}</ul>` });
+
   const pontos = [];
   const futuras = c.semanas.filter(w => !d.hoje || w.ate >= d.hoje);
   const pesada = futuras.length ? futuras.reduce((a, w) => (w.saldo < a.saldo ? w : a)) : null;
@@ -186,7 +221,6 @@ export function secoesDaPrevisao(d, { logo = 'assets/logo-mr.png' } = {}) {
   if (num(R.vencido) > 0) pontos.push(`<li><span>Receitas de ${MES} que venceram e não entraram (${plural(num(R.vencido_n), 'parcela', 'parcelas')})</span><span class="q err">${brl(R.vencido)}</span></li>`);
   if (num(D.vencido) > 0) pontos.push(`<li><span>Despesas de ${MES} que venceram e não foram pagas (${plural(num(D.vencido_n), 'parcela', 'parcelas')})</span><span class="q err">${brl(D.vencido)}</span></li>`);
   if (num(AD.valor) > 0) pontos.push(`<li><span>Despesas de meses anteriores sem pagar (${plural(num(AD.parcelas), 'parcela', 'parcelas')}, desde ${mesAno(AD.desde)})</span><span class="q err">${brl(AD.valor)}</span></li>`);
-  if (num(AR.valor) > 0) pontos.push(`<li><span>Clientes em atraso de meses anteriores (${plural(num(AR.clientes_n), 'cliente', 'clientes')})</span><span class="q err">${brl(AR.valor)}</span></li>`);
   if (pontos.length) resumo.push({ html: `<h3>Pontos de atenção</h3><ul class="destaques">${pontos.join('')}</ul>` });
 
   // 2. as receitas
@@ -250,17 +284,6 @@ export function secoesDaPrevisao(d, { logo = 'assets/logo-mr.png' } = {}) {
       total: `<tr><td></td><td>Total</td><td></td><td class="num">${num(R.vencido_n)}</td><td class="num err">${brl(R.vencido)}</td></tr>`
     }));
   }
-  if (num(AR.parcelas) > 0) {
-    receitas.push(tabela({
-      antes: `<h3>Clientes em atraso de meses anteriores: ${brl(AR.valor)}</h3>
-    <p class="lead">Fora da previsão: ${plural(num(AR.parcelas), 'parcela', 'parcelas')}, de ${plural(num(AR.clientes_n), 'cliente', 'clientes')}, desde ${mesAno(AR.desde)}. O que entrar disso soma no mês.</p>`,
-      continua: 'Clientes em atraso de meses anteriores, continuação',
-      cab: [{ t: '', w: '6mm' }, { t: 'Cliente' }, { t: 'A mais antiga venceu em', n: 1, w: '40mm' }, { t: 'Parcelas', n: 1, w: '16mm' }, { t: 'Valor', n: 1, w: '30mm' }],
-      linhas: maiores(AR.clientes || [], 8, (x, i) => `<tr><td class="pos">${i + 1}</td><td>${esc(x.cli)}</td><td class="num">${ddmmaaaa(x.desde)}</td><td class="num">${num(x.n)}</td><td class="num">${brl(x.v)}</td></tr>`,
-        (resto, n, v) => `<tr><td></td><td class="cinza">E mais ${plural(resto.length, 'cliente', 'clientes')}</td><td></td><td class="num">${n}</td><td class="num">${brl(v)}</td></tr>`),
-      total: `<tr><td></td><td>Total</td><td></td><td class="num">${num(AR.parcelas)}</td><td class="num err">${brl(AR.valor)}</td></tr>`
-    }));
-  }
 
   // 3. as despesas
   const tiposD = D.por_tipo || [];
@@ -314,7 +337,7 @@ export function secoesDaPrevisao(d, { logo = 'assets/logo-mr.png' } = {}) {
     }));
   }
 
-  // 4. os empréstimos
+  // 4. os empréstimos do mês (o total que falta pagar deles não entra: não é do mês)
   const NOMES = { giros: 'Giros', samuel: 'Samuel', escritorio: 'Escritório', direto: 'Direto', terceiros: 'Terceiros' };
   const emprestimos = [
     { html: `<div class="secao-cab"><h2>Empréstimos</h2></div>
@@ -336,21 +359,9 @@ export function secoesDaPrevisao(d, { logo = 'assets/logo-mr.png' } = {}) {
   if ((E.tomado_lista || []).length) {
     emprestimos.push({ html: `<h3>Tomado em ${MES}: ${brl(E.tomado)}</h3>${barras(E.tomado_lista.map(t => ({ nome: t.desc, obs: ddmm(t.dia), v: t.v })), { cor: 'champ' })}` });
   }
-  if (c.faltaHoje > 0) {
-    emprestimos.push(tabela({
-      antes: `<h3>O que falta pagar: ${brl(c.faltaHoje)} hoje</h3>
-    <p class="lead">As parcelas em aberto no Conta Azul, com os juros. No fim de ${MES}, pagando o que vence no mês e sem tomar nada novo, ficam <b>${brl(c.faltaFim)}</b>.</p>`,
-      continua: 'O que falta pagar, continuação',
-      cab: [{ t: 'Grupo' }, { t: 'Hoje', n: 1, w: '30mm' }, { t: 'No fim de ' + MES, n: 1, w: '34mm' }, { t: '', w: '38mm' }],
-      linhas: (E.falta || []).map(f => `<tr><td>${esc(f.nome)}${f.obs ? `<span class="nota-cel">${esc(f.obs)}</span>` : ''}</td><td class="num">${brl(f.hoje)}</td><td class="num">${brl(f.fim)}</td><td class="mini"><div class="mini-trilho" style="width:${(100 * num(f.hoje) / Math.max(...(E.falta || []).map(x => num(x.hoje)), 0.01)).toFixed(2)}%"><div class="mini-seg cor-marinho" style="width:${(100 * num(f.fim) / (num(f.hoje) || 0.01)).toFixed(2)}%"></div><div class="mini-seg cor-champ" style="width:${(100 * (num(f.hoje) - num(f.fim)) / (num(f.hoje) || 0.01)).toFixed(2)}%"></div></div></td></tr>`),
-      total: `<tr><td>Total</td><td class="num">${brl(c.faltaHoje)}</td><td class="num">${brl(c.faltaFim)}</td><td></td></tr>`,
-      depois: `<p class="nota">Na barra, em dourado o que vence em ${MES}. Os giros costumam ser pagos com um giro novo: o que for tomado no mês volta a somar.</p>`
-    }));
-  }
-
   if ((E.lista || []).length) {
     emprestimos.push(tabela({
-      antes: `<h3>As parcelas de ${MES}, pela data</h3>`, continua: `As parcelas de ${MES}, continuação`,
+      antes: `<h3>As parcelas de ${MES}, pela data</h3>`, continua: `As parcelas de ${MES}, continuação`, cls: 'compacta',
       cab: [{ t: 'Vence', n: 1, w: '14mm' }, { t: 'Empréstimo' }, { t: 'Grupo', w: '22mm' }, { t: 'Valor', n: 1, w: '26mm' }, { t: 'Situação', w: '30mm' }],
       linhas: E.lista.map(l => `<tr><td class="num${num(l.aberto) > 0 && l.venc < d.hoje ? ' err' : ''}">${ddmm(l.venc)}</td><td>${esc(l.desc)}</td><td class="cinza">${esc(NOMES[l.grupo] || l.grupo)}</td><td class="num">${brl(l.v)}</td><td class="cinza">${l.estornada ? 'o banco estornou' : num(l.aberto) <= 0 ? 'paga' : num(l.aberto) < num(l.v) - 0.005 ? 'faltam ' + brl(l.aberto) : (l.venc < d.hoje ? 'venceu' : 'a pagar')}</td></tr>`)
     }));
@@ -372,7 +383,7 @@ export function secoesDaPrevisao(d, { logo = 'assets/logo-mr.png' } = {}) {
         <td class="num">${brl(s.sai_emp)}${num(s.sai_emp_aberto) > 0 && num(s.sai_emp_aberto) < num(s.sai_emp) - 0.005 ? `<span class="nota-cel">(${brl(s.sai_emp_aberto)})</span>` : ''}</td>
         <td class="num ${s.saldo < 0 ? 'err' : 'ok'}">${s.saldo < 0 ? '−' : ''}${brl(Math.abs(s.saldo))}</td></tr>`),
       total: `<tr><td>Total</td><td class="num">${brl(R.previstas)}</td><td class="num">${brl(D.previstas)}</td><td class="num">${brl(c.empVence)}</td><td class="num ${c.saldoMes < 0 ? 'err' : 'ok'}">${c.saldoMes < 0 ? '−' : ''}${brl(Math.abs(c.saldoMes))}</td></tr>`,
-      depois: `<p class="nota">Pelo vencimento, sem o que já foi pago ou recebido antes do mês, sem o que ficou de meses anteriores e sem o que for tomado de empréstimo.${num(AR.valor) > 0 || num(AD.valor) > 0 ? ` Fora daqui, o que venceu antes de ${MES} e segue em aberto: ${brl(AR.valor)} a receber de ${plural(num(AR.clientes_n), 'cliente', 'clientes')} e ${brl(AD.valor)} a pagar (${plural(num(AD.parcelas), 'parcela', 'parcelas')}).` : ''}</p>`
+      depois: `<p class="nota">Pelo vencimento, sem o que já foi pago ou recebido antes do mês, sem o que ficou de meses anteriores e sem o que for tomado de empréstimo.${num(AD.valor) > 0 ? ` Fora daqui, as despesas que venceram antes de ${MES} e seguem sem pagar: ${brl(AD.valor)} (${plural(num(AD.parcelas), 'parcela', 'parcelas')}).` : ''}</p>`
     })
   ];
 
@@ -389,7 +400,8 @@ export const CSS = CSS_DO_FECHAMENTO + `
 .fe-doc .sm-rot.sm-agora{fill:var(--tinta);font-weight:700}
 .fe-doc .sm-saldo{font-family:'Manrope',sans-serif;font-weight:700;font-size:11.5px}
 .fe-doc .sm-saldo.neg{fill:var(--err)} .fe-doc .sm-saldo.pos{fill:var(--ok)}
-.fe-doc .destaques li .q .dif{display:inline-block;min-width:27mm;margin-left:10px;text-align:right;font-weight:600}
+.fe-doc td.dif{font-weight:600}
+.fe-doc .tb.compacta td{padding-top:2px;padding-bottom:2px;line-height:1.3}
 .fe-doc .dif.ok{color:var(--ok)} .fe-doc .dif.err{color:var(--err)} .fe-doc .dif.cinza{color:var(--apagado)}
 .fe-doc .tile-sub b.err{color:var(--err)}
 `;
