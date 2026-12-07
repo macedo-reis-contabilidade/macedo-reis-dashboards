@@ -22,6 +22,9 @@ Confere:
   6. os números por mês e o teste de parar; e (22/11/2026) o título de cada mês em cima do número (o .table thead th
      puxava pra esquerda), o total embaixo dele e, no celular, os números seguindo em tabela, com o mês em cima;
   7. os links diretos (?s=, ?aba=);
+  9. (07/12/2026) o que pedir ao cliente: o botão no cartão abre a ficha já na lista; os tipos e os itens (o que veio do
+     banco com HTML, como texto); o "Copiar pro WhatsApp"; editar, colar com "> ", pôr e tirar tipo; o item sem tipo não
+     grava; gravar leva a lista pro banco; salvar a ficha por outro motivo não perde a lista; o serviço novo sem lista;
 e nenhum erro de JavaScript. Tira as fotos da tela nos dois temas em .harness/fotos.
 Termina com código 1 se alguma checagem falhar. Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -51,10 +54,13 @@ def V(id, numero, servico, nome, **o):
     base.update(o); return base
 
 XSS = '<img src=x onerror="window.__pego=1">'
+# o que pedir ao cliente (07/12/2026), semeado no serviço no ar
+TIPO = 'NF-e de teste <b>pela SEFAZ</b>'
+ITENS = ['Se é venda pra consumidor final ou não', 'Dados do destinatário ' + XSS, 'Descrição do produto']
 SERVICOS = [
     S('sAr', 'planilha-no-ar', 'Planilha de teste no ar', resumo='Uma planilha inventada, só pro teste.', publico='Lojas de mentira', preco=97, preco_obs='por loja, uma vez', situacao='no_ar',
       janela_ate='2026-12-31', parar_em='2027-01-31', parar_criterio='menos de 5 vendas, encerra', link_pagina='https://exemplo.com.br/planilha', quem_assina='Escritório Exemplo Ltda',
-      regua=regua(CHAVES), no_ar_desde='2026-10-15T12:00:00+00:00', ordem=1),
+      regua=regua(CHAVES), no_ar_desde='2026-10-15T12:00:00+00:00', ordem=1, pedir=[{'tipo': TIPO, 'itens': ITENS}]),
     S('sPrep', 'calculadora-em-preparo', 'Calculadora em preparo', resumo='Uma calculadora inventada.', preco=49.9, situacao='preparo', link_prototipo='https://exemplo.com.br/prototipo',
       regua=regua(['pode_vender', 'pode_cobrar', 'carteira'])),
     S('sEst', 'relatorio-em-estudo', 'Relatório em estudo', situacao='estudo'),
@@ -480,6 +486,64 @@ def main():
         p.goto(base + 'comercial.html')
         p.wait_for_function("() => { const e = document.querySelector('.card-status[data-mod=\"comercial-servicos.html\"]'); return e && !e.classList.contains('st-load'); }", timeout=6000)
         ok(texto(p, '.card-status[data-mod="comercial-servicos.html"]') == '—', '8. e o card do Comercial fica com o traço')
+        p.close()
+
+        print('9. O que pedir ao cliente')
+        p = nova_pagina(b, erros)
+        p.context.grant_permissions(['clipboard-read', 'clipboard-write'], origin=base.rstrip('/'))
+        abrir(p, base)
+        card = '.sv-card[data-slug="planilha-no-ar"]'
+        ok(p.evaluate("s => { const b = document.querySelector(s + ' [data-pedir]'); return b ? b.textContent : null; }", card) == 'O que pedir ao cliente'
+           and p.evaluate("() => document.querySelectorAll('#vitrine [data-pedir]').length") == 1, '9. só o cartão com a lista tem o "O que pedir ao cliente"')
+        p.click(card + ' [data-pedir]'); p.wait_for_function("() => document.getElementById('ovServico').classList.contains('is-open')")
+        try: p.wait_for_function("() => document.activeElement && document.activeElement.id === 'sPedirTitulo'", timeout=3000)
+        except Exception: pass
+        p.wait_for_timeout(100)
+        ok(p.evaluate("() => document.activeElement.id") == 'sPedirTitulo' and texto(p, '#sTitulo') == 'Planilha de teste no ar', '9. o botão abre a ficha já no "O que pedir ao cliente" → ' + str(p.evaluate("() => document.activeElement.id")))
+        ok(p.evaluate("() => { const r = document.getElementById('sPedirTitulo').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }"), '9. com a lista à vista')
+        p.screenshot(path=str(fotos / 'comercial-servicos-pedir.png'))
+        grupos = p.evaluate("() => [...document.querySelectorAll('#sPedir .sv-pedir-grupo')].map(g => [g.querySelector('.sv-pedir-tipo').value, g.querySelector('.sv-pedir-itens').value])")
+        ok(grupos == [[TIPO, '\n'.join(ITENS)]] and texto(p, '#sPedirConta') == '1 tipo · 3 itens', f'9. o tipo e os itens, um por linha, com a conta → {grupos} {texto(p, "#sPedirConta")}')
+        ok(p.evaluate("() => window.__pego === undefined && document.querySelectorAll('#sPedir img, #sPedir b').length === 0"), '9. o que veio do banco com HTML entra como texto')
+        p.click('#sPedir [data-pedir-copiar]'); p.wait_for_timeout(150)
+        esperado = '*' + TIPO + '*\nPrecisamos destas informações:\n' + '\n'.join('• ' + x for x in ITENS)
+        ok(p.evaluate('() => navigator.clipboard.readText()') == esperado and texto(p, '#sPedir .sv-pedir-status') == 'Copiado: é só colar na conversa do cliente.', '9. o "Copiar pro WhatsApp": o tipo em negrito e os itens')
+        p.fill('#sPedir .sv-pedir-itens', '\n'.join(ITENS) + '\n> Mais um item')
+        ok(texto(p, '#sPedirConta') == '1 tipo · 4 itens' and texto(p, '#sPedir .sv-pedir-status') == '', '9. a conta acompanha o que se digita')
+        p.click('#sPedirMais'); p.wait_for_timeout(100)
+        ok(p.evaluate("() => document.activeElement === document.querySelectorAll('#sPedir .sv-pedir-tipo')[1]"), '9. "+ Adicionar tipo" abre o tipo novo, com o foco no nome')
+        p.keyboard.type('NFS-e de teste')
+        p.fill('#sPedir .sv-pedir-grupo:nth-child(2) .sv-pedir-itens', '> Um\n\n> Dois')
+        p.click('#sPedir .sv-pedir-grupo:nth-child(2) [data-pedir-copiar]'); p.wait_for_timeout(100)
+        ok(p.evaluate('() => navigator.clipboard.readText()') == '*NFS-e de teste*\nPrecisamos destas informações:\n• Um\n• Dois', '9. o colado com "> " sai limpo na mensagem')
+        p.click('#sPedirMais'); p.fill('#sPedir .sv-pedir-grupo:nth-child(3) .sv-pedir-itens', 'Item sem tipo')
+        p.click('#sPedir .sv-pedir-grupo:nth-child(3) [data-pedir-copiar]'); p.wait_for_timeout(100)
+        p.click('#sPedirMais'); p.click('#sPedir .sv-pedir-grupo:nth-child(4) [data-pedir-copiar]'); p.wait_for_timeout(100)
+        ok(texto(p, '#sPedir .sv-pedir-grupo:nth-child(4) .sv-pedir-status') == 'Escreva os itens antes de copiar.', '9. sem itens, nada pra copiar')
+        ok(texto(p, '#sPedirConta') == '3 tipos · 7 itens', '9. o tipo vazio não conta → ' + str(texto(p, '#sPedirConta')))
+        p.click('#sSalvar'); p.wait_for_timeout(300)
+        ok(aberto(p, 'ovServico') and (texto(p, '#sErro') or '').startswith('Dê um nome ao tipo')
+           and p.evaluate("() => document.querySelector('#sPedir .sv-pedir-grupo:nth-child(3) .sv-pedir-tipo').getAttribute('aria-invalid') === 'true' && document.activeElement === document.querySelector('#sPedir .sv-pedir-grupo:nth-child(3) .sv-pedir-tipo')")
+           and len(servico(p, 'planilha-no-ar')['pedir'][0]['itens']) == 3, '9. o item sem tipo não grava, com o foco no nome que falta → ' + str(texto(p, '#sErro')))
+        p.click('#sPedir .sv-pedir-grupo:nth-child(3) [data-pedir-tirar]'); p.wait_for_timeout(100)
+        ok(p.evaluate("() => document.querySelectorAll('#sPedir .sv-pedir-grupo').length") == 3 and p.evaluate("() => document.activeElement.id") == 'sPedirMais', '9. "Tirar" tira o tipo, e o foco vai pro "+ Adicionar tipo"')
+        p.click('#sSalvar'); p.wait_for_function("() => !document.getElementById('ovServico').classList.contains('is-open')", timeout=5000)
+        s = servico(p, 'planilha-no-ar')
+        ok(s['pedir'] == [{'tipo': TIPO, 'itens': ITENS + ['Mais um item']}, {'tipo': 'NFS-e de teste', 'itens': ['Um', 'Dois']}], '9. gravou os dois tipos, os itens limpos e o tipo vazio fora → ' + json.dumps(s['pedir'], ensure_ascii=False))
+        p.click(card + ' .sv-nome'); p.wait_for_function("() => document.getElementById('ovServico').classList.contains('is-open')", timeout=5000)
+        ok(p.evaluate("() => document.querySelectorAll('#sPedir .sv-pedir-grupo').length") == 2 and texto(p, '#sPedirConta') == '2 tipos · 6 itens', '9. a ficha reaberta mostra o que foi gravado → ' + str(texto(p, '#sPedirConta')))
+        p.fill('#sResumo', 'Mudou só o resumo'); p.click('#sSalvar'); p.wait_for_function("() => !document.getElementById('ovServico').classList.contains('is-open')", timeout=5000)
+        s = servico(p, 'planilha-no-ar')
+        ok(s['resumo'] == 'Mudou só o resumo' and len(s['pedir']) == 2 and s['pedir'][1]['itens'] == ['Um', 'Dois'], '9. salvar a ficha por outro motivo não perde a lista')
+        p.click('#btnNovoServico'); p.wait_for_function("() => document.getElementById('ovServico').classList.contains('is-open')")
+        ok(p.evaluate("() => document.querySelectorAll('#sPedir .sv-pedir-grupo').length") == 0 and texto(p, '#sPedirConta') == 'nenhum tipo ainda', '9. o serviço novo começa sem lista')
+        p.keyboard.press('Escape'); p.wait_for_timeout(150)
+        p.set_viewport_size({'width': 390, 'height': 800})
+        abrir(p, base, '?s=planilha-no-ar')
+        p.wait_for_function("() => document.getElementById('ovServico').classList.contains('is-open')", timeout=5000)
+        p.wait_for_timeout(200); p.evaluate("() => document.getElementById('sPedirTitulo').scrollIntoView()"); p.wait_for_timeout(150)
+        ok(p.evaluate("() => { const g = document.querySelector('#sPedir .sv-pedir-grupo'), r = g.getBoundingClientRect(); return r.right <= innerWidth && g.scrollWidth <= g.clientWidth + 1; }"), '9. no celular, o tipo cabe na largura')
+        p.screenshot(path=str(fotos / 'comercial-servicos-pedir-celular.png'))
         p.close()
         b.close()
     srv.shutdown()

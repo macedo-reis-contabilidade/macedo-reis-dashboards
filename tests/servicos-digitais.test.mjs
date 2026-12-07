@@ -6,7 +6,8 @@ import { SITUACOES, PEDE_MOTIVO, ESTADOS, GRUPOS, REGUA, LIMITES, nomeDaSituacao
   reguaParaGravar, proximoPasso, janelaDoServico, conferirServico, cpfValido, aceitaVenda, conferirVenda, pendenciasDaVenda, arrependimentoAte,
   dentroDoArrependimento, textoDoArrependimento, contasPorServico, resumoDaVitrine, seloDoCard, secoesDaVitrine, numerosPorMes, testeDeParar,
   guiaDoComeco, TITULO_TAREFA_NOTAS, INTRO_TAREFA_NOTAS, linhaDaNota, descricaoDaTarefaNotas, temVendaNaTarefa, juntarNaTarefaNotas,
-  marcarNotaNaTarefa, desmarcarNotaNaTarefa, tirarDaTarefaNotas, prazoDaTarefaNotas } from '../assets/js/servicos-digitais.js';
+  marcarNotaNaTarefa, desmarcarNotaNaTarefa, tirarDaTarefaNotas, prazoDaTarefaNotas,
+  LIMITES_PEDIR, lerPedir, itensDoTexto, textoDosItens, conferirPedir, textoDoPedir } from '../assets/js/servicos-digitais.js';
 
 let falhas = 0;
 const chk = (nome, cond, extra) => { if (!cond) falhas++; console.log((cond ? '  ✓ ' : '  ✗ ') + nome + (!cond && extra !== undefined ? ' → ' + JSON.stringify(extra) : '')); };
@@ -297,6 +298,40 @@ console.log('A tarefa das NFS-e:');
   chk('tirando a única, não sobra nenhuma', igual(tirarDaTarefaNotas(d1, 12), { descricao: INTRO_TAREFA_NOTAS, tirou: true, sobram: 0 }));
   chk('o prazo é o próximo dia útil depois de hoje', prazoDaTarefaNotas('2026-11-12') === '2026-11-13' && prazoDaTarefaNotas('2026-11-13') === '2026-11-16' && prazoDaTarefaNotas('2026-11-15') === '2026-11-16');
   chk('pulando o feriado', prazoDaTarefaNotas('2026-12-24') === '2026-12-28' && prazoDaTarefaNotas('2026-12-31') === '2027-01-04');
+}
+
+console.log('O que pedir ao cliente:');
+{
+  // a lista que o Samuel mandou em 07/12/2026, colada como veio (com o "> " na frente de cada item)
+  const colado = '> Informar se é venda para consumidor final ou não\n> Dados do destinatário (seu cliente)\n\n  > Descrição do produto  \n> Unidade comercial: se é unidades, pacotes, quilos, etc\n> Valor unitário ou total\n> Se o transporte será por conta de vocês, transportadora ou do próprio contribuinte\n';
+  const itens = itensDoTexto(colado);
+  chk('os itens colados: um por linha, sem o "> " e sem as linhas vazias', itens.length === 6 && itens[0] === 'Informar se é venda para consumidor final ou não' && itens[2] === 'Descrição do produto', itens);
+  chk('a marca de lista sai ("• ", "- ", "1. ", "2) ", "☐ "), o número e o traço que fazem parte do item ficam',
+    igual(itensDoTexto('• um\n- dois\n1. três\n2) quatro\n☐ cinco\n1.000 unidades\n-5% de desconto\n10 kg de arroz'), ['um', 'dois', 'três', 'quatro', 'cinco', '1.000 unidades', '-5% de desconto', '10 kg de arroz']),
+    itensDoTexto('• um\n- dois\n1. três\n2) quatro\n☐ cinco\n1.000 unidades\n-5% de desconto\n10 kg de arroz'));
+  chk('a caixa mostra os itens um por linha, e volta igual', textoDosItens(itens).split('\n').length === 6 && igual(itensDoTexto(textoDosItens(itens)), itens));
+  chk('o que vem do banco: só lista de tipos com nome ou itens, o resto sai',
+    igual(lerPedir([{ tipo: ' NF-e pela SEFAZ ', itens: ['a', ' ', 7, null] }, null, 'x', { tipo: '', itens: [] }, { itens: ['só item'] }]), [{ tipo: 'NF-e pela SEFAZ', itens: ['a', '7'] }, { tipo: '', itens: ['só item'] }])
+    && igual(lerPedir(null), []) && igual(lerPedir({ tipo: 'x' }), []) && igual(lerPedir('[]'), []));
+  const ok = conferirPedir([{ tipo: ' NF-e do MEI pela SEFAZ ', texto: colado }, { tipo: '  ', texto: ' \n ' }]);
+  chk('confere: o tipo numa linha, os itens limpos, o tipo vazio sai sem aviso', igual(ok.erros, {}) && ok.valor.length === 1 && ok.valor[0].tipo === 'NF-e do MEI pela SEFAZ' && igual(ok.valor[0].itens, itens), ok);
+  chk('aceita os itens já em lista também', igual(conferirPedir([{ tipo: 'X', itens: ['> a', ' b '] }]).valor, [{ tipo: 'X', itens: ['a', 'b'] }]));
+  const ruim = conferirPedir([{ tipo: '', texto: 'item sem tipo' }, { tipo: 'Tipo sem item', texto: '' }, { tipo: 'x'.repeat(LIMITES_PEDIR.tipo + 1), texto: 'a' },
+    { tipo: 'Muitos', texto: Array.from({ length: LIMITES_PEDIR.itens + 1 }, (_, i) => 'item ' + i).join('\n') }, { tipo: 'Longo', texto: 'a'.repeat(LIMITES_PEDIR.item + 1) }]);
+  chk('o item sem tipo, o tipo sem item, o nome comprido, itens demais e o item comprido, cada um na posição da tela',
+    igual(Object.keys(ruim.erros).sort(), ['pedir.0.tipo', 'pedir.1.itens', 'pedir.2.tipo', 'pedir.3.itens', 'pedir.4.itens']), ruim.erros);
+  chk('a posição é a da tela, contando o tipo vazio que saiu', 'pedir.2.itens' in conferirPedir([{ tipo: 'A', texto: 'a' }, { tipo: '', texto: '' }, { tipo: 'C', texto: '' }]).erros);
+  chk('tipos demais', 'pedir' in conferirPedir(Array.from({ length: LIMITES_PEDIR.tipos + 1 }, (_, i) => ({ tipo: 'T' + i, texto: 'a' }))).erros);
+  chk('a lista grande demais pro banco', 'pedir' in conferirPedir(Array.from({ length: 10 }, (_, i) => ({ tipo: 'T' + i, texto: Array.from({ length: 30 }, () => 'b'.repeat(60)).join('\n') }))).erros);
+  chk('a lista vazia, ou que não é lista, vira lista vazia sem erro', igual(conferirPedir([]), { erros: {}, valor: [] }) && igual(conferirPedir(undefined), { erros: {}, valor: [] }));
+  const fs = conferirServico({ nome: 'Emissão de nota fiscal avulsa', slug: 'nota-fiscal-avulsa', pedir: [{ tipo: 'NF-e do MEI pela SEFAZ', texto: colado }] });
+  chk('a ficha do serviço leva a lista pro banco', fs.ok && fs.valor.pedir.length === 1 && fs.valor.pedir[0].itens.length === 6);
+  chk('e o erro da lista impede de gravar a ficha', !conferirServico({ nome: 'X', slug: 'x', pedir: [{ tipo: '', texto: 'a' }] }).ok && 'pedir.0.tipo' in conferirServico({ nome: 'X', slug: 'x', pedir: [{ tipo: '', texto: 'a' }] }).erros);
+  chk('a ficha sem a lista grava a lista vazia', igual(conferirServico({ nome: 'X', slug: 'x' }).valor.pedir, []));
+  const msg = textoDoPedir({ tipo: 'NF-e do MEI pela SEFAZ', texto: colado });
+  chk('a mensagem pro WhatsApp: o tipo em negrito e os itens', msg.split('\n')[0] === '*NF-e do MEI pela SEFAZ*' && msg.split('\n')[1] === 'Precisamos destas informações:'
+    && msg.split('\n').slice(2).every(l => l.startsWith('• ')) && msg.split('\n').length === 8, msg);
+  chk('sem item, nada pra copiar; sem tipo, só os itens', textoDoPedir({ tipo: 'X', texto: ' ' }) === '' && textoDoPedir({ itens: ['a'] }) === 'Precisamos destas informações:\n• a');
 }
 
 console.log(falhas ? '\n' + falhas + ' falha(s).' : '\nTudo certo.');

@@ -148,6 +148,14 @@
         </div>
 
         <div class="sv-regua-topo">
+          <h4 id="sPedirTitulo" tabindex="-1">O que pedir ao cliente</h4>
+          <span class="sv-regua-conta" id="sPedirConta"></span>
+        </div>
+        <p class="sv-regua-dica">As informações que o cliente manda pra fazer o serviço, por tipo (na nota avulsa, um tipo pra cada jeito de emitir). Um item por linha. O "Copiar pro WhatsApp" monta a mensagem pra mandar na conversa.</p>
+        <div id="sPedir" class="sv-pedir"></div>
+        <div><button class="btn btn-ghost btn-sm" id="sPedirMais" type="button">+ Adicionar tipo</button></div>
+
+        <div class="sv-regua-topo">
           <h4>A régua</h4>
           <span class="sv-regua-conta" id="sReguaConta"></span>
         </div>
@@ -228,7 +236,8 @@
       fmtDinheiro, lerDinheiro, textoDoPreco, slugDe, linkSeguro, itensDaRegua, faltaPraIrProAr, progressoDaRegua, reguaParaGravar, proximoPasso,
       janelaDoServico, conferirServico, aceitaVenda, conferirVenda, pendenciasDaVenda, textoDoArrependimento, dentroDoArrependimento, contasPorServico,
       secoesDaVitrine, numerosPorMes, testeDeParar, guiaDoComeco, TITULO_TAREFA_NOTAS, linhaDaNota, descricaoDaTarefaNotas, temVendaNaTarefa,
-      juntarNaTarefaNotas, marcarNotaNaTarefa, desmarcarNotaNaTarefa, tirarDaTarefaNotas, prazoDaTarefaNotas } from './assets/js/servicos-digitais.js';
+      juntarNaTarefaNotas, marcarNotaNaTarefa, desmarcarNotaNaTarefa, tirarDaTarefaNotas, prazoDaTarefaNotas,
+      LIMITES_PEDIR, lerPedir, conferirPedir, textoDosItens, textoDoPedir } from './assets/js/servicos-digitais.js';
     import { abrirPlanosMei } from './assets/js/mei-planos-janela.js';
     import { abrirProdutoSocietario } from './assets/js/societario-produtos-janela.js';
     import { produtoDe, linkDoFormulario } from './assets/js/societario-produtos.js';
@@ -243,7 +252,7 @@
     const hojeBR = () => diaEmBrasilia(new Date());
     const pessoa = e => nomePorEmail(e) || e || '';
 
-    const COLS_S = 'id, slug, nome, resumo, publico, modelo, preco, preco_obs, situacao, motivo, janela_ate, parar_em, parar_criterio, link_pagina, link_prototipo, quem_assina, responsavel, regua, origem, observacao, ordem, no_ar_desde, encerrado_em, criado_por, criado_em, atualizado_por, atualizado_em';
+    const COLS_S = 'id, slug, nome, resumo, publico, modelo, preco, preco_obs, situacao, motivo, janela_ate, parar_em, parar_criterio, link_pagina, link_prototipo, quem_assina, responsavel, regua, pedir, origem, observacao, ordem, no_ar_desde, encerrado_em, criado_por, criado_em, atualizado_por, atualizado_em';
     const COLS_V = 'id, numero, servico_id, cliente_id, comprador_nome, comprador_documento, comprador_email, comprador_whatsapp, comprador_cidade, comprador_uf, valor, origem, termos_versao, termos_aceitos_em, pagamento, pago_em, pago_por, pix_id, devolvido_em, devolvido_por, devolucao_motivo, entregue_em, entregue_por, entrega_obs, nfse_numero, nfse_em, nfse_por, tarefa_id, observacao, criado_por, criado_em, atualizado_por, atualizado_em';
     const ABAS = ['vitrine', 'vendas', 'numeros'];
     const MAX_GUIA = 5;
@@ -366,7 +375,7 @@
     // ---------- a vitrine ----------
     function cartaoHtml(s, contas, hoje) {
       const p = progressoDaRegua(s), passo = proximoPasso(s, { hoje, vendas }), c = contas.get(s.id);
-      const pag = linkSeguro(s.link_pagina), prot = linkSeguro(s.link_prototipo), jan = janelaDoServico(s, hoje), mat = MATERIAL[s.slug];
+      const pag = linkSeguro(s.link_pagina), prot = linkSeguro(s.link_prototipo), jan = janelaDoServico(s, hoje), mat = MATERIAL[s.slug], pedir = lerPedir(s.pedir).length > 0;
       const pct = p.total ? Math.round(p.feitos / p.total * 100) : 0;
       const numeros = s.modelo === 'pago' && c ? [c.pagas ? plural(c.pagas, 'venda', 'vendas') + ' · R$ ' + fmtDinheiro(c.receita) : '', c.aguardando ? plural(c.aguardando, 'aguardando o pagamento', 'aguardando o pagamento') : '',
         c.pendentes ? plural(c.pendentes, 'com pendência', 'com pendência') : ''].filter(Boolean) : [];
@@ -386,8 +395,9 @@
         + '<div class="sv-regua-linha"><span class="sv-regua-n">Régua ' + p.feitos + ' de ' + p.total + '</span>'
         + '<span class="sv-barra" role="img" aria-label="' + pct + '% da régua"><span style="width:' + pct + '%"></span></span></div>'
         + '<div class="sv-passo' + (passo.alerta ? ' sv-alerta' : '') + '">' + esc(passo.texto) + '</div>'
-        + (pag || prot || mat || numeros.length ? '<div class="sv-card-pe">'
+        + (pag || prot || mat || pedir || numeros.length ? '<div class="sv-card-pe">'
           + (mat ? '<button class="btn btn-primary btn-sm" type="button" data-material="' + esc(s.slug) + '" title="' + esc(mat.texto) + '">' + esc(mat.rotulo) + '</button>' : '')
+          + (pedir ? '<button class="btn btn-ghost btn-sm" type="button" data-pedir="' + esc(s.slug) + '">O que pedir ao cliente</button>' : '')
           + (pag ? '<a class="sv-link" href="' + esc(pag) + '" target="_blank" rel="noopener noreferrer">Abrir a página ↗</a>' : '')
           + (prot ? '<a class="sv-link" href="' + esc(prot) + '" target="_blank" rel="noopener noreferrer">Abrir o protótipo ↗</a>' : '')
           + (numeros.length ? '<span class="sv-vendas-n">' + esc(numeros.join(' · ')) + '</span>' : '')
@@ -525,11 +535,38 @@
         if (c.offsetParent !== null && c.scrollHeight > c.clientHeight) c.style.height = (c.scrollHeight + 2) + 'px';
       });
     }
+    // o que pedir ao cliente (07/12/2026): um bloco por tipo, com o nome e os itens, um por linha; o que vem do banco
+    // entra pelo .value (nunca como HTML)
+    const grupoPedirHtml = () => '<div class="sv-pedir-grupo">'
+      + '<div class="sv-pedir-topo">'
+      + '<label class="fa-field"><span>Tipo</span><input type="text" class="input sv-pedir-tipo" maxlength="' + LIMITES_PEDIR.tipo + '" placeholder="ex.: NF-e do MEI pela SEFAZ (venda de produto)"></label>'
+      + '<div class="sv-pedir-acoes"><button class="btn btn-ghost btn-sm" type="button" data-pedir-copiar>Copiar pro WhatsApp</button>'
+      + '<button class="btn btn-ghost btn-sm" type="button" data-pedir-tirar>Tirar</button></div>'
+      + '</div>'
+      + '<label class="fa-field"><span>O que pedir (um item por linha)</span><textarea class="input sv-pedir-itens" rows="3"></textarea></label>'
+      + '<div class="sv-pedir-status" role="status" aria-live="polite"></div>'
+      + '</div>';
+    function montarPedir(s) {
+      const grupos = lerPedir(s && s.pedir);
+      $('sPedir').innerHTML = grupos.map(() => grupoPedirHtml()).join('');
+      $('sPedir').querySelectorAll('.sv-pedir-grupo').forEach((el, i) => {
+        el.querySelector('.sv-pedir-tipo').value = grupos[i].tipo;
+        el.querySelector('.sv-pedir-itens').value = textoDosItens(grupos[i].itens);
+      });
+      contarPedir();
+    }
+    const gruposDaFicha = () => [...$('sPedir').querySelectorAll('.sv-pedir-grupo')];
+    const lerPedirDaFicha = () => gruposDaFicha().map(el => ({ tipo: el.querySelector('.sv-pedir-tipo').value, texto: el.querySelector('.sv-pedir-itens').value }));
+    function contarPedir() {
+      const { valor } = conferirPedir(lerPedirDaFicha());
+      const itens = valor.reduce((n, g) => n + g.itens.length, 0);
+      $('sPedirConta').textContent = valor.length ? plural(valor.length, 'tipo', 'tipos') + ' · ' + plural(itens, 'item', 'itens') : 'nenhum tipo ainda';
+    }
     function lerFicha() {
       return { slug: fichaDe ? fichaDe.slug : $('sSlug').value, nome: $('sNome').value, resumo: $('sResumo').value, publico: $('sPublico').value, modelo: $('sModelo').value,
         preco: $('sPreco').value, preco_obs: $('sPrecoObs').value, situacao: $('sSituacao').value, motivo: $('sMotivo').value, janela_ate: $('sJanela').value, parar_em: $('sParar').value,
         parar_criterio: $('sCriterio').value, link_pagina: $('sLinkPagina').value, link_prototipo: $('sLinkPrototipo').value, quem_assina: $('sQuemAssina').value,
-        responsavel: $('sResponsavel').value, origem: $('sOrigem').value, observacao: $('sObs').value, ordem: $('sOrdem').value, regua: lerRegua() };
+        responsavel: $('sResponsavel').value, origem: $('sOrigem').value, observacao: $('sObs').value, ordem: $('sOrdem').value, regua: lerRegua(), pedir: lerPedirDaFicha() };
     }
     // o que muda na ficha conforme o que está escolhido: o grátis sem preço e sem os itens da venda paga, o motivo, a conta da régua e o que falta pro ar
     function acompanharFicha() {
@@ -549,7 +586,7 @@
       $('sFalta').textContent = falta.length ? 'Ainda não pode ir pro ar. Falta: ' + falta.map(x => x.rotulo).join(' · ') + '.' : '';
       ajustarNotas();
     }
-    function abrirFicha(s) {
+    function abrirFicha(s, { foco = 'sNome' } = {}) {
       fichaDe = s || null; slugMexido = false;
       $('sTitulo').textContent = s ? s.nome : 'Novo serviço';
       $('sSalvar').textContent = s ? 'Salvar' : 'Cadastrar serviço';
@@ -578,11 +615,12 @@
       $('sQuemAssina').value = s ? s.quem_assina || '' : ''; $('sOrigem').value = s ? s.origem || '' : '';
       $('sObs').value = s ? s.observacao || '' : ''; $('sOrdem').value = s ? Number(s.ordem) || 0 : 0;
       montarRegua(s);
+      montarPedir(s);
       $('sMeta').textContent = s ? ['Criado' + (s.criado_por ? ' por ' + pessoa(s.criado_por) : '') + ' em ' + fmtData(s.criado_em), s.atualizado_em ? 'atualizado' + (s.atualizado_por ? ' por ' + pessoa(s.atualizado_por) : '') + ' em ' + fmtData(s.atualizado_em) : '',
         s.no_ar_desde ? 'no ar desde ' + fmtData(s.no_ar_desde) : '', s.encerrado_em ? 'encerrado em ' + fmtData(s.encerrado_em) : ''].filter(Boolean).join(' · ') + '.' : '';
       acompanharFicha();
       endereco({ s: s ? s.slug : null });
-      abrirJanela('ovServico', 'sNome');
+      abrirJanela('ovServico', foco);
       ajustarNotas();
     }
     function fecharFicha() { fecharJanela('ovServico'); fichaDe = null; endereco({ s: null }); }
@@ -593,9 +631,15 @@
       const { ok, erros, valor } = conferirServico(lerFicha(), { novo: !fichaDe });
       if (!ok) {
         erroEl.textContent = Object.values(erros).join(' ');
-        const primeiro = Object.keys(erros)[0];
-        const campo = primeiro.startsWith('regua.') ? $('sRegua').querySelector('[data-chave="' + primeiro.slice(6) + '"] .sv-item-nota') : $(CAMPO_ID[primeiro] || '');
-        Object.keys(erros).forEach(k => { const c = k.startsWith('regua.') ? $('sRegua').querySelector('[data-chave="' + k.slice(6) + '"] .sv-item-nota') : $(CAMPO_ID[k] || ''); if (c) c.setAttribute('aria-invalid', 'true'); });
+        const campoDoErro = k => {
+          if (k.startsWith('regua.')) return $('sRegua').querySelector('[data-chave="' + k.slice(6) + '"] .sv-item-nota');
+          const m = /^pedir\.(\d+)\.(tipo|itens)$/.exec(k);
+          if (m) { const g = gruposDaFicha()[Number(m[1])]; return g ? g.querySelector(m[2] === 'tipo' ? '.sv-pedir-tipo' : '.sv-pedir-itens') : null; }
+          if (k === 'pedir') return $('sPedir').querySelector('.sv-pedir-itens');
+          return $(CAMPO_ID[k] || '');
+        };
+        const campo = campoDoErro(Object.keys(erros)[0]);
+        Object.keys(erros).forEach(k => { const c = campoDoErro(k); if (c) c.setAttribute('aria-invalid', 'true'); });
         if (campo && !campo.disabled) campo.focus();
         return;
       }
@@ -897,6 +941,8 @@
     $('vitrine').addEventListener('click', e => {
       const m = e.target.closest('[data-material]');
       if (m) { abrirMaterial(m.dataset.material); return; }   // o material abre a janela dele, não a ficha
+      const pd = e.target.closest('[data-pedir]');             // o que pedir ao cliente: a ficha, já nele
+      if (pd) { const s = servicos.find(x => x.slug === pd.dataset.pedir); if (s) abrirFicha(s, { foco: 'sPedirTitulo' }); return; }
       if (e.target.closest('a')) return;                       // o link da página abre a página, não a ficha
       const alvo = e.target.closest('[data-abrir]') || e.target.closest('.sv-card');
       if (alvo && !window.getSelection().toString()) abrirPeloSlug(alvo.dataset.abrir || alvo.dataset.slug);
@@ -922,6 +968,28 @@
       const link = $('sFormLink').textContent;
       try { await navigator.clipboard.writeText(link); $('sFormStatus').textContent = 'Link copiado: é só colar na conversa do cliente.'; }
       catch (e) { $('sFormStatus').textContent = 'Não consegui copiar: selecione o link e copie.'; }
+    });
+    $('sPedirMais').addEventListener('click', () => {
+      $('sPedir').insertAdjacentHTML('beforeend', grupoPedirHtml());
+      const novo = gruposDaFicha().pop();
+      contarPedir();
+      novo.querySelector('.sv-pedir-tipo').focus();
+    });
+    $('sPedir').addEventListener('input', e => {
+      const g = e.target.closest('.sv-pedir-grupo');
+      if (g) { g.querySelector('.sv-pedir-status').textContent = ''; e.target.removeAttribute('aria-invalid'); }
+      contarPedir();
+    });
+    $('sPedir').addEventListener('click', async e => {
+      const g = e.target.closest('.sv-pedir-grupo');
+      if (!g) return;
+      if (e.target.closest('[data-pedir-tirar]')) { g.remove(); contarPedir(); $('sPedirMais').focus(); return; }
+      if (!e.target.closest('[data-pedir-copiar]')) return;
+      const status = g.querySelector('.sv-pedir-status');
+      const msg = textoDoPedir({ tipo: g.querySelector('.sv-pedir-tipo').value, texto: g.querySelector('.sv-pedir-itens').value });
+      if (!msg) { status.textContent = 'Escreva os itens antes de copiar.'; return; }
+      try { await navigator.clipboard.writeText(msg); status.textContent = 'Copiado: é só colar na conversa do cliente.'; }
+      catch (err) { status.textContent = 'Não consegui copiar: selecione os itens e copie.'; }
     });
     $('sNome').addEventListener('input', () => { if (!fichaDe && !slugMexido) $('sSlug').value = slugDe($('sNome').value); });
     $('sSlug').addEventListener('input', () => { slugMexido = true; });
@@ -1105,12 +1173,24 @@
     .sv-item-base { color:var(--text-dim); }
     .sv-item-quem { font-size:12px; color:var(--text-dim); }
 
+    /* o que pedir ao cliente (07/12/2026) */
+    #sPedirTitulo { scroll-margin-top:84px; outline:none; }
+    .sv-pedir { display:flex; flex-direction:column; gap:10px; }
+    .sv-pedir:empty { display:none; }
+    .sv-pedir-grupo { border:1px solid var(--line); border-left:3px solid var(--brand-light); border-radius:10px; padding:10px 12px; display:flex; flex-direction:column; gap:8px; }
+    .sv-pedir-topo { display:flex; align-items:flex-end; gap:10px; }
+    .sv-pedir-topo .fa-field { flex:1; }
+    .sv-pedir-acoes { display:flex; gap:8px; flex-wrap:wrap; flex:none; }
+    .fa-modal textarea.sv-pedir-itens { line-height:1.5; }
+    .sv-pedir-status { font-size:12.5px; color:var(--text-muted); }
+    .sv-pedir-status:empty { display:none; }
+
     @media (max-width:720px) {
       .fa-field-row, .fa-field-row.sv-tres, .fa-field-row.sv-cidade, .fa-field-row:has(.sv-campo-curto) { grid-template-columns:1fr; }
       .sv-grade { grid-template-columns:1fr; }
       .sv-venda { flex-direction:column; align-items:stretch; }
       .sv-venda-acoes { justify-content:flex-start; }
-      .sv-item-topo { flex-direction:column; align-items:stretch; }
+      .sv-item-topo, .sv-pedir-topo { flex-direction:column; align-items:stretch; }
       .sv-filtro { max-width:100%; }
     }
   </style>

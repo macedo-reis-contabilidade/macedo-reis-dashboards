@@ -11,6 +11,8 @@
 //   · as vendas: o que falta em cada uma (o pagamento, a entrega, a NFS-e), o prazo de arrependimento (CDC, art. 49:
 //     7 dias da contratação ou do recebimento), os números por mês e o teste de parar.
 //   · a tarefa das NFS-e da Thalia: uma linha ☐ por venda paga (o formato de assets/js/checklist.js).
+//   · o que pedir ao cliente (07/12/2026): por tipo (o da nota avulsa, por exemplo, a NF-e do MEI pela SEFAZ), as
+//     informações que o cliente manda pra fazer o serviço, editáveis na ficha (servicos_digitais.pedir).
 // Dinheiro "1.234,56"; datas dd/mm/aaaa; os dias, em Brasília. Quem grava é a tela (comercial-servicos.html).
 // ============================================================
 import { diaUtil, somaDias, isoValida, diasEntre } from './rescisao-datas.js';
@@ -281,18 +283,70 @@ export function conferirServico(dados, { novo = false } = {}) {
     else if ((estado === 'nao' || estado === 'na') && !nota && !(modelo === 'gratis' && i.soPago)) erros['regua.' + i.chave] = 'Diga o porquê na nota.';
     regua[i.chave] = { ...g, estado, nota };
   }
+  const pedir = conferirPedir(d.pedir);
+  Object.assign(erros, pedir.erros);
   const valor = { slug, nome, resumo: curto(d.resumo, 'resumo', LIMITES.resumo, 'O resumo'), publico: curto(d.publico, 'publico', LIMITES.publico, 'O "pra quem"'),
     modelo, preco, preco_obs: modelo === 'pago' ? curto(d.preco_obs, 'preco_obs', LIMITES.preco_obs, 'A nota do preço') : null,
     situacao, motivo,
     janela_ate, parar_em, parar_criterio: curto(d.parar_criterio, 'parar_criterio', LIMITES.parar_criterio, 'O critério'),
     link_pagina, link_prototipo, quem_assina: curto(d.quem_assina, 'quem_assina', LIMITES.quem_assina, 'O "quem assina"'),
     responsavel: curto(d.responsavel, 'responsavel', LIMITES.responsavel, 'O responsável'), origem: curto(d.origem, 'origem', LIMITES.origem, 'A origem'),
-    observacao: curto(d.observacao, 'observacao', LIMITES.observacao, 'A observação'), ordem, regua };
+    observacao: curto(d.observacao, 'observacao', LIMITES.observacao, 'A observação'), ordem, regua, pedir: pedir.valor };
   if (situacao === 'no_ar' && !Object.keys(erros).length) {
     const falta = faltaPraIrProAr(valor);
     if (falta.length) erros.situacao = 'Ainda não pode ir pro ar. Falta: ' + falta.map(f => f.rotulo).join(' · ') + '.';
   }
   return { ok: !Object.keys(erros).length, erros, valor };
+}
+
+// ---------- o que pedir ao cliente ----------
+// 07/12/2026, pedido do Samuel: "o serviço da vitrine chamado Emissão de nota fiscal avulsa exiba dentro dele as
+// informações necessárias para cada tipo de emissão de NF ... essas informações precisam ser editáveis". Cada serviço
+// guarda em servicos_digitais.pedir os tipos, cada um com os itens: [{ tipo, itens: [texto] }] (o banco confere que é uma
+// lista e o tamanho, até 20 mil letras no texto do jsonb; aqui, com folga, até LIMITES_PEDIR.total).
+export const LIMITES_PEDIR = { tipos: 10, itens: 30, tipo: 120, item: 400, total: 15000 };
+// a marca de lista que vem colada ("> ", "• ", "- ", "1. ", "☐ "): o número e o traço só com o espaço depois (o "1.000
+// unidades" e o "-5%" ficam como estão)
+const MARCA_DE_LISTA = /^(?:[>•·▪◦*☐☑✓✔]\s*|[-–—]\s+|\d{1,2}[.)]\s+)/;
+const itemLimpo = v => umaLinha(v).replace(MARCA_DE_LISTA, '').trim();
+
+/** O que veio do banco, arrumado pra tela: os tipos com nome ou itens, os itens em texto (o resto sai). */
+export function lerPedir(v) {
+  if (!Array.isArray(v)) return [];
+  return v.filter(ehObjeto).map(g => ({ tipo: umaLinha(g.tipo), itens: Array.isArray(g.itens) ? g.itens.map(itemLimpo).filter(Boolean) : [] }))
+    .filter(g => g.tipo || g.itens.length);
+}
+/** Os itens digitados, um por linha → a lista, sem a marca de lista colada e sem as linhas vazias. */
+export const itensDoTexto = t => String(t == null ? '' : t).split(/\r?\n/).map(itemLimpo).filter(Boolean);
+/** Os itens como a caixa da ficha mostra: um por linha. */
+export const textoDosItens = itens => (Array.isArray(itens) ? itens : []).map(umaLinha).filter(Boolean).join('\n');
+
+/** Confere os tipos da ficha ([{ tipo, itens } ou { tipo, texto }], na ordem da tela) → { erros, valor }. O tipo sem nome
+ *  e sem item sai sem aviso; as chaves dos erros levam a posição na tela: 'pedir.<i>.tipo', 'pedir.<i>.itens' e 'pedir'. */
+export function conferirPedir(grupos) {
+  const L = LIMITES_PEDIR, erros = {}, valor = [];
+  (Array.isArray(grupos) ? grupos : []).forEach((g, i) => {
+    const tipo = umaLinha(g && g.tipo);
+    const itens = g && Array.isArray(g.itens) ? g.itens.map(itemLimpo).filter(Boolean) : itensDoTexto(g && g.texto);
+    if (!tipo && !itens.length) return;
+    const k = 'pedir.' + i;
+    if (!tipo) erros[k + '.tipo'] = 'Dê um nome ao tipo (ex.: NF-e pela SEFAZ).';
+    else if (tipo.length > L.tipo) erros[k + '.tipo'] = 'O nome do tipo passa de ' + L.tipo + ' letras.';
+    if (!itens.length) erros[k + '.itens'] = 'Escreva o que pedir ao cliente, um item por linha.';
+    else if (itens.length > L.itens) erros[k + '.itens'] = 'São ' + itens.length + ' itens num tipo: o máximo é ' + L.itens + '.';
+    else if (itens.some(x => x.length > L.item)) erros[k + '.itens'] = 'Um dos itens passa de ' + L.item + ' letras.';
+    valor.push({ tipo, itens });
+  });
+  if (valor.length > L.tipos) erros.pedir = 'São ' + valor.length + ' tipos: o máximo é ' + L.tipos + '.';
+  else if (!Object.keys(erros).length && JSON.stringify(valor).length > L.total) erros.pedir = 'A lista do que pedir ao cliente ficou grande demais: encurte os itens.';
+  return { erros, valor };
+}
+
+/** A mensagem pro WhatsApp: o tipo em negrito e os itens, um por linha → '' sem item. */
+export function textoDoPedir(grupo) {
+  const g = grupo || {}, itens = (Array.isArray(g.itens) ? g.itens : itensDoTexto(g.texto)).map(itemLimpo).filter(Boolean);
+  if (!itens.length) return '';
+  return (umaLinha(g.tipo) ? '*' + umaLinha(g.tipo) + '*\n' : '') + 'Precisamos destas informações:\n' + itens.map(x => '• ' + x).join('\n');
 }
 
 // ---------- as vendas ----------
