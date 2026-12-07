@@ -305,8 +305,8 @@
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <div id="modalObrig" style="display:none; position:fixed; inset:0; background:var(--overlay); z-index:60; overflow:auto; padding:32px 18px;">
-    <div style="max-width:1080px; margin:0 auto; background:var(--surface); border:1px solid var(--fill-3); border-radius:16px; padding:20px 22px;">
-      <div style="display:flex; align-items:center; gap:10px; margin-bottom:12px;">
+    <div style="max-width:1080px; margin:0 auto; background:var(--surface); border:1px solid var(--fill-3); border-radius:16px; padding:20px 22px; max-height:100%; overflow-y:auto; overscroll-behavior:contain;">
+      <div class="janela-topo" style="top:-20px; display:flex; align-items:center; gap:10px; margin:-20px -22px 4px; padding:20px 22px 8px; border-radius:16px 16px 0 0;">
         <h3 style="margin:0; font-size:15px; color:var(--accent); text-transform:uppercase; letter-spacing:.05em;">Obrigações por regime</h3>
         <span style="font-size:11.5px; color:var(--text-dim);">° = condicional (depende de resposta do bloco D)</span>
         <button id="modalObrigX" class="btn-mini" style="margin-left:auto;">✕ Fechar</button>
@@ -318,15 +318,15 @@
 
   <!-- anotações internas da proposta (nunca sai em PDF) -->
   <div id="ovObsInterna" style="display:none; position:fixed; inset:0; background:var(--overlay); z-index:90; align-items:flex-start; justify-content:center; overflow:auto; padding:40px 16px;">
-    <div style="background:var(--surface); border:1px solid var(--fill-3); border-radius:16px; padding:18px 22px; max-width:560px; width:100%;">
-      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;">
+    <div style="background:var(--surface); border:1px solid var(--fill-3); border-radius:16px; padding:18px 22px; max-width:560px; width:100%; max-height:100%; overflow-y:auto; overscroll-behavior:contain;">
+      <div class="janela-topo" style="top:-18px; display:flex; align-items:center; justify-content:space-between; margin:-18px -22px 0; padding:18px 22px 8px; border-radius:16px 16px 0 0;">
         <h3 style="margin:0; font-size:14px; color:var(--warn); text-transform:uppercase; letter-spacing:.05em;">🔒 Anotações internas</h3>
         <button id="obsIntFechar" type="button" style="background:none; border:0; color:var(--text-muted); font-size:22px; cursor:pointer; line-height:1;">&times;</button>
       </div>
       <div style="font-size:12px; color:var(--text-muted); margin-bottom:8px;">Só a equipe vê. Não sai no orçamento, no estudo nem em nenhum PDF.</div>
       <textarea id="obsIntTexto" class="input" rows="9" style="width:100%;" placeholder="Situações pra levar na reunião, combinados na hora, impressões…"></textarea>
       <div id="obsIntStatus" style="min-height:16px; font-size:12px; color:var(--text-dim); text-align:right; margin-top:4px;"></div>
-      <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:8px;">
+      <div class="janela-pe" style="bottom:-18px; display:flex; gap:10px; justify-content:flex-end; margin:4px -22px -18px; padding:8px 22px 18px; border-radius:0 0 16px 16px;">
         <button class="btn btn-ghost btn-sm" id="obsIntCancelar" type="button">Fechar</button>
         <button class="btn btn-sm" id="obsIntSalvar" type="button">Salvar</button>
       </div>
@@ -2129,8 +2129,10 @@
      fechar), menos enquanto a transição está sendo criada -->
 <div id="ovTransProp" style="display:none;position:fixed;inset:0;background:var(--overlay);z-index:80;align-items:center;justify-content:center;">
   <div role="dialog" aria-modal="true" aria-labelledby="tpTitulo" tabindex="-1" style="position:relative;background:var(--surface);border:1px solid rgba(91,130,166,.35);border-radius:12px;padding:22px;max-width:470px;width:92%;max-height:calc(100vh - 32px);overflow-y:auto;box-sizing:border-box;">
+    <div class="janela-topo" style="top:-22px;margin:-22px -22px 0;padding:22px 22px 6px;border-radius:12px 12px 0 0;">
     <button id="tpFechar" type="button" data-janela-fechar aria-label="Fechar" title="Fechar (Esc)" style="position:absolute;top:10px;right:10px;width:32px;height:32px;display:flex;align-items:center;justify-content:center;background:none;border:none;border-radius:8px;color:var(--text-muted);font-size:22px;line-height:1;cursor:pointer;">×</button>
-    <h3 id="tpTitulo" style="margin:0 0 6px;padding-right:34px;">🚀 Iniciar transição</h3>
+    <h3 id="tpTitulo" style="margin:0;padding-right:34px;">🚀 Iniciar transição</h3>
+    </div>
     <p id="tpNome" style="margin:0 0 14px;color:var(--text-muted);font-size:14px;"></p>
     <label style="display:block;margin-bottom:10px;font-size:13px;">Tipo da transição<br>
       <select id="tpTipo" class="input" style="width:100%;margin-top:4px;">
@@ -2142,28 +2144,32 @@
       <input id="tpDoc" class="input" style="width:100%;margin-top:4px;" placeholder="só números · vazio = vincular depois"></label>
     <p style="margin:6px 0 10px;font-size:12px;color:var(--text-muted);">Com documento: o pré-cadastro nasce agora como cliente <b>em transição</b> (complete pelo recadastro quando chegar o contrato social). Sem documento: a transição abre pelo nome e o vínculo é feito na tela de transição depois do cadastro.</p>
     <label style="display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:13px;cursor:pointer;"><input type="checkbox" id="tpDrive" checked> 📁 Criar a pasta do cliente no Drive junto com o pré-cadastro</label>
+    <div class="janela-pe" style="bottom:-22px;margin:0 -22px -22px;padding:12px 22px 22px;border-radius:0 0 12px 12px;">
     <div style="display:flex;gap:10px;justify-content:flex-end;">
       <button id="tpCancelar" style="background:none;border:1px solid var(--line-strong);color:var(--text-muted);border-radius:8px;padding:8px 14px;cursor:pointer;">Cancelar</button>
       <button id="tpConfirmar" style="background:var(--ok);color:#0B1017;border:none;border-radius:8px;padding:8px 16px;font-weight:700;cursor:pointer;">Criar transição</button>
     </div>
     <p id="tpMsg" style="margin:10px 0 0;font-size:13px;"></p>
+    </div>
   </div>
 </div>
 <!-- Carteira: o reajuste aceito (o valor combinado e o mês em que começa) -->
 <div id="ovAceite" style="display:none;position:fixed;inset:0;background:var(--overlay);z-index:80;align-items:center;justify-content:center;">
-  <div role="dialog" aria-modal="true" aria-labelledby="acTitulo" style="background:var(--surface);border:1px solid rgba(91,130,166,.35);border-radius:12px;padding:22px;max-width:480px;width:92%;">
-    <h3 id="acTitulo" style="margin:0 0 6px;">Reajuste aceito</h3>
+  <div role="dialog" aria-modal="true" aria-labelledby="acTitulo" style="background:var(--surface);border:1px solid rgba(91,130,166,.35);border-radius:12px;padding:22px;max-width:480px;width:92%;max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);overflow-y:auto;box-sizing:border-box;">
+    <h3 id="acTitulo" class="janela-topo" style="top:-22px;margin:-22px -22px 0;padding:22px 22px 6px;border-radius:12px 12px 0 0;">Reajuste aceito</h3>
     <p id="acNome" style="margin:0 0 14px;color:var(--text-muted);font-size:14px;"></p>
     <label style="display:block;margin-bottom:10px;font-size:13px;">Valor combinado (R$ por mês)<br>
       <input id="acValor" type="number" min="1" step="0.01" class="input" style="width:100%;margin-top:4px;"></label>
     <label style="display:block;margin-bottom:6px;font-size:13px;">A partir do boleto de<br>
       <select id="acMes" class="input" style="width:100%;margin-top:4px;"></select></label>
     <p id="acComo" style="margin:8px 0 14px;font-size:12.5px;color:var(--text-muted);line-height:1.5;"></p>
+    <div class="janela-pe" style="bottom:-22px;margin:0 -22px -22px;padding:12px 22px 22px;border-radius:0 0 12px 12px;">
     <div style="display:flex;gap:10px;justify-content:flex-end;">
       <button id="acCancelar" type="button" style="background:none;border:1px solid var(--line-strong);color:var(--text-muted);border-radius:8px;padding:8px 14px;cursor:pointer;">Cancelar</button>
       <button id="acConfirmar" type="button" style="background:var(--ok);color:#0B1017;border:none;border-radius:8px;padding:8px 16px;font-weight:700;cursor:pointer;">Confirmar o reajuste</button>
     </div>
     <p id="acMsg" style="margin:10px 0 0;font-size:13px;"></p>
+    </div>
   </div>
 </div>
 </body>

@@ -7,17 +7,31 @@
 // ============================================================
 
 const MARCADOS = new WeakSet();
+// a última medida de cada campo (o texto, a largura, a letra e a altura que ficou): sem mudança, não mede de novo
+const MEDIDAS = new WeakMap();
 
-function ajustar(ta) {
+function ajustar(ta, forcar = false) {
   if (!(ta instanceof HTMLTextAreaElement) || ta.dataset.noAutogrow !== undefined) return;
   if (!ta.isConnected || ta.offsetParent === null) return; // invisível: mede quando aparecer
   if (!MARCADOS.has(ta)) { MARCADOS.add(ta); ta.style.overflowY = 'hidden'; ta.dataset.autogrow = '1'; }
+  const sinal = [ta.value, ta.clientWidth, ta.rows, ta.className, getComputedStyle(ta).font].join('\u0000');
+  const antes = MEDIDAS.get(ta);
+  if (!forcar && antes && antes.sinal === sinal && antes.altura === ta.style.height) return;
+  // A altura 'auto', por um instante, encolhe o campo, e quem rola em volta dele (o meio de uma janela, a página) perdia o
+  // lugar: lendo um texto comprido, a janela pulava (pro começo ou pro fim) a cada mudança na tela — a carinha do assistente
+  // piscando, os olhos dela seguindo o mouse (07/12/2026, a Thalia, nas Reuniões e nas Consultorias). Guarda onde cada um
+  // estava e devolve; e o campo sem mudança nem é medido de novo.
+  const rolando = [];
+  for (let e = ta.parentElement; e; e = e.parentElement) if (e.scrollTop) rolando.push([e, e.scrollTop]);
   ta.style.height = 'auto';
   ta.style.height = (ta.scrollHeight + 2) + 'px';
+  for (const [e, y] of rolando) if (e.scrollTop !== y) e.scrollTop = y;
+  MEDIDAS.set(ta, { sinal, altura: ta.style.height });
 }
 
-function ajustarTodos() {
-  document.querySelectorAll('textarea').forEach(ajustar);
+// forcar: mede de novo mesmo sem mudança no texto (a página carregou, as letras chegaram, a janela mudou de tamanho)
+function ajustarTodos(forcar = false) {
+  document.querySelectorAll('textarea').forEach(ta => ajustar(ta, forcar === true));
 }
 
 // digitação
@@ -46,6 +60,8 @@ const mo = new MutationObserver(muts => {
 });
 mo.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'open'] });
 
-document.addEventListener('DOMContentLoaded', ajustarTodos);
-window.addEventListener('load', ajustarTodos);
-window.addEventListener('resize', ajustarTodos);
+const medirTudo = () => ajustarTodos(true);
+document.addEventListener('DOMContentLoaded', medirTudo);
+window.addEventListener('load', medirTudo);
+window.addEventListener('resize', medirTudo);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(medirTudo).catch(() => {});

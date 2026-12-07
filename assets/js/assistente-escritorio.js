@@ -489,9 +489,16 @@ function ligarVida() {
     if (ev && ev.detail) ev.detail.atendido = true;
     abrirVigia({ ver: 'meus' }, 'O que o vigia achou pra você conferir:');
   });
-  // com uma janela aberta, o balão fica discreto (menor e mais claro) pra não cobrir o canto dela
+  // com uma janela aberta, o balão fica discreto (menor e mais claro) pra não cobrir o canto dela, e a "?" do tour sai
+  // (07/12/2026: no celular, a janela alta tem o Salvar bem no canto dela; o html.com-janela, no style.css)
   let t1 = null, t2 = null;
-  const conferir = () => { try { api.raiz.classList.toggle('as-sob-janela', !!janelaDeCima(api.raiz)); } catch (e) { /* sem janelas.js */ } };
+  const conferir = () => {
+    try {
+      const aberta = !!janelaDeCima(api.raiz);
+      api.raiz.classList.toggle('as-sob-janela', aberta);
+      document.documentElement.classList.toggle('com-janela', aberta);
+    } catch (e) { /* sem janelas.js */ }
+  };
   const depois = () => { clearTimeout(t1); clearTimeout(t2); t1 = setTimeout(conferir, 180); t2 = setTimeout(conferir, 900); };
   document.addEventListener('click', depois, true);
   document.addEventListener('keyup', depois, true);

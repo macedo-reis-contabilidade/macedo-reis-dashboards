@@ -162,6 +162,13 @@ def main():
         p.click('#lista tr[data-id="j1"]')
         p.wait_for_selector('#fichaTitulo', timeout=3000)
         ok(p.inner_text('#fichaTitulo') == 'RESTAURANTE DE TESTE LTDA', 'abre a empresa')
+        # a ficha é comprida: rolando até o fim, o nome da empresa e o Fechar seguem presos no alto (07/12/2026)
+        presos = p.evaluate("""() => { const pn = document.getElementById('painel'); pn.scrollTop = pn.scrollHeight;
+          const ve = el => { const r = el.getBoundingClientRect(); const no = document.elementFromPoint(r.left + Math.min(r.width / 2, 30), r.top + r.height / 2);
+            return r.top >= 0 && r.bottom <= innerHeight && !!no && (el.contains(no) || no.contains(el)); };
+          const r = { rolou: pn.scrollTop > 200, titulo: ve(document.getElementById('fichaTitulo')), fechar: ve(document.getElementById('fechar')) };
+          pn.scrollTop = 0; return r; }""")
+        ok(presos['rolou'] and presos['titulo'] and presos['fechar'], f'rolando a ficha até o fim, o nome da empresa e o Fechar seguem no alto ({presos})')
         ok(p.locator('.j6-passo.is-agora').count() == 1 and '2. O simulador' in p.inner_text('.j6-passo.is-agora'), 'o guia: o retrato feito, o simulador agora')
         ok(p.locator('.j6-tab tbody tr').count() == 2, 'os dois grupos do Domínio')
         cols = p.evaluate(COLUNAS, '.j6-tab')

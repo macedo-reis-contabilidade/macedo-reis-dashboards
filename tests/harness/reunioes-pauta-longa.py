@@ -7,7 +7,8 @@ login e sem banco (mesmo mock do conferir.py, dados inventados).
 
 Numa tela de notebook (1366 × 620) e no celular (390 × 700), com uma pauta de detalhe comprido e vários anexos, confere:
   1. a janela de editar a pauta cabe na tela: o título e o Salvar à vista, sem rolar a página;
-  2. quem rola é o meio da janela, e o fim dele (o "+ Adicionar arquivo") chega à vista rolando;
+  2. quem rola é o meio da janela, e o fim dele (o "+ Adicionar arquivo") chega à vista rolando; lendo o meio do Detalhe e
+     mexendo o mouse, a janela fica onde está (antes, pulava);
   3. o Detalhe mostra o texto inteiro (cresce com ele, pelo autogrow.js, sem barra de rolagem dentro), e quem rola é a janela;
   4. a pauta nova (o "Adicionar pauta"), com a janela vazia, também cabe;
   5. salvar continua salvando.
@@ -72,6 +73,15 @@ def main():
             p.evaluate("() => { const c = document.querySelector('#modalPauta .fa-modal-body'); c.scrollTop = c.scrollHeight; }"); p.wait_for_timeout(150)
             fim = p.evaluate(CAIXA, '#pAnxAdd')
             ok(0 <= fim['top'] and fim['bottom'] <= h, f'2. rolando, o fim da janela chega à vista (o "+ Adicionar arquivo" em {fim["top"]:.0f})')
+            # lendo o meio do Detalhe e mexendo o mouse (os olhos da carinha do assistente seguem o ponteiro), a janela fica onde
+            # está: o autogrow.js media de novo o Detalhe a cada mudança na tela, e a altura 'auto' da conta fazia o meio pular
+            antes = p.evaluate("""() => { const c = document.querySelector('#modalPauta .fa-modal-body'), t = document.getElementById('pDescricao');
+              c.scrollTop = 0; c.scrollTop = t.getBoundingClientRect().top - c.getBoundingClientRect().top + 400; return c.scrollTop; }""")
+            p.wait_for_timeout(100)
+            for x in range(8): p.mouse.move(40 + x * 25, 40 + x * 10); p.wait_for_timeout(40)
+            p.wait_for_timeout(250)
+            depois = p.evaluate("() => document.querySelector('#modalPauta .fa-modal-body').scrollTop")
+            ok(antes > 100 and abs(depois - antes) <= 1, f'2. lendo o meio do Detalhe e mexendo o mouse, a janela fica onde está (rolada até {antes}, ficou em {depois})')
             ta = p.evaluate("() => { const t = document.getElementById('pDescricao'); return { h: t.offsetHeight, sh: t.scrollHeight, ch: t.clientHeight }; }")
             ok(ta['h'] > h and ta['sh'] <= ta['ch'] + 2, f'3. o Detalhe mostra o texto inteiro, sem rolar dentro dele ({ta["h"]} px), e quem rola é a janela')
             p.evaluate("() => { const c = document.querySelector('#modalPauta .fa-modal-body'); c.scrollTop = 0; }"); p.wait_for_timeout(100)

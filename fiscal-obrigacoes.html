@@ -276,7 +276,7 @@
     .gen-log { margin-top:12px; max-height:220px; overflow:auto; background:var(--fill-1); border:1px solid var(--line); border-radius:10px; padding:10px 14px; font-size:12.5px; line-height:1.75; }
     .gen-ok { color:var(--ok); } .gen-skip { color:var(--text-muted); } .gen-err { color:var(--err); }
     #genOverlay .fa-modal { max-height:85vh; display:flex; flex-direction:column; }
-    #genOverlay .fa-modal-body { overflow:hidden; display:flex; flex-direction:column; }
+    #genOverlay .fa-modal-body { overflow-y:auto; min-height:0; display:flex; flex-direction:column; }   /* a lista rola sozinha; na tela baixa, rola o meio todo (07/12/2026) */
     .gp-scroll { overflow:auto; max-height:46vh; padding-right:6px; }
     .gp-total { margin-top:12px; border-top:1px solid var(--fill-3); padding-top:10px; font-size:14px; flex:none; }
     .gp-total b { color:var(--ok); font-size:16px; }
@@ -286,7 +286,7 @@
     .btn-add { display:inline-block; margin-top:10px; font-size:12.5px; padding:6px 12px; border-radius:8px; border:1px dashed rgba(138,174,200,.45); background:transparent; color:var(--brand-light); cursor:pointer; }
     .btn-add:hover { background:rgba(138,174,200,.1); }
     #vincOverlay .fa-modal { max-height:85vh; display:flex; flex-direction:column; }
-    #vincOverlay .fa-modal-body { overflow:hidden; display:flex; flex-direction:column; gap:10px; }
+    #vincOverlay .fa-modal-body { overflow-y:auto; min-height:0; display:flex; flex-direction:column; gap:10px; }
     .vm-lista { overflow:auto; max-height:42vh; border:1px solid var(--line); border-radius:10px; padding:4px; }
     .vm-item { padding:9px 12px; border-radius:8px; cursor:pointer; font-size:13.5px; display:flex; gap:10px; align-items:center; }
     .vm-item:hover { background:var(--fill-2); }

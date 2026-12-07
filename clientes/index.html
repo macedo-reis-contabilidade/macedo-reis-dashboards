@@ -35,6 +35,10 @@
     .imp-resumo b { color:var(--text); }
     .imp-num { color:var(--ok); font-weight:700; }
     .imp-foot { display:flex; justify-content:flex-end; gap:10px; padding:16px 22px; border-top:1px solid var(--line); }
+    /* as janelas cabem na tela (07/12/2026): o título e os botões ficam, e o meio rola */
+    .imp-modal { max-height:calc(100vh - 40px); max-height:min(100%, calc(100dvh - 40px)); display:flex; flex-direction:column; }
+    .imp-modal > * { flex-shrink:0; }
+    .imp-modal > .imp-body { flex:1 1 auto; min-height:0; overflow-y:auto; }
     /* Puxar dados da Receita */
     .rcv-prog { margin-top:16px; }
     .rcv-bar { height:10px; background:var(--line); border-radius:6px; overflow:hidden; }

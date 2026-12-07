@@ -64,10 +64,11 @@
 
     .ov { position:fixed; inset:0; background:var(--overlay); display:none; align-items:flex-start; justify-content:center; z-index:100; padding:60px 16px; }
     .ov.open { display:flex; }
-    .ov-box { background:var(--surface); border:1px solid var(--fill-3); border-radius:16px; width:100%; max-width:460px; display:flex; flex-direction:column; overflow:hidden; }
+    .ov-box { background:var(--surface); border:1px solid var(--fill-3); border-radius:16px; width:100%; max-width:460px; display:flex; flex-direction:column; overflow:hidden; max-height:calc(100vh - 120px); max-height:min(100%, calc(100dvh - 120px)); }   /* cabe na tela (07/12/2026) */
     .ov-head { padding:16px 20px; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; align-items:center; }
     .ov-head h3 { font-size:18px; font-weight:600; color:var(--text); margin:0; }
-    .ov-body { padding:16px 20px; display:flex; flex-direction:column; gap:12px; }
+    .ov-body { padding:16px 20px; display:flex; flex-direction:column; gap:12px; flex:1 1 auto; min-height:0; overflow-y:auto; }
+    .ov-body > * { flex-shrink:0; }
     .ov-err { color:var(--err); font-size:13px; min-height:16px; }
   </style>
 </head>

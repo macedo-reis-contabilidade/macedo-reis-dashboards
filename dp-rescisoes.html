@@ -63,6 +63,11 @@
     .rs-datas .lin.dest b { color:var(--ok); }
     .rs-datas ul { margin:8px 0 2px 18px; font-size:12px; color:var(--text-muted); line-height:1.5; }
     .rs-acoes { display:flex; gap:10px; justify-content:flex-end; margin-top:22px; flex-wrap:wrap; }
+    /* a ficha cabe na tela e rola por dentro: o nome no alto e os botões do fim ficam presos (07/12/2026; .janela-topo e
+       .janela-pe do style.css; o top e o bottom negativos prendem a faixa na borda da ficha) */
+    .rs-card { max-height:100%; overflow-y:auto; overscroll-behavior:contain; }
+    .rs-card > .janela-topo { top:-22px; margin:-22px -24px 2px; padding:22px 24px 4px; border-radius:16px 16px 0 0; }
+    .rs-card > .janela-pe { bottom:-26px; margin:8px -24px -26px; padding:14px 24px 26px; border-radius:0 0 16px 16px; }
     .rs-msg { font-size:12.5px; margin-right:auto; align-self:center; color:var(--ok); }
     .rs-msg.er { color:var(--err); }
     .rs-f { display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--text-muted); margin-bottom:10px; }
@@ -176,7 +181,7 @@
   <!-- FICHA -->
   <div class="rs-ov" id="ovFicha">
     <div class="rs-card">
-      <h2 id="fiTitulo">—</h2>
+      <h2 id="fiTitulo" class="janela-topo">—</h2>
       <div class="rs-sub" id="fiEmpresa"></div>
       <div class="rs-nota" id="fiEnvio"></div>
       <div class="rs-meta">
@@ -214,7 +219,7 @@
       <div class="rs-sec">Observações internas</div>
       <textarea class="rs-in" id="fiObs"></textarea>
 
-      <div class="rs-acoes">
+      <div class="rs-acoes janela-pe">
         <span class="rs-msg" id="fiMsg"></span>
         <button class="btn btn-ghost" id="fiFechar">Fechar</button>
         <button class="btn btn-primary" id="fiSalvar">Salvar</button>

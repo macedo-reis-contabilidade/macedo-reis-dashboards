@@ -100,6 +100,12 @@
     .emp-sug div { padding:7px 10px; font-size:12.5px; cursor:pointer; }
     .emp-sug div:hover { background:rgba(91,130,166,.15); }
     .ov-acoes { display:flex; gap:10px; justify-content:flex-end; margin-top:16px; }
+    /* a janela cabe na tela e rola por dentro, com o título e os botões do fim presos (o .janela-topo e o .janela-pe do
+       style.css, 07/12/2026): a faixa cobre a largura da caixa, o texto fica onde estava, e o top e o bottom negativos
+       prendem a faixa na borda da caixa (sem eles, o texto passaria no espaço de dentro, acima do título e abaixo dos botões) */
+    .ov-caixa { max-height:100%; overflow-y:auto; overscroll-behavior:contain; }
+    .ov-caixa > .janela-topo { top:-20px; margin:-20px -22px 6px; padding:20px 22px 8px; border-radius:16px 16px 0 0; }
+    .ov-caixa > .janela-pe { bottom:-20px; margin:6px -22px -20px; padding:10px 22px 20px; border-radius:0 0 16px 16px; }
     .aviso { font-size:12px; color:var(--text-muted); }
     #detMsg { min-height:16px; font-size:12.5px; margin-top:6px; }
   </style>
@@ -168,7 +174,7 @@
   <!-- modal nova transição -->
   <div class="ov" id="ovNova">
     <div class="ov-caixa">
-      <h3>Nova transição</h3>
+      <h3 class="janela-topo">Nova transição</h3>
       <label class="campo"><span>Título</span><input id="nvTitulo" placeholder="ex.: ARSENAL DAS PIZZAS (matriz + filial)"></label>
       <label class="campo"><span>Tipo</span>
         <select id="nvTipo">
@@ -190,7 +196,7 @@
       <label class="campo"><span id="nvContatoRot">Contato</span><input id="nvContato" placeholder="telefone / e-mail de referência"></label>
       <label class="campo"><span>Observações</span><textarea id="nvObs" rows="2"></textarea></label>
       <div class="aviso" id="nvDica">Ao criar, o kit do tipo escolhido gera as tarefas com prazos relativos ao início — e daí em diante tudo é editável: nome, prazo, responsável, status.</div>
-      <div class="ov-acoes">
+      <div class="ov-acoes janela-pe">
         <button class="btn btn-ghost" id="nvCancelar">Cancelar</button>
         <button class="btn" id="nvCriar">Criar transição</button>
       </div>
@@ -201,7 +207,7 @@
   <!-- modal editar transição -->
   <div class="ov" id="ovEditar">
     <div class="ov-caixa">
-      <h3>Editar transição</h3>
+      <h3 class="janela-topo">Editar transição</h3>
       <label class="campo"><span>Título</span><input id="edtTitulo"></label>
       <div class="duas">
         <label class="campo"><span id="edtInicioRot">Início</span><input type="date" id="edtInicio"></label>
@@ -217,7 +223,7 @@
       <label class="campo"><span id="edtContatoRot">Contato</span><input id="edtContato"></label>
       <label class="campo"><span>Observações</span><textarea id="edtObs" rows="2"></textarea></label>
       <div class="aviso">Mudar o início ou o fim muda a contagem da transição, mas não o prazo das tarefas já geradas — elas seguem editáveis uma a uma.</div>
-      <div class="ov-acoes">
+      <div class="ov-acoes janela-pe">
         <button class="btn btn-ghost" id="edtCancelar">Cancelar</button>
         <button class="btn" id="edtSalvar">Salvar</button>
       </div>
@@ -228,7 +234,7 @@
        cada setor, que antes ele procurava na última transição — assets/js/transicao-pedido.js; só na transição de entrada -->
   <div class="ov" id="ovPedido">
     <div class="ov-caixa" role="dialog" aria-modal="true" aria-labelledby="pdTitulo" style="max-width:640px;">
-      <h3 id="pdTitulo">Pedir documentos ao cliente</h3>
+      <h3 id="pdTitulo" class="janela-topo">Pedir documentos ao cliente</h3>
       <p class="aviso" style="margin:0 0 12px;">Mande o card e a mensagem juntos, pelo WhatsApp ou e-mail. As datas já vêm contadas a partir de hoje; mude se precisar, que a mensagem acompanha.</p>
       <a class="btn btn-ghost" id="pdPdf" href="assets/transicao/documentos-solicitados.pdf" download="Documentos solicitados - Macedo &amp; Reis.pdf">⬇ Baixar o card (PDF)</a>
       <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:12px; margin-top:16px;">
@@ -237,7 +243,7 @@
         <label class="campo"><span>Demais documentos até</span><input type="date" id="pdDemais"><small id="pdDemaisDia" style="display:block; margin-top:4px; font-size:11.5px; color:var(--text-dim);"></small></label>
       </div>
       <label class="campo"><span>Mensagem (dá pra editar antes de copiar)</span><textarea id="pdMensagem" rows="16"></textarea></label>
-      <div class="ov-acoes" style="align-items:center;">
+      <div class="ov-acoes janela-pe" style="align-items:center;">
         <span id="pdRetorno" class="aviso" role="status" aria-live="polite" style="margin-right:auto;"></span>
         <button class="btn btn-ghost" id="pdFechar" data-janela-fechar>Fechar</button>
         <button class="btn" id="pdCopiar">Copiar mensagem</button>
@@ -248,7 +254,7 @@
   <!-- modal edição de tarefa -->
   <div class="ov" id="ovTarefa">
     <div class="ov-caixa">
-      <h3 id="edTituloModal">Tarefa da transição</h3>
+      <h3 id="edTituloModal" class="janela-topo">Tarefa da transição</h3>
       <label class="campo"><span>Título</span><input id="edTitulo"></label>
       <div class="duas">
         <label class="campo"><span>Responsável</span><input id="edResp" list="dlEquipe"></label>
@@ -273,7 +279,7 @@
       <label class="campo"><span>Situação (anotação livre — ex.: "solicitado 18/07, reiterado 25/07")</span><textarea id="edSituacao" rows="2"></textarea></label>
       <label class="campo"><span>Descrição (linhas com ☐ viram a lista abaixo)</span><textarea id="edDescricao" rows="3"></textarea></label>
       <div id="edChecklist" hidden></div>
-      <div class="ov-acoes">
+      <div class="ov-acoes janela-pe">
         <button class="btn btn-ghost" id="edExcluir" style="color:var(--err);">Excluir</button>
         <button class="btn btn-ghost" id="edCancelar">Cancelar</button>
         <button class="btn" id="edSalvar">Salvar</button>

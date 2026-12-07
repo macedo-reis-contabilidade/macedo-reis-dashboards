@@ -89,7 +89,7 @@ export async function abrirConferenciaCA({ supabase, competencia, linhas, nomeDe
   ov.setAttribute('aria-labelledby', 'caTitulo');
   ov.style.zIndex = '200';
   ov.style.padding = '24px 16px';
-  ov.innerHTML = `<div class="ov-box" style="max-width:1100px;max-height:94vh;">
+  ov.innerHTML = `<div class="ov-box" style="max-width:1100px;max-height:94vh;max-height:min(94vh, 100%);">
     <div class="ov-head"><h3 id="caTitulo">Conferir com o Conta Azul · boletos de ${esc(mesBR(competencia))}</h3>
       <button class="btn btn-ghost btn-sm" id="caFechar" data-janela-fechar>Fechar</button></div>
     <div class="ov-body" id="caBody" style="padding:14px 20px;"></div>

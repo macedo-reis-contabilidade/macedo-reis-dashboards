@@ -50,8 +50,8 @@ export function criarJanelaWhats(def) {
     ov.id = def.ov;
     ov.style.cssText = 'display:none; position:fixed; inset:0; background:var(--overlay); z-index:120; align-items:flex-start; justify-content:center; overflow:auto; padding:32px 16px;';
     ov.innerHTML = `
-    <div role="dialog" aria-modal="true" aria-labelledby="${P}Titulo" style="background:var(--surface); border:1px solid var(--fill-3); border-radius:16px; padding:18px 22px; max-width:1080px; width:100%; min-width:0;">
-      <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px;">
+    <div role="dialog" aria-modal="true" aria-labelledby="${P}Titulo" style="background:var(--surface); border:1px solid var(--fill-3); border-radius:16px; padding:18px 22px; max-width:1080px; width:100%; min-width:0; max-height:100%; overflow-y:auto; overscroll-behavior:contain;">
+      <div class="janela-topo" style="top:-18px; display:flex; align-items:center; justify-content:space-between; gap:12px; margin:-18px -22px 4px; padding:18px 22px 8px; border-radius:16px 16px 0 0;">
         <h3 id="${P}Titulo" style="margin:0; font-size:16px;">${esc(def.titulo)}</h3>
         <button id="${P}Fechar" type="button" data-janela-fechar aria-label="Fechar" style="background:none; border:0; color:var(--text-muted); font-size:24px; cursor:pointer; line-height:1;">&times;</button>
       </div>
@@ -59,7 +59,7 @@ export function criarJanelaWhats(def) {
       <div id="${P}Imagens" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:14px;"></div>
       <p style="margin:12px 0 0; font-size:12.5px; color:var(--text-muted); line-height:1.5;">${esc(def.instrucao)}</p>
       <label style="display:block; margin-top:12px;"><span style="display:block; ${ROTULO} margin-bottom:4px;">A mensagem (dá pra mudar antes de copiar)</span><textarea id="${P}Msg" class="input" rows="8" style="width:100%;"></textarea></label>
-      <div style="display:flex; gap:10px; align-items:center; margin-top:8px; flex-wrap:wrap;">
+      <div class="janela-pe" style="bottom:-18px; display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:4px -22px -18px; padding:8px 22px 18px; border-radius:0 0 16px 16px;">
         <span id="${P}Status" role="status" style="margin-right:auto; font-size:12.5px; color:var(--text-dim);"></span>
         <button class="btn btn-ghost btn-sm" type="button" id="${P}Compartilhar" style="display:none;" title="Manda todas as imagens e a mensagem de uma vez, pelo compartilhar do sistema">Compartilhar todas…</button>
         ${(def.botoes || []).map(b => `<button class="btn btn-ghost btn-sm" type="button" id="${P}${b.id}"${b.titulo ? ` title="${esc(b.titulo)}"` : ''}>${esc(b.rotulo)}</button>`).join('')}

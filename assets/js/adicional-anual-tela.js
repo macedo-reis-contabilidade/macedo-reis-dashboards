@@ -46,7 +46,7 @@ export async function abrirAdicionalAnual({ supabase, email, competencia, aoMuda
   ov.setAttribute('aria-labelledby', 'aaTitulo');
   ov.style.zIndex = '200';
   ov.style.padding = '24px 16px';
-  ov.innerHTML = `<div class="ov-box" style="max-width:1320px;max-height:94vh;">
+  ov.innerHTML = `<div class="ov-box" style="max-width:1320px;max-height:94vh;max-height:min(94vh, 100%);">
     <div class="ov-head"><h3 id="aaTitulo">Honorário adicional anual de ${esc(mesBR(competencia))}</h3>
       <button class="btn btn-ghost btn-sm" id="aaFechar" data-janela-fechar>Fechar</button></div>
     <div class="ov-body" id="aaBody" style="padding:14px 20px;"></div>

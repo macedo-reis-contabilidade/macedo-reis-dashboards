@@ -106,6 +106,12 @@
     .rg-meta { display:flex; gap:16px; flex-wrap:wrap; align-items:center; margin:10px 0 16px; font-size:13px; color:var(--text-muted); }
     .rg-sec { font-size:11px; text-transform:uppercase; letter-spacing:.09em; color:var(--text-dim); margin:20px 0 8px; }
     .rg-acoes { display:flex; gap:10px; justify-content:flex-end; margin-top:14px; flex-wrap:wrap; }
+    /* as janelas cabem na tela e rolam por dentro: o título no alto e os botões do fim ficam presos (07/12/2026; .janela-topo
+       e .janela-pe do style.css; o top e o bottom negativos prendem a faixa na borda da caixa). A caixa termina acima dos
+       110px de baixo da camada: o pé fica longe do balão do assistente */
+    .rg-card { max-height:100%; overflow-y:auto; overscroll-behavior:contain; }
+    .rg-card > .janela-topo { top:-22px; margin:-22px -24px 2px; padding:22px 24px 4px; border-radius:16px 16px 0 0; }
+    .rg-card > .janela-pe { bottom:-26px; margin:4px -24px -26px; padding:10px 24px 26px; border-radius:0 0 16px 16px; }
     .rg-msg { font-size:12.5px; margin-right:auto; align-self:center; color:var(--ok); }
     .rt-bloco { background:var(--fill-1); border-radius:12px; padding:14px 16px 16px; margin-bottom:14px; }
     .rt-bloco > h3 { margin:0 0 12px; font-size:13px; color:var(--text); }
@@ -429,7 +435,7 @@
   <!-- FICHA -->
   <div class="rg-ov" id="ovFicha">
     <div class="rg-card">
-      <h2 id="fiNome">—</h2>
+      <h2 id="fiNome" class="janela-topo">—</h2>
       <div class="rg-meta">
         <span id="fiCnpj"></span>
         <span id="fiCnae"></span>
@@ -599,7 +605,7 @@
         </div>
       </div>
 
-      <div class="rg-acoes">
+      <div class="rg-acoes janela-pe">
         <button class="btn btn-ghost" id="fiFechar">Fechar</button>
       </div>
     </div>
@@ -608,33 +614,33 @@
   <!-- BASE LEGAL -->
   <div class="rg-ov" id="ovBase">
     <div class="rg-card" style="max-width:760px">
-      <h2>Base legal da campanha</h2>
+      <h2 class="janela-topo">Base legal da campanha</h2>
       <p style="font-size:12.5px;color:var(--text-muted);margin:6px 0 14px">Regras verificadas que sustentam a triagem, o simulador e os comunicados. Cada regra mostra os materiais de onde veio, com link pro original no Drive do escritório (material de curso é de uso interno — não vai pra relatório nem comunicado). Conteúdo de leitura — a manutenção é feita fora desta tela.</p>
       <div id="baseLista">Carregando…</div>
-      <div class="rg-acoes"><button class="btn btn-ghost" id="baseFechar">Fechar</button></div>
+      <div class="rg-acoes janela-pe"><button class="btn btn-ghost" id="baseFechar">Fechar</button></div>
     </div>
   </div>
 
   <!-- REFAZER SIMULAÇÕES: resumo -->
   <div class="rg-ov" id="ovRefazer">
     <div class="rg-card" style="max-width:640px">
-      <h2>Simulações refeitas</h2>
+      <h2 class="janela-topo">Simulações refeitas</h2>
       <div id="refazerResumo" style="font-size:13px;line-height:1.55;margin-top:8px"></div>
-      <div class="rg-acoes"><button class="btn btn-ghost" id="refazerFechar">Fechar</button></div>
+      <div class="rg-acoes janela-pe"><button class="btn btn-ghost" id="refazerFechar">Fechar</button></div>
     </div>
   </div>
 
   <!-- RELATÓRIOS DO DOMÍNIO -->
   <div class="rg-ov" id="ovDom">
     <div class="rg-card" style="max-width:900px">
-      <h2>Importar</h2>
+      <h2 class="janela-topo">Importar</h2>
       <p style="font-size:12.5px;color:var(--text-muted);margin:6px 0 10px">Tudo na mesma caixa, na ordem que vier. <b>PDFs do Domínio</b> — Relatório de faturamento (receita e peso do serviço), Simples Nacional / PGDAS (anexo, RBT12 e partilha do DAS; vários meses, vale o mais recente) e Acompanhamento de entradas (% de compras que vira crédito), Acompanhamento de saídas e de serviços (receita por mês, % de vendas para PJ e parcela com ST) — em PDF ou na <b>planilha XLS</b> exportada da Domínio (a planilha traz o CNPJ do cliente, e o % de PJ fica exato; é o formato pra empresa grande) — são lidos direto do papel, sem IA, e nada é gravado até você aplicar. <b>Notas fiscais em XML ou ZIP</b> (NF-e, NFC-e, NFS-e) entram na base da empresa na hora, como no módulo de notas; delas saem % de clientes PJ, mix de alíquotas e a carteira da análise.</p>
       <div class="dom-drop" id="domDrop"><b>Arraste PDF, XLS, XML ou ZIP aqui</b><br>ou clique pra escolher — vários de uma vez</div>
       <input type="file" id="domFile" accept="application/pdf,.pdf,.xml,.zip,application/zip,.xls,.xlsx,.csv" multiple hidden>
       <div class="dom-lidos" id="domLidos"></div>
       <div class="dom-notas" id="domNotas"></div>
       <div id="domPrevia"></div>
-      <div class="rg-acoes">
+      <div class="rg-acoes janela-pe">
         <span class="rg-msg" id="domMsg"></span>
         <button class="btn btn-ghost" id="domFechar">Fechar</button>
         <button class="btn btn-primary" id="domAplicar" disabled>Aplicar</button>

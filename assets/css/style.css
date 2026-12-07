@@ -166,6 +166,29 @@
 .nt-dica { font-size:12.5px; color:var(--text-2); background:var(--fill-1); border:1px solid var(--line); border-radius:8px; padding:8px 10px; margin-top:-6px; }
 @media (max-width:640px){ #ntOverlay .fa-field-row { grid-template-columns:1fr; } }
 
+/* As janelas cabem na tela (07/12/2026, pedido da Thalia, nas Reuniões e depois em todo o sistema): com o texto comprido
+   (o campo cresce com ele, pelo autogrow.js), muitos anexos ou uma lista grande, a janela passava da tela e o fim dela
+   ficava fora, sem rolar. Toda .fa-modal cabe na tela: o título (.fa-modal-head) e o rodapé com o Salvar
+   (.fa-modal-foot) ficam à vista e quem rola é o meio (.fa-modal-body). É o padrão: a tela que diz a altura da janela
+   dela (o <style> da tela vem depois deste arquivo) fica com a dela. O 100% é o que a camada da janela deixa, tirado o
+   espaço em volta; a conta com a tela é pra camada sem esse espaço. */
+.fa-modal { max-height:calc(100vh - 40px); max-height:min(100%, calc(100dvh - 40px)); display:flex; flex-direction:column; }
+.fa-modal > * { flex-shrink:0; }
+.fa-modal > .fa-modal-body { flex:1 1 auto; min-height:0; overflow-y:auto; }
+.fa-modal-body > * { flex-shrink:0; }   /* nada no formulário encolhe; quem rola é o corpo */
+/* A janela que não é .fa-modal (as fichas grandes, as janelas soltas): a caixa tem no máximo a altura da tela
+   (max-height:100% da camada, tirado o espaço em volta) e rola por dentro, e o título fica preso em cima (.janela-topo) e os
+   botões do fim embaixo (.janela-pe), por cima do que rola. Cada janela acerta, pelo espaço de dentro (padding) da caixa: a
+   margem negativa e o espaço da faixa, pra ela cobrir a largura toda com o texto onde estava, e o top e o bottom negativos
+   do mesmo tamanho — o navegador prende a faixa dentro desse espaço, e sem o negativo o texto passaria acima do título e
+   abaixo dos botões. O tests/harness/janelas-cabem.py abre todas as janelas de todas as telas e confere o título e o rodapé
+   à vista, o fim alcançável e que a janela não pula sozinha. */
+.janela-topo { position:sticky; top:0; z-index:3; background:var(--surface); }
+.janela-pe { position:sticky; bottom:0; z-index:3; background:var(--surface); border-top:1px solid var(--line); }
+/* com uma janela aberta, a "?" do tour sai do canto (o Salvar da janela alta fica bem ali, no celular); quem marca o
+   html.com-janela é o assistente do escritório (assistente-escritorio.js) */
+html.com-janela .mrt-help { display:none; }
+
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 

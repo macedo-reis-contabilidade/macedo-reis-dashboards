@@ -116,7 +116,7 @@ const CSS = `
   .fa-modal-overlay { position:fixed; inset:0; background:var(--overlay); display:none; align-items:center; justify-content:center; padding:20px; z-index:100; }
   .fa-modal-overlay.is-open { display:flex; }
   #modalOverlay { z-index:110; }  /* acima do Gerenciar rotinas, que segue aberto por trás */
-  .fa-modal { width:100%; max-width:520px; background:var(--surface); border:1px solid var(--fill-3); border-radius:16px; overflow:hidden; max-height:92vh; display:flex; flex-direction:column; }
+  .fa-modal { width:100%; max-width:520px; background:var(--surface); border:1px solid var(--fill-3); border-radius:16px; overflow:hidden; max-height:92vh; max-height:min(92vh, 100%); display:flex; flex-direction:column; }
   .fa-modal-head { display:flex; align-items:center; justify-content:space-between; padding:18px 22px; border-bottom:1px solid var(--line); }
   .fa-modal-head h3 { margin:0; color:var(--text); font-size:18px; }
   .fa-modal-close { background:none; border:none; color:var(--text-muted); font-size:26px; line-height:1; cursor:pointer; padding:0 4px; }

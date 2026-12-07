@@ -40,7 +40,7 @@ const CSS = `
   .btn-link:hover { text-decoration:underline; }
   #rvOv { position:fixed; inset:0; background:var(--overlay); display:none; align-items:center; justify-content:center; padding:20px; z-index:1000; }
   #rvOv.on { display:flex; }
-  #rvOv .box { width:100%; max-width:560px; background:var(--surface); border:1px solid var(--fill-3); border-radius:14px; max-height:92vh; display:flex; flex-direction:column; }
+  #rvOv .box { width:100%; max-width:560px; background:var(--surface); border:1px solid var(--fill-3); border-radius:14px; max-height:92vh; max-height:min(92vh, 100%); display:flex; flex-direction:column; }
   #rvOv .hd { padding:16px 20px; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; align-items:center; }
   #rvOv .hd h3 { margin:0; font-size:16px; color:var(--text); }
   #rvOv .bd { padding:16px 20px; overflow:auto; display:flex; flex-direction:column; gap:12px; }

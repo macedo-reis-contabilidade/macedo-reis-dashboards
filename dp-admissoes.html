@@ -63,6 +63,11 @@
     .ad-docs .g { font-size:12px; color:var(--text-muted); margin:8px 0 2px; }
     .ad-docs label { display:flex; gap:8px; align-items:center; font-size:13px; color:var(--text); cursor:pointer; }
     .ad-acoes { display:flex; gap:10px; justify-content:flex-end; margin-top:22px; flex-wrap:wrap; }
+    /* a ficha cabe na tela e rola por dentro: o nome no alto e os botões do fim ficam presos (07/12/2026; .janela-topo e
+       .janela-pe do style.css; o top e o bottom negativos prendem a faixa na borda da ficha) */
+    .ad-card { max-height:100%; overflow-y:auto; overscroll-behavior:contain; }
+    .ad-card > .janela-topo { top:-22px; margin:-22px -24px 2px; padding:22px 24px 4px; border-radius:16px 16px 0 0; }
+    .ad-card > .janela-pe { bottom:-26px; margin:8px -24px -26px; padding:14px 24px 26px; border-radius:0 0 16px 16px; }
     .ad-msg { font-size:12.5px; margin-right:auto; align-self:center; color:var(--ok); }
     .ad-msg.er { color:var(--err); }
     .ad-f { display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--text-muted); margin-bottom:10px; }
@@ -193,7 +198,7 @@
   <!-- FICHA -->
   <div class="ad-ov" id="ovFicha">
     <div class="ad-card">
-      <h2 id="fiTitulo">—</h2>
+      <h2 id="fiTitulo" class="janela-topo">—</h2>
       <div class="ad-sub" id="fiEmpresa"></div>
       <div class="ad-nota" id="fiEnvio"></div>
       <div class="ad-meta">
@@ -223,7 +228,7 @@
       <div class="ad-sec">Observações internas</div>
       <textarea class="ad-in" id="fiObs"></textarea>
 
-      <div class="ad-acoes">
+      <div class="ad-acoes janela-pe">
         <span class="ad-msg" id="fiMsg"></span>
         <button class="btn btn-ghost" id="fiFechar">Fechar</button>
         <button class="btn btn-primary" id="fiSalvar">Salvar</button>
