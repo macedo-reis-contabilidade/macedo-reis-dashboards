@@ -8,12 +8,16 @@ mensagens, as duas colunas com o painel aumentado, o que fica guardado ao recarr
 carinha abre o painel, clicar põe no lugar do cursor, os usados por último, Esc e clicar fora fecham, a mensagem só de emoji
 sai maior) e a resposta (20/10/2026, estilo WhatsApp: o "Responder" põe a barra "Respondendo a…" em cima da caixa, Esc e o ✕
 desistem, a enviada leva a citação com quem e o trecho, clicar nela leva até a original, a resposta a uma mensagem que não
-está na tela busca o trecho no banco e a original apagada vira "Mensagem apagada"). O banco do chat entra como dublê, no
+está na tela busca o trecho no banco e a original apagada vira "Mensagem apagada"), o painel de emojis do WhatsApp com a busca
+(07/12/2026) e as reações (07/12/2026: o "Reagir" abre os sete de sempre e o "+", a reação embaixo do balão com quantos e
+quem, trocar e tirar, a de outra pessoa pelo tempo real, o "+" com o painel e a busca, pelo teclado, e o erro que desfaz).
+O banco do chat entra como dublê, no
 window.__mockRpc (as funções chat_*) e nas tabelas do banco falso (tests/harness/supabase.mock.js, que entrega o que muda
 nelas aos canais de tempo real); o SQL do chat tem teste próprio (Postgres local) e as regras puras, em
 tests/chat-equipe.test.mjs. Quem está na tela é o Samuel (financeiro@).
 
     python tests/harness/chat-equipe.py
+    python tests/harness/chat-equipe.py --fotos    # e as fotos das reações e do painel de emojis em .harness/fotos/chat-*.png
 
 Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
@@ -23,8 +27,9 @@ sys.dont_write_bytecode = True
 try: sys.stdout.reconfigure(encoding='utf-8')
 except Exception: pass
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from conferir import montar_site, servir
+from conferir import montar_site, servir, SITE
 
+FOTOS = SITE.parent / 'fotos'
 AGORA = datetime.datetime.now(datetime.timezone.utc)
 T = lambda minutos: (AGORA - datetime.timedelta(minutes=minutos)).isoformat().replace('+00:00', 'Z')
 EU, TH, VI, AD, DI = 'financeiro@macedoereis.com.br', 'fiscal@macedoereis.com.br', 'rh@macedoereis.com.br', 'contabil@macedoereis.com.br', 'diego@macedoereis.com.br'
@@ -41,13 +46,15 @@ MENSAGENS = [
     M('m1', 'c-th', EU, 'Thalia, já saiu a DCTFWeb da padaria?', 40), M('m2', 'c-th', TH, 'Saiu sim, te mando a guia.', 10),
     M('m3', 'c-th', TH, 'manda a guia da Adega?', 5), M('m4', 'c-esc', VI, 'Reunião às 15h na sala.', 90),
     M('m5', 'c-g1', VI, 'Folha da padaria fechada.', 20)]
+# a Thalia reagiu 👍 à minha primeira mensagem
+REACOES = [{'mensagem_id': 'm1', 'email': TH, 'conversa_id': 'c-th', 'emoji': '👍', 'em': T(35)}]
 SEMEAR = """
 (() => {
-  const CONV = %s, MEMB = %s, MSGS = %s;
+  const CONV = %s, MEMB = %s, MSGS = %s, REAC = %s;
   const EU = '%s', PESSOAS = %s;
   let db;
   Object.defineProperty(window, '__mockDb', { configurable: true, get() { return db; }, set(v) {
-    db = v; v.chat_conversas = CONV; v.chat_membros = MEMB; v.chat_mensagens = MSGS;
+    db = v; v.chat_conversas = CONV; v.chat_membros = MEMB; v.chat_mensagens = MSGS; v.chat_reacoes = REAC;
   } });
   const agora = () => new Date().toISOString();
   // o que o banco de verdade faz sozinho na mensagem nova: quem, quando, a conversa sobe na lista e quem mandou já leu
@@ -85,6 +92,22 @@ SEMEAR = """
     if (nome === 'chat_grupo_adicionar') { db.chat_membros.push({ conversa_id: a.c, email: a.email, lido_ate: agora(), silenciada: false }); return { data: null, error: null }; }
     if (nome === 'chat_grupo_renomear') { db.chat_conversas.find(c => c.id === a.c).titulo = a.titulo.trim(); return { data: null, error: null }; }
     if (nome === 'chat_grupo_sair') { db.chat_membros = db.chat_membros.filter(m => !(m.conversa_id === a.c && m.email === EU)); return { data: null, error: null }; }
+    // a reação (07/12/2026): o que a função chat_reagir faz — uma por pessoa, a mesma não muda nada, a tirada fica nula — e o
+    // tempo real avisa as telas; window.__reagirErro faz a próxima falhar
+    if (nome === 'chat_reagir') {
+      if (window.__reagirErro) { window.__reagirErro = false; return { data: null, error: { message: 'erro de teste' } }; }
+      const m = db.chat_mensagens.find(x => x.id === a.p_mensagem), e = a.p_emoji || null;
+      if (!m) return { data: null, error: { message: 'mensagem fora das suas conversas' } };
+      const volta = { data: { mensagem_id: m.id, conversa_id: m.conversa_id, email: EU, emoji: e }, error: null };
+      let r = db.chat_reacoes.find(x => x.mensagem_id === m.id && x.email === EU);
+      if (!r && !e) return volta;
+      if (r && r.emoji === e) return volta;
+      const nova = !r;
+      if (nova) { r = { mensagem_id: m.id, email: EU, conversa_id: m.conversa_id, emoji: e, em: agora() }; db.chat_reacoes.push(r); }
+      else { r.emoji = e; r.em = agora(); }
+      window.__mockEmitir('chat_reacoes', nova ? 'INSERT' : 'UPDATE', r);
+      return volta;
+    }
     return { data: [], error: null };
   };
   // os avisos: o bipe e a notificação (o aviso do Windows) que o chat dispara, e os links de arquivo que ele abre
@@ -97,7 +120,7 @@ SEMEAR = """
   // a tela na frente (o teste muda pra "atrás")
   window.__naFrente = true; document.hasFocus = () => window.__naFrente;
 })();
-""" % (json.dumps(CONVERSAS, ensure_ascii=False), json.dumps(MEMBROS, ensure_ascii=False), json.dumps(MENSAGENS, ensure_ascii=False), EU, json.dumps(sorted([EU, TH, VI, AD, DI])))
+""" % (json.dumps(CONVERSAS, ensure_ascii=False), json.dumps(MEMBROS, ensure_ascii=False), json.dumps(MENSAGENS, ensure_ascii=False), json.dumps(REACOES, ensure_ascii=False), EU, json.dumps(sorted([EU, TH, VI, AD, DI])))
 TOUR = "(() => { const g = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return String(k).startsWith('mr_tour_') ? 'ok' : g.call(this, k); }; })()"
 PNG = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==')
 
@@ -107,9 +130,10 @@ def ok(cond, msg):
     print(('  ✓ ' if cond else '  ✗ ') + msg)
     if not cond: falhas += 1
 
-def main():
+def main(fotos=False):
     from playwright.sync_api import sync_playwright
     montar_site()
+    if fotos: FOTOS.mkdir(parents=True, exist_ok=True)
     srv, porta = servir(); base = f'http://127.0.0.1:{porta}/'
     with sync_playwright() as pw:
         b = pw.chromium.launch()
@@ -124,6 +148,13 @@ def main():
             p.evaluate('l => { window.__mockDb.chat_mensagens.push(l); window.__mockDb.chat_conversas.find(c => c.id === l.conversa_id).ultima_em = l.criada_em; }', linha)
             emitir('chat_mensagens', 'INSERT', linha); p.wait_for_timeout(250)
         linha_de = lambda nome: '.ch-linha:has(b:text-is("' + nome + '"))'
+        def foto(nome, onde='.as-painel'):
+            if not fotos: return
+            p.wait_for_timeout(300)
+            for tema in ('escuro', 'claro'):
+                p.evaluate('t => { if (t === "claro") document.documentElement.setAttribute("data-theme", "light"); else document.documentElement.removeAttribute("data-theme"); }', tema)
+                p.wait_for_timeout(150); p.locator(onde).first.screenshot(path=str(FOTOS / ('chat-' + nome + '-' + tema + '.png')))
+            p.evaluate('() => document.documentElement.removeAttribute("data-theme")')
 
         # 1) a lista: as não lidas (a silenciada não conta no balão), quem está online e quem ainda não tem conversa
         p.goto(base + 'index.html'); p.wait_for_selector('.as-lancador', timeout=6000)
@@ -171,13 +202,17 @@ def main():
         p.fill(caixa, 'Bom dia ')
         p.click('[data-ch="emojis"]'); p.wait_for_selector('.ch-emojis:not([hidden]) .ch-emoji', timeout=2000)
         abas_e = p.eval_on_selector_all('.ch-emoji-aba', 'bs => bs.map(b => b.getAttribute("aria-label"))')
-        ok(p.get_attribute('[data-ch="emojis"]', 'aria-expanded') == 'true' and p.inner_text('.ch-emoji-tit') == 'Carinhas' and abas_e == ['Carinhas', 'Gestos', 'Trabalho', 'Símbolos', 'Festa e lazer'],
-           f'a carinha abre os emojis nas carinhas, com os grupos (ainda sem os usados por último) ({abas_e})')
-        p.click('.ch-emoji-aba[aria-label="Gestos"]'); p.click('.ch-emoji[data-emoji="👍"]')
+        ok(p.get_attribute('[data-ch="emojis"]', 'aria-expanded') == 'true' and p.inner_text('.ch-emoji-tit') == 'Carinhas e pessoas'
+           and abas_e == ['Carinhas e pessoas', 'Animais e natureza', 'Comidas e bebidas', 'Atividades', 'Viagens e lugares', 'Objetos', 'Símbolos']
+           and p.locator('.ch-emoji').count() > 400,
+           f'a carinha abre os emojis nas carinhas e pessoas, com os grupos do WhatsApp (ainda sem os usados por último) ({abas_e}, {p.locator(".ch-emoji").count()})')
+        p.click('.ch-emoji-aba[aria-label="Comidas e bebidas"]')
+        ok(p.inner_text('.ch-emoji-tit') == 'Comidas e bebidas' and p.locator('.ch-emoji[data-emoji="🧉"]').count() == 1, 'trocar de grupo: as comidas e bebidas, com o chimarrão')
+        p.click('.ch-emoji-aba[aria-label="Carinhas e pessoas"]'); p.click('.ch-emoji[data-emoji="👍"]')
         ok(p.input_value(caixa) == 'Bom dia 👍' and p.is_visible('.ch-emojis') and p.get_attribute('.ch-emoji[data-emoji="👍"]', 'aria-label') == 'joinha',
            f'clicar põe o emoji no texto e o painel continua aberto ({p.input_value(caixa)!r})')
         p.evaluate("() => { const t = document.querySelector('.ch-entrada textarea'); t.focus(); t.setSelectionRange(3, 3); }")
-        p.click('.ch-emoji-aba[aria-label="Carinhas"]'); p.click('.ch-emoji[data-emoji="😀"]')
+        p.click('.ch-emoji-aba[aria-label="Carinhas e pessoas"]'); p.click('.ch-emoji[data-emoji="😀"]')
         ok(p.input_value(caixa) == 'Bom😀 dia 👍', f'no lugar do cursor ({p.input_value(caixa)!r})')
         p.press(caixa, 'Escape')
         ok(p.is_hidden('.ch-emojis') and p.is_visible('.ch-v-conversa') and p.get_attribute('[data-ch="emojis"]', 'aria-expanded') == 'false', 'Esc fecha só os emojis (a conversa fica aberta)')
@@ -204,6 +239,83 @@ def main():
            f'pelo teclado: o foco entra no painel, as setas andam e o Enter põe o emoji sem tirar o foco dele ({foco1!r}, {foco2!r})')
         p.keyboard.press('Escape')
         ok(p.is_hidden('.ch-emojis') and p.evaluate('() => document.activeElement.dataset.ch') == 'emojis', 'Esc no painel fecha e o foco volta pro botão da carinha')
+        p.fill(caixa, '')
+        # a busca (07/12/2026): o nome em português, sem acento; o Enter põe o primeiro achado (e não envia a mensagem)
+        n_antes = db('window.__mockDb.chat_mensagens.length')
+        p.click('[data-ch="emojis"]'); p.wait_for_selector('.ch-emojis:not([hidden]) .ch-emoji-busca', timeout=2000)
+        p.fill('.ch-emoji-busca', 'chimarrao')
+        achados = p.eval_on_selector_all('.ch-emoji', 'bs => bs.map(b => b.dataset.emoji)')
+        ok(achados[:1] == ['🧉'] and p.inner_text('.ch-emoji-tit') == 'Achados pra “chimarrao”' and p.eval_on_selector_all('.ch-emoji-aba[aria-pressed="true"]', 'bs => bs.length') == 0,
+           f'buscar "chimarrao" (sem acento) acha o 🧉 ({achados[:3]})')
+        p.press('.ch-emoji-busca', 'Enter'); p.wait_for_timeout(200)
+        ok(p.input_value(caixa) == '🧉' and db('window.__mockDb.chat_mensagens.length') == n_antes and p.is_visible('.ch-emojis'),
+           f'o Enter na busca põe o primeiro achado na caixa e não envia nada ({p.input_value(caixa)!r})')
+        p.fill('.ch-emoji-busca', 'joinha')
+        ok(p.eval_on_selector_all('.ch-emoji', 'bs => bs.map(b => b.dataset.emoji)')[:1] == ['👍'], 'buscar pelo nome do painel ("joinha")')
+        p.fill('.ch-emoji-busca', 'xyzwq')
+        ok(p.locator('.ch-emoji').count() == 0 and p.inner_text('.ch-emoji-tit') == 'Nenhum emoji com “xyzwq”.', 'a busca sem achado diz isso')
+        p.press('.ch-emoji-busca', 'Escape')
+        p.click('[data-ch="emojis"]'); p.wait_for_selector('.ch-emojis:not([hidden]) .ch-emoji', timeout=2000)
+        ok(p.input_value('.ch-emoji-busca') == '' and p.inner_text('.ch-emoji-tit') == 'Usados por último', 'fechar e abrir de novo: a busca limpa, nos usados por último')
+        p.press('.ch-emoji-busca', 'Escape'); p.fill(caixa, '')
+
+        # 3b2) as reações (07/12/2026): a da Thalia embaixo da minha mensagem; o "Reagir" abre os sete e o "+"; reagir, tirar,
+        # reagir igual à dela; a dela que muda pelo tempo real; o "+" com a busca; Esc; pelo teclado; o erro desfaz
+        reac = lambda i: p.eval_on_selector_all('.ch-msg[data-id="' + i + '"] .ch-reac', 'bs => bs.map(b => [b.dataset.emoji, b.querySelector(".ch-reac-n").textContent, b.getAttribute("aria-pressed"), b.title])')
+        ok(reac('m1') == [['👍', '1', 'false', 'Thalia']], f'a reação da Thalia embaixo da minha mensagem: o emoji, quantos e quem ({reac("m1")})')
+        ok(p.locator('.ch-msg[data-id="m2"] .ch-reac').count() == 0 and p.locator('.ch-reagir-barra').count() == 0, 'sem reação, nada embaixo do balão')
+        p.hover('.ch-msg[data-id="m2"]'); p.click('.ch-msg[data-id="m2"] [data-ch="reagir"]')
+        barra_e = p.eval_on_selector_all('.ch-msg[data-id="m2"] .ch-reagir-barra .ch-reagir-e', 'bs => bs.map(b => b.dataset.emoji || b.textContent)')
+        ok(barra_e == ['👍', '❤️', '😂', '😮', '😢', '🙏', '✅', '+'] and p.get_attribute('.ch-msg[data-id="m2"] [data-ch="reagir"]', 'aria-expanded') == 'true',
+           f'o "Reagir" abre os sete de sempre e o "+" ({barra_e})')
+        n_rpc = db('window.__rpcs.length')
+        p.click('.ch-msg[data-id="m2"] .ch-reagir-e[data-emoji="❤️"]'); p.wait_for_timeout(200)
+        rpc = db('window.__rpcs.slice(' + str(n_rpc) + ').filter(r => r.nome === "chat_reagir")')
+        ok(rpc == [{'nome': 'chat_reagir', 'a': {'p_mensagem': 'm2', 'p_emoji': '❤️'}}] and reac('m2') == [['❤️', '1', 'true', 'Você']] and p.locator('.ch-reagir-barra').count() == 0
+           and p.locator('.ch-msg[data-id="m2"] .ch-reac-minha').count() == 1,
+           f'reagir ❤️: vai pro banco, a barra fecha e a reação aparece como minha ({rpc}, {reac("m2")})')
+        p.click('.ch-msg[data-id="m2"] .ch-reac'); p.wait_for_timeout(200)
+        ok(reac('m2') == [] and db('window.__mockDb.chat_reacoes.find(r => r.mensagem_id === "m2" && r.email === "' + EU + '").emoji') is None,
+           'clicar na minha reação tira (no banco, o emoji fica nulo)')
+        p.click('.ch-msg[data-id="m1"] .ch-reac'); p.wait_for_timeout(200)
+        ok(reac('m1') == [['👍', '2', 'true', 'Thalia e você']], f'clicar na reação de outra pessoa: reajo igual ({reac("m1")})')
+        emitir('chat_reacoes', 'UPDATE', {'mensagem_id': 'm1', 'email': TH, 'conversa_id': 'c-th', 'emoji': '😂', 'em': datetime.datetime.now(datetime.timezone.utc).isoformat().replace('+00:00', 'Z')})
+        p.wait_for_timeout(200)
+        ok(reac('m1') == [['👍', '1', 'true', 'Você'], ['😂', '1', 'false', 'Thalia']], f'a Thalia troca a dela pelo tempo real: a tela acompanha ({reac("m1")})')
+        p.hover('.ch-msg[data-id="m3"]'); p.click('.ch-msg[data-id="m3"] [data-ch="reagir"]'); foto('reacoes')
+        p.keyboard.press('Escape')
+        emitir('chat_reacoes', 'INSERT', {'mensagem_id': 'm5', 'email': TH, 'conversa_id': 'c-g1', 'emoji': '🎉', 'em': T(0)})
+        p.wait_for_timeout(150)
+        ok(p.locator('.ch-reac').count() == 2 and p.is_visible('.ch-v-conversa') and not erros, 'a reação de outra conversa não mexe na que está aberta')
+        # o "+": o painel inteiro pra reagir, com o foco na busca; escolher reage e fecha, sem tocar no texto da caixa
+        p.fill(caixa, 'rascunho')
+        p.hover('.ch-msg[data-id="m3"]'); p.click('.ch-msg[data-id="m3"] [data-ch="reagir"]'); p.click('.ch-msg[data-id="m3"] [data-ch="reagir-mais"]')
+        p.wait_for_selector('.ch-emojis:not([hidden]) .ch-emoji', timeout=2000)
+        ok(p.inner_text('.ch-emoji-tit').startswith('Reagir · ') and p.evaluate("() => document.activeElement === document.querySelector('.ch-emoji-busca')")
+           and p.locator('.ch-reagir-barra').count() == 0 and p.get_attribute('[data-ch="emojis"]', 'aria-expanded') == 'false',
+           f'o "+" abre o painel pra reagir, com o foco na busca ({p.inner_text(".ch-emoji-tit")!r})')
+        foto('painel-reagir')
+        p.fill('.ch-emoji-busca', 'fogo')
+        ok(p.eval_on_selector_all('.ch-emoji', 'bs => bs.map(b => b.dataset.emoji)')[:1] == ['🔥'], 'buscar "fogo" acha o 🔥 primeiro')
+        foto('busca-fogo')
+        p.click('.ch-emoji[data-emoji="🔥"]'); p.wait_for_timeout(200)
+        ok(reac('m3') == [['🔥', '1', 'true', 'Você']] and p.is_hidden('.ch-emojis') and p.input_value(caixa) == 'rascunho',
+           f'escolher reage com ele, fecha o painel e não mexe no texto da caixa ({reac("m3")}, {p.input_value(caixa)!r})')
+        # Esc fecha a barra e o foco volta pro "Reagir"
+        p.hover('.ch-msg[data-id="m2"]'); p.click('.ch-msg[data-id="m2"] [data-ch="reagir"]'); p.keyboard.press('Escape')
+        ok(p.locator('.ch-reagir-barra').count() == 0 and p.is_visible('.ch-v-conversa'), 'Esc fecha a barra (a conversa fica aberta)')
+        # pelo teclado: o Enter no "Reagir" põe o foco no 👍, as setas andam, o Enter reage e o foco fica na reação
+        p.focus('.ch-msg[data-id="m2"] [data-ch="reagir"]'); p.keyboard.press('Enter')
+        f1 = p.evaluate('() => document.activeElement && document.activeElement.dataset.emoji')
+        p.keyboard.press('ArrowRight'); f2 = p.evaluate('() => document.activeElement && document.activeElement.dataset.emoji')
+        p.keyboard.press('Enter'); p.wait_for_timeout(200)
+        ok(f1 == '👍' and f2 == '❤️' and reac('m2') == [['❤️', '1', 'true', 'Você']] and p.evaluate('() => document.activeElement && document.activeElement.dataset.ch') == 'reacao',
+           f'pelo teclado: o foco no 👍, a seta anda pro ❤️, o Enter reage e o foco fica na reação ({f1!r}, {f2!r})')
+        # o banco recusa: volta o que era, com o aviso
+        p.evaluate('() => { window.__reagirErro = true; }')
+        p.click('.ch-msg[data-id="m2"] .ch-reac'); p.wait_for_timeout(250)
+        ok(reac('m2') == [['❤️', '1', 'true', 'Você']] and 'Não consegui reagir agora.' in p.inner_text('.ch-v-conversa .ch-erro'),
+           'o banco recusou: a reação volta como era, com o aviso')
         p.fill(caixa, '')
 
         # 3c) responder (20/10/2026, estilo WhatsApp): o "Responder" da mensagem põe a barra em cima da caixa; Esc e o ✕ desistem;
@@ -366,6 +478,29 @@ def main():
         ok(not errosr, f'sem erro de JavaScript na tela sem clique ({errosr[:3]})')
         cx.close()
 
+        # 15b) o banco ainda sem a tabela das reações (07/12/2026): a tela segue sem o "Reagir" e o canal ao vivo não se inscreve
+        # nela (o Supabase recusaria a entrada do canal inteiro, e o banco falso faz o mesmo: CHANNEL_ERROR)
+        cs = b.new_context(viewport={'width': 1400, 'height': 900})
+        s2 = cs.new_page(); erross = []; s2.on('pageerror', lambda e: erross.append(str(e)))
+        s2.add_init_script(TOUR); s2.add_init_script(SEMEAR)
+        s2.add_init_script("window.__mockErroTabela = { chat_reacoes: \"Could not find the table 'public.chat_reacoes' in the schema cache\" }")
+        s2.goto(base + 'index.html'); s2.wait_for_selector('.as-lancador', timeout=6000)
+        s2.click('.as-lancador'); s2.click('.as-aba[data-aba="equipe"]'); s2.wait_for_selector('.ch-linha', timeout=3000)
+        s2.wait_for_timeout(300)
+        s2.click('[data-ch="avisos"]'); s2.wait_for_selector('.ch-pa:not([hidden]) .ch-pa-item', timeout=2000)
+        lig = s2.evaluate("() => { const l = document.querySelector('.ch-pa-item[data-item=\"ligacao\"]'); return l ? l.classList.contains('ch-pa-ok') : null; }")
+        ok(lig is True, f'sem a tabela das reações, o chat segue ao vivo (a ligação no painel dos avisos) ({lig})')
+        s2.keyboard.press('Escape')
+        s2.click(linha_de('Thalia')); s2.wait_for_selector('.ch-v-conversa:not([hidden]) .ch-msg[data-id="m1"]', timeout=3000)
+        s2.wait_for_timeout(300)
+        ouvem = s2.evaluate("() => window.__mockCanais.filter(c => c.nome.startsWith('chat-db:')).map(c => c.ouvintes.filter(o => o.filtro.table === 'chat_reacoes').length)")
+        ok(ouvem == [0] and s2.locator('.ch-msgs [data-ch="reagir"]').count() == 0 and s2.locator('.ch-reacoes').count() == 0 and s2.locator('.ch-msgs [data-ch="responder"]').count() > 0,
+           f'e sem o "Reagir", com o canal ao vivo sem ouvir a tabela ({ouvem})')
+        s2.evaluate("() => { const l = { id: 'mr1', conversa_id: 'c-th', autor: '" + TH + "', texto: 'Recebeu a guia?', anexos: [], criada_em: new Date().toISOString(), apagada_em: null }; window.__mockDb.chat_mensagens.push(l); window.__mockEmitir('chat_mensagens', 'INSERT', l); }")
+        s2.wait_for_selector('.ch-msg[data-id="mr1"]', timeout=3000)
+        ok(s2.locator('.ch-msg[data-id="mr1"] [data-ch="reagir"]').count() == 0 and not erross, f'a mensagem chega na hora, sem o "Reagir", e sem erro de JavaScript ({erross[:3]})')
+        cs.close()
+
         # 16) no celular: nada de aviso nem do botão de avisos
         cel = b.new_context(viewport={'width': 390, 'height': 844}, user_agent='Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148', has_touch=True)
         q = cel.new_page(); errosq = []; q.on('pageerror', lambda e: errosq.append(str(e)))
@@ -452,4 +587,4 @@ def main():
     sys.exit(1 if falhas else 0)
 
 if __name__ == '__main__':
-    main()
+    main(fotos='--fotos' in sys.argv)

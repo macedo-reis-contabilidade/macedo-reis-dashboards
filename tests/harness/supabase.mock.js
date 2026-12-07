@@ -199,7 +199,7 @@ function q(table){
 // window.__mockEmitir(tabela, evento, linha) e quem está online por window.__mockOnline(emails)
 const CANAIS = [];
 // e o atendimento pelo WhatsApp (atendimento.html, 08/11/2026): a conversa e a mensagem, como na publicação do banco
-const TEMPO_REAL = ['chat_mensagens', 'chat_membros', 'chat_conversas', 'atend_conversas', 'atend_mensagens'];
+const TEMPO_REAL = ['chat_mensagens', 'chat_membros', 'chat_conversas', 'chat_reacoes', 'atend_conversas', 'atend_mensagens'];
 function emitir(tabela, evento, linhas) {
   if (!TEMPO_REAL.includes(tabela)) return;
   (Array.isArray(linhas) ? linhas : [linhas]).forEach(l => setTimeout(() => entregar(tabela, evento, copia(l)), 20));
@@ -227,7 +227,8 @@ window.__mockFecharCanal = prefixo => {
 function canal(nome, opcoes) {
   const c = { nome, opcoes, ouvintes: [], eu: null, status: null, removido: false,
     on(tipo, filtro, cb) { c.ouvintes.push({ tipo, filtro: filtro || {}, cb }); return c; },
-    subscribe(cb) { c.status = cb || null; setTimeout(() => { if (cb && !c.removido) cb('SUBSCRIBED'); }, 10); return c; },
+    // como o Supabase: o canal que ouve uma tabela que o banco não tem (a do window.__mockErroTabela) não entra, CHANNEL_ERROR
+    subscribe(cb) { c.status = cb || null; setTimeout(() => { if (!cb || c.removido) return; const sem = window.__mockErroTabela && c.ouvintes.some(o => o.tipo === 'postgres_changes' && window.__mockErroTabela[o.filtro.table]); cb(sem ? 'CHANNEL_ERROR' : 'SUBSCRIBED'); }, 10); return c; },
     async track(meta) { c.eu = (opcoes && opcoes.config && opcoes.config.presence && opcoes.config.presence.key) || 'eu'; setTimeout(() => c.ouvintes.filter(o => o.tipo === 'presence').forEach(o => o.cb({})), 10); return 'ok'; },
     presenceState() { const s = {}; [...ONLINE, ...(c.eu ? [c.eu] : [])].forEach(e => { s[e] = [{}]; }); return s; },
     async unsubscribe() { return 'ok'; } };

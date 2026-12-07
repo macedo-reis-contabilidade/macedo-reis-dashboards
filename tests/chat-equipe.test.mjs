@@ -4,12 +4,16 @@
 // mensagem), a ordem da lista (as conversas pela última mensagem, depois quem ainda não tem conversa comigo), o "visto",
 // o total do balão (sem as silenciadas), o celular (sem aviso), o texto do aviso, como avisar e, desde 26/10/2026, o bipe
 // mais forte, o religar da ligação ao vivo e o painel "Avisos deste computador"; e os emojis (20/10/2026): os grupos do
-// painel, os usados por último, o emoji no lugar do cursor e a mensagem só de emoji. Rodar com: node tests/chat-equipe.test.mjs
+// painel, os usados por último, o emoji no lugar do cursor e a mensagem só de emoji; desde 07/12/2026, o catálogo do painel
+// (assets/js/emojis.js: os grupos do WhatsApp, até o Emoji 12, sem as bandeiras de países, a busca em português) e as reações
+// (a reação válida, trocar e tirar, juntas por emoji e quem reagiu). Rodar com: node tests/chat-equipe.test.mjs
 import { nomeDe, iniciais, outroDa, tituloDaConversa, previaDaUltima, horaDaLista, rotuloDoDia, linkificar, tamanhoBR, nomeSeguro, caminhoDoArquivo,
   conferirArquivos, ehImagem, linhasDaLista, vistoPor, textoDoVisto, naoLidasTotal, ehCelular, textoDoAviso, comoAvisar, esperaDoAviso, LIMITE_ARQUIVO,
   BIPE, esperaParaReligar, diagnosticoDosAvisos, rotuloDosAvisos,
-  linkDoDrive, enviarMensagem, apagarMensagem, conversaDe, EMOJIS, nomeDoEmoji, recentesCom, lerRecentes, inserirNoTexto, soEmojis, MAX_RECENTES, MAX_TEXTO,
-  trechoDaCitada, quemDaCitada, MAX_TRECHO, ehAvisos, acaoDoAviso, TITULO_AVISOS } from '../assets/js/chat-equipe.js';
+  linkDoDrive, enviarMensagem, apagarMensagem, conversaDe, recentesCom, lerRecentes, inserirNoTexto, soEmojis, MAX_RECENTES, MAX_TEXTO,
+  trechoDaCitada, quemDaCitada, MAX_TRECHO, ehAvisos, acaoDoAviso, TITULO_AVISOS,
+  REACOES_RAPIDAS, reacaoValida, reacaoNova, resumoDasReacoes, quemReagiu } from '../assets/js/chat-equipe.js';
+import { GRUPOS, nomeDoEmoji, buscarEmojis, MAIOR_EMOJI as MAX_EMOJI } from '../assets/js/emojis.js';
 import { escapeHtml } from '../assets/js/assistente.js';
 
 let falhas = 0;
@@ -205,28 +209,67 @@ console.log('A resposta:');
 
 console.log('Os emojis:');
 {
-  const todos = EMOJIS.flatMap(g => g.itens.map(([e]) => e));
-  chk('os grupos do painel: carinhas, gestos, trabalho, símbolos, festa e lazer', EMOJIS.map(g => g.id).join() === 'carinhas,gestos,trabalho,simbolos,festa');
-  chk('cada emoji com o nome em português, sem repetir entre os grupos', EMOJIS.every(g => g.itens.length >= 20 && g.itens.every(([e, n]) => e && n && n === n.toLowerCase()))
-    && new Set(todos).size === todos.length, todos.length);
+  const todos = GRUPOS.flatMap(g => g.itens.map(([e]) => e));
+  chk('os grupos do painel, os do WhatsApp: carinhas e pessoas, animais e natureza, comidas e bebidas, atividades, viagens e lugares, objetos, símbolos',
+    GRUPOS.map(g => g.id).join() === 'carinhas,natureza,comidas,atividades,viagens,objetos,simbolos'
+    && GRUPOS.map(g => g.nome).join() === 'Carinhas e pessoas,Animais e natureza,Comidas e bebidas,Atividades,Viagens e lugares,Objetos,Símbolos');
+  chk('mais de 1.400 emojis, cada um com o nome em português, sem repetir entre os grupos', todos.length > 1400
+    && GRUPOS.every(g => g.itens.length >= 70 && g.itens.every(([e, n, p]) => e && typeof n === 'string' && n.trim() === n && n.length > 1 && typeof p === 'string')) && new Set(todos).size === todos.length, todos.length);
   chk('cada um é um emoji só (o que o painel põe é o que a mensagem grande reconhece)', todos.every(e => soEmojis(e, 1)), todos.filter(e => !soEmojis(e, 1)).join(' '));
-  // os mais novos que o Emoji 12 (2019) virariam quadradinho nos computadores antigos
-  const novos = ['🫡', '🥹', '🫶', '🫠', '🥲', '🤌', '🫂', '🥸'];
-  chk('nada além do Emoji 12', !todos.some(e => novos.includes(e)));
-  chk('o nome pelo emoji (o dos usados por último)', nomeDoEmoji('👍') === 'joinha' && nomeDoEmoji('🧉') === 'chimarrão' && nomeDoEmoji('x') === '');
+  chk('o maior cabe no guardado do navegador (' + MAX_EMOJI + ' unidades)', Math.max(...todos.map(e => e.length)) === MAX_EMOJI && MAX_EMOJI <= 16);
+  // os lançados depois do Emoji 12 (2019): no Windows 10 viram quadradinho (a lista, tirada do emojibase-data em 07/12/2026)
+  const NOVOS = '🫠 🥲 🫢 🫣 🫡 🫥 😶‍🌫️ 😮‍💨 🫨 🙂‍↔️ 🙂‍↕️ 🫩 😵‍💫 🥸 🫤 🫪 🥹 ❤️‍🔥 ❤️‍🩹 🩷 🩵 🩶 🫯 🫱 🫲 🫳 🫴 🫷 🫸 🤌 🫰 🫵 🫶 🫀 🫁 🫦 🧔‍♂️ 🧔‍♀️ 🧑‍🦰 🧑‍🦱 🧑‍🦳 🧑‍🦲 🧑‍⚕️ 🧑‍🎓 🧑‍🏫 🧑‍⚖️ 🧑‍🌾 🧑‍🍳 🧑‍🔧 🧑‍🏭 🧑‍💼 🧑‍🔬 🧑‍💻 🧑‍🎤 🧑‍🎨 🧑‍✈️ 🧑‍🚀 🧑‍🚒 🥷 🫅 🤵‍♂️ 🤵‍♀️ 👰‍♂️ 👰‍♀️ 🫃 🫄 👩‍🍼 👨‍🍼 🧑‍🍼 🧑‍🎄 🧌 🫈 🚶‍➡️ 🚶‍♀️‍➡️ 🚶‍♂️‍➡️ 🧎‍➡️ 🧎‍♀️‍➡️ 🧎‍♂️‍➡️ 🧑‍🦯 🧑‍🦯‍➡️ 👨‍🦯‍➡️ 👩‍🦯‍➡️ 🧑‍🦼 🧑‍🦼‍➡️ 👨‍🦼‍➡️ 👩‍🦼‍➡️ 🧑‍🦽 🧑‍🦽‍➡️ 👨‍🦽‍➡️ 👩‍🦽‍➡️ 🏃‍➡️ 🏃‍♀️‍➡️ 🏃‍♂️‍➡️ 🧑‍🩰 🫂 🧑‍🧑‍🧒 🧑‍🧑‍🧒‍🧒 🧑‍🧒 🧑‍🧒‍🧒 🫆 🐈‍⬛ 🫎 🫏 🦬 🦣 🦫 🐻‍❄️ 🦤 🪶 🪽 🐦‍⬛ 🪿 🐦‍🔥 🫍 🦭 🪸 🪼 🪲 🪳 🪰 🪱 🪷 🪻 🪴 🪹 🪺 🪾 🍋‍🟩 🫐 🫒 🫑 🫘 🫚 🫛 🍄‍🟫 🫜 🫓 🫔 🫕 🫖 🫗 🧋 🫙 🛘 🪨 🪵 🛖 🛝 🛻 🛼 🛞 🛟 🪄 🪅 🪩 🪆 🪡 🪢 🪭 🩴 🪮 🪖 🪊 🪗 🪘 🪇 🪈 🪉 🪫 🪙 🪎 🪃 🪚 🪛 ⛓️‍💥 🪝 🪜 🪏 🩼 🩻 🛗 🪞 🪟 🪠 🪤 🪣 🫧 🪥 🪦 🪬 🪧 🪪 🪯 🛜 ⚧️ 🟰 🫟 🏳️‍⚧️'.split(' ');
+  const semFe = e => e.replace(/\uFE0F/g, '');
+  chk('nada além do Emoji 12 (' + NOVOS.length + ' mais novos conferidos)', NOVOS.length > 150 && !todos.some(e => NOVOS.some(n => semFe(n) === semFe(e))),
+    todos.filter(e => NOVOS.some(n => semFe(n) === semFe(e))).join(' '));
+  chk('sem as bandeiras de países e de regiões (no Windows, duas letras); as outras bandeiras ficam', !todos.some(e => /[\u{1F1E6}-\u{1F1FF}\u{E0020}-\u{E007F}]/u.test(e))
+    && ['🏁', '🚩', '🏳️', '🏳️‍🌈'].every(e => todos.includes(e)));
+  chk('o emoji sozinho que já sai colorido, sem o FE0F no fim (o que o teclado manda)', todos.includes('👍') && !todos.includes('👍\uFE0F') && todos.includes('❤️') && todos.includes('✌️'));
+  chk('o nome pelo emoji: o do painel de antes ("joinha", "chimarrão"), com ou sem o FE0F; o que não é do catálogo, vazio',
+    nomeDoEmoji('👍') === 'joinha' && nomeDoEmoji('🧉') === 'chimarrão' && nomeDoEmoji('❤️') === 'coração' && nomeDoEmoji('❤') === 'coração' && nomeDoEmoji('x') === '' && nomeDoEmoji(null) === '');
+  chk('o nome do CLDR entra nas palavras quando o do painel é outro', GRUPOS.flatMap(g => g.itens).find(([e]) => e === '👍')[2].split('|')[0] === 'polegar para cima');
+  const b = t => buscarEmojis(t).map(([e]) => e);
+  chk('a busca: pelo nome do painel, sem acento, pela palavra ("kkk") e pelo começo da palavra', b('joinha')[0] === '👍' && b('chimarrao')[0] === '🧉' && b('Chimarrão')[0] === '🧉'
+    && b('kkk').includes('😂') && b('cora')[0] === '❤️' && b('polegar')[0] === '👍', JSON.stringify([b('cora').slice(0, 3), b('kkk').slice(0, 3)]));
+  chk('a busca: a palavra igual vem antes ("fogo" é o 🔥) e o nome igual primeiro ("ok" é o 🆗)', b('fogo')[0] === '🔥' && b('ok')[0] === '🆗' && b('casa')[0] === '🏠' && b('cerveja')[0] === '🍺',
+    JSON.stringify([b('fogo').slice(0, 3), b('ok').slice(0, 3)]));
+  chk('a busca: duas palavras, as duas valem; nada, ou o que não existe, vem vazio; no máximo o pedido', b('coracao azul')[0] === '💙' && b('').length === 0 && b('   ').length === 0
+    && b('xyzwq').length === 0 && buscarEmojis('a', 5).length === 5 && buscarEmojis(null).length === 0);
   const r1 = recentesCom([], '👍'), r2 = recentesCom(r1, '😀'), r3 = recentesCom(r2, '👍');
   chk('os usados por último: o mais recente primeiro, sem repetir', r1.join() === '👍' && r2.join() === '😀,👍' && r3.join() === '👍,😀');
   const muitos = todos.slice(0, 30).reduce((l, e) => recentesCom(l, e), []);
   chk('no máximo ' + MAX_RECENTES, muitos.length === MAX_RECENTES && muitos[0] === todos[29]);
   chk('o guardado no navegador: só emoji, sem repetir; o que não for, fica de fora', lerRecentes('["👍","😀","👍","oi",3,"<b>"]').join() === '👍,😀' && lerRecentes('{x') .length === 0
-    && lerRecentes(null).length === 0 && lerRecentes('{"a":1}').length === 0 && lerRecentes(JSON.stringify(todos)).length === MAX_RECENTES);
+    && lerRecentes(null).length === 0 && lerRecentes('{"a":1}').length === 0 && lerRecentes(JSON.stringify(todos)).length === MAX_RECENTES
+    && lerRecentes(JSON.stringify(['👩‍❤️‍💋‍👨', '#️⃣'])).length === 2);
   const i1 = inserirNoTexto('Bom dia', 3, 3, '😀'), i2 = inserirNoTexto('Bom dia', 0, 3, '👋'), i3 = inserirNoTexto('', undefined, undefined, '👍'), i4 = inserirNoTexto('fim', null, null, '✅');
   chk('o emoji no lugar do cursor (e no lugar da seleção), com o cursor depois dele', i1.valor === 'Bom😀 dia' && i1.cursor === 5 && i2.valor === '👋 dia' && i2.cursor === 2
     && i3.valor === '👍' && i4.valor === 'fim✅', JSON.stringify([i1, i2, i3, i4]));
   chk('não passa do limite da mensagem', inserirNoTexto('a'.repeat(MAX_TEXTO - 1), MAX_TEXTO - 1, MAX_TEXTO - 1, '👍') === null && inserirNoTexto('a'.repeat(MAX_TEXTO - 2), 0, 0, '👍').valor.length === MAX_TEXTO);
   chk('a mensagem só de emoji (até três): sai maior', soEmojis('👍') && soEmojis(' 👍👍 ') && soEmojis('🎉🎉🎉') && soEmojis('❤️') && soEmojis('✌️ 😀'));
-  chk('o tom de pele, a família e a bandeira contam como um', soEmojis('👋🏽', 1) && soEmojis('👨‍👩‍👧', 1) && soEmojis('🇧🇷', 1));
-  chk('com texto, número ou quatro emojis: o balão normal', !soEmojis('ok 👍') && !soEmojis('👍👍👍👍') && !soEmojis('123') && !soEmojis('#') && !soEmojis('') && !soEmojis(null) && !soEmojis('😀'.repeat(30)));
+  chk('o tom de pele, a família, a bandeira e a tecla contam como um', soEmojis('👋🏽', 1) && soEmojis('👨‍👩‍👧', 1) && soEmojis('🇧🇷', 1) && soEmojis('#️⃣', 1) && soEmojis('1️⃣2️⃣3️⃣'));
+  chk('com texto, número ou quatro emojis: o balão normal', !soEmojis('ok 👍') && !soEmojis('👍👍👍👍') && !soEmojis('123') && !soEmojis('#') && !soEmojis('1\u20e3x')
+    && !soEmojis('') && !soEmojis(null) && !soEmojis('😀'.repeat(30)));
+}
+
+console.log('As reações:');
+{
+  chk('os sete de sempre (os seis do WhatsApp e o ✅), cada um com o nome', REACOES_RAPIDAS.map(([e]) => e).join(' ') === '👍 ❤️ 😂 😮 😢 🙏 ✅'
+    && REACOES_RAPIDAS.every(([e, n]) => reacaoValida(e) && n));
+  chk('a reação que o banco aceita: um emoji só (com tom de pele, a família, a tecla)', reacaoValida('👍') && reacaoValida('👍🏽') && reacaoValida('👨‍👩‍👧') && reacaoValida('#️⃣') && reacaoValida('🏳️‍🌈'));
+  chk('não: texto, dois emojis, espaço, vazio, letra com emoji, HTML', !reacaoValida('ok') && !reacaoValida('👍👍') && !reacaoValida(' 👍') && !reacaoValida('') && !reacaoValida(null)
+    && !reacaoValida('a👍') && !reacaoValida('<b>') && !reacaoValida(7) && !reacaoValida('😀'.repeat(9)));
+  chk('clicar na mesma tira; em outra, troca; sem nenhuma, põe', reacaoNova('👍', '👍') === null && reacaoNova('👍', '❤️') === '❤️' && reacaoNova(null, '👍') === '👍' && reacaoNova('', '👍') === '👍');
+  const R = (email, emoji, min) => ({ email, emoji, em: '2026-12-07T13:' + String(min).padStart(2, '0') + ':00Z' });
+  const lista = [R(TH, '👍', 1), R(VI, '❤️', 2), R(AD, '👍', 3), R(EU, '❤️', 4), R('diego@macedoereis.com.br', '😂', 5), R(EU.toUpperCase(), '❤️', 6), R('fulano@macedoereis.com.br', null, 0)];
+  const res = resumoDasReacoes(lista, EU);
+  chk('juntas por emoji, a mais usada primeiro (no empate, a que veio antes), com quem na ordem e a minha marcada', JSON.stringify(res) === JSON.stringify([
+    { emoji: '👍', n: 2, quem: [TH, AD], minha: false }, { emoji: '❤️', n: 2, quem: [VI, EU], minha: true }, { emoji: '😂', n: 1, quem: ['diego@macedoereis.com.br'], minha: false }]), JSON.stringify(res));
+  chk('sem reação (ou com a tirada), nada', resumoDasReacoes([], EU).length === 0 && resumoDasReacoes(null, EU).length === 0 && resumoDasReacoes([R(TH, null, 1), R(TH, '', 2)], EU).length === 0);
+  chk('quem reagiu: "Você", "Thalia e você", três nomes, e "e mais" depois de quatro', quemReagiu([EU], EU) === 'Você' && quemReagiu([TH, EU], EU) === 'Thalia e você'
+    && quemReagiu([TH, VI, AD], EU) === 'Thalia, Vitória e Adaini' && quemReagiu([TH, VI, AD, EU], EU) === 'Thalia, Vitória, Adaini e você'
+    && quemReagiu([TH, VI, AD, 'diego@macedoereis.com.br', EU], EU) === 'Thalia, Vitória, Adaini e mais 2' && quemReagiu([], EU) === '' && quemReagiu(null, EU) === '',
+    quemReagiu([TH, VI, AD, 'diego@macedoereis.com.br', EU], EU));
 }
 
 console.log('Os avisos do sistema:');

@@ -417,7 +417,7 @@ def main():
            and p.evaluate("() => document.getElementById('vDoc').value") == '11.222.333/0001-81', '5. editar a venda paga: o serviço e o valor não mudam → ' + str(texto(p, '#vServicoFixo')))
         p.fill('#vCidade', 'Outra Cidade')
         p.click('#vSalvar'); p.wait_for_function("() => !document.getElementById('ovVenda').classList.contains('is-open')", timeout=5000)
-        ok(venda(p, 1)['comprador_cidade'] == 'Outra Cidade' and venda(p, 1)['valor'] == 97 and venda(p, 1)['pagamento'] == 'pago' and venda(p, 1)['pago_em'] == '2026-10-20T15:00:00+00:00', '5. os dados de quem comprou mudam, o valor e o pagamento ficam')
+        ok(venda(p, 1)['comprador_cidade'] == 'Outra Cidade' and venda(p, 1)['valor'] == 97 and venda(p, 1)['pagamento'] == 'pago' and venda(p, 1)['pago_em'] == '2026-10-20T15:00:00+00:00', '5. os dados de quem comprou mudam, o valor e o pagamento ficam → ' + str({k: venda(p, 1).get(k) for k in ('comprador_cidade', 'valor', 'pagamento', 'pago_em')}))
         p.screenshot(path=str(fotos / 'escuro-comercial-servicos-vendas.png'), full_page=True)
 
         print('6. Os números')

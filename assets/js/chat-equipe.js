@@ -12,7 +12,12 @@
 // ligado, o que falta e o "Testar o aviso" (diagnosticoDosAvisos). A ligação ao vivo que cai volta sozinha
 // (esperaParaReligar); até voltar, o chat confere a cada minuto.
 // Os emojis (20/10/2026): o botão da carinha ao lado do clipe abre o painel (os usados por último e os grupos); a mensagem
-// só de emoji sai maior.
+// só de emoji sai maior. Desde 07/12/2026, o painel do WhatsApp (os grupos e a busca por nome em português; o catálogo em
+// assets/js/emojis.js, que só carrega quando o painel abre).
+// As reações (07/12/2026, pedido do Samuel: "como é no whats e telegram"): o "Reagir" da mensagem abre 👍 ❤️ 😂 😮 😢 🙏 ✅ e o
+// "+" (o painel inteiro); embaixo do balão, cada emoji com quantos e quem. Uma por pessoa em cada mensagem: reagir de novo
+// troca, a mesma de novo tira. Quem grava é o banco (a função chat_reagir; a tabela chat_reacoes, que só quem está na
+// conversa lê); nos avisos do sistema, não. Reação não toca bipe nem conta como mensagem nova.
 // A resposta (20/10/2026), como no WhatsApp: o "Responder" da mensagem põe a barra "Respondendo a…" em cima da caixa; a
 // mensagem enviada leva a citação (chat_mensagens.responde_a, só da mesma conversa — o banco confere), com quem e o trecho,
 // e clicar nela leva até a original (as páginas anteriores até ela); Esc ou o ✕ desiste.
@@ -311,41 +316,13 @@ export async function conversaDe(sb, destino, eu) {
   return { erro: 'você não está em nenhum grupo chamado "' + String(d.grupo).slice(0, 80) + '"' };
 }
 
-// ---------- os emojis (20/10/2026, pedido do Samuel) ----------
-// O painel da caixa de mensagem: os grupos, cada emoji com o nome em português (o leitor de tela lê e a dica mostra). Sem
-// fonte de fora: sai o emoji do sistema (no Windows, o Segoe UI Emoji) — por isso nada além do Emoji 12 (2019); os mais
-// novos virariam um quadradinho nos computadores mais antigos
-export const EMOJIS = [
-  { id: 'carinhas', nome: 'Carinhas', icone: '😀', itens: [['😀', 'sorriso'], ['😃', 'sorrisão'], ['😄', 'rindo'], ['😁', 'sorriso largo'], ['😆', 'gargalhada'],
-    ['😅', 'riso nervoso'], ['😂', 'chorando de rir'], ['🤣', 'rolando de rir'], ['🙂', 'sorrisinho'], ['😉', 'piscadinha'], ['😊', 'feliz'], ['😇', 'anjinho'],
-    ['🥰', 'apaixonado'], ['😍', 'olhos de coração'], ['😘', 'beijo'], ['😋', 'delícia'], ['😛', 'língua de fora'], ['😜', 'brincadeira'], ['🤪', 'maluquinho'],
-    ['😎', 'de óculos escuros'], ['🤩', 'maravilhado'], ['🥳', 'comemorando'], ['🤗', 'abraço'], ['🤭', 'risadinha'], ['🤫', 'segredo'], ['🤔', 'pensando'],
-    ['🧐', 'analisando'], ['🤨', 'desconfiado'], ['😐', 'sem expressão'], ['😑', 'sem paciência'], ['🙄', 'revirando os olhos'], ['😏', 'sorriso de lado'],
-    ['😬', 'eita'], ['😌', 'aliviado'], ['😴', 'com sono'], ['🤯', 'cabeça explodindo'], ['😮', 'surpreso'], ['😱', 'apavorado'], ['😳', 'envergonhado'],
-    ['🥺', 'por favor'], ['😢', 'triste'], ['😭', 'chorando'], ['😤', 'bufando'], ['😡', 'bravo'], ['🤐', 'boca fechada'], ['🤓', 'nerd']] },
-  { id: 'gestos', nome: 'Gestos', icone: '👍', itens: [['👍', 'joinha'], ['👎', 'não curti'], ['👌', 'certinho'], ['✌️', 'paz'], ['🤞', 'dedos cruzados'],
-    ['🤟', 'te amo'], ['🤙', 'me liga'], ['👏', 'palmas'], ['🙌', 'mãos pro alto'], ['🤝', 'aperto de mão'], ['🙏', 'obrigado'], ['💪', 'força'], ['👋', 'tchau'],
-    ['✋', 'mão levantada'], ['👊', 'soquinho'], ['✍️', 'escrevendo'], ['👀', 'olhando'], ['👉', 'olha isso'], ['👆', 'aqui em cima'], ['👇', 'aqui embaixo'],
-    ['🙋', 'eu'], ['🤷', 'sei lá'], ['🤦', 'mão na testa'], ['🙆', 'tudo certo'], ['🙅', 'não'], ['💁', 'informação']] },
-  { id: 'trabalho', nome: 'Trabalho', icone: '💼', itens: [['💼', 'maleta'], ['📁', 'pasta'], ['📂', 'pasta aberta'], ['🗂️', 'fichário'], ['📄', 'documento'],
-    ['📑', 'páginas'], ['📋', 'prancheta'], ['🧾', 'recibo'], ['📝', 'anotação'], ['✏️', 'lápis'], ['🖊️', 'caneta'], ['📌', 'alfinete'], ['📎', 'clipe'],
-    ['📅', 'calendário'], ['🗓️', 'agenda'], ['⏰', 'despertador'], ['⏳', 'ampulheta'], ['⌛', 'prazo'], ['💻', 'notebook'], ['🖥️', 'computador'],
-    ['🖨️', 'impressora'], ['📞', 'telefone'], ['📱', 'celular'], ['📧', 'e-mail'], ['📨', 'mensagem chegando'], ['📤', 'enviado'], ['📥', 'recebido'],
-    ['📦', 'caixa'], ['💰', 'dinheiro'], ['💸', 'dinheiro voando'], ['💳', 'cartão'], ['🏦', 'banco'], ['🧮', 'ábaco'], ['📈', 'subiu'], ['📉', 'caiu'],
-    ['📊', 'gráfico'], ['🔒', 'cadeado'], ['🔑', 'chave'], ['🏢', 'empresa'], ['☕', 'café']] },
-  { id: 'simbolos', nome: 'Símbolos', icone: '✅', itens: [['✅', 'feito'], ['☑️', 'marcado'], ['✔️', 'certo'], ['❌', 'errado'], ['⚠️', 'atenção'],
-    ['❗', 'importante'], ['❓', 'dúvida'], ['‼️', 'urgente'], ['⭐', 'estrela'], ['🌟', 'brilhando'], ['✨', 'brilho'], ['🔥', 'pegando fogo'], ['⚡', 'rápido'],
-    ['💡', 'ideia'], ['🎯', 'no alvo'], ['🚀', 'foguete'], ['🔄', 'de novo'], ['⬆️', 'pra cima'], ['⬇️', 'pra baixo'], ['➡️', 'pra frente'], ['🔴', 'vermelho'],
-    ['🔵', 'azul'], ['🆗', 'ok'], ['🆕', 'novo'], ['💯', 'cem por cento'], ['❤️', 'coração'], ['💙', 'coração azul'], ['💚', 'coração verde'],
-    ['💛', 'coração amarelo'], ['💜', 'coração roxo'], ['🖤', 'coração preto'], ['💔', 'coração partido']] },
-  { id: 'festa', nome: 'Festa e lazer', icone: '🎉', itens: [['🎉', 'festa'], ['🎊', 'confete'], ['🎂', 'bolo de aniversário'], ['🍰', 'fatia de bolo'],
-    ['🎁', 'presente'], ['🎈', 'balão'], ['🍾', 'champanhe'], ['🥂', 'brinde'], ['🍻', 'cerveja'], ['🧉', 'chimarrão'], ['🍕', 'pizza'], ['🍔', 'hambúrguer'],
-    ['🥩', 'churrasco'], ['🍫', 'chocolate'], ['🍩', 'rosquinha'], ['☀️', 'sol'], ['🌧️', 'chuva'], ['❄️', 'frio'], ['⚽', 'futebol'], ['🏆', 'troféu'],
-    ['🥇', 'medalha'], ['👑', 'coroa'], ['🌷', 'flor'], ['🌻', 'girassol'], ['🐶', 'cachorro'], ['🐱', 'gato'], ['🎶', 'música'], ['🏖️', 'praia'], ['✈️', 'viagem']] }
-];
-const NOME_DO_EMOJI = new Map(EMOJIS.flatMap(g => g.itens));
-export const nomeDoEmoji = e => NOME_DO_EMOJI.get(e) || '';
+// ---------- os emojis (20/10/2026, pedido do Samuel; 07/12/2026, o painel do WhatsApp) ----------
+// O catálogo — os grupos, o nome em português e as palavras da busca — mora em assets/js/emojis.js e só carrega quando o
+// painel abre. Sem fonte de fora: sai o emoji do sistema (no Windows, o Segoe UI Emoji) — por isso nada além do Emoji 12
+// (2019), e nenhuma bandeira de país (no Windows, saem duas letras)
 export const MAX_RECENTES = 16;
+// o mais comprido do catálogo tem 11 unidades do JavaScript (o beijo e o casal, com o ZWJ); o guardado vai até 16
+const MAX_UNIDADES = 16;
 // os usados por último (o mais recente primeiro, sem repetir)
 export const recentesCom = (lista, emoji, max = MAX_RECENTES) => [emoji, ...(Array.isArray(lista) ? lista : []).filter(e => e !== emoji)].slice(0, max);
 // o que estava guardado no navegador: só texto curto, sem repetir — o resto (guardado errado, outro formato) fica de fora
@@ -353,7 +330,7 @@ export function lerRecentes(guardado, max = MAX_RECENTES) {
   let l;
   try { l = JSON.parse(guardado || '[]'); } catch (e) { return []; }
   if (!Array.isArray(l)) return [];
-  return [...new Set(l.filter(e => typeof e === 'string' && e.length > 0 && e.length <= 16 && soEmojis(e, 1)))].slice(0, max);
+  return [...new Set(l.filter(e => typeof e === 'string' && e.length > 0 && e.length <= MAX_UNIDADES && soEmojis(e, 1)))].slice(0, max);
 }
 // o emoji no lugar do cursor (ou da seleção) → { valor, cursor } — null se passar do limite da mensagem
 export function inserirNoTexto(valor, ini, fim, emoji, max = MAX_TEXTO) {
@@ -363,16 +340,53 @@ export function inserirNoTexto(valor, ini, fim, emoji, max = MAX_TEXTO) {
   if (novo.length > max) return null;
   return { valor: novo, cursor: a + emoji.length };
 }
-// a mensagem é só emoji (até max, como no WhatsApp): sai maior, sem o balão. A pessoa com tom de pele, a família (o ZWJ) e a
-// bandeira contam como um
+// a mensagem é só emoji (até max, como no WhatsApp): sai maior, sem o balão. A pessoa com tom de pele, a família (o ZWJ), a
+// bandeira e a tecla (#️⃣, 1️⃣: o número só vale com o desenho da tecla) contam como um
 export function soEmojis(texto, max = 3) {
   const t = String(texto == null ? '' : texto).replace(/\s+/g, '');
   if (!t || t.length > 40) return false;
-  if (!/^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator}|[\u200d\ufe0f\u20e3])+$/u.test(t) || !/\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(t)) return false;
+  if (!/^(?:[#*0-9]\ufe0f?\u20e3|\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator}|[\u200d\ufe0f])+$/u.test(t) || !/\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3/u.test(t)) return false;
   let n;
   try { n = [...new Intl.Segmenter('pt', { granularity: 'grapheme' }).segment(t)].length; }
   catch (e) { n = (t.match(/\p{Extended_Pictographic}(?!\u200d)/gu) || []).length; }
   return n >= 1 && n <= max;
+}
+
+// ---------- as reações (07/12/2026, pedido do Samuel: "como é no whats e telegram") ----------
+// Uma por pessoa em cada mensagem, como no WhatsApp: reagir de novo troca, e a mesma de novo tira. Quem grava é o banco, pela
+// função chat_reagir (confere se a pessoa está na conversa e se é emoji; nos avisos do sistema, não); a tabela chat_reacoes
+// guarda a tirada com o emoji nulo (ninguém apaga linha: o tempo real do Supabase não confere a regra de acesso no DELETE)
+export const REACOES_RAPIDAS = Object.freeze([['👍', 'joinha'], ['❤️', 'coração'], ['😂', 'chorando de rir'], ['😮', 'surpreso'], ['😢', 'triste'], ['🙏', 'obrigado'], ['✅', 'feito']]);
+// a reação que o banco aceita: um emoji só, até 16 caracteres (a conta do banco), sem letra nem espaço
+export function reacaoValida(e) {
+  if (typeof e !== 'string' || !e || /\s|[A-Za-z]/.test(e) || [...e].length > 16) return false;
+  return soEmojis(e, 1);
+}
+// clicar numa reação: a mesma que eu já pus tira (null); outra troca
+export const reacaoNova = (minha, emoji) => (minha && minha === emoji ? null : emoji);
+// as reações de uma mensagem, juntas por emoji → [{ emoji, n, quem: [e-mails, na ordem em que reagiram], minha }]: a mais usada
+// primeiro (no empate, a que veio antes); a tirada (emoji nulo) fica de fora
+export function resumoDasReacoes(lista, eu) {
+  const euMin = String(eu || '').toLowerCase(), grupos = new Map();
+  [...(Array.isArray(lista) ? lista : [])].filter(r => r && r.emoji && r.email)
+    .sort((a, b) => String(a.em || '').localeCompare(String(b.em || '')))
+    .forEach(r => {
+      const g = grupos.get(r.emoji) || { emoji: r.emoji, n: 0, quem: [], minha: false, ordem: grupos.size };
+      const quem = String(r.email).toLowerCase();
+      if (g.quem.includes(quem)) return;
+      g.n++; g.quem.push(quem); if (quem === euMin) g.minha = true;
+      grupos.set(r.emoji, g);
+    });
+  return [...grupos.values()].sort((a, b) => b.n - a.n || a.ordem - b.ordem).map(({ ordem, ...g }) => g);
+}
+// quem reagiu, em palavras: "Você", "Thalia e você", "Thalia, Vitória e Adaini", "Thalia, Vitória, Adaini e mais 2"
+export function quemReagiu(quem, eu) {
+  const euMin = String(eu || '').toLowerCase(), lista = Array.isArray(quem) ? quem : [];
+  const nomes = [...lista.filter(e => e !== euMin).map(nomeDe), ...(lista.includes(euMin) ? ['você'] : [])];
+  if (!nomes.length) return '';
+  const frase = nomes.length === 1 ? nomes[0] : nomes.length <= 4 ? nomes.slice(0, -1).join(', ') + ' e ' + nomes[nomes.length - 1]
+    : nomes.slice(0, 3).join(', ') + ' e mais ' + (nomes.length - 3);
+  return frase.charAt(0).toUpperCase() + frase.slice(1);
 }
 
 // ---------- os ícones (traço, como os do balão) ----------
@@ -408,10 +422,16 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
     vista: ['lista', 'conversa', 'novo', 'grupo'].includes(salvo.vista) ? salvo.vista : 'lista',
     msgs: [], membros: [], temAntigas: false, carregando: false, pendentes: [], busca: '', achadas: null, lidoAoAbrir: null,
     pronto: false, erro: '', caiu: false, confirmarApagar: null, menu: false, emojis: false, abaEmoji: null, respondendo: null,
-    painelAvisos: false, teste: null
+    painelAvisos: false, teste: null,
+    // as reações (07/12/2026): a mensagem com a barra do "Reagir" aberta; a do painel inteiro aberto pra reagir (o "+"); a busca
+    reagindo: null, emojiPara: null, buscaEmoji: ''
   };
   const urls = new Map();   // os links assinados dos arquivos (valem 1 hora)
   const citadas = new Map();   // as mensagens citadas que não estão na página aberta (null = não achou)
+  // as reações das mensagens lidas: id da mensagem → Map(e-mail → { emoji, em }). reacoesOk: null até a sondagem do começo
+  // (sondarReacoes), true com a tabela no banco; sem ela (ou com a leitura que recusa), falso, e a tela segue sem as reações
+  const reacoes = new Map();
+  let reacoesOk = null;
   const avisa = (nome, detail) => { try { window.dispatchEvent(new CustomEvent(nome, { detail })); } catch (e) { /* fora do navegador */ } };
   const espera = ms => new Promise(r => setTimeout(r, ms));
   const novoId = () => (crypto && crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => Math.floor(Math.random() * 16).toString(16)));
@@ -847,10 +867,16 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
         + (m.texto ? '<div class="ch-bolha' + (soEmojis(m.texto) && !m.responde_a && !acao ? ' ch-so-emoji' : '') + '">' + linkificar(escapeHtml(m.texto)) + '</div>' : '')
         + (acao ? '<a class="as-botao ch-acao" href="' + escapeHtml(acao.href) + '">' + escapeHtml(acao.rotulo) + '</a>' : '');
     }
+    // as reações: a barra do "Reagir" (quando aberta) e, embaixo do balão, cada emoji com quantos
+    const reage = podeReagir(m, c);
+    if (reage) corpo += (st.reagindo === m.id ? htmlBarraReagir(m) : '') + htmlReacoes(m);
     let meta = '<time>' + escapeHtml(horaCurta(m.criada_em)) + '</time>';
     if (minha && m._enviando) meta += '<span>enviando…</span>';
     else if (minha && m._erro) meta += '<span class="ch-meta-erro">não foi</span><button type="button" class="as-botao as-botao-link" data-ch="reenviar" data-id="' + escapeHtml(m.id) + '">Tentar de novo</button>';
     else if (minha && m.id === ultimaMinha && !m.apagada_em) { const v = textoDoVisto(m, st.membros, c); if (v) meta += '<span class="ch-visto">' + escapeHtml(v) + '</span>'; }
+    // reagir: a de qualquer um (a minha também, como no WhatsApp), menos a apagada, a que ainda não foi e os avisos
+    if (reage)
+      meta += '<button type="button" class="as-botao as-botao-link ch-reagir" data-ch="reagir" data-id="' + escapeHtml(m.id) + '" aria-expanded="' + (st.reagindo === m.id) + '" aria-label="Reagir a esta mensagem">Reagir</button>';
     // responder: a de qualquer um, menos a apagada e a que ainda não foi (e nos avisos, que são só pra ler)
     if (!avisos && !m.apagada_em && !m._enviando && !m._erro)
       meta += '<button type="button" class="as-botao as-botao-link ch-responder" data-ch="responder" data-id="' + escapeHtml(m.id) + '" aria-label="Responder a esta mensagem">Responder</button>';
@@ -866,9 +892,16 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
     const perto = msgsEl.scrollHeight - msgsEl.scrollTop - msgsEl.clientHeight < 60;
     const ultimaMinha = [...st.msgs].reverse().find(m => m.autor === eu && !m._enviando && !m._erro);
     const nova = st.lidoAoAbrir ? st.msgs.find(m => m.autor !== eu && m.criada_em > st.lidoAoAbrir) : null;
+    // o botão com o foco (o "Reagir", a reação, o "Responder"…) volta a ter o foco depois do desenho: sem isso, uma reação que
+    // chega pelo tempo real, ou o clique que redesenha, joga o foco pra página, e o Esc fecharia o painel inteiro (07/12/2026)
+    const focado = document.activeElement && msgsEl.contains(document.activeElement) ? document.activeElement : null;
+    const comFoco = focado && focado.dataset && focado.dataset.ch
+      ? '[data-ch="' + CSS.escape(focado.dataset.ch) + '"]' + (focado.dataset.id ? '[data-id="' + CSS.escape(focado.dataset.id) + '"]' : '') + (focado.dataset.emoji ? '[data-emoji="' + CSS.escape(focado.dataset.emoji) + '"]' : '')
+      : null;
     msgsEl.innerHTML = (st.temAntigas ? '<div class="ch-antigas"><button type="button" class="as-botao as-botao-link" data-ch="antigas">Ver mensagens anteriores</button></div>' : '')
       + (st.msgs.length ? '' : '<div class="ch-vazio"><p>' + (st.carregando ? 'Lendo as mensagens…' : 'Nenhuma mensagem ainda. Diga oi!') + '</p></div>')
       + st.msgs.map((m, i) => htmlMensagem(m, st.msgs[i - 1], c, ultimaMinha && ultimaMinha.id, nova && nova.id)).join('');
+    if (comFoco) { const b = msgsEl.querySelector(comFoco); if (b) b.focus({ preventScroll: true }); }
     if (manter) msgsEl.scrollTop = msgsEl.scrollHeight - manter;
     else if (fim || perto) msgsEl.scrollTop = msgsEl.scrollHeight;
     preencherImagens();
@@ -936,13 +969,115 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
       achou = st.msgs.some(m => m.id === id);
     }
     if (st.aberta !== aberta) return;
-    if (carregou) desenharMensagens({ manter: msgsEl.scrollHeight - msgsEl.scrollTop });
+    if (carregou) { desenharMensagens({ manter: msgsEl.scrollHeight - msgsEl.scrollTop }); completarReacoes(); }
     const alvo = achou ? msgsEl.querySelector('.ch-msg[data-id="' + CSS.escape(id) + '"]') : null;
     if (!alvo) { mostrarErro('A mensagem respondida não está mais nesta conversa.'); return; }
     alvo.scrollIntoView({ block: 'center' });
     alvo.classList.add('ch-destaque');
     setTimeout(() => alvo.classList.remove('ch-destaque'), 2500);
   }
+  // ---------- as reações (07/12/2026) ----------
+  // dá pra reagir: com a tabela no banco, fora dos avisos do sistema, na mensagem que existe e não foi apagada
+  const podeReagir = (m, c) => reacoesOk === true && !!m && !m.apagada_em && !m._enviando && !m._erro && !ehAvisos(c || conv(m.conversa_id));
+  const reacoesDe = id => [...(reacoes.get(id) || new Map()).entries()].map(([email, r]) => ({ email, emoji: r.emoji, em: r.em }));
+  const minhaReacao = id => { const r = (reacoes.get(id) || new Map()).get(eu); return r ? r.emoji : null; };
+  // a linha do banco (ou a da tela, antes de o banco responder): a tirada sai do mapa
+  function guardarReacao(r) {
+    if (!r || !r.mensagem_id || !r.email) return;
+    const quem = String(r.email).toLowerCase(), mapa = reacoes.get(r.mensagem_id) || new Map();
+    if (r.emoji) mapa.set(quem, { emoji: String(r.emoji), em: r.em || '' }); else mapa.delete(quem);
+    reacoes.set(r.mensagem_id, mapa);
+  }
+  // as reações das mensagens que estão na tela, de 100 em 100 → se veio alguma. Sem a tabela (o banco ainda sem as reações) ou
+  // com a leitura recusada, a tela segue sem elas
+  async function carregarReacoes(ids) {
+    const lista = [...new Set((ids || []).filter(id => id && st.msgs.some(m => m.id === id && !m._enviando && !m._erro)))];
+    if (reacoesOk !== true || !lista.length) return false;
+    let veio = false;
+    for (let i = 0; i < lista.length; i += 100) {
+      const parte = lista.slice(i, i + 100);
+      let data, error;
+      try { ({ data, error } = await supabase.from('chat_reacoes').select('mensagem_id, email, emoji, em').in('mensagem_id', parte)); } catch (e) { error = e; }
+      if (error) {
+        if (/chat_reacoes|PGRST205|42P01|schema cache/i.test(String((error && (error.code || '')) + ' ' + (error && error.message || '')))) { reacoesOk = false; return true; }
+        return veio;
+      }
+      parte.forEach(id => reacoes.set(id, new Map()));
+      (data || []).forEach(r => { guardarReacao(r); if (r && r.emoji) veio = true; });
+    }
+    return veio;
+  }
+  // as que ainda não li (a página nova, a mensagem que chegou): lê e redesenha só se veio alguma
+  async function completarReacoes() {
+    const aberta = st.aberta;
+    const faltam = st.msgs.filter(m => !m._enviando && !m._erro && !reacoes.has(m.id)).map(m => m.id);
+    if (await carregarReacoes(faltam) && st.aberta === aberta && st.vista === 'conversa') desenharMensagens();
+  }
+  function htmlBarraReagir(m) {
+    const minha = minhaReacao(m.id);
+    return '<div class="ch-reagir-barra" role="toolbar" aria-label="Reagir com">'
+      + REACOES_RAPIDAS.map(([e, n]) => '<button type="button" class="ch-reagir-e" data-ch="reagir-com" data-id="' + escapeHtml(m.id) + '" data-emoji="' + escapeHtml(e) + '"'
+        + ' aria-pressed="' + (minha === e) + '" aria-label="' + escapeHtml(n) + '" title="' + escapeHtml(minha === e ? n + ' (clique de novo pra tirar)' : n) + '">' + e + '</button>').join('')
+      + '<button type="button" class="ch-reagir-e ch-reagir-mais" data-ch="reagir-mais" data-id="' + escapeHtml(m.id) + '" aria-label="Mais emojis" title="Mais emojis">+</button></div>';
+  }
+  function htmlReacoes(m) {
+    const lista = resumoDasReacoes(reacoesDe(m.id), eu);
+    if (!lista.length) return '';
+    return '<div class="ch-reacoes">' + lista.map(r => {
+      const quem = quemReagiu(r.quem, eu);
+      return '<button type="button" class="ch-reac' + (r.minha ? ' ch-reac-minha' : '') + '" data-ch="reacao" data-id="' + escapeHtml(m.id) + '" data-emoji="' + escapeHtml(r.emoji) + '" aria-pressed="' + r.minha + '"'
+        + ' title="' + escapeHtml(quem) + '" aria-label="' + escapeHtml(r.emoji + ' ' + r.n + ': ' + quem + (r.minha ? '. Clique pra tirar a sua.' : '. Clique pra reagir igual.')) + '">'
+        + '<span class="ch-reac-e" aria-hidden="true">' + escapeHtml(r.emoji) + '</span><span class="ch-reac-n" aria-hidden="true">' + r.n + '</span></button>';
+    }).join('') + '</div>';
+  }
+  // reagir (emoji nulo = tirar): a tela mostra na hora, o banco confere; deu erro, volta o que era
+  async function reagir(id, emoji) {
+    const m = st.msgs.find(x => x.id === id);
+    st.reagindo = null;
+    if (!podeReagir(m) || (emoji && !reacaoValida(emoji))) { desenharMensagens(); return; }
+    const antes = (reacoes.get(id) || new Map()).get(eu) || null;
+    guardarReacao({ mensagem_id: id, email: eu, emoji: emoji || null, em: new Date().toISOString() });
+    desenharMensagens();
+    let error;
+    try { ({ error } = await supabase.rpc('chat_reagir', { p_mensagem: id, p_emoji: emoji || null })); } catch (e) { error = e; }
+    if (error) {
+      guardarReacao({ mensagem_id: id, email: eu, emoji: antes ? antes.emoji : null, em: antes ? antes.em : '' });
+      if (st.aberta === m.conversa_id) desenharMensagens();
+      mostrarErro(/apagada/i.test(String((error && error.message) || '')) ? 'Essa mensagem foi apagada.' : 'Não consegui reagir agora.');
+      return;
+    }
+    if (emoji) { recentes = recentesCom(recentes, emoji); gravarLocal(CHAVE_EMOJIS, JSON.stringify(recentes)); }
+    try { ctl.anunciar(emoji ? 'Você reagiu com ' + emoji + '.' : 'Reação tirada.'); } catch (e) { /* sem leitor */ }
+  }
+  // a reação que chegou pelo tempo real (a de outra pessoa, ou a minha de outra tela): só a da conversa na tela redesenha
+  function aoReagir(r) {
+    if (!r || !r.mensagem_id || reacoesOk !== true) return;
+    if (!reacoes.has(r.mensagem_id) && !st.msgs.some(m => m.id === r.mensagem_id)) return;
+    guardarReacao(r);
+    if (st.vista === 'conversa' && st.msgs.some(m => m.id === r.mensagem_id)) desenharMensagens();
+  }
+  // a tabela das reações existe? Só com ela o canal ao vivo se inscreve nas reações: a inscrição numa tabela que o banco não
+  // tem derruba o canal inteiro (o Supabase recusa a entrada), e o chat ficaria sem tempo real. Sem ela, ou sem conseguir
+  // ler, a tela segue sem o "Reagir" até a próxima vez que a tela abrir. A conversa já aberta ganha as reações na hora
+  async function sondarReacoes() {
+    let error = null;
+    try { ({ error } = await supabase.from('chat_reacoes').select('mensagem_id').limit(1)); } catch (e) { error = e || true; }
+    reacoesOk = !error;
+    if (reacoesOk && st.vista === 'conversa' && st.msgs.length) { desenharMensagens(); completarReacoes(); }
+    return reacoesOk;
+  }
+  function abrirBarraReagir(id, { teclado = false } = {}) {
+    st.reagindo = st.reagindo === id ? null : id;
+    fecharEmojis(); desenharMensagens();
+    if (st.reagindo && teclado) { const b = msgsEl.querySelector('.ch-reagir-barra .ch-reagir-e'); if (b) b.focus({ preventScroll: true }); }
+  }
+  function fecharBarraReagir({ foco = false } = {}) {
+    const id = st.reagindo;
+    if (!id) return;
+    st.reagindo = null; desenharMensagens();
+    if (foco) { const b = msgsEl.querySelector('[data-ch="reagir"][data-id="' + CSS.escape(id) + '"]'); if (b) b.focus({ preventScroll: true }); }
+  }
+
   // as imagens: o link assinado (1 hora), em lote
   async function preencherImagens() {
     const imgs = [...msgsEl.querySelectorAll('.ch-img img:not([src])')];
@@ -980,7 +1115,7 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
     const g = ++geracao;
     const trocou = st.aberta !== id;
     st.aberta = id; st.vista = 'conversa'; st.menu = false; st.confirmarApagar = null;
-    if (trocou) { st.msgs = []; st.membros = []; st.temAntigas = false; st.pendentes = []; desenharPendentes(); ta.value = ''; ajustar(); fecharEmojis(); st.respondendo = null; desenharRespondendo(); }
+    if (trocou) { st.msgs = []; st.membros = []; st.temAntigas = false; st.pendentes = []; desenharPendentes(); ta.value = ''; ajustar(); fecharEmojis(); st.respondendo = null; st.reagindo = null; desenharRespondendo(); }
     aplicarSoLer();
     st.lidoAoAbrir = c.nao_lidas ? c.lido_ate : null;
     guardarAba(); aplicarColunas(); desenharLista(); desenharCabecalho(); fecharMenu();
@@ -1005,13 +1140,17 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
       const alvo = msgsEl.querySelector('.ch-msg[data-id="' + CSS.escape(destacar) + '"]');
       if (alvo) { alvo.classList.add('ch-destaque'); alvo.scrollIntoView({ block: 'center' }); setTimeout(() => alvo.classList.remove('ch-destaque'), 2500); }
     }
+    completarReacoes();
     if (vendo(id)) marcarLido();
     if (!celular && !soLer() && (mostrar || ctl.ativa())) setTimeout(() => { if (st.aberta === id && conversaNaTela(id)) ta.focus({ preventScroll: true }); }, 30);
   }
   const mesclar = (a, b) => { const m = new Map(); [...a, ...b].forEach(x => m.set(x.id, { ...(m.get(x.id) || {}), ...x })); return [...m.values()].sort(porData); };
   async function recarregarAberta() {
     const id = st.aberta;
-    try { const lst = await carregarMensagens(id); if (st.aberta !== id) return; st.msgs = mesclar(st.msgs, lst); desenharMensagens(); if (vendo(id)) marcarLido(); } catch (e) { /* fica o que já está */ }
+    try { const lst = await carregarMensagens(id); if (st.aberta !== id) return; st.msgs = mesclar(st.msgs, lst); desenharMensagens(); if (vendo(id)) marcarLido(); } catch (e) { return; /* fica o que já está */ }
+    // as reações de novo (a ligação caiu: alguma pode ter chegado ou saído sem o tempo real)
+    await carregarReacoes(st.msgs.map(m => m.id));
+    if (st.aberta === id && st.vista === 'conversa') desenharMensagens();
   }
   // lido até a última mensagem da conversa (a hora do banco, não a do computador)
   let timerLido = null;
@@ -1058,33 +1197,78 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
   vConversa.addEventListener('dragleave', ev => { if (!vConversa.contains(ev.relatedTarget)) vConversa.classList.remove('ch-soltar'); });
   vConversa.addEventListener('drop', ev => { vConversa.classList.remove('ch-soltar'); if (!soLer() && ev.dataTransfer && ev.dataTransfer.files.length) { ev.preventDefault(); adicionarArquivos(ev.dataTransfer.files); } });
 
-  // ---------- os emojis (20/10/2026) ----------
-  // o botão da carinha abre o painel por cima da caixa: os usados por último (guardados neste navegador) e os grupos; clicar
-  // põe o emoji no lugar do cursor e o painel fica aberto pra pôr outros; Esc, clicar fora ou enviar fecha
+  // ---------- os emojis (20/10/2026; 07/12/2026, o painel do WhatsApp) ----------
+  // o botão da carinha abre o painel por cima da caixa: a busca, os usados por último (guardados neste navegador) e os grupos
+  // do WhatsApp; clicar põe o emoji no lugar do cursor e o painel fica aberto pra pôr outros; Esc, clicar fora ou enviar
+  // fecha. O "+" da barra do "Reagir" abre o mesmo painel pra reagir: aí clicar reage e fecha. O catálogo (assets/js/emojis.js)
+  // só carrega na primeira vez que o painel abre
   const CHAVE_EMOJIS = 'mr_chat_emojis:' + eu;
   let recentes = lerRecentes(lerLocal(CHAVE_EMOJIS));
+  let catalogo = null, lendoCatalogo = null, catalogoFalhou = false;
+  function carregarCatalogo() {
+    if (catalogo) return Promise.resolve(catalogo);
+    if (!lendoCatalogo) lendoCatalogo = import('./emojis.js').then(m => { catalogo = m; catalogoFalhou = false; return m; })
+      .catch(() => { lendoCatalogo = null; catalogoFalhou = true; return null; });
+    return lendoCatalogo;
+  }
   function gruposDeEmoji() {
-    return (recentes.length ? [{ id: 'recentes', nome: 'Usados por último', icone: '🕘', itens: recentes.map(e => [e, nomeDoEmoji(e)]) }] : []).concat(EMOJIS);
+    return (recentes.length ? [{ id: 'recentes', nome: 'Usados por último', icone: '🕘', itens: recentes.map(e => [e, catalogo ? catalogo.nomeDoEmoji(e) : '']) }] : [])
+      .concat(catalogo ? catalogo.GRUPOS : []);
+  }
+  // o painel: a busca fica (o que se digita nela não se perde); cada mudança refaz as abas, o título e a grade
+  function montarPainelEmojis() {
+    if (emojisEl.querySelector('.ch-emoji-busca')) return;
+    emojisEl.innerHTML = '<div class="ch-emoji-topo"><input type="search" class="ch-emoji-busca" maxlength="40" autocomplete="off" spellcheck="false" placeholder="Buscar emoji" aria-label="Buscar emoji"></div>'
+      + '<div class="ch-emoji-abas" role="toolbar" aria-label="Grupos de emojis"></div><div class="ch-emoji-tit" aria-live="polite"></div><div class="ch-emoji-grade" role="group"></div>';
+    const bx = emojisEl.querySelector('.ch-emoji-busca');
+    bx.addEventListener('input', () => { st.buscaEmoji = bx.value; desenharEmojis(); });
+    bx.addEventListener('keydown', ev => {
+      // o Enter escolhe o primeiro achado (e não envia a mensagem); a seta pra baixo entra na grade
+      if (ev.key === 'Enter') { ev.preventDefault(); ev.stopPropagation(); const b = emojisEl.querySelector('.ch-emoji'); if (b) escolherEmoji(b.dataset.emoji, true); }
+      else if (ev.key === 'ArrowDown') { const b = emojisEl.querySelector('.ch-emoji'); if (b) { ev.preventDefault(); b.focus({ preventScroll: false }); } }
+    });
   }
   function desenharEmojis() {
+    montarPainelEmojis();
+    const abasEl = emojisEl.querySelector('.ch-emoji-abas'), titEl = emojisEl.querySelector('.ch-emoji-tit'), grade = emojisEl.querySelector('.ch-emoji-grade');
+    const bx = emojisEl.querySelector('.ch-emoji-busca');
+    if (bx.value !== st.buscaEmoji) bx.value = st.buscaEmoji;
+    bx.placeholder = st.emojiPara ? 'Buscar emoji pra reagir' : 'Buscar emoji';
+    emojisEl.setAttribute('aria-label', st.emojiPara ? 'Reagir com um emoji' : 'Emojis');
+    if (!catalogo) {
+      abasEl.innerHTML = ''; grade.innerHTML = '';
+      titEl.textContent = catalogoFalhou ? 'Não consegui abrir os emojis agora. Feche e abra de novo.' : 'Abrindo os emojis…';
+      return;
+    }
     const grupos = gruposDeEmoji();
     const atual = grupos.find(g => g.id === st.abaEmoji) || grupos[0];
     st.abaEmoji = atual.id;
-    emojisEl.innerHTML = '<div class="ch-emoji-abas" role="toolbar" aria-label="Grupos de emojis">'
-      + grupos.map(g => '<button type="button" class="ch-emoji-aba" data-aba-emoji="' + g.id + '" aria-pressed="' + (g.id === atual.id) + '" aria-label="' + escapeHtml(g.nome) + '" title="' + escapeHtml(g.nome) + '">' + g.icone + '</button>').join('')
-      + '</div><div class="ch-emoji-tit">' + escapeHtml(atual.nome) + '</div>'
-      + '<div class="ch-emoji-grade" role="group" aria-label="' + escapeHtml(atual.nome) + '">'
-      + atual.itens.map(([e, n]) => '<button type="button" class="ch-emoji" data-emoji="' + escapeHtml(e) + '" aria-label="' + escapeHtml(n || e) + '"' + (n ? ' title="' + escapeHtml(n) + '"' : '') + '>' + escapeHtml(e) + '</button>').join('')
-      + '</div>';
+    const termo = st.buscaEmoji.trim();
+    const itens = termo ? catalogo.buscarEmojis(termo) : atual.itens;
+    abasEl.innerHTML = grupos.map(g => '<button type="button" class="ch-emoji-aba" data-aba-emoji="' + g.id + '" aria-pressed="' + (!termo && g.id === atual.id) + '" aria-label="' + escapeHtml(g.nome) + '" title="' + escapeHtml(g.nome) + '">' + g.icone + '</button>').join('');
+    const titulo = termo ? (itens.length ? 'Achados pra “' + termo + '”' : 'Nenhum emoji com “' + termo + '”.') : atual.nome;
+    titEl.textContent = (st.emojiPara ? 'Reagir · ' : '') + titulo;
+    grade.setAttribute('aria-label', titulo);
+    grade.innerHTML = itens.map(([e, n]) => '<button type="button" class="ch-emoji" data-emoji="' + escapeHtml(e) + '" aria-label="' + escapeHtml(n || e) + '"' + (n ? ' title="' + escapeHtml(n) + '"' : '') + '>' + escapeHtml(e) + '</button>').join('');
+    grade.scrollTop = 0;
   }
-  function abrirEmojis() {
-    st.emojis = true; st.abaEmoji = null;   // abre nos usados por último (sem eles, nas carinhas)
+  // abre nos usados por último (sem eles, nas carinhas); para = a mensagem, quando é pra reagir (o "+" da barra do "Reagir")
+  function abrirEmojis({ para = null, teclado = false } = {}) {
+    st.emojis = true; st.abaEmoji = null; st.emojiPara = para; st.buscaEmoji = '';
     desenharEmojis(); emojisEl.hidden = false;
-    emojiBtn.setAttribute('aria-expanded', 'true'); emojiBtn.classList.add('ch-ligado');
+    if (!para) { emojiBtn.setAttribute('aria-expanded', 'true'); emojiBtn.classList.add('ch-ligado'); }
+    // pra reagir, o foco vai pra busca (no celular, não: abriria o teclado); pelo teclado, no primeiro emoji
+    const focar = () => {
+      if (!st.emojis) return;
+      const alvo = para && !celular ? emojisEl.querySelector('.ch-emoji-busca') : teclado ? emojisEl.querySelector('.ch-emoji') : null;
+      if (alvo) alvo.focus({ preventScroll: true });
+    };
+    if (catalogo) focar();
+    else carregarCatalogo().then(() => { if (st.emojis) { desenharEmojis(); focar(); } });
   }
   function fecharEmojis() {
     if (!st.emojis) return;
-    st.emojis = false; emojisEl.hidden = true;
+    st.emojis = false; st.emojiPara = null; st.buscaEmoji = ''; emojisEl.hidden = true;
     emojiBtn.setAttribute('aria-expanded', 'false'); emojiBtn.classList.remove('ch-ligado');
   }
   // pelo mouse, o cursor volta pra caixa; pelo teclado, o foco fica no emoji (pra pôr outro sem voltar ao painel)
@@ -1098,7 +1282,22 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
     recentes = recentesCom(recentes, e);
     gravarLocal(CHAVE_EMOJIS, JSON.stringify(recentes));
   }
-  // as setas andam pela grade
+  // o emoji escolhido no painel: pra reagir, reage e fecha (o foco volta pro "Reagir" da mensagem, ou pra caixa); senão, vai
+  // pro texto
+  function escolherEmoji(e, peloTeclado) {
+    const id = st.emojiPara;
+    if (!id) return inserirEmoji(e, peloTeclado);
+    fecharEmojis();
+    reagir(id, reacaoNova(minhaReacao(id), e));
+    if (peloTeclado) focarReagir(id); else if (!celular) ta.focus({ preventScroll: true });
+  }
+  // depois de reagir pelo teclado: o foco na reação (ou no "Reagir" da mensagem, se ela saiu)
+  function focarReagir(id, emoji = null) {
+    const b = (emoji && msgsEl.querySelector('[data-ch="reacao"][data-id="' + CSS.escape(id) + '"][data-emoji="' + CSS.escape(emoji) + '"]'))
+      || msgsEl.querySelector('[data-ch="reagir"][data-id="' + CSS.escape(id) + '"]');
+    if (b) b.focus({ preventScroll: true });
+  }
+  // as setas andam pela grade (pra cima, da primeira linha, volta pra busca)
   emojisEl.addEventListener('keydown', ev => {
     const b = ev.target.closest('.ch-emoji');
     if (!b) return;
@@ -1108,8 +1307,18 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
     const d = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: cols, ArrowUp: -cols }[ev.key];
     if (d == null) return;
     ev.preventDefault();
+    if (ev.key === 'ArrowUp' && i + d < 0) { const bx = emojisEl.querySelector('.ch-emoji-busca'); if (bx) bx.focus({ preventScroll: true }); return; }
     const alvo = todos[Math.min(todos.length - 1, Math.max(0, i + d))];
     if (alvo) alvo.focus({ preventScroll: false });
+  });
+  // a barra do "Reagir": as setas andam pelos emojis
+  msgsEl.addEventListener('keydown', ev => {
+    const b = ev.target.closest('.ch-reagir-e');
+    const d = b ? { ArrowRight: 1, ArrowLeft: -1 }[ev.key] : null;
+    if (!d) return;
+    ev.preventDefault();
+    const todos = [...b.parentElement.querySelectorAll('.ch-reagir-e')];
+    todos[(todos.indexOf(b) + d + todos.length) % todos.length].focus({ preventScroll: true });
   });
 
   async function enviar(reenvio = null) {
@@ -1142,6 +1351,7 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
       if (r.erro) throw new Error(r.erro);
       const data = r.mensagem;
       Object.assign(m, { autor: eu, criada_em: new Date().toISOString(), ...data, anexos: data.anexos || anexos, _enviando: false, _erro: null, _pendentes: null });
+      if (!reacoes.has(id)) reacoes.set(id, new Map());
       const c = conv(conversaId);
       if (c) { Object.assign(c, { ultima_em: m.criada_em, ultima_autor: eu, ultima_texto: m.texto, ultima_anexos: anexos.length, ultima_apagada: false, lido_ate: m.criada_em }); }
     } catch (e) { m._enviando = false; m._erro = (e && e.message) || 'A mensagem não foi.'; }
@@ -1249,7 +1459,7 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
   // ---------- os cliques (um ouvinte só) ----------
   el.addEventListener('click', async ev => {
     const emo = ev.target.closest('.ch-emoji');
-    if (emo && el.contains(emo)) { inserirEmoji(emo.dataset.emoji, ev.detail === 0); return; }
+    if (emo && el.contains(emo)) { escolherEmoji(emo.dataset.emoji, ev.detail === 0); return; }
     const abaE = ev.target.closest('.ch-emoji-aba');
     if (abaE && el.contains(abaE)) {
       st.abaEmoji = abaE.dataset.abaEmoji; desenharEmojis();
@@ -1259,7 +1469,10 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
     }
     if (st.emojis && !ev.target.closest('.ch-emojis') && !ev.target.closest('[data-ch="emojis"]') && ev.target !== ta) fecharEmojis();
     const alvo = ev.target.closest('[data-ch], .ch-linha, .ch-achada, .ch-img, .ch-arq[data-caminho]');
-    if (!alvo || !el.contains(alvo)) { if (st.menu && !ev.target.closest('.ch-menu-lugar')) fecharMenu(); return; }
+    // a barra do "Reagir" aberta: clicar fora dela fecha (e o clique segue valendo)
+    const fecharBarra = !!st.reagindo && !ev.target.closest('.ch-reagir-barra') && !(alvo && alvo.dataset.ch === 'reagir');
+    if (!alvo || !el.contains(alvo)) { if (fecharBarra) fecharBarraReagir(); if (st.menu && !ev.target.closest('.ch-menu-lugar')) fecharMenu(); return; }
+    if (fecharBarra) fecharBarraReagir();
     if (st.menu && !alvo.closest('.ch-menu-lugar')) fecharMenu();
     if (alvo.classList.contains('ch-linha')) {
       if (alvo.dataset.conversa) return abrirConversa(alvo.dataset.conversa);
@@ -1313,6 +1526,14 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
     else if (k === 'apagar-sim') apagar(alvo.dataset.id);
     else if (k === 'reenviar') { const m = st.msgs.find(x => x.id === alvo.dataset.id); if (m) enviar(m); }
     else if (k === 'responder') responder(alvo.dataset.id);
+    // as reações (07/12/2026): a barra do "Reagir", o emoji dela, o "+" (o painel inteiro) e a reação embaixo do balão
+    else if (k === 'reagir') abrirBarraReagir(alvo.dataset.id, { teclado: ev.detail === 0 });
+    else if (k === 'reagir-com' || k === 'reacao') {
+      const id = alvo.dataset.id, emoji = alvo.dataset.emoji;
+      reagir(id, reacaoNova(minhaReacao(id), emoji));
+      if (ev.detail === 0) focarReagir(id, emoji);
+    }
+    else if (k === 'reagir-mais') { const id = alvo.dataset.id; st.reagindo = null; desenharMensagens(); abrirEmojis({ para: id, teclado: ev.detail === 0 }); }
     else if (k === 'nao-responder') desistirDeResponder({ foco: true });
     else if (k === 'ir-citada') irParaMensagem(alvo.dataset.id);
     else if (k === 'antigas') {
@@ -1321,11 +1542,20 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
       const altura = msgsEl.scrollHeight - msgsEl.scrollTop;
       try { const mais = await carregarMensagens(st.aberta, { antesDe: primeira.criada_em }); st.msgs = mesclar(st.msgs, mais); st.temAntigas = mais.length >= 50; } catch (e) { mostrarErro(e.message); }
       desenharMensagens({ manter: altura });
+      completarReacoes();
     }
     else if (k === 'tentar') { st.erro = ''; desenharLista(); await carregarPessoas(); sincronizar(); }
   });
   el.addEventListener('keydown', ev => {
-    if (ev.key === 'Escape' && st.emojis) { ev.preventDefault(); ev.stopPropagation(); const naCaixa = ev.target === ta; fecharEmojis(); if (!naCaixa) emojiBtn.focus({ preventScroll: true }); return; }
+    if (ev.key === 'Escape' && st.emojis) {
+      ev.preventDefault(); ev.stopPropagation();
+      const naCaixa = ev.target === ta, para = st.emojiPara;
+      fecharEmojis();
+      // o painel aberto pra reagir: o foco volta pro "Reagir" da mensagem
+      if (para) focarReagir(para); else if (!naCaixa) emojiBtn.focus({ preventScroll: true });
+      return;
+    }
+    if (ev.key === 'Escape' && st.reagindo) { ev.preventDefault(); ev.stopPropagation(); fecharBarraReagir({ foco: true }); return; }
     if (ev.key === 'Escape' && st.menu) { ev.preventDefault(); ev.stopPropagation(); fecharMenu(); menuBtn.focus({ preventScroll: true }); return; }
     // Esc no painel dos avisos (ou no sininho): fecha só ele
     if (ev.key === 'Escape' && st.painelAvisos && (painelEl.contains(ev.target) || ev.target === avisosBtn)) {
@@ -1350,6 +1580,7 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
     if (st.aberta === m.conversa_id) {
       if (ja) Object.assign(ja, m, { _enviando: false, _erro: null });
       else { st.msgs.push(m); st.msgs.sort(porData); }
+      if (!reacoes.has(m.id)) reacoes.set(m.id, new Map());   // nasce sem reação: não precisa ler
       if (st.vista === 'conversa') desenharMensagens();
     }
     const novaUltima = !c.ultima_em || String(m.criada_em) >= String(c.ultima_em) || !c.ultima_autor;
@@ -1410,16 +1641,21 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'chat_mensagens' }, deste(p => aoMudarMensagem(p && p.new)))
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_membros', filter: 'email=eq.' + eu }, deste(() => sincronizar()))
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'chat_membros' }, deste(p => aoMudarMembro(p && p.new)))
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'chat_conversas' }, deste(p => { const r = p && p.new, cv = r && conv(r.id); if (cv && r.titulo !== cv.titulo) { cv.titulo = r.titulo; desenharLista(); desenharCabecalho(); } }))
-      .subscribe(status => {
-        if (c !== canal) return;
-        if (status === 'SUBSCRIBED') {
-          quedas = 0; pararReligar();
-          if (st.caiu) { st.caiu = false; desenharPainelAvisos(); sincronizar({ avisar: true }); if (st.aberta) recarregarAberta(); }
-        }
-        else if (status === 'CLOSED') { caiuAgora(); agendarReligar(esperaParaReligar(quedas++)); }
-        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') { caiuAgora(); agendarReligar(Math.max(20000, esperaParaReligar(quedas++))); }
-      });
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'chat_conversas' }, deste(p => { const r = p && p.new, cv = r && conv(r.id); if (cv && r.titulo !== cv.titulo) { cv.titulo = r.titulo; desenharLista(); desenharCabecalho(); } }));
+    // as reações (07/12/2026): a nova e a trocada ou tirada (ninguém apaga linha), só com a tabela no banco (sondarReacoes)
+    if (reacoesOk === true) {
+      c.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_reacoes' }, deste(p => aoReagir(p && p.new)))
+        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'chat_reacoes' }, deste(p => aoReagir(p && p.new)));
+    }
+    c.subscribe(status => {
+      if (c !== canal) return;
+      if (status === 'SUBSCRIBED') {
+        quedas = 0; pararReligar();
+        if (st.caiu) { st.caiu = false; desenharPainelAvisos(); sincronizar({ avisar: true }); if (st.aberta) recarregarAberta(); }
+      }
+      else if (status === 'CLOSED') { caiuAgora(); agendarReligar(esperaParaReligar(quedas++)); }
+      else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') { caiuAgora(); agendarReligar(Math.max(20000, esperaParaReligar(quedas++))); }
+    });
     return c;
   }
   function pararReligar() { if (religarTimer) clearTimeout(religarTimer); religarTimer = null; religarEm = 0; }
@@ -1489,7 +1725,7 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
   async function comecar() {
     desenharLista();
     try { await supabase.rpc('chat_preparar'); } catch (e) { /* o grupo de todos vem na próxima */ }
-    await Promise.all([carregarPessoas(), sincronizar()]);
+    await Promise.all([carregarPessoas(), sincronizar(), sondarReacoes()]);
     ligarTempoReal();
     if (st.vista === 'conversa' && st.aberta && conv(st.aberta)) abrirConversa(st.aberta);
     else if (st.vista === 'novo') desenharNovo();
@@ -1510,7 +1746,7 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
         msgsEl.scrollTop = msgsEl.scrollHeight;
       }
     },
-    aoEsconder() { fecharMenu(); fecharEmojis(); if (st.painelAvisos) abrirPainelAvisos(false); },
+    aoEsconder() { fecharMenu(); fecharEmojis(); fecharBarraReagir(); if (st.painelAvisos) abrirPainelAvisos(false); },
     status() {
       const outros = [...st.online].filter(e => e !== eu).map(nomeDe);
       if (!st.pronto) return 'Abrindo…';

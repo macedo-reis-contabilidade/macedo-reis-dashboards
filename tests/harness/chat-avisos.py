@@ -124,6 +124,7 @@ def main():
            f'cada aviso com o botão da tela dele; o endereço de fora não vira botão ({hrefs})')
         ok(p.locator('.ch-msgs [data-ch="responder"]').count() == 0 and p.locator('.ch-msgs [data-ch="apagar"]').count() == 0 and p.locator('.ch-msgs .ch-autor').count() == 0,
            'sem "Responder", sem "Apagar" e sem o nome de quem mandou em cima')
+        ok(p.locator('.ch-msgs [data-ch="reagir"]').count() == 0 and p.locator('.ch-msgs .ch-reacoes').count() == 0, 'sem "Reagir": nos avisos do sistema não se reage (07/12/2026)')
         ok(p.evaluate("() => { const n = document.querySelector('.ch-novas'); return !!n && n.nextElementSibling.dataset.id === 'a2'; }"), 'o "Novas" antes do primeiro aviso não lido')
         p.wait_for_function("() => document.querySelector('.as-selo').hidden", timeout=3000)
         lido = db("window.__mockDb.chat_membros.find(m => m.conversa_id === 'c-av').lido_ate")

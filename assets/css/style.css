@@ -1288,9 +1288,15 @@ a.ch-arq-link span { text-decoration:underline; text-underline-offset:2px; }
    maior e sem o balão. A fonte é a de emoji do sistema (no Windows, o Segoe UI Emoji), colorida */
 .ch-emoji-btn { width:38px; height:38px; }
 .ch-emoji-btn.ch-ligado { background:var(--fill-2); color:var(--text); }
-.ch-emojis { position:absolute; left:8px; right:8px; bottom:calc(100% + 4px); z-index:3; max-height:252px; display:flex; flex-direction:column;
+.ch-emojis { position:absolute; left:8px; right:8px; bottom:calc(100% + 4px); z-index:3; max-height:300px; display:flex; flex-direction:column;
   background:var(--surface); border:1px solid var(--line-strong); border-radius:12px; box-shadow:var(--shadow-lg); overflow:hidden; }
 .ch-emojis[hidden] { display:none; }
+/* a busca (07/12/2026): o nome em português, sem acento ("chimarrao", "joinha", "kkk") */
+.ch-emoji-topo { flex:none; padding:7px 7px 2px; }
+.ch-emoji-busca { width:100%; box-sizing:border-box; height:30px; padding:5px 10px; border-radius:9px; border:1px solid var(--border); background:var(--surface-2); color:var(--text);
+  font:12.5px/1.3 var(--font-body); color-scheme:dark; }
+:root[data-theme="light"] .ch-emoji-busca { color-scheme:light; }
+.ch-emoji-busca:focus { outline:none; border-color:var(--brand-primary); box-shadow:0 0 0 3px var(--sel); }
 .ch-emoji-abas { flex:none; display:flex; gap:2px; padding:5px 6px; border-bottom:1px solid var(--line); overflow-x:auto; }
 .ch-emoji-aba { flex:none; width:36px; height:30px; padding:0; border:none; background:none; border-radius:8px; cursor:pointer; font-size:17px; line-height:1; opacity:.55;
   font-family:'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif; }
@@ -1351,8 +1357,30 @@ a.as-botao.ch-acao:hover { background:var(--fill-2); }
 .ch-membros li > span:not(.ch-avatar) { flex:1; }
 .ch-membros small { color:var(--ok); font-size:11.5px; }
 .ch-nota { margin:0; font-size:12px; color:var(--text-muted); }
-@media (hover: none) { .ch-apagar, .ch-responder { opacity:1; } }
-@media (prefers-reduced-motion: reduce) { .ch-apagar, .ch-responder { transition:none; } }
+/* as reações (07/12/2026, como no WhatsApp e no Telegram): o "Reagir" aparece com o mouse em cima (como o "Responder") e abre a
+   barra embaixo do balão, com os 7 de sempre e o "+"; embaixo do balão, cada emoji com quantos — a minha no champanhe, a cor
+   do que é pessoal */
+.ch-reagir { opacity:0; transition:opacity .12s; }
+.ch-msg:hover .ch-reagir, .ch-msg:focus-within .ch-reagir, .ch-reagir[aria-expanded="true"] { opacity:1; }
+.ch-reagir-barra { display:flex; flex-wrap:wrap; align-items:center; gap:2px; margin:4px 0 0; padding:3px 5px; background:var(--surface); border:1px solid var(--line-strong);
+  border-radius:999px; box-shadow:var(--shadow-lg); max-width:100%; box-sizing:border-box; }
+.ch-reagir-e { flex:none; width:32px; height:32px; padding:0; border:none; background:none; border-radius:50%; cursor:pointer; font-size:19px; line-height:1;
+  font-family:'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif; transition:transform .12s, background-color .12s; }
+.ch-reagir-e:hover { background:var(--fill-2); transform:scale(1.15); }
+.ch-reagir-e[aria-pressed="true"] { background:var(--fill-2); box-shadow:inset 0 0 0 1.5px var(--sol); }
+.ch-reagir-e:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+.ch-reagir-mais { font:600 19px/1 var(--font-body); color:var(--text-muted); }
+.ch-reagir-mais:hover { color:var(--text); transform:none; }
+.ch-reacoes { display:flex; flex-wrap:wrap; gap:4px; margin:3px 0 0; max-width:100%; }
+.ch-msg.eu .ch-reacoes { justify-content:flex-end; }
+.ch-reac { display:inline-flex; align-items:center; gap:4px; height:24px; padding:0 8px 0 6px; border:1px solid var(--line); border-radius:999px; background:var(--surface-2);
+  color:var(--text-2); font:600 11.5px/1 var(--font-body); cursor:pointer; }
+.ch-reac:hover { border-color:var(--line-strong); background:var(--fill-2); }
+.ch-reac:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+.ch-reac-e { font-size:14px; line-height:1; font-family:'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif; }
+.ch-reac-minha { border-color:var(--sol); color:var(--sol); }
+@media (hover: none) { .ch-apagar, .ch-responder, .ch-reagir { opacity:1; } }
+@media (prefers-reduced-motion: reduce) { .ch-apagar, .ch-responder, .ch-reagir, .ch-reagir-e { transition:none; } .ch-reagir-e:hover { transform:none; } }
 
 .as-entrada { display:flex; align-items:flex-end; gap:8px; padding:10px 12px 12px; border-top:1px solid var(--line); background:var(--surface); }
 .as-entrada textarea { flex:1; resize:none; min-height:40px; max-height:140px; padding:9px 12px; border-radius:12px; border:1px solid var(--border); background:var(--surface-2);
