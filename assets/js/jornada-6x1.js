@@ -88,6 +88,17 @@ export const PORTARIA = {
   fonte: 'https://www.in.gov.br/web/dou/-/portaria-mte-n-2.041-de-19-de-novembro-de-2026-745783275'
 };
 const textoPortaria = 'Portaria MTE ' + PORTARIA.numero;
+// O eSocial (a notícia do portal do eSocial de 27/11/2026, atualizada em 30/11/2026, e a NT S-1.3 nº 08/2026,
+// lidas pelo vigia da lei em 07/12/2026): a jornada nova de todos os vínculos ativos vai no S-2206, com os códigos
+// novos do tpJornada e as horas por semana no qtdHrsSem — mesmo de quem já estava no limite novo —, até 15/01/2027;
+// as regras valem desde 16/12/2026 (o prazo é só do envio), e a admissão desde 16/12/2026 já vai com os códigos novos
+// no S-2200 (sem a folha pronta, pelo eSocial Web ou o S-2190 e o S-2200 até o dia 15 do mês seguinte).
+export const ESOCIAL = {
+  ate: '2027-01-15',
+  evento: 'S-2206',
+  nota: 'NT S-1.3 nº 08/2026',
+  fonte: 'https://www.gov.br/esocial/pt-br/noticias/fim-da-escala-6x1-empregadores-devem-informar-as-mudancas-nas-jornadas-de-trabalho-no-esocial-ate-15-de-janeiro'
+};
 // o regime compensatório da convenção: os repousos que o mês precisa ter (Portaria, art. 4º, § 4º)
 export function repousosDoMes(diasDoMes) { return Math.ceil(2 * diasDoMes / 7); }
 export const ETAPAS = {

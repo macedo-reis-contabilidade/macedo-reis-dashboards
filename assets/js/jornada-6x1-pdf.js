@@ -6,7 +6,7 @@
 // plano nunca entra (a regra da casa: anotação interna não sai em PDF).
 // A fonte padrão do jsPDF não tem o travessão nem alguns símbolos: o texto passa pelo limpar().
 // =====================================================================
-import { EMENDA, DECISAO_STF, DECRETO, PORTARIA, DATA_42, DATA_40, ETAPAS, padraoDoGrupo, diagnostico, simular, fmtNum, fmtReais } from './jornada-6x1.js';
+import { EMENDA, DECISAO_STF, DECRETO, PORTARIA, ESOCIAL, DATA_42, DATA_40, ETAPAS, padraoDoGrupo, diagnostico, simular, fmtNum, fmtReais } from './jornada-6x1.js';
 import { DIAS, escalasDaEmpresa, garantias } from './jornada-escalas.js';
 
 const dataBr = iso => iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '';
@@ -159,7 +159,7 @@ export function relatorioJornadaPdf(J, { empresa, grupos, opcoes = {}, etapa = '
 
   titulo('Os próximos passos');
   item('Definir a escala nova de cada grupo' + (comOpcoes ? ' (as opções acima são o ponto de partida)' : '') + ' e assinar o aditivo de jornada com cada funcionário antes de ' + dataBr(DATA_42) + '.');
-  item('Ajustar o horário no Domínio e mandar a alteração do contrato ao eSocial (o escritório faz).');
+  item('Ajustar o horário no Domínio e mandar a alteração do contrato de cada funcionário ao eSocial até ' + dataBr(ESOCIAL.ate) + ', mesmo de quem não muda de horário (o escritório faz).');
   item('Rever o acordo de compensação e o banco de horas pelo limite novo.');
   item('Conferir a convenção da categoria: o que ela diz de jornada e folga, e se permite passar das 8 horas por dia.');
   item('Avisar os funcionários da escala nova.');
