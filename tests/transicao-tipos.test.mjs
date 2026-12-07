@@ -16,6 +16,11 @@ chk('o rótulo e a classe da cor', rotuloDoTipo('saida') === 'Saída' && rotuloD
   && rotuloDoTipo('estranho') === 'estranho' && rotuloDoTipo(null) === 'Transição');
 chk('dias entre datas e somar dias, na virada do ano e do horário de verão', diasEntre('2026-12-31', '2027-01-01') === 1 && diasEntre('2026-11-12', '2026-11-01') === -11
   && somarDias('2026-02-28', 1) === '2026-03-01' && somarDias('2028-02-28', 1) === '2028-02-29');
+chk('o MEI virando ME (07/12/2026): chegando, em 90 dias, com a cor e as fases dele', TIPOS.mei_me && TIPOS.mei_me.sentido === 'chegando' && TIPOS.mei_me.dias === 90
+  && rotuloDoTipo('mei_me') === 'MEI virando ME' && classeDoTipo('mei_me') === 'tipo-mei_me' && previsaoDoTipo('mei_me', '2026-12-07') === '2027-03-07'
+  && fasesDoTipo('mei_me').length === 5 && fasesDoTipo('mei_me').includes('Documentos e escritório anterior'));
+chk('o MEI virando ME conta como a entrada: dia X de 90 e a previsão de conclusão', (() => { const x = prazoDaTransicao({ tipo: 'mei_me', inicio: '2026-12-07', previsao_fim: '2027-03-07', status: 'em_andamento' }, '2026-12-17');
+  return x.tipo === 'mei_me' && !x.saida && x.cartao === 'dia 11 de 90' && x.linha === 'previsão de conclusão: 07/03/2027'; })());
 chk('juntar com vírgula e "e"', juntar(['a']) === 'a' && juntar(['a', 'b']) === 'a e b' && juntar(['a', 'b', 'c']) === 'a, b e c' && juntar([]) === '' && juntar(null) === '');
 
 console.log('\nA contagem da entrada (dia X de 90):');

@@ -20,9 +20,11 @@
     .tr-chip { display:inline-block; padding:0 8px; border-radius:999px; font-size:10.5px; border:1px solid var(--fill-3); color:var(--text-2); margin-right:5px; }
     .tr-chip.tipo { color:var(--tipo, var(--accent)); border-color:var(--tipo-borda, rgba(82,180,198,.4)); background:var(--tipo-fundo, transparent); }
     .tr-prazo.alerta, #detPrev.alerta { color:var(--warn); }
-    /* a cor de cada tipo (12/11/2026): verde a entrada, ciano o CNPJ novo, laranja a saída — o cartão, o chip, a barra e a ficha */
+    /* a cor de cada tipo (12/11/2026): verde a entrada, ciano o CNPJ novo, rosa o MEI virando ME (07/12/2026), laranja a
+       saída — o cartão, o chip, a barra e a ficha */
     .tipo-entrada { --tipo:var(--ok); --tipo-fundo:rgba(63,176,122,.10); --tipo-borda:rgba(63,176,122,.42); }
     .tipo-cnpj_novo { --tipo:var(--accent); --tipo-fundo:rgba(82,180,198,.10); --tipo-borda:rgba(82,180,198,.42); }
+    .tipo-mei_me { --tipo:var(--rose); --tipo-fundo:rgba(244,114,182,.10); --tipo-borda:rgba(244,114,182,.42); }
     .tipo-saida { --tipo:var(--orange); --tipo-fundo:rgba(251,146,60,.10); --tipo-borda:rgba(251,146,60,.45); }
     /* a lista em seções: saindo, chegando e concluídas */
     .tr-secao-bloco + .tr-secao-bloco, .tr-secao-bloco + .tr-secao-conc { margin-top:26px; }
@@ -172,6 +174,7 @@
         <select id="nvTipo">
           <option value="entrada">Entrada (vem de outro escritório)</option>
           <option value="cnpj_novo">CNPJ novo</option>
+          <option value="mei_me">MEI virando ME (sem contabilidade antes)</option>
           <option value="saida">Saída (vai pra outro escritório)</option>
         </select></label>
       <div class="duas">

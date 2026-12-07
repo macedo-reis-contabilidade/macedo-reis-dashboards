@@ -7,10 +7,11 @@ Teste da passagem proposta fechada -> transição (comercial-precificacao.html, 
 Confere, nos temas escuro e claro:
   1. a fechada sem transição mostra o botão "🚀 Iniciar transição"; a que já tem transição mostra "Ver transição →",
      que abre direto nela (?transicao=); a apresentada não mostra nenhum dos dois;
-  2. mudar o status pra "fechada" grava o status e já abre a janela da transição, perguntando ("Agora não");
+  2. mudar o status pra "fechada" grava o status e já abre a janela da transição, perguntando ("Agora não"); o Esc fecha a
+     janela sem criar nada (07/12/2026: com o "Agora não", o Esc não achava o fechar) e o tipo "MEI virando ME" está na lista;
   3. "Agora não" fecha sem criar nada, e a linha fica com o botão "🚀 Iniciar transição";
   4. mudar o status de quem já tem transição (ou pra outro status que não "fechada") não abre a janela;
-  5. o botão "🚀 Iniciar transição" abre a mesma janela, no modo normal ("Cancelar");
+  5. o botão "🚀 Iniciar transição" abre a mesma janela, no modo normal ("Cancelar"); o × fecha;
   6. "Criar transição" grava a transição ligada à proposta e abre direto nela (?transicao=<id novo>);
   7. clicar em "Ver transição →" abre a transição, sem abrir a proposta no questionário.
 Termina com código 1 se alguma checagem falhar. Pré-requisito: pip install playwright e python -m playwright install chromium
@@ -66,7 +67,15 @@ def main():
             ok('iniciar a transição?' in p.inner_text('#tpTitulo') and 'PADARIA FICTÍCIA LTDA' in p.inner_text('#tpNome')
                and p.inner_text('#tpCancelar').strip() == 'Agora não', '2. pergunta com o nome da proposta e "Agora não"')
             p.screenshot(path=str(FOTOS / f'propostas-transicao-janela-{tema}.png'))
+            opcoes = p.evaluate("() => [...document.querySelectorAll('#tpTipo option')].map(o => o.value + '=' + o.textContent)")
+            ok(any(o.startswith('mei_me=MEI virando ME') for o in opcoes), f'2. o tipo "MEI virando ME" na lista ({opcoes})')
+            ok(p.locator('#tpFechar').is_visible() and p.get_attribute('#tpFechar', 'aria-label') == 'Fechar', '2. o × de fechar, com o nome pro leitor de tela')
             antes = p.evaluate("() => window.__mockDb.transicoes.length")
+            p.keyboard.press('Escape'); p.wait_for_timeout(300)
+            ok(not janela_aberta(p) and p.evaluate("() => window.__mockDb.transicoes.length") == antes, '2. o Esc fecha a janela sem criar nada')
+            p.select_option('.st-sel[data-st="pp1"]', 'apresentada'); p.wait_for_timeout(700)
+            p.select_option('.st-sel[data-st="pp1"]', 'fechada'); p.wait_for_timeout(800)
+            ok(janela_aberta(p) and p.inner_text('#tpCancelar').strip() == 'Agora não', '2. fechar de novo pergunta de novo')
             p.click('#tpCancelar'); p.wait_for_timeout(300)
             ok(not janela_aberta(p) and p.evaluate("() => window.__mockDb.transicoes.length") == antes, '3. "Agora não" fecha sem criar nada')
             ok(linha(p, 'pp1').locator('[data-trans]').count() == 1, '3. a linha ficou com o botão "🚀 Iniciar transição"')
@@ -80,6 +89,9 @@ def main():
             ok(janela_aberta(p) and p.inner_text('#tpTitulo').strip() == '🚀 Iniciar transição' and p.inner_text('#tpCancelar').strip() == 'Cancelar'
                and p.inner_text('#tpMsg').strip() == '', '5. o botão abre a mesma janela, no modo normal')
             ok(p.evaluate("() => document.getElementById('vForm').style.display") == 'none', '5. e não abre a proposta no questionário')
+            p.click('#tpFechar'); p.wait_for_timeout(300)
+            ok(not janela_aberta(p), '5. o × fecha')
+            linha(p, 'pp2').locator('[data-trans]').click(); p.wait_for_timeout(500)
             p.click('#tpConfirmar'); p.wait_for_timeout(500)
             nova = p.evaluate("() => window.__mockDb.transicoes.find(t => t.proposta_id === 'pp2')")
             ok(bool(nova) and nova['tipo'] == 'entrada' and nova['titulo'] == 'OFICINA MODELO LTDA', '6. transição gravada, ligada à proposta')

@@ -32,8 +32,9 @@ export function diaMais(iso, n) {
   return x.toISOString().slice(0, 10);
 }
 
-/** Terá funcionários, pelas respostas da proposta: true, false ou null (não dá pra saber). Na entrada vale quem já está
- *  registrado (C1) e quem vai ser (C2); no CNPJ novo, só quem vai ser. */
+/** Terá funcionários, pelas respostas da proposta: true, false ou null (não dá pra saber). Na entrada e no MEI virando ME
+ *  (o MEI pode ter um funcionário registrado) vale quem já está registrado (C1) e quem vai ser (C2); no CNPJ novo, só quem
+ *  vai ser. */
 export function teraFuncionariosDaProposta(respostas, tipo = 'entrada') {
   const r = respostas || {};
   const c1 = numero(r.C1), c2 = numero(r.C2);

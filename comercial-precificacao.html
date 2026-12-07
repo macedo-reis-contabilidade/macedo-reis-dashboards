@@ -1099,9 +1099,23 @@
       tpMsg.style.color = 'var(--text-muted)';
       tpMsg.textContent = aoFechar ? 'Deixando pra depois, o botão 🚀 Iniciar transição fica na linha da proposta.' : '';
       document.getElementById('tpConfirmar').disabled = false;
+      travarFecharTrans(false);
       document.getElementById('ovTransProp').style.display = 'flex';
+      try { document.getElementById('tpTipo').focus(); } catch (e) { /* sem foco */ }
     }
-    document.getElementById('tpCancelar').addEventListener('click', () => { document.getElementById('ovTransProp').style.display = 'none'; });
+    // fechar: o "Agora não" (ou "Cancelar"), o × e o Esc (07/12/2026) — menos enquanto a transição está sendo criada
+    let criandoTrans = false;
+    function travarFecharTrans(sim) {
+      criandoTrans = sim;
+      document.getElementById('tpCancelar').disabled = sim;
+      document.getElementById('tpFechar').disabled = sim;
+    }
+    function fecharTransProp() {
+      if (criandoTrans) return;
+      document.getElementById('ovTransProp').style.display = 'none';
+    }
+    document.getElementById('tpCancelar').addEventListener('click', fecharTransProp);
+    document.getElementById('tpFechar').addEventListener('click', fecharTransProp);
     document.getElementById('tpDoc').addEventListener('input', e => { const d = normalizarDocumento(e.target.value); if (d.length === 11 || d.length === 14) document.getElementById('tpDrive').checked = d.length === 14; });
     document.getElementById('tpConfirmar').addEventListener('click', async () => {
       const p = propTransAtual; if (!p) return;
@@ -1111,6 +1125,7 @@
       const doc = normalizarDocumento(document.getElementById('tpDoc').value);   // CNPJ alfanumérico mantém as letras
       if (doc && !validaDV(doc)) { msg.style.color = 'var(--err)'; msg.textContent = 'Documento inválido (dígito verificador não confere): use CPF de 11 dígitos ou CNPJ de 14 caracteres — ou deixe vazio pra vincular depois.'; return; }
       btn.disabled = true; msg.style.color = 'var(--text-muted)'; msg.textContent = 'Criando…';
+      travarFecharTrans(true);
       let pastaInfo = '';
       try {
         let clienteId = p.cliente_id || null;
@@ -1173,6 +1188,7 @@
         msg.style.color = 'var(--err)';
         msg.textContent = 'Erro: ' + (ex && ex.message ? ex.message : ex);
         btn.disabled = false;
+        travarFecharTrans(false);
       }
     });
 
@@ -2109,14 +2125,18 @@
       trocarVisao('form'); renderForm();
     })();
   </script>
+<!-- 07/12/2026: o × e o Esc fecham (o Esc da janelas.js clica no [data-janela-fechar]: com o "Agora não", ele não achava o
+     fechar), menos enquanto a transição está sendo criada -->
 <div id="ovTransProp" style="display:none;position:fixed;inset:0;background:var(--overlay);z-index:80;align-items:center;justify-content:center;">
-  <div style="background:var(--surface);border:1px solid rgba(91,130,166,.35);border-radius:12px;padding:22px;max-width:470px;width:92%;">
-    <h3 id="tpTitulo" style="margin:0 0 6px;">🚀 Iniciar transição</h3>
+  <div role="dialog" aria-modal="true" aria-labelledby="tpTitulo" tabindex="-1" style="position:relative;background:var(--surface);border:1px solid rgba(91,130,166,.35);border-radius:12px;padding:22px;max-width:470px;width:92%;max-height:calc(100vh - 32px);overflow-y:auto;box-sizing:border-box;">
+    <button id="tpFechar" type="button" data-janela-fechar aria-label="Fechar" title="Fechar (Esc)" style="position:absolute;top:10px;right:10px;width:32px;height:32px;display:flex;align-items:center;justify-content:center;background:none;border:none;border-radius:8px;color:var(--text-muted);font-size:22px;line-height:1;cursor:pointer;">×</button>
+    <h3 id="tpTitulo" style="margin:0 0 6px;padding-right:34px;">🚀 Iniciar transição</h3>
     <p id="tpNome" style="margin:0 0 14px;color:var(--text-muted);font-size:14px;"></p>
     <label style="display:block;margin-bottom:10px;font-size:13px;">Tipo da transição<br>
       <select id="tpTipo" class="input" style="width:100%;margin-top:4px;">
         <option value="entrada">Entrada (vem de outro escritório)</option>
         <option value="cnpj_novo">CNPJ novo (empresa sendo aberta)</option>
+        <option value="mei_me">MEI virando ME (era MEI, sem contabilidade antes)</option>
       </select></label>
     <label style="display:block;margin-bottom:6px;font-size:13px;">CNPJ ou CPF do cliente — se já tiver<br>
       <input id="tpDoc" class="input" style="width:100%;margin-top:4px;" placeholder="só números · vazio = vincular depois"></label>

@@ -33,15 +33,19 @@ const plural = (n, um, varios) => n + ' ' + (n === 1 ? um : varios);
 export const juntar = l => { const x = (l || []).filter(Boolean); return x.length < 2 ? (x[0] || '') : x.slice(0, -1).join(', ') + ' e ' + x[x.length - 1]; };
 const reais = v => 'R$ ' + Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+// o MEI virando ME (07/12/2026, pedido do Samuel, com o caso de um MEI que a contadora anterior transforma e depois vem pra
+// cá): não é empresa nova nem vem de outro escritório com contabilidade — o MEI não tinha contabilidade, apuração nem folha.
+// Chega como os outros, em 90 dias, com o kit dele (transicao_kit, tipo mei_me)
 export const TIPOS = {
   entrada: { rotulo: 'Entrada', sentido: 'chegando', dias: 90 },
   cnpj_novo: { rotulo: 'CNPJ novo', sentido: 'chegando', dias: 90 },
+  mei_me: { rotulo: 'MEI virando ME', sentido: 'chegando', dias: 90 },
   saida: { rotulo: 'Saída', sentido: 'saindo', dias: 30 },
 };
 /** O aviso prévio do contrato padrão (cláusula 18.1): 30 dias. */
 export const DIAS_DO_AVISO = TIPOS.saida.dias;
 export const rotuloDoTipo = tipo => (TIPOS[tipo] && TIPOS[tipo].rotulo) || String(tipo || 'Transição');
-/** A classe da cor do tipo (o estilo fica na tela): tipo-entrada, tipo-cnpj_novo, tipo-saida. */
+/** A classe da cor do tipo (o estilo fica na tela): tipo-entrada, tipo-cnpj_novo, tipo-mei_me, tipo-saida. */
 export const classeDoTipo = tipo => 'tipo-' + (TIPOS[tipo] ? tipo : 'entrada');
 /** A previsão de quando a transição acaba: o início mais os dias do tipo. */
 export const previsaoDoTipo = (tipo, inicio) => somarDias(inicio, (TIPOS[tipo] || TIPOS.entrada).dias);
@@ -82,7 +86,7 @@ export const ETAPAS_SAIDA = [
   { chave: 'entregar', rotulo: 'Entregar ao novo escritório', dica: 'Os documentos e os acessos que cada setor manda.', setor: 'societario' },
   { chave: 'encerrar', rotulo: 'Encerrar no escritório', dica: 'O que ainda está ligado aqui pra estas empresas.', setor: 'financeiro' },
 ];
-/** As fases das tarefas da entrada e do CNPJ novo (o que a tela sugere no campo Fase). */
+/** As fases das tarefas da entrada, do CNPJ novo e do MEI virando ME (o que a tela sugere no campo Fase). */
 export const FASES_CHEGADA = ['Fechamento e boas-vindas', 'Documentos e escritório anterior', 'Cadastros e sistemas', 'Primeiras entregas', 'Acompanhamento'];
 /** As fases que a tela sugere no campo Fase de cada tipo. */
 export const fasesDoTipo = tipo => tipo === 'saida' ? ETAPAS_SAIDA.map(e => e.rotulo) : FASES_CHEGADA;

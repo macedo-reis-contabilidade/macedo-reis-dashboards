@@ -28,6 +28,8 @@ chk('entrada: ativos ou a registrar → sim; zero ativos → não; sem resposta 
   teraFuncionariosDaProposta({ C1: '5' }) === true && teraFuncionariosDaProposta({ C1: '0', C2: '2' }) === true && teraFuncionariosDaProposta({ C1: '0' }) === false
   && teraFuncionariosDaProposta({ C1: '' }) === null && teraFuncionariosDaProposta({}) === null && teraFuncionariosDaProposta(null) === null && teraFuncionariosDaProposta({ C1: 'muitos' }) === null);
 chk('CNPJ novo: só os a registrar valem', teraFuncionariosDaProposta({ C1: '0' }, 'cnpj_novo') === null && teraFuncionariosDaProposta({ C2: '1' }, 'cnpj_novo') === true && teraFuncionariosDaProposta({ C2: '0' }, 'cnpj_novo') === false);
+chk('MEI virando ME (07/12/2026): como a entrada — o MEI pode ter um funcionário registrado', teraFuncionariosDaProposta({ C1: '1' }, 'mei_me') === true
+  && teraFuncionariosDaProposta({ C1: '0' }, 'mei_me') === false && teraFuncionariosDaProposta({ C2: '1' }, 'mei_me') === true && teraFuncionariosDaProposta({}, 'mei_me') === null);
 chk('a conta dos dias no calendário', diaMais('2026-10-30', 5) === '2026-11-04' && diaMais('2026-12-31', 1) === '2027-01-01' && diaMais('2026-10-16', 0) === '2026-10-16');
 
 // o kit de entrada do DP como está no banco (os títulos; prazos em dias), com as marcas novas

@@ -53,6 +53,7 @@ SEMEAR = """
       TR('te2', 'ENTRADA NO PRAZO LTDA', 'entrada', -43, 47),
       TR('ts1', 'CLIENTE QUE SAI LTDA', 'saida', -11, 19, { tera_funcionarios: true, contato: 'contato@novoescritorio.test', transicao_empresas: [{ cliente_id: 'c1' }, { cliente_id: 'c2' }] }),
       TR('tc1', 'CNPJ NOVO DE TESTE', 'cnpj_novo', -72, 18),
+      TR('tm1', 'MEI VIRANDO ME DE TESTE', 'mei_me', -10, 80),
       TR('te1', 'ENTRADA ATRASADA LTDA', 'entrada', -107, -17, { transicao_empresas: [{ cliente_id: 'c2' }] }),
       TR('tz1', 'CONCLUÍDA DE TESTE', 'entrada', -100, -10, { status: 'concluida', concluida_em: add(-5) + 'T12:00:00Z' }),
     ];
@@ -117,7 +118,7 @@ def main():
         ok(secoes == ['Saindo', 'Chegando', 'Concluídas'], f'1. as seções na ordem ({secoes})')
         saindo = p.eval_on_selector_all('[data-secao="saindo"] .tr-card', 'els => els.map(e => e.dataset.id)')
         chegando = p.eval_on_selector_all('[data-secao="chegando"] .tr-card', 'els => els.map(e => e.dataset.id)')
-        ok(saindo == ['ts1'] and chegando == ['te1', 'tc1', 'te2'], f'1. saindo só a saída; chegando, a mais urgente primeiro ({saindo}, {chegando})')
+        ok(saindo == ['ts1'] and chegando == ['te1', 'tc1', 'te2', 'tm1'], f'1. saindo só a saída; chegando, a mais urgente primeiro ({saindo}, {chegando})')
         ok(not p.is_visible('.tr-secao-conc .tr-card') and p.locator('.tr-secao-conc .tr-card').count() == 1, '1. as concluídas recolhidas no fim')
         cs = p.locator('.tr-card[data-id="ts1"]')
         fim = add(p, 19)
@@ -127,16 +128,19 @@ def main():
         ok('dia 108 de 90 · 17 dias além da previsão' in ca.inner_text() and ca.locator('.tr-prazo.alerta').count() == 1, f'1. a entrada atrasada: quanto passou, em alerta ({ca.inner_text()!r})')
         ok('dia 44 de 90' in p.locator('.tr-card[data-id="te2"]').inner_text() and p.locator('.tr-card[data-id="te2"] .tr-prazo.alerta').count() == 0, '1. a entrada no prazo, sem alerta')
         ok('tipo-cnpj_novo' in p.locator('.tr-card[data-id="tc1"]').get_attribute('class'), '1. o CNPJ novo com a classe dele')
+        cm = p.locator('.tr-card[data-id="tm1"]')
+        ok('tipo-mei_me' in cm.get_attribute('class') and cm.locator('.tr-chip.tipo').inner_text() == 'MEI virando ME' and 'dia 11 de 90' in cm.inner_text(),
+           f'1. o MEI virando ME (07/12/2026): a classe, o chip e o dia X de 90 ({cm.inner_text()!r})')
 
         print('2. Uma cor por tipo')
         def bordas():
-            return p.evaluate("""() => Object.fromEntries(['te2', 'tc1', 'ts1'].map(id => [id, getComputedStyle(document.querySelector('.tr-card[data-id="' + id + '"]')).borderLeftColor]))""")
+            return p.evaluate("""() => Object.fromEntries(['te2', 'tc1', 'tm1', 'ts1'].map(id => [id, getComputedStyle(document.querySelector('.tr-card[data-id="' + id + '"]')).borderLeftColor]))""")
         escuro = bordas()
-        ok(len(set(escuro.values())) == 3, f'2. três cores, no tema escuro ({escuro})')
+        ok(len(set(escuro.values())) == 4, f'2. quatro cores, no tema escuro ({escuro})')
         p.evaluate("() => document.documentElement.setAttribute('data-theme', 'light')")
         p.wait_for_timeout(400)   # a borda do cartão tem transição de 0,15 s
         claro = bordas()
-        ok(len(set(claro.values())) == 3 and claro['ts1'] != escuro['ts1'], f'2. três cores no claro, e a da saída muda com o tema ({claro})')
+        ok(len(set(claro.values())) == 4 and claro['ts1'] != escuro['ts1'] and claro['tm1'] != escuro['tm1'], f'2. quatro cores no claro, e a da saída e a do MEI mudam com o tema ({claro})')
         p.evaluate("() => document.documentElement.removeAttribute('data-theme')")
 
         print('3. A ficha da saída')
