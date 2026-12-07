@@ -830,7 +830,7 @@
         doc.setFont('helvetica', 'bold').setFontSize(8).setTextColor(91, 130, 166);
         doc.text('Macedo & Reis Contabilidade Ltda', 297.5, 800, { align: 'center' });
         doc.setFont('helvetica', 'normal').setFontSize(7.5).setTextColor(138, 147, 166);
-        doc.text('Rua Luiz Volkart, 35, 1º andar - Centro - Três Coroas/RS', 297.5, 811, { align: 'center' });
+        doc.text('Rua Doze de Maio, 483, Loja 02 - Centro - Três Coroas/RS', 297.5, 811, { align: 'center' });
         doc.text('(51) 9 9823-7182 - atendimento@macedoereis.com.br', 297.5, 822, { align: 'center' });
       }
     }
@@ -879,7 +879,7 @@
       kitTitulo(ctx, 'CONTRATO DE PRESTAÇÃO DE SERVIÇOS CONTÁBEIS');
       kitPar(ctx, `CONTRATANTE: ${v.RAZAO_SOCIAL}, com sede à ${v.ENDERECO_EMPRESA}, no município de ${v.CIDADE_UF}, inscrita no CNPJ sob o nº ${v.CNPJ}, doravante denominada CONTRATANTE, neste ato representada por seu(a) sócio(a) titular, Sr(a). ${v.SOCIO_NOME}, ${v.SOCIO_NACIONALIDADE}, ${v.SOCIO_PROFISSAO}, ${v.SOCIO_ESTADO_CIVIL}, nascido(a) em ${v.SOCIO_NASCIMENTO}, inscrito(a) no CPF sob nº ${v.SOCIO_CPF}, portador(a) da cédula de identidade nº ${v.SOCIO_RG}, residente e domiciliado(a) na ${v.SOCIO_ENDERECO}.`);
       if (v.SOCIO2_QUALIFICACAO) kitPar(ctx, v.SOCIO2_QUALIFICACAO);
-      kitPar(ctx, 'CONTRATADA: DIEGO REIS CONTABILIDADE LTDA, CNPJ 19.208.576/0001-77, Registro no CRC/RS 006418/O, estabelecida à Rua Luiz Volkart, 35, 1º andar, Centro, na cidade de Três Coroas/RS, representada neste ato pelo Sr. Contabilista DIEGO REIS, inscrito no CPF nº 002.975.920-09, registrado no CRC nº 090018/O, doravante CONTRATADA.');
+      kitPar(ctx, 'CONTRATADA: DIEGO REIS CONTABILIDADE LTDA, CNPJ 19.208.576/0001-77, Registro no CRC/RS 006418/O, estabelecida à Rua Doze de Maio, 483, Loja nº 02, Edifício Scarpia 483, Centro, na cidade de Três Coroas/RS, representada neste ato pelo Sr. Contabilista DIEGO REIS, inscrito no CPF nº 002.975.920-09, registrado no CRC nº 090018/O, doravante CONTRATADA.');
       kitPar(ctx, 'Pelo presente instrumento particular, as partes acima, devidamente qualificadas, e em atendimento à Resolução CFC nº 1.590, de 19/03/2020 (DOU, 26/03/2020), ajustam e contratam a prestação de serviços profissionais, segundo as cláusulas e condições adiante arroladas.', { gap: 10 });
       const S = t => kitPar(ctx, t, { bold: true, size: 10, gap: 6 });
       S('DO OBJETO');
@@ -992,7 +992,7 @@
       kitPar(ctx, `Três Coroas, ${v.DATA_EXTENSO}.`, { gap: 12 });
       kitPar(ctx, 'À EMPRESA DE SERVIÇOS CONTÁBEIS DIEGO REIS CONTABILIDADE LTDA', { gap: 2 });
       kitPar(ctx, 'CRC N.º RS-006418/O', { gap: 2 });
-      kitPar(ctx, 'ENDEREÇO: RUA LUIZ VOLKART, Nº 35, ANDAR 1, CENTRO.', { gap: 2 });
+      kitPar(ctx, 'ENDEREÇO: RUA DOZE DE MAIO, Nº 483, LOJA Nº 02, EDIFÍCIO SCARPIA 483, CENTRO.', { gap: 2 });
       kitPar(ctx, 'TRÊS COROAS - RS - 95660-000.', { gap: 12 });
       kitPar(ctx, 'Prezados Senhores:', { gap: 10 });
       kitPar(ctx, `Declaro para os devidos fins, como administrador(a) e responsável legal da empresa ${v.RAZAO_SOCIAL}, CNPJ ${v.CNPJ}, que as informações fornecidas a Vossas Senhorias para escrituração e elaboração das demonstrações contábeis, obrigações acessórias, apuração de tributos e arquivos eletrônicos exigidos pela fiscalização federal, estadual, municipal, trabalhista e previdenciária são fidedignas. Do mesmo modo, declaro que recebi uma cópia, na data da assinatura deste contrato, contendo a Relação de Documentos que devem ser enviados/entregues mensalmente ao escritório, assim como Orientações e Rotinas a serem praticadas, para o andamento adequado do trabalho.`);
@@ -1041,7 +1041,7 @@
       const doc = kitNovoPdf();
       const ctx = { doc, y: KIT_TOPO };
       kitTitulo(ctx, 'TERMO DE AUTORIZAÇÃO DE USO DE LOGOMARCA');
-      kitPar(ctx, `Eu, ${v.SOCIO_NOME}, ${v.SOCIO_NACIONALIDADE}, portador(a) do CPF nº ${v.SOCIO_CPF} e RG nº ${v.SOCIO_RG}, residente e domiciliado(a) na ${v.SOCIO_ENDERECO}, AUTORIZO o uso da logomarca da minha empresa ${v.RAZAO_SOCIAL}, com sede à ${v.ENDERECO_EMPRESA}, no município de ${v.CIDADE_UF}, inscrita no CNPJ sob o nº ${v.CNPJ}, em todo e qualquer material, incluindo fotos e documentos, para ser utilizada em campanhas de divulgação, sem que haja compensação financeira pela utilização da minha logomarca, para a empresa DIEGO REIS CONTABILIDADE LTDA, inscrita no CNPJ nº 19.208.576/0001-77, estabelecida na Rua Luís Volkart, nº 35, 1º andar, Bairro Centro, Três Coroas/RS.`, { size: 10 });
+      kitPar(ctx, `Eu, ${v.SOCIO_NOME}, ${v.SOCIO_NACIONALIDADE}, portador(a) do CPF nº ${v.SOCIO_CPF} e RG nº ${v.SOCIO_RG}, residente e domiciliado(a) na ${v.SOCIO_ENDERECO}, AUTORIZO o uso da logomarca da minha empresa ${v.RAZAO_SOCIAL}, com sede à ${v.ENDERECO_EMPRESA}, no município de ${v.CIDADE_UF}, inscrita no CNPJ sob o nº ${v.CNPJ}, em todo e qualquer material, incluindo fotos e documentos, para ser utilizada em campanhas de divulgação, sem que haja compensação financeira pela utilização da minha logomarca, para a empresa DIEGO REIS CONTABILIDADE LTDA, inscrita no CNPJ nº 19.208.576/0001-77, estabelecida na Rua Doze de Maio, nº 483, Loja nº 02, Edifício Scarpia 483, Bairro Centro, Três Coroas/RS.`, { size: 10 });
       kitPar(ctx, 'A presente autorização é concedida a título gratuito, abrangendo o uso da imagem acima mencionada em todo o território nacional, das seguintes formas: (I) home-page; (II) cartazes; (III) redes sociais; (IV) divulgações em geral.', { size: 10 });
       kitPar(ctx, 'Esta autorização será válida durante todo o período da minha vinculação com a empresa. Caso haja encerramento do vínculo, as imagens já utilizadas em materiais, campanhas ou quaisquer outros meios poderão ser mantidas pela empresa, não sendo necessário seu apagamento ou retirada. Contudo, fica expressamente vedada a utilização de minha logomarca em novos materiais após o encerramento.', { size: 10 });
       kitPar(ctx, 'Nada mais a autorizar.', { size: 10, gap: 14 });
