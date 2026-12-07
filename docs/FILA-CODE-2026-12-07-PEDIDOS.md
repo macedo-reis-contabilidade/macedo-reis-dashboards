@@ -50,7 +50,7 @@ Commit deste arquivo (o registro preenchido) e `git push origin fila-07-12-pedid
 ## Registro de progresso
 | Data | Item | O que aconteceu |
 |---|---|---|
-|  | 1 |  |
-|  | 2 |  |
-|  | 3 |  |
-|  | 4 |  |
+| 07/12/2026 | 1 | Fila achada pelo plantão das 10h29; ramo `fila-07-12-pedidos` criado da `main` (6cf8b91). Nada rodando antes: nenhuma tarefa "Ponte…" em execução e nenhum processo `py`. |
+| 07/12/2026 | 2 | Antes (pelo Agendador, `Schedule.Service`): a última vez às 10:27:38, com **0x800710E0**; a tarefa pronta e ligada, a próxima às 10:30:00. Às 10:30:07, o `Stop`, o `Disable`, o `Enable` e o `Start` passaram, todos sem erro e sem pedir administrador. A partida das 10:30:07 terminou com o **código 0** (lido às 10:30:18, sem nada rodando). A vez marcada das **10:35:00** também terminou com o **código 0** (lido às 10:35:13); a próxima, às 10:40:00. **Resolvido**: a tarefa voltou a perguntar ao sistema. O gatilho, o usuário e os ajustes não mudaram, e a "Ponte Domínio" e a "Ponte Receita" não foram tocadas. (O `Get-ScheduledTaskInfo` deste PC mostra os segundos iguais aos minutos, 10:27:27: as horas acima são as do `Schedule.Service`.) |
+| 07/12/2026 | 3 | Não se aplica: o Windows não negou nada e a tarefa saiu com 0 nas duas vezes. A causa do 0x800710E0 não ficou à vista (o log Operational do Agendador está desligado neste PC); ele começou às 09:17, logo depois de a leitura das 7h, atrasada pelo PC que voltou às 08:49, terminar. |
+| 07/12/2026 | 4 | Registro preenchido, commit e `git push origin fila-07-12-pedidos`. |
