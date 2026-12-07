@@ -53,8 +53,12 @@ def ok(cond, msg):
     if not cond: falhas += 1
 
 ERROS = []
+# o relógio parado numa terça (01/12/2026, o dia do pedido): no sábado e no domingo a Agenda não mostra rotina
+# nenhuma (rotinaDoDia), e com o relógio de verdade o teste falhava todo fim de semana
+HOJE = '2026-12-01T10:00:00-03:00'
 def nova_pagina(b, largura=1600, altura=1000):
     p = b.new_page(viewport={'width': largura, 'height': altura})
+    p.clock.set_fixed_time(HOJE)
     p.on('pageerror', lambda e: ERROS.append(str(e)))
     p.add_init_script("(() => { const g = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return String(k).startsWith('mr_tour_') ? 'ok' : g.call(this, k); }; })()")
     p.add_init_script(SEMEAR)
