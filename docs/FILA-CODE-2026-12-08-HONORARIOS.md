@@ -117,13 +117,15 @@ foi lançado e o Conta Azul lido em que dia e hora — o `conta_azul_lido_em`) e
 "padrão" ou "sem honorários", e as linhas "conferir" de novo contadas).
 
 ## 2. A ordem
-1. **A empresa do teste**, numa pasta à parte: os honorários do script têm de bater com os de `teste\final\` pelo par,
-   o dia e o valor (as 12 provisões, os 12 pagamentos e o adicional de 2025). Os 2 serviços extras podem sair diferentes:
+1. **A empresa do teste**, numa pasta à parte: os honorários do script têm de bater com os do teste (as 12 provisões, os
+   12 pagamentos e o adicional de 2025) pelo par, o dia e o valor — os arquivos do teste estão em
+   `C:\ponte-dominio\fechamento\teste\`, não em `teste\final\`, como a fila de 07/12 achou. Os 2 serviços extras podem sair diferentes:
    o marcado "conferir" no teste (o do nome de outra pessoa) **não vem, e está certo**: o Claude conferiu a venda no
    Conta Azul em 07/12 e o serviço foi a extinção da empresa individual do sócio, não um serviço da empresa. Ele vai
    pra "pede decisão" junto com a declaração de MEI do sócio (a retirada do sócio, se foi a empresa que pagou), e os
    arquivos da empresa do teste pra importar passam a ser os desta fila: **o índice aponta pra eles, não mais pros de
-   `teste\final\`**. Outra diferença: conserte antes de seguir.
+   `teste\`**, e a nota "não importe estes" sai da linha dela no índice e do começo do relatório dela. Outra
+   diferença: conserte antes de seguir.
 2. **Quatro empresas** de jeitos diferentes (uma pelo `id` com passado, uma pelo `nome`, uma com parcela em aberto, uma
    sem passado de honorários) e a **revisão independente** delas (a privacidade, o cumprimento da fila e a lógica, sem
    os dados do PC, como em 07/12).
