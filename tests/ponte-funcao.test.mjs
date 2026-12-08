@@ -17,6 +17,7 @@ import { validarPedido, textoLimpo, ACOES_DO_PEDIDO } from '../supabase/function
 import { mesAntes, mesesEntre, ateDoPedido, naCarteira, abertosDaEmpresa, grupoDaEmpresa, contabilidadesDaPonte } from '../supabase/functions/ponte/contabil.js';
 import { nomeParaComparar, tipoDaParcela, situacaoDaParcela, pagamentosDaParcela, ligarPessoas, janelaDosHonorarios, honorariosDaPonte,
   resumoDosHonorarios, documentosDoNome, ESPELHO_DESDE } from '../supabase/functions/ponte/honorarios.js';
+import { validarPacoteNfse, empresasDaNfse, tomadasDasEmpresas, docNfse, DESDE_NFSE, LIMITES_NFSE, SEM_NFSE, NAO_E_TOMADA } from '../supabase/functions/ponte/nfse.js';
 
 let falhas = 0;
 const chk = (nome, cond, extra) => { if (!cond) falhas++; console.log((cond ? '  ✓ ' : '  ✗ ') + nome + (!cond && extra !== undefined ? ' → ' + JSON.stringify(extra) : '')); };
@@ -1923,6 +1924,158 @@ console.log('Os honorários de cada contabilidade, pelo Conta Azul (07/12/2026):
   chk('com a chave errada: 401, sem ler o Conta Azul', rh.status === 401 && !dbh.lidas.includes('ca_parcelas'), rh);
   rh = await pedirH(dbHonorarios({ erroEm: 'ca_baixas' }), { versao: 1, tipo: 'contabil', pedir: 'honorarios' });
   chk('a leitura que falha: 500 (a ponte pede de novo)', rh.status === 500, rh);
+}
+
+console.log('As NFS-e tomadas, do Ambiente Nacional (08/12/2026):');
+{
+  const HOJE = '2026-12-08';
+  const A = '1a2b3c4d-0000-4000-8000-00000000000a', B = '1a2b3c4d-0000-4000-8000-00000000000b';
+  const C = '1a2b3c4d-0000-4000-8000-00000000000c', D = '1a2b3c4d-0000-4000-8000-00000000000d';
+  const E = '1a2b3c4d-0000-4000-8000-00000000000e', F = '1a2b3c4d-0000-4000-8000-00000000000f';
+  const EMP_A = '22333444000100', EMP_ALFA = '12ABC34501DE35', PREST = '55666777000100';
+  // a carteira, o cadastro e a procuração da Receita
+  const lista = empresasDaNfse(
+    [{ cliente_id: A, entrada: '2025-01-01', saida: null }, { cliente_id: B, entrada: '2025-01-01', saida: '2026-12-31' },
+     { cliente_id: C, entrada: '2025-01-01', saida: '2026-11-30' }, { cliente_id: D, entrada: '2025-01-01' },
+     { cliente_id: E, entrada: null }, { cliente_id: F, entrada: '2025-02-01' }],
+    [{ id: A, documento: '22.333.444/0001-00', regime_tributario: 'Simples Nacional', tipo_pessoa: 'PJ' },
+     { id: B, documento: '12.ABC.345/01DE-35', regime_tributario: 'Lucro Presumido', tipo_pessoa: 'PJ' },
+     { id: C, documento: '33444555000100', regime_tributario: 'Lucro Real', tipo_pessoa: 'PJ' },
+     { id: D, documento: '44555666000100', regime_tributario: 'MEI', tipo_pessoa: 'PJ' },
+     { id: E, documento: '55666777000199', regime_tributario: 'Simples Nacional', tipo_pessoa: 'PJ' },
+     { id: F, documento: '529.982.247-25', regime_tributario: 'Simples Nacional', tipo_pessoa: 'PF' }],
+    [{ cliente_id: A, autorizacao_via: 'procurador' }, { cliente_id: B, autorizacao_via: 'xyz' }], HOJE);
+  chk('a lista: a carteira de hoje (a saída depois de hoje fica), PJ do Simples, do Presumido ou do Real, com o CNPJ (com letras também) e a procuração da Receita',
+    JSON.stringify(lista) === JSON.stringify([{ cliente_id: B, documento: EMP_ALFA, via: null }, { cliente_id: A, documento: EMP_A, via: 'procurador' }]), lista);
+  chk('o documento como o sistema guarda', docNfse('22.333.444/0001-00') === EMP_A && docNfse('12.abc.345/01de-35') === EMP_ALFA && docNfse('529.982.247-25') === '52998224725');
+
+  const CH = (n, emit = PREST) => '432150122' + emit + String(n).padStart(27, '0');
+  const DOC = (mexer) => {
+    const d = { modelo: 'nfse', serie: '900', numero: '11', data_emissao: '2026-11-10', natureza_operacao: 'Serviço', emit_doc: PREST,
+      emit_nome: 'PRESTADOR TESTE LTDA', emit_uf: 'RS', emit_municipio: 'PAROBE', emit_crt: 1, dest_doc: EMP_A, dest_tipo: 'PJ',
+      dest_nome: 'EMPRESA TESTE', dest_uf: 'RS', valor_total: 1000, valor_produtos: 1000, valor_desconto: 0, pis: 0, cofins: 0,
+      data_competencia: '2026-10-31', iss_retido: 50, iss_retido_por: 2, ret_irrf: 15, ret_inss: null, ret_pcc: 46.5, ret_pcc_tipo: 3,
+      ret_total: 111.5, status: 'autorizada', valor_frete: 0, tp_nf: null, extra: 'some' };
+    if (mexer) mexer(d);
+    return d;
+  };
+  const ITEM = () => ({ n_item: 1, codigo: '010101', descricao: 'SERVIÇO', ncm: null, cfop: null, unidade: 'SV', quantidade: 1,
+    valor_unitario: 1000, valor_total: 1000, desconto: 0, pis_cst: null, cofins_cst: null, pis_valor: 0, cofins_valor: 0, icms_valor: 0 });
+  const NOTA = (n, mexer, chave) => ({ chave: chave || CH(n), doc: DOC(mexer), itens: [ITEM()] });
+  const PAC = (mexer) => {
+    const p = { versao: 1, tipo: 'nfse', rodada: { id: '9D0C5C56-1111-4A2B-9C3D-000000000081', inicio: '2026-12-09T07:40:00-03:00', maquina: 'PC-PONTE', ponte: '0.9.0', x: 1 },
+      empresas: [{ cliente_id: A, cobertura: { situacao: 'ok', via: 'procurador' }, notas: [NOTA(1), NOTA(2)],
+        eventos: [{ chave: CH(2), tipo: '101101' }] }] };
+    if (mexer) mexer(p);
+    return p;
+  };
+  let v = validarPacoteNfse(PAC(), HOJE);
+  chk('o pacote bom passa: a nota com os campos da nf_documentos (sem o que sobra), a competência e as retenções, o item do serviço e o evento',
+    v.ok && v.recusadas.length === 0 && v.pacote.empresas.length === 1 && v.pacote.empresas[0].notas.length === 2
+      && !('extra' in v.pacote.empresas[0].notas[0].doc) && !('valor_frete' in v.pacote.empresas[0].notas[0].doc) && !('x' in v.pacote.rodada)
+      && v.pacote.empresas[0].notas[0].doc.data_competencia === '2026-10-31' && v.pacote.empresas[0].notas[0].doc.ret_pcc === 46.5
+      && v.pacote.empresas[0].notas[0].doc.ret_inss === null && v.pacote.empresas[0].notas[0].doc.iss_retido_por === 2
+      && !('icms_valor' in v.pacote.empresas[0].notas[0].itens[0]) && v.pacote.empresas[0].eventos[0].tipo === '101101'
+      && v.pacote.rodada.id === '9d0c5c56-1111-4a2b-9c3d-000000000081', v);
+  v = validarPacoteNfse(PAC(p => { p.empresas[0].notas.push(
+    NOTA(3, d => { d.data_competencia = '2025-12-31'; }), NOTA(4, d => { d.data_competencia = '2026-12-09'; }),
+    NOTA(5, null, 'NFS' + CH(5).slice(3, 50)), NOTA(6, d => { d.status = 'cancelada'; }), NOTA(7, d => { d.dest_doc = '52998224725'; }),
+    NOTA(8, d => { d.iss_retido_por = 4; }), NOTA(9, d => { d.ret_pcc_tipo = 10; }), NOTA(10, d => { d.ret_irrf = '15'; }),
+    { chave: CH(11), doc: DOC(), itens: [] }, NOTA(1)); }), HOJE);
+  const campos = v.ok ? v.recusadas.map(x => x.campo) : [];
+  chk('a nota fora do contrato fica de fora sozinha: a competência antes da janela e depois de hoje, a chave inválida, a cancelada (o cancelamento vem no evento), o tomador sem CNPJ, o tipo de retenção que não existe, o valor em texto, sem o item, a repetida',
+    v.ok && v.pacote.empresas[0].notas.length === 2 && v.recusadas.length === 10
+      && campos.filter(c => /data_competencia/.test(c)).length === 2 && campos.some(c => /notas\[4\]\.chave/.test(c))
+      && campos.some(c => /status/.test(c)) && campos.some(c => /dest_doc/.test(c)) && campos.some(c => /iss_retido_por/.test(c))
+      && campos.some(c => /ret_pcc_tipo/.test(c)) && campos.some(c => /ret_irrf/.test(c)) && campos.some(c => /itens$/.test(c))
+      && v.recusadas.some(x => x.erro === 'nota repetida no pacote') && v.recusadas.every(x => x.cliente_id === A), v);
+  v = validarPacoteNfse(PAC(p => {
+    p.empresas.push({ cliente_id: B, cobertura: { situacao: 'ok' } }, { cliente_id: A, cobertura: { situacao: 'sem_procuracao' } },
+      { cliente_id: 'x' }, { cliente_id: C, cobertura: { situacao: 'erro', via: 'procurador', erro: 'HTTP 500: a empresa 22333444000100 deu erro\n no NSU 1234567' } },
+      { cliente_id: D, cobertura: { situacao: 'sem_procuracao', via: 'escritorio' }, eventos: [{ chave: CH(1), tipo: '1011' }] });
+  }), HOJE);
+  const emps = v.ok ? v.pacote.empresas : [];
+  chk('a empresa fora do contrato fica de fora sozinha (a busca boa sem o certificado, a repetida, o id que não é uuid); o erro sai sem os números e numa linha; a via só na que deu certo; o evento fora do formato fica de fora',
+    v.ok && emps.length === 3 && v.recusadas.length === 4
+      && emps[1].cobertura.situacao === 'erro' && emps[1].cobertura.via === null && emps[1].cobertura.erro === 'HTTP 500: a empresa … deu erro no NSU …'
+      && emps[2].cobertura.via === null && emps[2].eventos.length === 0 && v.recusadas.some(x => /eventos\[0\]\.tipo/.test(x.campo))
+      && v.recusadas.some(x => x.erro === 'empresa repetida no pacote') && v.recusadas.some(x => /\.via$/.test(x.campo) && x.cliente_id === B), v);
+  const doPac = (mexer, campo) => { const r = validarPacoteNfse(PAC(mexer), HOJE); return !r.ok && r.campo === campo; };
+  chk('o que é do pacote recusa o pacote inteiro: a versão, o tipo, a rodada, a lista, as notas e os eventos acima do limite',
+    doPac(p => { p.versao = 2; }, 'versao') && doPac(p => { p.tipo = 'sedif'; }, 'tipo') && doPac(p => { p.rodada.id = 'x'; }, 'rodada.id')
+      && doPac(p => { p.rodada.inicio = '2026-12-09'; }, 'rodada.inicio') && doPac(p => { p.empresas = {}; }, 'empresas')
+      && doPac(p => { p.empresas[0].notas = Array.from({ length: LIMITES_NFSE.notas + 1 }, (_, i) => NOTA(i + 20)); }, 'empresas')
+      && doPac(p => { p.empresas[0].eventos = Array.from({ length: LIMITES_NFSE.eventos + 1 }, (_, i) => ({ chave: CH(i), tipo: '101101' })); }, 'empresas'));
+  chk('a janela começa na competência que a lista dá', DESDE_NFSE === '2026-01-01' && validarPacoteNfse(PAC(p => { p.empresas[0].notas = [NOTA(1, d => { d.data_competencia = '2026-01-01'; })]; }), HOJE).recusadas.length === 0);
+
+  // as tomadas de cada empresa: a empresa da lista de hoje, a nota que ela tomou
+  v = validarPacoteNfse(PAC(p => {
+    p.empresas[0].notas.push(NOTA(3, d => { d.dest_doc = '99888777000100'; }), NOTA(4, d => { d.emit_doc = EMP_A; }));
+    p.empresas.push({ cliente_id: C, cobertura: { situacao: 'ok', via: 'escritorio' }, notas: [NOTA(5)] });
+  }), HOJE);
+  const g = tomadasDasEmpresas(v.pacote, lista);
+  chk('só as notas que a empresa da lista tomou: a de outro tomador e a que ela mesma prestou voltam em recusadas; a empresa fora da lista também',
+    g.empresas.length === 1 && g.empresas[0].cliente_id === A && g.empresas[0].notas.length === 2 && g.empresas[0].eventos.length === 1
+      && g.recusadas.filter(x => x.erro === NAO_E_TOMADA).length === 2 && g.recusadas.some(x => x.cliente_id === C && x.erro === SEM_NFSE), g);
+
+  // a porta de entrada, com um banco de mentira
+  const AGORA_N = () => Date.parse('2026-12-09T07:40:00-03:00');
+  function dbNfse({ rpcErro = null } = {}) {
+    const t = {
+      configuracoes_escritorio: [{ chave: 'ponte_chave_sha256', valor: h }],
+      carteira_info: [{ cliente_id: A, entrada: '2025-01-01', saida: null }, { cliente_id: C, entrada: null, saida: null }],
+      clientes: [{ id: A, documento: '22.333.444/0001-00', regime_tributario: 'Simples Nacional', tipo_pessoa: 'PJ' },
+        { id: C, documento: '33444555000100', regime_tributario: 'Lucro Real', tipo_pessoa: 'PJ' }],
+      receita_empresas: [{ cliente_id: A, autorizacao_via: 'escritorio' }]
+    };
+    const chamadas = [];
+    return {
+      chamadas,
+      from(tabela) {
+        const filtros = [];
+        const linhas = () => (t[tabela] || []).filter(l => filtros.every(([op, c, x]) => (op === 'eq' ? l[c] === x : op === 'in' ? x.includes(l[c])
+          : op === 'notnull' ? l[c] != null : true)));
+        const api = {
+          select() { return api; },
+          eq(c, x) { filtros.push(['eq', c, x]); return api; },
+          in(c, x) { filtros.push(['in', c, x]); return api; },
+          not(c, op, x) { if (op === 'is' && x === null) filtros.push(['notnull', c]); return api; },
+          async maybeSingle() { return { data: linhas()[0] || null, error: null }; },
+          then(ok, erro) { return Promise.resolve({ data: linhas(), error: null }).then(ok, erro); }
+        };
+        return api;
+      },
+      async rpc(nome, args) {
+        chamadas.push({ nome, args });
+        if (rpcErro) return { data: null, error: rpcErro };
+        const n = args.p.empresas.reduce((s, e) => s + e.notas.length, 0);
+        return { data: { empresas: args.p.empresas.length, coberturas: 1, recebidas: n, novas: n - 1, ja_na_base: 1, itens: n - 1, completadas: 1, canceladas: 1, eventos_sem_nota: 0 }, error: null };
+      }
+    };
+  }
+  const pedirN = async (db, corpo) => {
+    const atender = criarServidor({ criarDb: () => db, agora: AGORA_N });
+    const r2 = await atender(new Request('http://local/ponte', { method: 'POST', headers: { 'x-chave': 'segredo' }, body: JSON.stringify(corpo) }));
+    return { status: r2.status, corpo: await r2.json() };
+  };
+  let rn = await pedirN(dbNfse(), { versao: 1, tipo: 'nfse', pedir: 'empresas' });
+  chk('a lista: as empresas da busca, com a procuração da Receita, e a competência mais antiga que vai',
+    rn.status === 200 && JSON.stringify(rn.corpo) === JSON.stringify({ empresas: [{ cliente_id: A, documento: EMP_A, via: 'escritorio' }], desde: DESDE_NFSE }), rn);
+  let dbn = dbNfse();
+  rn = await pedirN(dbn, PAC(p => { p.empresas[0].notas.push(NOTA(3, d => { d.dest_doc = '99888777000100'; })); p.empresas.push({ cliente_id: C, notas: [NOTA(5)] }); }));
+  chk('o pacote: o banco recebe a cobertura, as tomadas e os eventos da empresa da lista; a de outro tomador e a empresa fora da lista voltam em recusadas',
+    rn.status === 200 && rn.corpo.ok && rn.corpo.gravado && dbn.chamadas.length === 1 && dbn.chamadas[0].nome === 'nf_gravar_nfse_tomadas'
+      && dbn.chamadas[0].args.p.empresas.length === 1 && dbn.chamadas[0].args.p.empresas[0].notas.length === 2
+      && JSON.stringify(Object.keys(dbn.chamadas[0].args.p.empresas[0])) === JSON.stringify(['cliente_id', 'cobertura', 'notas', 'eventos'])
+      && rn.corpo.recebidas === 2 && rn.corpo.novas === 1 && rn.corpo.canceladas === 1 && rn.corpo.total_recusadas === 2
+      && rn.corpo.recusadas.some(x => x.erro === NAO_E_TOMADA) && rn.corpo.recusadas.some(x => x.erro === SEM_NFSE), rn);
+  dbn = dbNfse();
+  rn = await pedirN(dbn, PAC(p => { p.empresas = [{ cliente_id: C, notas: [NOTA(5)] }]; }));
+  chk('só empresa fora da lista: nada vai pro banco', rn.status === 200 && dbn.chamadas.length === 0 && rn.corpo.recebidas === 0 && rn.corpo.total_recusadas === 1, rn);
+  rn = await pedirN(dbNfse({ rpcErro: { message: 'caiu' } }), PAC());
+  chk('o banco falhou: 500 (a ponte manda de novo na próxima rodada)', rn.status === 500, rn);
+  rn = await pedirN(dbNfse(), PAC(p => { p.rodada.id = 'x'; }));
+  chk('o pacote fora do contrato: 422 com o campo', rn.status === 422 && /rodada\.id/.test(rn.corpo.erro), rn);
 }
 
 console.log('O código que a função roda:');

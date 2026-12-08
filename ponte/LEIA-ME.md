@@ -387,6 +387,46 @@ O mesmo aviso (o sistema fora, a configuração, a outra tarefa rodando) vai pro
 foi até o fim (o que foi lido vai na próxima) · 2 a configuração não deixa, ou o sistema recusou. Teste:
 `tests/ponte-pedidos.test.py` (o sistema de mentira com a regra do banco; a leitura de verdade, com o Domínio de mentira).
 
+## As NFS-e tomadas, do Ambiente Nacional (08/12/2026)
+
+O pedido da Thalia: as notas de serviço que as empresas da carteira tomaram, por empresa e competência, com as
+retenções. A ponte 0.9.0 busca no **Ambiente Nacional da NFS-e** (o ADN, `adn.nfse.gov.br`), não na Domínio.
+`ponte\nfse.py`, o leitor `ponte\nfse_xml.py`, a fila `docs/FILA-CODE-2026-12-08-NFSE.md`.
+
+**Quem**: a lista vem do sistema (`{tipo: 'nfse', pedir: 'empresas'}`): as empresas de hoje da carteira, PJ, do Simples,
+do Presumido e do Real (o MEI fica de fora), com o certificado que a procuração da Receita indica. **O certificado** é o
+da Receita (a `[integra]` do `config.ini`): o e-CNPJ do escritório e, com o procurador ligado, o e-CPF dele. A primeira
+pergunta de cada empresa vai pelo certificado que já deu certo (ou o da lista); recusado (sem a procuração da NFS-e), vai
+o outro; recusados os dois, a empresa fica "sem a procuração" no sistema.
+
+**O que sai**: de cada documento novo (`GET /contribuintes/DFe/{NSU}?cnpjConsulta=…&lote=true`, até 50 por pedido, a
+partir do último NSU lido), a NFS-e em que a empresa é a **tomadora** (o CNPJ dela no `toma`; não a prestada nem a de
+outro tomador), da competência de 2026 em diante (o `desde` que o sistema manda) e não depois de hoje, lida como a
+importação dos XMLs do sistema lê (`assets/js/importar-xml.js`, campo a campo: `tests/harness/nfse-leitor.py`): a nota,
+o item do serviço, a **competência** (o `dCompet`) e as **retenções** — o ISS retido e por quem (o tomador ou o
+intermediário), o IRRF, o INSS e o PIS, a Cofins e a CSLL retidos (somados num valor só, com o tipo dizendo quais, NT
+SE/CGNFS-e 007/2026) e o total. E o **cancelamento** (os eventos 101101, 105102, 105104 e 305101) de uma tomada que já
+foi. **O XML não sai do PC.** Cada empresa leva também a **cobertura** (lida, sem a procuração ou com erro, e por qual
+certificado), que a tela mostra.
+
+**A regra da API**: sem documento novo, o ADN pede 1 hora antes de perguntar de novo a mesma empresa; a ponte guarda o
+fim da leitura e não pergunta antes disso. O ADN fora em 3 empresas seguidas, ou o 429, param a rodada.
+
+**O que já foi**: `C:\ponte-dominio\nfse\estado.json` — de cada empresa, o último NSU, o certificado que deu certo, o fim
+da leitura e as chaves das tomadas mandadas, com o mês (pro cancelamento delas). Nada mais. O NSU só anda depois que o
+sistema recebeu a última parte da empresa; o leitor novo (`nfse_xml.LEITOR`) lê tudo de novo.
+
+**Quando**: no fim do `py -3 -m ponte rodar` (a tarefa das 7h), depois das notas da SEDIF/DeSTDA, no mesmo modo — um
+erro nela vai pro log e não muda a rodada dos totais —, ou sozinha:
+
+    py -3 -m ponte nfse rodar [--sem-enviar] [--falso] [--tudo]
+
+O `--sem-enviar` pergunta e conta, não manda e não grava o estado; o `--tudo` lê de novo desde o NSU 0 (e não espera a
+hora). O log sai por empresa (a posição e o começo do id do sistema), só com números. Os pacotes vão até 300 notas e
+4 MB, a empresa nunca duas vezes no mesmo. Código de saída: 0 · 1 o sistema ou o ADN fora (o que foi lido vai na
+próxima) · 2 a configuração não deixa, ou o sistema recusou. Teste: `tests/ponte-nfse.test.py` (o ADN e o sistema de
+mentira; cada pacote pelo `validarPacoteNfse` de verdade, no node).
+
 ---
 
 # Ponte da Receita (Integra Contador)

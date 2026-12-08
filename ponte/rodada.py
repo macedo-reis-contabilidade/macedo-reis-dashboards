@@ -19,7 +19,8 @@ AVISO_TAMANHO = 14 * 1024 * 1024
 
 def rodar(falso=False, sem_enviar=False, saida=None, meses=None, info=None):
     """A rodada dos totais e, no fim, a etapa das notas das empresas autorizadas (ponte/notas/), a das datas de entrada
-    das notas de fora do RS (ponte/entradas.py) e a das notas de entrada da SEDIF/DeSTDA (ponte/sedif.py), no mesmo modo
+    das notas de fora do RS (ponte/entradas.py), a das notas de entrada da SEDIF/DeSTDA (ponte/sedif.py) e a das NFS-e
+    tomadas do Ambiente Nacional (ponte/nfse.py), no mesmo modo
     — um erro nelas vai pro log e não muda o que a rodada dos totais fez nem o código de saída dela.
     `info` (um dict, do pedido de leitura fora da hora — ponte/pedidos.py) recebe o id da rodada, quando ela é montada."""
     base = config.pasta()
@@ -44,6 +45,12 @@ def rodar(falso=False, sem_enviar=False, saida=None, meses=None, info=None):
         etapa_sedif(falso=falso, sem_enviar=sem_enviar, registro=reg)
     except Exception as e:
         reg(f'sedif: a etapa das notas de entrada não abriu ({type(e).__name__}) — a rodada dos totais segue como foi', 'erro')
+    # as NFS-e tomadas das empresas da carteira, do Ambiente Nacional (08/12/2026, ponte/nfse.py)
+    try:
+        from .nfse import etapa as etapa_nfse
+        etapa_nfse(falso=falso, sem_enviar=sem_enviar, registro=reg)
+    except Exception as e:
+        reg(f'nfse: a etapa das NFS-e tomadas não abriu ({type(e).__name__}) — a rodada dos totais segue como foi', 'erro')
     return codigo
 
 

@@ -21,6 +21,7 @@
     a[href="fiscal-sugestoes.html"]  .dashboard-card-icon { background: rgba(224,143,168,.15); color:#E08FA8; }
     a[href="fator-r.html"]           .dashboard-card-icon { background: rgba(82,208,165,.16);  color:#52D0A5; }
     a[href="fiscal-destda.html"]     .dashboard-card-icon { background: rgba(91,184,214,.15);  color:#5BB8D6; }
+    a[href="fiscal-nfse-tomadas.html"] .dashboard-card-icon { background: rgba(209,127,224,.15); color:#D17FE0; }
     a[href="fiscal-comparativo.html"] .dashboard-card-icon { background: rgba(156,196,107,.16); color:#9CC46B; }
 
     /* Selo "hoje" (urgência do dia) — canto superior direito */
@@ -124,6 +125,15 @@
           <div class="dashboard-card-footer"><span>Acessar →</span><span class="badge card-status st-load" data-mod="fiscal-destda.html">·</span></div>
         </a>
 
+        <a href="fiscal-nfse-tomadas.html" class="dashboard-card">
+          <div class="dashboard-card-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l3-2 3 2 3-2 3 2 3-2 1 .7V2l-1 .7-3-2-3 2-3-2-3 2-3-2z"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="16" x2="12" y2="16"/></svg>
+          </div>
+          <h3>NFS-e tomadas</h3>
+          <p>As notas de serviço que as empresas tomaram, do Ambiente Nacional, por competência: as retenções de cada uma e as emitidas depois do mês.</p>
+          <div class="dashboard-card-footer"><span>Acessar →</span><span class="badge card-status st-load" data-mod="fiscal-nfse-tomadas.html">·</span></div>
+        </a>
+
         <a href="fiscal-clientes.html" class="dashboard-card">
           <div class="dashboard-card-icon">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
@@ -158,6 +168,7 @@
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
     import { hojeLocal } from './assets/js/utils.js';   // dia no fuso local (toISOString é UTC)
     import { empresasDaConferencia } from './assets/js/destda.js';
+    import { competenciaPadrao, limitesDoMes } from './assets/js/nfse-tomadas.js';
 
     const user = await getCurrentUser();
     if (user) { const el = document.getElementById('userName'); if (el) el.textContent = user.email; const av = document.getElementById('userAvatar'); if (av) av.textContent = (user.email || '?').charAt(0).toUpperCase(); }
@@ -195,6 +206,12 @@
         const empDestda = erroDestda ? null : empresasDaConferencia({ vinculadas: (vDestda.data || []).map(v => v.cliente_id),
           carteira: kDestda.data || [], clientes: cDestda.data || [], hoje: hojeLocal() }).length;
         setBadge('fiscal-destda.html', empDestda == null ? '—' : empDestda + (empDestda === 1 ? ' empresa' : ' empresas'));
+
+        // as NFS-e tomadas (08/12/2026): quantas notas da competência que a tela abre (o mês passado), sem as canceladas; a leitura que falha, "—"
+        const limNfse = limitesDoMes(competenciaPadrao(hojeLocal()));
+        const { count: nNfse, error: eNfse } = await supabase.from('nf_documentos').select('id', { count: 'exact', head: true })
+          .eq('modelo', 'nfse').eq('tipo', 'entrada').neq('status', 'cancelada').gte('data_competencia', limNfse.de).lte('data_competencia', limNfse.ate);
+        setBadge('fiscal-nfse-tomadas.html', eNfse ? '—' : (nNfse ?? 0) + (nNfse === 1 ? ' nota' : ' notas'));
 
         const { count: rtPend } = await supabase.from('rt_casos')
           .select('id', { count: 'exact', head: true }).eq('decisao', 'pendente');

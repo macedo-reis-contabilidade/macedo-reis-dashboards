@@ -53,6 +53,15 @@
 //                                                              conferidas e gravadas como a importação dos XMLs grava
 //                                                              (nf_gravar_notas_entrada: a nova com os itens e a data de
 //                                                              entrada; a que já estava ganha a data e os itens do XML)
+//   { versao: 1, tipo: 'nfse', pedir: 'empresas' }          → as empresas da busca das NFS-e tomadas no Ambiente Nacional
+//                                                              (as de hoje na carteira, PJ, do Simples, do Presumido ou
+//                                                              do Real), com a procuração da Receita de cada uma, e a
+//                                                              competência mais antiga que vai pro sistema (08/12/2026)
+//   { versao: 1, tipo: 'nfse', rodada, empresas: [{ cliente_id, cobertura, notas, eventos }] }
+//                                                            → a cobertura da busca de cada empresa e as NFS-e tomadas
+//                                                              dela, lidas do XML do ADN como o importador lê (nfse.js),
+//                                                              com a competência e as retenções, e os cancelamentos:
+//                                                              gravadas como a importação grava (nf_gravar_nfse_tomadas)
 //   { versao: 1, tipo: 'dominio', pedido: 'olhar' | 'pegar' | 'fim', … }
 //                                                            → o pedido de leitura do Domínio fora da hora (30/11/2026, o
 //                                                              botão "Ler o Domínio agora"): a ponte do PC olha de 5 em 5
@@ -82,6 +91,7 @@ import { criarDrive, ErroDrive } from './drive.js';
 import { validarPacoteEntradas, janelaDasEntradas, empresasDasEntradas, notasParaGravar, clientesParaVarrer, clientesDaSedif, LIMITES_ENTRADAS, SEM_SEDIF } from './entradas.js';
 import { validarPacoteSedif, notasDaEmpresa, LIMITES_SEDIF } from './sedif.js';
 import { validarPedido } from './pedido.js';
+import { validarPacoteNfse, empresasDaNfse, tomadasDasEmpresas, DESDE_NFSE, LIMITES_NFSE } from './nfse.js';
 import { ateDoPedido, contabilidadesDaPonte } from './contabil.js';
 import { honorariosDaPonte, janelaDosHonorarios, resumoDosHonorarios, ESPELHO_DESDE } from './honorarios.js';
 
@@ -286,6 +296,39 @@ async function gravarNotasSedif(db, v, agora) {
   }
   return resposta({ ok: true, gravado: true, notas: g.notas.length, ...total,
     recusadas: recusadas.slice(0, LIMITES_SEDIF.recusadas), total_recusadas: recusadas.length });
+}
+
+// as empresas da busca das NFS-e tomadas (08/12/2026): a carteira de hoje, o cadastro e a procuração da Receita de cada uma
+async function empresasDaBuscaNfse(db, agora) {
+  const { data: k, error: e1 } = await db.from('carteira_info').select('cliente_id, entrada, saida').not('entrada', 'is', null);
+  if (e1) throw e1;
+  const ids = [...new Set((k || []).map(x => x.cliente_id).filter(Boolean))];
+  const clientes = [], receita = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    const parte = ids.slice(i, i + 100);
+    const { data, error } = await db.from('clientes').select('id, documento, regime_tributario, tipo_pessoa').in('id', parte);
+    if (error) throw error;
+    clientes.push(...(data || []));
+    const { data: r, error: e2 } = await db.from('receita_empresas').select('cliente_id, autorizacao_via').in('cliente_id', parte);
+    if (e2) throw e2;
+    receita.push(...(r || []));
+  }
+  return empresasDaNfse(k, clientes, receita, hojeEmBrasilia(agora()));
+}
+
+// as NFS-e tomadas (08/12/2026): só das empresas da lista de hoje, e cada nota tomada por ela; o banco grava a cobertura,
+// as notas novas num lote da ponte, a competência e as retenções das que já estavam e os cancelamentos
+const NUMEROS_NFSE = ['empresas', 'coberturas', 'recebidas', 'novas', 'ja_na_base', 'itens', 'completadas', 'canceladas', 'eventos_sem_nota'];
+async function gravarNfse(db, v, agora) {
+  const g = tomadasDasEmpresas(v.pacote, await empresasDaBuscaNfse(db, agora));
+  const recusadas = [...v.recusadas, ...g.recusadas];
+  const total = Object.fromEntries(NUMEROS_NFSE.map(k => [k, 0]));
+  if (g.empresas.length) {
+    const { data, error } = await db.rpc('nf_gravar_nfse_tomadas', { p: { empresas: g.empresas } });
+    if (error) throw error;
+    for (const k of NUMEROS_NFSE) total[k] = Number((data || {})[k]) || 0;
+  }
+  return resposta({ ok: true, gravado: true, ...total, recusadas: recusadas.slice(0, LIMITES_NFSE.recusadas), total_recusadas: recusadas.length });
 }
 
 // as notas de uma empresa: a autorização conferida de novo aqui (o código do Domínio, o documento do cadastro e a
@@ -524,6 +567,14 @@ export function criarServidor({ criarDb, agora = () => Date.now(), enviar = (url
         const v = validarPacoteSedif(corpo, hojeEmBrasilia(agora()));
         if (!v.ok) return resposta({ erro: 'Pacote das notas de entrada recusado: ' + v.erro + ' (' + v.campo + ').' }, 422);
         return await gravarNotasSedif(db, v, agora);
+      }
+      if (corpo.tipo === 'nfse' && corpo.pedir === 'empresas') {
+        return resposta({ empresas: await empresasDaBuscaNfse(db, agora), desde: DESDE_NFSE });
+      }
+      if (corpo.tipo === 'nfse') {
+        const v = validarPacoteNfse(corpo, hojeEmBrasilia(agora()));
+        if (!v.ok) return resposta({ erro: 'Pacote das NFS-e tomadas recusado: ' + v.erro + ' (' + v.campo + ').' }, 422);
+        return await gravarNfse(db, v, agora);
       }
       if (corpo.tipo === 'contabil' && corpo.pedir === 'meses') {
         const hoje = hojeEmBrasilia(agora());

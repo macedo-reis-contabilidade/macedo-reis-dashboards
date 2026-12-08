@@ -127,6 +127,29 @@ const itemServico = (codigo, descricao, vServ, desconto, pisCst, vPis, vCofins) 
   icms_base: null, icms_aliquota: null, icms_st_base: null
 });
 
+// o código de uma lista fechada do leiaute (o tpRetISSQN, o tpRetPisCofins): só os dígitos dele, um dos aceitos; o resto, nulo
+const codigoEm = (v, aceitos) => { const t = String(v == null ? '' : v).trim(); if (!/^\d{1,2}$/.test(t)) return null; const n = Number(t); return aceitos.includes(n) ? n : null; };
+const TP_RET_ISS = [1, 2, 3];                          // 1 não retido · 2 retido pelo tomador · 3 retido pelo intermediário
+const TP_RET_PCC = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];     // quais de PIS, Cofins e CSLL foram retidos (NT SE/CGNFS-e 007/2026)
+// A competência e as retenções da NFS-e nacional (08/12/2026, as NFS-e tomadas): o ISS retido pelo tomador ou pelo
+// intermediário (o vISSQN da nota), o IRRF, a contribuição previdenciária e o PIS, a Cofins e a CSLL retidos — somados no
+// vRetCSLL desde a NT 007/2026 (o vPis e o vCofins são o débito do prestador, não retenção) — e o total (vTotalRet).
+// O ausente fica nulo: a nota não diz. A ponte das NFS-e tomadas (ponte/nfse_xml.py) lê igual.
+export function retencoesNfse(inf, dps){
+  const vDps = childByLocal(dps, 'valores'), vNfse = childByLocal(inf, 'valores');
+  const tpIss = codigoEm(txt(vDps, 'tpRetISSQN'), TP_RET_ISS);
+  return {
+    data_competencia: dataDe(txt(dps, 'dCompet')),
+    iss_retido_por: tpIss,
+    iss_retido: tpIss === 1 ? 0 : tpIss ? numOuNulo(txt(vNfse, 'vISSQN')) : null,
+    ret_irrf: numOuNulo(txt(vDps, 'vRetIRRF')),
+    ret_inss: numOuNulo(txt(vDps, 'vRetCP')),
+    ret_pcc: numOuNulo(txt(vDps, 'vRetCSLL')),
+    ret_pcc_tipo: codigoEm(txt(vDps, 'tpRetPisCofins'), TP_RET_PCC),
+    ret_total: numOuNulo(txt(vNfse, 'vTotalRet'))
+  };
+}
+
 // NFS-e padrão nacional (Sistema Nacional NFS-e): <NFSe><infNFSe Id="NFS + 50 dígitos"> … <DPS><infDPS> prestador/tomador/serviço/valores
 // valor_total = valor do serviço − desconto incondicional (receita bruta, como o vNF da NF-e); data = emissão da DPS
 function parseNfseNacional(dom, nome){
@@ -164,7 +187,8 @@ function parseNfseNacional(dom, nome){
       dest_doc, dest_tipo, dest_nome: txt(toma, 'xNome'), dest_uf, dest_municipio: null, dest_ie: null, dest_ind_ie: null,
       valor_total: Math.max(0, vServ - descInc), valor_produtos: vServ, valor_desconto: descInc + descCond, valor_frete: 0,
       icms: 0, icms_st: 0, ipi: 0, pis: num(txt(pc, 'vPis')), cofins: num(txt(pc, 'vCofins')),
-      cfop_principal: null, status: 'autorizada', xml_nome: nome
+      cfop_principal: null, status: 'autorizada', xml_nome: nome,
+      ...retencoesNfse(inf, dps)
     };
     lista.push({ doc, itens });
   });
@@ -173,7 +197,9 @@ function parseNfseNacional(dom, nome){
 }
 
 // evento processado da NFS-e nacional: <evento><infEvento> dhProc … <pedRegEvento><infPedReg> chNFSe + <e101101/> (tipo)
-const NFSE_EVT_CANCEL = new Set(['101101', '105102', '105105', '305101']);   // cancelamento · por substituição · deferido por análise fiscal · de ofício
+// cancelamento · por substituição · deferido por análise fiscal · de ofício. O 105105 é o indeferido (a análise fiscal negou
+// o cancelamento: a nota segue valendo); até 08/12/2026 ele estava aqui no lugar do 105104, o deferido.
+export const NFSE_EVT_CANCEL = new Set(['101101', '105102', '105104', '305101']);
 function parseEventoNfseNacional(dom){
   const tipoEl = [...byName(dom, '*')].find(e => /^e\d{6}$/.test(e.localName));
   const tpEvento = tipoEl ? tipoEl.localName.slice(1) : null;

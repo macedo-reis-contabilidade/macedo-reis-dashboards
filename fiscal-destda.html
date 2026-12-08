@@ -434,7 +434,8 @@ async function carregarMes(quieto = false){
   }
   if (!quieto) $('lista').innerHTML = '<div class="ds-vazio"><span class="spinner spinner-sm"></span> Carregando as notas de ' + esc(rotuloDoMes(alvo)) + '…</div>';
   const ids = empresas.map(e => e.id);
-  const entradas = c => supabase.from('nf_documentos').select(c).in('cliente_id', ids).eq('tipo', 'entrada');
+  // a NFS-e tomada (08/12/2026, a ponte do Ambiente Nacional) não é compra de mercadoria: fica fora daqui
+  const entradas = c => supabase.from('nf_documentos').select(c).in('cliente_id', ids).eq('tipo', 'entrada').neq('modelo', 'nfse');
   const deFora = () => entradas(COLS_NOTA).neq('emit_uf', 'RS');
   const leituras = await Promise.all([
     // quais têm nota de entrada do mês na base (só a venda importada não diz nada sobre as compras)

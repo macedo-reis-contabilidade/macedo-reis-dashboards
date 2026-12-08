@@ -10,6 +10,9 @@
    py -3 -m ponte sedif rodar [--sem-enviar] [--falso] [--tudo]
                                             (as notas de entrada das empresas da SEDIF/DeSTDA, com os itens, lidas do
                                              XML que a Domínio guarda — ponte/sedif.py)
+   py -3 -m ponte nfse rodar [--sem-enviar] [--falso] [--tudo]
+                                            (as NFS-e tomadas das empresas da carteira, do Ambiente Nacional, com a
+                                             competência e as retenções — ponte/nfse.py)
    py -3 -m ponte chave [--trocar]          (gera a chave da ponte no config.ini e mostra só a impressão digital)
    py -3 -m ponte dominio conexao [--esperar] | tabelas [--procurar termo] [--saida arquivo.txt]
                           | sql "SELECT …" | --arquivo consulta.sql [--mes AAAA-MM] [--linhas N]
@@ -119,6 +122,12 @@ def main(argv=None):
     sr.add_argument('--sem-enviar', action='store_true', help='lê e conta; não manda nem grava o estado')
     sr.add_argument('--falso', action='store_true', help='lê da Domínio de mentira (só manda pra endereço local)')
     sr.add_argument('--tudo', action='store_true', help='manda de novo as notas da janela, mesmo as que já foram')
+    nf = sub.add_parser('nfse', help='as NFS-e tomadas das empresas da carteira, do Ambiente Nacional (ponte/nfse.py)')
+    nfsub = nf.add_subparsers(dest='acao', required=True)
+    nfr = nfsub.add_parser('rodar', help='pede a lista ao sistema, pergunta ao ADN, lê as notas, manda as tomadas')
+    nfr.add_argument('--sem-enviar', action='store_true', help='pergunta, lê e conta; não manda nem grava o estado')
+    nfr.add_argument('--falso', action='store_true', help='o ADN de mentira (só manda pra endereço local)')
+    nfr.add_argument('--tudo', action='store_true', help='lê de novo desde o começo e manda de novo as tomadas da janela')
     ch = sub.add_parser('chave', help='gera a chave da ponte (x-chave) no config.ini e mostra só a impressão digital')
     ch.add_argument('--trocar', action='store_true', help='troca a chave que existe (pede confirmação)')
     dom = sub.add_parser('dominio', help='a ligação com o banco do Domínio Web: conexao, tabelas, sql — o LEIA-ME explica')
@@ -161,6 +170,10 @@ def main(argv=None):
     if args.comando == 'sedif':
         from .sedif import rodar as rodar_sedif
         return rodar_sedif(sem_enviar=args.sem_enviar, falso=args.falso, tudo=args.tudo)
+
+    if args.comando == 'nfse':
+        from .nfse import rodar as rodar_nfse
+        return rodar_nfse(sem_enviar=args.sem_enviar, falso=args.falso, tudo=args.tudo)
 
     if args.comando == 'notas':
         from .notas.rodada import rodar as rodar_notas
