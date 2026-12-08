@@ -28,6 +28,16 @@ comentários, e a saída vai direto pra arquivo. O `dominio sql` não é chamado
     py -3 ponte/rascunhos/contabilidades.py --estrutura N        o que vai nos arquivos da empresa N, sem valor nem dia
     --sem-consultar   refaz com as saídas já gravadas no PC, sem abrir o Domínio
 
+A fila de 08/12 (os honorários pelo Conta Azul do escritório, que a função `ponte` manda):
+    py -3 ponte/rascunhos/contabilidades.py --honorarios --pedir          pede os honorários (grava o honorarios.json; na
+                                                                         tela, só o resumo de todas juntas)
+    py -3 ponte/rascunhos/contabilidades.py --honorarios --empresa N      refaz a empresa N com eles, sem abrir o Domínio
+    py -3 ponte/rascunhos/contabilidades.py --honorarios --todas [--de N] refaz todas
+    py -3 ponte/rascunhos/contabilidades.py --honorarios --escolher       as quatro de jeitos diferentes (só as posições)
+    py -3 ponte/rascunhos/contabilidades.py --honorarios --resumo         os totais de todas juntas (pro DUVIDAS)
+O --empresa e o --todas sem o --honorarios (lendo o Domínio de novo) seguem com os honorários do Conta Azul quando o
+honorarios.json é do mesmo período que o lista.json; com outro, os do padrão de 07/12, com o aviso.
+
 Este arquivo fica no repositório, que é público: nele não há código de empresa, código reduzido de conta nem valor.
 """
 import argparse
@@ -252,8 +262,9 @@ class Guia:
 
 # ================================================================================================ a lista do sistema
 
-def pedir_lista():
-    """Pede à função `ponte` os meses abertos de cada empresa e grava o lista.json. Devolve a lista ou None."""
+def chamar_funcao(pedido, prazo=90):
+    """Manda o `pedido` à função `ponte` do sistema, com a configuração da ponte (nada dela na tela), e devolve a
+    resposta (o dicionário) ou None, dizendo na tela só o HTTP e a mensagem da função."""
     from ponte import config
     cfg = config.carregar()
     if not cfg.existe or cfg.erro_leitura:
@@ -266,7 +277,7 @@ def pedir_lista():
     chave = cfg.valor('sistema', 'chave_publica')
     cab = {'apikey': chave, 'Authorization': f'Bearer {chave}', 'x-chave': cfg.valor('sistema', 'chave_ponte'),
            'Content-Type': 'application/json'}
-    corpo = json.dumps({'versao': 1, 'tipo': 'contabil', 'pedir': 'meses'}).encode('utf-8')
+    corpo = json.dumps(pedido).encode('utf-8')
 
     class SemRedirecionar(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, *a, **k):
@@ -275,8 +286,8 @@ def pedir_lista():
     abrir = urllib.request.build_opener(SemRedirecionar())
     try:
         req = urllib.request.Request(cfg.valor('sistema', 'url'), data=corpo, method='POST', headers=cab)
-        with abrir.open(req, timeout=90) as r:
-            resposta = json.loads(r.read().decode('utf-8'))
+        with abrir.open(req, timeout=prazo) as r:
+            return json.loads(r.read().decode('utf-8'))
     except urllib.error.HTTPError as e:
         try:
             from ponte.receita.sistema import erro_da_resposta
@@ -287,6 +298,13 @@ def pedir_lista():
         return None
     except Exception as e:
         print(f'A função não respondeu ({type(getattr(e, "reason", e)).__name__}).')
+        return None
+
+
+def pedir_lista():
+    """Pede à função `ponte` os meses abertos de cada empresa e grava o lista.json. Devolve a lista ou None."""
+    resposta = chamar_funcao({'versao': 1, 'tipo': 'contabil', 'pedir': 'meses'})
+    if resposta is None:
         return None
     if not isinstance(resposta, dict) or not isinstance(resposta.get('empresas'), list) \
             or not re.fullmatch(r'\d{4}-\d{2}', str(resposta.get('ate') or '')):
@@ -303,6 +321,58 @@ def ler_lista():
     if not arq.exists():
         raise SystemExit('Sem o lista.json: rode antes   py -3 ponte/rascunhos/contabilidades.py --lista')
     return json.loads(arq.read_text(encoding='utf-8'))
+
+
+# ================================================================================================ os honorários (08/12)
+# A fila de 08/12: os honorários de cada empresa pelo Conta Azul do escritório, que a função `ponte` manda
+# ({versao: 1, tipo: 'contabil', pedir: 'honorarios', ate}). O honorarios.json é o financeiro do escritório: fica só no
+# PC, e na tela só o resumo de todas juntas (as empresas por `como`, as parcelas por `tipo`).
+
+HONORARIOS = BASE / 'honorarios.json'
+TIPOS_CA = ('mensal', 'adicional', 'extra', 'renegociacao', 'pessoal', 'repasse', 'outro')
+ESPELHO_DESDE = '2024-12'   # o espelho do Conta Azul está inteiro desde esta competência
+HON = None                  # o honorarios.json, quando o script roda com o --honorarios
+
+
+def pedir_honorarios(lista):
+    """Pede à função os honorários de cada empresa, com o `ate` do lista.json (o mesmo período), grava o
+    honorarios.json e mostra só o resumo. Devolve a resposta ou None."""
+    resposta = chamar_funcao({'versao': 1, 'tipo': 'contabil', 'pedir': 'honorarios', 'ate': lista['ate']}, prazo=150)
+    if resposta is None:
+        return None
+    if not isinstance(resposta, dict) or not isinstance(resposta.get('empresas'), list) \
+            or resposta.get('ate') != lista['ate'] or not isinstance(resposta.get('resumo'), dict):
+        print('A resposta veio fora do formato (ou com outro período que o do lista.json).')
+        return None
+    resposta['recebida_em'] = dt.datetime.now().isoformat(timespec='seconds')
+    BASE.mkdir(parents=True, exist_ok=True)
+    HONORARIOS.write_text(json.dumps(resposta, ensure_ascii=False, indent=1), encoding='utf-8')
+    r = resposta['resumo']
+    lig = r.get('ligadas') or {}
+    print(f'os honorários pelo Conta Azul: {r.get("empresas")} empresa(s) — pelo id {lig.get("id", 0)}, pelo nome '
+          f'{lig.get("nome", 0)}, ambíguas {lig.get("ambigua", 0)}, sem {lig.get("sem", 0)}')
+    tipos = r.get('tipos') or {}
+    print('  as parcelas por tipo: ' + (', '.join(f'{t} {tipos[t]}' for t in sorted(tipos, key=lambda t: (
+        TIPOS_CA.index(t) if t in TIPOS_CA else 99, t))) or 'nenhuma'))
+    print(f'  o Conta Azul lido em {resposta.get("conta_azul_lido_em") or "—"} · o espelho desde '
+          f'{resposta.get("espelho_desde") or "—"}')
+    return resposta
+
+
+def ler_honorarios(lista):
+    if not HONORARIOS.exists():
+        raise SystemExit('Sem o honorarios.json: rode antes   py -3 ponte/rascunhos/contabilidades.py --honorarios --pedir')
+    h = json.loads(HONORARIOS.read_text(encoding='utf-8'))
+    if h.get('ate') != lista['ate']:
+        raise SystemExit('O honorarios.json é de outro período que o do lista.json: peça de novo (--honorarios --pedir)')
+    return h
+
+
+def honorarios_da_empresa(h, item):
+    """A entrada do honorarios.json da empresa (pelos códigos do Domínio) ou None."""
+    cods = set(item.get('codigos') or [])
+    achadas = [e for e in h.get('empresas') or [] if cods & set(e.get('codigos') or [])]
+    return achadas[0] if len(achadas) == 1 else None
 
 
 def da_fila(lista):
@@ -818,6 +888,7 @@ class Empresa:
         self.resumo = {}
         self.pares_gerados, self.pares_fora, self.folha_contas, self.darf_do_passado = [], [], {}, {}
         self.hon_gerado, self.recebimento, self.fornecedores = False, None, None
+        self.ca, self.usar_ca, self.ca_lido_em, self.hon = None, False, None, {}   # os honorários pelo Conta Azul (08/12)
         self.contas_impostos, self.das_prov, self.regime_muda = {}, None, []
         self.guias_fora, self.guias_ja, self.prova_guias, self.documento = collections.Counter(), 0, [], ''
 
@@ -1415,8 +1486,510 @@ class Empresa:
                                    'o honorário do último mês fechado', conf, tipo='honorarios')
                 self.hon_gerado = True
 
+    # ------------------------------------------------------------------------------------------- os honorários pelo Conta Azul
+    def gerar_honorarios_conta_azul(self):
+        """Os honorários pelo Conta Azul do escritório (a fila de 08/12, item 1): a provisão e o pagamento no dia e no
+        valor de verdade, como na empresa do teste (a fila de 24/11, item 4). A empresa sem ligação, ou cuja ligação o
+        passado não confirma (1.1), fica com os do padrão (o gerar_honorarios, a fila de 07/12). Tudo o que se lê do
+        Conta Azul fica no relatório da empresa, no PC; no resumo, só contagens. A revisão independente de 08/12 (três
+        leitores e um segundo revisor pra cada achado) acertou o dobro pelo banco, o mês fechado, o juro com desconto,
+        os pagamentos que não somam o pago e a ligação sem nenhuma mensalidade."""
+        d, ca = self.d, self.ca
+        H = self.hon = {'como': (ca or {}).get('como'), 'fonte': 'padrão', 'modo': None, 'comp': 0, 'bate': 0,
+                        'so_dominio': 0, 'linhas': collections.Counter(), 'em_aberto': [], 'pago_depois': [],
+                        'nao_lancado': [], 'perdidas': [], 'dobro': 0, 'outro_valor': 0, 'sem_saldo': [],
+                        'sem_mensal': [], 'pulados': [], 'depois': 0, 'desp': None, 'apagar': None, 'sem_juros': [],
+                        'adiantado_depois': [], 'duas': [], 'provisionava': [], 'prov_mes': {}, 'pago_mes': {},
+                        'conta_de': '', 'marcas': [], 'recuadas': 0, 'recuadas_abertas': [], 'incompletos': [],
+                        'fechado_direto': 0, 'desp_direta': []}
+        if not ca or ca.get('como') not in ('id', 'nome'):
+            self.gerar_honorarios()
+            H['fonte'] = 'padrão' if self.hon_gerado else 'sem honorários'
+            return
+        # as parcelas: o tipo, a competência, o total, o pago e cada pagamento (o dia, o valor e o juro e a multa da baixa)
+        ps = []
+        for p in ca.get('parcelas') or []:
+            q = dict(p)
+            q['total'], q['pago'] = reais(p.get('total') or 0), reais(p.get('pago') or 0)
+            q['pgs'] = sorted(((dia(x['dia']), reais(x['valor']), reais(x.get('juros') or 0) + reais(x.get('multa') or 0))
+                               for x in p.get('pagamentos') or [] if x.get('dia') and (x.get('valor') or 0) > 0),
+                              key=lambda t: t[0])
+            venc = dia(p['vencimento']) if p.get('vencimento') else None
+            q['venc'] = venc
+            # o mês do honorário: a competência; a que está no mês do próprio vencimento (os contratos de antes) é a do
+            # mês antes — o honorário de um mês vence no seguinte, como a fila de 24/11 leu a empresa do teste
+            q['comp'] = p.get('competencia') or (tf.mes_antes(mes_de(venc)) if venc else None)
+            q['recuada'] = bool(p.get('tipo') == 'mensal' and venc and p.get('competencia')
+                                and p['competencia'] == mes_de(venc))
+            if q['recuada']:
+                q['comp'] = tf.mes_antes(p['competencia'])
+            q['acres'] = sum((a for _, _, a in q['pgs']), Decimal(0))
+            q['soma_pgs'] = sum((v for _, v, _ in q['pgs']), Decimal(0))
+            # os pagamentos lidos não somam o pago (o espelho sem todas as baixas, a parcela paga sem o dia, ou uma
+            # baixa estornada que ainda está lá): não se confia neles sem conferir
+            q['incompleto'] = q['pago'] > CENTAVO and abs(q['soma_pgs'] - q['pago']) > CENTAVO
+            q['estorno'] = q['incompleto'] and q['soma_pgs'] > q['pago'] + CENTAVO
+            ps.append(q)
+
+        def vh(q):
+            """O honorário da parcela: o total; paga com desconto, o principal pago (o pago sem o juro e a multa)."""
+            if q['situacao'] == 'pago':
+                liq = q['pago'] - q['acres']
+                return q['total'] if liq >= q['total'] - CENTAVO else liq
+            return q['total']
+
+        def partes(q):
+            """Cada pagamento da parcela com o principal e o acréscimo (o juro e a multa da baixa; sem eles, o que passa
+            do honorário da parcela), na ordem dos dias."""
+            restante, out = vh(q), []
+            for x, v, ac in q['pgs']:
+                ac = ac if ac > 0 else Decimal(0)
+                pr = v - ac
+                if pr > restante:
+                    ac += pr - max(restante, Decimal(0))
+                    pr = max(restante, Decimal(0))
+                restante -= pr
+                out.append((x, v, ac))
+            return out, restante
+
+        mensal = [q for q in ps if q['tipo'] == 'mensal' and q['situacao'] != 'perdido' and q['comp']]
+        perdida_comp = {q['comp'] for q in ps if q['tipo'] == 'mensal' and q['situacao'] == 'perdido' and q['comp']}
+        por_comp = collections.defaultdict(list)
+        for q in mensal:
+            por_comp[q['comp']].append(q)
+        hon_mes = {m: sum((vh(q) for q in qs), Decimal(0)) for m, qs in por_comp.items()}
+        H['duas'] = sorted(m for m, qs in por_comp.items() if len(qs) > 1 and m in self.abertos_set)
+        H['recuadas'] = sum(1 for q in mensal if q['recuada'])
+        H['recuadas_abertas'] = sorted({q['comp'] for q in mensal if q['recuada'] and q['comp'] in self.abertos_set})
+        pago_mes, bruto_mes = collections.defaultdict(lambda: [Decimal(0), None]), collections.defaultdict(Decimal)
+        for q in mensal:
+            for x, v, ac in partes(q)[0]:
+                t = pago_mes[mes_de(x)]
+                t[0] += v - ac          # o principal (é ele que o passado lança no par do a pagar)
+                t[1] = x if t[1] is None or x < t[1] else t[1]
+                bruto_mes[mes_de(x)] += v
+        H['prov_mes'], H['pago_mes'] = hon_mes, {m: tuple(v) for m, v in pago_mes.items()}
+
+        # o passado: a provisão (o par e o dia), ou a despesa paga direto, ou nenhum
+        prov, pag, dire = self.p_hon_prov, self.p_hon_pag, self.p_hon_dir
+        prov_par, prov_dia, marca_prov = (prov.par, prov.dia_comum, '') if prov else (None, None, '')
+        if not prov and pag:   # só o pagamento é do contador: a provisão pelo Domínio, de outra origem
+            cnt = collections.defaultdict(list)
+            for r in d.dia:
+                if r['mes'] in self.padrao_com and r['origem'] != 2 and r['credito'] == pag.par[0] \
+                        and d.de_resultado(r['debito']):
+                    cnt[(r['debito'], r['credito'])].append(r)
+            if cnt:
+                par, rs = max(cnt.items(), key=lambda x: (len({r['mes'] for r in x[1]}), x[0]))
+                prov_par, prov_dia = par, tf.moda([r['dia'].day for r in rs])
+                marca_prov = 'conferir: a provisão do passado não é do contador (veio de outra origem do Domínio)'
+        modo = H['modo'] = 'provisão' if prov_par else ('direto' if dire else 'sem passado')
+
+        # 1.1: a conferência com o passado, nos meses da referência desde o espelho inteiro. O mês em que o Domínio tem e
+        # o Conta Azul não (fora o da mensalidade perdida) conta à parte: sem nenhum mês comparável e com algum desses,
+        # a ligação não fecha
+        par_ref = prov_par or (dire.par if dire else None)
+        comp = bate = so_dom = 0
+        if par_ref:
+            for m in self.refs:
+                if m < ESPELHO_DESDE:
+                    continue
+                dom = sum(r['soma'] for r in d.dia if r['mes'] == m and r['debito'] == par_ref[0]
+                          and r['credito'] == par_ref[1] and r['origem'] != 2)
+                if not dom:
+                    continue
+                if modo == 'provisão':
+                    vs = [hon_mes[m]] if hon_mes.get(m) else []
+                else:   # a despesa paga direto: o principal ou o bruto pagos no mês
+                    vs = [x for x in ((pago_mes[m][0] if m in pago_mes else None), bruto_mes.get(m)) if x]
+                if not vs:
+                    so_dom += m not in perdida_comp
+                    continue
+                comp += 1
+                bate += any(abs(reais(dom) - v) <= UM_REAL for v in vs)
+        H['comp'], H['bate'], H['so_dominio'] = comp, bate, so_dom
+        if (comp and bate * 2 < comp) or (not comp and so_dom):
+            self.decisao.append(
+                f'os honorários: o Conta Azul (a empresa ligada pelo {ca["como"]}) '
+                + (f'bate com o passado em só {bate} de {comp} mês(es) comparável(is), até R$ 1,00'
+                   if comp else f'não tem a mensalidade de nenhum dos {so_dom} mês(es) do passado com os honorários no '
+                                'Domínio')
+                + ' — ficaram os do padrão, como em 07/12; conferir a ligação e o valor')
+            self.gerar_honorarios()
+            H['fonte'] = 'padrão' if self.hon_gerado else 'sem honorários'
+            return
+        H['fonte'] = 'Conta Azul'
+        marcas = [marca_prov] if marca_prov else []
+        if ca['como'] == 'nome' and not comp:
+            marcas.append('conferir: a empresa foi ligada ao Conta Azul pelo nome')
+        cx, juros = self.cx, self.juros
+        if not cx:
+            return
+        desp = apagar = None
+        if modo == 'provisão':
+            desp, apagar = prov_par
+            H['conta_de'] = 'o par da provisão do passado' + (' (de outra origem do Domínio)' if marca_prov else '')
+        elif modo == 'direto':
+            desp = dire.par[0]
+            H['conta_de'] = 'a despesa paga direto no passado'
+        else:   # 1.2.8: sem o passado, a conta de despesa com "honor" na descrição (uma só, no filtro)
+            cand = [c for c in d.analiticas(marca='tem_honorario') if d.de_resultado(c) and d.lado(c) in ('D', None)]
+            if len(cand) == 1:
+                desp = cand[0]
+                marcas.append('conferir: sem o passado, o par saiu do plano de contas')
+                H['conta_de'] = 'a única conta de despesa com "honor" na descrição'
+            else:
+                usadas = [c for c in cand if d.contas[c].get('usada')]
+                self.decisao.append(
+                    'os honorários: a empresa não tem o passado deles, e o plano tem '
+                    + (f'{len(cand)} contas de despesa com "honor" na descrição ('
+                       + ', '.join(f'{d.grupo(c)} {d.titulo(d.grupo(c))}' + (' — com lançamento' if c in usadas else '')
+                                   for c in cand) + ')' if cand else 'nenhuma conta de despesa com "honor" na descrição')
+                    + ' — nada gerado; quem cuida da contabilidade escolhe a conta (a fila de 08/12, item 1.2.8)')
+                H['conta_de'] = f'nenhuma ({len(cand)} contas com "honor")'
+        H['desp'], H['apagar'] = desp, apagar
+        H['marcas'] = marcas
+        fim_ate = ultimo(self.ate)
+        usados = self.__dict__.setdefault('_usados_dom', set())
+        # a perna de crédito de cada partida múltipla do Domínio, pelo dia e o lote (a perna de débito vem com o crédito 0)
+        lotes_cre = collections.defaultdict(set)
+        for r in d.lancados:
+            if not r['debito'] and r['credito']:
+                lotes_cre[(r['dia'], r['lote'])].add(r['credito'])
+
+        def casa_credito(r, cre):
+            """O crédito do lançamento do Domínio casa com o da linha: o mesmo; num disponível, qualquer disponível (no
+            grupo 2 o banco pode ter pago, e a regra do dobro cobre); a perna de débito da partida múltipla, pela perna
+            de crédito do mesmo lote."""
+            cs = {r['credito']} if r['credito'] else lotes_cre.get((r['dia'], r['lote']), set())
+            if cre in cs:
+                return True
+            return bool(cre) and d.disponivel(cre) and any(d.disponivel(c) for c in cs)
+
+        def ja_no_dominio(meses, deb, cre, valores):
+            """1.2.9: o Domínio já tem o par (o débito, e o crédito como o casa_credito diz), num desses meses e no valor
+            (até R$ 1,00). Cada lançamento do Domínio vale pra uma linha só."""
+            for i, r in enumerate(d.lancados):
+                if i in usados or r['origem'] == 2 or mes_de(r['dia']) not in meses or r['debito'] != deb \
+                        or not casa_credito(r, cre):
+                    continue
+                if any(abs(r['valor'] - v) <= UM_REAL for v in valores):
+                    usados.add(i)
+                    return True
+            return False
+
+        def outro_valor_no_dominio(meses, deb, cre):
+            return any(i not in usados and r['origem'] != 2 and mes_de(r['dia']) in meses and r['debito'] == deb
+                       and casa_credito(r, cre) for i, r in enumerate(d.lancados))
+
+        def destino(m):
+            """O primeiro mês aberto depois de `m` que não é um mês sem nada (como o destino das guias)."""
+            return next((a for a in self.abertos if a > m and a not in self.sem_nada_set), None)
+
+        def efetiva(x):
+            """O dia em que o pagamento entra: o dele, num mês aberto; num mês fechado, o último dia do primeiro mês
+            aberto depois dele (a regra de 07/12); depois do `ate`, não entra."""
+            if x > fim_ate:
+                return None, False
+            m = mes_de(x)
+            if m in self.abertos_set:
+                return x, False
+            seg = destino(m)
+            return (ultimo(seg), True) if seg else (None, False)
+
+        def lancar(data, deb, cre, valor, hist, regra, chave, do_mes, acres=Decimal(0), extra_conf=(), real=None,
+                   cobre=None):
+            """A linha (ou a partida múltipla com o juro e a multa), se o Domínio ainda não a tem: 'gerado', 'dobro' ou,
+            com `cobre` dizendo que não, 'sem saldo'. `real`: o dia de verdade do pagamento levado de um mês fechado (o
+            dobro procura também no mês dele e no seguinte, como as guias)."""
+            princ = valor - acres
+            meses = {mes_de(data)} | ({mes_de(real), mes_seguinte(mes_de(real))} if real else set())
+            if ja_no_dominio(meses, deb, cre, [princ, valor]):
+                H['dobro'] += 1
+                return 'dobro'
+            if cobre is not None and not cobre():
+                return 'sem saldo'
+            extra = [x for x in extra_conf if x]
+            if outro_valor_no_dominio(meses, deb, cre):
+                H['outro_valor'] += 1
+                extra.append('conferir: o Domínio já tem um lançamento desse par no mês, com outro valor')
+            conf = '; '.join(dict.fromkeys(marcas + extra))
+            if acres > CENTAVO and juros and princ > CENTAVO:
+                self.final.multipla(data, [(deb, princ), (juros, acres)], cre, valor, hist, regra, 'Conta Azul', conf,
+                                    do_mes, tipo='honorarios')
+                H['linhas']['com juros ou multa'] += 1
+            elif acres > CENTAVO and juros:
+                self.final.simples(data, juros, cre, valor, hist, regra, 'Conta Azul', conf, do_mes=do_mes,
+                                   tipo='honorarios')
+            else:
+                if acres > CENTAVO:   # sem a conta de juros: o principal entra, o juro e a multa pedem decisão
+                    H['sem_juros'].append((data, acres))
+                    valor = princ
+                if valor <= CENTAVO:
+                    return 'gerado'
+                self.final.simples(data, deb, cre, valor, hist, regra, 'Conta Azul', conf, do_mes=do_mes,
+                                   tipo='honorarios')
+            H['linhas'][chave] += 1
+            self.hon_gerado = True
+            return 'gerado'
+
+        def desp_direta(m):
+            """O Domínio já tem, no mês, a despesa de honorários paga direto (contra um disponível)."""
+            return any(i not in usados and r['origem'] != 2 and mes_de(r['dia']) == m and r['debito'] == desp
+                       and casa_credito(r, cx) for i, r in enumerate(d.lancados))
+
+        MARCA_INCOMPLETO = 'conferir: os pagamentos que o Conta Azul tem desta parcela não somam o pago'
+
+        def pesa(q):
+            """A parcela pesa no período: a competência aberta, ou um pagamento dentro dos meses abertos."""
+            return q['comp'] in self.abertos_set or any(mes_de(x) in self.abertos_set and x <= fim_ate
+                                                         for x, _, _ in q['pgs'])
+        MARCA_DUAS = 'conferir: duas mensalidades no mês'
+        bloqueadas = set()   # as competências cuja provisão ficou de fora (o mês sem nada): o pagamento também fica
+        if desp and modo == 'provisão':
+            # 1.2.2: a provisão de cada mês aberto, no par e no dia do passado (pago adiantado: no dia do pagamento,
+            # só o pagamento feito num mês aberto; o levado de um mês fechado não puxa a provisão)
+            for m in self.abertos:
+                if m not in hon_mes:
+                    if m not in self.sem_nada_set and m not in perdida_comp:
+                        H['sem_mensal'].append(m)
+                    continue
+                base = tf.data_no_mes(m, prov_dia)
+                pg = [x for q in por_comp[m] for x, _, _ in q['pgs'] if mes_de(x) in self.abertos_set and x <= fim_ate]
+                data = min(pg) if pg and min(pg) < base else base
+                if m in self.sem_nada_set or mes_de(data) in self.sem_nada_set:
+                    H['pulados'].append(m)
+                    self.pulados['os honorários'] += 1
+                    bloqueadas.add(m)
+                    continue
+                direta = desp_direta(m)
+                if direta:
+                    H['desp_direta'].append(m)
+                lancar(data, desp, apagar, hon_mes[m], f'HONORARIOS CONTABEIS REF {ref(m)}',
+                       'os honorários: a provisão do honorário do mês pelo Conta Azul, no par e no dia do passado'
+                       + (' (no dia do pagamento: pago adiantado)' if data != base else ''), 'provisões', m,
+                       extra_conf=(MARCA_DUAS if m in H['duas'] else '',
+                                   MARCA_INCOMPLETO if any(q['incompleto'] for q in por_comp[m]) else '',
+                                   'conferir: o Domínio já tem a despesa de honorários paga direto no mês' if direta
+                                   else ''))
+            # 1.2.3: os pagamentos, no dia de cada um, contra o caixa; o de honorário de mês fechado, só com o saldo do a
+            # pagar no fim do bloco de meses fechados dele (antes do primeiro aberto: o fim do último mês fechado)
+            pools = {}
+            H['disp_inicial'] = max(Decimal(0), -reais(self.S.get(tf.mes_antes(self.abertos[0]), {}).get(apagar, 0)))
+
+            def fim_do_bloco(c):
+                e = c
+                while mes_seguinte(e) <= self.ate and mes_seguinte(e) not in self.abertos_set:
+                    e = mes_seguinte(e)
+                return e
+
+            for q in sorted(mensal, key=lambda q: (q['comp'], str(q['venc'] or ''))):
+                if q['estorno']:   # uma baixa estornada ainda no espelho: os pagamentos dela não entram
+                    if pesa(q):
+                        H['incompletos'].append((q['comp'], q['pago'], q['soma_pgs'], 'não entrou'))
+                    continue
+                if q['incompleto'] and pesa(q):
+                    H['incompletos'].append((q['comp'], q['pago'], q['soma_pgs'], 'entrou o que foi lido'))
+                c = q['comp']
+                for x, v, ac in partes(q)[0]:
+                    data, movido = efetiva(x)
+                    if data is None:
+                        H['depois'] += x > fim_ate
+                        continue
+                    if c > self.ate:
+                        H['adiantado_depois'].append((x, c, v))
+                        continue
+                    if c not in self.abertos_set and movido:   # pago num mês fechado, de um mês fechado: é do passado
+                        continue
+                    if mes_de(data) in self.sem_nada_set or c in bloqueadas:
+                        H['pulados'].append(mes_de(data))
+                        self.pulados['o pagamento dos honorários'] += 1
+                        continue
+                    cobre = None
+                    if c not in self.abertos_set:
+                        e = fim_do_bloco(c)
+                        if e not in pools:
+                            pools[e] = max(Decimal(0), -reais(self.S.get(e, {}).get(apagar, 0)))
+                        cobre = (lambda e=e, pr=v - ac: pools[e] + CENTAVO >= pr)
+                    st = lancar(data, apagar, cx, v, f'PAGAMENTO HONORARIOS CONTABEIS REF {ref(c)}'
+                                + (f' (PAGO EM {tf.br(x)})' if movido else ''),
+                                'os honorários: o pagamento pelo Conta Azul, no dia e no valor pagos, pelo caixa'
+                                + (' (pago num mês fechado: no último dia do primeiro mês aberto depois dele)' if movido
+                                   else '')
+                                + (' — o honorário de um mês fechado, coberto pelo a pagar do fim dele'
+                                   if c not in self.abertos_set else ''),
+                                'pagamentos', c, ac, extra_conf=(MARCA_INCOMPLETO if q['incompleto'] else '',),
+                                real=x if movido else None, cobre=cobre)
+                    if st == 'sem saldo':
+                        H['sem_saldo'].append((x, c, v))
+                    elif c not in self.abertos_set:
+                        pools[e] -= v - ac
+        elif desp:
+            # 1.2.8 (e a despesa paga direto no passado): a despesa contra o caixa, no dia de cada pagamento feito num
+            # mês aberto (o pago num mês fechado é despesa do passado)
+            for m in self.abertos:
+                if m not in hon_mes and m not in self.sem_nada_set and m not in perdida_comp:
+                    H['sem_mensal'].append(m)
+            for q in sorted(mensal, key=lambda q: (q['comp'], str(q['venc'] or ''))):
+                if q['estorno']:
+                    if pesa(q):
+                        H['incompletos'].append((q['comp'], q['pago'], q['soma_pgs'], 'não entrou'))
+                    continue
+                if q['incompleto'] and pesa(q):
+                    H['incompletos'].append((q['comp'], q['pago'], q['soma_pgs'], 'entrou o que foi lido'))
+                for x, v, ac in partes(q)[0]:
+                    data, movido = efetiva(x)
+                    if data is None:
+                        H['depois'] += x > fim_ate
+                        continue
+                    if movido:
+                        H['fechado_direto'] += 1
+                        continue
+                    if mes_de(data) in self.sem_nada_set:
+                        H['pulados'].append(mes_de(data))
+                        self.pulados['o pagamento dos honorários'] += 1
+                        continue
+                    lancar(data, desp, cx, v, f'HONORARIOS CONTABEIS REF {ref(q["comp"])}',
+                           'os honorários: a despesa pelo Conta Azul, sem provisão, no dia e no valor pagos, pelo caixa ('
+                           + ('como o passado' if modo == 'direto' else 'sem o passado') + ')', 'sem provisão',
+                           q['comp'], ac, extra_conf=(MARCA_DUAS if q['comp'] in H['duas'] else '',
+                                                      MARCA_INCOMPLETO if q['incompleto'] else ''))
+        # 1.2.4: o que ficou em aberto no Conta Azul, e o pago depois do período
+        for m in self.abertos:
+            qs = por_comp.get(m) or []
+            if not qs or m in bloqueadas:
+                continue
+            if any(q['situacao'] in ('parcial', 'aberto', 'atrasado') for q in qs):
+                H['em_aberto'].append(m)
+            elif any(x > fim_ate for q in qs for x, _, _ in q['pgs']):
+                H['pago_depois'].append(m)
+
+        # 1.2.6: o adicional e os extras, na despesa contra o caixa no dia do pagamento; provisionados, se o passado os
+        # provisionava (a provisão do mês da competência da parcela, ou do pagamento dela, na referência, = a mensalidade
+        # do mês + a parcela, até R$ 1,00)
+        if desp:
+            for tipo in ('adicional', 'extra'):
+                qs = [q for q in ps if q['tipo'] == tipo and q['situacao'] != 'perdido']
+                provisiona = False
+                if prov_par:
+                    for q in qs:
+                        for m in {q['comp']} | {mes_de(x) for x, _, _ in q['pgs']}:
+                            if not m or m < ESPELHO_DESDE or m not in self.refs or m not in hon_mes:
+                                continue
+                            dom = sum(r['soma'] for r in d.dia if r['mes'] == m and r['debito'] == prov_par[0]
+                                      and r['credito'] == prov_par[1] and r['origem'] != 2)
+                            if dom and abs(reais(dom) - hon_mes[m] - vh(q)) <= UM_REAL:
+                                provisiona = True
+                if provisiona:
+                    H['provisionava'].append(tipo)
+                for q in qs:
+                    if q['estorno']:
+                        if pesa(q):
+                            H['incompletos'].append((q['comp'], q['pago'], q['soma_pgs'], f'{tipo}: não entrou'))
+                        continue
+                    for x, v, ac in partes(q)[0]:
+                        data, movido = efetiva(x)
+                        if data is None or movido:
+                            H['depois'] += bool(data is None and x > fim_ate)
+                            continue
+                        if mes_de(data) in self.sem_nada_set:
+                            H['pulados'].append(mes_de(data))
+                            self.pulados['o adicional e os extras dos honorários'] += 1
+                            continue
+                        hist = (f'HONORARIO ADICIONAL ANUAL {(q["comp"] or mes_de(x))[:4]}' if tipo == 'adicional'
+                                else 'SERVICOS CONTABEIS EXTRAS')
+                        chave = 'adicionais' if tipo == 'adicional' else 'extras'
+                        marca = (MARCA_INCOMPLETO if q['incompleto'] else '',)
+                        if provisiona:
+                            dp = data
+                            if q['comp'] in self.abertos_set and q['comp'] not in self.sem_nada_set:
+                                dp = min(data, tf.data_no_mes(q['comp'], prov_dia))
+                            lancar(dp, desp, apagar, v - ac, hist, f'os honorários: o {tipo} pelo Conta Azul, '
+                                   'provisionado como no passado', 'provisões do adicional e dos extras',
+                                   q['comp'] if q['comp'] in self.abertos_set else mes_de(dp), extra_conf=marca)
+                            lancar(data, apagar, cx, v, 'PAGAMENTO ' + hist, f'os honorários: o pagamento do {tipo} '
+                                   'pelo Conta Azul, no dia e no valor pagos, pelo caixa', chave, mes_de(data), ac,
+                                   extra_conf=marca)
+                        else:
+                            lancar(data, desp, cx, v, hist, f'os honorários: o {tipo} pelo Conta Azul, na despesa de '
+                                   'honorários contra o caixa, no dia do pagamento, sem provisão', chave, mes_de(data), ac,
+                                   extra_conf=marca)
+        # 1.2.5 e 1.2.7: o que não entra (a parcela perdida; a renegociação, o serviço pessoal do sócio, o repasse e o
+        # resto) — só no relatório, e o perdido e o pessoal pago pedem decisão
+        for q in ps:
+            no_aberto = [(x, v) for x, v, _ in q['pgs'] if mes_de(x) in self.abertos_set and x <= fim_ate]
+            venc_aberto = q['venc'] and mes_de(q['venc']) in self.abertos_set
+            if q['situacao'] == 'perdido' and q['tipo'] in ('mensal', 'adicional', 'extra'):
+                if (q['comp'] in self.abertos_set) or venc_aberto:
+                    H['perdidas'].append((q['tipo'], q['comp'] or mes_de(q['venc']), q['total'], q['pago'],
+                                          [(x, v) for x, v, _ in q['pgs']]))
+                continue
+            if q['tipo'] in ('renegociacao', 'pessoal', 'repasse', 'outro'):
+                for x, v in no_aberto:
+                    H['nao_lancado'].append((q['tipo'], x, v, 'pago'))
+                if not no_aberto and venc_aberto and q['situacao'] != 'pago':
+                    H['nao_lancado'].append((q['tipo'], q['venc'], q['total'] - q['pago'], 'em aberto'))
+        if H['perdidas']:
+            em_parte = sum(1 for p in H['perdidas'] if p[3] > CENTAVO)
+            self.decisao.append(f'os honorários: {len(H["perdidas"])} parcela(s) que o escritório deu como perdida(s) no '
+                                'Conta Azul, nos meses abertos (' + ', '.join(sorted({ref(p[1]) for p in H['perdidas']}))
+                                + '): nada delas entrou' + (f' ({em_parte} com pagamento em parte)' if em_parte else '')
+                                + ' — se a empresa ainda deve, a provisão entra; o valor e os pagamentos estão na seção '
+                                'dos honorários')
+        teste = (TESTE / 'empresa.txt').read_text(encoding='utf-8').strip() if (TESTE / 'empresa.txt').exists() else ''
+        if str(getattr(self, 'codigo', '')) == teste and (TESTE / 'arquivo-final.csv').exists():
+            # a empresa do teste: o serviço extra que o teste marcou "conferir" (no Conta Azul, no nome de outra pessoa)
+            # foi a extinção da empresa individual do sócio, conferida pelo Claude em 07/12 — não é da empresa (a fila
+            # de 08/12, item 2.1): vai junto com o serviço pessoal do sócio, pra decisão
+            with open(TESTE / 'arquivo-final.csv', encoding='utf-8-sig', newline='') as f:
+                for r in csv.DictReader(f, delimiter=';'):
+                    if r['historico'].startswith('SERVICOS CONTABEIS EXTRAS') and r['conferir']:
+                        x = dt.datetime.strptime(r['data'], '%d/%m/%Y').date()
+                        H['nao_lancado'].append(('pessoal', x, reais(r['valor'].replace('.', '').replace(',', '.')),
+                                                 'pago (no Conta Azul, no nome de outra pessoa: a extinção da empresa '
+                                                 'individual do sócio)'))
+        pessoal = [(x, v) for t, x, v, s in H['nao_lancado'] if t == 'pessoal' and s.startswith('pago')]
+        if pessoal:
+            self.decisao.append(f'os honorários: {len(pessoal)} pagamento(s) ao escritório de serviço pessoal do sócio (o '
+                                'IRPF, a declaração ou o MEI dele) nos meses abertos: se foi a empresa que pagou, é a '
+                                'retirada do sócio — não gerado(s); o dia e o valor estão na seção dos honorários')
+        if H['sem_saldo']:
+            self.decisao.append(f'os honorários: {len(H["sem_saldo"])} pagamento(s) nos meses abertos de honorário de mês '
+                                'fechado (' + ', '.join(sorted({ref(c) for _, c, _ in H['sem_saldo']})) + ') que o a '
+                                'pagar no fim do mês fechado não cobre — não gerado(s)')
+        if H['sem_juros']:
+            self.decisao.append(f'os honorários: {len(H["sem_juros"])} pagamento(s) com juro ou multa, e o plano sem a conta '
+                                'de juros — entrou o principal; o juro e a multa, quem cuida da contabilidade escolhe a '
+                                'conta')
+        if H['incompletos']:
+            self.decisao.append(f'os honorários: {len(H["incompletos"])} parcela(s) cujos pagamentos que o Conta Azul tem '
+                                'não somam o pago (o espelho sem todas as baixas, ou uma baixa estornada) — '
+                                + ', '.join(sorted({ref(c) for c, *_ in H['incompletos'] if c}))
+                                + ': marcadas "conferir"; conferir no Conta Azul')
+        if H['sem_mensal'] and modo in ('provisão', 'direto'):
+            self.decisao.append('os honorários: o Conta Azul não tem a mensalidade de ' + ', '.join(ref(m) for m in
+                                H['sem_mensal']) + ' — ' + ('a provisão desses meses não entrou' if modo == 'provisão'
+                                                            else 'nenhuma despesa desses meses entrou')
+                                + '; conferir (o contrato parado, outra pessoa pagando)')
+        elif H['sem_mensal']:
+            self.avisos.append('os honorários: o Conta Azul não tem a mensalidade de ' + ', '.join(ref(m) for m in
+                               H['sem_mensal']))
+        if H['adiantado_depois']:
+            self.decisao.append(f'os honorários: {len(H["adiantado_depois"])} pagamento(s) adiantado(s), dentro do período, '
+                                f'de honorário de mês depois de {ref(self.ate)} — não entrou (a provisão é de depois do '
+                                'período): é um adiantamento ao escritório; o dia e o valor estão na seção dos honorários')
+        if H['pulados']:
+            self.avisos.append('os honorários: o Conta Azul tem pagamento ou mensalidade nos meses sem nada no Domínio ('
+                               + ', '.join(ref(m) for m in sorted(set(H['pulados']))) + '): se a empresa pagou, o mês '
+                               'teve movimento — conferir antes de marcar o mês sem movimento no Controle')
+
     def cliente_ou_lista(self, qual):
-        if qual == 'honorarios_nova':
+        if qual == 'honorarios_nova' and self.usar_ca:
+            self.fora.append('os honorários: a empresa é nova no escritório, sem o passado deles, e não foi ligada ao '
+                             'Conta Azul (' + ('mais de uma pessoa casa com ela' if (self.ca or {}).get('como') ==
+                                               'ambigua' else 'nenhuma pessoa casa com ela') + ') — quem cuida da '
+                             'contabilidade diz o valor')
+        elif qual == 'honorarios_nova':
             self.fora.append('os honorários: a empresa é nova no escritório e não tem o passado deles — o Claude manda '
                              'os do Conta Azul numa próxima passada')
 
@@ -1704,17 +2277,26 @@ class Empresa:
             gera += [p for p in (self.p_das, self.p_inss) if p]
         gera = list(dict.fromkeys(gera))
         usados = set()
+        hon_pares = [x for x in (self.p_hon_prov, self.p_hon_pag, self.p_hon_dir) if x]
+        hon_ca = self.usar_ca and self.hon.get('fonte') == 'Conta Azul'
         for p in gera:
             base = p.lancs[-1].valor
             pelo_dominio = p.tipo not in (None, 'fixo') and p not in (self.p_hon_prov, self.p_hon_pag, self.p_hon_dir)
             for m in self.padrao_com:
                 ls = [l for l in p.lancs if l.mes == m]
                 v = d.valores.get(tf.mes_antes(m, p.desloc), {}).get(p.tipo) if pelo_dominio else base
+                dia_ca = None
+                if hon_ca and p in hon_pares and m >= ESPELHO_DESDE:   # a fila de 08/12: o valor do Conta Azul
+                    if p is self.p_hon_prov:
+                        v = self.hon['prov_mes'].get(m)
+                    else:
+                        v, dia_ca = self.hon['pago_mes'].get(m, (None, None))
+                    v = float(v) if v else None
                 if v is None:
                     self.prova_cont['sobram'] += len(ls)
                     usados |= {id(l) for l in ls}
                     continue
-                dia_g = tf.data_no_mes(m, p.dia_comum)
+                dia_g = dia_ca or tf.data_no_mes(m, p.dia_comum)
                 if not ls:
                     self.prova_cont['falta no Domínio'] += 1
                     continue
@@ -1977,7 +2559,10 @@ class Empresa:
           ('provisão e pagamento no passado; ' if hp else '') +
           (f'a pagar no fim de {ref(fim)}: {frac(-S[fim].get(hp, 0), self.p_hon_prov.lancs[-1].valor)} honorário(s)'
            if hp else ('sem honorários no passado' if not self.p_hon_dir else 'pagos direto na despesa')),
-          'lançamento' if self.hon_gerado else '', 'o valor de verdade vem do Conta Azul (o Claude manda)')
+          'lançamento' if self.hon_gerado else '',
+          'pelo Conta Azul: a provisão e o pagamento no dia e no valor de verdade (a seção "Os honorários pelo Conta '
+          'Azul")' if self.usar_ca and self.hon.get('fonte') == 'Conta Azul'
+          else 'o valor de verdade vem do Conta Azul (o Claude manda)')
         # 9. a retirada do sócio: o caixa sem explicação depois dos arquivos
         if self.cx and self.saldo_fim.get(fim) is not None and v:
             sobra = float(self.saldo_fim[fim].get(self.cx, 0)) / v
@@ -2047,7 +2632,10 @@ class Empresa:
             self.gerar_guias()
             self.gerar_sem_integra()
             self.gerar_fgts()
-            self.gerar_honorarios()
+            if self.usar_ca:
+                self.gerar_honorarios_conta_azul()
+            else:
+                self.gerar_honorarios()
             self.gerar_recebimento()
             self.gerar_apurar()
             self.gerar_folha()
@@ -2113,7 +2701,38 @@ class Empresa:
             'guias_passado_ja': getattr(self, 'guias_passado_ja', 0),
             'iguais_diferentes': getattr(self, 'iguais_diferentes', 0),
             'funcionarios': any(v.get('bruto_folha') for v in self.d.valores.values()),
+            'honorarios': self.fonte_dos_honorarios(), 'hon': self.resumo_dos_honorarios(),
         }
+
+    def fonte_dos_honorarios(self):
+        """A coluna do índice: "Conta Azul", "padrão" ou "sem honorários"."""
+        if self.usar_ca and self.hon.get('fonte') == 'Conta Azul':
+            return 'Conta Azul' if self.hon_gerado or self.hon.get('dobro') else 'sem honorários'
+        return 'padrão' if self.hon_gerado else 'sem honorários'
+
+    def resumo_dos_honorarios(self):
+        """Só contagens (pro DUVIDAS de todas juntas): nada de valor nem de dia."""
+        H = self.hon
+        if not self.usar_ca:
+            return None
+        lotes = [g for g in self.final.lotes() if g[0].tipo == 'honorarios']
+        return {'como': H.get('como') or (self.ca or {}).get('como'), 'modo': H.get('modo'),
+                'fonte': H.get('fonte') or 'sem lançamento no período', 'comp': H.get('comp', 0),
+                'so_dominio': H.get('so_dominio', 0), 'recuadas': H.get('recuadas', 0),
+                'incompletos': len(H.get('incompletos') or []), 'fechado_direto': H.get('fechado_direto', 0),
+                'desp_direta': len(H.get('desp_direta') or []),
+                'bate': H.get('bate', 0), 'linhas': dict(H.get('linhas') or {}), 'lotes': len(lotes),
+                'conferir': sum(1 for g in lotes if g[0].conferir),
+                'em_aberto': len(H.get('em_aberto') or []), 'pago_depois': len(H.get('pago_depois') or []),
+                'nao_lancado': dict(collections.Counter(t for t, *_ in H.get('nao_lancado') or [])),
+                'pessoal_pago': sum(1 for t, x, v, s in H.get('nao_lancado') or [] if t == 'pessoal' and s.startswith('pago')),
+                'perdidas': len(H.get('perdidas') or []), 'dobro': H.get('dobro', 0),
+                'sem_saldo': len(H.get('sem_saldo') or []), 'sem_mensal': len(H.get('sem_mensal') or []),
+                'pulados': len(H.get('pulados') or []), 'depois': H.get('depois', 0),
+                'sem_juros': len(H.get('sem_juros') or []), 'adiantado_depois': len(H.get('adiantado_depois') or []),
+                'outro_valor': H.get('outro_valor', 0),
+                'duas': len(H.get('duas') or []), 'provisionava': list(H.get('provisionava') or []),
+                'sem_conta': bool(H.get('fonte') == 'Conta Azul' and not H.get('desp'))}
 
 
 def nome_guia(g, curto=False):
@@ -2173,13 +2792,174 @@ CSS = tf.CSS + """
 """
 
 
+def lido_em_brasilia(s):
+    try:
+        x = dt.datetime.fromisoformat(str(s).replace('Z', '+00:00'))
+        if x.tzinfo:
+            x = x.astimezone(dt.timezone(dt.timedelta(hours=-3)))
+        return x.strftime('%d/%m/%Y às %H:%M')
+    except (TypeError, ValueError):
+        return '—'
+
+
+def secao_honorarios(e):
+    """A seção "Os honorários pelo Conta Azul" do relatório da empresa (a fila de 08/12, item 1.3). Só no PC."""
+    d, H = e.d, e.hon
+    como_ = (e.ca or {}).get('como')
+    como = {'id': 'pelo <code>id</code>: a pessoa do adicional anual que o sistema lançou, pelo CNPJ dela (certa)',
+            'nome': 'pelo <code>nome</code>: a razão social ou o fantasia, o documento no nome da pessoa ou o nome da '
+                    'empresa dentro do dela (quase certa)',
+            'ambigua': '<b>não</b>: mais de uma pessoa do Conta Azul casa com ela (ambígua), e nada veio'
+            }.get(como_, '<b>não</b>: nenhuma pessoa do Conta Azul casa com ela, e nada veio')
+    h = ['<h2>Os honorários pelo Conta Azul</h2>',
+         f'<p>O Conta Azul do escritório lido pelo sistema em {esc(lido_em_brasilia(e.ca_lido_em))} (o espelho inteiro '
+         f'desde {ref(ESPELHO_DESDE)}). A empresa foi ligada {como}.</p>']
+    if not H:   # a empresa sem lançamento no período: o script não gera nada pra ela
+        h.append('<p>A empresa não tem lançamento no período lido: nenhum arquivo, e nada dos honorários.</p>')
+        return '\n'.join(h)
+    modo = H.get('modo')
+    if H.get('comp'):
+        conf = (f'o Conta Azul bateu com o passado em {H["bate"]} de {H["comp"]} mês(es) comparável(is) (até R$ 1,00, '
+                f'desde {ref(ESPELHO_DESDE)}; ' + ('a provisão de cada mês contra a mensalidade daquela competência'
+                                                   if modo == 'provisão' else 'a despesa paga direto contra o pago no mês')
+                + ')')
+    elif H.get('so_dominio'):
+        conf = (f'o Domínio tem os honorários em {H["so_dominio"]} mês(es) do passado, e o Conta Azul não tem a mensalidade '
+                'de nenhum deles: a ligação não fecha')
+    elif modo == 'sem passado':
+        conf = 'a empresa não tem os honorários no passado: nada a comparar'
+    elif modo:
+        conf = 'nenhum mês comparável no passado desde ' + ref(ESPELHO_DESDE)
+    else:
+        conf = 'sem a conferência (a empresa não está ligada ao Conta Azul)'
+    fonte = H.get('fonte')
+    h.append(f'<p>A conferência com o passado: {esc(conf)}. Os honorários dos arquivos: <b>'
+             + ('pelo Conta Azul' if fonte == 'Conta Azul' else 'os do padrão, como em 07/12 (marcados "conferir o '
+                                                                  'valor")' if e.hon_gerado else 'nenhum') + '</b>.</p>')
+    if fonte == 'Conta Azul':
+        contas = [('a despesa', H.get('desp')), ('o a pagar', H.get('apagar')), ('o caixa', e.cx),
+                  ('os juros e a multa', e.juros)]
+        h.append('<p>O jeito: <b>' + esc({'provisão': 'a provisão do mês e o pagamento, como o passado',
+                                         'direto': 'a despesa no dia do pagamento, sem provisão, como o passado',
+                                         'sem passado': 'a despesa no dia do pagamento, sem provisão (sem o passado)'}
+                                        .get(modo, '')) + '</b>; a conta: ' + esc(H.get('conta_de') or '—') + '. '
+                 + esc(' · '.join(f'{n}: {d.nome_conta(c)}' for n, c in contas if c)) + '.</p>')
+        if H.get('marcas'):
+            h.append('<p>Marcadas em todas as linhas: ' + esc('; '.join(H['marcas'])) + '.</p>')
+        lotes = [g for g in e.final.lotes() if g[0].tipo == 'honorarios']
+        if lotes:
+            linhas = []
+            for g in lotes:
+                cre = next((l.credito for l in g if l.credito), '')
+                debs = [(l.debito, l.valor) for l in g if l.debito]
+                linhas.append([esc(tf.br(g[0].data)), esc(g[0].historico),
+                               esc(' + '.join(d.nome_conta(c) + (f' ({tf.dinheiro(float(v))})' if len(debs) > 1 else '')
+                                              for c, v in debs)),
+                               esc(d.nome_conta(cre)), br_reais(sum((l.valor for l in g if l.credito), Decimal(0))
+                                                                 or sum((l.valor for l in g), Decimal(0))),
+                               esc(g[0].conferir)])
+            h.append(f'<p>As linhas ({len(lotes)}, no <code>arquivo.csv</code>):</p>'
+                     + tf.tabela(['dia', 'histórico', 'débito', 'crédito', 'valor', 'conferir'], linhas))
+        else:
+            h.append('<p>Nenhuma linha de honorários entrou.</p>')
+        if 'disp_inicial' in H:
+            h.append(f'<p>O a pagar dos honorários no fim de {ref(tf.mes_antes(e.abertos[0]))}, no Domínio: '
+                     f'{br_reais(H["disp_inicial"])} — é o que cobre o pagamento, nos meses abertos, do honorário de mês '
+                     'fechado.</p>')
+    det = []
+    if H.get('recuadas'):
+        det.append(f'{H["recuadas"]} mensalidade(s) com a competência no mês do próprio vencimento (os contratos de '
+                   'antes) foram tratadas como do mês antes: o honorário de um mês vence no seguinte'
+                   + (' — nos meses abertos: ' + ', '.join(ref(m) for m in H['recuadas_abertas'])
+                      if H.get('recuadas_abertas') else ''))
+    if H.get('em_aberto'):
+        det.append('em aberto no Conta Azul ('
+                   + ('a provisão entrou, o pagamento só do que foi pago; o resto fica a pagar'
+                      if modo == 'provisão' else 'sem provisão: a despesa entra quando for paga') + '): '
+                   + ', '.join(ref(m) for m in H['em_aberto']) + f' — {len(H["em_aberto"])} mês(es)')
+    if H.get('pago_depois'):
+        det.append(f'pagos depois de {ref(e.ate)} ('
+                   + ('ficam a pagar no fim do período, como deve ser' if modo == 'provisão'
+                      else 'a despesa entra no mês do pagamento, depois do período') + '): '
+                   + ', '.join(ref(m) for m in H['pago_depois']))
+    if H.get('duas'):
+        det.append('duas mensalidades na mesma competência (' + ('somadas na provisão, marcada "conferir"'
+                                                                 if modo == 'provisão' else 'marcadas "conferir"') + '): '
+                   + ', '.join(ref(m) for m in H['duas']))
+    if H.get('sem_mensal'):
+        det.append('meses abertos sem a mensalidade no Conta Azul: ' + ', '.join(ref(m) for m in H['sem_mensal']))
+    if H.get('dobro'):
+        det.append(f'{H["dobro"]} linha(s) que o Domínio já tem (o par, o mês e o valor, até R$ 1,00; o pagamento pelo '
+                   'caixa ou pelo banco): não entraram')
+    if H.get('outro_valor'):
+        det.append(f'{H["outro_valor"]} linha(s) cujo par o Domínio já tem no mês com outro valor: entraram, marcadas '
+                   '"conferir" (o contador pode ter lançado errado, ou a linha seria em dobro)')
+    if H.get('desp_direta'):
+        det.append('o Domínio já tem a despesa de honorários paga direto (contra o caixa ou o banco) em '
+                   + ', '.join(ref(m) for m in H['desp_direta']) + ': a provisão desses meses entrou, marcada '
+                   '"conferir" (seria a despesa em dobro)')
+    if H.get('fechado_direto'):
+        det.append(f'{H["fechado_direto"]} pagamento(s) feito(s) num mês fechado: a despesa é do passado, e não entrou')
+    if H.get('pulados'):
+        det.append('nos meses sem nada no Domínio (sem arquivo), não entrou o que o Conta Azul tem: '
+                   + ', '.join(ref(m) for m in sorted(set(H['pulados']))))
+    if H.get('provisionava'):
+        det.append('o passado provisionava ' + ' e '.join(H['provisionava']) + ': entraram provisionados, como ele')
+    if H.get('sem_juros'):
+        det.append('o juro e a multa sem a conta de juros no plano (entrou o principal): ' + '; '.join(
+            f'{tf.br(x)}: {tf.dinheiro(float(v))}' for x, v in H['sem_juros']))
+    if det:
+        h.append('<ul>' + ''.join(f'<li>{esc(x)}</li>' for x in det) + '</ul>')
+    if H.get('incompletos'):
+        h.append('<p>As parcelas cujos pagamentos lidos não somam o pago (pede decisão; conferir no Conta Azul):</p>'
+                 + tf.tabela(['referente a', 'pago', 'soma dos pagamentos lidos', 'o que entrou'],
+                             [[esc(ref(c) if c else '—'), br_reais(p), br_reais(s), esc(x)]
+                              for c, p, s, x in H['incompletos']]))
+    if H.get('sem_saldo'):
+        h.append('<p>O pagamento de honorário de mês fechado que o a pagar não cobre (pede decisão):</p>' + tf.tabela(
+            ['pago em', 'referente a', 'valor'], [[esc(tf.br(x)), esc(ref(c)), br_reais(v)] for x, c, v in H['sem_saldo']]))
+    if H.get('perdidas'):
+        h.append('<p>As parcelas que o escritório deu como perdidas no Conta Azul (nada entrou; pede decisão):</p>'
+                 + tf.tabela(['tipo', 'mês', 'total', 'pago', 'pagamentos'],
+                             [[esc(t), esc(ref(m)), br_reais(tot), br_reais(pg),
+                               esc('; '.join(f'{tf.br(x)}: {tf.dinheiro(float(v))}' for x, v in pgs) or '—')]
+                              for t, m, tot, pg, pgs in H['perdidas']]))
+    if H.get('nao_lancado'):
+        rot = {'renegociacao': 'renegociação', 'pessoal': 'pessoal do sócio (pede decisão, se a empresa pagou)',
+               'repasse': 'repasse (o que o escritório pagou pelo cliente)', 'outro': 'outro'}
+        h.append('<p>Não lançado (o Conta Azul tem, mas não é honorário da empresa):</p>' + tf.tabela(
+            ['tipo', 'dia', 'valor', 'situação'],
+            [[esc(rot.get(t, t)), esc(tf.br(x)), br_reais(v), esc(s)] for t, x, v, s in H['nao_lancado']]))
+    if H.get('adiantado_depois'):
+        h.append('<p>Pagos adiantados, dentro do período, de honorário de mês depois dele (não entraram; pede decisão): '
+                 + esc('; '.join(f'{tf.br(x)}, referente a {ref(c)}: {tf.dinheiro(float(v))}'
+                                 for x, c, v in H['adiantado_depois'])) + '.</p>')
+    return '\n'.join(h)
+
+
+def leitura_do_dominio(pasta):
+    """O dia e a hora da leitura do Domínio desta empresa: a saída mais antiga dela no PC (com as notas à parte,
+    quando foram relidas depois)."""
+    fs = [f for f in (pasta / 'saida').glob('*.json')]
+    if not fs:
+        return '—'
+    br = lambda t: dt.datetime.fromtimestamp(t).strftime('%d/%m/%Y às %H:%M')
+    outros = [f.stat().st_mtime for f in fs if f.name != 'notas.json']
+    nota = [f.stat().st_mtime for f in fs if f.name == 'notas.json']
+    txt = br(min(outros or nota))
+    if nota and outros and nota[0] - min(outros) > 3600:
+        txt += f' (as notas, relidas em {br(nota[0])})'
+    return txt
+
+
 def relatorio(e, posicao):
     d = e.d
     h = [f'<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Contabilidade — empresa {posicao}'
          f'</title><style>{CSS}</style></head><body>',
          f'<h1>A contabilidade da empresa {esc(e.codigo)} no Domínio</h1>',
          f'<p class="nota">Gerado em {dt.datetime.now().strftime("%d/%m/%Y %H:%M")} pelo contabilidades.py (a fila de '
-         f'07/12/2026), com o que o Domínio tinha nessa hora. Só no PC do escritório. Nada foi importado nem lançado no '
+         f'07/12/2026{" e a de 08/12, com os honorários pelo Conta Azul" if e.usar_ca else ""}), com o que o Domínio '
+         f'tinha na leitura de {leitura_do_dominio(e.pasta)}. Só no PC do escritório. Nada foi importado nem lançado no '
          f'Domínio. Grupo {e.grupo_jeito} ({"só caixa" if e.grupo_jeito == 1 else "o banco lançado até onde a contabilidade foi feita"}); '
          f'{len(e.abertos)} mês(es) aberto(s), de {ref(e.abertos[0])} a {ref(e.abertos[-1])}; a situação: '
          f'<b>{esc(e.situacao)}</b> ({len(e.padrao_com)} mês(es) do passado de referência fechados no escritório, com '
@@ -2187,7 +2967,7 @@ def relatorio(e, posicao):
     # por onde começar
     arqs = [e.final] + list(e.se_nao.values())
     teste = (TESTE / 'empresa.txt').read_text(encoding='utf-8').strip() if (TESTE / 'empresa.txt').exists() else ''
-    if str(e.codigo) == teste:
+    if str(e.codigo) == teste and not (e.usar_ca and e.hon.get('fonte') == 'Conta Azul'):
         h.append('<p class="nota"><b>Esta é a empresa do teste: não importe estes arquivos.</b> Os da importação são os de '
                  '<code>C:\\ponte-dominio\\fechamento\\teste\\</code> (com os honorários do Conta Azul). Estes servem só '
                  'pra comparação (a fila de 07/12, item 2.1).</p>')
@@ -2321,8 +3101,10 @@ def relatorio(e, posicao):
         ('o INSS a recolher', e.conta_inss), ('o FGTS a recolher', e.conta_fgts)]
     chaves += [(f'clientes {d.grupo(c)}', c) for c in d.analiticas('11201', usada=True)]
     chaves += [(f'fornecedores {d.grupo(c)}', c) for c in d.analiticas('21301', usada=True)]
-    if e.p_hon_prov:
-        chaves.append(('os honorários a pagar', e.p_hon_prov.par[1]))
+    hp = e.hon.get('apagar') if e.usar_ca and e.hon.get('fonte') == 'Conta Azul' else (
+        e.p_hon_prov.par[1] if e.p_hon_prov else None)
+    if hp:
+        chaves.append(('os honorários a pagar', hp))
     linhas = []
     for nome, c in chaves:
         if not c:
@@ -2336,6 +3118,13 @@ def relatorio(e, posicao):
         if c and med and not d.de_resultado(c):
             linhas.append([esc(nome), esc('a média da guia nos meses abertos')] +
                           [frac(-float(e.saldo_fim.get(m, {}).get(c, 0)), med) for m in e.abertos])
+    if hp:   # os honorários a pagar no fim de cada mês, em meses (o honorário médio dos meses abertos)
+        med = e.media([float(e.hon['prov_mes'].get(m) or 0) for m in e.abertos]) if (
+            e.usar_ca and e.hon.get('fonte') == 'Conta Azul' and e.hon.get('prov_mes')) else (
+            e.p_hon_prov.lancs[-1].valor if e.p_hon_prov else 0)
+        if med:
+            linhas.append([esc('os honorários a pagar, em meses'), esc('o honorário médio dos meses abertos')] +
+                          [frac(-float(e.saldo_fim.get(m, {}).get(hp, 0)), med) for m in e.abertos])
     h.append('<p>Os saldos no fim de cada mês aberto com o <code>arquivo.csv</code> e todos os <code>se-nao-…</code> (o '
              'caso de nada rodar no Domínio):</p>' + tf.tabela(['', 'conta'] + [ref(m) for m in e.abertos], linhas))
     h.append(f'<p>O caixa: {"negativo em " + str(e.cx_neg_dias) + " dia(s)" if e.cx_neg_dias else "nunca negativo, nem num dia"}.'
@@ -2360,6 +3149,8 @@ def relatorio(e, posicao):
                                [[esc(k), esc(nome_guia(g)), esc(ref(g.periodo)), esc(tf.br(g.pago)),
                                  br_reais(g.principal), br_reais(g.total), esc(tf.br(l.dia) if l else ''),
                                  br_reais(l.valor) if l else ''] for g, l, k in e.prova_guias]))
+    if e.usar_ca:
+        h.append(secao_honorarios(e))
     # o que pede decisão, os avisos, o que fica de fora, o cliente
     h.append('<h2>O que pede decisão</h2><ul>' + (''.join(f'<li>{esc(x)}</li>' for x in e.decisao) or '<li>nada</li>')
              + '</ul>')
@@ -2440,6 +3231,8 @@ def uma(dom, lista, pos, consultar_dominio=True):
         seg = sum(json.loads(f.read_text(encoding='utf-8')).get('segundos') or 0 for f in (pasta / 'saida').glob('*.json'))
     e = Empresa(item, lista['ate'], pasta, pos, len(fila))
     e.codigo = codigo
+    if HON is not None:   # a fila de 08/12: os honorários pelo Conta Azul
+        e.ca, e.usar_ca, e.ca_lido_em = honorarios_da_empresa(HON, item), True, HON.get('conta_azul_lido_em')
     e.rodar()
     gravar(e, pos)
     r = e.resumo
@@ -2448,6 +3241,9 @@ def uma(dom, lista, pos, consultar_dominio=True):
     rr = dict(r)
     rr['posicao'], rr['codigo'] = pos, codigo
     (pasta / 'resumo.json').write_text(json.dumps(rr, ensure_ascii=False, indent=1), encoding='utf-8')
+    if HON is not None:   # os honorários do Conta Azul: nenhuma contagem por empresa na tela
+        print(f'{rotulo}: feita ({r["segundos"]:.0f} s)')
+        return e
     print(f'{rotulo}: grupo {r["grupo"]}, {r["situacao"]}, {r["abertos"]} mês(es) aberto(s) · arquivos: '
           + (', '.join(f'{k} {v}' for k, v in r['arquivos'].items()) or 'nenhum')
           + f' · conferir {r["conferir"]} · decisão {r["decisao"]} · prova '
@@ -2484,14 +3280,16 @@ def indice(lista):
     for pos, item, r in sorted(res, key=lambda x: dificuldade(x[2])):
         if not r:
             linhas.append([esc(item['codigos'][0]), str(item['grupo']), str(len(item['abertos'])), '—', 'erro ou não rodada',
-                           '', '', '', '', '', '', ''])
+                           '', '', '', '', '', '', '', ''])
             continue
         mk = [k for k, v in r['marcas'].items() if v]
         linhas.append([
             f'<b>{esc(r["codigo"])}</b>', str(r['grupo']),
             f'{r["abertos"]}' + (f' ({r["abertos_2025"]} de 2025)' if r['abertos_2025'] else ''), esc(r['situacao']),
             ('<b>não importe estes</b>: são a prova (a fila, item 2.1); os da importação são os de <code>teste\\</code>'
-             if str(r['codigo']) == teste else esc('; '.join(f'{k}: {v}' for k, v in r['arquivos'].items()) or 'nenhum')),
+             if str(r['codigo']) == teste and r.get('honorarios') != 'Conta Azul'
+             else esc('; '.join(f'{k}: {v}' for k, v in r['arquivos'].items()) or 'nenhum')),
+            esc(r.get('honorarios') or '—'),
             esc('; '.join(dict.fromkeys(r.get('dominio_textos') or [])) or '—'), str(r['conferir']),
             (str(r['decisao']) + (': ' + esc('; '.join(r.get('decisao_curtos') or [x.split(':')[0] for x in
                                                                               r.get('decisao_textos') or []]))
@@ -2499,23 +3297,33 @@ def indice(lista):
             esc('; '.join(r.get('cliente_textos') or []) or '—'),
             (f'{frac(r["prova_taxa"] * 100)}%' if r['prova_taxa'] is not None else '—'),
             esc(', '.join(mk) or '—'), f'<a href="{esc(r["codigo"])}/relatorio.html">abrir</a>'])
+    hon_ca = any(r and str(r.get('codigo')) == teste and r.get('honorarios') == 'Conta Azul' for _, _, r in res)
+    com_ca = any(r and r.get('hon') for _, _, r in res)
     h = [f'<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>As contabilidades dos grupos 1 e 2'
          f'</title><style>{CSS}</style></head><body><h1>As contabilidades dos grupos 1 e 2</h1>',
          f'<p class="nota">Gerado em {dt.datetime.now().strftime("%d/%m/%Y %H:%M")} pelo contabilidades.py (a fila de '
-         f'07/12/2026), com a lista do sistema de {esc(lista.get("recebida_em", "")[:16].replace("T", " "))} (os meses '
+         f'07/12/2026{" e a de 08/12, com os honorários pelo Conta Azul" if com_ca else ""}), com a lista do sistema de '
+         f'{esc(lista.get("recebida_em", "")[:16].replace("T", " "))} (os meses '
          f'abertos até {ref(lista["ate"])}). Só no PC. Nada foi importado nem lançado no Domínio.</p>',
          '<ol>'
-         f'<li><b>Comece pela empresa do teste</b> ({esc(teste)}): os arquivos dela são os de <code>teste\\</code> (com os '
-         'honorários do Conta Azul), e é nela que se confirma o leiaute 37 no importador (Utilitários › Importação › '
-         'Importador). Se o leiaute for outro, o <code>--leiaute</code> refaz os arquivos de todas as empresas.</li>'
+         + (f'<li><b>Comece pela empresa do teste</b> ({esc(teste)}): os arquivos dela são os da pasta dela, aqui (com os '
+            'honorários do Conta Azul, a fila de 08/12; os de <code>teste\\</code> ficaram só pra comparação), e é nela '
+            'que se confirma o leiaute 37 no importador (Utilitários › Importação › Importador). Se o leiaute for outro, '
+            'o <code>--leiaute</code> refaz os arquivos de todas as empresas.</li>' if hon_ca else
+            f'<li><b>Comece pela empresa do teste</b> ({esc(teste)}): os arquivos dela são os de <code>teste\\</code> '
+            '(com os honorários do Conta Azul), e é nela que se confirma o leiaute 37 no importador (Utilitários › '
+            'Importação › Importador). Se o leiaute for outro, o <code>--leiaute</code> refaz os arquivos de todas as '
+            'empresas.</li>') +
          '<li>Em cada empresa, a ordem do teste: as rotinas no Domínio, as linhas "conferir", a importação, a conferência '
          'dos saldos (o relatório de cada uma diz por onde começar).</li>'
          '<li><b>Depois das rotinas no Domínio, rodar de novo o script da empresa</b> (o Samuel pede ao Claude, que manda '
-         'pro PC): os <code>se-nao-…</code> foram montados com o Domínio de antes.</li></ol>',
+         'pro PC): os <code>se-nao-…</code> foram montados com o Domínio de antes. Os honorários seguem pelo Conta Azul '
+         '(o <code>honorarios.json</code>), se a lista dos meses for a mesma; com outra, peça os honorários de novo '
+         '(<code>--honorarios --pedir</code>).</li></ol>',
          '<p>Da mais simples pra mais difícil: menos decisões, menos linhas "conferir", a prova mais alta.</p>',
          tf.tabela(['código no Domínio', 'grupo', 'meses abertos', 'situação', 'arquivos (lançamentos)',
-                    'rodar no Domínio antes', 'conferir', 'pede decisão', 'pedir ao cliente', 'prova', 'marcas',
-                    'relatório'], linhas), '</body></html>']
+                    'honorários', 'rodar no Domínio antes', 'conferir', 'pede decisão', 'pedir ao cliente', 'prova',
+                    'marcas', 'relatório'], linhas), '</body></html>']
     (BASE / 'indice.html').write_text('\n'.join(h), encoding='utf-8')
     print(f'índice: {len(linhas)} empresa(s), em', BASE / 'indice.html')
 
@@ -2578,14 +3386,87 @@ def resumo_geral(lista):
           'empresas')
 
 
+def resumo_honorarios(lista):
+    """Os totais de todas juntas pro DUVIDAS da fila de 08/12: nada por empresa, nenhum valor nem dia. Com a fila
+    incompleta, só o que não descreve o pagamento (a ligação, o passado, a conferência, a fonte e as linhas): com
+    poucas empresas, os "totais" seriam os de cada uma."""
+    fila = da_fila(lista)
+    res = [(pos, r) for pos, _, r in ler_resumos(lista) if r]
+    com = [(pos, r) for pos, r in res if r.get('hon')]
+    inteira = len(com) == len(fila)
+    antes = json.loads((BASE / 'antes-honorarios.json').read_text(encoding='utf-8')) \
+        if (BASE / 'antes-honorarios.json').exists() else {}
+    c = collections.Counter
+    print(f'empresas com o resumo da fila de 08/12: {len(com)} de {len(fila)}'
+          + ('' if inteira else ' — a fila não está inteira: só a ligação, o passado, a conferência, a fonte e as linhas'))
+    print('como foram ligadas:', dict(c(r['hon']['como'] if r['hon']['como'] in ('id', 'nome') else 'sem (ou ambígua)'
+                                       for _, r in com)))
+    lig = [(pos, r) for pos, r in com if r['hon']['como'] in ('id', 'nome')]
+    print('o passado (as ligadas):', dict(c(r['hon']['modo'] or 'sem lançamento no período' for _, r in lig)))
+    conf = c()
+    for _, r in lig:
+        h = r['hon']
+        if not h['modo']:
+            conf['sem lançamento no período'] += 1
+        elif h['modo'] == 'sem passado':
+            conf['sem passado de honorários'] += 1
+        elif not h['comp'] and h.get('so_dominio'):
+            conf['o Domínio tem e o Conta Azul não (a ligação não fecha)'] += 1
+        elif not h['comp']:
+            conf['sem mês comparável'] += 1
+        elif h['bate'] * 2 >= h['comp']:
+            conf['bateu em metade ou mais'] += 1
+        else:
+            conf['bateu em menos da metade'] += 1
+    print('a conferência com o passado (as ligadas):', dict(conf))
+    print('os honorários dos arquivos:', dict(c(r['honorarios'] for _, r in com)))
+    lin = c()
+    for _, r in com:
+        lin.update(r['hon']['linhas'])
+    print('as linhas:', dict(lin), '· lançamentos de honorários:', sum(r['hon']['lotes'] for _, r in com))
+    if not inteira:
+        return
+    soma = lambda k: sum(r['hon'].get(k) or 0 for _, r in com)
+    nl = c()
+    for _, r in com:
+        nl.update(r['hon']['nao_lancado'])
+    print('não entrou: perdidas', soma('perdidas'), '· não lançado', dict(nl), '· o pessoal pago (decisão)',
+          soma('pessoal_pago'), '· em dobro com o Domínio', soma('dobro'), '· o par no mês com outro valor (entrou, '
+          'marcado)', soma('outro_valor'), '· de mês fechado sem o saldo', soma('sem_saldo'), '· sem a conta de juros',
+          soma('sem_juros'), '· adiantado de depois do período', soma('adiantado_depois'), '· pagos num mês fechado '
+          '(despesa do passado)', soma('fechado_direto'))
+    print('em aberto no Conta Azul (meses):', soma('em_aberto'), '· pagos depois do período (meses):', soma('pago_depois'),
+          '· meses abertos sem a mensalidade:', soma('sem_mensal'), '· duas mensalidades no mês:', soma('duas'),
+          '· nos meses sem nada (não entrou):', soma('pulados'), '· empresas sem a conta de despesa (decisão):',
+          sum(1 for _, r in com if r['hon']['sem_conta']), '· o passado provisionava o adicional ou o extra:',
+          sum(1 for _, r in com if r['hon']['provisionava']))
+    print('as mensalidades com a competência recuada (a do mês do vencimento):', soma('recuadas'),
+          '· as parcelas cujos pagamentos não somam o pago:', soma('incompletos'),
+          '· meses com a despesa paga direto já no Domínio (provisão marcada):', soma('desp_direta'))
+    print('as linhas "conferir" de honorários agora:', soma('conferir'))
+    ca, cd = sum(a.get('conferir') or 0 for a in antes.values()), sum(r['conferir'] for _, r in res)
+    da, dd = sum(a.get('decisao') or 0 for a in antes.values()), sum(r['decisao'] for _, r in res)
+    ha = sum((a.get('tipos') or {}).get('honorarios', 0) for a in antes.values())
+    hd = sum((r.get('tipos') or {}).get('honorarios', 0) for _, r in res)
+    print(f'as linhas "conferir" de todas: em 07/12 {ca} · agora {cd}; as decisões: em 07/12 {da} · agora {dd}; os '
+          f'lançamentos de honorários: em 07/12 {ha} · agora {hd}')
+    print('o caixa negativo em algum dia (empresas), agora:', sum(1 for _, r in res if r['caixa_negativo_dias']),
+          '(em 07/12, 17: o DUVIDAS de lá)')
+    print('o tempo:', round(sum(r.get('segundos') or 0 for _, r in com), 1), 's')
+
+
 def estrutura(e):
     """O que vai em cada arquivo, sem nada da empresa: o mês, as contas pelo grupo, o histórico e a regra sem datas,
     a marca, o mês a que se refere e o lote. Nenhum valor, nenhum dia."""
     d = e.d
     sem_dia = lambda s: re.sub(r'\b\d{2}/\d{2}/\d{4}\b', 'dd/mm/aaaa', str(s))
+    fora = (lambda l: e.usar_ca and l.tipo == 'honorarios')   # o financeiro do escritório: nunca na tela
     for a in [e.final] + list(e.se_nao.values()):
-        print(f'== {a.nome}: {len(a.lotes())} lançamentos, {len(a.linhas)} linhas')
-        for l in a.linhas:
+        ls = [l for l in a.linhas if not fora(l)]
+        print(f'== {a.nome}: {len({(l.lote or id(l)) for l in ls})} lançamentos, {len(ls)} linhas'
+              + (' (os honorários do Conta Azul ficam de fora: só no relatório do PC)' if a is e.final and e.usar_ca
+                 else ''))
+        for l in ls:
             print('  ', ref(l.mes), '|', d.grupo(l.debito) if l.debito else '-', '|',
                   d.grupo(l.credito) if l.credito else '-', '| valor # |', sem_dia(l.historico), '|', sem_dia(l.regra),
                   '|', sem_dia(l.conferir), '| do mês', ref(l.do_mes), '| lote', l.lote or '-', '|', l.tipo)
@@ -2612,6 +3493,45 @@ def escolher(lista):
             cand['Lucro Presumido'] = pos
     for k, v in cand.items():
         print(f'{k}: empresa {v}' if v else f'{k}: nenhuma')
+    return cand
+
+
+def escolher_honorarios(lista):
+    """As quatro de jeitos diferentes da fila de 08/12 (item 2.2), refeitas na memória, sem gravar: a posição de cada
+    uma (pelo id com passado, pelo nome, com parcela em aberto, sem passado)."""
+    teste = (TESTE / 'empresa.txt').read_text(encoding='utf-8').strip() if (TESTE / 'empresa.txt').exists() else ''
+    cand = {'pelo id, com passado': None, 'pelo nome': None, 'com parcela em aberto': None, 'sem passado': None}
+    usadas = set()
+    infos = []
+    for pos, item in enumerate(da_fila(lista), 1):
+        cod = next((c for c in item['codigos'] if (BASE / str(c) / 'saida' / 'contas.json').exists()), None)
+        if not cod or str(cod) == teste:
+            continue
+        e = Empresa(item, lista['ate'], BASE / str(cod), pos, None)
+        e.codigo = cod
+        e.ca, e.usar_ca, e.ca_lido_em = honorarios_da_empresa(HON, item), True, HON.get('conta_azul_lido_em')
+        try:
+            e.rodar()
+        except Exception:
+            continue
+        H = e.hon
+        if H.get('fonte') != 'Conta Azul' or not e.hon_gerado:
+            continue
+        infos.append((pos, H))
+    for k, f in (('com parcela em aberto', lambda H: H['em_aberto']),
+                 ('pelo nome', lambda H: H['como'] == 'nome' and H['modo'] == 'provisão'),
+                 ('sem passado', lambda H: H['modo'] == 'sem passado' and H['como'] == 'id'),
+                 ('pelo id, com passado', lambda H: H['como'] == 'id' and H['modo'] == 'provisão' and H['comp'])):
+        for pos, H in infos:
+            if pos not in usadas and f(H):
+                cand[k] = pos
+                usadas.add(pos)
+                break
+    (BASE / 'escolha-honorarios.json').write_text(json.dumps(cand, ensure_ascii=False, indent=1), encoding='utf-8')
+    achadas = sorted(v for v in cand.values() if v)
+    print('as quatro escolhidas (uma de cada jeito do item 2.2; qual é qual fica no PC, em escolha-honorarios.json): '
+          'empresas ' + ', '.join(str(v) for v in achadas) + (f' — {4 - len(achadas)} jeito(s) sem empresa'
+                                                              if len(achadas) < 4 else ''))
     return cand
 
 
@@ -2653,6 +3573,24 @@ def comparar_teste(lista):
     so_b = collections.Counter(h for (h, k), n in b.items() if (h, k) not in a for _ in range(n))
     print('só no teste, por histórico:', dict(so_a))
     print('só aqui, por histórico:', dict(so_b))
+    # a fila de 08/12: os honorários, pelo par, o dia e o valor, por tipo de linha (só contagens)
+    def honorarios(arq):
+        out = collections.defaultdict(collections.Counter)
+        if arq.exists():
+            with open(arq, encoding='utf-8-sig', newline='') as f:
+                for r in csv.DictReader(f, delimiter=';'):
+                    h = r['historico']
+                    k = ('pagamento' if h.startswith('PAGAMENTO HONORARIOS') else 'provisão' if
+                         h.startswith('HONORARIOS CONTABEIS') else 'adicional' if h.startswith('HONORARIO ADICIONAL')
+                         else 'extra' if h.startswith('SERVICOS CONTABEIS EXTRAS') else None)
+                    if k:
+                        out[k][(r['conta_debito'], r['conta_credito'], r['data'], r['valor'], h)] += 1
+        return out
+    ht, ha = honorarios(TESTE / 'arquivo-final.csv'), honorarios(aqui / 'arquivo.csv')
+    for k in ('provisão', 'pagamento', 'adicional', 'extra'):
+        ca, cb = ht.get(k, collections.Counter()), ha.get(k, collections.Counter())
+        print(f'os honorários, {k}: no teste {sum(ca.values())} · aqui {sum(cb.values())} · iguais (o par, o dia, o '
+              f'valor e o histórico) {sum((ca & cb).values())}')
 
 
 # ================================================================================================ main
@@ -2672,7 +3610,14 @@ def main():
     ap.add_argument('--estrutura', type=int)
     ap.add_argument('--sem-consultar', action='store_true')
     ap.add_argument('--reler-notas', action='store_true')
+    ap.add_argument('--honorarios', action='store_true')
+    ap.add_argument('--pedir', action='store_true')
     a = ap.parse_args()
+    if a.honorarios and a.pedir:
+        if not fora_do_horario():
+            print('parei: o horário das tarefas do Domínio (6h50 às 7h20, 8h20 às 9h)')
+            return 4
+        return 0 if pedir_honorarios(ler_lista()) is not None else 1
     if a.lista:
         lista = pedir_lista()
         if lista is None:
@@ -2684,14 +3629,30 @@ def main():
         print(f'  desta fila (grupos 1 e 2 com mês aberto): {len(da_fila(lista))}')
         return 0
     lista = ler_lista()
+    global HON
+    if a.honorarios:   # a fila de 08/12: só os honorários mudam; o Domínio não é aberto (as saídas já estão no PC)
+        if not fora_do_horario():
+            print('parei: o horário das tarefas do Domínio (6h50 às 7h20, 8h20 às 9h)')
+            return 4
+        HON = ler_honorarios(lista)
+        a.sem_consultar = True
+    elif HONORARIOS.exists() and (a.empresa or a.todas or a.estrutura):
+        # rodar de novo (depois das rotinas no Domínio) segue com os honorários do Conta Azul, se forem do mesmo período
+        h = json.loads(HONORARIOS.read_text(encoding='utf-8'))
+        if h.get('ate') == lista['ate']:
+            HON = h
+            print('os honorários: pelo Conta Azul (o honorarios.json do mesmo período)')
+        else:
+            print('os honorários: o honorarios.json é de outro período — ficam os do padrão; pra usar o Conta Azul, '
+                  'peça de novo:   py -3 ponte/rascunhos/contabilidades.py --honorarios --pedir')
     if a.indice:
         indice(lista)
         return 0
     if a.resumo:
-        resumo_geral(lista)
+        resumo_honorarios(lista) if a.honorarios else resumo_geral(lista)
         return 0
     if a.escolher:
-        escolher(lista)
+        escolher_honorarios(lista) if a.honorarios else escolher(lista)
         return 0
     if a.comparar_teste:
         comparar_teste(lista)
@@ -2717,6 +3678,8 @@ def main():
             return 2
         e = Empresa(item, lista['ate'], BASE / str(cod))
         e.codigo = cod
+        if HON is not None:
+            e.ca, e.usar_ca, e.ca_lido_em = honorarios_da_empresa(HON, item), True, HON.get('conta_azul_lido_em')
         e.rodar()
         estrutura(e)
         return 0
