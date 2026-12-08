@@ -15,6 +15,8 @@ import { validarPacoteEntradas, janelaDasEntradas, empresasDasEntradas, notasPar
 import { validarPacoteSedif, notasDaEmpresa, docNorm, avulsa, LIMITES_SEDIF, NAO_E_DA_EMPRESA } from '../supabase/functions/ponte/sedif.js';
 import { validarPedido, textoLimpo, ACOES_DO_PEDIDO } from '../supabase/functions/ponte/pedido.js';
 import { mesAntes, mesesEntre, ateDoPedido, naCarteira, abertosDaEmpresa, grupoDaEmpresa, contabilidadesDaPonte } from '../supabase/functions/ponte/contabil.js';
+import { nomeParaComparar, tipoDaParcela, situacaoDaParcela, pagamentosDaParcela, ligarPessoas, janelaDosHonorarios, honorariosDaPonte,
+  resumoDosHonorarios, ESPELHO_DESDE } from '../supabase/functions/ponte/honorarios.js';
 
 let falhas = 0;
 const chk = (nome, cond, extra) => { if (!cond) falhas++; console.log((cond ? '  ✓ ' : '  ✗ ') + nome + (!cond && extra !== undefined ? ' → ' + JSON.stringify(extra) : '')); };
@@ -1711,6 +1713,167 @@ console.log('A contabilidade em dia: os meses abertos de cada empresa do Control
   chk('a leitura que falha: 500 (a ponte pede de novo)', rc.status === 500, rc);
   rc = await pedirC(dbContabil(), { versao: 1, tipo: 'contabil', pedir: 'outra' });
   chk('o que não é pedido conhecido: 422', rc.status === 422, rc);
+}
+
+console.log('Os honorários de cada contabilidade, pelo Conta Azul (07/12/2026):');
+{
+  chk('o nome pra comparar: sem acento, pontuação, LTDA, ME, EPP, S/A e o CNPJ ou o CPF na frente ou no fim',
+    nomeParaComparar('57.453.038 Diones da Silva') === 'DIONES DA SILVA' && nomeParaComparar('Padaria do João Ltda - ME') === 'PADARIA DO JOAO'
+    && nomeParaComparar('ACME S/A') === 'ACME' && nomeParaComparar('Acme S.A.') === 'ACME' && nomeParaComparar('Silva & Silva Ltda') === 'SILVA E SILVA'
+    && nomeParaComparar('JOAO DA SILVA 123.456.789-00') === 'JOAO DA SILVA' && nomeParaComparar('Odete H. Willens (Lucas)') === 'ODETE H WILLENS LUCAS');
+  chk('o número curto do nome fica (não é documento)', nomeParaComparar('3 Irmãos Comércio') === '3 IRMAOS COMERCIO'
+    && nomeParaComparar('Auto Peças 2000') === 'AUTO PECAS 2000' && nomeParaComparar('') === '' && nomeParaComparar(null) === '');
+  chk('o tipo pela categoria; o desconto incondicional não decide; a de fora é "outro"',
+    tipoDaParcela([{ nome: 'HONORÁRIOS MENSAIS' }]) === 'mensal' && tipoDaParcela([{ nome: 'MEI - CONTRATOS' }]) === 'mensal'
+    && tipoDaParcela([{ nome: 'Descontos incondicionais concedidos' }, { nome: 'HONORÁRIO ADICIONAL ANUAL' }]) === 'adicional'
+    && tipoDaParcela([{ nome: 'SERVIÇOS EXTRAS' }]) === 'extra' && tipoDaParcela([{ nome: 'CONSULTORIA CONTÁBIL' }]) === 'extra'
+    && tipoDaParcela([{ nome: 'RENEGOCIAÇÕES' }]) === 'renegociacao' && tipoDaParcela([{ nome: 'IRPF ' }]) === 'pessoal'
+    && tipoDaParcela([{ nome: 'Repasse de Clientes' }]) === 'repasse' && tipoDaParcela([{ nome: 'Empréstimo  Bancário' }]) === 'outro'
+    && tipoDaParcela([{ nome: 'Descontos incondicionais concedidos' }]) === 'outro' && tipoDaParcela(null) === 'outro');
+  chk('a situação do Conta Azul em palavras', situacaoDaParcela('ACQUITTED') === 'pago' && situacaoDaParcela('PARTIAL') === 'parcial'
+    && situacaoDaParcela('PENDING') === 'aberto' && situacaoDaParcela('OVERDUE') === 'atrasado' && situacaoDaParcela('LOST') === 'perdido'
+    && situacaoDaParcela('XYZ') === 'outra' && situacaoDaParcela(null) === 'outra');
+  const pg = pagamentosDaParcela({ pago: 300, data_pagamento: '2026-03-20' }, [
+    { data_pagamento: '2026-03-20', valor: '200.004', juros: '1.5', multa: null, desconto: 0 },
+    { data_pagamento: '2026-02-10', valor: 100, juros: 0, multa: 0, desconto: 0 },
+    { data_pagamento: '2026-02-11', valor: 0 }]);
+  chk('os pagamentos: as baixas, pelo dia, com o valor em centavos e o juro; a baixa sem valor fica de fora',
+    JSON.stringify(pg) === JSON.stringify([{ dia: '2026-02-10', valor: 100, juros: 0, multa: 0, desconto: 0 }, { dia: '2026-03-20', valor: 200, juros: 1.5, multa: null, desconto: 0 }]), pg);
+  chk('sem baixas, o pago no dia do pagamento; sem pago, nenhum',
+    JSON.stringify(pagamentosDaParcela({ pago: 550, data_pagamento: '2026-04-09' }, [])) === JSON.stringify([{ dia: '2026-04-09', valor: 550, juros: null, multa: null, desconto: null }])
+    && pagamentosDaParcela({ pago: 0, data_pagamento: null }, null).length === 0 && pagamentosDaParcela({ pago: 10, data_pagamento: null }).length === 0);
+  chk('a janela: do vencimento de dez/24 até o fim do segundo mês depois do ate', JSON.stringify(janelaDosHonorarios('2026-10')) === JSON.stringify({ desde: '2024-12-01', ate: '2026-12-31' })
+    && janelaDosHonorarios('2026-11').ate === '2027-01-31' && janelaDosHonorarios('2025-12').ate === '2026-02-28' && ESPELHO_DESDE === '2024-12');
+
+  const CAD = [
+    { id: 'a', nome_principal: 'ALFA COMERCIO DE BEBIDAS LTDA', nome_fantasia: 'ALFA BEBIDAS', documento: '11222333000181' },
+    { id: 'b', nome_principal: 'BETA SERVICOS LTDA', nome_fantasia: null, documento: '22333444000181' },
+    { id: 'b2', nome_principal: 'BETA SERVICOS LTDA', nome_fantasia: null, documento: '22333444000262' },   // a filial: a mesma raiz
+    { id: 'c', nome_principal: 'GAMA PADARIA LTDA', nome_fantasia: null, documento: '33444555000181' },
+    { id: 'c2', nome_principal: 'GAMA PADARIA', nome_fantasia: null, documento: '12345678901' },          // outra empresa, o mesmo nome
+    { id: 'd', nome_principal: 'DELTA MATERIAIS DE CONSTRUCAO LTDA', nome_fantasia: 'DELTA', documento: '44555666000181' },
+    { id: 'e', nome_principal: 'EPSILON ME', nome_fantasia: null, documento: '55666777000181' },
+    { id: 'f', nome_principal: 'ZETA COMERCIO LTDA', nome_fantasia: null, documento: '66777888000181' }
+  ];
+  const PESSOAS = new Map([['pa', 'ALFA COMERCIO DE BEBIDAS'], ['pb', 'Beta Serviços'], ['pc', 'GAMA PADARIA'], ['pd1', 'DELTA MATERIAIS DE CONSTRUCAO'],
+    ['pd2', 'DELTA MATERIAIS DE CONSTRUCAO FILIAL NORTE'], ['pe', 'EPSILON'], ['px', 'ZETA COMERCIO LTDA'], ['pz', 'ZETA COMERCIAL E SERVICOS']]);
+  const lig = ligarPessoas({ alvos: ['a', 'b', 'c', 'd', 'e', 'f'], cadastro: CAD, lancadas: [{ cliente_id: 'e', ca_cliente_id: 'px' }], pessoas: PESSOAS });
+  chk('pelo adicional anual que o sistema lançou: "id", mesmo com o nome de outra', JSON.stringify(lig.get('e')) === JSON.stringify({ pid: 'px', como: 'id' }), [...lig]);
+  chk('pelo nome igual: "nome"', JSON.stringify(lig.get('a')) === JSON.stringify({ pid: 'pa', como: 'nome' }), [...lig]);
+  chk('a matriz e a filial no cadastro (a mesma raiz): vale a do Controle', JSON.stringify(lig.get('b')) === JSON.stringify({ pid: 'pb', como: 'nome' }), [...lig]);
+  chk('o nome que casa com duas empresas de famílias diferentes do cadastro: ambígua', JSON.stringify(lig.get('c')) === JSON.stringify({ como: 'ambigua' }), [...lig]);
+  chk('a empresa que casa com duas pessoas (o nome e o começo de outro): ambígua', JSON.stringify(lig.get('d')) === JSON.stringify({ como: 'ambigua' }), [...lig]);
+  chk('a pessoa já ligada pelo adicional não serve pra outra pelo nome, e o começo vale só com o nome inteiro da empresa no começo',
+    !lig.has('f'), [...lig]);
+  const lig2 = ligarPessoas({ alvos: ['a'], cadastro: [{ id: 'a', nome_principal: 'ALFA', documento: '' }], lancadas: [], pessoas: new Map([['p1', 'ALFA COMERCIAL']]) });
+  chk('o começo do nome só vale com 7 letras ou mais (ALFA não casa com ALFA COMERCIAL)', !lig2.has('a'), [...lig2]);
+  const lig3 = ligarPessoas({ alvos: ['a'], cadastro: CAD, lancadas: [{ cliente_id: 'a', ca_cliente_id: 'p1' }, { cliente_id: 'a', ca_cliente_id: 'p2' }], pessoas: PESSOAS });
+  chk('duas pessoas pelo adicional: ambígua', JSON.stringify(lig3.get('a')) === JSON.stringify({ como: 'ambigua' }), [...lig3]);
+
+  const PARC = [
+    { id: 'x1', fornecedor_cliente_id: 'pa', fornecedor_cliente_nome: 'ALFA COMERCIO DE BEBIDAS', categorias: [{ id: 'k', nome: 'HONORÁRIOS MENSAIS' }], data_competencia: '2026-01-31',
+      data_vencimento: '2026-02-10', data_pagamento: '2026-02-12', status: 'ACQUITTED', total: 500, pago: 505.25, nao_pago: 0 },
+    { id: 'x0', fornecedor_cliente_id: 'pa', fornecedor_cliente_nome: 'ALFA COMERCIO DE BEBIDAS', categorias: [{ id: 'k', nome: 'HONORÁRIOS MENSAIS' }], data_competencia: '2025-12-31',
+      data_vencimento: '2026-01-10', data_pagamento: null, status: 'PARTIAL', total: 500, pago: 300, nao_pago: 200 },
+    { id: 'x2', fornecedor_cliente_id: 'pa', fornecedor_cliente_nome: 'ALFA COMERCIO DE BEBIDAS', categorias: [{ id: 'k2', nome: 'IRPF ' }], data_competencia: '2026-03-01',
+      data_vencimento: '2026-04-30', data_pagamento: null, status: 'OVERDUE', total: 250, pago: 0, nao_pago: 250 },
+    { id: 'x3', fornecedor_cliente_id: 'pz', fornecedor_cliente_nome: 'ZETA COMERCIO E SERVICOS', categorias: [], data_competencia: '2026-01-31',
+      data_vencimento: '2026-02-10', data_pagamento: '2026-02-10', status: 'ACQUITTED', total: 80, pago: 80, nao_pago: 0 },
+    { id: 'x4', fornecedor_cliente_id: 'pc', fornecedor_cliente_nome: 'GAMA PADARIA', categorias: [{ id: 'k', nome: 'HONORÁRIOS MENSAIS' }], data_competencia: '2026-01-31',
+      data_vencimento: '2026-02-10', data_pagamento: null, status: 'PENDING', total: 300, pago: 0, nao_pago: 300 }
+  ];
+  const BAIXAS = [{ id: 'y1', parcela_id: 'x0', data_pagamento: '2026-01-15', valor: 300, juros: 0, multa: 0, desconto: 0 }];
+  const BASEH = {
+    empresas: [{ cliente_id: 'a', faz: true }, { cliente_id: 'c', faz: true }, { cliente_id: 'e', faz: true }, { cliente_id: 'f', faz: false }, { cliente_id: 'd', faz: true }],
+    carteira: [{ cliente_id: 'a', entrada: '2024-01-01' }, { cliente_id: 'c', entrada: '2024-01-01' }, { cliente_id: 'e', entrada: '2024-01-01' },
+      { cliente_id: 'f', entrada: '2024-01-01' }, { cliente_id: 'd', entrada: '2024-01-01', saida: '2026-06-30' }],
+    dominio: [{ codigo: 90, cliente_id: 'a' }, { codigo: 15, cliente_id: 'c' }, { codigo: 40, cliente_id: 'e' }, { codigo: 41, cliente_id: 'f' }, { codigo: 50, cliente_id: 'd' }],
+    cadastro: CAD, lancadas: [{ cliente_id: 'e', ca_cliente_id: 'px' }], parcelas: PARC, baixas: BAIXAS, hoje: '2026-12-07'
+  };
+  const hl = honorariosDaPonte(BASEH);
+  chk('só as do Controle que a contabilidade faz, hoje na carteira e com código no Domínio, pelo menor código',
+    JSON.stringify(hl.map(x => x.codigos[0])) === '[15,40,90]', hl);
+  const ha = hl.find(x => x.codigos[0] === 90), hc = hl.find(x => x.codigos[0] === 15), he = hl.find(x => x.codigos[0] === 40);
+  chk('as parcelas da pessoa ligada, pelo vencimento, com a competência no mês e a baixa como pagamento',
+    ha.como === 'nome' && ha.parcelas.length === 3 && ha.parcelas[0].competencia === '2025-12' && ha.parcelas[0].situacao === 'parcial'
+    && ha.parcelas[0].aberto === 200 && JSON.stringify(ha.parcelas[0].pagamentos) === JSON.stringify([{ dia: '2026-01-15', valor: 300, juros: 0, multa: 0, desconto: 0 }])
+    && ha.parcelas[1].pago === 505.25 && ha.parcelas[1].pagamentos[0].dia === '2026-02-12' && ha.parcelas[2].tipo === 'pessoal' && ha.parcelas[2].pagamentos.length === 0, ha);
+  chk('a ambígua e a ligada sem parcela na janela: nenhuma parcela', hc.como === 'ambigua' && hc.parcelas.length === 0 && he.como === 'id' && he.parcelas.length === 0, hl);
+  const chaves = new Set();
+  hl.forEach(x => { Object.keys(x).forEach(k => chaves.add('e.' + k)); x.parcelas.forEach(p => Object.keys(p).forEach(k => chaves.add('p.' + k))); });
+  chk('nada de nome, documento, descrição ou id do Conta Azul na resposta', [...chaves].sort().join() === 'e.codigos,e.como,e.parcelas,p.aberto,p.competencia,p.pagamentos,p.pago,p.situacao,p.tipo,p.total,p.vencimento'
+    && !/ALFA|BEBIDAS|x0|pa"|11222333/.test(JSON.stringify(hl)), [...chaves]);
+  chk('o resumo: as ligadas por jeito e as parcelas por tipo', JSON.stringify(resumoDosHonorarios(hl)) === JSON.stringify({ empresas: 3, ligadas: { id: 1, nome: 1, ambigua: 1, sem: 0 }, tipos: { mensal: 2, pessoal: 1 } }),
+    resumoDosHonorarios(hl));
+
+  // a porta de entrada, com um banco de mentira que filtra, ordena e pagina como o PostgREST (1.000 por vez)
+  function dbHonorarios({ erroEm = null, extras = 0 } = {}) {
+    const enche = [];
+    for (let i = 0; i < extras; i++) enche.push({ id: 'a' + String(i).padStart(5, '0'), fornecedor_cliente_id: 'pq', fornecedor_cliente_nome: 'QUALQUER UM', categorias: [],
+      data_competencia: '2026-01-31', data_vencimento: '2026-02-10', data_pagamento: null, status: 'PENDING', total: 1, pago: 0, nao_pago: 1, natureza: 'receita' });
+    const t = {
+      configuracoes_escritorio: [{ chave: 'ponte_chave_sha256', valor: h }],
+      contabil_empresas: BASEH.empresas, carteira_info: BASEH.carteira, dominio_empresas: BASEH.dominio, clientes: CAD,
+      ca_vendas_lancadas: BASEH.lancadas.map((l, i) => ({ id: 'v' + i, ...l })),
+      ca_parcelas: [...PARC.map(p => ({ ...p, natureza: 'receita' })), { ...PARC[3], id: 'x9', natureza: 'despesa', fornecedor_cliente_id: 'pa' },
+        { ...PARC[0], id: 'x8', data_vencimento: '2027-02-10' }, ...enche],
+      ca_baixas: [...BAIXAS.map(b => ({ ...b, natureza: 'receita' }))],
+      ca_sync_log: [{ concluido_em: '2026-12-07T22:20:00Z', sucesso: true }, { concluido_em: '2026-12-07T22:30:00Z', sucesso: false }, { concluido_em: '2026-12-07T21:00:00Z', sucesso: true }]
+    };
+    const lidas = [];
+    const passa = (l, [op, c, x]) => op === 'eq' ? l[c] === x : op === 'in' ? x.includes(l[c]) : op === 'gte' ? l[c] >= x : l[c] <= x;
+    return {
+      lidas,
+      from(tabela) {
+        const filtros = []; let ordem = null, faixa = null, limite = null;
+        const api = {
+          select() { return api; },
+          eq(c, x) { filtros.push(['eq', c, x]); return api; },
+          in(c, x) { filtros.push(['in', c, x]); return api; },
+          gte(c, x) { filtros.push(['gte', c, x]); return api; },
+          lte(c, x) { filtros.push(['lte', c, x]); return api; },
+          order(c, o = {}) { ordem = [c, o.ascending !== false]; return api; },
+          range(de, ate) { faixa = [de, ate]; return api; },
+          limit(n) { limite = n; return api; },
+          async maybeSingle() { return { data: (t[tabela] || []).find(l => filtros.every(f => passa(l, f))) || null, error: null }; },
+          then(ok, erro) {
+            lidas.push(tabela);
+            if (erroEm === tabela) return Promise.resolve({ data: null, error: { message: 'caiu' } }).then(ok, erro);
+            let data = (t[tabela] || []).filter(l => filtros.every(f => passa(l, f)));
+            if (ordem) data = data.slice().sort((a, b) => (a[ordem[0]] < b[ordem[0]] ? -1 : a[ordem[0]] > b[ordem[0]] ? 1 : 0) * (ordem[1] ? 1 : -1));
+            data = data.slice(0, 1000);
+            if (faixa) data = (t[tabela] || []).filter(l => filtros.every(f => passa(l, f)))
+              .sort((a, b) => (a[ordem[0]] < b[ordem[0]] ? -1 : a[ordem[0]] > b[ordem[0]] ? 1 : 0) * (ordem[1] ? 1 : -1)).slice(faixa[0], Math.min(faixa[1] + 1, faixa[0] + 1000));
+            if (limite != null) data = data.slice(0, limite);
+            return Promise.resolve({ data, error: null }).then(ok, erro);
+          }
+        };
+        return api;
+      },
+      async rpc(nome) { lidas.push('rpc:' + nome); return { data: null, error: null }; }
+    };
+  }
+  const pedirH = async (db, corpo, chave = 'segredo') => {
+    const atender = criarServidor({ criarDb: () => db, agora: () => Date.parse('2026-12-07T23:40:00-03:00') });
+    const r2 = await atender(new Request('http://local/ponte', { method: 'POST', headers: { 'x-chave': chave }, body: JSON.stringify(corpo) }));
+    return { status: r2.status, corpo: await r2.json() };
+  };
+  let dbh = dbHonorarios({ extras: 1500 });
+  let rh = await pedirH(dbh, { versao: 1, tipo: 'contabil', pedir: 'honorarios' });
+  chk('o pedido: 200 com o ate, a janela, o começo do espelho, a última leitura do Conta Azul que deu certo e o resumo; só lê',
+    rh.status === 200 && rh.corpo.ate === '2026-10' && JSON.stringify(rh.corpo.vencimentos) === JSON.stringify({ de: '2024-12-01', ate: '2026-12-31' })
+    && rh.corpo.espelho_desde === '2024-12' && rh.corpo.conta_azul_lido_em === '2026-12-07T22:20:00Z' && rh.corpo.resumo.empresas === 3
+    && !dbh.lidas.some(x => x.startsWith('rpc:')), rh.corpo);
+  const rha = rh.corpo.empresas && rh.corpo.empresas.find(x => x.codigos[0] === 90);
+  chk('lê as parcelas em páginas (as da empresa vieram depois de 1.000 outras); a despesa e o vencimento fora da janela ficam de fora',
+    rha && rha.parcelas.length === 3 && dbh.lidas.filter(x => x === 'ca_parcelas').length === 2, rha);
+  rh = await pedirH(dbHonorarios(), { versao: 1, tipo: 'contabil', pedir: 'honorarios', ate: '2026-12' });
+  chk('o ate do mês de hoje: 422 com o campo', rh.status === 422 && /\(ate\)/.test(rh.corpo.erro), rh);
+  dbh = dbHonorarios();
+  rh = await pedirH(dbh, { versao: 1, tipo: 'contabil', pedir: 'honorarios' }, 'outra');
+  chk('com a chave errada: 401, sem ler o Conta Azul', rh.status === 401 && !dbh.lidas.includes('ca_parcelas'), rh);
+  rh = await pedirH(dbHonorarios({ erroEm: 'ca_baixas' }), { versao: 1, tipo: 'contabil', pedir: 'honorarios' });
+  chk('a leitura que falha: 500 (a ponte pede de novo)', rh.status === 500, rh);
 }
 
 console.log('O código que a função roda:');

@@ -63,6 +63,12 @@
 //                                                              contabilidade) e os meses abertos até `ate` (sem ele, dois
 //                                                              meses atrás): o PC monta os arquivos de importação no jeito
 //                                                              da Tele Ceva (07/12/2026, contabil.js); só lê
+//   { versao: 1, tipo: 'contabil', pedir: 'honorarios', ate? }
+//                                                            → as mesmas empresas, com o que cada uma pagou ao escritório
+//                                                              pelo Conta Azul (as parcelas e os pagamentos, sem nome,
+//                                                              documento nem descrição): o PC lança a provisão e o
+//                                                              pagamento dos honorários no dia e no valor de verdade
+//                                                              (07/12/2026, honorarios.js); só lê
 // Respostas que a ponte entende (ponte/envio.py): 2xx foi · 4xx recusado (não repete) · 5xx tenta de novo.
 // Puro: env, banco, relógio, o envio ao destino e o Google injetados (index.ts monta). Testes: tests/ponte-funcao.test.mjs.
 // ============================================================
@@ -77,6 +83,7 @@ import { validarPacoteEntradas, janelaDasEntradas, empresasDasEntradas, notasPar
 import { validarPacoteSedif, notasDaEmpresa, LIMITES_SEDIF } from './sedif.js';
 import { validarPedido } from './pedido.js';
 import { ateDoPedido, contabilidadesDaPonte } from './contabil.js';
+import { honorariosDaPonte, janelaDosHonorarios, resumoDosHonorarios, ESPELHO_DESDE } from './honorarios.js';
 
 const CABECALHOS = { 'Content-Type': 'application/json' };
 const resposta = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: CABECALHOS });
@@ -167,6 +174,54 @@ async function contabilidadesAbertas(db, hoje, ate) {
     andamentos.push(...(lidas[3].data || []));
   }
   return contabilidadesDaPonte({ empresas, meses, carteira, dominio, andamentos, hoje, ate });
+}
+
+// lê uma tabela inteira em páginas de 1.000 (o PostgREST corta aí), pela ordem de uma coluna única
+async function todasAsLinhas(montar, ordem) {
+  const linhas = [];
+  for (let de = 0; ; de += 1000) {
+    const { data, error } = await montar().order(ordem).range(de, de + 999);
+    if (error) throw error;
+    linhas.push(...(data || []));
+    if (!data || data.length < 1000) return linhas;
+  }
+}
+
+// os honorários de cada contabilidade (07/12/2026): as mesmas empresas da contabilidade em dia, com as parcelas de receita
+// do Conta Azul na janela (pelo vencimento) e os pagamentos de cada uma; a pessoa de cada empresa pelo adicional anual que
+// o sistema lançou e, sem ele, pelo nome, contra o cadastro inteiro (honorarios.js). O nome só serve pra ligar: não sai.
+async function honorariosDasEmpresas(db, hoje, ate) {
+  const { data: empresas, error: e1 } = await db.from('contabil_empresas').select('cliente_id, faz').eq('faz', true);
+  if (e1) throw e1;
+  const ids = [...new Set((empresas || []).map(e => e && e.cliente_id).filter(Boolean))];
+  const carteira = [], dominio = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    const parte = ids.slice(i, i + 100);
+    const lidas = await Promise.all([
+      db.from('carteira_info').select('cliente_id, entrada, saida').in('cliente_id', parte),
+      db.from('dominio_empresas').select('codigo, cliente_id').in('cliente_id', parte)
+    ]);
+    for (const r of lidas) if (r.error) throw r.error;
+    carteira.push(...(lidas[0].data || []));
+    dominio.push(...(lidas[1].data || []));
+  }
+  const j = janelaDosHonorarios(ate);
+  const [cadastro, lancadas, parcelas, baixas, sync] = await Promise.all([
+    todasAsLinhas(() => db.from('clientes').select('id, nome_principal, nome_fantasia, documento'), 'id'),
+    todasAsLinhas(() => db.from('ca_vendas_lancadas').select('id, cliente_id, ca_cliente_id'), 'id'),
+    todasAsLinhas(() => db.from('ca_parcelas')
+      .select('id, fornecedor_cliente_id, fornecedor_cliente_nome, categorias, data_competencia, data_vencimento, data_pagamento, status, total, pago, nao_pago')
+      .eq('natureza', 'receita').gte('data_vencimento', j.desde).lte('data_vencimento', j.ate), 'id'),
+    todasAsLinhas(() => db.from('ca_baixas').select('id, parcela_id, data_pagamento, valor, juros, multa, desconto').eq('natureza', 'receita'), 'id'),
+    db.from('ca_sync_log').select('concluido_em').eq('sucesso', true).order('concluido_em', { ascending: false }).limit(1)
+  ]);
+  if (sync.error) throw sync.error;
+  const lista = honorariosDaPonte({ empresas, carteira, dominio, cadastro, lancadas, parcelas, baixas, hoje });
+  return {
+    vencimentos: { de: j.desde, ate: j.ate }, espelho_desde: ESPELHO_DESDE,
+    conta_azul_lido_em: (sync.data && sync.data[0] && sync.data[0].concluido_em) || null,
+    resumo: resumoDosHonorarios(lista), empresas: lista
+  };
 }
 
 // as datas de entrada (26/11/2026): só das empresas da lista, gravadas em partes; o banco grava só nas notas de entrada
@@ -475,6 +530,12 @@ export function criarServidor({ criarDb, agora = () => Date.now(), enviar = (url
         const a = ateDoPedido(corpo, hoje);
         if (!a.ok) return resposta({ erro: 'Pedido recusado: ' + a.erro + ' (' + a.campo + ').' }, 422);
         return resposta({ ate: a.ate, empresas: await contabilidadesAbertas(db, hoje, a.ate) });
+      }
+      if (corpo.tipo === 'contabil' && corpo.pedir === 'honorarios') {
+        const hoje = hojeEmBrasilia(agora());
+        const a = ateDoPedido(corpo, hoje);
+        if (!a.ok) return resposta({ erro: 'Pedido recusado: ' + a.erro + ' (' + a.campo + ').' }, 422);
+        return resposta({ ate: a.ate, ...await honorariosDasEmpresas(db, hoje, a.ate) });
       }
       return resposta({ erro: 'Nada pra fazer com este pacote.' }, 422);
     } catch (e) {
