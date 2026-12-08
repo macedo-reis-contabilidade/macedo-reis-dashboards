@@ -26,7 +26,7 @@ Confere:
 e nenhum erro de JavaScript, nem o código dos títulos inventados rodando. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
 """
-import sys, json, pathlib, datetime
+import re, sys, json, pathlib, datetime
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from conferir import montar_site, servir
@@ -301,7 +301,9 @@ def main():
            f'6. o Samuel: as importantes antes, as mais novas primeiro, até 3, sem a de pouco efeito, a antiga, a descartada e a repetida ({links})')
         imp = p.text_content('#sdNoticias .sd-nt[href$="na1"] .m b')
         meta = ' '.join(p.text_content('#sdNoticias .sd-nt[href$="na1"] .m').split())
-        ok(imp == 'Importante' and meta.startswith('ImportanteDP · Receita Federal (teste), ') and len(meta) > 45, f'6. a linha de cima: importância, setor, fonte e quando ("{meta}")')
+        # a notícia é de 2 horas atrás: "hoje, 14:10" durante o dia, "ontem" quando o teste roda entre a meia-noite e as 2h
+        ok(imp == 'Importante' and re.fullmatch(r'ImportanteDP · Receita Federal \(teste\), (hoje, \d\d:\d\d|ontem)', meta) is not None,
+           f'6. a linha de cima: importância, setor, fonte e quando ("{meta}")')
         alc = [p.inner_text(f'#sdNoticias .sd-nt[href$="{i}"] .c') for i in ('na1', 'na2')]
         ok(alc == ['Alcança 3 clientes da carteira', 'Alcança 1 cliente da carteira'], f'6. quantos clientes cada uma alcança ({alc})')
         ok(p.get_attribute('#sdNoticias .sd-tit a', 'href') == 'noticias.html', '6. "Ver todas" abre o feed')
