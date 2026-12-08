@@ -11,7 +11,9 @@ Confere:
      25/11 e 23/11 (o 20 é feriado, Consciência Negra) —, sem herdar o dia mudado; o valor continua o de setembro;
   2. mudar a data na grade pra outro dia muda o dia da empresa nos próximos meses (a base), com o aviso; ir pro dia útil
      antes do dia de sempre que caiu em fim de semana ou feriado não muda; mudar a data de um mês que já tem outro depois
-     não muda.
+     não muda;
+  3. o link da rotina "Faturamento boletos" (?competencia=anterior, 08/12/2026) abre no mês passado, também na virada
+     do ano.
 Nos temas escuro e claro. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -122,6 +124,21 @@ def fluxo(b, base_url, tema, erros):
     p.wait_for_timeout(400)
     ok(dia_base(p, 'k25') == 25, '2. mudar a data de setembro, com outubro já gerado, não muda o dia da empresa')
     p.close()
+
+    print(f'[{tema}] 3. o Abrir da rotina abre no mês passado')
+    # o link da rotina "Faturamento boletos" (08/12/2026): ?competencia=anterior, com o relógio em 08/12/2026 → 11/2026; e
+    # em janeiro, o dezembro do ano anterior
+    for agora, esperado in (('2026-12-08T09:50:00', '2026-11'), ('2027-01-04T09:00:00', '2026-12')):
+        q = b.new_page(viewport={'width': 1400, 'height': 900})
+        q.on('pageerror', lambda e: erros.append(f'{tema}: {e}'))
+        q.clock.set_fixed_time(agora)
+        q.add_init_script(INIT_TEMA % tema)
+        q.add_init_script(ARMADILHA)
+        q.goto(base_url + 'financeiro-boletos.html?competencia=anterior')
+        q.wait_for_function('() => !!document.getElementById("comp").value')
+        q.wait_for_timeout(300)
+        ok(q.input_value('#comp') == esperado, f'3. em {agora[:10]}, abre em {esperado}: ' + q.input_value('#comp'))
+        q.close()
 
 def main():
     from playwright.sync_api import sync_playwright

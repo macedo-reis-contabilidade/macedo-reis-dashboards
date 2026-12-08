@@ -254,6 +254,12 @@ async function init(){
   // o "Abrir Boletos" do cartão do assistente abre no mês em que ele pôs a empresa (financeiro-boletos.html?competencia=AAAA-MM)
   const compDoLink = new URLSearchParams(location.search).get('competencia');
   if (COMPETENCIA_ISO.test(String(compDoLink || ''))) $('comp').value = compDoLink;
+  // o Abrir da rotina "Faturamento boletos" (08/12/2026, pedido do Samuel: o link pra chegar aqui pela rotina, com menos
+  // cliques): ?competencia=anterior abre no mês passado, o que se gera e se emite no começo deste
+  else if (compDoLink === 'anterior') {
+    const p = new Date(hj.getFullYear(), hj.getMonth() - 1, 1);
+    $('comp').value = p.getFullYear() + '-' + String(p.getMonth() + 1).padStart(2, '0');
+  }
   await carregarMes();
   conferirAoAbrir();
   $('comp').addEventListener('change', async () => { await carregarMes(); conferirAoAbrir(); });
