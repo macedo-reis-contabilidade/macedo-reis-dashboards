@@ -58,6 +58,11 @@
 //                                                              botão "Ler o Domínio agora"): a ponte do PC olha de 5 em 5
 //                                                              minutos, pega o pedido e diz o fim da leitura (pedido.js;
 //                                                              no banco, dominio_pedido_pegar e dominio_pedido_fim)
+//   { versao: 1, tipo: 'contabil', pedir: 'meses', ate? }    → as empresas do Controle das contabilidades de hoje na
+//                                                              carteira, pelo código do Domínio, com o grupo (o banco na
+//                                                              contabilidade) e os meses abertos até `ate` (sem ele, dois
+//                                                              meses atrás): o PC monta os arquivos de importação no jeito
+//                                                              da Tele Ceva (07/12/2026, contabil.js); só lê
 // Respostas que a ponte entende (ponte/envio.py): 2xx foi · 4xx recusado (não repete) · 5xx tenta de novo.
 // Puro: env, banco, relógio, o envio ao destino e o Google injetados (index.ts monta). Testes: tests/ponte-funcao.test.mjs.
 // ============================================================
@@ -71,6 +76,7 @@ import { criarDrive, ErroDrive } from './drive.js';
 import { validarPacoteEntradas, janelaDasEntradas, empresasDasEntradas, notasParaGravar, clientesParaVarrer, clientesDaSedif, LIMITES_ENTRADAS, SEM_SEDIF } from './entradas.js';
 import { validarPacoteSedif, notasDaEmpresa, LIMITES_SEDIF } from './sedif.js';
 import { validarPedido } from './pedido.js';
+import { ateDoPedido, contabilidadesDaPonte } from './contabil.js';
 
 const CABECALHOS = { 'Content-Type': 'application/json' };
 const resposta = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: CABECALHOS });
@@ -137,6 +143,30 @@ async function empresasDaSedif(db, agora) {
     out.push(...(data || []));
   }
   return out;
+}
+
+// a contabilidade em dia (07/12/2026): as empresas do Controle das contabilidades que a contabilidade faz, de hoje na
+// carteira, com os meses abertos até `ate` e o grupo; lidas de 25 em 25 empresas (os meses de 25 cabem nas 1.000 linhas)
+async function contabilidadesAbertas(db, hoje, ate) {
+  const { data: empresas, error: e1 } = await db.from('contabil_empresas').select('cliente_id, inicio, fim, faz').eq('faz', true);
+  if (e1) throw e1;
+  const ids = [...new Set((empresas || []).map(e => e && e.cliente_id).filter(Boolean))];
+  const carteira = [], meses = [], dominio = [], andamentos = [];
+  for (let i = 0; i < ids.length; i += 25) {
+    const parte = ids.slice(i, i + 25);
+    const lidas = await Promise.all([
+      db.from('carteira_info').select('cliente_id, entrada, saida').in('cliente_id', parte),
+      db.from('contabil_meses').select('cliente_id, competencia, situacao').in('cliente_id', parte),
+      db.from('dominio_empresas').select('codigo, cliente_id').in('cliente_id', parte),
+      db.from('dominio_andamento').select('cliente_id, banco_contas, extrato_contas, banco_ultimo_geral').in('cliente_id', parte)
+    ]);
+    for (const r of lidas) if (r.error) throw r.error;
+    carteira.push(...(lidas[0].data || []));
+    meses.push(...(lidas[1].data || []).filter(m => m && String(m.competencia) <= ate));
+    dominio.push(...(lidas[2].data || []));
+    andamentos.push(...(lidas[3].data || []));
+  }
+  return contabilidadesDaPonte({ empresas, meses, carteira, dominio, andamentos, hoje, ate });
 }
 
 // as datas de entrada (26/11/2026): só das empresas da lista, gravadas em partes; o banco grava só nas notas de entrada
@@ -439,6 +469,12 @@ export function criarServidor({ criarDb, agora = () => Date.now(), enviar = (url
         const v = validarPacoteSedif(corpo, hojeEmBrasilia(agora()));
         if (!v.ok) return resposta({ erro: 'Pacote das notas de entrada recusado: ' + v.erro + ' (' + v.campo + ').' }, 422);
         return await gravarNotasSedif(db, v, agora);
+      }
+      if (corpo.tipo === 'contabil' && corpo.pedir === 'meses') {
+        const hoje = hojeEmBrasilia(agora());
+        const a = ateDoPedido(corpo, hoje);
+        if (!a.ok) return resposta({ erro: 'Pedido recusado: ' + a.erro + ' (' + a.campo + ').' }, 422);
+        return resposta({ ate: a.ate, empresas: await contabilidadesAbertas(db, hoje, a.ate) });
       }
       return resposta({ erro: 'Nada pra fazer com este pacote.' }, 422);
     } catch (e) {

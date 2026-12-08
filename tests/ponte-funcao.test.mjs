@@ -14,6 +14,7 @@ import { validarPacoteNotas, empresasAutorizadas, destinosDaConfig, dvDaChave, p
 import { validarPacoteEntradas, janelaDasEntradas, empresasDasEntradas, notasParaGravar, clientesParaVarrer, clientesDaSedif, LIMITES_ENTRADAS, SEM_SEDIF } from '../supabase/functions/ponte/entradas.js';
 import { validarPacoteSedif, notasDaEmpresa, docNorm, avulsa, LIMITES_SEDIF, NAO_E_DA_EMPRESA } from '../supabase/functions/ponte/sedif.js';
 import { validarPedido, textoLimpo, ACOES_DO_PEDIDO } from '../supabase/functions/ponte/pedido.js';
+import { mesAntes, mesesEntre, ateDoPedido, naCarteira, abertosDaEmpresa, grupoDaEmpresa, contabilidadesDaPonte } from '../supabase/functions/ponte/contabil.js';
 
 let falhas = 0;
 const chk = (nome, cond, extra) => { if (!cond) falhas++; console.log((cond ? '  ✓ ' : '  ✗ ') + nome + (!cond && extra !== undefined ? ' → ' + JSON.stringify(extra) : '')); };
@@ -1594,6 +1595,122 @@ console.log('O pedido de leitura do Domínio fora da hora (o botão "Ler o Domí
   chk('com a chave errada: 401, sem ir pro banco', rp.status === 401 && dbP.chamadas.length === antes, rp);
   rp = await pedir(fakeDb({ rpcErro: { message: 'a função não existe' } }), { versao: 1, tipo: 'dominio', pedido: 'pegar' });
   chk('o banco falhou: 500 (a ponte olha de novo em 5 minutos)', rp.status === 500, rp);
+}
+
+console.log('A contabilidade em dia: os meses abertos de cada empresa do Controle (07/12/2026):');
+{
+  chk('o mês antes e depois, com a virada do ano', mesAntes('2026-01') === '2025-12' && mesAntes('2026-12', 2) === '2026-10'
+    && mesAntes('2025-12', -1) === '2026-01' && mesAntes('2026-03', 14) === '2025-01');
+  chk('os meses entre dois, inclusive, e nada fora do formato ou ao contrário', mesesEntre('2025-11', '2026-02').join() === '2025-11,2025-12,2026-01,2026-02'
+    && mesesEntre('2026-02', '2025-11').length === 0 && mesesEntre('2026-2', '2026-03').length === 0);
+  const HOJE = '2026-12-07';
+  chk('sem o ate, dois meses atrás (em dezembro, outubro)', JSON.stringify(ateDoPedido({}, HOJE)) === JSON.stringify({ ok: true, ate: '2026-10' })
+    && ateDoPedido({ ate: null }, '2027-01-02').ate === '2026-11');
+  chk('o ate pedido vale até o mês passado', ateDoPedido({ ate: '2026-11' }, HOJE).ate === '2026-11' && ateDoPedido({ ate: '2025-06' }, HOJE).ate === '2025-06');
+  const recusa = [{ ate: '2026-12' }, { ate: '2023-12' }, { ate: '2026-13' }, { ate: '2026-1' }, { ate: 202610 }]
+    .filter(c => { const r = ateDoPedido(c, HOJE); return r.ok || r.campo !== 'ate'; });
+  chk('o ate do mês de hoje, de antes de 2024, ou fora do formato: recusado com o campo', recusa.length === 0, recusa);
+  chk('na carteira: com a entrada e sem a saída, ou com a saída depois de hoje', naCarteira({ entrada: '2025-01-01' }, HOJE)
+    && naCarteira({ entrada: '2025-01-01', saida: '2026-12-31' }, HOJE) && !naCarteira({ entrada: '2025-01-01', saida: '2026-12-07' }, HOJE)
+    && !naCarteira({ entrada: null }, HOJE) && !naCarteira(null, HOJE));
+  const sit = new Map([['2025-11', 'feita'], ['2025-12', 'sem_movimento'], ['2026-01', 'andamento'], ['2026-03', 'feita']]);
+  chk('abertos: do início até o ate, sem os feitos e os sem movimento; o em andamento e o buraco do meio ficam',
+    abertosDaEmpresa({ inicio: '2025-11', fim: null }, sit, '2026-04').join() === '2026-01,2026-02,2026-04');
+  chk('abertos: o fim do controle corta antes do ate; sem início, nada', abertosDaEmpresa({ inicio: '2025-11', fim: '2026-02' }, sit, '2026-10').join() === '2026-01,2026-02'
+    && abertosDaEmpresa({ inicio: null }, sit, '2026-10').length === 0);
+  chk('o grupo: sem a foto do andamento, 4; com extrato importado, 3; com conta de banco lançada nos 12 meses, 2',
+    grupoDaEmpresa([], '2026-01') === 4 && grupoDaEmpresa([{ extrato_contas: 1, banco_contas: 2 }], '2026-01') === 3
+    && grupoDaEmpresa([{ extrato_contas: 0, banco_contas: 1 }], '2026-01') === 2);
+  chk('o grupo: o banco que parou junto com a contabilidade (até 3 meses antes do primeiro aberto) é 2; o que parou antes, ou nunca teve, é 1',
+    grupoDaEmpresa([{ banco_contas: 0, banco_ultimo_geral: '2025-12-31' }], '2026-01') === 2
+    && grupoDaEmpresa([{ banco_contas: 0, banco_ultimo_geral: '2025-10-01' }], '2026-01') === 2
+    && grupoDaEmpresa([{ banco_contas: 0, banco_ultimo_geral: '2025-09-30' }], '2026-01') === 1
+    && grupoDaEmpresa([{ banco_contas: 0, banco_ultimo_geral: null }], '2026-01') === 1
+    && grupoDaEmpresa([{ banco_contas: 0, banco_ultimo_geral: '2025-12-31' }], null) === 1
+    && grupoDaEmpresa([{ banco_contas: 0, banco_ultimo_geral: '2022-01-31' }, { banco_contas: 0, banco_ultimo_geral: '2025-12-20' }], '2026-01') === 2);
+  const BASE = {
+    empresas: [
+      { cliente_id: 'a', inicio: '2025-01', fim: null, faz: true },
+      { cliente_id: 'b', inicio: '2026-03', fim: null, faz: true },
+      { cliente_id: 'c', inicio: '2025-01', fim: null, faz: false },
+      { cliente_id: 'd', inicio: '2025-01', fim: '2026-06', faz: true },
+      { cliente_id: 'e', inicio: '2025-01', fim: null, faz: true },
+      { cliente_id: 'f', inicio: '2025-01', fim: null, faz: true }
+    ],
+    meses: [...mesesEntre('2025-01', '2025-12').map(c => ({ cliente_id: 'a', competencia: c, situacao: 'feita' })),
+      { cliente_id: 'a', competencia: '2026-02', situacao: 'andamento' }],
+    carteira: [{ cliente_id: 'a', entrada: '2024-01-01' }, { cliente_id: 'b', entrada: '2026-03-01' }, { cliente_id: 'c', entrada: '2024-01-01' },
+      { cliente_id: 'd', entrada: '2024-01-01', saida: '2026-06-30' }, { cliente_id: 'e', entrada: '2024-01-01', saida: '2027-01-31' }, { cliente_id: 'f', entrada: '2024-01-01' }],
+    dominio: [{ codigo: 412, cliente_id: 'a' }, { codigo: 77, cliente_id: 'a' }, { codigo: 300, cliente_id: 'b' }, { codigo: 301, cliente_id: 'c' },
+      { codigo: 302, cliente_id: 'd' }, { codigo: 303, cliente_id: 'e' }],
+    andamentos: [{ cliente_id: 'a', banco_contas: 0, extrato_contas: 0, banco_ultimo_geral: '2025-12-30' }, { cliente_id: 'e', banco_contas: 0, extrato_contas: 2 }],
+    hoje: HOJE, ate: '2026-10'
+  };
+  const lista = contabilidadesDaPonte(BASE);
+  const pa = lista.find(x => x.codigos.includes(412)), pb = lista.find(x => x.codigos.includes(300)), pe = lista.find(x => x.codigos.includes(303));
+  chk('só as que a contabilidade faz e estão hoje na carteira, com código no Domínio (a que não faz, a que saiu e a sem código ficam de fora)',
+    lista.length === 3 && !lista.some(x => x.codigos.includes(301) || x.codigos.includes(302)), lista);
+  chk('os códigos da mesma empresa juntos e em ordem, e a lista pelo menor código', JSON.stringify(pa.codigos) === '[77,412]'
+    && JSON.stringify(lista.map(x => x.codigos[0])) === '[77,300,303]', lista);
+  chk('os abertos de jan a out/26, o em andamento à parte, e o grupo do banco que parou junto (2)',
+    pa.abertos.join() === mesesEntre('2026-01', '2026-10').join() && JSON.stringify(pa.em_andamento) === '["2026-02"]' && pa.grupo === 2 && pa.inicio === '2025-01', pa);
+  chk('a empresa nova: os abertos desde o início dela, sem andamento no Domínio = 4', pb.abertos[0] === '2026-03' && pb.abertos.length === 8 && pb.grupo === 4, pb);
+  chk('a que sai depois de hoje segue, com o grupo do extrato (3)', pe && pe.grupo === 3 && pe.abertos.length === 22, pe);
+  chk('nada de nome, documento ou cliente na resposta', lista.every(x => JSON.stringify(Object.keys(x)) === '["codigos","grupo","inicio","abertos","em_andamento"]'), lista);
+
+  // a porta de entrada, com um banco de mentira que filtra pelo in e pelo eq
+  function dbContabil({ erroEm = null } = {}) {
+    const t = {
+      configuracoes_escritorio: [{ chave: 'ponte_chave_sha256', valor: h }],
+      contabil_empresas: BASE.empresas, contabil_meses: [...BASE.meses, { cliente_id: 'a', competencia: '2026-11', situacao: 'feita' }],
+      carteira_info: BASE.carteira, dominio_empresas: BASE.dominio, dominio_andamento: BASE.andamentos
+    };
+    const lidas = [];
+    return {
+      lidas,
+      from(tabela) {
+        const filtros = [];
+        const api = {
+          select() { return api; },
+          eq(c, x) { filtros.push(['eq', c, x]); return api; },
+          in(c, x) { filtros.push(['in', c, x]); return api; },
+          async maybeSingle() { return { data: (t[tabela] || []).find(l => filtros.every(([op, c, x]) => (op === 'eq' ? l[c] === x : x.includes(l[c])))) || null, error: null }; },
+          then(ok, erro) {
+            lidas.push(tabela);
+            if (erroEm === tabela) return Promise.resolve({ data: null, error: { message: 'caiu' } }).then(ok, erro);
+            const data = (t[tabela] || []).filter(l => filtros.every(([op, c, x]) => (op === 'eq' ? l[c] === x : x.includes(l[c]))));
+            return Promise.resolve({ data, error: null }).then(ok, erro);
+          }
+        };
+        return api;
+      },
+      async rpc(nome) { lidas.push('rpc:' + nome); return { data: null, error: null }; }
+    };
+  }
+  const AGORA_C = () => Date.parse('2026-12-07T22:30:00-03:00');
+  const pedirC = async (db, corpo, chave = 'segredo') => {
+    const atender = criarServidor({ criarDb: () => db, agora: AGORA_C });
+    const r2 = await atender(new Request('http://local/ponte', { method: 'POST', headers: { 'x-chave': chave }, body: JSON.stringify(corpo) }));
+    return { status: r2.status, corpo: await r2.json() };
+  };
+  let dbc = dbContabil();
+  let rc = await pedirC(dbc, { versao: 1, tipo: 'contabil', pedir: 'meses' });
+  chk('o pedido: 200 com o ate (outubro, em dezembro) e as empresas; só lê, nenhuma função do banco',
+    rc.status === 200 && rc.corpo.ate === '2026-10' && rc.corpo.empresas.length === 3 && !dbc.lidas.some(x => x.startsWith('rpc:')), rc);
+  const ra = rc.corpo.empresas.find(x => x.codigos.includes(412));
+  chk('o mês depois do ate não conta (o novembro feito não vira buraco)', ra && ra.abertos.length === 10 && ra.abertos[9] === '2026-10', ra);
+  rc = await pedirC(dbContabil(), { versao: 1, tipo: 'contabil', pedir: 'meses', ate: '2026-11' });
+  chk('com o ate de novembro: novembro feito fica fora dos abertos da empresa', rc.status === 200 && rc.corpo.ate === '2026-11'
+    && rc.corpo.empresas.find(x => x.codigos.includes(412)).abertos.length === 10, rc);
+  rc = await pedirC(dbContabil(), { versao: 1, tipo: 'contabil', pedir: 'meses', ate: '2026-12' });
+  chk('o ate do mês de hoje: 422 com o campo', rc.status === 422 && /\(ate\)/.test(rc.corpo.erro), rc);
+  dbc = dbContabil();
+  rc = await pedirC(dbc, { versao: 1, tipo: 'contabil', pedir: 'meses' }, 'outra');
+  chk('com a chave errada: 401, sem ler o Controle', rc.status === 401 && !dbc.lidas.includes('contabil_empresas'), rc);
+  rc = await pedirC(dbContabil({ erroEm: 'contabil_meses' }), { versao: 1, tipo: 'contabil', pedir: 'meses' });
+  chk('a leitura que falha: 500 (a ponte pede de novo)', rc.status === 500, rc);
+  rc = await pedirC(dbContabil(), { versao: 1, tipo: 'contabil', pedir: 'outra' });
+  chk('o que não é pedido conhecido: 422', rc.status === 422, rc);
 }
 
 console.log('O código que a função roda:');
