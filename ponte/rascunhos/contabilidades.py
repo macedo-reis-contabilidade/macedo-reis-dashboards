@@ -4,8 +4,9 @@ A ponte NÃO usa.
 Pra cada empresa dos grupos 1 e 2 com mês aberto (a lista que a função `ponte` do sistema manda, `tipo: 'contabil'`),
 faz o que as três filas do teste do fechamento fizeram numa só (17/11, 17/11 dos acertos e 24/11): lê o passado dela no
 Domínio, aponta os pontos a ajustar e deixa os arquivos pra importar — o que sempre entra (`arquivo.csv`) e o que só
-entra se o Domínio não lançar pela rotina (`se-nao-apurar.csv`, `se-nao-folha.csv`, `se-nao-fornecedores.csv`), cada um
-também no leiaute 37 do importador (`…-leiaute.txt`) —, a conferência, as marcas que travam a importação e o
+entra se o Domínio não lançar pela rotina (`se-nao-apurar.csv`, `se-nao-folha.csv`, `se-nao-fornecedores.csv`), e, à
+parte, o serviço pessoal do sócio que a empresa pagou (`socio.csv`, a fila de 08/12 do sócio), cada um também no leiaute
+37 do importador (`…-leiaute.txt`) —, a conferência, as marcas que travam a importação e o
 `relatorio.html`. No fim, o `indice.html` pra quem cuida da contabilidade.
 
 Tudo fica só no PC, em C:\ponte-dominio\fechamento\contabilidades\ (uma pasta por empresa, com o código do Domínio como
@@ -95,7 +96,8 @@ ROTULO_TIPO = {
     'sem_integra': 'o DAS e a GPS sem o Integra', 'fgts': 'o FGTS', 'honorarios': 'os honorários',
     'recebimento': 'o recebimento das vendas', 'par_fixo': 'os outros pares fixos do passado',
     'apurar': 'a provisão dos impostos (se-nao-apurar)', 'folha': 'o pagamento da folha (se-nao-folha)',
-    'fornecedores': 'o pagamento dos fornecedores (se-nao-fornecedores)'}
+    'fornecedores': 'o pagamento dos fornecedores (se-nao-fornecedores)',
+    'socio': 'o serviço pessoal do sócio pago pela empresa, como despesa diversa'}
 HORARIO_PROIBIDO = ((dt.time(6, 40), dt.time(7, 20)), (dt.time(8, 10), dt.time(9, 0)))   # com 10 min de folga antes
 
 
@@ -881,6 +883,10 @@ class Empresa:
         self.d = Dados(pasta)
         self.decisao, self.avisos, self.dominio, self.cliente, self.fora = [], [], [], [], []
         self.final = Arquivo('arquivo.csv', 'sempre')
+        # a fila de 08/12 do sócio: o serviço pessoal do sócio pago pela empresa, à parte (o arquivo.csv pode já ter sido
+        # importado, e ele não muda)
+        self.socio = Arquivo('socio.csv', 'sempre: o serviço pessoal do sócio que a empresa pagou, como despesa diversa '
+                                          '(decisão do Samuel, 08/12/2026)')
         self.se_nao = {k: Arquivo(f'se-nao-{k}.csv', q) for k, q in (
             ('apurar', 'se a apuração dos meses abertos não for rodada no Domínio'),
             ('folha', 'se a integração da folha não lançar o pagamento'),
@@ -891,6 +897,10 @@ class Empresa:
         self.ca, self.usar_ca, self.ca_lido_em, self.hon = None, False, None, {}   # os honorários pelo Conta Azul (08/12)
         self.contas_impostos, self.das_prov, self.regime_muda = {}, None, []
         self.guias_fora, self.guias_ja, self.prova_guias, self.documento = collections.Counter(), 0, [], ''
+
+    def arquivos(self):
+        """Todos os arquivos da empresa: o arquivo.csv, os se-nao-… e o socio.csv (a fila de 08/12 do sócio)."""
+        return [self.final] + list(self.se_nao.values()) + [self.socio]
 
     # ------------------------------------------------------------------------------------------- o período
     def fechado_no_escritorio(self, m):
@@ -1698,39 +1708,41 @@ class Empresa:
             return (ultimo(seg), True) if seg else (None, False)
 
         def lancar(data, deb, cre, valor, hist, regra, chave, do_mes, acres=Decimal(0), extra_conf=(), real=None,
-                   cobre=None):
+                   cobre=None, arq=None, cnt=None, hon=True, tipo='honorarios'):
             """A linha (ou a partida múltipla com o juro e a multa), se o Domínio ainda não a tem: 'gerado', 'dobro' ou,
             com `cobre` dizendo que não, 'sem saldo'. `real`: o dia de verdade do pagamento levado de um mês fechado (o
-            dobro procura também no mês dele e no seguinte, como as guias)."""
+            dobro procura também no mês dele e no seguinte, como as guias). `arq`, `cnt`, `hon` e `tipo`: o serviço
+            pessoal do sócio vai pro socio.csv, com os contadores dele, e não conta como honorário."""
+            arq = arq or self.final
+            cnt = H if cnt is None else cnt
             princ = valor - acres
             meses = {mes_de(data)} | ({mes_de(real), mes_seguinte(mes_de(real))} if real else set())
             if ja_no_dominio(meses, deb, cre, [princ, valor]):
-                H['dobro'] += 1
+                cnt['dobro'] += 1
                 return 'dobro'
             if cobre is not None and not cobre():
                 return 'sem saldo'
             extra = [x for x in extra_conf if x]
             if outro_valor_no_dominio(meses, deb, cre):
-                H['outro_valor'] += 1
+                cnt['outro_valor'] += 1
                 extra.append('conferir: o Domínio já tem um lançamento desse par no mês, com outro valor')
             conf = '; '.join(dict.fromkeys(marcas + extra))
             if acres > CENTAVO and juros and princ > CENTAVO:
-                self.final.multipla(data, [(deb, princ), (juros, acres)], cre, valor, hist, regra, 'Conta Azul', conf,
-                                    do_mes, tipo='honorarios')
-                H['linhas']['com juros ou multa'] += 1
+                arq.multipla(data, [(deb, princ), (juros, acres)], cre, valor, hist, regra, 'Conta Azul', conf, do_mes,
+                             tipo=tipo)
+                cnt['linhas']['com juros ou multa'] += 1
             elif acres > CENTAVO and juros:
-                self.final.simples(data, juros, cre, valor, hist, regra, 'Conta Azul', conf, do_mes=do_mes,
-                                   tipo='honorarios')
+                arq.simples(data, juros, cre, valor, hist, regra, 'Conta Azul', conf, do_mes=do_mes, tipo=tipo)
             else:
                 if acres > CENTAVO:   # sem a conta de juros: o principal entra, o juro e a multa pedem decisão
-                    H['sem_juros'].append((data, acres))
+                    cnt['sem_juros'].append((data, acres))
                     valor = princ
                 if valor <= CENTAVO:
                     return 'gerado'
-                self.final.simples(data, deb, cre, valor, hist, regra, 'Conta Azul', conf, do_mes=do_mes,
-                                   tipo='honorarios')
-            H['linhas'][chave] += 1
-            self.hon_gerado = True
+                arq.simples(data, deb, cre, valor, hist, regra, 'Conta Azul', conf, do_mes=do_mes, tipo=tipo)
+            cnt['linhas'][chave] += 1
+            if hon:
+                self.hon_gerado = True
             return 'gerado'
 
         def desp_direta(m):
@@ -1914,8 +1926,10 @@ class Empresa:
                             lancar(data, desp, cx, v, hist, f'os honorários: o {tipo} pelo Conta Azul, na despesa de '
                                    'honorários contra o caixa, no dia do pagamento, sem provisão', chave, mes_de(data), ac,
                                    extra_conf=marca)
-        # 1.2.5 e 1.2.7: o que não entra (a parcela perdida; a renegociação, o serviço pessoal do sócio, o repasse e o
-        # resto) — só no relatório, e o perdido e o pessoal pago pedem decisão
+        # 1.2.5 e 1.2.7: o que não entra (a parcela perdida; a renegociação, o repasse e o resto) — só no relatório, e o
+        # perdido pede decisão. O serviço pessoal do sócio pago (a fila de 08/12 do sócio) vai pro socio.csv, como despesa
+        # diversa, do jeito do extra sem provisão: o gerar_socio, depois de todos os outros geradores
+        socio_pg = []
         for q in ps:
             no_aberto = [(x, v) for x, v, _ in q['pgs'] if mes_de(x) in self.abertos_set and x <= fim_ate]
             venc_aberto = q['venc'] and mes_de(q['venc']) in self.abertos_set
@@ -1924,11 +1938,28 @@ class Empresa:
                     H['perdidas'].append((q['tipo'], q['comp'] or mes_de(q['venc']), q['total'], q['pago'],
                                           [(x, v) for x, v, _ in q['pgs']]))
                 continue
-            if q['tipo'] in ('renegociacao', 'pessoal', 'repasse', 'outro'):
-                for x, v in no_aberto:
-                    H['nao_lancado'].append((q['tipo'], x, v, 'pago'))
+            if q['tipo'] == 'pessoal' and q['situacao'] != 'perdido':
+                if q['estorno']:   # como no extra: os pagamentos da parcela com a baixa estornada não entram
+                    if pesa(q):
+                        H['incompletos'].append((q['comp'], q['pago'], q['soma_pgs'], 'pessoal: não entrou'))
+                else:
+                    socio_pg += [(x, v, ac, q['incompleto'], '') for x, v, ac in partes(q)[0]]
                 if not no_aberto and venc_aberto and q['situacao'] != 'pago':
                     H['nao_lancado'].append((q['tipo'], q['venc'], q['total'] - q['pago'], 'em aberto'))
+                continue
+            if q['tipo'] in ('renegociacao', 'pessoal', 'repasse', 'outro'):
+                # o pessoal só chega aqui perdido: nunca entra (a fila de 08/12 do sócio), e o pago pede decisão
+                st_pg = 'pago, de parcela perdida no Conta Azul (pede decisão)' if q['tipo'] == 'pessoal' else 'pago'
+                for x, v in no_aberto:
+                    H['nao_lancado'].append((q['tipo'], x, v, st_pg))
+                if not no_aberto and venc_aberto and q['situacao'] != 'pago':
+                    H['nao_lancado'].append((q['tipo'], q['venc'], q['total'] - q['pago'], 'em aberto'))
+        perdida_pessoal = sum(1 for t, x, v, st in H['nao_lancado'] if t == 'pessoal' and st.startswith('pago'))
+        if perdida_pessoal:
+            self.decisao.append(f'o serviço pessoal do sócio: {perdida_pessoal} pagamento(s) nos meses abertos de parcela '
+                                'que o escritório deu como perdida no Conta Azul — não entrou (a parcela perdida nunca '
+                                'entra); se foi a empresa que pagou, quem cuida da contabilidade decide (o dia e o valor '
+                                'estão na seção dos honorários)')
         if H['perdidas']:
             em_parte = sum(1 for p in H['perdidas'] if p[3] > CENTAVO)
             self.decisao.append(f'os honorários: {len(H["perdidas"])} parcela(s) que o escritório deu como perdida(s) no '
@@ -1940,19 +1971,15 @@ class Empresa:
         if str(getattr(self, 'codigo', '')) == teste and (TESTE / 'arquivo-final.csv').exists():
             # a empresa do teste: o serviço extra que o teste marcou "conferir" (no Conta Azul, no nome de outra pessoa)
             # é um serviço pessoal do sócio, conferido pelo Claude em 07/12 — não é da empresa (a fila de 08/12, item
-            # 2.1): vai junto com o serviço pessoal do sócio, pra decisão
+            # 2.1): vai junto com o serviço pessoal do sócio, no socio.csv (o dia e o valor de lá)
             with open(TESTE / 'arquivo-final.csv', encoding='utf-8-sig', newline='') as f:
                 for r in csv.DictReader(f, delimiter=';'):
                     if r['historico'].startswith('SERVICOS CONTABEIS EXTRAS') and r['conferir']:
                         x = dt.datetime.strptime(r['data'], '%d/%m/%Y').date()
-                        H['nao_lancado'].append(('pessoal', x, reais(r['valor'].replace('.', '').replace(',', '.')),
-                                                 'pago (no Conta Azul, no nome de outra pessoa: serviço pessoal do '
-                                                 'sócio, conferido pelo Claude)'))
-        pessoal = [(x, v) for t, x, v, s in H['nao_lancado'] if t == 'pessoal' and s.startswith('pago')]
-        if pessoal:
-            self.decisao.append(f'os honorários: {len(pessoal)} pagamento(s) ao escritório de serviço pessoal do sócio (o '
-                                'IRPF, a declaração ou o MEI dele) nos meses abertos: se foi a empresa que pagou, é a '
-                                'retirada do sócio — não gerado(s); o dia e o valor estão na seção dos honorários')
+                        socio_pg.append((x, reais(r['valor'].replace('.', '').replace(',', '.')), Decimal(0), False,
+                                         ''))
+        self._socio = {'pagamentos': sorted(socio_pg, key=lambda t: t[0]), 'lancar': lancar, 'efetiva': efetiva,
+                       'fim_ate': fim_ate}
         if H['sem_saldo']:
             self.decisao.append(f'os honorários: {len(H["sem_saldo"])} pagamento(s) nos meses abertos de honorário de mês '
                                 'fechado (' + ', '.join(sorted({ref(c) for _, c, _ in H['sem_saldo']})) + ') que o a '
@@ -1982,6 +2009,71 @@ class Empresa:
             self.avisos.append('os honorários: o Conta Azul tem pagamento ou mensalidade nos meses sem nada no Domínio ('
                                + ', '.join(ref(m) for m in sorted(set(H['pulados']))) + '): se a empresa pagou, o mês '
                                'teve movimento — conferir antes de marcar o mês sem movimento no Controle')
+
+    def gerar_socio(self):
+        """O serviço pessoal do sócio pago pela empresa ao escritório (o IRPF, a declaração ou o MEI dele), como despesa
+        diversa contra o caixa, no dia e no valor pagos, no socio.csv (a decisão do Samuel, 08/12/2026: a fila de 08/12
+        do sócio). Do jeito do extra sem provisão: só o pagamento num mês aberto, o mês sem nada de fora. Roda depois de
+        todos os outros geradores, pra não mudar nada do que eles fazem (o arquivo.csv pode já ter sido importado)."""
+        S = getattr(self, '_socio', None)
+        if not S or not self.cx:
+            return
+        d, H = self.d, self.hon
+        cnt = {'dobro': 0, 'outro_valor': 0, 'sem_juros': [], 'linhas': collections.Counter()}
+        H['socio'], H['socio_cnt'] = [], cnt
+        cand = [c for c in d.analiticas(marca='tem_diversas') if d.de_resultado(c) and d.lado(c) in ('D', None)]
+        usadas = [c for c in cand if d.contas[c].get('usada')]
+        conta = cand[0] if len(cand) == 1 else (usadas[0] if len(usadas) == 1 else None)
+        H['socio_conta'] = conta
+        H['socio_conta_de'] = ('a única despesa com "divers" na descrição' if len(cand) == 1 else
+                               f'das {len(cand)} despesas com "divers" na descrição, a única com lançamento' if conta
+                               else 'nenhuma despesa com "divers" na descrição' if not cand
+                               else f'{len(cand)} despesas com "divers" na descrição, sem a única com lançamento')
+        sem_conta, meses_sn = [], set()
+        for x, v, ac, incompleto, origem in S['pagamentos']:
+            data, movido = S['efetiva'](x)
+            if data is None:
+                H['socio'].append((x, v, 'depois do período' if x > S['fim_ate'] else 'mês fechado (do passado)'))
+                continue
+            if movido:   # pago num mês fechado: a despesa é do passado
+                H['socio'].append((x, v, 'mês fechado (do passado)'))
+                continue
+            if mes_de(data) in self.sem_nada_set:
+                H['socio'].append((x, v, 'mês sem nada no Domínio'))
+                self.pulados['o serviço pessoal do sócio'] += 1
+                meses_sn.add(mes_de(data))
+                continue
+            if not conta:
+                H['socio'].append((x, v, 'sem a conta' if not cand else 'mais de uma conta'))
+                sem_conta.append(x)
+                continue
+            st = S['lancar'](data, conta, self.cx, v, 'SERVICO PESSOAL DO SOCIO PAGO PELA EMPRESA',
+                             'o serviço pessoal do sócio pago pela empresa, como despesa diversa (decisão do Samuel, '
+                             '08/12/2026)', 'serviço pessoal do sócio', mes_de(data), ac,
+                             extra_conf=('conferir: os pagamentos que o Conta Azul tem desta parcela não somam o pago'
+                                         if incompleto else '', origem),
+                             arq=self.socio, cnt=cnt, hon=False, tipo='socio')
+            H['socio'].append((x, v, 'entrou' if st == 'gerado' else 'em dobro'))
+        if sem_conta:
+            self.decisao.append(
+                f'o serviço pessoal do sócio: {len(sem_conta)} pagamento(s) ao escritório (o IRPF, a declaração ou o MEI '
+                'do sócio) que a empresa pagou, nos meses abertos, entram como despesa diversa (decisão do Samuel, '
+                '08/12/2026), mas o plano '
+                + ('não tem conta de resultado devedora com "divers" na descrição' if not cand else
+                   f'tem {len(cand)} contas de resultado devedoras com "divers" na descrição ('
+                   # a conta na frente (o código dela no plano da empresa): várias caem no mesmo grupo do plano modelo
+                   + '; '.join(d.nome_conta(c) + (' — com lançamento' if c in usadas else '')
+                               for c in cand) + '), sem a única com lançamento')
+                + ' — nada gerado; quem cuida da contabilidade escolhe a conta')
+        meses_sn -= set(H.get('pulados') or [])   # o mês que o aviso dos honorários já diz
+        if meses_sn:
+            self.avisos.append('o serviço pessoal do sócio: o Conta Azul tem pagamento da empresa nos meses sem nada no '
+                               'Domínio (' + ', '.join(ref(m) for m in sorted(meses_sn)) + '): a empresa pagou, o mês teve '
+                               'movimento — conferir antes de marcar o mês sem movimento no Controle')
+        if cnt['sem_juros']:
+            self.decisao.append(f'o serviço pessoal do sócio: {len(cnt["sem_juros"])} pagamento(s) com juro ou multa, e o '
+                                'plano sem a conta de juros — entrou o principal; o juro e a multa, quem cuida da '
+                                'contabilidade escolhe a conta')
 
     def cliente_ou_lista(self, qual):
         if qual == 'honorarios_nova' and self.usar_ca:
@@ -2325,7 +2417,7 @@ class Empresa:
     # ------------------------------------------------------------------------------------------- a conferência
     def conferencia(self):
         d = self.d
-        todos = [self.final] + list(self.se_nao.values())
+        todos = self.arquivos()
         mov = collections.defaultdict(lambda: collections.defaultdict(Decimal))
         for arq in todos:
             for l in arq.linhas:
@@ -2641,11 +2733,12 @@ class Empresa:
             self.gerar_folha()
             self.gerar_fornecedores()
             self.gerar_pares_fixos()
+            self.gerar_socio()   # a fila de 08/12 do sócio: por último, pra não mudar o que os outros fazem
         if self.pulados:
             self.fora.append('nos meses sem nada no Domínio (' + ', '.join(ref(m) for m in self.sem_nada) + '), que '
                              'ficam sem arquivo, não entrou: ' + '; '.join(f'{k} ({v})' for k, v in self.pulados.items())
                              + ' — se a Adaini não marcar o mês sem movimento, rode o script de novo depois')
-        for arq in [self.final] + list(self.se_nao.values()):
+        for arq in self.arquivos():
             if arq.sem_lado:
                 self.decisao.append(f'{arq.sem_lado} lançamento(s) do {arq.nome} sem o débito ou sem o crédito — não '
                                     'gerado(s)')
@@ -2654,7 +2747,7 @@ class Empresa:
         self.conferencia()
         self.marcas()
         self.leitura_e_pontos()
-        datas = [l for arq in [self.final] + list(self.se_nao.values()) for l in arq.linhas]
+        datas = [l for arq in self.arquivos() for l in arq.linhas]
         assert all(l.mes in self.abertos_set for l in datas), 'lançamento em mês fechado'
         if self.guias_fora:
             self.fora.append('guias pagas nos meses abertos que não entraram: ' + '; '.join(
@@ -2675,7 +2768,7 @@ class Empresa:
         return irpj or outros
 
     def montar_resumo(self):
-        arqs = [self.final] + list(self.se_nao.values())
+        arqs = self.arquivos()
         tipos = collections.Counter()
         for a in arqs:
             tipos.update(a.contagem())
@@ -2725,7 +2818,9 @@ class Empresa:
                 'conferir': sum(1 for g in lotes if g[0].conferir),
                 'em_aberto': len(H.get('em_aberto') or []), 'pago_depois': len(H.get('pago_depois') or []),
                 'nao_lancado': dict(collections.Counter(t for t, *_ in H.get('nao_lancado') or [])),
-                'pessoal_pago': sum(1 for t, x, v, s in H.get('nao_lancado') or [] if t == 'pessoal' and s.startswith('pago')),
+                'pessoal_pago': sum(1 for x, v, st in H.get('socio') or [] if st not in ('mês fechado (do passado)', 'depois do período')),
+                'socio_lancamentos': len(self.socio.lotes()),
+                'socio_motivos': dict(collections.Counter(st for x, v, st in H.get('socio') or [])),
                 'perdidas': len(H.get('perdidas') or []), 'dobro': H.get('dobro', 0),
                 'sem_saldo': len(H.get('sem_saldo') or []), 'sem_mensal': len(H.get('sem_mensal') or []),
                 'pulados': len(H.get('pulados') or []), 'depois': H.get('depois', 0),
@@ -2740,8 +2835,11 @@ class Empresa:
                     ('a conta de despesa da empresa sem passado', H.get('fonte') == 'Conta Azul' and self.cx
                      and not H.get('desp')),
                     ('as parcelas perdidas', H.get('perdidas')),
-                    ('o serviço pessoal do sócio pago', any(t == 'pessoal' and s.startswith('pago')
-                                                           for t, x, v, s in H.get('nao_lancado') or [])),
+                    ('o serviço pessoal do sócio sem a conta diversa', any(
+                        st in ('sem a conta', 'mais de uma conta') for x, v, st in H.get('socio') or [])),
+                    ('o juro do serviço pessoal do sócio sem a conta', (H.get('socio_cnt') or {}).get('sem_juros')),
+                    ('o serviço pessoal do sócio pago em parcela perdida', any(
+                        t == 'pessoal' and st.startswith('pago') for t, x, v, st in H.get('nao_lancado') or [])),
                     ('o pagamento de mês fechado sem o saldo', H.get('sem_saldo')),
                     ('o juro sem a conta', H.get('sem_juros')),
                     ('os pagamentos que não somam o pago', H.get('incompletos')),
@@ -2940,8 +3038,16 @@ def secao_honorarios(e):
                              [[esc(t), esc(ref(m)), br_reais(tot), br_reais(pg),
                                esc('; '.join(f'{tf.br(x)}: {tf.dinheiro(float(v))}' for x, v in pgs) or '—')]
                               for t, m, tot, pg, pgs in H['perdidas']]))
+    if H.get('socio'):
+        h.append('<p>O serviço pessoal do sócio que a empresa pagou ao escritório (o IRPF, a declaração ou o MEI dele), '
+                 'como despesa diversa contra o caixa, no <code>socio.csv</code> (decisão do Samuel, 08/12/2026); a conta: '
+                 + esc(H.get('socio_conta_de') or '—')
+                 + (f' — {esc(d.nome_conta(H["socio_conta"]))}' if H.get('socio_conta') else '') + ':</p>'
+                 + tf.tabela(['dia', 'valor', 'situação'],
+                             [[esc(tf.br(x)), br_reais(v), esc(st)] for x, v, st in H['socio']]))
     if H.get('nao_lancado'):
-        rot = {'renegociacao': 'renegociação', 'pessoal': 'pessoal do sócio (pede decisão, se a empresa pagou)',
+        rot = {'renegociacao': 'renegociação', 'pessoal': 'pessoal do sócio (não entra: em aberto, a despesa é no dia '
+                                                          'do pagamento; de parcela perdida, nunca)',
                'repasse': 'repasse (o que o escritório pagou pelo cliente)', 'outro': 'outro'}
         h.append('<p>Não lançado (o Conta Azul tem, mas não é honorário da empresa):</p>' + tf.tabela(
             ['tipo', 'dia', 'valor', 'situação'],
@@ -2981,7 +3087,7 @@ def relatorio(e, posicao):
          f'<b>{esc(e.situacao)}</b> ({len(e.padrao_com)} mês(es) do passado de referência fechados no escritório, com '
          f'lançamento).</p>']
     # por onde começar
-    arqs = [e.final] + list(e.se_nao.values())
+    arqs = e.arquivos()
     teste = (TESTE / 'empresa.txt').read_text(encoding='utf-8').strip() if (TESTE / 'empresa.txt').exists() else ''
     if str(e.codigo) == teste and not (e.usar_ca and e.hon.get('fonte') == 'Conta Azul'):
         h.append('<p class="nota"><b>Esta é a empresa do teste: não importe estes arquivos.</b> Os da importação são os de '
@@ -3001,7 +3107,10 @@ def relatorio(e, posicao):
                 or '<li>nenhuma</li>') + '</ul></li>')
     h.append('<li class="passo"><b>A importação</b>: o <code>arquivo-leiaute.txt</code> (o mesmo do '
              '<code>arquivo.csv</code>), no leiaute 37 do importador (Utilitários › Importação › Importador); e só os '
-             '<code>se-nao-…-leiaute.txt</code> do que o Domínio não lançou pela rotina.</li>')
+             '<code>se-nao-…-leiaute.txt</code> do que o Domínio não lançou pela rotina'
+             + ('; e o <code>socio-leiaute.txt</code> (o mesmo do <code>socio.csv</code>: o serviço pessoal do sócio que '
+                'a empresa pagou, como despesa diversa — decisão do Samuel, 08/12/2026), à parte do '
+                '<code>arquivo.csv</code>, que pode já ter sido importado' if e.socio.linhas else '') + '.</li>')
     h.append('<li class="passo"><b>Depois</b>: conferir os saldos com o quadro da conferência, abaixo.</li></ol>')
     mk = []
     if e.m_zeramento:
@@ -3018,6 +3127,9 @@ def relatorio(e, posicao):
     if e.m_estoque:
         mk.append('o estoque: pedir ao cliente o estoque contado (31/12)')
     h.append('<p><b>As marcas</b>: ' + (esc('; '.join(mk)) if mk else 'nenhuma') + '.</p>')
+    h.append('<p class="nota">Pra fechar o ano, basta este bloco e o que pede decisão (mais abaixo). O resto deste '
+             'relatório é pauta pras reuniões com o cliente (o objetivo do Samuel, 08/12/2026: produtividade e só o '
+             'crucial).</p>')
     # os arquivos
     h.append('<h2>Os arquivos</h2><ul>')
     for a in arqs:
@@ -3141,8 +3253,9 @@ def relatorio(e, posicao):
         if med:
             linhas.append([esc('os honorários a pagar, em meses'), esc('o honorário médio dos meses abertos')] +
                           [frac(-float(e.saldo_fim.get(m, {}).get(hp, 0)), med) for m in e.abertos])
-    h.append('<p>Os saldos no fim de cada mês aberto com o <code>arquivo.csv</code> e todos os <code>se-nao-…</code> (o '
-             'caso de nada rodar no Domínio):</p>' + tf.tabela(['', 'conta'] + [ref(m) for m in e.abertos], linhas))
+    h.append('<p>Os saldos no fim de cada mês aberto com o <code>arquivo.csv</code>, todos os <code>se-nao-…</code>'
+             + (' e o <code>socio.csv</code>' if e.socio.linhas else '')
+             + ' (o caso de nada rodar no Domínio):</p>' + tf.tabela(['', 'conta'] + [ref(m) for m in e.abertos], linhas))
     h.append(f'<p>O caixa: {"negativo em " + str(e.cx_neg_dias) + " dia(s)" if e.cx_neg_dias else "nunca negativo, nem num dia"}.'
              f' Nada em dobro com o Domínio: ' + esc('; '.join(f'{k}: {v[0]} igual a um lançamento que já está lá'
                                                                for k, v in e.dobro.items())) +
@@ -3189,7 +3302,7 @@ def relatorio(e, posicao):
 # ================================================================================================ gravar uma empresa
 
 def gravar(e, posicao):
-    arqs = [e.final] + list(e.se_nao.values())
+    arqs = e.arquivos()
     for f in list(e.pasta.glob('*.csv')) + list(e.pasta.glob('*-leiaute.txt')):
         f.unlink()
     for a in arqs:
@@ -3336,6 +3449,10 @@ def indice(lista):
          'pro PC): os <code>se-nao-…</code> foram montados com o Domínio de antes. Os honorários seguem pelo Conta Azul '
          '(o <code>honorarios.json</code>), se a lista dos meses for a mesma; com outra, peça os honorários de novo '
          '(<code>--honorarios --pedir</code>).</li></ol>',
+         '<p class="nota"><b>O objetivo</b> (o Samuel, 08/12/2026): produtividade e só o crucial. Em cada empresa, o '
+         'crucial é o "Por onde começar" do relatório (as rotinas no Domínio, as linhas "conferir", a importação e a '
+         'conferência dos saldos) e o que pede decisão. O resto (a leitura, os pontos a ajustar, a prova e o que pedir ao '
+         'cliente) é pauta pras reuniões com o cliente: não precisa ser resolvido pra fechar o ano.</p>',
          '<p>Da mais simples pra mais difícil: menos decisões, menos linhas "conferir", a prova mais alta.</p>',
          tf.tabela(['código no Domínio', 'grupo', 'meses abertos', 'situação', 'arquivos (lançamentos)',
                     'honorários', 'rodar no Domínio antes', 'conferir', 'pede decisão', 'pedir ao cliente', 'prova',
@@ -3449,7 +3566,13 @@ def resumo_honorarios(lista):
     nl = c()
     for _, r in com:
         nl.update(r['hon']['nao_lancado'])
-    print('não entrou: perdidas', soma('perdidas'), '· não lançado', dict(nl), '· o pessoal pago (decisão)',
+    sm = c()
+    for _, r in com:
+        sm.update(r['hon'].get('socio_motivos') or {})
+    print('o serviço pessoal do sócio (a fila de 08/12 do sócio): empresas com o socio.csv',
+          sum(1 for _, r in res if (r.get('arquivos') or {}).get('socio.csv')), '· lançamentos nele',
+          sum((r.get('arquivos') or {}).get('socio.csv', 0) for _, r in res), '· os pagamentos, por situação:', dict(sm))
+    print('não entrou: perdidas', soma('perdidas'), '· não lançado', dict(nl), '· o pessoal pago nos meses abertos',
           soma('pessoal_pago'), '· em dobro com o Domínio', soma('dobro'), '· o par no mês com outro valor (entrou, '
           'marcado)', soma('outro_valor'), '· de mês fechado sem o saldo', soma('sem_saldo'), '· sem a conta de juros',
           soma('sem_juros'), '· adiantado de depois do período', soma('adiantado_depois'), '· pagos num mês fechado '
@@ -3488,11 +3611,12 @@ def estrutura(e):
     a marca, o mês a que se refere e o lote. Nenhum valor, nenhum dia."""
     d = e.d
     sem_dia = lambda s: re.sub(r'\b\d{2}/\d{2}/\d{4}\b', 'dd/mm/aaaa', str(s))
-    fora = (lambda l: e.usar_ca and l.tipo == 'honorarios')   # o financeiro do escritório: nunca na tela
-    for a in [e.final] + list(e.se_nao.values()):
+    fora = (lambda l: e.usar_ca and l.tipo in ('honorarios', 'socio'))   # o financeiro do escritório: nunca na tela
+    for a in e.arquivos():
         ls = [l for l in a.linhas if not fora(l)]
         print(f'== {a.nome}: {len({(l.lote or id(l)) for l in ls})} lançamentos, {len(ls)} linhas'
-              + (' (os honorários do Conta Azul ficam de fora: só no relatório do PC)' if a is e.final and e.usar_ca
+              + (' (os honorários do Conta Azul ficam de fora: só no relatório do PC)'
+                 if a in (e.final, e.socio) and e.usar_ca
                  else ''))
         for l in ls:
             print('  ', ref(l.mes), '|', d.grupo(l.debito) if l.debito else '-', '|',
@@ -3631,6 +3755,20 @@ def comparar_teste(lista):
             continue
         print(f'os honorários, {k}: no teste {sum(ca.values())} · aqui {sum(cb.values())} · iguais (o par, o dia, o '
               f'valor e o histórico) {sum((ca & cb).values())}')
+    # a fila de 08/12 do sócio: o extra marcado "conferir" no teste está no socio.csv daqui, no dia e no valor de lá
+    ext = {(r['data'], r['valor']) for r in _linhas_csv(TESTE / 'arquivo-final.csv')
+           if r['historico'].startswith('SERVICOS CONTABEIS EXTRAS') and r['conferir']}
+    soc = {(r['data'], r['valor']) for r in _linhas_csv(aqui / 'socio.csv')
+           if r['historico'] == 'SERVICO PESSOAL DO SOCIO PAGO PELA EMPRESA'}
+    print('o socio.csv tem a linha do extra marcado "conferir" no teste (o dia e o valor de lá): '
+          + ('sim' if ext and ext <= soc else 'não'))
+
+
+def _linhas_csv(arq):
+    if not arq.exists():
+        return []
+    with open(arq, encoding='utf-8-sig', newline='') as f:
+        return list(csv.DictReader(f, delimiter=';'))
 
 
 # ================================================================================================ main
