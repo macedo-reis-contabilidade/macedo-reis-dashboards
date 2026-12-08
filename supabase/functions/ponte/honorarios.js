@@ -10,7 +10,11 @@
 //   'nome' — sem ela, o nome: a razão social ou o fantasia iguais ao nome da pessoa, ou o começo dele (com 7 letras ou
 //            mais), sem acento, pontuação, o LTDA, ME, EPP… e o CNPJ ou o CPF na frente ou no fim (o do MEI). Vale só
 //            quando a pessoa casa com uma empresa só do cadastro inteiro (a matriz e a filial, pela raiz do CNPJ, contam
-//            como uma, e aí vale a do Controle) e a empresa, com uma pessoa só.
+//            como uma, e aí vale a do Controle) e a empresa, com uma pessoa só. Na empresa que ficou sem nenhuma pessoa,
+//            e só com a pessoa que nenhum nome do cadastro explica (08/12/2026): o documento que o nome dela traz (o MEI
+//            que virou LTDA segue no Conta Azul com o nome de antes, "12.345.678 FULANO", e a raiz do CNPJ é a mesma)
+//            e, sem ele, o nome da empresa inteiro dentro do nome da pessoa, com 12 letras ou mais ("FULANA POUSADA
+//            TAL"), com as mesmas travas. Também vai como 'nome': a ponte confere com o passado antes de usar.
 // O que casa com mais de um fica sem ligação ('ambigua'): nada vai, e a ponte diz; sem nada, `como` nulo.
 // Vai o código do Domínio, como foi ligada e as parcelas (o tipo, a competência, o vencimento, o total, o pago, o que
 // falta, a situação e cada pagamento). Nada de nome, documento, descrição nem id do Conta Azul.
@@ -89,6 +93,16 @@ const familia = c => {
   return d.length === 14 ? 'raiz:' + d.slice(0, 8).toUpperCase() : 'id:' + c.id;
 };
 const casa = (nomes, np) => nomes.some(n => np === n || (n.length >= 7 && np.startsWith(n + ' ')));
+// o nome inteiro da empresa dentro do nome da pessoa, palavra por palavra, só com 12 letras ou mais
+const contem = (nomes, np) => nomes.some(n => n.length >= 12 && (' ' + np + ' ').includes(' ' + n + ' '));
+const soDigitos = c => String(c && c.documento || '').replace(/[^0-9A-Za-z]/g, '').toUpperCase();
+
+/** Os documentos que o nome da pessoa traz, só os dígitos: a raiz do CNPJ (8, a do MEI: "12.345.678 FULANO"), o CPF
+ *  (11) ou o CNPJ inteiro (14). */
+export function documentosDoNome(nome) {
+  return semAcento(nome).toUpperCase().split(/\s+/).filter(ehDocumento)
+    .map(t => t.replace(/\D/g, '')).filter(d => d.length === 8 || d.length === 11 || d.length === 14);
+}
 
 /** Liga as empresas `alvos` (ids) às pessoas do Conta Azul: Map cliente_id → { pid, como: 'id' | 'nome' } ou
  *  { como: 'ambigua' }. cadastro: as empresas do cadastro inteiro ({ id, nome_principal, nome_fantasia, documento });
@@ -113,25 +127,59 @@ export function ligarPessoas({ alvos, cadastro, lancadas, pessoas }) {
     id: c.id, fam: familia(c),
     nomes: [...new Set([nomeParaComparar(c.nome_principal), nomeParaComparar(c.nome_fantasia)])].filter(n => n.length >= 3)
   })).filter(c => c.nomes.length);
+  // a pessoa achada (`achadas`, as empresas do cadastro que ela explica) vira candidata da empresa do Controle que
+  // espera (`espera`), só quando é de uma família só e a família tem uma empresa só esperando; senão, a dúvida
+  const marcar = (achadas, pid, cand, duv, espera) => {
+    const daqui = achadas.filter(c => alvo.has(c.id) && espera(c.id));
+    if (!daqui.length) return;
+    if (new Set(achadas.map(c => c.fam)).size !== 1 || daqui.length > 1) { daqui.forEach(c => duv.add(c.id)); return; }
+    if (!cand.has(daqui[0].id)) cand.set(daqui[0].id, new Set());
+    cand.get(daqui[0].id).add(pid);
+  };
   const candidatas = new Map();   // cliente_id → Set de pessoas
   const duvida = new Set();
-  [...(pessoas || new Map()).entries()].forEach(([pid, nome]) => {
-    if (tomadas.has(pid)) return;
+  const explicadas = new Set();   // as pessoas que algum nome do cadastro explica
+  const lista = [...(pessoas || new Map()).entries()].filter(([pid]) => !tomadas.has(pid));
+  lista.forEach(([pid, nome]) => {
     const np = nomeParaComparar(nome);
     if (!np) return;
     const achadas = empresas.filter(c => casa(c.nomes, np));
-    const daqui = achadas.filter(c => alvo.has(c.id) && !out.has(c.id));
-    if (!daqui.length) return;
-    if (new Set(achadas.map(c => c.fam)).size !== 1 || daqui.length > 1) { daqui.forEach(c => duvida.add(c.id)); return; }
-    const id = daqui[0].id;
-    if (!candidatas.has(id)) candidatas.set(id, new Set());
-    candidatas.get(id).add(pid);
+    if (achadas.length) explicadas.add(pid);
+    marcar(achadas, pid, candidatas, duvida, id => !out.has(id));
+  });
+  // a sobra: a empresa sem nenhuma pessoa até aqui, pela pessoa que nenhum nome do cadastro explica
+  const semNada = id => !out.has(id) && !candidatas.has(id) && !duvida.has(id);
+  const porDoc = new Map(), porRaiz = new Map();
+  (cadastro || []).filter(c => c && c.id).forEach(c => {
+    const d = soDigitos(c), e = { id: c.id, fam: familia(c) };
+    if (d.length === 11 || d.length === 14) { if (!porDoc.has(d)) porDoc.set(d, []); porDoc.get(d).push(e); }
+    if (d.length === 14) { if (!porRaiz.has(d.slice(0, 8))) porRaiz.set(d.slice(0, 8), []); porRaiz.get(d.slice(0, 8)).push(e); }
+  });
+  const peloDoc = new Map(), duvidaDoc = new Set(), pessoasDoDoc = new Set();
+  lista.forEach(([pid, nome]) => {
+    if (explicadas.has(pid)) return;
+    const achadas = [];
+    documentosDoNome(nome).forEach(d => achadas.push(...(d.length === 8 ? porRaiz.get(d) || []
+      : porDoc.get(d) || (d.length === 14 ? porRaiz.get(d.slice(0, 8)) || [] : []))));
+    if (!achadas.length) return;
+    pessoasDoDoc.add(pid);
+    marcar([...new Map(achadas.map(c => [c.id, c])).values()], pid, peloDoc, duvidaDoc, semNada);
+  });
+  const peloNome = new Map(), duvidaNome = new Set();
+  lista.forEach(([pid, nome]) => {
+    if (explicadas.has(pid) || pessoasDoDoc.has(pid)) return;
+    const np = nomeParaComparar(nome);
+    if (!np) return;
+    marcar(empresas.filter(c => contem(c.nomes, np)), pid, peloNome, duvidaNome,
+      id => semNada(id) && !peloDoc.has(id) && !duvidaDoc.has(id));
   });
   alvo.forEach(id => {
     if (out.has(id)) return;
-    const c = candidatas.get(id);
-    if (duvida.has(id) || (c && c.size > 1)) out.set(id, { como: 'ambigua' });
-    else if (c && c.size === 1) out.set(id, { pid: [...c][0], como: 'nome' });
+    for (const [cand, duv] of [[candidatas, duvida], [peloDoc, duvidaDoc], [peloNome, duvidaNome]]) {
+      const c = cand.get(id);
+      if (duv.has(id) || (c && c.size > 1)) { out.set(id, { como: 'ambigua' }); return; }
+      if (c && c.size === 1) { out.set(id, { pid: [...c][0], como: 'nome' }); return; }
+    }
   });
   return out;
 }

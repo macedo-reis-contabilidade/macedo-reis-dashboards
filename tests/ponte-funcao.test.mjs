@@ -16,7 +16,7 @@ import { validarPacoteSedif, notasDaEmpresa, docNorm, avulsa, LIMITES_SEDIF, NAO
 import { validarPedido, textoLimpo, ACOES_DO_PEDIDO } from '../supabase/functions/ponte/pedido.js';
 import { mesAntes, mesesEntre, ateDoPedido, naCarteira, abertosDaEmpresa, grupoDaEmpresa, contabilidadesDaPonte } from '../supabase/functions/ponte/contabil.js';
 import { nomeParaComparar, tipoDaParcela, situacaoDaParcela, pagamentosDaParcela, ligarPessoas, janelaDosHonorarios, honorariosDaPonte,
-  resumoDosHonorarios, ESPELHO_DESDE } from '../supabase/functions/ponte/honorarios.js';
+  resumoDosHonorarios, documentosDoNome, ESPELHO_DESDE } from '../supabase/functions/ponte/honorarios.js';
 
 let falhas = 0;
 const chk = (nome, cond, extra) => { if (!cond) falhas++; console.log((cond ? '  ✓ ' : '  ✗ ') + nome + (!cond && extra !== undefined ? ' → ' + JSON.stringify(extra) : '')); };
@@ -838,7 +838,7 @@ console.log('As notas de entrada das empresas autorizadas (03/11/2026):');
     chk('o nome do fornecedor sai sem o CPF que o MEI antigo tem no nome (o CNPJ basta pra comparar)', nm === 'FULANO DE TAL ME', r2);
   }
   chk('o CPF sai do nome com ou sem pontuação, e o resto do nome (o CNPJ da empresa no nome do MEI novo) fica',
-    semCpf('JOAO 12345678909') === 'JOAO' && semCpf('57.453.038 DIONES') === '57.453.038 DIONES' && semCpf('12345678909') === null && semCpf(null) === null);
+    semCpf('JOAO 12345678909') === 'JOAO' && semCpf('12.345.678 FULANO') === '12.345.678 FULANO' && semCpf('12345678909') === null && semCpf(null) === null);
   chk('o destinatário é a empresa do pacote, só com letras e dígitos; o número e a série sem os zeros da frente',
     n0 && n0.destinatario.cnpj === EMP && n0.numero === '1234' && n0.serie === '1');
   chk('o NCM só com os dígitos, e o IPI do item que a Domínio não guardou segue nulo', i0 && i0.ncm === '73181500' && i0.ipi === null && i0.cfop === '1102');
@@ -1718,7 +1718,7 @@ console.log('A contabilidade em dia: os meses abertos de cada empresa do Control
 console.log('Os honorários de cada contabilidade, pelo Conta Azul (07/12/2026):');
 {
   chk('o nome pra comparar: sem acento, pontuação, LTDA, ME, EPP, S/A e o CNPJ ou o CPF na frente ou no fim',
-    nomeParaComparar('57.453.038 Diones da Silva') === 'DIONES DA SILVA' && nomeParaComparar('Padaria do João Ltda - ME') === 'PADARIA DO JOAO'
+    nomeParaComparar('12.345.678 Fulano da Silva') === 'FULANO DA SILVA' && nomeParaComparar('Padaria do João Ltda - ME') === 'PADARIA DO JOAO'
     && nomeParaComparar('ACME S/A') === 'ACME' && nomeParaComparar('Acme S.A.') === 'ACME' && nomeParaComparar('Silva & Silva Ltda') === 'SILVA E SILVA'
     && nomeParaComparar('JOAO DA SILVA 123.456.789-00') === 'JOAO DA SILVA' && nomeParaComparar('Odete H. Willens (Lucas)') === 'ODETE H WILLENS LUCAS');
   chk('o número curto do nome fica (não é documento)', nomeParaComparar('3 Irmãos Comércio') === '3 IRMAOS COMERCIO'
@@ -1769,6 +1769,55 @@ console.log('Os honorários de cada contabilidade, pelo Conta Azul (07/12/2026):
   chk('o começo do nome só vale com 7 letras ou mais (ALFA não casa com ALFA COMERCIAL)', !lig2.has('a'), [...lig2]);
   const lig3 = ligarPessoas({ alvos: ['a'], cadastro: CAD, lancadas: [{ cliente_id: 'a', ca_cliente_id: 'p1' }, { cliente_id: 'a', ca_cliente_id: 'p2' }], pessoas: PESSOAS });
   chk('duas pessoas pelo adicional: ambígua', JSON.stringify(lig3.get('a')) === JSON.stringify({ como: 'ambigua' }), [...lig3]);
+
+  // a sobra (08/12/2026): a empresa sem nenhuma pessoa, pela pessoa que nenhum nome do cadastro explica
+  chk('os documentos do nome: a raiz do MEI, o CPF e o CNPJ; o número curto e o que tem letra, não',
+    JSON.stringify(documentosDoNome('12.345.678 Fulano de Tal')) === '["12345678"]'
+    && JSON.stringify(documentosDoNome('JOAO 123.456.789-09')) === '["12345678909"]'
+    && JSON.stringify(documentosDoNome('ACME 12.345.678/0001-95 FILIAL')) === '["12345678000195"]'
+    && documentosDoNome('Auto Peças 2000').length === 0 && documentosDoNome('LOJA 1234567').length === 0
+    && documentosDoNome('A1B2C3D4E5 LTDA').length === 0 && documentosDoNome(null).length === 0);
+  const CAD2 = [
+    { id: 'm', nome_principal: 'MERCADO E PADARIA LUZ LTDA', nome_fantasia: null, documento: '12345678000195' },   // o MEI de antes
+    { id: 'p', nome_principal: 'POUSADA DO VALE VERDE LTDA', nome_fantasia: 'POUSADA DO VALE VERDE', documento: '23456789000106' },
+    { id: 'pf', nome_principal: 'MARIA DA SILVA', nome_fantasia: null, documento: '12345678909' },                 // a dona, do IRPF
+    { id: 'q', nome_principal: 'CASA AZUL LTDA', nome_fantasia: null, documento: '34567890000117' },
+    { id: 'r1', nome_principal: 'RAMOS COMERCIO DE MOVEIS LTDA (MATRIZ)', nome_fantasia: 'RAMOS MOVEIS', documento: '45678901000128' },
+    { id: 'r2', nome_principal: 'RAMOS COMERCIO DE MOVEIS LTDA (FILIAL 1)', nome_fantasia: 'RAMOS MOVEIS', documento: '45678901000209' },
+    { id: 's', nome_principal: 'SOL NASCENTE COMERCIO LTDA', nome_fantasia: null, documento: '56789012000139' },
+    { id: 's2', nome_principal: 'SOL NASCENTE COMERCIO DE TINTAS LTDA', nome_fantasia: null, documento: '67890123000140' },
+    { id: 't', nome_principal: 'TRES PINHEIROS TRANSPORTES LTDA', nome_fantasia: null, documento: '78901234000151' },
+    { id: 'u', nome_principal: 'UNIAO MATERIAIS ELETRICOS LTDA', nome_fantasia: null, documento: '89012345000162' },
+    { id: 'u2', nome_principal: 'JOSE UNIAO', nome_fantasia: null, documento: '98765432100' }
+  ];
+  const PESSOAS2 = new Map([
+    ['pm', '12.345.678 JOAO PEREIRA'],               // a raiz do CNPJ do mercado, no nome do MEI de antes
+    ['pp', 'MARIA POUSADA DO VALE VERDE'],           // o nome inteiro da pousada dentro do da dona (que não casa com o cadastro)
+    ['pq', 'JOAO CASA AZUL'],                        // CASA AZUL tem menos de 12 letras: não
+    ['pr', '45.678.901 RAMOS'],                      // a raiz da matriz e da filial, as duas no Controle: ambígua
+    ['ps', 'PEDRO SOL NASCENTE COMERCIO DE TINTAS'], // dentro do nome de duas empresas de famílias diferentes: dúvida
+    ['pt1', 'ANA TRES PINHEIROS TRANSPORTES'],       // duas pessoas com o mesmo nome dentro: ambígua
+    ['pt2', 'BETO TRES PINHEIROS TRANSPORTES'],
+    ['pu', 'JOSE UNIAO MATERIAIS ELETRICOS']        // começa com o nome de outra empresa do cadastro (JOSE UNIAO): explicada, não serve
+  ]);
+  const lig4 = ligarPessoas({ alvos: ['m', 'p', 'q', 'r1', 'r2', 's', 't', 'u'], cadastro: CAD2, lancadas: [], pessoas: PESSOAS2 });
+  chk('a raiz do CNPJ no nome da pessoa (o MEI que virou LTDA): "nome"', JSON.stringify(lig4.get('m')) === JSON.stringify({ pid: 'pm', como: 'nome' }), [...lig4]);
+  chk('o nome inteiro da empresa dentro do nome da pessoa: "nome"', JSON.stringify(lig4.get('p')) === JSON.stringify({ pid: 'pp', como: 'nome' }), [...lig4]);
+  chk('o nome com menos de 12 letras dentro do da pessoa: nada', !lig4.has('q'), [...lig4]);
+  chk('a raiz de uma família com duas empresas esperando: ambígua nas duas',
+    JSON.stringify(lig4.get('r1')) === JSON.stringify({ como: 'ambigua' }) && JSON.stringify(lig4.get('r2')) === JSON.stringify({ como: 'ambigua' }), [...lig4]);
+  chk('o nome de duas famílias dentro do da pessoa: ambígua', JSON.stringify(lig4.get('s')) === JSON.stringify({ como: 'ambigua' }), [...lig4]);
+  chk('duas pessoas com o nome dentro: ambígua', JSON.stringify(lig4.get('t')) === JSON.stringify({ como: 'ambigua' }), [...lig4]);
+  chk('a pessoa que começa com o nome de outra empresa do cadastro não serve pra sobra', !lig4.has('u'), [...lig4]);
+  const lig5 = ligarPessoas({ alvos: ['m', 'p'], cadastro: CAD2, lancadas: [],
+    pessoas: new Map([['pm', '12.345.678 JOAO PEREIRA'], ['pm2', 'MERCADO E PADARIA LUZ'], ['pd', '23.456.789 MARIA'], ['pp', 'MARIA POUSADA DO VALE VERDE']]) });
+  chk('a sobra só vale pra empresa sem nenhuma pessoa: o nome igual ganha da raiz, e a raiz ganha do nome dentro',
+    JSON.stringify(lig5.get('m')) === JSON.stringify({ pid: 'pm2', como: 'nome' }) && JSON.stringify(lig5.get('p')) === JSON.stringify({ pid: 'pd', como: 'nome' }), [...lig5]);
+  const lig6 = ligarPessoas({ alvos: ['p'], cadastro: CAD2, lancadas: [{ cliente_id: 'pf', ca_cliente_id: 'pp' }], pessoas: new Map([['pp', 'MARIA POUSADA DO VALE VERDE']]) });
+  chk('a pessoa ligada pelo adicional a outra empresa não serve pra sobra', !lig6.has('p'), [...lig6]);
+  const lig7 = ligarPessoas({ alvos: ['pf', 'm'], cadastro: CAD2, lancadas: [], pessoas: new Map([['px', 'LOJA DA MARIA 123.456.789-09'], ['py', 'JOAO 12.345.678/0001-95']]) });
+  chk('o CPF inteiro no nome liga à pessoa física; o CNPJ inteiro, à empresa dele',
+    JSON.stringify(lig7.get('pf')) === JSON.stringify({ pid: 'px', como: 'nome' }) && JSON.stringify(lig7.get('m')) === JSON.stringify({ pid: 'py', como: 'nome' }), [...lig7]);
 
   const PARC = [
     { id: 'x1', fornecedor_cliente_id: 'pa', fornecedor_cliente_nome: 'ALFA COMERCIO DE BEBIDAS', categorias: [{ id: 'k', nome: 'HONORÁRIOS MENSAIS' }], data_competencia: '2026-01-31',

@@ -22,11 +22,13 @@
     `situacao`: `pago`, `parcial`, `aberto`, `atrasado`, `perdido` (o escritório desistiu de receber). `pagamentos`:
     cada pagamento, com o dia; o pago acima do total é juro e multa, e o abaixo dele, desconto que o escritório deu.
   - `como`: como a empresa foi ligada à pessoa do Conta Azul — `id` (a do adicional anual que o sistema lançou, pelo
-    CNPJ dela: certa), `nome` (pela razão social ou o fantasia, só quando não havia outra que casasse: quase certa),
+    CNPJ dela: certa), `nome` (pela razão social ou o fantasia, só quando não havia outra que casasse; na empresa que ficava sem nenhuma, também
+    pelo documento que o nome da pessoa traz ou pelo nome da empresa inteiro dentro do dela: quase certa),
     `ambigua` ou nulo (nada veio: a empresa segue com os honorários do padrão, como em 07/12).
   - `espelho_desde`: **12/2024**. O espelho do Conta Azul está inteiro desde essa competência; antes dela, o que falta
     não quer dizer nada.
-  - Em 07/12, pelo sistema: das 89 empresas que a contabilidade faz, 64 ligadas pelo `id`, 21 pelo `nome` e 4 sem.
+  - Em 08/12, pelo sistema: das 89 empresas que a contabilidade faz, 64 ligadas pelo `id`, 23 pelo `nome` e 2 sem (em
+    07/12 eram 21 pelo `nome` e 4 sem: a função passou a ligar também pelo documento e pelo nome dentro do da pessoa).
 - **Só a parte dos honorários é refeita**: as linhas do item 1.3.4 da fila de 07/12 (as do padrão) saem e entram as
   do Conta Azul; o resto dos arquivos fica como está, e o que depende dos honorários é refeito (os saldos, a prova,
   o leiaute, o relatório e o índice).
@@ -51,10 +53,12 @@
 ```
 git fetch origin --prune
 git checkout -b fila-08-12-honorarios origin/fila-07-12-contabilidades
+git checkout origin/main -- docs/FILA-CODE-2026-12-08-HONORARIOS.md
 py -3 tests/ponte.test.py
 ```
-O teste da ponte tem de terminar em "Tudo certo.". Depois, `py -3 ponte/rascunhos/contabilidades.py --honorarios
---pedir` (só o pedido e o resumo). O resumo tem de dar perto de 89 empresas, com umas 64 pelo `id` e 21 pelo `nome`
+O ramo de 07/12 nasceu antes desta fila: a terceira linha traz este arquivo pra ele (é nele que fica o registro). O
+teste da ponte tem de terminar em "Tudo certo.". Depois, `py -3 ponte/rascunhos/contabilidades.py --honorarios
+--pedir` (só o pedido e o resumo). O resumo tem de dar perto de 89 empresas, com umas 64 pelo `id` e 23 pelo `nome`
 (anote a diferença e siga).
 
 ## 1. Os honorários de cada empresa (`--honorarios`)
