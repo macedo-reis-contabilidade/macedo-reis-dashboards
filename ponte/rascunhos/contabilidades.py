@@ -1,0 +1,2656 @@
+r"""contabilidades.py — rascunho da fila de 07/12/2026 (as contabilidades dos grupos 1 e 2 no jeito da empresa do teste).
+A ponte NÃO usa.
+
+Pra cada empresa dos grupos 1 e 2 com mês aberto (a lista que a função `ponte` do sistema manda, `tipo: 'contabil'`),
+faz o que as três filas do teste do fechamento fizeram numa só (17/11, 17/11 dos acertos e 24/11): lê o passado dela no
+Domínio, aponta os pontos a ajustar e deixa os arquivos pra importar — o que sempre entra (`arquivo.csv`) e o que só
+entra se o Domínio não lançar pela rotina (`se-nao-apurar.csv`, `se-nao-folha.csv`, `se-nao-fornecedores.csv`), cada um
+também no leiaute 37 do importador (`…-leiaute.txt`) —, a conferência, as marcas que travam a importação e o
+`relatorio.html`. No fim, o `indice.html` pra quem cuida da contabilidade.
+
+Tudo fica só no PC, em C:\ponte-dominio\fechamento\contabilidades\ (uma pasta por empresa, com o código do Domínio como
+nome). Na tela, a empresa é a posição dela na lista ("empresa 12 de 68"), nunca o código, e só contagens: nenhum valor,
+código de conta, CNPJ, número de guia ou dia de pagamento. Nada é importado nem gravado no Domínio.
+
+As consultas (ponte/rascunhos/contabilidades_*.sql) rodam por uma conexão aberta uma vez, pelo módulo da ponte
+(ponte/fonte_dominio.py, como o `dominio sql` abre), com a mesma trava do `dominio sql` (o `problema_da_consulta` antes e
+o `coluna_pessoal` nas colunas do resultado); o código da empresa entra no lugar do marcador só no corpo, sem os
+comentários, e a saída vai direto pra arquivo. O `dominio sql` não é chamado.
+
+    py -3 ponte/rascunhos/contabilidades.py --lista              a lista do sistema (grava o lista.json; na tela, as contagens)
+    py -3 ponte/rascunhos/contabilidades.py --empresa N          refaz a empresa N (a posição na lista)
+    py -3 ponte/rascunhos/contabilidades.py --todas [--de N]     refaz todas (a partir da N), parando entre uma e outra
+    py -3 ponte/rascunhos/contabilidades.py --indice             só o índice
+    py -3 ponte/rascunhos/contabilidades.py --leiaute            só o leiaute, a partir dos .csv de todas
+    py -3 ponte/rascunhos/contabilidades.py --resumo             as contagens de todas (pro DUVIDAS, sem empresa)
+    py -3 ponte/rascunhos/contabilidades.py --escolher           as quatro empresas de jeitos diferentes (a posição)
+    py -3 ponte/rascunhos/contabilidades.py --comparar-teste     a empresa do teste contra o teste\ (só contagens)
+    py -3 ponte/rascunhos/contabilidades.py --estrutura N        o que vai nos arquivos da empresa N, sem valor nem dia
+    --sem-consultar   refaz com as saídas já gravadas no PC, sem abrir o Domínio
+
+Este arquivo fica no repositório, que é público: nele não há código de empresa, código reduzido de conta nem valor.
+"""
+import argparse
+import collections
+import csv
+import datetime as dt
+import html
+import json
+import math
+import pathlib
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+from decimal import Decimal
+
+AQUI = pathlib.Path(__file__).resolve().parent
+RAIZ = AQUI.parents[1]
+for p in (str(RAIZ), str(AQUI)):
+    if p not in sys.path:
+        sys.path.insert(0, p)
+
+import teste_fechamento as tf          # noqa: E402  (os pedaços puros: meses, datas, a partida múltipla do contador)
+
+BASE = pathlib.Path(r'C:\ponte-dominio\fechamento\contabilidades')
+TESTE = pathlib.Path(r'C:\ponte-dominio\fechamento\teste')
+GUIAS = pathlib.Path(r'C:\ponte-dominio\receita\pagamentos')
+MODELO_GRUPOS = pathlib.Path(r'C:\ponte-dominio\fechamento\modelo_grupos.txt')
+
+FISCAL = set(range(4, 10)) | {11} | set(range(21, 30))
+CENTAVO = Decimal('0.01')
+UM_REAL = Decimal('1.00')
+PRONTO = 'pronto pra conferir'
+DECISAO = 'decisão de quem cuida da contabilidade'
+
+# Os códigos de receita do DARF da previdência pela DCTFWeb (os do teste_final.py, a fila de 24/11, menos o 1708: é o
+# IRRF sobre serviços de pessoa jurídica, que a revisão de 08/12 tirou da lista e pôs nas partes de outro imposto)
+PREVIDENCIA = {'1082', '1099', '1138', '1141', '1162', '1170', '1176', '1181', '1186', '1191', '1196', '1200', '1213',
+               '1646', '1656', '1733'}
+# As partes de outro imposto que o DARF da DCTFWeb pode trazer junto (o IRRF, o PIS, a Cofins): a guia vai marcada
+# "conferir" (o código vem com ou sem o zero da frente; o 1410 é o código do próprio DARF da DCTFWeb)
+NAO_PREVIDENCIA = {'0561', '561-', '561', '0588', '588-', '1708', '3208', '5952', '8109', '2172', '8301'}
+# Os outros DARF, pela marca da conta (o filtro do contabilidades_contas.sql): o código da receita, os 4 primeiros dígitos
+DARF_MARCA = {'2089': 'tem_irpj', '0220': 'tem_irpj', '3373': 'tem_irpj', '2372': 'tem_csll', '6012': 'tem_csll',
+              '8109': 'tem_pispasep', '6912': 'tem_pispasep', '8301': 'tem_pispasep', '2172': 'tem_cofins',
+              '5856': 'tem_cofins', '0561': 'tem_retido', '0588': 'tem_retido', '1708': 'tem_retido',
+              '3208': 'tem_retido', '5952': 'tem_retido'}
+ROTULO_TIPO = {
+    'das': 'as guias do DAS pelo Integra', 'inss': 'as guias da previdência pelo Integra',
+    'darf': 'os outros DARF pelo Integra', 'parcela': 'as parcelas de parcelamento pelo Integra',
+    'fechado': 'as guias pagas em mês fechado que faltam no Domínio',
+    'sem_integra': 'o DAS e a GPS sem o Integra', 'fgts': 'o FGTS', 'honorarios': 'os honorários',
+    'recebimento': 'o recebimento das vendas', 'par_fixo': 'os outros pares fixos do passado',
+    'apurar': 'a provisão dos impostos (se-nao-apurar)', 'folha': 'o pagamento da folha (se-nao-folha)',
+    'fornecedores': 'o pagamento dos fornecedores (se-nao-fornecedores)'}
+HORARIO_PROIBIDO = ((dt.time(6, 40), dt.time(7, 20)), (dt.time(8, 10), dt.time(9, 0)))   # com 10 min de folga antes
+
+
+# ================================================================================================ pedaços puros
+
+def reais(x):
+    return Decimal(str(x)).quantize(CENTAVO)
+
+
+def dia(s):
+    return dt.date.fromisoformat(str(s)[:10])
+
+
+def ref(m):
+    return tf.mm_aaaa(m)
+
+
+def ultimo(m):
+    return tf.data_no_mes(m, 31)
+
+
+def mes_seguinte(m, n=1):
+    """O mês `n` meses depois de 'AAAA-MM' (o mes_antes do teste_fechamento não anda pra frente: o laço dele com n
+    negativo não roda)."""
+    a, mm = map(int, m.split('-'))
+    t = a * 12 + mm - 1 + n
+    return f'{t // 12}-{t % 12 + 1:02d}'
+
+
+def mes_de(d):
+    return d.strftime('%Y-%m')
+
+
+def frac(x, base=1):
+    try:
+        return f'{float(x) / float(base):.2f}'.replace('.', ',') if base else '—'
+    except ZeroDivisionError:
+        return '—'
+
+
+def fora_do_horario(agora=None):
+    """True quando dá pra consultar o Domínio (fora das tarefas das 7h e das 8h30, com folga)."""
+    h = (agora or dt.datetime.now()).time()
+    return not any(a <= h < b for a, b in HORARIO_PROIBIDO)
+
+
+_COMENTARIO = re.compile(r'--[^\n]*|/\*.*?\*/', re.S)
+
+
+def corpo_da_consulta(texto, codigo):
+    """O corpo da consulta sem os comentários, com o código da empresa no lugar do marcador (só no corpo)."""
+    return _COMENTARIO.sub(' ', texto).replace('{EMPRESA}', str(int(codigo))).strip()
+
+
+def ehDasDoMes(g):
+    """A guia é o DAS de um mês (a regra do ehDasDoMes de assets/js/integracoes.js): o tipo 9, sem referência, sem parte
+    de dívida ativa ou de parcelamento, com o vencimento depois do mês do período de apuração."""
+    if not _mesmo_simples(g):
+        return False
+    pa, venc = str(g.get('periodo_apuracao') or '')[:7], str(g.get('vencimento') or '')[:7]
+    return bool(pa) and bool(venc) and venc > pa
+
+
+def ehParcelaDoSimples(g):
+    if not _mesmo_simples(g):
+        return False
+    pa, venc = str(g.get('periodo_apuracao') or '')[:7], str(g.get('vencimento') or '')[:7]
+    return bool(pa) and bool(venc) and venc <= pa
+
+
+def _mesmo_simples(g):
+    return (str(g.get('tipo_codigo')) == '9' and not str(g.get('referencia') or '').strip()
+            and not any(re.search(r'R D Ativa|D[ií]vida Ativa|Parcelamento', str((p or {}).get('receita') or ''), re.I)
+                        for p in (g.get('partes') or [])))
+
+
+def tipo_da_guia(g):
+    """das, parcela, das_outro, previdencia, darf ou outra (o DAE, o DJE)."""
+    t = str(g.get('tipo_codigo') or '').strip()
+    partes = g.get('partes') or []
+    codigos = {str(g.get('receita_codigo') or '')[:4]} | {str(p.get('receita_codigo') or '')[:4] for p in partes}
+    textos = ' '.join([str(g.get('receita') or '')] + [str(p.get('receita') or '') for p in partes]).upper()
+    if t == '9':
+        if ehDasDoMes(g):
+            return 'das'
+        if ehParcelaDoSimples(g) or 'PARCEL' in textos:
+            return 'parcela'
+        return 'das_outro'
+    if t == '4':
+        if 'PARCEL' in textos:
+            return 'parcela'
+        if codigos & PREVIDENCIA or 'PREVID' in textos:
+            return 'previdencia'
+        return 'darf'
+    return 'outra'
+
+
+def meses_da_guia(g, periodo, principal):
+    """O principal de cada mês que a guia do DAS paga (a regra do centavosPorMes de assets/js/integracoes.js, pelo
+    principal): a parte sem o período fica no mês da guia; sem partes, ou com um mês só, o principal da guia."""
+    m = collections.defaultdict(Decimal)
+    for p in g.get('partes') or []:
+        if not p:
+            continue
+        mes = str(p.get('periodo_apuracao') or '')[:7] or periodo
+        if not mes:
+            continue
+        if p.get('principal') is not None:
+            v = reais(p['principal'])
+        else:
+            v = reais(p.get('valor_total') or 0) - reais(p.get('multa') or 0) - reais(p.get('juros') or 0)
+        m[mes] += v
+    if len(m) <= 1 or abs(sum(m.values(), Decimal(0)) - principal) > UM_REAL:
+        return {periodo: principal}
+    return dict(m)
+
+
+class Guia:
+    def __init__(self, g):
+        self.tipo = tipo_da_guia(g)
+        self.pago = dia(g['arrecadado_em'])
+        self.periodo = str(g.get('periodo_apuracao') or '')[:7]
+        self.codigo = str(g.get('receita_codigo') or '')[:4]
+        self.codigos = {self.codigo} | {str(p.get('receita_codigo') or '')[:4] for p in g.get('partes') or []}
+        self.codigos.discard('')
+        self.total = reais(g['valor_total'])
+        self.multa = reais(g.get('multa') or 0)
+        self.juros = reais(g.get('juros') or 0)
+        self.principal = reais(g['principal']) if g.get('principal') is not None else self.total - self.multa - self.juros
+        self.fecha = abs(self.principal + self.multa + self.juros - self.total) <= CENTAVO
+        self.meses = meses_da_guia(g, self.periodo, self.principal) if self.tipo == 'das' else {self.periodo: self.principal}
+
+    @property
+    def ref(self):
+        """O mês (ou os meses, na guia de vários meses) que a guia paga, pro histórico."""
+        ms = sorted(m for m in self.meses if m)
+        if len(ms) > 1:
+            return f'{ref(ms[0])} A {ref(ms[-1])}'
+        return ref(ms[0] if ms else self.periodo)
+
+    @property
+    def do_mes(self):
+        ms = sorted(m for m in self.meses if m)
+        return ms[0] if ms else self.periodo
+
+    @property
+    def acrescimos(self):
+        return self.multa + self.juros
+
+    @property
+    def mes(self):
+        return mes_de(self.pago)
+
+
+# ================================================================================================ a lista do sistema
+
+def pedir_lista():
+    """Pede à função `ponte` os meses abertos de cada empresa e grava o lista.json. Devolve a lista ou None."""
+    from ponte import config
+    cfg = config.carregar()
+    if not cfg.existe or cfg.erro_leitura:
+        print('Não achei ou não consegui ler a configuração da ponte.')
+        return None
+    for campo in ('url', 'chave_publica', 'chave_ponte'):
+        if cfg.situacao('sistema', campo) != 'preenchido':
+            print(f'A configuração da ponte está sem o [sistema] {campo}.')
+            return None
+    chave = cfg.valor('sistema', 'chave_publica')
+    cab = {'apikey': chave, 'Authorization': f'Bearer {chave}', 'x-chave': cfg.valor('sistema', 'chave_ponte'),
+           'Content-Type': 'application/json'}
+    corpo = json.dumps({'versao': 1, 'tipo': 'contabil', 'pedir': 'meses'}).encode('utf-8')
+
+    class SemRedirecionar(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *a, **k):
+            return None
+
+    abrir = urllib.request.build_opener(SemRedirecionar())
+    try:
+        req = urllib.request.Request(cfg.valor('sistema', 'url'), data=corpo, method='POST', headers=cab)
+        with abrir.open(req, timeout=90) as r:
+            resposta = json.loads(r.read().decode('utf-8'))
+    except urllib.error.HTTPError as e:
+        try:
+            from ponte.receita.sistema import erro_da_resposta
+            detalhe = erro_da_resposta(e.read(2000))
+        except Exception:
+            detalhe = ''
+        print(f'A função recusou: HTTP {e.code}' + (f' — {detalhe}' if detalhe else ''))
+        return None
+    except Exception as e:
+        print(f'A função não respondeu ({type(getattr(e, "reason", e)).__name__}).')
+        return None
+    if not isinstance(resposta, dict) or not isinstance(resposta.get('empresas'), list) \
+            or not re.fullmatch(r'\d{4}-\d{2}', str(resposta.get('ate') or '')):
+        print('A resposta veio fora do formato.')
+        return None
+    resposta['recebida_em'] = dt.datetime.now().isoformat(timespec='seconds')
+    BASE.mkdir(parents=True, exist_ok=True)
+    (BASE / 'lista.json').write_text(json.dumps(resposta, ensure_ascii=False, indent=1), encoding='utf-8')
+    return resposta
+
+
+def ler_lista():
+    arq = BASE / 'lista.json'
+    if not arq.exists():
+        raise SystemExit('Sem o lista.json: rode antes   py -3 ponte/rascunhos/contabilidades.py --lista')
+    return json.loads(arq.read_text(encoding='utf-8'))
+
+
+def da_fila(lista):
+    """As empresas desta fila: as dos grupos 1 e 2 com mês aberto, na ordem da lista. A posição N é o índice + 1."""
+    return [e for e in lista['empresas'] if e.get('grupo') in (1, 2) and e.get('abertos')]
+
+
+def contagens_da_lista(lista):
+    c = collections.defaultdict(lambda: [0, 0])
+    for e in lista['empresas']:
+        c[e.get('grupo')][0] += 1
+        c[e.get('grupo')][1] += len(e.get('abertos') or [])
+    return c
+
+
+# ================================================================================================ o Domínio
+
+class Recusada(Exception):
+    pass
+
+
+class Dominio:
+    """A conexão com o Domínio, aberta uma vez pelo módulo da ponte, e as consultas com a trava do `dominio sql`."""
+
+    def __init__(self):
+        from ponte import config
+        from ponte.fonte_dominio import abrir_odbc
+        cfg = config.carregar()
+        if not cfg.existe or cfg.erro_leitura or cfg.situacao('dominio', 'conexao') != 'preenchido':
+            raise SystemExit('A configuração da ponte está sem a conexão com o Domínio.')
+        self._abrir = lambda: abrir_odbc(cfg.valor('dominio', 'conexao'))
+        self.con = self._abrir()
+
+    def reabrir(self):
+        """A conexão caiu: fecha a de antes e abre outra (um login a mais, só depois de uma queda). Se não abrir, a
+        rodada para (ConexaoPerdida): nunca um login a cada empresa, e com usuário ou senha recusados, não tente de novo."""
+        self.fechar()
+        time.sleep(20)
+        try:
+            self.con = self._abrir()
+        except Exception as y:
+            raise ConexaoPerdida(codigo_do_erro(y)) from None
+
+    def fechar(self):
+        try:
+            self.con.close()
+        except Exception:
+            pass
+
+    def rodar(self, nome, codigo, params, destino, rotulo):
+        from ponte.dominio import coluna_pessoal, interrogacoes, problema_da_consulta
+        texto = (AQUI / f'contabilidades_{nome}.sql').read_text(encoding='utf-8-sig')
+        corpo = corpo_da_consulta(texto, codigo)
+        problema = problema_da_consulta(corpo)
+        if problema:
+            raise Recusada(f'{nome}: {problema}')
+        if interrogacoes(corpo) != len(params):
+            raise Recusada(f'{nome}: a consulta espera {interrogacoes(corpo)} parâmetro(s)')
+        t0 = time.monotonic()
+        for vez in (1, 2):
+            try:
+                nomes, linhas = self._executar(corpo, params, nome, coluna_pessoal)
+                break
+            except Recusada:
+                raise
+            except Exception as x:
+                cod = codigo_do_erro(x)
+                if vez == 2 or not queda(x):
+                    raise FalhaNoDominio(f'{nome}: o Domínio respondeu com erro ({cod})') from None
+                print(f'  {rotulo} · {nome} · a conexão caiu ({cod}): abro outra e tento de novo')
+                self.reabrir()
+                t0 = time.monotonic()
+        seg = time.monotonic() - t0
+        rows = [dict(zip(nomes, (_para_json(v) for v in l))) for l in linhas]
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        destino.write_text(json.dumps({'consulta': nome, 'linhas': rows, 'segundos': round(seg, 1)}, ensure_ascii=False),
+                           encoding='utf-8')
+        print(f'  {rotulo} · {nome}{destino.stem[len(nome):]} · {len(rows)} linha(s) · {seg:.1f} s')
+        return seg
+
+
+    def _executar(self, corpo, params, nome, coluna_pessoal):
+        cur = self.con.cursor()
+        try:
+            if params:
+                cur.execute(corpo, list(params))
+            else:
+                cur.execute(corpo)
+            nomes = [str(d[0]).lower() for d in (cur.description or ())]
+            pessoais = [n for n in nomes if coluna_pessoal(n)]
+            if pessoais:
+                raise Recusada(f'{nome}: a consulta traria coluna de dado pessoal (nada foi gravado)')
+            return nomes, cur.fetchall()
+        finally:
+            try:
+                cur.close()
+            except Exception:
+                pass
+
+
+class FalhaNoDominio(Exception):
+    pass
+
+
+class ConexaoPerdida(Exception):
+    pass
+
+
+def queda(x):
+    """O erro é a conexão que caiu (e não um erro da consulta): o estado 08 do ODBC, o tempo esgotado ou a conexão
+    fechada."""
+    estado = codigo_do_erro(x).split()[0]
+    return estado.startswith('08') or estado in ('HYT00', 'HYT01', 'OperationalError') or 'closed' in str(x).lower()
+
+
+def codigo_do_erro(x):
+    """Só o estado do ODBC e o número do erro do SQL Anywhere (nunca a mensagem, que pode trazer o servidor)."""
+    a = getattr(x, 'args', ()) or ()
+    estado = str(a[0]) if a and re.fullmatch(r'[0-9A-Z]{5}', str(a[0])) else type(x).__name__
+    num = re.search(r'\((-\d{1,5})\)', str(a[1]) if len(a) > 1 else '')
+    return estado + (' ' + num.group(1) if num else '')
+
+
+def _para_json(v):
+    if v is None:
+        return None
+    if isinstance(v, (dt.datetime, dt.date)):
+        return v.isoformat()[:10] if isinstance(v, dt.date) and not isinstance(v, dt.datetime) else v.isoformat()
+    if isinstance(v, Decimal):
+        return str(v)
+    if isinstance(v, (bytes, bytearray, memoryview)):
+        return None
+    return v
+
+
+def periodo(item, ate):
+    """O período de uma empresa: os meses abertos, o primeiro, a referência (os 12 meses antes do primeiro) e a leitura."""
+    abertos = sorted(item['abertos'])
+    primeiro = abertos[0]
+    refs = tf.meses(tf.mes_antes(primeiro, 12), tf.mes_antes(primeiro, 1))
+    return abertos, primeiro, refs, tf.meses(refs[0], ate)
+
+
+def consultar(dom, codigo, item, ate, pasta, rotulo):
+    """Roda as consultas de uma empresa e grava cada saída em pasta/saida. Devolve os segundos."""
+    abertos, primeiro, refs, leitura = periodo(item, ate)
+    saida = pasta / 'saida'
+    if saida.exists():
+        for f in saida.glob('*.json'):
+            f.unlink()
+    try:
+        return _consultar(dom, codigo, ate, saida, rotulo, refs, leitura)
+    except BaseException:   # a leitura pela metade não fica (o --sem-consultar montaria com meses faltando)
+        for f in saida.glob('*.json'):
+            f.unlink()
+        raise
+
+
+def _consultar(dom, codigo, ate, saida, rotulo, refs, leitura):
+    ini, fim = f'{refs[0]}-01', ultimo(ate).isoformat()
+    antes = ultimo(tf.mes_antes(refs[0])).isoformat()
+    seg = 0.0
+    seg += dom.rodar('contas', codigo, (), saida / 'contas.json', rotulo)
+    seg += dom.rodar('empresa', codigo, (), saida / 'empresa.json', rotulo)
+    seg += dom.rodar('zeramento', codigo, (), saida / 'zeramento.json', rotulo)
+    seg += dom.rodar('saldo_inicial', codigo, (antes, antes), saida / 'saldo_inicial.json', rotulo)
+    seg += dom.rodar('contador', codigo, (ini, fim), saida / 'contador.json', rotulo)
+    seg += dom.rodar('valores', codigo, (f'{tf.mes_antes(refs[0], 2)}-01', fim), saida / 'valores.json', rotulo)
+    seg += dom.rodar('notas', codigo, (ini, fim), saida / 'notas.json', rotulo)
+    seg += dom.rodar('lancados', codigo, (ini, fim), saida / 'lancados.json', rotulo)
+    for m in leitura:
+        seg += dom.rodar('dia', codigo, (f'{m}-01', ultimo(m).isoformat()), saida / f'dia_{m}.json', rotulo)
+    return seg
+
+
+# ================================================================================================ os dados de uma empresa
+
+def _ler(arq):
+    return json.loads(arq.read_text(encoding='utf-8'))['linhas'] if arq.exists() else None
+
+
+class Dados:
+    """O que as consultas trouxeram de uma empresa, no PC."""
+
+    def __init__(self, pasta):
+        s = pasta / 'saida'
+        self.titulos = {}
+        if MODELO_GRUPOS.exists():
+            for l in tf._texto(MODELO_GRUPOS).splitlines()[1:]:
+                p = [c.strip() for c in l.split('|')]
+                if len(p) == 3:
+                    self.titulos[p[0]] = p[2]
+        self.contas = {}
+        for c in _ler(s / 'contas.json') or []:
+            c['grupo'] = str(c['grupo'] or '')
+            c['classificacao'] = str(c['classificacao'] or '')
+            self.contas[int(c['reduzido'])] = c
+        self.dia = []
+        for f in sorted(s.glob('dia_*.json')):
+            for r in _ler(f):
+                r['debito'], r['credito'] = int(r['debito'] or 0), int(r['credito'] or 0)
+                r['dia'] = dia(r['dia'])
+                r['mes'] = mes_de(r['dia'])
+                r['incluido'] = str(r['incluido'] or '')[:10]
+                r['soma'] = float(r['soma'] or 0)
+                self.dia.append(r)
+        self.contador = []
+        for r in _ler(s / 'contador.json') or []:
+            r['debito'], r['credito'] = int(r['debito'] or 0), int(r['credito'] or 0)
+            r['dia'] = dia(r['dia'])
+            r['mes'] = mes_de(r['dia'])
+            r['soma'] = float(r['soma'] or 0)
+            r['incluido'] = str(r['incluido'] or '')[:10]
+            r['tipo_lote'] = r.get('tipo_lote') or 'X'
+            r['cod_historico'] = int(r.get('cod_historico') or 0)
+            self.contador.append(r)
+        self.valores = collections.defaultdict(dict)
+        for r in _ler(s / 'valores.json') or []:
+            self.valores[str(r['competencia'])][r['tipo']] = float(r['valor'])
+        self.saldo_inicial = {int(r['reduzido']): float(r['saldo']) for r in _ler(s / 'saldo_inicial.json') or []}
+        self.notas = {(r['tipo'], str(r['mes'])): r for r in _ler(s / 'notas.json') or []}
+        self.lancados = []
+        for r in _ler(s / 'lancados.json') or []:
+            self.lancados.append({'dia': dia(r['dia']), 'lote': r['lote'], 'origem': r['origem'],
+                                  'debito': int(r['debito'] or 0), 'credito': int(r['credito'] or 0),
+                                  'valor': reais(r['valor']), 'incluido': str(r['incluido'] or '')[:10]})
+        emp = _ler(s / 'empresa.json') or []
+        self.empresa = emp[0] if emp else {}
+        self.zeramento = _ler(s / 'zeramento.json') or []
+
+    # -- as contas
+    def grupo(self, cta):
+        if not cta:
+            return 'PM'
+        return self.contas[cta]['grupo'] if cta in self.contas else '?'
+
+    def titulo(self, g):
+        if g == 'PM':
+            return 'partida múltipla'
+        return self.titulos.get(g, '(fora do plano modelo)')
+
+    def nome_conta(self, cta):
+        if not cta:
+            return ''
+        return f'{cta} · {self.grupo(cta)} {self.titulo(self.grupo(cta))}'
+
+    def lado(self, cta):
+        c = self.contas.get(cta)
+        if not c or not c.get('natureza'):
+            return None
+        n = str(c['natureza']).strip().upper()[:1]
+        if c.get('retificadora'):
+            n = 'C' if n == 'D' else 'D'
+        return n
+
+    def marca(self, cta, f):
+        return bool(self.contas.get(cta, {}).get(f))
+
+    def honorario(self, cta):           # o teste_fechamento.Par usa
+        return self.marca(cta, 'tem_honorario')
+
+    def de_resultado(self, cta):
+        g = self.grupo(cta)
+        return bool(cta) and g not in ('?', 'PM') and (g[:1] in '34' or (g[:2] == '51' and g[:3] != '514'))
+
+    def disponivel(self, cta):
+        return self.grupo(cta) in ('11101', '11102')
+
+    def analiticas(self, g=None, marca=None, usada=None, prefixo=None):
+        out = []
+        for c, r in sorted(self.contas.items(), key=lambda x: x[1]['classificacao']):
+            if g and r['grupo'] != g:
+                continue
+            if prefixo and not r['grupo'].startswith(prefixo):
+                continue
+            if marca and not r.get(marca):
+                continue
+            if usada is not None and bool(r.get('usada')) != usada:
+                continue
+            out.append(c)
+        return out
+
+    # -- os números de cada mês
+    def vendas(self, m):
+        return sum(r['soma'] for r in self.dia if r['mes'] == m and r['origem'] in FISCAL
+                   and self.grupo(r['credito'])[:3] == '411')
+
+    def compras(self, m):
+        return sum(r['soma'] for r in self.dia if r['mes'] == m and r['origem'] in FISCAL
+                   and self.grupo(r['debito']) == '11501')
+
+    def saldos(self, primeiro_mes, ate):
+        """O saldo de cada conta (débito − crédito) no fim de cada mês, de antes de `primeiro_mes` até `ate`."""
+        s = dict(self.saldo_inicial)
+        out = {tf.mes_antes(primeiro_mes): dict(s)}
+        mov = collections.defaultdict(lambda: collections.defaultdict(float))
+        for r in self.dia:
+            if r['debito']:
+                mov[r['mes']][r['debito']] += r['soma']
+            if r['credito']:
+                mov[r['mes']][r['credito']] -= r['soma']
+        for m in tf.meses(primeiro_mes, ate):
+            for c, v in mov[m].items():
+                s[c] = s.get(c, 0.0) + v
+            out[m] = dict(s)
+        return out
+
+    def resultado(self, m):
+        t = 0.0
+        for r in self.dia:
+            if r['mes'] != m or r['origem'] == 2:
+                continue
+            if self.de_resultado(r['credito']):
+                t += r['soma']
+            if self.de_resultado(r['debito']):
+                t -= r['soma']
+        return t
+
+
+# ================================================================================================ os lançamentos dos arquivos
+
+class Lanc:
+    """Um lançamento dos arquivos. Na partida múltipla, uma linha por perna, com o outro lado vazio e o mesmo lote."""
+
+    def __init__(self, data, debito, credito, valor, historico, regra, fonte, conferir='', do_mes=None, lote=None,
+                 tipo=''):
+        self.data, self.debito, self.credito = data, debito or '', credito or ''
+        self.valor = reais(valor)
+        self.historico, self.regra, self.fonte, self.conferir = historico, regra, fonte, conferir
+        self.mes = mes_de(data)
+        self.do_mes = do_mes or self.mes
+        self.lote, self.tipo = lote, tipo
+
+
+class Arquivo:
+    def __init__(self, nome, quando):
+        self.nome, self.quando, self.linhas, self._lote, self.ja, self.sem_lado = nome, quando, [], 0, [], 0
+
+    def simples(self, *a, **k):
+        l = Lanc(*a, **k)
+        if not (l.debito and l.credito):   # a partida de um lado só não vai pro arquivo (o importador recusa)
+            self.sem_lado += 1
+            return False
+        self.linhas.append(l)
+        return True
+
+    def multipla(self, data, debitos, credito, total, historico, regra, fonte, conferir='', do_mes=None, tipo=''):
+        self._lote += 1
+        for c, v in debitos:
+            self.linhas.append(Lanc(data, c, '', v, historico, regra, fonte, conferir, do_mes, self._lote, tipo))
+        self.linhas.append(Lanc(data, '', credito, total, historico, regra, fonte, conferir, do_mes, self._lote, tipo))
+
+    def ordenar(self):
+        self.linhas.sort(key=lambda l: (l.data, l.lote or 0, l.credito != '', str(l.debito), str(l.credito)))
+
+    def lotes(self):
+        out, vistos = [], {}
+        for l in self.linhas:
+            if l.lote is None:
+                out.append([l])
+            elif l.lote in vistos:
+                vistos[l.lote].append(l)
+            else:
+                vistos[l.lote] = [l]
+                out.append(vistos[l.lote])
+        return out
+
+    def contagem(self):
+        return collections.Counter(g[0].tipo for g in self.lotes())
+
+
+COLUNAS = ['mes', 'data', 'conta_debito', 'conta_credito', 'valor', 'codigo_historico', 'historico', 'regra',
+           'fonte_do_valor', 'conferir', 'do_mes', 'lote']
+
+
+def escrever_csv(caminho, arq):
+    with open(caminho, 'w', encoding='utf-8-sig', newline='') as f:
+        w = csv.writer(f, delimiter=';', quoting=csv.QUOTE_MINIMAL)
+        w.writerow(COLUNAS)
+        for l in arq.linhas:
+            w.writerow([ref(l.mes), tf.br(l.data), l.debito, l.credito, f'{l.valor:.2f}'.replace('.', ','), '',
+                        l.historico, l.regra, l.fonte, l.conferir, ref(l.do_mes), l.lote or ''])
+
+
+def ascii_maiusculo(s):
+    import unicodedata
+    t = ''.join(c for c in unicodedata.normalize('NFD', str(s)) if unicodedata.category(c) != 'Mn')
+    return t.upper().encode('ascii', 'replace').decode('ascii')
+
+
+def escrever_leiaute(caminho, lotes, documento):
+    """O leiaute 37 do importador (a fila de 24/11): |0000|inscrição|, e cada lançamento num |6000|tipo|||| com as
+    |6100|data|débito|crédito|valor|código do histórico|histórico|usuário|filial| dele; a marca "conferir" não vai."""
+    linhas = [f'|0000|{documento or ""}|']
+    for grupo in lotes:
+        linhas.append(f'|6000|{"C" if len(grupo) > 1 else "X"}||||')
+        for l in grupo:
+            linhas.append(f'|6100|{l["data"]}|{l["debito"]}|{l["credito"]}|{l["valor"]}||'
+                          f'{ascii_maiusculo(l["historico"])}|||')
+    caminho.write_bytes(('\r\n'.join(linhas) + '\r\n').encode('cp1252'))
+
+
+def lotes_do_arquivo(arq):
+    return [[{'data': tf.br(l.data), 'debito': l.debito, 'credito': l.credito,
+              'valor': f'{l.valor:.2f}'.replace('.', ','), 'historico': l.historico} for l in g] for g in arq.lotes()]
+
+
+def lotes_do_csv(caminho):
+    """Os lotes de um .csv já gravado (pro --leiaute)."""
+    with open(caminho, encoding='utf-8-sig', newline='') as f:
+        linhas = list(csv.DictReader(f, delimiter=';'))
+    out, vistos = [], {}
+    for r in linhas:
+        x = {'data': r['data'], 'debito': r['conta_debito'], 'credito': r['conta_credito'], 'valor': r['valor'],
+             'historico': r['historico']}
+        lote = r.get('lote') or ''
+        if not lote:
+            out.append([x])
+        elif lote in vistos:
+            vistos[lote].append(x)
+        else:
+            vistos[lote] = [x]
+            out.append(vistos[lote])
+    return out
+
+
+# ================================================================================================ o passado (os pares)
+
+TIPOS_FONTE = {'imposto_44': 'o DAS', 'inss': 'a GPS', 'fgts': 'o FGTS', 'bruto_socios': 'o pró-labore bruto',
+               'liquido_socios': 'o pró-labore líquido', 'liquido_folha': 'o líquido da folha',
+               'liquido_total': 'o líquido da folha e do pró-labore'}
+
+
+def rotulo_fonte(t):
+    if t in TIPOS_FONTE:
+        return TIPOS_FONTE[t]
+    if t and t.startswith('imposto_'):
+        return f'o imposto {t[8:]} apurado no Domínio'
+    return t or ''
+
+
+class Padrao:
+    """Um par de contas (débito, crédito) do contador nos meses do passado de referência."""
+
+    def __init__(self, d, par, lancs, n_meses, limite):
+        self.d, self.par, self.lancs = d, par, lancs
+        self.meses = sorted({l.mes for l in lancs})
+        self.n_meses = n_meses
+        self.fixo = limite is not None and len(self.meses) >= limite
+        self.dias = [l.dia.day for l in lancs]
+        self.dia_comum = tf.moda(self.dias)
+        self.um_por_mes = all(c == 1 for c in collections.Counter(l.mes for l in lancs).values())
+        cods = [l.cod for l in lancs]
+        self.cod = cods[0] if cods and cods[0] and all(c == cods[0] for c in cods) else 0
+        self.pm = sum(1 for l in lancs if l.pm)
+        self.fonte, self.tipo, self.desloc = self._fonte()
+
+    @property
+    def grupos(self):
+        return self.d.grupo(self.par[0]), self.d.grupo(self.par[1])
+
+    def _fonte(self):
+        d = self.d
+        n = len(self.lancs)
+        cont = collections.Counter()
+        desloc = collections.defaultdict(collections.Counter)
+        for l in self.lancs:
+            vistos = set()
+            for k in (0, 1):
+                comp = tf.mes_antes(l.mes, k)
+                for t, v in d.valores.get(comp, {}).items():
+                    if t not in TIPOS_FONTE and not t.startswith('imposto_'):
+                        continue
+                    if v and abs(v - l.valor) <= 1.0:
+                        if t not in vistos:
+                            cont[t] += 1
+                            vistos.add(t)
+                        desloc[t][k] += 1
+        if cont:
+            t, k = cont.most_common(1)[0]
+            if k >= max(2, (n + 1) // 2):
+                nd = 1 if desloc[t][1] >= desloc[t][0] else 0
+                return rotulo_fonte(t) + (' da competência anterior' if nd else ' do mês'), t, nd
+        vs = [l.valor for l in self.lancs]
+        if len(vs) >= 2 and self.um_por_mes and min(vs) > 0 and max(vs) / min(vs) <= 1.01:
+            return 'valor fixo', 'fixo', 0
+        return 'não casou', None, 0
+
+
+# ================================================================================================ uma empresa
+
+class Empresa:
+    def __init__(self, item, ate, pasta, pos=None, total=None):
+        self.item, self.ate, self.pasta, self.pos, self.total = item, ate, pasta, pos, total
+        self.grupo_jeito = item['grupo']
+        self.abertos, self.primeiro, self.refs, self.leitura = periodo(item, ate)
+        self.abertos_set = set(self.abertos)
+        self.andamento = set(item.get('em_andamento') or [])
+        self.inicio = item.get('inicio')
+        self.d = Dados(pasta)
+        self.decisao, self.avisos, self.dominio, self.cliente, self.fora = [], [], [], [], []
+        self.final = Arquivo('arquivo.csv', 'sempre')
+        self.se_nao = {k: Arquivo(f'se-nao-{k}.csv', q) for k, q in (
+            ('apurar', 'se a apuração dos meses abertos não for rodada no Domínio'),
+            ('folha', 'se a integração da folha não lançar o pagamento'),
+            ('fornecedores', 'se a integração das entradas não lançar o pagamento dos fornecedores'))}
+        self.resumo = {}
+        self.pares_gerados, self.pares_fora, self.folha_contas, self.darf_do_passado = [], [], {}, {}
+        self.hon_gerado, self.recebimento, self.fornecedores = False, None, None
+        self.guias_fora, self.guias_ja, self.prova_guias, self.documento = collections.Counter(), 0, [], ''
+
+    # ------------------------------------------------------------------------------------------- o período
+    def fechado_no_escritorio(self, m):
+        """O mês antes do primeiro aberto que o escritório fechou (o que vem antes de 2025 o Controle não tem: conta
+        como fechado, se a empresa já estava no Controle desde o começo dele)."""
+        if m in self.abertos_set or m > self.ate:
+            return False
+        if m < '2025-01':
+            return not self.inicio or self.inicio <= '2025-01'
+        return bool(self.inicio) and m >= self.inicio
+
+    def preparar(self):
+        d = self.d
+        self.tem_lanc = {m for m in self.leitura if any(r['mes'] == m and r['origem'] != 2 for r in d.dia)}
+        self.padrao = [m for m in self.refs if self.fechado_no_escritorio(m)]
+        self.padrao_com = [m for m in self.padrao if m in self.tem_lanc]
+        n = len(self.padrao_com)
+        if not self.padrao:
+            self.situacao = 'nova'
+        elif n >= 6:
+            self.situacao = 'com passado'
+        else:
+            self.situacao = 'parcial'
+        self.limite = math.ceil(10 * n / 12) if n >= 3 else None
+        lancs = [l for l in tf.lancamentos_do_contador(d, self.refs[0], self.refs[-1]) if l.mes in self.padrao_com]
+        por, sem_par = collections.defaultdict(list), collections.defaultdict(list)
+        for l in lancs:
+            (por if l.debito and l.credito else sem_par)[l.par].append(l)
+        self.pm_fora = [(Padrao(d, p, ls, n, self.limite), 'partida múltipla de vários pra vários: sem par por perna')
+                        for p, ls in sem_par.items()]
+        self.lancs_passado = lancs
+        self.pares = [Padrao(d, p, ls, n, self.limite)
+                      for p, ls in sorted(por.items(), key=lambda x: (-len({l.mes for l in x[1]}), x[0]))]
+        self.vab = self.media([d.vendas(m) for m in self.abertos])
+        self.cab = self.media([d.compras(m) for m in self.abertos])
+        self.vref = self.media([d.vendas(m) for m in self.padrao_com])
+        self.S = d.saldos(self.refs[0], self.ate)
+
+    @staticmethod
+    def media(xs):
+        xs = [x for x in xs if x > 0.005]
+        return sum(xs) / len(xs) if xs else 0.0
+
+    # ------------------------------------------------------------------------------------------- as contas
+    def meses_sem_nada(self):
+        """Os meses abertos sem nada no Domínio (sem lançamento, nota nem folha) e sem guia paga no Integra: provável
+        sem movimento, a Adaini marca no Controle, e ficam sem arquivo (a fila, 1.1)."""
+        d = self.d
+        pagos = {g.mes for g in self.guias or []}
+        self.sem_nada = []
+        for m in self.abertos:
+            lanc = any(r['mes'] == m and r['origem'] != 2 for r in d.dia)
+            notas = any(k[1] == m and (v.get('notas') or 0) for k, v in d.notas.items())
+            folha = any(t in d.valores.get(m, {}) for t in ('bruto_socios', 'bruto_folha', 'liquido_total'))
+            if not lanc and not notas and not folha and m not in pagos:
+                self.sem_nada.append(m)
+        self.sem_nada_set = set(self.sem_nada)
+        self.pulados = collections.Counter()
+
+    def contas_chave(self):
+        d = self.d
+        uso = collections.Counter()
+        for r in d.dia:
+            for c in (r['debito'], r['credito']):
+                if c:
+                    uso[c] += r['linhas']
+        caixas = sorted(d.analiticas('11101'), key=lambda c: (-uso[c], c))
+        self.cx = caixas[0] if caixas else None
+        self.bancos = [c for c in d.analiticas('11102') if uso[c]]
+        if not self.cx:
+            self.decisao.append('o plano não tem conta de caixa (o grupo 11101): nenhum pagamento foi gerado; quem '
+                                'cuida da contabilidade escolhe a conta')
+        # a conta de juros e multas: a das partidas múltiplas do contador no passado; sem ela, a analítica de despesas
+        # financeiras com juros ou multa na descrição (no filtro)
+        lotes = collections.defaultdict(list)
+        for r in d.contador:
+            if r['mes'] < self.primeiro:
+                lotes[r['lote']].append(r)
+        juros = [r['debito'] for rs in lotes.values() if len(rs) > 1 for r in rs
+                 if r['debito'] and (d.grupo(r['debito']) == '32205' or d.marca(r['debito'], 'tem_juros'))
+                 and d.de_resultado(r['debito'])]
+        self.pernas_juros = collections.Counter(
+            sum(1 for r in rs if r['debito'] in set(juros)) for rs in lotes.values() if len(rs) > 1)
+        self.juros = tf.moda(juros)
+        self.juros_de = 'a do passado' if self.juros else None
+        if not self.juros:
+            cand = d.analiticas('32205', 'tem_juros')
+            self.juros = cand[0] if cand else None
+            self.juros_de = 'a do plano (despesas financeiras com juros na descrição)' if self.juros else None
+        # o regime, pelo que o Domínio apura e pelas guias
+        self.simples = any('imposto_44' in v for v in d.valores.values())
+
+    def passado_pagamento(self, tipo):
+        """O par do passado (do contador) que paga o que casa com `tipo` (o DAS, a GPS, o FGTS): (débito, crédito,
+        padrão) — o do par com mais meses."""
+        cand = [p for p in self.pares if p.tipo == tipo and self.d.disponivel(p.par[1])]
+        return cand[0] if cand else None
+
+    def credito_da_rotina(self, origens, filtro, valor_tipo=None):
+        """A conta que a rotina (as origens) credita, dentre as que passam no filtro: a que mais casa com o valor do
+        Domínio (o tipo, no mesmo mês); sem o valor, a mais frequente."""
+        d = self.d
+        cont = collections.Counter()
+        casa = collections.Counter()
+        for r in d.dia:
+            if r['origem'] in origens and r['credito'] and filtro(r['credito']):
+                cont[r['credito']] += 1
+                if valor_tipo:
+                    v = d.valores.get(r['mes'], {}).get(valor_tipo)
+                    if v and abs(v - r['soma']) <= 1.0:
+                        casa[r['credito']] += 1
+        if casa:
+            return casa.most_common(1)[0][0]
+        return cont.most_common(1)[0][0] if cont else None
+
+    def unica(self, cands):
+        cands = list(dict.fromkeys(cands))
+        return cands[0] if len(cands) == 1 else None
+
+    def contas_dos_impostos(self):
+        d = self.d
+        # o DAS
+        p = self.passado_pagamento('imposto_44')
+        prov = self.credito_da_rotina({10}, lambda c: d.grupo(c)[:1] == '2', 'imposto_44')
+        self.das_de, self.p_das = None, p
+        if p:
+            self.conta_das, self.das_de = p.par[0], 'o passado (o par em que o contador pagava o DAS)'
+            if prov and prov != p.par[0]:
+                self.avisos.append(f'o DAS: em {len(p.meses)} meses do passado o contador pagava contra a conta '
+                                   f'{d.grupo(p.par[0])}, e a apuração provisiona na {d.grupo(prov)}: valeu a do passado')
+        elif prov:
+            self.conta_das, self.das_de = prov, 'a conta que a apuração do Domínio credita'
+        else:
+            u = self.unica(d.analiticas('21401', 'tem_simples')) or self.unica(d.analiticas('21401'))
+            self.conta_das, self.das_de = u, ('a única conta de imposto a recolher do plano (o grupo 21401)' if u else None)
+        self.das_so_plano = not p and not prov
+        self.das_direto = bool(self.conta_das) and d.de_resultado(self.conta_das)
+        # o DAS só do plano só é pago se o se-nao-apurar puder provisionar (o par digitado do passado, ou uma conta só
+        # de impostos sobre vendas, o grupo 41203)
+        dig = any(pp.fixo and pp.par[1] == self.conta_das and pp.tipo == 'imposto_44' for pp in self.pares)
+        self.das_provisionavel = bool(dig or self.unica(d.analiticas('41203', usada=True))
+                                      or self.unica(d.analiticas('41203')))
+        # a previdência
+        p = self.passado_pagamento('inss')
+        prov = self.credito_da_rotina({13}, lambda c: d.grupo(c) == '21502' and not d.marca(c, 'tem_fgts'))
+        self.p_inss = p
+        if p:
+            self.conta_inss, self.inss_de = p.par[0], 'o passado (o par em que o contador pagava a guia)'
+            if prov and prov != p.par[0]:
+                self.avisos.append(f'a previdência: o contador pagava contra a conta {d.grupo(p.par[0])}, e a folha '
+                                   f'provisiona na {d.grupo(prov)}: valeu a do passado')
+        elif prov:
+            self.conta_inss, self.inss_de = prov, 'a conta que a folha integrada credita'
+        else:
+            u = self.unica([c for c in d.analiticas('21502', 'tem_inss') if not d.marca(c, 'tem_fgts')])
+            self.conta_inss, self.inss_de = u, ('a única conta de INSS do plano (o grupo 21502)' if u else None)
+        self.inss_so_plano = not p and not prov
+        # o FGTS
+        p = self.passado_pagamento('fgts')
+        prov = self.credito_da_rotina({13}, lambda c: d.grupo(c)[:3] == '215' and d.marca(c, 'tem_fgts'), 'fgts')
+        self.p_fgts = p
+        if p:
+            self.conta_fgts, self.fgts_de = p.par[0], 'o passado'
+        elif prov:
+            self.conta_fgts, self.fgts_de = prov, 'a conta que a folha integrada credita'
+        else:
+            u = self.unica([c for c in d.analiticas(prefixo='215', marca='tem_fgts')])
+            self.conta_fgts, self.fgts_de = u, ('a única conta de FGTS do plano' if u else None)
+        self.fgts_so_plano = not p and not prov
+        # o parcelamento: só a conta que o passado mostra (débito do contador)
+        parc = [l.debito for l in self.lancs_passado if d.marca(l.debito, 'tem_parcelamento')
+                and d.grupo(l.debito)[:1] == '2']
+        self.conta_parcelamento = tf.moda(parc)
+
+    # ------------------------------------------------------------------------------------------- as guias do Integra
+    def ler_guias(self):
+        doc = re.sub(r'\D', '', str(self.d.empresa.get('documento') or ''))
+        self.documento = doc
+        self.guias = None
+        if len(doc) == 14 and (GUIAS / f'{doc}.json').exists():
+            self.guias = [Guia(g) for g in json.loads((GUIAS / f'{doc}.json').read_text(encoding='utf-8'))
+                          .get('documentos') or []]
+
+    def no_dominio(self, conta, valor, meses, total=None, dia_=None, so_no_dia=False):
+        """O Domínio já debitou a conta com esse valor (o principal, ou o total na partida múltipla), nesses meses, com
+        qualquer contrapartida? Cada lançamento do Domínio vale pra um só (o imposto de valor igual todo mês não casa
+        com o pagamento de outra competência): primeiro o do mesmo dia, depois o mais perto."""
+        if not hasattr(self, '_usados_dom'):
+            self._usados_dom = set()
+        cands = []
+        for i, r in enumerate(self.d.lancados):
+            if i in self._usados_dom or r['debito'] != conta or mes_de(r['dia']) not in meses or r['origem'] == 2:
+                continue
+            if so_no_dia and r['dia'] != dia_:
+                continue
+            if abs(r['valor'] - valor) <= UM_REAL or (total is not None and abs(r['valor'] - total) <= UM_REAL):
+                cands.append((0 if dia_ and r['dia'] == dia_ else 1, abs((r['dia'] - (dia_ or r['dia'])).days), i))
+        if not cands:
+            return False
+        self._usados_dom.add(min(cands)[2])
+        return True
+
+    def conta_da_guia(self, g):
+        """(conta, de onde) da guia, ou (None, porquê)."""
+        d = self.d
+        if g.tipo == 'das':
+            if not self.conta_das:
+                return None, 'sem a conta do DAS'
+            if self.das_so_plano and not self.das_provisionavel:
+                return None, ('sem a provisão do DAS (nem no Domínio, nem no se-nao-apurar) e sem o passado: a conta do '
+                              f'plano seria a {d.grupo(self.conta_das)}')
+            return self.conta_das, self.das_de
+        if g.tipo == 'previdencia':
+            if not self.conta_inss:
+                return None, 'sem a conta do INSS'
+            if self.inss_so_plano:
+                return None, ('sem a provisão do INSS (a folha integrada não credita conta de INSS) e sem o passado: a '
+                              f'conta do plano seria a {d.grupo(self.conta_inss)}')
+            return self.conta_inss, self.inss_de
+        if g.tipo == 'parcela':
+            return (self.conta_parcelamento, 'a conta do parcelamento do passado') if self.conta_parcelamento else \
+                (None, 'sem a conta do parcelamento no passado')
+        if g.tipo == 'darf':
+            if self.simples:
+                return None, 'outro DARF numa empresa do Simples'
+            # pela provisão: um crédito de passivo, de uma rotina, do mesmo valor, no mês do período ou até 3 depois
+            alvo = {g.periodo, mes_seguinte(g.periodo), mes_seguinte(g.periodo, 2), mes_seguinte(g.periodo, 3)}
+            # pela apuração ou pela folha integrada (a fila); o retido, também pela escrita fiscal das entradas
+            retido = DARF_MARCA.get(g.codigo) == 'tem_retido'
+            cs = {r['credito'] for r in d.dia if r['mes'] in alvo and r['credito']
+                  and (r['origem'] in (10, 13) or (retido and r['origem'] in FISCAL))
+                  and d.grupo(r['credito'])[:1] == '2' and abs(r['soma'] - float(g.principal)) <= 1.0}
+            if len(cs) == 1:
+                return cs.pop(), 'a conta que a provisão daquele imposto credita'
+            # pelo passado: o que o contador debitou na guia do mesmo código
+            c = self.darf_do_passado.get(g.codigo)
+            if c:
+                return c, 'o passado (a guia do mesmo código)'
+            marca = DARF_MARCA.get(g.codigo)
+            u = self.unica(d.analiticas(prefixo='21', marca=marca)) if marca else None
+            if u and any(r['origem'] == 10 and r['credito'] == u for r in d.dia):   # só a que a apuração já provisionou
+                return u, 'a única conta do plano com o nome do imposto (a que a apuração do Domínio credita)'
+            return None, f'sem a conta do DARF de código {g.codigo}'
+        return None, 'outra guia'
+
+    def guias_e_prova(self):
+        """A prova das guias no passado (antes do arquivo: a guia paga em mês fechado só entra quando falta no Domínio)
+        e as guias dos meses abertos."""
+        d = self.d
+        self.darf_do_passado = {}
+        self.prova_guias = []          # (guia, lançamento ou None, resultado)
+        if self.guias is None:
+            return
+        lancs = self.lancs_passado
+        total = {}
+        for r in d.contador:
+            if r['credito'] and not r['debito']:
+                total[r['lote']] = reais(r['soma'])
+        contas = {c for c in (self.conta_das, self.conta_inss, self.conta_fgts) if c}
+        # só as guias que o gerador geraria: o DAS e a previdência; os outros DARF fora do Simples; a parcela, só com a
+        # conta do parcelamento no passado
+        tipos = {'das', 'previdencia'} | ({'darf'} if not self.simples else set()) | (
+            {'parcela'} if self.conta_parcelamento else set())
+        gs = [g for g in self.guias if g.tipo in tipos and g.mes in self.padrao_com]
+        usados = set()
+        for passo in ('dia', 'valor'):
+            for g in gs:
+                if id(g) in usados:
+                    continue
+                conta = self.conta_da_guia(g)[0] if g.tipo != 'darf' or self.simples else None
+                for i, l in enumerate(lancs):
+                    if i in usados or not d.disponivel(l.credito) and not l.pm:
+                        continue
+                    if conta and l.debito != conta:
+                        continue
+                    if not conta and (d.grupo(l.debito)[:1] != '2' or d.disponivel(l.debito)):
+                        continue
+                    vale = abs(reais(l.valor) - g.principal) <= UM_REAL or (
+                        l.pm and abs(total.get(l.lote, Decimal(0)) - g.total) <= UM_REAL)
+                    entre = abs((l.dia.year - g.pago.year) * 12 + l.dia.month - g.pago.month)
+                    if vale and (l.dia == g.pago if passo == 'dia' else entre <= 1):
+                        usados |= {i, id(g)}
+                        k = 'no dia e no valor' if l.dia == g.pago else 'só no valor'
+                        self.prova_guias.append((g, l, k))
+                        if g.tipo == 'darf':
+                            self.darf_do_passado.setdefault(g.codigo, l.debito)
+                        break
+        for g in gs:
+            if id(g) not in usados:
+                self.prova_guias.append((g, None, 'falta no Domínio'))
+        self.guias_usados = usados
+
+    def gerar_guias(self):
+        d = self.d
+        a = self.final
+        self.guias_fora = collections.Counter()
+        self.guias_ja = self.guias_passado_ja = 0
+        if not self.cx:
+            return
+        separar = max(self.pernas_juros, default=1) > 1
+        janela = (f'{self.primeiro}-01', ultimo(self.ate).isoformat())
+        faltam = {id(g) for g, l, k in self.prova_guias if l is None}
+        self.folha_inss = collections.defaultdict(Decimal)
+        for r in d.dia:
+            if r['origem'] == 13 and self.conta_inss and r['credito'] == self.conta_inss:
+                self.folha_inss[r['mes']] += reais(r['soma'])
+        self.folha_inss = dict(self.folha_inss)
+        # 1) o que entra em jogo: a guia paga num mês aberto ('aberto'), a paga num mês fechado entre os abertos
+        # ('entre') e a do passado de referência que a prova dá como faltando nos lançamentos do contador ('passado')
+        cand, sem_conta = [], collections.defaultdict(list)
+        for g in sorted(self.guias or [], key=lambda g: (g.pago, g.tipo, g.periodo)):
+            dentro = janela[0] <= g.pago.isoformat() <= janela[1]
+            if g.tipo in ('outra', 'das_outro'):
+                if dentro:
+                    self.guias_fora['outra guia (DAE, DJE ou DAS de dívida ativa)'] += 1
+                continue
+            do_passado = id(g) in faltam
+            if not dentro and not do_passado:
+                continue
+            conta, de_onde = self.conta_da_guia(g)
+            if not conta:
+                self.guias_fora[de_onde] += 1
+                if g.tipo != 'darf' or not self.simples:
+                    sem_conta[(nome_guia(g), de_onde, sugestao(g))].append(g)
+                continue
+            cat = 'aberto' if dentro and g.mes in self.abertos_set else ('passado' if do_passado else 'entre')
+            cand.append((g, cat, conta))
+        for (nome, de_onde, sug), gs in sem_conta.items():
+            ps = sorted({g.periodo for g in gs})
+            self.decisao.append(f'{len(gs)} guia(s) {nome} ({ref(ps[0])}' + (f' a {ref(ps[-1])}' if len(ps) > 1 else '')
+                                + f'): {de_onde} — não gerada(s); a conta sugerida pelo plano modelo: {sug}')
+        # 2) o que o Domínio já tem (a regra do dobro da fila: a conta do imposto debitada com o mesmo valor, no mês do
+        # pagamento ou no seguinte, com qualquer contrapartida e qualquer origem). Cada lançamento vale pra uma guia só;
+        # o que a prova casou com outra guia não vale; primeiro o do mesmo dia, de todas, depois o mais perto; as guias
+        # dos meses abertos antes das do passado (a do passado não toma o lançamento de uma guia de mês aberto)
+        if not hasattr(self, '_usados_dom'):
+            self._usados_dom = set()
+        casados = {(l.dia, l.lote, l.debito) for g, l, k in self.prova_guias if l is not None}
+        for i, r in enumerate(d.lancados):
+            if (r['dia'], r['lote'], r['debito']) in casados:
+                self._usados_dom.add(i)
+        ja = set()
+        for so_no_dia in (True, False):
+            for cat in ('aberto', 'entre', 'passado'):
+                for g, c, conta in cand:
+                    if c != cat or id(g) in ja:
+                        continue
+                    if self.no_dominio(conta, g.principal, {g.mes, mes_seguinte(g.mes)}, g.total, g.pago,
+                                       so_no_dia=so_no_dia):
+                        ja.add(id(g))
+        # 3) a guia do passado só entra quando o imposto a recolher, no fim do último mês fechado, ainda tem o saldo
+        # (a provisão sem o pagamento): senão o pagamento pode ter ido junto com outro, ou noutra conta — decisão
+        cobre = {}
+        fim_fechado = tf.mes_antes(self.primeiro)
+        sem_saldo = collections.defaultdict(list)
+        for g, c, conta in cand:
+            if c != 'passado' or id(g) in ja:
+                continue
+            if conta not in cobre:
+                cobre[conta] = Decimal(str(-self.S.get(fim_fechado, {}).get(conta, 0))).quantize(CENTAVO)
+            if g.principal <= cobre[conta] + UM_REAL:
+                cobre[conta] -= g.principal
+            else:
+                sem_saldo[conta].append(g)
+                ja.add(id(g))
+        for conta, gs in sem_saldo.items():
+            ps = sorted({g.periodo for g in gs})
+            self.decisao.append(f'{len(gs)} guia(s) paga(s) em mês fechado que falta(m) nos lançamentos do Domínio '
+                                f'({ref(ps[0])}' + (f' a {ref(ps[-1])}' if len(ps) > 1 else '') + f'): o saldo da conta '
+                                f'{d.grupo(conta)} no fim de {ref(fim_fechado)} não cobre o pagamento (pode ter sido '
+                                'lançado junto com outro, ou noutra conta) — não gerada(s)')
+        # 4) o arquivo
+        for g, c, conta in cand:
+            if id(g) in ja:
+                self.guias_ja += 1
+                if c == 'passado':
+                    self.guias_passado_ja += 1
+                continue
+            if c == 'aberto':
+                data, tipo = g.pago, ('inss' if g.tipo == 'previdencia' else g.tipo)
+                hist = f'PAGAMENTO {nome_guia(g, True)} REF {g.ref}'
+                regra = 'a guia paga, no dia e no valor pagos (a consulta de pagamentos do Integra)'
+            else:
+                # paga em mês fechado e que falta no Domínio: no último dia do primeiro mês aberto depois dela (fora os
+                # meses sem nada, que ficam sem arquivo)
+                destino = next((m for m in self.abertos if m >= g.mes and m not in self.sem_nada_set), None)
+                if not destino:
+                    self.decisao.append(f'a guia {nome_guia(g)} de {g.ref}, paga em mês fechado e que falta no '
+                                        'Domínio: nenhum mês aberto depois dela — não gerada')
+                    continue
+                data, tipo = ultimo(destino), 'fechado'
+                hist = f'PAGAMENTO {nome_guia(g, True)} REF {g.ref} (PAGO EM {tf.br(g.pago)})'
+                regra = (f'a guia paga em {g.pago.strftime("%m/%Y")}, mês fechado, que falta no Domínio: no último dia '
+                         'do primeiro mês aberto depois dela')
+                # a mesma guia já importada (o arquivo de uma rodada anterior): o lançamento no dia do destino
+                if self.no_dominio(conta, g.principal, {destino}, g.total, data, so_no_dia=True):
+                    self.guias_ja += 1
+                    continue
+            conf = ''
+            if g.tipo == 'previdencia':
+                folha = self.folha_inss.get(g.periodo)
+                if g.codigos & NAO_PREVIDENCIA:
+                    conf = ('conferir: a guia tem parte que não é da previdência (o IRRF ou outro imposto, pela '
+                            'DCTFWeb): a conta de cada parte')
+                elif folha is None:
+                    conf = 'conferir: o INSS do período não está na folha integrada'
+                elif abs(folha - g.principal) > UM_REAL:
+                    conf = 'conferir: o principal da guia não bate com o INSS que a folha integrou no período'
+            pagamento(self, a, g, conta, data, hist, regra, tipo, separar, conf)
+
+    # ------------------------------------------------------------------------------------------- sem o Integra, o FGTS
+    def gerar_sem_integra(self):
+        d = self.d
+        if self.guias is not None or not self.cx:
+            return
+        for nome, conta, p, chave, hist in (('o DAS', self.conta_das, self.p_das, 'imposto_44', 'PAGAMENTO DAS'),
+                                            ('a GPS', self.conta_inss, self.p_inss, 'inss', 'PAGAMENTO INSS')):
+            if chave == 'imposto_44' and not self.simples:
+                continue
+            vals = {m: d.valores.get(tf.mes_antes(m), {}).get(chave) for m in self.abertos}
+            if not any(vals.values()):
+                continue
+            if not conta:
+                self.decisao.append(f'{nome} sem o Integra: sem a conta — não gerado')
+                continue
+            so_plano = self.inss_so_plano if chave == 'inss' else (self.das_so_plano and not self.das_provisionavel)
+            if so_plano:
+                self.decisao.append(f'{nome} sem o Integra: sem a provisão e sem o passado (a conta do plano seria a '
+                                    f'{d.grupo(conta)}) — não gerado')
+                continue
+            dia_ = p.dia_comum if p else 20
+            for m in self.abertos:
+                v = vals[m]
+                if not v:
+                    continue
+                if m in self.sem_nada_set:
+                    self.pulados[f'{nome} sem o Integra'] += 1
+                    continue
+                data = tf.data_no_mes(m, dia_)
+                if self.no_dominio(conta, reais(v), {m, mes_seguinte(m)}, dia_=data):
+                    continue
+                self.final.simples(data, conta, self.cx, v, f'{hist} REF {ref(tf.mes_antes(m))}',
+                                   f'{nome} pelo valor que o Domínio apurou, sem a consulta de pagamentos do Integra',
+                                   f'{nome} da competência {ref(tf.mes_antes(m))} no Domínio',
+                                   'conferir: sem a consulta de pagamentos; confira no PGDAS e no e-CAC se foi pago e '
+                                   'quando', do_mes=tf.mes_antes(m), tipo='sem_integra')
+
+    def gerar_fgts(self):
+        d = self.d
+        vals = {m: d.valores.get(tf.mes_antes(m), {}).get('fgts') for m in self.abertos}
+        if not any(vals.values()) or not self.cx:
+            return
+        if not self.conta_fgts:
+            self.decisao.append('o FGTS: a folha tem a guia, e o plano não tem uma conta de FGTS a recolher que a folha '
+                                'credite — não gerado; a conta sugerida pelo plano modelo: o grupo 21502')
+            return
+        if self.fgts_so_plano:
+            self.decisao.append('o FGTS: a folha tem a guia, e nem a folha integrada nem o passado dizem a conta (a do '
+                                f'plano seria a {d.grupo(self.conta_fgts)}) — não gerado')
+            return
+        dia_ = self.p_fgts.dia_comum if self.p_fgts else 20
+        for m in self.abertos:
+            v = vals[m]
+            if v and m in self.sem_nada_set:
+                self.pulados['o FGTS'] += 1
+                continue
+            if not v or self.no_dominio(self.conta_fgts, reais(v), {m, mes_seguinte(m)}, dia_=tf.data_no_mes(m, dia_)):
+                continue
+            self.final.simples(tf.data_no_mes(m, dia_), self.conta_fgts, self.cx, v, f'PAGAMENTO FGTS REF '
+                               f'{ref(tf.mes_antes(m))}', 'o FGTS da competência anterior (a guia do Domínio)',
+                               f'o FGTS da competência {ref(tf.mes_antes(m))} no Domínio',
+                               'conferir: o dia do pagamento', do_mes=tf.mes_antes(m), tipo='fgts')
+
+    # ------------------------------------------------------------------------------------------- os honorários
+    def honorarios(self):
+        d = self.d
+        fixos = [p for p in self.pares if p.fixo]
+        h = lambda p: d.honorario(p.par[0]) or d.honorario(p.par[1])
+        self.p_hon_prov = next((p for p in fixos if h(p) and d.de_resultado(p.par[0]) and not d.disponivel(p.par[1])),
+                               None)
+        self.p_hon_pag = next((p for p in fixos if h(p) and not d.de_resultado(p.par[0])
+                               and not d.disponivel(p.par[0]) and d.disponivel(p.par[1])), None)
+        self.p_hon_dir = next((p for p in fixos if h(p) and d.de_resultado(p.par[0]) and d.disponivel(p.par[1])), None)
+        return self.p_hon_prov, self.p_hon_pag, self.p_hon_dir
+
+    def gerar_honorarios(self):
+        d = self.d
+        prov, pag, dire = self.honorarios()
+        self.hon_gerado = False
+        if not (prov or pag or dire):
+            if self.situacao == 'nova':
+                self.cliente_ou_lista('honorarios_nova')
+            return
+        if not self.cx:
+            return
+        fim = self.padrao_com[-1] if self.padrao_com else None
+        conf = 'conferir o valor: o Claude manda os do Conta Azul'
+
+        def ultimo_valor(p):
+            ls = [l for l in p.lancs if l.mes == fim] or p.lancs
+            return ls[-1].valor
+
+        valor_prov = {}
+        if prov:
+            base = ultimo_valor(prov)
+            for m in self.abertos:
+                valor_prov[m] = base
+                if m in self.sem_nada_set:
+                    self.pulados['os honorários'] += 1
+                    continue
+                if any(r['mes'] == m and r['debito'] == prov.par[0] and r['credito'] == prov.par[1] for r in d.dia):
+                    continue
+                self.final.simples(tf.data_no_mes(m, prov.dia_comum), prov.par[0], prov.par[1], base,
+                                   f'HONORARIOS CONTABEIS REF {ref(m)}', 'os honorários: a provisão, no par e no dia do '
+                                   f'passado ({len(prov.meses)} de {prov.n_meses} meses)',
+                                   'o honorário do último mês fechado', conf, tipo='honorarios')
+                self.hon_gerado = True
+        if pag:
+            cx = self.cx
+            for m in self.abertos:
+                if m in self.sem_nada_set:
+                    self.pulados['o pagamento dos honorários'] += 1
+                    continue
+                ant = tf.mes_antes(m)
+                v = valor_prov.get(ant)
+                if v is None:
+                    vs = [r['soma'] for r in d.dia if r['mes'] == ant and prov and r['debito'] == prov.par[0]
+                          and r['credito'] == prov.par[1]]
+                    v = vs[0] if vs else ultimo_valor(pag)
+                if any(r['mes'] == m and r['debito'] == pag.par[0] and d.disponivel(r['credito']) for r in d.dia):
+                    continue
+                self.final.simples(tf.data_no_mes(m, pag.dia_comum), pag.par[0], cx, v,
+                                   f'PAGAMENTO HONORARIOS CONTABEIS REF {ref(ant)}', 'os honorários: o pagamento, no '
+                                   f'dia do passado ({len(pag.meses)} de {pag.n_meses} meses), pelo caixa',
+                                   f'a provisão de {ref(ant)}', conf, do_mes=ant, tipo='honorarios')
+                self.hon_gerado = True
+        if dire and not prov:
+            base = ultimo_valor(dire)
+            for m in self.abertos:
+                if m in self.sem_nada_set:
+                    self.pulados['os honorários'] += 1
+                    continue
+                if any(r['mes'] == m and r['debito'] == dire.par[0] and d.disponivel(r['credito']) for r in d.dia):
+                    continue
+                self.final.simples(tf.data_no_mes(m, dire.dia_comum), dire.par[0], self.cx, base,
+                                   f'HONORARIOS CONTABEIS REF {ref(m)}', 'os honorários: a despesa paga direto, no par '
+                                   f'e no dia do passado ({len(dire.meses)} de {dire.n_meses} meses), pelo caixa',
+                                   'o honorário do último mês fechado', conf, tipo='honorarios')
+                self.hon_gerado = True
+
+    def cliente_ou_lista(self, qual):
+        if qual == 'honorarios_nova':
+            self.fora.append('os honorários: a empresa é nova no escritório e não tem o passado deles — o Claude manda '
+                             'os do Conta Azul numa próxima passada')
+
+    # ------------------------------------------------------------------------------------------- vendas e compras
+    def gerar_recebimento(self):
+        d = self.d
+        if not self.cx:
+            return
+        clientes = {r['debito'] for r in d.dia if r['mes'] in self.abertos_set and r['origem'] in FISCAL
+                    and d.grupo(r['debito']) == '11201'}
+        self.recebimento = None
+        for c in sorted(clientes):
+            vend = {m: sum(r['soma'] for r in d.dia if r['mes'] == m and r['debito'] == c and r['origem'] in FISCAL)
+                    for m in self.abertos}
+            baixa = sum(r['soma'] for r in d.dia if r['mes'] in self.abertos_set and r['credito'] == c
+                        and r['origem'] != 2)
+            tot = sum(vend.values())
+            if tot <= 0.005:
+                continue
+            if baixa > 0.01 * tot:
+                self.recebimento = ('parcial', d.grupo(c), baixa / tot)
+                self.avisos.append(f'clientes ({d.grupo(c)}): as vendas dos meses abertos já têm baixa em parte '
+                                   f'({frac(baixa, tot)} delas) — o recebimento não foi gerado; confira')
+                continue
+            self.recebimento = ('gerado', d.grupo(c), 0)
+            for m in self.abertos:
+                if vend[m] > 0.005:
+                    self.final.simples(ultimo(m), self.cx, c, vend[m], f'RECEBIMENTO DE CLIENTES REF {ref(m)}',
+                                       'o recebimento das vendas do mês, no último dia (as vendas vão pra clientes e '
+                                       'nada baixa)', f'as vendas de {ref(m)} em clientes', 'conferir: recebido no mês?',
+                                       tipo='recebimento')
+
+    def gerar_fornecedores(self):
+        d = self.d
+        arq = self.se_nao['fornecedores']
+        if not self.cx:
+            return
+        forns = {r['credito'] for r in d.dia if r['mes'] in self.abertos_set and r['origem'] in FISCAL
+                 and d.grupo(r['credito']) == '21301'}
+        self.fornecedores = None
+        for f in sorted(forns):
+            comp = {m: sum(r['soma'] for r in d.dia if r['mes'] == m and r['credito'] == f and r['origem'] in FISCAL)
+                    for m in self.abertos}
+            pago = sum(r['soma'] for r in d.dia if r['mes'] in self.abertos_set and r['debito'] == f and r['origem'] != 2)
+            tot = sum(comp.values())
+            if tot <= 0.005:
+                continue
+            if pago > 0.01 * tot:
+                self.fornecedores = ('parcial', d.grupo(f), pago / tot)
+                continue
+            self.fornecedores = ('gerado', d.grupo(f), 0)
+            for m in self.abertos:
+                if comp[m] > 0.005:
+                    arq.simples(ultimo(m), f, self.cx, comp[m], f'PAGAMENTO DE FORNECEDORES REF {ref(m)}',
+                                'o pagamento dos fornecedores, com um prazo só: no mês da compra',
+                                f'as compras de {ref(m)} em fornecedores', tipo='fornecedores')
+
+    # ------------------------------------------------------------------------------------------- a apuração e a folha
+    def gerar_apurar(self):
+        d = self.d
+        arq = self.se_nao['apurar']
+        self.apurar_meses = []
+        # o DAS
+        if self.simples and self.conta_das and not self.das_direto:
+            prov = [(r['debito'], r['credito']) for r in d.dia if r['origem'] == 10 and r['credito'] == self.conta_das
+                    and r['debito']]
+            par = tf.moda(prov)
+            dig = next((p for p in self.pares if p.fixo and p.par[1] == self.conta_das and p.tipo == 'imposto_44'
+                        and d.de_resultado(p.par[0])), None)
+            de = 'o par da apuração do Domínio'
+            if not par and dig:
+                par, de = dig.par, 'o par em que o contador provisionava o DAS'
+            if not par:
+                u = self.unica(d.analiticas('41203', usada=True)) or self.unica(d.analiticas('41203'))
+                if u:
+                    par, de = (u, self.conta_das), 'as deduções dos impostos sobre vendas (o grupo 41203) e o DAS a recolher'
+            if not par:
+                self.decisao.append('a provisão do DAS (o se-nao-apurar): sem o par no passado e sem uma conta só de '
+                                    'impostos sobre vendas no plano (o grupo 41203) — não gerada')
+            else:
+                ja = {r['mes'] for r in d.dia if r['credito'] == self.conta_das and (r['origem'] == 10 or (
+                    dig and r['debito'] == dig.par[0]))}
+                arq.ja = sorted(ja & self.abertos_set)
+                for m in self.abertos:
+                    if m in ja:
+                        continue
+                    v = d.valores.get(m, {}).get('imposto_44')
+                    fonte = f'o DAS que o Domínio apurou pra {ref(m)} (o imposto 44)'
+                    if not v and self.guias:   # a guia de vários meses paga cada mês pela parte dele
+                        v = float(sum((g.meses.get(m, Decimal(0)) for g in self.guias if g.tipo == 'das'),
+                                      Decimal(0))) or None
+                        fonte = f'o principal do DAS de {ref(m)} pelo Integra (sem a apuração no Domínio)'
+                    if not v:
+                        if d.vendas(m) > 0.005:   # o mês sem venda não tem DAS
+                            self.apurar_meses.append(m)
+                        continue
+                    arq.simples(ultimo(m), par[0], par[1], v, f'PROVISAO DAS REF {ref(m)}', f'a provisão do DAS do '
+                                f'mês ({de})', fonte, tipo='apurar')
+        # os outros impostos (o Presumido): o par que a apuração lançava, pelo valor do imposto no Domínio
+        if not self.simples:
+            mapa = {}
+            for r in d.dia:
+                if r['origem'] != 10 or not r['credito'] or not r['debito']:
+                    continue
+                for t, v in d.valores.get(r['mes'], {}).items():
+                    if t.startswith('imposto_') and t != 'imposto_44' and v and abs(v - r['soma']) <= 1.0:
+                        mapa.setdefault(t, collections.Counter())[(r['debito'], r['credito'])] += 1
+            impostos = sorted({t for v in d.valores.values() for t in v if t.startswith('imposto_') and t != 'imposto_44'})
+            sem_par = []
+            for t in impostos:
+                vals = {m: d.valores.get(m, {}).get(t) for m in self.abertos}
+                if not any(vals.values()):
+                    continue
+                if t not in mapa:
+                    sem_par.append(t[8:])
+                    continue
+                deb, cre = mapa[t].most_common(1)[0][0]
+                ja = {r['mes'] for r in d.dia if r['origem'] == 10 and r['credito'] == cre}
+                arq.ja = sorted(set(arq.ja) | (ja & self.abertos_set))
+                for m in self.abertos:
+                    if m in ja or not vals[m]:
+                        continue
+                    arq.simples(ultimo(m), deb, cre, vals[m], f'PROVISAO IMPOSTO {t[8:]} REF {ref(m)}',
+                                'a provisão do imposto do mês (o par da apuração do Domínio)',
+                                f'o imposto {t[8:]} que o Domínio apurou pra {ref(m)}', tipo='apurar')
+            if sem_par:
+                self.decisao.append(f'a provisão de {len(sem_par)} imposto(s) que o Domínio apura (os códigos '
+                                    f'{", ".join(sem_par)}): sem o par da apuração no passado — não gerada')
+        if self.apurar_meses:
+            self.decisao.append(f'a provisão do DAS de {len(self.apurar_meses)} mês(es) com venda ('
+                                + ', '.join(ref(m) for m in self.apurar_meses) + '): sem o valor no Domínio (o imposto '
+                                '44) nem a guia no Integra — não gerada')
+
+    def gerar_folha(self):
+        d = self.d
+        arq = self.se_nao['folha']
+        if not self.cx:
+            return
+        # as contas que o passado pagava pelo caixa ou pelo banco (a integração da folha ou o contador), e o valor
+        pag = collections.defaultdict(list)
+        for r in d.dia:
+            if r['mes'] < self.primeiro and r['origem'] in (1, 13) and r['debito'] and d.grupo(r['debito'])[:3] == '215' \
+                    and d.grupo(r['debito']) != '21502' and d.disponivel(r['credito']) \
+                    and not d.honorario(r['debito']):
+                pag[r['debito']].append(r)
+        self.folha_contas = {}
+        for c, rs in pag.items():
+            cont = collections.Counter()
+            for r in rs:
+                for t in ('liquido_socios', 'liquido_folha', 'liquido_total'):
+                    for k in (1, 0):
+                        v = d.valores.get(tf.mes_antes(r['mes'], k), {}).get(t)
+                        if v and abs(v - r['soma']) <= 1.0:
+                            cont[(t, k)] += 1
+            if cont:
+                (t, k), n = cont.most_common(1)[0]
+                if n >= max(1, len({r['mes'] for r in rs}) // 2):
+                    self.folha_contas[c] = (t, k, tf.moda([r['dia'].day for r in rs]))
+                    continue
+            t = 'liquido_socios' if d.marca(c, 'tem_prolabore') else None
+            if t:
+                self.folha_contas[c] = (t, 1, tf.moda([r['dia'].day for r in rs]))
+        for c, (t, k, _dia) in self.folha_contas.items():
+            ja = {r['mes'] for r in d.dia if r['debito'] == c and d.disponivel(r['credito'])}
+            arq.ja = sorted(set(arq.ja) | (ja & self.abertos_set))
+            for m in self.abertos:
+                if m in ja:
+                    continue
+                comp = tf.mes_antes(m, k)
+                v = d.valores.get(comp, {}).get(t)
+                if not v:
+                    continue
+                if m in self.sem_nada_set:
+                    self.pulados['o pagamento da folha'] += 1
+                    continue
+                arq.simples(ultimo(m), c, self.cx, v, f'PAGAMENTO {"PRO-LABORE" if t == "liquido_socios" else "FOLHA"} '
+                            f'REF {ref(comp)}', 'o pagamento da folha, como o passado tinha',
+                            f'{rotulo_fonte(t)} da competência {ref(comp)}', 'conferir: o dia do pagamento',
+                            do_mes=comp, tipo='folha')
+        if arq.linhas:
+            self.dominio.append(('folha', f'{len({l.mes for l in arq.linhas})} mês(es)', 'conferir a integração do '
+                                 'pagamento da folha (que parou)', 'o pagamento pela integração, sem o se-nao-folha'))
+        # a folha que provisiona nos meses abertos sem o pagamento e sem o passado dele
+        prov = {r['credito'] for r in d.dia if r['mes'] in self.abertos_set and r['origem'] == 13 and r['credito']
+                and d.grupo(r['credito'])[:3] == '215' and d.grupo(r['credito']) != '21502'
+                and not d.marca(r['credito'], 'tem_fgts')}
+        sem = [c for c in prov if c not in self.folha_contas
+               and not any(r['debito'] == c and d.disponivel(r['credito']) for r in d.dia if r['mes'] in self.abertos_set)]
+        if sem:
+            self.dominio.append(('folha', 'os meses abertos', 'a folha provisiona e nada paga, e o passado não mostra o '
+                                 'pagamento: integrar o pagamento da folha no Domínio', 'o pagamento de cada mês'))
+
+    # ------------------------------------------------------------------------------------------- os pares fixos
+    def gerar_pares_fixos(self):
+        d = self.d
+        if not self.cx:
+            return
+        impostos = {c for c in (self.conta_das, self.conta_inss, self.conta_fgts, self.conta_parcelamento) if c}
+        impostos |= set(self.darf_do_passado.values())
+        hon = {p.par for p in (self.p_hon_prov, self.p_hon_pag, self.p_hon_dir) if p}
+        folha = set(getattr(self, 'folha_contas', {}))
+        rec = {l.credito for l in self.final.linhas if l.tipo == 'recebimento'}
+        forn = {l.debito for l in self.se_nao['fornecedores'].linhas}
+        self.pares_fora, self.pares_gerados = list(getattr(self, 'pm_fora', [])), []
+        for p in self.pares:
+            if not p.fixo or p.par in hon:
+                continue
+            g = p.grupos
+            motivo = None
+            if set(p.par) & impostos or p.tipo in ('imposto_44', 'inss', 'fgts') or (p.tipo or '').startswith('imposto_'):
+                motivo = 'imposto: o pagamento vem pela guia, e a provisão pela apuração'
+            elif set(p.par) & folha or (p.tipo or '') in ('liquido_socios', 'liquido_folha', 'liquido_total', 'bruto_socios'):
+                motivo = 'folha: o pagamento vai pelo se-nao-folha'
+            elif '11501' in g or any(x[:2] == '31' for x in g) or d.marca(p.par[0], 'tem_custo') or '41204' in g:
+                motivo = 'estoque ou custo das mercadorias: fica com quem cuida da contabilidade'
+            elif '32205' in g or d.marca(p.par[0], 'tem_juros') or d.marca(p.par[0], 'tem_tarifa'):
+                motivo = 'juros, multas ou tarifas: o valor não tem fonte'
+            elif d.disponivel(p.par[0]) and d.disponivel(p.par[1]):
+                motivo = 'transferência entre o caixa e o banco: fica de fora (2026 fecha pelo caixa)'
+            elif set(p.par) & (rec | forn):
+                motivo = 'clientes ou fornecedores: o recebimento ou o pagamento já sai pelo arquivo do mês'
+            elif p.tipo is None:
+                motivo = 'o valor não casou com nada do Domínio nem é fixo'
+            if motivo:
+                self.pares_fora.append((p, motivo))
+                continue
+            self.pares_gerados.append(p)
+            deb, cre = p.par
+            if d.disponivel(deb):
+                deb = self.cx
+            if d.disponivel(cre):
+                cre = self.cx
+            def ja_lancado(r, m):   # o mesmo par, ou o lado disponível por qualquer disponível (o caixa ou outro banco)
+                ok_d = r['debito'] == p.par[0] or (d.disponivel(p.par[0]) and d.disponivel(r['debito']))
+                ok_c = r['credito'] == p.par[1] or (d.disponivel(p.par[1]) and d.disponivel(r['credito']))
+                return r['mes'] == m and ok_d and ok_c
+            for m in self.abertos:
+                if any(ja_lancado(r, m) for r in d.dia):
+                    continue
+                if m in self.sem_nada_set:
+                    self.pulados['os pares fixos do passado'] += 1
+                    continue
+                if p.tipo == 'fixo':
+                    v, fonte, do_mes = p.lancs[-1].valor, 'valor fixo do passado', m
+                else:
+                    do_mes = tf.mes_antes(m, p.desloc)
+                    v = d.valores.get(do_mes, {}).get(p.tipo)
+                    fonte = f'{rotulo_fonte(p.tipo)} da competência {ref(do_mes)}'
+                if not v:
+                    continue
+                self.final.simples(tf.data_no_mes(m, p.dia_comum), deb, cre, v, f'LANCAMENTO MENSAL REF {ref(do_mes)}',
+                                   f'par fixo do passado ({len(p.meses)} de {p.n_meses} meses)', fonte,
+                                   'conferir: o par fixo do passado (o valor e se ainda vale)', do_mes=do_mes,
+                                   tipo='par_fixo')
+
+    # ------------------------------------------------------------------------------------------- a prova no passado
+    def prova(self):
+        """O mesmo gerador nos meses do passado, como se estivessem abertos, contra o que o contador lançou: as guias,
+        os honorários, o FGTS e os pares fixos."""
+        d = self.d
+        self.prova_cont = collections.Counter()
+        if self.situacao == 'nova' or not self.padrao_com:
+            self.prova_taxa = None
+            return
+        # os pares que o gerador repete: os honorários, os pares fixos que entram no arquivo, o FGTS e, sem o Integra,
+        # o DAS e a GPS pelo valor do Domínio
+        gera = [p for p in (self.p_hon_prov, self.p_hon_pag, self.p_hon_dir) if p] + list(self.pares_gerados)
+        if self.p_fgts:
+            gera.append(self.p_fgts)
+        if self.guias is None:
+            gera += [p for p in (self.p_das, self.p_inss) if p]
+        gera = list(dict.fromkeys(gera))
+        usados = set()
+        for p in gera:
+            base = p.lancs[-1].valor
+            pelo_dominio = p.tipo not in (None, 'fixo') and p not in (self.p_hon_prov, self.p_hon_pag, self.p_hon_dir)
+            for m in self.padrao_com:
+                ls = [l for l in p.lancs if l.mes == m]
+                v = d.valores.get(tf.mes_antes(m, p.desloc), {}).get(p.tipo) if pelo_dominio else base
+                if v is None:
+                    self.prova_cont['sobram'] += len(ls)
+                    usados |= {id(l) for l in ls}
+                    continue
+                dia_g = tf.data_no_mes(m, p.dia_comum)
+                if not ls:
+                    self.prova_cont['falta no Domínio'] += 1
+                    continue
+                certo = [l for l in ls if abs(float(v) - l.valor) <= 1.0]
+                if certo:
+                    l = next((x for x in certo if x.dia == dia_g), certo[0])
+                    self.prova_cont['no dia e no valor' if l.dia == dia_g else 'só no valor'] += 1
+                else:
+                    l = ls[0]
+                    self.prova_cont['valor diferente'] += 1
+                usados.add(id(l))
+                self.prova_cont['sobram'] += len(ls) - 1
+                usados |= {id(x) for x in ls}
+        for g, l, k in self.prova_guias:
+            self.prova_cont[k] += 1
+            if l is not None:
+                usados.add(id(l))
+        contas = {c for c in (self.conta_das, self.conta_inss, self.conta_fgts) if c} | set(self.darf_do_passado.values())
+        for l in self.lancs_passado:
+            if l.debito in contas and (d.disponivel(l.credito) or l.pm) and id(l) not in usados:
+                self.prova_cont['sobram'] += 1
+        ok = self.prova_cont['no dia e no valor'] + self.prova_cont['só no valor']
+        tot = ok + self.prova_cont['valor diferente'] + self.prova_cont['falta no Domínio'] + self.prova_cont['sobram']
+        self.prova_taxa = ok / tot if tot else None
+
+    # ------------------------------------------------------------------------------------------- a conferência
+    def conferencia(self):
+        d = self.d
+        todos = [self.final] + list(self.se_nao.values())
+        mov = collections.defaultdict(lambda: collections.defaultdict(Decimal))
+        for arq in todos:
+            for l in arq.linhas:
+                if l.debito:
+                    mov[l.data][l.debito] += l.valor
+                if l.credito:
+                    mov[l.data][l.credito] -= l.valor
+        base = self.S
+        dia_cx = collections.defaultdict(Decimal)
+        if self.cx:
+            for r in d.dia:
+                if r['mes'] >= self.primeiro and r['origem'] != 2:
+                    if r['debito'] == self.cx:
+                        dia_cx[r['dia']] += reais(r['soma'])
+                    if r['credito'] == self.cx:
+                        dia_cx[r['dia']] -= reais(r['soma'])
+        cx = reais(base[tf.mes_antes(self.primeiro)].get(self.cx, 0)) if self.cx else Decimal(0)
+        acum = collections.defaultdict(Decimal)
+        self.saldo_fim, self.cx_menor, self.cx_neg_dias, self.cx_neg_meses = {}, None, 0, []
+        d0 = dt.date.fromisoformat(f'{self.primeiro}-01')
+        for i in range((ultimo(self.ate) - d0).days + 1):
+            x = d0 + dt.timedelta(days=i)
+            for c, v in mov.get(x, {}).items():
+                acum[c] += v
+            if self.cx:
+                cx += dia_cx.get(x, Decimal(0)) + mov.get(x, {}).get(self.cx, Decimal(0))
+                self.cx_menor = cx if self.cx_menor is None or cx < self.cx_menor else self.cx_menor
+                if cx < -CENTAVO:
+                    self.cx_neg_dias += 1
+            m = mes_de(x)
+            if x.day == tf.ultimo_dia(m) and m in self.abertos_set:
+                fim = {c: reais(v) for c, v in base[m].items()}
+                for c, v in acum.items():
+                    fim[c] = fim.get(c, Decimal(0)) + v
+                self.saldo_fim[m] = fim
+                if self.cx and fim.get(self.cx, Decimal(0)) < -CENTAVO:
+                    self.cx_neg_meses.append(m)
+        # o que resolve o caixa negativo
+        if self.cx_neg_dias and not self.cx_neg_meses and any(l.tipo == 'recebimento' for l in self.final.linhas):
+            self.decisao.append(f'o caixa fica negativo em {self.cx_neg_dias} dia(s) só dentro do mês: os pagamentos '
+                                'vêm antes do recebimento das vendas, que está no último dia, e o fim de todo mês fecha '
+                                'positivo; a linha que resolve é o dia do recebimento (recebido ao longo do mês, ou até '
+                                'o dia do primeiro pagamento), a confirmar com o cliente — decisão')
+        elif self.cx_neg_dias:
+            if any(l.tipo == 'recebimento' for l in self.final.linhas):
+                self.decisao.append(f'o caixa fica negativo em {self.cx_neg_dias} dia(s) dos meses abertos mesmo com o '
+                                    'recebimento das vendas, e no fim de ' + ', '.join(ref(m) for m in self.cx_neg_meses)
+                                    + ': falta uma entrada no caixa (o saldo de abertura, o recebimento de clientes de '
+                                    'antes, um aporte) — decisão')
+            else:
+                tem_cli = any(r['origem'] in FISCAL and d.grupo(r['debito']) == '11201' for r in d.dia
+                              if r['mes'] in self.abertos_set)
+                self.decisao.append(f'o caixa fica negativo em {self.cx_neg_dias} dia(s) dos meses abertos' +
+                                    (': o recebimento das vendas resolveria, e as vendas em clientes já têm baixa em '
+                                     'parte — decisão' if tem_cli else ': falta uma entrada no caixa — decisão'))
+        # nada em dobro
+        dom = collections.Counter((r['debito'], r['credito'], r['dia'], r['valor']) for r in d.lancados)
+        self.dobro = {}
+        for arq in todos:
+            n = sum(1 for l in arq.linhas if dom.get((l.debito or 0, l.credito or 0, l.data, l.valor)))
+            dentro = collections.Counter((l.debito, l.credito, l.data, l.valor, l.lote, l.historico) for l in arq.linhas)
+            self.dobro[arq.nome] = (n, sum(1 for v in dentro.values() if v > 1))
+        entre = collections.Counter((l.debito, l.credito, l.data, l.valor, l.historico) for arq in todos
+                                    for l in arq.linhas if l.lote is None)
+        self.dobro_entre = sum(1 for v in entre.values() if v > 1)
+        # iguais no par, no dia e no valor, mas de guias (ou meses) diferentes: não é dobro, e o relatório diz
+        iguais = collections.Counter((l.debito, l.credito, l.data, l.valor) for arq in todos for l in arq.linhas
+                                     if l.lote is None)
+        self.iguais_diferentes = sum(v for v in iguais.values() if v > 1)
+
+    # ------------------------------------------------------------------------------------------- as marcas (1.5)
+    def marcas(self):
+        d = self.d
+        anos = sorted({m[:4] for m in self.abertos})
+        self.m_zeramento = sorted(str(r['ano']) for r in d.zeramento if str(r['ano']) in anos)
+        fech = str(d.empresa.get('fechamento_em') or '')[:10]
+        self.m_fechamento = fech if fech and fech >= f'{self.primeiro}-01' else None
+        balanco = [c for c in d.contas if d.grupo(c)[:1] in '12']
+        antes = self.S.get(tf.mes_antes(self.primeiro), {})
+        self.m_abertura = self.situacao == 'nova' and not any(abs(antes.get(c, 0)) > 0.005 for c in balanco)
+        doc = re.sub(r'\D', '', str(d.empresa.get('documento') or ''))
+        self.m_filial = not self.tem_lanc and len(doc) == 14 and doc[8:12] != '0001'
+        self.m_sem_lancamento = not self.tem_lanc
+        est = [c for c in d.contas if d.grupo(c) == '11501']
+        mov_est = any(r['mes'] in self.abertos_set and (r['debito'] in est or r['credito'] in est) for r in d.dia)
+        self.m_estoque = (self.vab > 0 and self.cab >= 0.15 * self.vab) or mov_est
+        if self.m_estoque:
+            self.cliente.append('o estoque contado de 31/12/2025 e o de 31/12/2026 (o custo do ano entra num lançamento '
+                                'só)')
+        if self.grupo_jeito == 2:
+            bancos = [c for c in self.bancos]
+            sal = sum(self.S.get(self.ate, {}).get(c, 0) for c in bancos)
+            self.cliente.append('o extrato de 31/12 de cada ano aberto (o saldo do banco vira, no fim do ano, uma '
+                                'transferência entre o caixa e o banco; o valor vem do extrato)')
+            self.banco_hoje = sal
+        if self.m_abertura:
+            self.cliente.append('o saldo de abertura (o balanço de quando a empresa entrou no escritório)')
+
+    # ------------------------------------------------------------------------------------------- 1.1 e 1.2
+    def leitura_e_pontos(self):
+        d = self.d
+        L = self.leitura_info = {}
+        por_origem = collections.defaultdict(collections.Counter)
+        for r in d.dia:
+            if r['origem'] == 1:
+                k = 'o contador, importado' if r.get('origem_reg') == 2 else 'o contador, digitado'
+            elif r['origem'] in FISCAL:
+                k = 'a escrita fiscal'
+            else:
+                k = {2: 'o zeramento', 10: 'a apuração', 13: 'a folha', 39: 'o extrato'}.get(r['origem'],
+                                                                                         f'a origem {r["origem"]}')
+            por_origem[k][r['mes']] += r['linhas']
+        L['por_origem'] = por_origem
+        # o que o Domínio diz dos meses abertos (os sem nada, antes dos geradores: meses_sem_nada)
+        com_contador = []
+        for m in self.abertos:
+            n = sum(r['linhas'] for r in d.dia if r['mes'] == m and r['origem'] == 1)
+            if n:
+                com_contador.append((m, n))
+        self.com_contador = com_contador
+        # os pontos a ajustar
+        self.pontos = []
+        P = self.ponto
+        S = self.S
+        fim = self.ate
+        v = self.vab or self.vref
+        # 1. a conta contra a natureza
+        contra = []
+        for c in d.contas:
+            n = d.lado(c)
+            if not n:
+                continue
+            ms = [m for m in self.leitura if (n == 'D' and S[m].get(c, 0) < -0.005) or (n == 'C' and S[m].get(c, 0) > 0.005)]
+            if len(ms) >= 3 and ms[-1] == fim:
+                contra.append((c, ms))
+        if contra:
+            antes = [c for c, ms in contra if ms[0] == self.leitura[0]]
+            P(1, 'contas do lado contrário da natureza', True,
+              '; '.join(f'{d.grupo(c)} {d.titulo(d.grupo(c))}, em {len(ms)} meses (desde {ref(ms[0])}), '
+                        f'{frac(abs(S[fim].get(c, 0)), v)} mês(es) de vendas' for c, ms in contra[:8]),
+              'decisão' if antes else 'Domínio',
+              'o que vem de antes do passado de referência fica só descrito' if antes else
+              'conferir no Domínio o acumulador ou o lançamento que a deixa assim')
+        else:
+            P(1, 'contas do lado contrário da natureza', False, 'sem achado')
+        # 2. o caixa que só sobe
+        if self.cx and v:
+            seq = [S[m].get(self.cx, 0) for m in self.abertos]
+            sobe = sum(1 for a, b in zip(seq, seq[1:]) if b > a + 0.005)
+            em_meses = S[fim].get(self.cx, 0) / v
+            achou = len(seq) > 2 and sobe >= 0.8 * (len(seq) - 1) and em_meses > 2
+            P(2, 'o caixa', achou, f'no fim de {ref(fim)}, {frac(em_meses)} meses de vendas; sobe em {sobe} dos '
+              f'{max(0, len(seq) - 1)} meses abertos', 'lançamento' if achou else '',
+              'os pagamentos que faltam (os arquivos) e, o que sobrar, a retirada do sócio (o ponto 9)')
+        else:
+            P(2, 'o caixa', False, 'sem vendas nos meses abertos' if self.cx else 'sem conta de caixa')
+        # 3. clientes sem baixa
+        rec = getattr(self, 'recebimento', None)
+        P(3, 'clientes sem baixa', bool(rec), 'as vendas dos meses abertos vão pra clientes e nada baixa: o recebimento '
+          'vai no arquivo' if rec and rec[0] == 'gerado' else ('baixa só em parte: o recebimento não foi gerado'
+                                                               if rec else 'sem achado'),
+          'lançamento' if rec and rec[0] == 'gerado' else ('decisão' if rec else ''))
+        # 4. fornecedores sem pagamento
+        fo = getattr(self, 'fornecedores', None)
+        P(4, 'fornecedores sem pagamento', bool(fo), 'a compra vai pra fornecedores e nada a paga nos meses abertos: '
+          'o pagamento vai no se-nao-fornecedores' if fo and fo[0] == 'gerado' else
+          ('pagamento só em parte: não gerado' if fo else 'sem achado'),
+          'lançamento' if fo and fo[0] == 'gerado' else ('decisão' if fo else ''))
+        if fo and fo[0] == 'gerado':
+            self.dominio.append(('fornecedores', 'os meses abertos', 'conferir o acumulador das entradas (o pagamento '
+                                 'do fornecedor não é integrado)', 'o pagamento pela integração, sem o se-nao'))
+        # 5. o estoque e o custo
+        est = [c for c in d.contas if d.grupo(c) == '11501']
+        custo = [r for r in d.dia if r['origem'] in (1,) and r['credito'] in est and d.de_resultado(r['debito'])]
+        meses_custo = sorted({r['mes'] for r in custo})
+        sal_est = sum(S[fim].get(c, 0) for c in est)
+        por_ano = collections.Counter(m[:4] for m in meses_custo)
+        uma_vez = bool(meses_custo) and all(n == 1 for n in por_ano.values())
+        mov_est = any(r['mes'] in self.abertos_set and (r['debito'] in est or r['credito'] in est) for r in d.dia)
+        achou = mov_est and (uma_vez or not meses_custo or bool(self.cab and sal_est / self.cab > 6))
+        P(5, 'o estoque e o custo das mercadorias', achou,
+          (f'o custo entra de uma vez ({", ".join(ref(m) for m in meses_custo)}); ' if uma_vez else '') +
+          (f'o estoque no fim de {ref(fim)}: {frac(sal_est, self.cab)} meses de compras' if self.cab else
+           'sem compras de mercadorias nos meses abertos'),
+          'decisão' if achou else '', 'o custo pelo inventário: o estoque contado vem do cliente (31/12)')
+        # 6. o imposto: a provisão e o pagamento
+        if self.simples and self.conta_das:
+            prov_ab = {r['mes'] for r in d.dia if r['origem'] == 10 and r['credito'] == self.conta_das}
+            sem = [m for m in self.abertos if m not in prov_ab and d.valores.get(m, {}).get('imposto_44')]
+            das_med = self.media([d.valores.get(m, {}).get('imposto_44') or 0 for m in self.abertos])
+            sal = -S[fim].get(self.conta_das, 0)
+            P(6, 'o imposto (o DAS)', bool(sem) or self.das_direto,
+              (f'sem a provisão da apuração em {len(sem)} dos {len(self.abertos)} meses abertos; ' if sem else '') +
+              (f'o DAS a recolher no fim de {ref(fim)}: {frac(sal, das_med)} DAS' if das_med and not self.das_direto
+               else '') + ('o DAS era pago direto na despesa, sem provisão' if self.das_direto else ''),
+              'Domínio' if sem else '', 'rodar a apuração dos meses abertos (ou o se-nao-apurar)')
+            if self.simples_pelo_integra:
+                self.dominio.append(('apurar', 'o Simples', 'rodar a apuração do Simples (o Domínio não apura o DAS '
+                                     'desta empresa: conferir se é feita na matriz)', 'o imposto 44 de cada mês'))
+        else:
+            sem = []
+            meses_pres = sorted({l.mes for l in self.se_nao['apurar'].linhas})
+            P(6, 'o imposto', bool(meses_pres),
+              (f'sem a provisão da apuração em {len(meses_pres)} dos {len(self.abertos)} meses abertos (os impostos que '
+               'o Domínio apura): vai no se-nao-apurar' if meses_pres else
+               ('sem DAS (não é do Simples) e sem imposto apurado a provisionar' if not self.simples
+                else 'sem a conta do DAS')),
+              'Domínio' if meses_pres else '', 'rodar a apuração dos meses abertos (ou o se-nao-apurar)')
+        meses_ap = sorted({l.mes for l in self.se_nao['apurar'].linhas} | (
+            set(sem) if self.simples and self.conta_das and not self.das_direto else set()))
+        if meses_ap:
+            self.dominio.append(('apurar', f'{len(meses_ap)} mês(es)', 'rodar a apuração (a provisão dos impostos)',
+                                 'a provisão de cada mês no imposto a recolher'))
+        # 7. a folha e o pró-labore
+        inss_med = self.media([d.valores.get(m, {}).get('inss') or 0 for m in self.abertos])
+        sal_inss = -S[fim].get(self.conta_inss, 0) if self.conta_inss else 0
+        folha_ger = bool(self.se_nao['folha'].linhas)
+        P(7, 'a folha e o pró-labore', folha_ger or (inss_med and sal_inss / inss_med > 3),
+          ('o pagamento da folha parou: vai no se-nao-folha; ' if folha_ger else '') +
+          (f'o INSS a recolher no fim de {ref(fim)}: {frac(sal_inss, inss_med)} guias' if inss_med else 'sem guia de INSS'),
+          'lançamento' if folha_ger else '', 'conferir a integração do pagamento da folha')
+        # 8. os honorários
+        hp = self.p_hon_prov.par[1] if self.p_hon_prov else None
+        P(8, 'os honorários', bool(self.p_hon_prov or self.p_hon_pag or self.p_hon_dir),
+          ('provisão e pagamento no passado; ' if hp else '') +
+          (f'a pagar no fim de {ref(fim)}: {frac(-S[fim].get(hp, 0), self.p_hon_prov.lancs[-1].valor)} honorário(s)'
+           if hp else ('sem honorários no passado' if not self.p_hon_dir else 'pagos direto na despesa')),
+          'lançamento' if self.hon_gerado else '', 'o valor de verdade vem do Conta Azul (o Claude manda)')
+        # 9. a retirada do sócio: o caixa sem explicação depois dos arquivos
+        if self.cx and self.saldo_fim.get(fim) is not None and v:
+            sobra = float(self.saldo_fim[fim].get(self.cx, 0)) / v
+            P(9, 'a retirada do sócio', sobra > 1.0, f'depois dos arquivos, o caixa no fim de {ref(fim)} fica com '
+              f'{frac(sobra)} mês(es) de vendas sem explicação', 'decisão' if sobra > 1.0 else '',
+              'só descrito: decisão de quem cuida da contabilidade com o sócio')
+        else:
+            P(9, 'a retirada do sócio', False, 'sem como medir')
+        # 10. o que entrou em dobro ou não entrou: o valor das notas contra o lançado pela escrita fiscal
+        dobro, falta = [], []
+        for m in self.abertos:
+            ns = float((d.notas.get(('saida', m)) or {}).get('soma') or 0)
+            ls = sum(r['soma'] for r in d.dia if r['mes'] == m and r['origem'] in FISCAL and d.grupo(r['credito'])[:3] == '411')
+            if ns > 0.005 and ls > 1.5 * ns:
+                dobro.append(m)
+            if ns > 0.005 and ls < 0.005:
+                falta.append(m)
+        P(10, 'o que entrou em dobro ou não entrou', bool(dobro or falta),
+          (f'vendas lançadas acima de 1,5 vez as notas em {", ".join(ref(m) for m in dobro)}; ' if dobro else '') +
+          (f'notas de saída sem lançamento da escrita fiscal em {", ".join(ref(m) for m in falta)}' if falta else '')
+          or 'sem achado', 'Domínio' if dobro or falta else '', 'integrar de novo o mês (ou excluir a integração repetida)')
+        for m in falta:
+            self.dominio.append(('integrar', ref(m), 'integrar a escrita fiscal do mês', 'as vendas do mês lançadas'))
+        # 11. o caixa depois de tudo
+        P(11, 'o caixa depois de tudo', bool(self.cx_neg_dias), f'negativo em {self.cx_neg_dias} dia(s)'
+          if self.cx_neg_dias else 'não fica negativo em dia nenhum dos meses abertos', 'decisão' if self.cx_neg_dias else '')
+        # 12. o que mais os saldos mostram: saldo parado desde antes da referência
+        parados = [c for c in d.contas if d.grupo(c)[:1] in '12' and abs(S[fim].get(c, 0)) > 0.005
+                   and not any(r['debito'] == c or r['credito'] == c for r in d.dia if r['origem'] != 2)]
+        P(12, 'saldos parados desde antes da referência', bool(parados),
+          ', '.join(sorted({f'{d.grupo(c)} {d.titulo(d.grupo(c))}' for c in parados})[:10]) or 'sem achado', '')
+
+    def ponto(self, n, titulo, achado, texto, tipo='', acerto=''):
+        self.pontos.append({'n': n, 'titulo': titulo, 'achado': bool(achado), 'texto': texto, 'tipo': tipo,
+                            'acerto': acerto})
+
+    # ------------------------------------------------------------------------------------------- tudo
+    def rodar(self):
+        self.preparar()
+        self.contas_chave()
+        self.contas_dos_impostos()
+        self.honorarios()
+        self.ler_guias()
+        # o Simples também pela guia do DAS no Integra (a empresa do Simples que não apura no Domínio, ou que apura na
+        # matriz): só quem é do Simples paga DAS; a guia dos últimos meses, pra não marcar quem já saiu dele
+        self.simples_pelo_integra = False
+        if not self.simples and any(g.tipo == 'das' and g.periodo >= tf.mes_antes(self.primeiro, 3)
+                                    for g in self.guias or []):
+            self.simples = self.simples_pelo_integra = True
+        self.guias_e_prova()
+        self.meses_sem_nada()
+        if self.tem_lanc:
+            self.gerar_guias()
+            self.gerar_sem_integra()
+            self.gerar_fgts()
+            self.gerar_honorarios()
+            self.gerar_recebimento()
+            self.gerar_apurar()
+            self.gerar_folha()
+            self.gerar_fornecedores()
+            self.gerar_pares_fixos()
+        if self.pulados:
+            self.fora.append('nos meses sem nada no Domínio (' + ', '.join(ref(m) for m in self.sem_nada) + '), que '
+                             'ficam sem arquivo, não entrou: ' + '; '.join(f'{k} ({v})' for k, v in self.pulados.items())
+                             + ' — se a Adaini não marcar o mês sem movimento, rode o script de novo depois')
+        for arq in [self.final] + list(self.se_nao.values()):
+            if arq.sem_lado:
+                self.decisao.append(f'{arq.sem_lado} lançamento(s) do {arq.nome} sem o débito ou sem o crédito — não '
+                                    'gerado(s)')
+            arq.ordenar()
+        self.prova()
+        self.conferencia()
+        self.marcas()
+        self.leitura_e_pontos()
+        datas = [l for arq in [self.final] + list(self.se_nao.values()) for l in arq.linhas]
+        assert all(l.mes in self.abertos_set for l in datas), 'lançamento em mês fechado'
+        if self.guias_fora:
+            self.fora.append('guias pagas nos meses abertos que não entraram: ' + '; '.join(
+                f'{k}: {v}' for k, v in self.guias_fora.items()))
+        if self.guias is None and len(self.documento) == 14:
+            self.avisos.append('sem o arquivo das guias pagas do Integra (a empresa não deu a procuração desse '
+                               'serviço, ou a ponte ainda não a consultou): o DAS e a GPS pelo valor do Domínio')
+        self.resumo = self.montar_resumo()
+        return self
+
+    def presumido(self):
+        """O Lucro Presumido (ou o Real), pelo que se leu: sem o DAS, e com o IRPJ ou a CSLL no Integra ou outro imposto
+        apurado no Domínio. As imunes (sem nada disso) ficam de fora."""
+        if self.simples:
+            return False
+        irpj = any(g.codigo in ('2089', '2372', '0220', '6012', '3373') for g in self.guias or [])
+        outros = any(t.startswith('imposto_') and t != 'imposto_44' for v in self.d.valores.values() for t in v)
+        return irpj or outros
+
+    def montar_resumo(self):
+        arqs = [self.final] + list(self.se_nao.values())
+        tipos = collections.Counter()
+        for a in arqs:
+            tipos.update(a.contagem())
+        conferir = sum(1 for a in arqs for g in a.lotes() if g[0].conferir)
+        return {
+            'grupo': self.grupo_jeito, 'situacao': self.situacao, 'abertos': len(self.abertos),
+            'abertos_2025': sum(1 for m in self.abertos if m < '2026-01'), 'em_andamento': len(self.andamento),
+            'padrao': len(self.padrao_com), 'simples': self.simples, 'integra': self.guias is not None,
+            'presumido': self.presumido(),
+            'arquivos': {a.nome: len(a.lotes()) for a in arqs if a.linhas}, 'tipos': dict(tipos), 'conferir': conferir,
+            'decisao': len(self.decisao), 'decisao_textos': [re.sub(r'\d', '#', x)[:80] for x in self.decisao],
+            'cliente': len(self.cliente), 'dominio': len(self.dominio), 'avisos': len(self.avisos),
+            'dominio_textos': [a[2] for a in self.dominio], 'cliente_textos': list(self.cliente),
+            'prova': dict(self.prova_cont), 'prova_taxa': self.prova_taxa,
+            'pontos': [p['n'] for p in self.pontos if p['achado']],
+            'marcas': {'zeramento': bool(self.m_zeramento), 'fechamento': bool(self.m_fechamento),
+                       'abertura': self.m_abertura, 'filial': self.m_filial, 'sem_lancamento': self.m_sem_lancamento,
+                       'estoque': self.m_estoque},
+            'sem_nada': len(self.sem_nada), 'com_contador': len(self.com_contador),
+            'caixa_negativo_dias': self.cx_neg_dias, 'dobro': {k: v for k, v in self.dobro.items()},
+            'dobro_entre': self.dobro_entre, 'guias_ja': getattr(self, 'guias_ja', 0),
+            'guias_passado_ja': getattr(self, 'guias_passado_ja', 0),
+            'iguais_diferentes': getattr(self, 'iguais_diferentes', 0),
+            'funcionarios': any(v.get('bruto_folha') for v in self.d.valores.values()),
+        }
+
+
+def nome_guia(g, curto=False):
+    if g.tipo == 'das':
+        return 'DAS' if curto else 'do DAS'
+    if g.tipo == 'previdencia':
+        return 'INSS' if curto else 'da previdência'
+    if g.tipo == 'parcela':
+        return 'PARCELAMENTO' if curto else 'da parcela do parcelamento'
+    return f'DARF {g.codigo}' if curto else f'do DARF {g.codigo}'
+
+
+def sugestao(g):
+    return {'das': 'o grupo 21401 (impostos a recolher)', 'previdencia': 'o grupo 21502 (obrigações previdenciárias)',
+            'parcela': 'uma conta de parcelamento no passivo', 'darf': 'o grupo 21401 (impostos a recolher)'}.get(
+        g.tipo, 'o passivo')
+
+
+def pagamento(e, arq, g, conta, data, historico, regra, tipo, separar, conferir=''):
+    """O pagamento de uma guia: o principal contra o caixa; com multa e juros, a partida múltipla com a perna dos juros
+    pelo que falta do principal ao total (o lote fecha por construção). A que não fecha, ou com acréscimos e sem a conta
+    de juros, não entra (pede decisão)."""
+    fonte = f'a consulta de pagamentos do Integra (pago em {tf.br(g.pago)})'
+    qual = f'a guia {nome_guia(g)} de {g.ref}'
+    if not g.fecha or (not g.acrescimos and abs(g.total - g.principal) > CENTAVO):
+        e.decisao.append(f'{qual}: o principal, a multa e os juros não dão o total pago — não gerada')
+        return False
+    if not g.acrescimos:
+        arq.simples(data, conta, e.cx, g.total, historico, regra, fonte, conferir, do_mes=g.do_mes, tipo=tipo)
+        return True
+    if not e.juros:
+        e.decisao.append(f'{qual}: tem multa e juros, e o plano não tem conta de juros (nem a do passado, nem a das '
+                         'despesas financeiras com juros na descrição) — não gerada')
+        return False
+    resto = g.total - g.principal
+    if separar and g.multa and g.juros:
+        deb = [(conta, g.principal), (e.juros, g.multa), (e.juros, resto - g.multa)]
+    else:
+        deb = [(conta, g.principal), (e.juros, resto)]
+    arq.multipla(data, deb, e.cx, g.total, historico, regra + ' (o principal, a multa e os juros)', fonte, conferir,
+                 do_mes=g.do_mes, tipo=tipo)
+    return True
+
+
+# ================================================================================================ o relatório
+
+def esc(x):
+    return html.escape(str(x))
+
+
+def br_reais(v):
+    return tf.dinheiro(float(v))
+
+
+CSS = tf.CSS + """
+.passo{margin:6px 0} .marca{background:#fff4dc;border-radius:4px;padding:1px 6px} .peq{font-size:12px;color:#5b6573}
+"""
+
+
+def relatorio(e, posicao):
+    d = e.d
+    h = [f'<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Contabilidade — empresa {posicao}'
+         f'</title><style>{CSS}</style></head><body>',
+         f'<h1>A contabilidade da empresa {esc(e.codigo)} no Domínio</h1>',
+         f'<p class="nota">Gerado em {dt.datetime.now().strftime("%d/%m/%Y %H:%M")} pelo contabilidades.py (a fila de '
+         f'07/12/2026), com o que o Domínio tinha nessa hora. Só no PC do escritório. Nada foi importado nem lançado no '
+         f'Domínio. Grupo {e.grupo_jeito} ({"só caixa" if e.grupo_jeito == 1 else "o banco lançado até onde a contabilidade foi feita"}); '
+         f'{len(e.abertos)} mês(es) aberto(s), de {ref(e.abertos[0])} a {ref(e.abertos[-1])}; a situação: '
+         f'<b>{esc(e.situacao)}</b> ({len(e.padrao_com)} mês(es) do passado de referência fechados no escritório, com '
+         f'lançamento).</p>']
+    # por onde começar
+    arqs = [e.final] + list(e.se_nao.values())
+    teste = (TESTE / 'empresa.txt').read_text(encoding='utf-8').strip() if (TESTE / 'empresa.txt').exists() else ''
+    if str(e.codigo) == teste:
+        h.append('<p class="nota"><b>Esta é a empresa do teste: não importe estes arquivos.</b> Os da importação são os de '
+                 '<code>C:\\ponte-dominio\\fechamento\\teste\\</code> (com os honorários do Conta Azul). Estes servem só '
+                 'pra comparação (a fila de 07/12, item 2.1).</p>')
+    h.append('<h2>Por onde começar</h2><ol>')
+    rotinas = [x for x in e.dominio]
+    h.append('<li class="passo"><b>No Domínio, antes</b>: ' + (esc('; '.join(f'{a[2]} ({a[1]})' for a in rotinas))
+                                                                if rotinas else 'nenhuma rotina a rodar pelo que se leu')
+             + '. Depois das rotinas, pedir que o script rode de novo nesta empresa (o Samuel pede ao Claude, que manda '
+               'pro PC): os arquivos <code>se-nao-…</code> foram montados com o Domínio de antes delas.</li>')
+    marcadas = [(a.nome, g[0]) for a in arqs for g in a.lotes() if g[0].conferir]
+    por_marca = collections.Counter((n, l.conferir) for n, l in marcadas)
+    h.append(f'<li class="passo"><b>As linhas "conferir"</b> ({len(marcadas)}): resolver antes de importar (a marca está '
+             'no .csv e neste relatório, não vai no leiaute):<ul>'
+             + (''.join(f'<li><code>{esc(n)}</code>: {k} linha(s) — {esc(c)}</li>' for (n, c), k in por_marca.items())
+                or '<li>nenhuma</li>') + '</ul></li>')
+    h.append('<li class="passo"><b>A importação</b>: o <code>arquivo-leiaute.txt</code> (o mesmo do '
+             '<code>arquivo.csv</code>), no leiaute 37 do importador (Utilitários › Importação › Importador); e só os '
+             '<code>se-nao-…-leiaute.txt</code> do que o Domínio não lançou pela rotina.</li>')
+    h.append('<li class="passo"><b>Depois</b>: conferir os saldos com o quadro da conferência, abaixo.</li></ol>')
+    mk = []
+    if e.m_zeramento:
+        mk.append(f'o zeramento de {", ".join(e.m_zeramento)} já existe no Domínio: lançamento em conta de resultado '
+                  'nesse ano pede refazer o zeramento depois de importar')
+    if e.m_fechamento:
+        mk.append(f'a data de fechamento da contabilidade ({tf.br(dia(e.m_fechamento))}) é depois do primeiro mês '
+                  'aberto: abrir a data antes de importar (o importador recusa data anterior)')
+    if e.m_abertura:
+        mk.append('o saldo de abertura falta (as contas do balanço sem saldo antes do primeiro mês aberto)')
+    if e.m_sem_lancamento:
+        mk.append('a empresa não tem lançamento no período' + (' e é filial: a contabilidade pode estar na matriz'
+                                                               if e.m_filial else '') + ' — sem arquivo')
+    if e.m_estoque:
+        mk.append('o estoque: pedir ao cliente o estoque contado (31/12)')
+    h.append('<p><b>As marcas</b>: ' + (esc('; '.join(mk)) if mk else 'nenhuma') + '.</p>')
+    # os arquivos
+    h.append('<h2>Os arquivos</h2><ul>')
+    for a in arqs:
+        if a.linhas:
+            c = a.contagem()
+            h.append(f'<li><b>{esc(a.nome)}</b> ({esc(a.quando)}): {len(a.lotes())} lançamento(s) — '
+                     + esc(', '.join(f'{ROTULO_TIPO.get(k, k)}: {v}' for k, v in c.items()))
+                     + (f'. Fora dele, os meses em que o Domínio já lançou: {esc(", ".join(ref(m) for m in a.ja))}'
+                        if a.ja else '') + '.</li>')
+    if not any(a.linhas for a in arqs):
+        h.append('<li>Nenhum arquivo: nada a importar pelo que se leu.</li>')
+    h.append('</ul>')
+    for a in arqs:
+        if not a.linhas:
+            continue
+        h.append(f'<h3>{esc(a.nome)}</h3>' + tf.tabela(
+            ['data', 'débito', 'crédito', 'valor', 'histórico', 'do mês', 'lote', 'regra', 'de onde sai o valor', 'conferir'],
+            [[esc(tf.br(l.data)), esc(d.nome_conta(l.debito)), esc(d.nome_conta(l.credito)), br_reais(l.valor),
+              esc(l.historico), esc(ref(l.do_mes)), esc(l.lote or ''), esc(l.regra), esc(l.fonte), esc(l.conferir)]
+             for l in a.linhas]))
+    # a leitura
+    h.append('<h2>A leitura</h2>')
+    h.append(f'<p>O passado de referência: {ref(e.refs[0])} a {ref(e.refs[-1])}; fechados no escritório, com '
+             f'lançamento: {len(e.padrao_com)} ({esc(", ".join(ref(m) for m in e.padrao_com)) or "nenhum"}). Um par do '
+             f'contador é "fixo" quando aparece em {e.limite or "—"} desses meses ou mais.</p>')
+    L = e.leitura_info
+    ms = e.leitura
+    h.append('<h3>Os lançamentos por origem e mês</h3>' + tf.tabela(
+        ['de onde'] + [ref(m) for m in ms],
+        [[esc(k)] + [str(L['por_origem'][k].get(m, '') or '') for m in ms] for k in sorted(L['por_origem'])]))
+    h.append('<h3>O que o contador lançou no passado (os pares)</h3>' + tf.tabela(
+        ['débito', 'crédito', 'meses', 'fixo', 'dia', 'de onde sai o valor', 'lançamentos', 'em partida múltipla'],
+        [[esc(d.nome_conta(p.par[0])), esc(d.nome_conta(p.par[1])), str(len(p.meses)), 'sim' if p.fixo else 'não',
+          esc(f'{p.dia_comum} (de {min(p.dias)} a {max(p.dias)})'), esc(p.fonte), str(len(p.lancs)), str(p.pm or '')]
+         for p in e.pares]))
+    integ, incl = collections.defaultdict(collections.Counter), collections.defaultdict(set)
+    for r in d.dia:
+        if r['origem'] in (1, 2) or r['mes'] not in set(ms):
+            continue
+        o = 'a escrita fiscal' if r['origem'] in FISCAL else {10: 'a apuração', 13: 'a folha', 39: 'o extrato'}.get(
+            r['origem'], f'a origem {r["origem"]}')
+        k = (o, r['debito'], r['credito'])
+        integ[k][r['mes']] += r['linhas']
+        if r.get('incluido'):
+            incl[k].add(str(r['incluido'])[:10])
+    chaves = sorted(integ, key=lambda k: (k[0], -sum(integ[k].values())))
+    h.append('<h3>O que a integração e as rotinas lançam (por mês e par de contas, em linhas)</h3>' + tf.tabela(
+        ['de onde', 'débito', 'crédito'] + [ref(m) for m in ms] + ['incluído no Domínio em'],
+        [[esc(k[0]), esc(d.nome_conta(k[1])), esc(d.nome_conta(k[2]))] + [str(integ[k].get(m, '') or '') for m in ms]
+         + [esc(', '.join(tf.br(dia(x)) for x in sorted(incl[k])[-3:]))] for k in chaves[:80]]))
+    if len(chaves) > 80:
+        h.append(f'<p>E mais {len(chaves) - 80} pares de contas, com menos linhas.</p>')
+    if e.pares_fora:
+        h.append('<p>Os pares fixos que não entraram no arquivo: ' + esc('; '.join(
+            f'{d.grupo(p.par[0])} × {d.grupo(p.par[1])}: {m}' for p, m in e.pares_fora)) + '.</p>')
+    h.append('<h3>As contas usadas</h3><ul>' + ''.join(f'<li>{esc(n)}: {esc(d.nome_conta(c)) if c else "nenhuma"}'
+                                                     + (f' — {esc(de)}' if de else '') + '</li>' for n, c, de in (
+        ('o caixa', e.cx, ''), ('o DAS a recolher', e.conta_das, e.das_de),
+        ('o INSS a recolher', e.conta_inss, e.inss_de), ('o FGTS a recolher', e.conta_fgts, e.fgts_de),
+        ('os juros e as multas', e.juros, e.juros_de))) + '</ul>')
+    h.append('<h3>O que o Domínio diz dos meses abertos</h3><ul>'
+             f'<li>Sem nada (sem lançamento, nota nem folha: provável sem movimento, a marcar no Controle): '
+             f'{esc(", ".join(ref(m) for m in e.sem_nada)) or "nenhum"}.</li>'
+             f'<li>Com lançamento do contador (o Controle pode estar atrás: conferir se não está feito): '
+             f'{esc(", ".join(f"{ref(m)} ({n})" for m, n in e.com_contador)) or "nenhum"}.</li>'
+             f'<li>Marcados em andamento no Controle: {esc(", ".join(ref(m) for m in sorted(e.andamento))) or "nenhum"}.</li></ul>')
+    # os saldos
+    contas = [c for c in d.contas if any(abs(e.S[m].get(c, 0)) > 0.005 for m in e.leitura)]
+    h.append('<h3>Os saldos no fim de cada mês, da referência aos abertos (hoje no Domínio)</h3>' + tf.tabela(
+        ['conta', 'natureza'] + [ref(m) for m in e.leitura],
+        [[esc(d.nome_conta(c)), esc(d.lado(c) or '?')] + [
+            f'<span class="{"contra" if ((d.lado(c) == "D" and e.S[m].get(c, 0) < -0.005) or (d.lado(c) == "C" and e.S[m].get(c, 0) > 0.005)) else ""}">'
+            f'{tf.dinheiro(e.S[m].get(c, 0))}</span>' for m in e.leitura]
+         for c in sorted(contas, key=lambda x: d.contas[x]['classificacao'])]))
+    # os pontos a ajustar
+    h.append('<h2>Os pontos a ajustar</h2>')
+    for p in sorted(e.pontos, key=lambda p: (not p['achado'], p['n'])):
+        h.append(f'<div class="ponto"><b>{p["n"]}. {esc(p["titulo"])}</b> — {"sim" if p["achado"] else "não"}'
+                 f'<br>{esc(p["texto"])}' + (f'<br><span class="peq">O acerto: {esc(p["tipo"])}. '
+                                              f'{esc(p["acerto"])}</span>' if p['achado'] and p['acerto'] else '')
+                 + '</div>')
+    if e.dominio:
+        h.append('<h3>O que fazer no Domínio</h3><ul>' + ''.join(
+            f'<li>{esc(a[2])} ({esc(a[1])}): o que se espera ver depois — {esc(a[3])}</li>' for a in e.dominio) + '</ul>')
+    # a conferência
+    h.append('<h2>A conferência e a prova</h2>')
+    chaves = [('o caixa', e.cx), ('o DAS a recolher', e.conta_das), ('o INSS a recolher', e.conta_inss),
+              ('o FGTS a recolher', e.conta_fgts)]
+    chaves += [(f'clientes {d.grupo(c)}', c) for c in d.analiticas('11201', usada=True)]
+    chaves += [(f'fornecedores {d.grupo(c)}', c) for c in d.analiticas('21301', usada=True)]
+    if e.p_hon_prov:
+        chaves.append(('os honorários a pagar', e.p_hon_prov.par[1]))
+    linhas = []
+    for nome, c in chaves:
+        if not c:
+            continue
+        linhas.append([esc(nome), esc(d.nome_conta(c))] +
+                      [f'{tf.dinheiro(float(e.saldo_fim.get(m, {}).get(c, 0)))}' for m in e.abertos])
+    for nome, c, chave in (('o DAS a recolher, em guias', e.conta_das, 'imposto_44'),
+                           ('o INSS a recolher, em guias', e.conta_inss, 'inss')):
+        med = e.media([d.valores.get(m, {}).get(chave) or 0 for m in e.abertos])
+        if c and med and not d.de_resultado(c):
+            linhas.append([esc(nome), esc('a média da guia nos meses abertos')] +
+                          [frac(-float(e.saldo_fim.get(m, {}).get(c, 0)), med) for m in e.abertos])
+    h.append('<p>Os saldos no fim de cada mês aberto com o <code>arquivo.csv</code> e todos os <code>se-nao-…</code> (o '
+             'caso de nada rodar no Domínio):</p>' + tf.tabela(['', 'conta'] + [ref(m) for m in e.abertos], linhas))
+    h.append(f'<p>O caixa: {"negativo em " + str(e.cx_neg_dias) + " dia(s)" if e.cx_neg_dias else "nunca negativo, nem num dia"}.'
+             f' Nada em dobro com o Domínio: ' + esc('; '.join(f'{k}: {v[0]} igual a um lançamento que já está lá'
+                                                               for k, v in e.dobro.items())) +
+             f'; repetidos entre os arquivos: {e.dobro_entre}.' +
+             (f' Há {e.iguais_diferentes} lançamentos com o mesmo par, o mesmo dia e o mesmo valor, mas de guias '
+              'diferentes (o histórico diz a competência de cada uma): não é dobro, são pagamentos diferentes que caíram '
+              'no mesmo dia.' if getattr(e, 'guias_passado_ja', None) is not None and e.iguais_diferentes else '') +
+             (f' {e.guias_passado_ja} guia(s) paga(s) em mês fechado não estão nos lançamentos do contador, mas o Domínio '
+              'as tem por outro caminho (uma importação ou uma integração): ficaram de fora.' if
+              getattr(e, 'guias_passado_ja', 0) else '') + '</p>')
+    if e.prova_taxa is None:
+        h.append('<p>A prova no passado: não há (a empresa não tem meses fechados no escritório com o padrão).</p>')
+    else:
+        h.append(f'<p>A prova no passado (o mesmo gerador nos meses fechados, contra o que foi lançado): '
+                 + esc(' · '.join(f'{k}: {v}' for k, v in sorted(e.prova_cont.items())))
+                 + f' — acerta {frac(e.prova_taxa * 100)}%.</p>')
+        if e.prova_guias:
+            h.append(tf.tabela(['resultado', 'guia', 'período', 'pago em', 'principal', 'total', 'lançado em',
+                                'valor lançado'],
+                               [[esc(k), esc(nome_guia(g)), esc(ref(g.periodo)), esc(tf.br(g.pago)),
+                                 br_reais(g.principal), br_reais(g.total), esc(tf.br(l.dia) if l else ''),
+                                 br_reais(l.valor) if l else ''] for g, l, k in e.prova_guias]))
+    # o que pede decisão, os avisos, o que fica de fora, o cliente
+    h.append('<h2>O que pede decisão</h2><ul>' + (''.join(f'<li>{esc(x)}</li>' for x in e.decisao) or '<li>nada</li>')
+             + '</ul>')
+    if e.avisos or e.fora:
+        h.append('<h3>Avisos e o que ficou de fora</h3><ul>' + ''.join(f'<li>{esc(x)}</li>' for x in e.avisos + e.fora)
+                 + '</ul>')
+    h.append('<h2>O que pedir ao cliente</h2><ul>' + (''.join(f'<li>{esc(x)}</li>' for x in e.cliente)
+                                                     or '<li>nada</li>') + '</ul>')
+    if e.grupo_jeito == 2:
+        h.append(f'<p>O banco no Domínio hoje, no fim de {ref(e.ate)}: {br_reais(getattr(e, "banco_hoje", 0))} (a soma '
+                 'das contas de banco). 2026 fecha pelo caixa: a transferência entre o caixa e o banco no fim de cada ano '
+                 'aberto não foi gerada — o valor vem do extrato do cliente.</p>')
+    h.append('<h2>Fora do arquivo, pra depois (o jeito simples de 18/11)</h2><ul><li>O custo das mercadorias (pelo '
+             'estoque contado).</li><li>O caixa que sobra (com o cliente).</li><li>O contas a pagar do lado contrário da '
+             'natureza.</li><li>A retirada do sócio.</li></ul>')
+    h.append('</body></html>')
+    return '\n'.join(h)
+
+
+# ================================================================================================ gravar uma empresa
+
+def gravar(e, posicao):
+    arqs = [e.final] + list(e.se_nao.values())
+    for f in list(e.pasta.glob('*.csv')) + list(e.pasta.glob('*-leiaute.txt')):
+        f.unlink()
+    for a in arqs:
+        if a.linhas:
+            escrever_csv(e.pasta / a.nome, a)
+            escrever_leiaute(e.pasta / a.nome.replace('.csv', '-leiaute.txt'), lotes_do_arquivo(a), e.documento)
+    (e.pasta / 'relatorio.html').write_text(relatorio(e, posicao), encoding='utf-8')
+    r = dict(e.resumo)
+    r['posicao'] = posicao
+    r['codigo'] = e.codigo
+    (e.pasta / 'resumo.json').write_text(json.dumps(r, ensure_ascii=False, indent=1), encoding='utf-8')
+
+
+def escolher_codigo(dom, item, ate, rotulo):
+    """O código do Domínio da empresa: o único, ou, com mais de um, o que tem mais lançamentos no período."""
+    cods = item['codigos']
+    if len(cods) == 1 or dom is None:
+        return cods[0]
+    abertos, primeiro, refs, leitura = periodo(item, ate)
+    melhor, n_melhor = cods[0], -1
+    for c in cods:
+        tmp = BASE / '_tmp' / 'quantos.json'
+        dom.rodar('quantos', c, (f'{refs[0]}-01', ultimo(ate).isoformat()), tmp, rotulo)
+        n = int((_ler(tmp) or [{}])[0].get('lancamentos') or 0)
+        if n > n_melhor:
+            melhor, n_melhor = c, n
+    return melhor
+
+
+def uma(dom, lista, pos, consultar_dominio=True):
+    fila = da_fila(lista)
+    item = fila[pos - 1]
+    rotulo = f'empresa {pos} de {len(fila)}'
+    t0 = time.monotonic()
+    # o que a rodada anterior deixou sai antes (a empresa que dá erro fica sem arquivo, sem relatório e sem resumo)
+    for c in item['codigos']:
+        p = BASE / str(c)
+        if p.exists():
+            for f in list(p.glob('*.csv')) + list(p.glob('*-leiaute.txt')) + [p / 'relatorio.html', p / 'resumo.json']:
+                if f.exists():
+                    f.unlink()
+    codigo = item['codigos'][0]
+    if consultar_dominio:
+        codigo = escolher_codigo(dom, item, lista['ate'], rotulo)
+    else:
+        for c in item['codigos']:
+            if (BASE / str(c) / 'saida' / 'contas.json').exists():
+                codigo = c
+                break
+    pasta = BASE / str(codigo)
+    pasta.mkdir(parents=True, exist_ok=True)
+    if consultar_dominio:
+        seg = consultar(dom, codigo, item, lista['ate'], pasta, rotulo)
+    else:   # o tempo das consultas da última leitura, gravado com a saída de cada uma
+        seg = sum(json.loads(f.read_text(encoding='utf-8')).get('segundos') or 0 for f in (pasta / 'saida').glob('*.json'))
+    e = Empresa(item, lista['ate'], pasta, pos, len(fila))
+    e.codigo = codigo
+    e.rodar()
+    gravar(e, pos)
+    r = e.resumo
+    r['segundos_consultas'] = round(seg, 1)
+    r['segundos'] = round(time.monotonic() - t0, 1)
+    rr = dict(r)
+    rr['posicao'], rr['codigo'] = pos, codigo
+    (pasta / 'resumo.json').write_text(json.dumps(rr, ensure_ascii=False, indent=1), encoding='utf-8')
+    print(f'{rotulo}: grupo {r["grupo"]}, {r["situacao"]}, {r["abertos"]} mês(es) aberto(s) · arquivos: '
+          + (', '.join(f'{k} {v}' for k, v in r['arquivos'].items()) or 'nenhum')
+          + f' · conferir {r["conferir"]} · decisão {r["decisao"]} · prova '
+          + (f'{frac((r["prova_taxa"] or 0) * 100)}%' if r['prova_taxa'] is not None else '—')
+          + f' · caixa negativo em {r["caixa_negativo_dias"]} dia(s) · {r["segundos"]:.0f} s')
+    return e
+
+
+# ================================================================================================ o índice
+
+def ler_resumos(lista):
+    out = []
+    for pos, item in enumerate(da_fila(lista), 1):
+        r = None
+        for c in item['codigos']:
+            arq = BASE / str(c) / 'resumo.json'
+            if arq.exists():
+                r = json.loads(arq.read_text(encoding='utf-8'))
+                break
+        out.append((pos, item, r))
+    return out
+
+
+def dificuldade(r):
+    if not r:
+        return (9, 9999, 9999, 0)
+    return (0 if r.get('arquivos') else 1, r['decisao'], r['conferir'], -(r['prova_taxa'] or 0))
+
+
+def indice(lista):
+    linhas = []
+    res = ler_resumos(lista)
+    teste = (TESTE / 'empresa.txt').read_text(encoding='utf-8').strip() if (TESTE / 'empresa.txt').exists() else ''
+    for pos, item, r in sorted(res, key=lambda x: dificuldade(x[2])):
+        if not r:
+            linhas.append([esc(item['codigos'][0]), str(item['grupo']), str(len(item['abertos'])), '—', 'erro ou não rodada',
+                           '', '', '', '', '', '', ''])
+            continue
+        mk = [k for k, v in r['marcas'].items() if v]
+        linhas.append([
+            f'<b>{esc(r["codigo"])}</b>', str(r['grupo']),
+            f'{r["abertos"]}' + (f' ({r["abertos_2025"]} de 2025)' if r['abertos_2025'] else ''), esc(r['situacao']),
+            ('<b>não importe estes</b>: são a prova (a fila, item 2.1); os da importação são os de <code>teste\\</code>'
+             if str(r['codigo']) == teste else esc('; '.join(f'{k}: {v}' for k, v in r['arquivos'].items()) or 'nenhum')),
+            esc('; '.join(dict.fromkeys(r.get('dominio_textos') or [])) or '—'), str(r['conferir']), str(r['decisao']),
+            esc('; '.join(r.get('cliente_textos') or []) or '—'),
+            (f'{frac(r["prova_taxa"] * 100)}%' if r['prova_taxa'] is not None else '—'),
+            esc(', '.join(mk) or '—'), f'<a href="{esc(r["codigo"])}/relatorio.html">abrir</a>'])
+    h = [f'<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>As contabilidades dos grupos 1 e 2'
+         f'</title><style>{CSS}</style></head><body><h1>As contabilidades dos grupos 1 e 2</h1>',
+         f'<p class="nota">Gerado em {dt.datetime.now().strftime("%d/%m/%Y %H:%M")} pelo contabilidades.py (a fila de '
+         f'07/12/2026), com a lista do sistema de {esc(lista.get("recebida_em", "")[:16].replace("T", " "))} (os meses '
+         f'abertos até {ref(lista["ate"])}). Só no PC. Nada foi importado nem lançado no Domínio.</p>',
+         '<ol>'
+         f'<li><b>Comece pela empresa do teste</b> ({esc(teste)}): os arquivos dela são os de <code>teste\\</code> (com os '
+         'honorários do Conta Azul), e é nela que se confirma o leiaute 37 no importador (Utilitários › Importação › '
+         'Importador). Se o leiaute for outro, o <code>--leiaute</code> refaz os arquivos de todas as empresas.</li>'
+         '<li>Em cada empresa, a ordem do teste: as rotinas no Domínio, as linhas "conferir", a importação, a conferência '
+         'dos saldos (o relatório de cada uma diz por onde começar).</li>'
+         '<li><b>Depois das rotinas no Domínio, rodar de novo o script da empresa</b> (o Samuel pede ao Claude, que manda '
+         'pro PC): os <code>se-nao-…</code> foram montados com o Domínio de antes.</li></ol>',
+         '<p>Da mais simples pra mais difícil: menos decisões, menos linhas "conferir", a prova mais alta.</p>',
+         tf.tabela(['código no Domínio', 'grupo', 'meses abertos', 'situação', 'arquivos (lançamentos)',
+                    'rodar no Domínio antes', 'conferir', 'pede decisão', 'pedir ao cliente', 'prova', 'marcas',
+                    'relatório'], linhas), '</body></html>']
+    (BASE / 'indice.html').write_text('\n'.join(h), encoding='utf-8')
+    print(f'índice: {len(linhas)} empresa(s), em', BASE / 'indice.html')
+
+
+# ================================================================================================ a tela: resumo e estrutura
+
+def resumo_geral(lista):
+    res = [r for _, _, r in ler_resumos(lista) if r]
+    c = collections.Counter
+    print(f'empresas com resumo: {len(res)} de {len(da_fila(lista))}')
+    print('por grupo e situação:', dict(c((r['grupo'], r['situacao']) for r in res)))
+    print('Simples:', sum(1 for r in res if r['simples']), '· Presumido (ou Real):',
+          sum(1 for r in res if r.get('presumido')), '· outras (sem DAS nem IRPJ):',
+          sum(1 for r in res if not r['simples'] and not r.get('presumido')),
+          '· com o Integra:', sum(1 for r in res if r['integra']),
+          '· com funcionário:', sum(1 for r in res if r.get('funcionarios')))
+    arqs = c()
+    tipos = c()
+    for r in res:
+        arqs.update({k: 1 for k in r['arquivos']})
+        tipos.update(r['tipos'])
+    print('empresas com cada arquivo:', dict(arqs))
+    print('lançamentos por tipo (todas):', dict(tipos))
+    print('lançamentos por arquivo (todas):', dict(sum((c(r['arquivos']) for r in res), c())))
+    print('sem arquivo nenhum:', sum(1 for r in res if not r['arquivos']))
+    tx = [r['prova_taxa'] for r in res if r['prova_taxa'] is not None]
+    print('prova: acima de 80%', sum(1 for x in tx if x > 0.8), '· de 50 a 80%', sum(1 for x in tx if 0.5 <= x <= 0.8),
+          '· abaixo de 50%', sum(1 for x in tx if x < 0.5), '· sem prova', len(res) - len(tx))
+    print('prova somada:', dict(sum((c(r['prova']) for r in res), c())))
+    pontos = c()
+    for r in res:
+        pontos.update(r['pontos'])
+    print('pontos a ajustar (em quantas empresas cada um):', dict(sorted(pontos.items())))
+    dec = c()
+    for r in res:
+        for x in r['decisao_textos']:
+            dec[re.sub(r'#+', '#', x.split(':')[0])[:60]] += 1
+    print('pede decisão, por tipo:', dict(dec.most_common(20)))
+    mk = c()
+    for r in res:
+        mk.update(k for k, v in r['marcas'].items() if v)
+    print('marcas:', dict(mk))
+    print('linhas conferir (todas):', sum(r['conferir'] for r in res), '· decisões (todas):', sum(r['decisao'] for r in res))
+    print('meses sem nada:', sum(r['sem_nada'] for r in res), 'em', sum(1 for r in res if r['sem_nada']), 'empresas ·',
+          'meses com lançamento do contador:', sum(r['com_contador'] for r in res), 'em',
+          sum(1 for r in res if r['com_contador']), 'empresas')
+    print('caixa negativo em algum dia:', sum(1 for r in res if r['caixa_negativo_dias']), 'empresas')
+    print('dobro com o Domínio:', sum(v[0] for r in res for v in r['dobro'].values()), '· repetidos dentro:',
+          sum(v[1] for r in res for v in r['dobro'].values()), '· entre arquivos:', sum(r['dobro_entre'] for r in res),
+          '· guias que o Domínio já tinha:', sum(r.get('guias_ja', 0) for r in res))
+    seg = [r.get('segundos_consultas', 0) for r in res if r.get('segundos_consultas')]
+    if seg:
+        print(f'tempo das consultas por empresa: mediana {sorted(seg)[len(seg) // 2]:.0f} s, maior {max(seg):.0f} s, '
+              f'total {sum(seg) / 60:.0f} min')
+    seg = [r.get('segundos', 0) for r in res]
+    print(f'tempo de montar (sem consultar): total {sum(seg):.0f} s')
+    print('guias do passado que faltavam no contador e estão no Domínio por outro caminho:',
+          sum(r.get('guias_passado_ja', 0) for r in res), '· lançamentos iguais no par, dia e valor de guias diferentes:',
+          sum(r.get('iguais_diferentes', 0) for r in res), 'em', sum(1 for r in res if r.get('iguais_diferentes')),
+          'empresas')
+
+
+def estrutura(e):
+    """O que vai em cada arquivo, sem nada da empresa: o mês, as contas pelo grupo, o histórico e a regra sem datas,
+    a marca, o mês a que se refere e o lote. Nenhum valor, nenhum dia."""
+    d = e.d
+    sem_dia = lambda s: re.sub(r'\b\d{2}/\d{2}/\d{4}\b', 'dd/mm/aaaa', str(s))
+    for a in [e.final] + list(e.se_nao.values()):
+        print(f'== {a.nome}: {len(a.lotes())} lançamentos, {len(a.linhas)} linhas')
+        for l in a.linhas:
+            print('  ', ref(l.mes), '|', d.grupo(l.debito) if l.debito else '-', '|',
+                  d.grupo(l.credito) if l.credito else '-', '| valor # |', sem_dia(l.historico), '|', sem_dia(l.regra),
+                  '|', sem_dia(l.conferir), '| do mês', ref(l.do_mes), '| lote', l.lote or '-', '|', l.tipo)
+
+
+# ================================================================================================ a escolha e o teste
+
+def escolher(lista):
+    """As quatro de jeitos diferentes (a fila, item 2.2), pela lista e pelo que leu: a posição de cada uma."""
+    res = ler_resumos(lista)
+    teste = (TESTE / 'empresa.txt').read_text(encoding='utf-8').strip() if (TESTE / 'empresa.txt').exists() else ''
+    cand = {'grupo 1 com passado e funcionário': None, 'grupo 1 nova': None, 'grupo 2 com 2025 aberto': None,
+            'Lucro Presumido': None}
+    for pos, item, r in res:
+        if not r or str(r.get('codigo')) == teste or not r['arquivos']:   # a que não tem arquivo não mostra nada
+            continue
+        if r['grupo'] == 1 and r['situacao'] == 'com passado' and r.get('funcionarios') and not cand['grupo 1 com passado e funcionário']:
+            cand['grupo 1 com passado e funcionário'] = pos
+        elif r['grupo'] == 1 and r['situacao'] == 'nova' and not cand['grupo 1 nova']:
+            cand['grupo 1 nova'] = pos
+        elif r['grupo'] == 2 and r['abertos_2025'] and not cand['grupo 2 com 2025 aberto']:
+            cand['grupo 2 com 2025 aberto'] = pos
+        elif r.get('presumido') and not cand['Lucro Presumido']:
+            cand['Lucro Presumido'] = pos
+    for k, v in cand.items():
+        print(f'{k}: empresa {v}' if v else f'{k}: nenhuma')
+    return cand
+
+
+def comparar_teste(lista):
+    """A empresa do teste (a pasta dela aqui) contra os arquivos de teste\\ (26/11): pela chave do par, do dia e do
+    valor. Só contagens."""
+    cod = (TESTE / 'empresa.txt').read_text(encoding='utf-8').strip()
+    aqui = BASE / cod
+
+    def chaves(arqs):
+        out = collections.Counter()
+        for a in arqs:
+            if not a.exists():
+                continue
+            with open(a, encoding='utf-8-sig', newline='') as f:
+                for r in csv.DictReader(f, delimiter=';'):
+                    out[(r['conta_debito'], r['conta_credito'], r['data'], r['valor'])] += 1
+        return out
+
+    pares = [('o que sempre entra', [TESTE / 'arquivo-final.csv'], [aqui / 'arquivo.csv']),
+             ('a provisão (se-nao-apurar)', [TESTE / 'se-nao-apurar-das.csv'], [aqui / 'se-nao-apurar.csv']),
+             ('a folha (se-nao-folha)', [TESTE / 'se-nao-integrar-pro-labore.csv'], [aqui / 'se-nao-folha.csv']),
+             ('os fornecedores', [TESTE / 'se-nao-integrar-fornecedores.csv'], [aqui / 'se-nao-fornecedores.csv'])]
+    for nome, a, b in pares:
+        ca, cb = chaves(a), chaves(b)
+        print(f'{nome}: no teste {sum(ca.values())} · aqui {sum(cb.values())} · iguais (o par, o dia e o valor) '
+              f'{sum((ca & cb).values())} · só no teste {sum((ca - cb).values())} · só aqui {sum((cb - ca).values())}')
+    # o que difere, pelo histórico (sem valor nem dia)
+    def por_hist(arq):
+        out = collections.Counter()
+        if arq.exists():
+            with open(arq, encoding='utf-8-sig', newline='') as f:
+                for r in csv.DictReader(f, delimiter=';'):
+                    h = re.sub(r'\b\d{2}/\d{4}\b', 'MM/AAAA', re.sub(r'\(PAGO EM [^)]*\)', '(PAGO EM …)', r['historico']))
+                    out[(h, (r['conta_debito'], r['conta_credito'], r['data'], r['valor']))] += 1
+        return out
+    a, b = por_hist(TESTE / 'arquivo-final.csv'), por_hist(aqui / 'arquivo.csv')
+    so_a = collections.Counter(h for (h, k), n in a.items() if (h, k) not in b for _ in range(n))
+    so_b = collections.Counter(h for (h, k), n in b.items() if (h, k) not in a for _ in range(n))
+    print('só no teste, por histórico:', dict(so_a))
+    print('só aqui, por histórico:', dict(so_b))
+
+
+# ================================================================================================ main
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--lista', action='store_true')
+    ap.add_argument('--empresa', type=int)
+    ap.add_argument('--todas', action='store_true')
+    ap.add_argument('--de', type=int, default=1)
+    ap.add_argument('--ate-posicao', type=int)
+    ap.add_argument('--indice', action='store_true')
+    ap.add_argument('--leiaute', action='store_true')
+    ap.add_argument('--resumo', action='store_true')
+    ap.add_argument('--escolher', action='store_true')
+    ap.add_argument('--comparar-teste', action='store_true')
+    ap.add_argument('--estrutura', type=int)
+    ap.add_argument('--sem-consultar', action='store_true')
+    a = ap.parse_args()
+    if a.lista:
+        lista = pedir_lista()
+        if lista is None:
+            return 1
+        c = contagens_da_lista(lista)
+        print(f'a lista: {len(lista["empresas"])} empresa(s), os meses abertos até {ref(lista["ate"])}')
+        for g in sorted(c, key=str):
+            print(f'  grupo {g}: {c[g][0]} empresa(s), {c[g][1]} mês(es) aberto(s)')
+        print(f'  desta fila (grupos 1 e 2 com mês aberto): {len(da_fila(lista))}')
+        return 0
+    lista = ler_lista()
+    if a.indice:
+        indice(lista)
+        return 0
+    if a.resumo:
+        resumo_geral(lista)
+        return 0
+    if a.escolher:
+        escolher(lista)
+        return 0
+    if a.comparar_teste:
+        comparar_teste(lista)
+        return 0
+    if a.leiaute:
+        n = 0
+        for pos, item, r in ler_resumos(lista):
+            if not r:
+                continue
+            pasta = BASE / str(r['codigo'])
+            doc = re.sub(r'\D', '', str((_ler(pasta / 'saida' / 'empresa.json') or [{}])[0].get('documento') or ''))
+            for f in pasta.glob('*.csv'):
+                escrever_leiaute(f.with_name(f.stem + '-leiaute.txt'), lotes_do_csv(f), doc)
+                n += 1
+        print(f'leiaute refeito: {n} arquivo(s)')
+        return 0
+    if a.estrutura:
+        fila = da_fila(lista)
+        item = fila[a.estrutura - 1]
+        cod = next((c for c in item['codigos'] if (BASE / str(c) / 'saida' / 'contas.json').exists()), None)
+        if not cod:
+            print('a empresa ainda não foi lida')
+            return 2
+        e = Empresa(item, lista['ate'], BASE / str(cod))
+        e.codigo = cod
+        e.rodar()
+        estrutura(e)
+        return 0
+    if a.empresa or a.todas:
+        fila = da_fila(lista)
+        posicoes = [a.empresa] if a.empresa else list(range(a.de, (a.ate_posicao or len(fila)) + 1))
+        dom = None
+        try:
+            for pos in posicoes:
+                if not a.sem_consultar:
+                    if not fora_do_horario():
+                        print(f'parei antes da empresa {pos}: o horário das tarefas do Domínio (6h50 às 7h20, 8h20 às 9h)')
+                        return 4
+                    if dom is None:
+                        dom = Dominio()
+                try:
+                    uma(dom, lista, pos, not a.sem_consultar)
+                except Recusada as x:
+                    print(f'empresa {pos} de {len(fila)}: recusada pela trava ({x}) — a pasta dela fica sem arquivo')
+                except ConexaoPerdida as x:
+                    recusado = str(x).startswith('28000') or '-103' in str(x)
+                    print(f'parei na empresa {pos}: o Domínio não abriu de novo ({x})'
+                          + (' — usuário ou senha recusados: não tente de novo' if recusado else '')
+                          + f'; a pasta dela ficou sem arquivo. Pra seguir depois: --todas --de {pos}')
+                    return 5
+                except FalhaNoDominio as x:
+                    print(f'empresa {pos} de {len(fila)}: {x} — a pasta dela ficou sem arquivo')
+                except Exception as x:
+                    print(f'empresa {pos} de {len(fila)}: erro no script ({type(x).__name__}) — a pasta dela ficou '
+                          'sem arquivo')
+                    import traceback
+                    tb = traceback.extract_tb(x.__traceback__)[-1]
+                    print(f'  em {pathlib.Path(tb.filename).name}, linha {tb.lineno}')
+        finally:
+            if dom:
+                dom.fechar()
+        return 0
+    ap.print_help()
+    return 2
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main())
+    except Exception as x:   # nunca a mensagem (pode trazer o caminho com o código da empresa, um dia, um valor)
+        import traceback
+        tb = traceback.extract_tb(x.__traceback__)[-1]
+        print(f'erro no script ({codigo_do_erro(x) if type(x).__module__ == "pyodbc" else type(x).__name__}) em '
+              f'{pathlib.Path(tb.filename).name}, linha {tb.lineno}')
+        sys.exit(3)
