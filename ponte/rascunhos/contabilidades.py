@@ -1939,15 +1939,15 @@ class Empresa:
         teste = (TESTE / 'empresa.txt').read_text(encoding='utf-8').strip() if (TESTE / 'empresa.txt').exists() else ''
         if str(getattr(self, 'codigo', '')) == teste and (TESTE / 'arquivo-final.csv').exists():
             # a empresa do teste: o serviço extra que o teste marcou "conferir" (no Conta Azul, no nome de outra pessoa)
-            # foi a extinção da empresa individual do sócio, conferida pelo Claude em 07/12 — não é da empresa (a fila
-            # de 08/12, item 2.1): vai junto com o serviço pessoal do sócio, pra decisão
+            # é um serviço pessoal do sócio, conferido pelo Claude em 07/12 — não é da empresa (a fila de 08/12, item
+            # 2.1): vai junto com o serviço pessoal do sócio, pra decisão
             with open(TESTE / 'arquivo-final.csv', encoding='utf-8-sig', newline='') as f:
                 for r in csv.DictReader(f, delimiter=';'):
                     if r['historico'].startswith('SERVICOS CONTABEIS EXTRAS') and r['conferir']:
                         x = dt.datetime.strptime(r['data'], '%d/%m/%Y').date()
                         H['nao_lancado'].append(('pessoal', x, reais(r['valor'].replace('.', '').replace(',', '.')),
-                                                 'pago (no Conta Azul, no nome de outra pessoa: a extinção da empresa '
-                                                 'individual do sócio)'))
+                                                 'pago (no Conta Azul, no nome de outra pessoa: serviço pessoal do '
+                                                 'sócio, conferido pelo Claude)'))
         pessoal = [(x, v) for t, x, v, s in H['nao_lancado'] if t == 'pessoal' and s.startswith('pago')]
         if pessoal:
             self.decisao.append(f'os honorários: {len(pessoal)} pagamento(s) ao escritório de serviço pessoal do sócio (o '
@@ -2731,8 +2731,24 @@ class Empresa:
                 'pulados': len(H.get('pulados') or []), 'depois': H.get('depois', 0),
                 'sem_juros': len(H.get('sem_juros') or []), 'adiantado_depois': len(H.get('adiantado_depois') or []),
                 'outro_valor': H.get('outro_valor', 0),
+                'nao_lancado_aberto': dict(collections.Counter(t for t, x, v, s in H.get('nao_lancado') or []
+                                                               if s == 'em aberto')),
+                'sem_caixa': not self.cx,
+                'decisoes': {k: 1 for k, v in (
+                    ('a ligação não fecha com o passado (o padrão)', H.get('fonte') == 'padrão' and (
+                        H.get('comp') or H.get('so_dominio')) and H.get('como') in ('id', 'nome')),
+                    ('a conta de despesa da empresa sem passado', H.get('fonte') == 'Conta Azul' and self.cx
+                     and not H.get('desp')),
+                    ('as parcelas perdidas', H.get('perdidas')),
+                    ('o serviço pessoal do sócio pago', any(t == 'pessoal' and s.startswith('pago')
+                                                           for t, x, v, s in H.get('nao_lancado') or [])),
+                    ('o pagamento de mês fechado sem o saldo', H.get('sem_saldo')),
+                    ('o juro sem a conta', H.get('sem_juros')),
+                    ('os pagamentos que não somam o pago', H.get('incompletos')),
+                    ('o mês sem a mensalidade', H.get('sem_mensal') and H.get('modo') in ('provisão', 'direto')),
+                    ('o adiantado de depois do período', H.get('adiantado_depois'))) if v},
                 'duas': len(H.get('duas') or []), 'provisionava': list(H.get('provisionava') or []),
-                'sem_conta': bool(H.get('fonte') == 'Conta Azul' and not H.get('desp'))}
+                'sem_conta': bool(H.get('fonte') == 'Conta Azul' and self.cx and not H.get('desp'))}
 
 
 def nome_guia(g, curto=False):
@@ -3388,8 +3404,7 @@ def resumo_geral(lista):
 
 def resumo_honorarios(lista):
     """Os totais de todas juntas pro DUVIDAS da fila de 08/12: nada por empresa, nenhum valor nem dia. Com a fila
-    incompleta, só o que não descreve o pagamento (a ligação, o passado, a conferência, a fonte e as linhas): com
-    poucas empresas, os "totais" seriam os de cada uma."""
+    incompleta, só quantas foram refeitas: com poucas empresas, os "totais" seriam os de cada uma."""
     fila = da_fila(lista)
     res = [(pos, r) for pos, _, r in ler_resumos(lista) if r]
     com = [(pos, r) for pos, r in res if r.get('hon')]
@@ -3398,7 +3413,9 @@ def resumo_honorarios(lista):
         if (BASE / 'antes-honorarios.json').exists() else {}
     c = collections.Counter
     print(f'empresas com o resumo da fila de 08/12: {len(com)} de {len(fila)}'
-          + ('' if inteira else ' — a fila não está inteira: só a ligação, o passado, a conferência, a fonte e as linhas'))
+          + ('' if inteira else ' — a fila não está inteira: os totais só com todas refeitas'))
+    if not inteira:
+        return
     print('como foram ligadas:', dict(c(r['hon']['como'] if r['hon']['como'] in ('id', 'nome') else 'sem (ou ambígua)'
                                        for _, r in com)))
     lig = [(pos, r) for pos, r in com if r['hon']['como'] in ('id', 'nome')]
@@ -3423,9 +3440,11 @@ def resumo_honorarios(lista):
     lin = c()
     for _, r in com:
         lin.update(r['hon']['linhas'])
-    print('as linhas:', dict(lin), '· lançamentos de honorários:', sum(r['hon']['lotes'] for _, r in com))
-    if not inteira:
-        return
+    print('as linhas:', dict(lin), '· lançamentos de honorários:', sum(r['hon']['lotes'] for _, r in com),
+          '(dos quais do padrão, nas que voltaram pra ele:', sum(r['hon']['lotes'] for _, r in com
+                                                                if r['honorarios'] == 'padrão'), ')')
+    print('as linhas "conferir" de honorários do padrão (nas que voltaram pra ele):',
+          sum(r['hon']['conferir'] for _, r in com if r['honorarios'] == 'padrão'))
     soma = lambda k: sum(r['hon'].get(k) or 0 for _, r in com)
     nl = c()
     for _, r in com:
@@ -3440,6 +3459,15 @@ def resumo_honorarios(lista):
           '· nos meses sem nada (não entrou):', soma('pulados'), '· empresas sem a conta de despesa (decisão):',
           sum(1 for _, r in com if r['hon']['sem_conta']), '· o passado provisionava o adicional ou o extra:',
           sum(1 for _, r in com if r['hon']['provisionava']))
+    nla = c()
+    for _, r in com:
+        nla.update(r['hon'].get('nao_lancado_aberto') or {})
+    print('o não lançado em aberto (uma por parcela; o resto é um por pagamento):', dict(nla))
+    dec = c()
+    for _, r in com:
+        dec.update(r['hon'].get('decisoes') or {})
+    print('as empresas com cada decisão dos honorários:', dict(dec), '· sem caixa no plano:',
+          sum(1 for _, r in com if r['hon'].get('sem_caixa')))
     print('as mensalidades com a competência recuada (a do mês do vencimento):', soma('recuadas'),
           '· as parcelas cujos pagamentos não somam o pago:', soma('incompletos'),
           '· meses com a despesa paga direto já no Domínio (provisão marcada):', soma('desp_direta'))
@@ -3529,9 +3557,8 @@ def escolher_honorarios(lista):
                 break
     (BASE / 'escolha-honorarios.json').write_text(json.dumps(cand, ensure_ascii=False, indent=1), encoding='utf-8')
     achadas = sorted(v for v in cand.values() if v)
-    print('as quatro escolhidas (uma de cada jeito do item 2.2; qual é qual fica no PC, em escolha-honorarios.json): '
-          'empresas ' + ', '.join(str(v) for v in achadas) + (f' — {4 - len(achadas)} jeito(s) sem empresa'
-                                                              if len(achadas) < 4 else ''))
+    print(f'as quatro de jeitos diferentes (item 2.2): {len(achadas)} de 4 achadas — as posições ficam no PC, em '
+          f'{BASE / "escolha-honorarios.json"}')
     return cand
 
 
@@ -3555,8 +3582,13 @@ def comparar_teste(lista):
              ('a provisão (se-nao-apurar)', [TESTE / 'se-nao-apurar-das.csv'], [aqui / 'se-nao-apurar.csv']),
              ('a folha (se-nao-folha)', [TESTE / 'se-nao-integrar-pro-labore.csv'], [aqui / 'se-nao-folha.csv']),
              ('os fornecedores', [TESTE / 'se-nao-integrar-fornecedores.csv'], [aqui / 'se-nao-fornecedores.csv'])]
+    def bate(ca, cb):   # com os honorários do Conta Azul: só se bate, sem as contagens da empresa
+        return 'iguais ao teste' if ca == cb else f'{sum((ca - cb).values()) + sum((cb - ca).values())} diferença(s)'
     for nome, a, b in pares:
         ca, cb = chaves(a), chaves(b)
+        if HON is not None:
+            print(f'{nome}: {bate(ca, cb)}')
+            continue
         print(f'{nome}: no teste {sum(ca.values())} · aqui {sum(cb.values())} · iguais (o par, o dia e o valor) '
               f'{sum((ca & cb).values())} · só no teste {sum((ca - cb).values())} · só aqui {sum((cb - ca).values())}')
     # o que difere, pelo histórico (sem valor nem dia)
@@ -3571,8 +3603,11 @@ def comparar_teste(lista):
     a, b = por_hist(TESTE / 'arquivo-final.csv'), por_hist(aqui / 'arquivo.csv')
     so_a = collections.Counter(h for (h, k), n in a.items() if (h, k) not in b for _ in range(n))
     so_b = collections.Counter(h for (h, k), n in b.items() if (h, k) not in a for _ in range(n))
-    print('só no teste, por histórico:', dict(so_a))
-    print('só aqui, por histórico:', dict(so_b))
+    if HON is None:
+        print('só no teste, por histórico:', dict(so_a))
+        print('só aqui, por histórico:', dict(so_b))
+    else:
+        print('o que difere, pelo histórico:', ', '.join(sorted(set(so_a) | set(so_b))) or 'nada')
     # a fila de 08/12: os honorários, pelo par, o dia e o valor, por tipo de linha (só contagens)
     def honorarios(arq):
         out = collections.defaultdict(collections.Counter)
@@ -3589,6 +3624,11 @@ def comparar_teste(lista):
     ht, ha = honorarios(TESTE / 'arquivo-final.csv'), honorarios(aqui / 'arquivo.csv')
     for k in ('provisão', 'pagamento', 'adicional', 'extra'):
         ca, cb = ht.get(k, collections.Counter()), ha.get(k, collections.Counter())
+        if HON is not None:
+            print(f'os honorários, {k} (o par, o dia, o valor e o histórico): ' + (
+                'iguais ao teste' if ca == cb else f'{sum((ca - cb).values())} só no teste · '
+                                                   f'{sum((cb - ca).values())} só aqui'))
+            continue
         print(f'os honorários, {k}: no teste {sum(ca.values())} · aqui {sum(cb.values())} · iguais (o par, o dia, o '
               f'valor e o histórico) {sum((ca & cb).values())}')
 
