@@ -3,7 +3,7 @@
 // simulador (contratar, hora extra, reduzir). Os números são contas à mão, no comentário de cada caso.
 // Rodar com: node tests/jornada-6x1.test.mjs
 import {
-  DATA_42, DATA_40, DECISAO_STF, DECRETO, PORTARIA, ESOCIAL, repousosDoMes, diaMaxDaEtapa, padraoDoGrupo, diagnostico, resumoDaEmpresa, limiteDaEtapa, salarioArt8, encargosDoRegime,
+  DATA_42, DATA_40, DECISAO_STF, DECRETO, PORTARIA, PORTARIA_ESPECIAIS, ESOCIAL, repousosDoMes, diaMaxDaEtapa, padraoDoGrupo, diagnostico, resumoDaEmpresa, limiteDaEtapa, salarioArt8, encargosDoRegime,
   custoMensal, salarioMedio, simular, fmtHoras, fmtReais, PROVISOES,
   informadoValido, precisaDosDias, informadoDe, chaveDaTurma, comOsDiasInformados, diasParaGravar
 } from '../assets/js/jornada-6x1.js';
@@ -172,6 +172,9 @@ chk('o horista pela Portaria MTE 2.041 (art. 10, §§ 4º e 5º): manter a médi
 // a portaria: número, dia e o DOU; os repousos do mês no regime compensatório = ⌈2 × dias ÷ 7⌉: 60/7 = 8,57 → 9; 62/7 = 8,86 → 9; 56/7 = 8
 igual('o eSocial: o S-2206 até 15/01/2027, depois das 42 h, no portal do eSocial', [ESOCIAL.evento, ESOCIAL.ate, ESOCIAL.ate > DATA_42, ESOCIAL.fonte.startsWith('https://www.gov.br/esocial/')], ['S-2206', '2027-01-15', true, true]);
 igual('a portaria: o número, o dia e o DOU', [PORTARIA.numero, PORTARIA.data, PORTARIA.fonte.includes('in.gov.br')], ['2.041/2026', '2026-11-19', true]);
+igual('a portaria dos regimes especiais: 2.141, de 03/12/2026, no gov.br do MTE, fora da base mais de 7 dias',
+  [PORTARIA_ESPECIAIS.numero, PORTARIA_ESPECIAIS.data, PORTARIA_ESPECIAIS.data > PORTARIA.data, PORTARIA_ESPECIAIS.fonte.startsWith('https://www.gov.br/trabalho-e-emprego/'), PORTARIA_ESPECIAIS.foraDaBaseDias],
+  ['2.141/2026', '2026-12-03', true, true, 7]);
 igual('os repousos do mês no regime compensatório (art. 4º, § 4º): 30, 31 e 28 dias', [repousosDoMes(30), repousosDoMes(31), repousosDoMes(28)], [9, 9, 8]);
 chk('as folgas: o regime compensatório da portaria na base (1 a cada 6 dias seguidos)',
   diagnostico(seis, 'e42').itens.some(i => i.tipo === 'folgas' && i.base.includes('art. 4º, §§ 3º e 4º') && i.base.includes('6 dias seguidos')));

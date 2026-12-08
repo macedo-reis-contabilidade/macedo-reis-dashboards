@@ -88,6 +88,23 @@ export const PORTARIA = {
   fonte: 'https://www.in.gov.br/web/dou/-/portaria-mte-n-2.041-de-19-de-novembro-de-2026-745783275'
 };
 const textoPortaria = 'Portaria MTE ' + PORTARIA.numero;
+// A Portaria MTE 2.141, de 03/12/2026 (DOU de 03/12/2026, edição 227-C, extra; lida pelo vigia da lei em 08/12/2026
+// no PDF do gov.br do MTE), complementa o decreto e a 2.041 pros regimes especiais: telefonista, teleatendimento,
+// mineiro de subsolo, artista e técnico de espetáculo, radialista, auxiliar de transporte aéreo e jornalista compensam,
+// por convenção ou acordo, pela média do mês, com os 2 dias de repouso (art. 3º); quem fica fora da base ou do
+// domicílio mais de 7 dias seguidos — motorista de longa distância, petroleiro, aquaviário embarcado, aeronauta e
+// mineração em local remoto — tira os repousos depois do ciclo de trabalho, logo na volta, pela convenção ou o acordo,
+// sem compensar saldo de um ciclo com outro (arts. 4º a 6º); o motorista segue com o repouso do art. 235-D da CLT, sem
+// fracionar nem acumular, e só a 2ª folga se difere (art. 7º); o teleatendimento, até 7h12 por dia e 36 h por semana
+// até 15/12/2027 (art. 11). Vigora desde a publicação (art. 15). O texto do STJ difere do gov.br em detalhes de
+// redação (p. ex. os parágrafos da 2.041 citados no art. 14): por isso a tela não cita os parágrafos.
+export const PORTARIA_ESPECIAIS = {
+  numero: '2.141/2026',
+  data: '2026-12-03',
+  publicacao: 'DOU de 03/12/2026, edição 227-C, extra',
+  foraDaBaseDias: 7,
+  fonte: 'https://www.gov.br/trabalho-e-emprego/pt-br/assuntos/legislacao/portarias-1/portarias-vigentes-3/PortariaMTE2.141de2026formatada.pdf'
+};
 // O eSocial (a notícia do portal do eSocial de 27/11/2026, atualizada em 30/11/2026, e a NT S-1.3 nº 08/2026,
 // lidas pelo vigia da lei em 07/12/2026): a jornada nova de todos os vínculos ativos vai no S-2206, com os códigos
 // novos do tpJornada e as horas por semana no qtdHrsSem — mesmo de quem já estava no limite novo —, até 15/01/2027;

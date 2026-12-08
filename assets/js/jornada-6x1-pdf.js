@@ -6,7 +6,7 @@
 // plano nunca entra (a regra da casa: anotação interna não sai em PDF).
 // A fonte padrão do jsPDF não tem o travessão nem alguns símbolos: o texto passa pelo limpar().
 // =====================================================================
-import { EMENDA, DECISAO_STF, DECRETO, PORTARIA, ESOCIAL, DATA_42, DATA_40, ETAPAS, padraoDoGrupo, diagnostico, simular, fmtNum, fmtReais } from './jornada-6x1.js';
+import { EMENDA, DECISAO_STF, DECRETO, PORTARIA, PORTARIA_ESPECIAIS, ESOCIAL, DATA_42, DATA_40, ETAPAS, padraoDoGrupo, diagnostico, simular, fmtNum, fmtReais } from './jornada-6x1.js';
 import { DIAS, escalasDaEmpresa, garantias } from './jornada-escalas.js';
 
 const dataBr = iso => iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '';
@@ -41,6 +41,7 @@ export function relatorioJornadaPdf(J, { empresa, grupos, opcoes = {}, etapa = '
   item('Na 12x36, se a média do mês passar do limite da semana, a empresa compensa as horas ou paga hora extra, como a convenção ou o acordo coletivo disser. No turno ininterrupto de revezamento, 6 horas por dia, salvo convenção ou acordo.', 'Decreto ' + DECRETO.numero + ', arts. 2º e 3º; Portaria MTE ' + PORTARIA.numero + ', arts. 7º e 8º');
   item('Quem recebe por hora, dia, tarefa, peça ou comissão: o valor da unidade é ajustado pra manter a remuneração do mês, pela média dos 12 meses antes de ' + dataBr(DATA_42) + '. A hora extra habitual reflete nos 2 dias de repouso em 1/6 do valor dela na semana.', 'Portaria MTE ' + PORTARIA.numero + ', art. 10, §§ 4º e 5º, e art. 11, § 7º');
   item('Com convenção ou acordo coletivo, o regime compensatório pode dar os 2 repousos na média do mês (9 no mês de 30 ou 31 dias), com pelo menos 1 a cada 6 dias seguidos de trabalho. O domingo de folga, de preferência, pelo menos 1 vez a cada 4 semanas (no comércio, 1 a cada 3).', 'Portaria MTE ' + PORTARIA.numero + ', art. 4º, §§ 3º e 4º, e art. 5º, §§ 4º e 5º');
+  item('Motorista de longa distância e quem fica fora da base ou de casa mais de ' + PORTARIA_ESPECIAIS.foraDaBaseDias + ' dias seguidos: com convenção ou acordo coletivo, os repousos podem ser tirados depois da viagem, logo na volta, sem passar saldo de uma viagem pra outra. O descanso semanal do motorista continua, e só a 2ª folga pode ficar pra depois.', 'Portaria MTE ' + PORTARIA_ESPECIAIS.numero + ', arts. 4º a 7º');
   item('O banco de horas juntado até ' + dataBr('2026-12-15') + ' é compensado ou pago como o acordo que o criou disser; as horas a partir de ' + dataBr(DATA_42) + ' seguem os limites novos. A fiscalização faz a dupla visita nos primeiros 90 dias de cada etapa.', 'Portaria MTE ' + PORTARIA.numero + ', art. 13, § 5º, e art. 17');
   if (DECISAO_STF.vale) {
     item('Até ' + dataBr(DATA_40) + ', a convenção ou o acordo coletivo pode passar das 8 horas por dia pra distribuir as 42 horas. Sem convenção ou acordo até ' + dataBr('2026-12-15') + ', o STF admitiu as 42 horas em 5 dias de até 8h24, sem hora extra nos 24 minutos, até ' + dataBr(DECISAO_STF.ate) + '.', 'EC 141, art. 7º; STF, ' + DECISAO_STF.processo + ', ' + dataBr(DECISAO_STF.data) + ', item I');
