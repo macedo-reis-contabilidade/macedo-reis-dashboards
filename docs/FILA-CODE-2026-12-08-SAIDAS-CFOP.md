@@ -109,3 +109,9 @@ Em `docs/FILA-CODE-2026-12-08-SAIDAS-CFOP-DUVIDAS.md`, sem nada de empresa:
 ## Registro
 | Data | Item | O que foi feito |
 |---|---|---|
+| 08/12/2026 17h30 | Antes | O ramo saiu da `origin/main` (150fbcb); `py -3 tests/ponte.test.py`: "Tudo certo.". |
+| 08/12/2026 17h37 | 1 | `--achar`: **2 empresas**, como a fila previa (a lista só no PC, no `empresas.json`), em 44 s. |
+| 08/12/2026 19h48 | 2 | As contagens no DUVIDAS, seção 2: a Domínio guarda o XML das saídas por uns dois meses (no escritório, as de 06 a 09/2026 quase sem XML, as de 10/2026 em parte e as de 11 e 12/2026 inteiras). O item 2.3: os 8.279 XML com a raiz `nfeProc`, o modelo 55 ou 65 e a chave igual à da nota. Trazer o XML cru é lento (535 s num mês de uma empresa): vem compactado no servidor, 10 vezes mais rápido, e idêntico depois de descompactado. |
+| 08/12/2026 19h48 | 3 | Os arquivos das duas, só no PC: os zips de 10 e 11/2026, os itens, o produtos e o resumo em CSV e o LEIA-ME. A parte com ST pelos itens bate com a da apuração, até 1 ponto, em 21 de 22 meses; o que não bate é o 04/2026 da empresa 2, lançado em poucos documentos (DUVIDAS, seção 3). |
+| 08/12/2026 19h48 | 4 | O script roda pras empresas do `empresas.json` ou pelo `--cnpj`, sem nada de empresa dentro dele. A primeira rodada parou no `timeout` (o XML cru); a revisão independente achou 13 pontos, consertados, e os itens 2 e 3 rodaram de novo em 26 minutos. |
+| 08/12/2026 19h49 | 5 | O DUVIDAS com as tabelas e as colunas, o XML, as contagens por empresa e mês (sim ou não, sem valor), as escolhas, a revisão e o tempo. |
