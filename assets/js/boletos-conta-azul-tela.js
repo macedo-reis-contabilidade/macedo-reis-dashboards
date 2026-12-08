@@ -3,14 +3,18 @@
 // conferência por parte do sistema junto ao conta azul, pois tem serviços adicionais que também devem compor o valor
 // deste mês"). A função ca-vendas (modo 'boletos', só os sócios) traz o que vence no mês do boleto e está em aberto no
 // Conta Azul, empresa por empresa (pelo CNPJ ou CPF); as regras (assets/js/boletos-conta-azul.js) dizem o que muda em cada
-// boleto. A janela mostra as que sobem, as que descem e as que só mudam a composição — marcadas, salvo as que pedem
-// conferência —, as que não têm nada lá, as já emitidas e o que vence lá sem boleto aqui; "Aplicar" grava o valor e os
-// extras dos boletos a emitir, com "Desfazer" enquanto a janela está aberta.
+// boleto. A janela mostra as que sobem, as que descem e as que só mudam a composição, as que não têm nada lá, as já
+// emitidas e o que vence lá sem boleto aqui; "Aplicar" grava o valor e os extras dos boletos a emitir que a pessoa marcou,
+// com "Desfazer" enquanto a janela está aberta.
 // Sem depender de botão (05/11/2026, o Samuel: "nem mesmo a Adega puxou corretamente" — a conferência era só um botão, e
 // outubro já estava gerado): ao gerar o mês, a janela abre e aplica sozinha nos boletos que acabaram de nascer
-// (aplicarEm), que ainda não têm ajuste à mão; e, ao abrir um mês com boleto a emitir, a tela confere em silêncio
-// (conferirEmSilencio) e avisa no alto o que o Conta Azul tem de diferente — aplicar aí é com a pessoa, porque o boleto pode
-// ter um ajuste à mão (o que ainda falta no Conta Azul, por exemplo), que a conferência desfaria.
+// (aplicarEm), que ainda não têm ajuste à mão, o que a regra sugere (marcadaPorPadrao); e, ao abrir um mês com boleto a
+// emitir, a tela confere em silêncio (conferirEmSilencio) e avisa no alto o que o Conta Azul tem de diferente — aplicar aí
+// é com a pessoa, porque o boleto pode ter um ajuste à mão (o que ainda falta no Conta Azul, por exemplo), que a
+// conferência desfaria.
+// Ver não muda nada (08/12/2026, o Samuel, com dois boletos que ele tinha ajustado à mão: "queria ver e depois confirmar
+// ou não"): fora o que a geração do mês aplica sozinha, a janela abre com tudo desmarcado — a pessoa marca o boleto que
+// deve ficar como o Conta Azul (ou "Marcar todas") e clica em "Aplicar"; o desmarcado fica como está.
 // Usa as classes da tela Boletos (.ov, .ov-box, .ov-head, .ov-body) e estilo em linha no resto.
 // Teste de tela: tests/harness/boletos-conta-azul.py.
 // ============================================================
@@ -72,8 +76,8 @@ export async function conferirEmSilencio({ supabase, linhas, ehMei = () => false
  * aoAplicar([{ id, valor, itens_extras }]): a grade troca o valor e os extras das linhas, sem ler o mês de novo.
  * dados: o que a conferência em silêncio já leu do Conta Azul ({ itens, soltas, em }) — sem ele, ou com mais de 10 minutos,
  * a janela lê de novo. aplicarEm: os cliente_id dos boletos que acabaram de nascer (a geração do mês) — a janela aplica
- * sozinha, neles, o que vem marcado; o resto fica pra pessoa decidir. aoLer({ itens, soltas, em }): o que a janela leu (o
- * aviso do alto da tela se refaz com ele).
+ * sozinha, neles, o que a regra sugere (marcadaPorPadrao); o resto vem desmarcado, pra pessoa decidir. aoLer({ itens,
+ * soltas, em }): o que a janela leu (o aviso do alto da tela se refaz com ele).
  */
 export async function abrirConferenciaCA({ supabase, competencia, linhas, nomeDe = () => '', ehMei = () => false, aoAplicar = () => {},
   dados = null, aplicarEm = null, aoLer = () => {}, esperaRenovando = esperaPadrao() }) {
@@ -121,22 +125,23 @@ export async function abrirConferenciaCA({ supabase, competencia, linhas, nomeDe
       est.soltas = Array.isArray(lidos.soltas) ? lidos.soltas : [];
       try { aoLer({ itens: est.itens, soltas: est.soltas, em: lidos.em || Date.now() }); } catch (e) { /* a tela se vira */ }
       est.conf = conferirMes(linhas, { itens: est.itens, soltas: est.soltas }, { ehMei });
-      est.marcadas = new Set(est.conf.propostas.filter(x => marcadaPorPadrao(x.proposta)).map(x => x.cobranca.id));
-      // a geração do mês: os boletos que acabaram de nascer recebem sozinhos o que vem marcado (ainda não têm ajuste à mão)
+      // nada vem marcado: ver não muda nada, e o boleto que já estava no mês pode ter um ajuste à mão
+      est.marcadas = new Set();
+      // a geração do mês: os boletos que acabaram de nascer recebem sozinhos o que a regra sugere (ainda não têm ajuste à mão)
       if (aplicarEm && !est.automatico) {
         est.automatico = true;
-        const novos = est.conf.propostas.filter(x => est.marcadas.has(x.cobranca.id) && aplicarEm.has(x.cobranca.cliente_id));
+        const novos = est.conf.propostas.filter(x => marcadaPorPadrao(x.proposta) && aplicarEm.has(x.cobranca.cliente_id));
         if (novos.length) {
           est.marcadas = new Set(novos.map(x => x.cobranca.id));
           await aplicar(true);
           return;
         }
         const confira = est.conf.propostas.filter(x => aplicarEm.has(x.cobranca.cliente_id) && x.proposta.confira).length;
-        const restam = marcadasAgora().length;
+        const restam = jaEstavam();
         est.aviso = (confira
-          ? 'Ao gerar o mês, nenhum boleto novo mudou sozinho: ' + plural(confira, 'pede', 'pedem') + ' a sua conferência (desmarcado' + (confira === 1 ? '' : 's') + ' abaixo).'
+          ? 'Ao gerar o mês, nenhum boleto novo mudou sozinho: ' + plural(confira, 'pede', 'pedem') + ' a sua conferência (confira abaixo).'
           : 'Ao gerar o mês, os boletos novos já estavam com o que vence no Conta Azul.')
-          + (restam ? ' ' + plural(restam, 'boleto que já estava no mês tem', 'boletos que já estavam no mês têm') + ' outro valor no Conta Azul (pode ter ajuste à mão): ' + (restam === 1 ? 'está marcado' : 'estão marcados') + ' abaixo, pro "Aplicar".' : '');
+          + (restam ? ' ' + textoDosQueJaEstavam(restam) : '');
       }
       desenhar();
     } catch (e) {
@@ -146,7 +151,13 @@ export async function abrirConferenciaCA({ supabase, competencia, linhas, nomeDe
   }
 
   const doGrupo = s => est.conf.propostas.filter(x => x.proposta.situacao === s);
-  const marcadasAgora = () => est.conf.propostas.filter(x => est.marcadas.has(x.cobranca.id) && APLICAVEIS.includes(x.proposta.situacao));
+  const aplicaveis = () => est.conf.propostas.filter(x => APLICAVEIS.includes(x.proposta.situacao));
+  const marcadasAgora = () => aplicaveis().filter(x => est.marcadas.has(x.cobranca.id));
+  // os boletos que já estavam no mês (não nasceram agora, na geração) com outro valor no Conta Azul: ficam com a pessoa
+  const jaEstavam = () => aplicaveis().filter(x => !(aplicarEm && aplicarEm.has(x.cobranca.cliente_id))).length;
+  const textoDosQueJaEstavam = n => plural(n, 'boleto que já estava no mês tem', 'boletos que já estavam no mês têm')
+    + ' outro valor no Conta Azul e não ' + (n === 1 ? 'mudou sozinho' : 'mudaram sozinhos') + ' (pode ter ajuste à mão): marque abaixo '
+    + (n === 1 ? 'se ele deve mudar' : 'os que devem mudar') + ' e clique em "Aplicar".';
 
   function linhaDaProposta({ cobranca: c, proposta: p }) {
     const dif = (centavos(p.total) - centavos(p.antes.total)) / 100;
@@ -176,15 +187,18 @@ export async function abrirConferenciaCA({ supabase, competencia, linhas, nomeDe
     const partes = [r.igual ? plural(r.igual, 'igual ao Conta Azul', 'iguais ao Conta Azul') : '', r.sobe ? plural(r.sobe, 'sobe', 'sobem') : '',
       r.desce ? plural(r.desce, 'desce', 'descem') : '', r.recompoe ? plural(r.recompoe, 'muda só a composição', 'mudam só a composição') : '',
       r.sem_conta_azul ? plural(r.sem_conta_azul, 'sem nada vencendo lá', 'sem nada vencendo lá') : '', r.fechado ? plural(r.fechado, 'já emitido', 'já emitidos') : ''].filter(Boolean);
-    const aplic = APLICAVEIS.flatMap(doGrupo);
+    const aplic = aplicaveis();
     const marcadas = marcadasAgora();
     const difMarcadas = marcadas.reduce((s, x) => s + centavos(x.proposta.total) - centavos(x.proposta.antes.total), 0) / 100;
+    const conferirMarcadas = marcadas.filter(x => x.proposta.confira).length;
+    const todas = aplic.length > 0 && marcadas.length === aplic.length;
     const fechadosDif = doGrupo('fechado').filter(x => centavos(x.proposta.total) !== centavos(x.proposta.antes.total));
     corpo.innerHTML = `
       <p style="font-size:13px;color:var(--text-muted);margin:0 0 4px;line-height:1.55;">O que vence em <b style="color:var(--text);">${esc(mesTitulo)}</b> no Conta Azul, em aberto, empresa por empresa (pelo CNPJ): a mensalidade, os serviços extras, as parcelas, a renegociação e o adicional. O valor do boleto vira a mensalidade do Conta Azul, e o resto entra como extra, com o aviso na grade.</p>
       <p style="font-size:13.5px;color:var(--text);margin:8px 0 12px;">${plural(total, 'boleto', 'boletos')}: ${esc(partes.join(', '))}.</p>
       ${est.aviso ? `<div id="caAviso" role="status" style="padding:9px 12px;border-radius:10px;background:rgba(87,171,90,.12);border:1px solid rgba(87,171,90,.35);color:var(--text);font-size:13px;margin-bottom:12px;">${est.aviso}</div>` : '<div id="caAviso" role="status"></div>'}
-      ${aplic.length ? APLICAVEIS.map(s => doGrupo(s).length ? `<h4 style="font-size:13px;margin:14px 0 6px;color:${COR[s]};">${TITULO[s]} (${doGrupo(s).length})</h4>${doGrupo(s).map(linhaDaProposta).join('')}` : '').join('')
+      ${aplic.length ? `<p id="caComo" style="font-size:13px;color:var(--text);margin:0 0 10px;line-height:1.55;"><b>Só ver não muda nada.</b> Marque o boleto que deve ficar como o Conta Azul e clique em <b>Aplicar</b>; o que você ajustou à mão, deixe desmarcado, e ele fica como está.</p>`
+        + APLICAVEIS.map(s => doGrupo(s).length ? `<h4 style="font-size:13px;margin:14px 0 6px;color:${COR[s]};">${TITULO[s]} (${doGrupo(s).length})</h4>${doGrupo(s).map(linhaDaProposta).join('')}` : '').join('')
         : '<p style="font-size:13.5px;color:var(--ok);">Nenhum boleto a emitir muda: todos batem com o Conta Azul.</p>'}
       ${lista('Sem nada vencendo no Conta Azul em ' + esc(mesTitulo) + ' (' + doGrupo('sem_conta_azul').length + '): o boleto fica como está',
         doGrupo('sem_conta_azul').map(x => '<li>' + esc(nomeDe(x.cobranca.cliente_id)) + ' — ' + BRL(x.proposta.total) + '</li>'))}
@@ -194,8 +208,11 @@ export async function abrirConferenciaCA({ supabase, competencia, linhas, nomeDe
         [...est.conf.semBoleto.map(s => '<li>' + esc(s.nome) + ' — ' + BRL(s.valor) + '</li>'),
           ...est.conf.soltas.map(s => '<li>' + esc(s.nome || '(sem cliente no Conta Azul)') + ' — ' + BRL(s.valor) + ' <i>(no Conta Azul, sem empresa do cadastro com o mesmo CNPJ)</i></li>')])}
       <div style="position:sticky;bottom:-14px;background:var(--surface);padding:12px 0 2px;margin-top:12px;border-top:1px solid var(--line);display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-        ${aplic.length ? `<button class="btn btn-primary" id="caAplicar"${marcadas.length && !est.rodando ? '' : ' disabled'}>Aplicar ${plural(marcadas.length, 'marcada', 'marcadas')}</button>
-        <span style="font-size:12.5px;color:var(--text-muted);">no mês: ${difMarcadas ? sinal(difMarcadas) : 'o total fica'}</span>` : ''}
+        ${aplic.length ? `<button class="btn btn-primary" id="caAplicar"${marcadas.length && !est.rodando ? '' : ' disabled'}>${marcadas.length ? 'Aplicar ' + plural(marcadas.length, 'marcada', 'marcadas') : 'Aplicar as marcadas'}</button>
+        ${aplic.length > 1 ? `<button class="btn btn-ghost btn-sm" id="caTodas"${est.rodando ? ' disabled' : ''}>${todas ? 'Desmarcar todas' : 'Marcar todas'}</button>` : ''}
+        <span id="caNoMes" style="font-size:12.5px;color:var(--text-muted);">${marcadas.length
+          ? 'no mês: ' + (difMarcadas ? sinal(difMarcadas) : 'o total fica') + (conferirMarcadas ? ' · ' + plural(conferirMarcadas, 'marcada pede', 'marcadas pedem') + ' a sua conferência' : '')
+          : 'nada marcado: nenhum boleto muda'}</span>` : ''}
         ${est.aplicadas && est.aplicadas.length ? '<button class="btn btn-ghost" id="caDesfazer">Desfazer</button>' : ''}
       </div>`;
     corpo.querySelectorAll('.ca-marca').forEach(cb => cb.addEventListener('change', () => {
@@ -208,6 +225,15 @@ export async function abrirConferenciaCA({ supabase, competencia, linhas, nomeDe
     }));
     const ap = corpo.querySelector('#caAplicar');
     if (ap) ap.addEventListener('click', () => aplicar());
+    const td = corpo.querySelector('#caTodas');
+    if (td) td.addEventListener('click', () => {
+      est.marcadas = todas ? new Set() : new Set(aplic.map(x => x.cobranca.id));
+      const rolagem = corpo.scrollTop;
+      desenhar();
+      corpo.scrollTop = rolagem;
+      const de = corpo.querySelector('#caTodas');
+      if (de) de.focus();
+    });
     const df = corpo.querySelector('#caDesfazer');
     if (df) df.addEventListener('click', desfazer);
   }
@@ -235,14 +261,14 @@ export async function abrirConferenciaCA({ supabase, competencia, linhas, nomeDe
     if (feitas.length) aoAplicar(feitas.map(f => ({ id: f.id, ...f.depois })));
     const feitasIds = new Set(feitas.map(f => f.id));
     const dif = alvo.filter(x => feitasIds.has(x.cobranca.id)).reduce((t, x) => t + centavos(x.proposta.total) - centavos(x.proposta.antes.total), 0) / 100;
-    // depois de aplicar, a conferência é refeita com o que ficou gravado (o que foi aplicado vira "igual")
+    // depois de aplicar, a conferência é refeita com o que ficou gravado (o que foi aplicado vira "igual"); nada fica marcado
     est.conf = conferirMes(linhas, { itens: est.itens, soltas: est.soltas }, { ehMei });
-    est.marcadas = new Set(est.conf.propostas.filter(x => marcadaPorPadrao(x.proposta)).map(x => x.cobranca.id));
-    const restam = automatico ? marcadasAgora().length : 0;
+    est.marcadas = new Set();
+    const restam = automatico ? jaEstavam() : 0;
     est.aviso = (automatico
       ? 'Ao gerar o mês, ' + plural(feitas.length, 'boleto ficou', 'boletos ficaram') + ' com tudo o que vence no Conta Azul' + (dif ? ' (' + sinal(dif) + ' no mês)' : '') + '.'
-        + (confira ? ' ' + plural(confira, 'boleto novo pede', 'boletos novos pedem') + ' a sua conferência e não ' + (confira === 1 ? 'mudou' : 'mudaram') + ' (desmarcado abaixo).' : '')
-        + (restam ? ' ' + plural(restam, 'boleto que já estava no mês tem', 'boletos que já estavam no mês têm') + ' outro valor no Conta Azul e não ' + (restam === 1 ? 'mudou' : 'mudaram') + ' sozinho' + (restam === 1 ? '' : 's') + ' (pode ter ajuste à mão): ' + (restam === 1 ? 'está marcado' : 'estão marcados') + ' abaixo, pro "Aplicar".' : '')
+        + (confira ? ' ' + plural(confira, 'boleto novo pede', 'boletos novos pedem') + ' a sua conferência e não ' + (confira === 1 ? 'mudou' : 'mudaram') + ' (confira abaixo).' : '')
+        + (restam ? ' ' + textoDosQueJaEstavam(restam) : '')
       : plural(feitas.length, 'boleto atualizado', 'boletos atualizados') + '.')
       + (ficaram.length ? ' Não mudaram (já não estavam a emitir, ou a gravação falhou): ' + esc(ficaram.join(', ')) + '.' : '');
     desenhar();
@@ -271,7 +297,7 @@ export async function abrirConferenciaCA({ supabase, competencia, linhas, nomeDe
     if (voltaram.length) aoAplicar(voltaram);
     est.conf = conferirMes(linhas, { itens: est.itens, soltas: est.soltas }, { ehMei });
     est.aviso = plural(voltaram.length, 'boleto voltou', 'boletos voltaram') + ' ao que era.' + (nao.length ? ' ' + plural(nao.length, 'não voltou', 'não voltaram') + ': alguém mexeu depois.' : '');
-    est.marcadas = new Set(est.conf.propostas.filter(x => marcadaPorPadrao(x.proposta)).map(x => x.cobranca.id));
+    est.marcadas = new Set();
     desenhar();
   }
 

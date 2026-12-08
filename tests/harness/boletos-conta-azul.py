@@ -11,17 +11,19 @@ Confere:
      extras e a mensalidade embaixo; ao abrir o mês, a tela confere sozinha (o "renovando" espera e tenta de novo) e diz
      no alto quantos boletos a emitir o Conta Azul mudaria — pra Thalia, nem aviso nem chamada;
   2. a janela: o Conta Azul "renovando" na primeira chamada (avisa e tenta de novo); o resumo; os grupos (sobem, descem,
-     muda a composição); marcadas, salvo a que pede conferência (o total que cai mais de 30%); o que já estava no boleto;
-     a mensalidade de outro mês fica fora, com o aviso; o MEI com a guia do MEI no boleto não muda; a sem nada lá, a já
-     emitida, a empresa sem boleto aqui e a pessoa sem empresa; o nome com HTML vem como texto;
+     muda a composição); ver não muda nada (08/12/2026, o Samuel: "queria ver e depois confirmar ou não"): tudo começa
+     desmarcado, o "Aplicar" desligado e nada gravado; "Marcar todas" e "Desmarcar todas", com o aviso da marcada que pede
+     conferência (o total que cai mais de 30%); o que já estava no boleto; a mensalidade de outro mês fica fora, com o
+     aviso; o MEI com a guia do MEI no boleto não muda; a sem nada lá, a já emitida, a empresa sem boleto aqui e a pessoa
+     sem empresa; o nome com HTML vem como texto;
   3. "Aplicar": o valor e os extras de cada marcada no banco (a desmarcada fica), a grade com os totais novos, e a
-     conferência de novo mostra que batem; "Desfazer" volta tudo; o aviso do alto se refaz, e o "Ver e aplicar" dele abre a
-     janela sem ler o Conta Azul de novo;
+     conferência de novo mostra que batem; "Desfazer" volta tudo; o aviso do alto se refaz, e o "Ver as diferenças" dele
+     abre a janela sem ler o Conta Azul de novo e sem nada marcado;
   4. na grade: o aviso abre a lista (a mensalidade e cada extra); "Tirar do boleto" tira o item do Conta Azul (fica
      riscado, não soma) e "Voltar pro boleto" o põe de volta;
   5. digitar o total: a mensalidade é o total menos os extras; o total menor que os extras não grava e volta;
   6. trocar de mês confere de novo; gerar o mês aplica sozinho, nos boletos que acabaram de nascer, o que vence no Conta
-     Azul (o boleto que já estava no mês fica, marcado na janela pro "Aplicar"); "Desfazer" volta o novo.
+     Azul (o boleto que já estava no mês fica, desmarcado na janela, pra pessoa decidir); "Desfazer" volta o novo.
 Termina com código 1 se alguma checagem falhar. Pré-requisito: pip install playwright e python -m playwright install chromium
 """
 import sys, json, pathlib
@@ -97,6 +99,13 @@ def cobr(p, k, comp='2026-10'):
 def linha(p, nome):
     return p.locator('#tbody tr', has_text=nome).first
 
+# os boletos marcados na janela, em ordem
+MARCADAS = '[...document.querySelectorAll(".ca-marca")].filter(c => c.checked).map(c => c.dataset.id).sort()'
+
+def marcar(p, ids):
+    for k in ids:
+        p.check(f'.ca-marca[data-id="{k}"]')
+
 def abrir(b, base_url, tema, erros, email=None):
     p = b.new_page(viewport={'width': 1440, 'height': 950})
     p.on('pageerror', lambda e: erros.append(f'{tema}: {e}'))
@@ -147,10 +156,20 @@ def fluxo(b, base_url, tema, erros):
     ok('Serviços extras · 1/4 - Venda 190421319' in adega.inner_text() and '(já estava no boleto)' in adega.inner_text(), '2. o item novo e o adicional que já estava no boleto')
     ok('Fica fora: Honorários de 09/2026 · Venda 190421224 (R$ 660,00) — mensalidade de outro mês não entra no boleto.' in adega.inner_text(), '2. a mensalidade de setembro que vence em novembro fica fora, com o aviso')
     ok(p.locator('.ca-linha', has_text='MEI DE TESTE').count() == 0, '2. o MEI com a guia do MEI no boleto (175, o contrato 87,95 no Conta Azul) não muda')
-    marcadas = db(p, '[...document.querySelectorAll(".ca-marca")].filter(c => c.checked).map(c => c.dataset.id).sort()')
-    ok(marcadas == ['mk1', 'mk2', 'mk3', 'mk8'], '2. marcadas: as que sobem, descem e mudam a composição, salvo a que cai mais de 30%: ' + json.dumps(marcadas))
+    marcadas = db(p, MARCADAS)
+    ok(marcadas == [], '2. ver não muda nada: tudo começa desmarcado ' + json.dumps(marcadas))
+    ok(p.locator('#caAplicar').is_disabled() and p.inner_text('#caAplicar') == 'Aplicar as marcadas' and p.inner_text('#caNoMes') == 'nada marcado: nenhum boleto muda'
+       and 'Só ver não muda nada.' in p.inner_text('#caComo'), '2. … o "Aplicar" desligado, e a janela diz que só ver não muda nada')
+    ok(cobr(p, 'k1')['valor'] == 660 and cobr(p, 'k2')['valor'] == 905 and cobr(p, 'k2')['itens_extras'] == [] and cobr(p, 'k3')['valor'] == 320,
+       '2. … e abrir a janela não gravou nada')
     queda = p.locator('.ca-linha', has_text='QUEDA DE TESTE')
-    ok('mais de 30%' in queda.inner_text() and not queda.locator('.ca-marca').is_checked(), '2. a que cai mais de 30% pede conferência e começa desmarcada')
+    ok('mais de 30%' in queda.inner_text() and not queda.locator('.ca-marca').is_checked(), '2. a que cai mais de 30% vem com o aviso, pra conferir')
+    p.click('#caTodas')
+    marcadas = db(p, MARCADAS)
+    ok(marcadas == ['mk1', 'mk10', 'mk2', 'mk3', 'mk8'] and p.inner_text('#caTodas') == 'Desmarcar todas' and p.inner_text('#caAplicar') == 'Aplicar 5 marcadas'
+       and '1 marcada pede a sua conferência' in p.inner_text('#caNoMes'), '2. "Marcar todas": as cinco, com o aviso da que pede conferência (' + p.inner_text('#caNoMes') + ')')
+    p.click('#caTodas')
+    ok(db(p, MARCADAS) == [] and p.inner_text('#caTodas') == 'Marcar todas' and p.locator('#caAplicar').is_disabled(), '2. "Desmarcar todas" limpa, e o "Aplicar" desliga de novo')
     ok(p.locator('.ca-linha', has_text='AGRO DE TESTE').count() == 1 and 'o total fica' in p.locator('.ca-linha', has_text='AGRO DE TESTE').inner_text(), '2. a que só muda a composição: "o total fica"')
     ok(db(p, 'window.__xss') is None and 'ZZ <img' in p.inner_text('#caBody'), '2. o nome com HTML vem como texto')
     p.click('#caBody summary:has-text("Sem nada vencendo")')
@@ -162,6 +181,9 @@ def fluxo(b, base_url, tema, erros):
     p.screenshot(path=str(FOTOS / f'{tema}-boletos-conta-azul.png'))
 
     print(f'[{tema}] 3. aplicar e desfazer')
+    marcar(p, ['mk1', 'mk2', 'mk3', 'mk8'])
+    ok(p.inner_text('#caAplicar') == 'Aplicar 4 marcadas' and p.inner_text('#caNoMes').startswith('no mês: ') and 'conferência' not in p.inner_text('#caNoMes'),
+       '3. marcar uma por uma: "Aplicar 4 marcadas" (' + p.inner_text('#caNoMes') + ')')
     p.click('#caAplicar')
     p.wait_for_function('() => /boletos atualizados/.test((document.querySelector("#caAviso") || {}).textContent || "")', timeout=8000)
     k1, k2, k3, k4, k8 = cobr(p, 'k1'), cobr(p, 'k2'), cobr(p, 'k3'), cobr(p, 'k4'), cobr(p, 'k8')
@@ -175,6 +197,8 @@ def fluxo(b, base_url, tema, erros):
     k1, k2 = cobr(p, 'k1'), cobr(p, 'k2')
     ok(k1['valor'] == 660 and len(k1['itens_extras']) == 1 and k2['valor'] == 905 and k2['itens_extras'] == [], '3. "Desfazer" volta o valor e os extras de antes')
     ok(linha(p, 'ADEGA DE TESTE').locator('input[data-f="valor"]').input_value() == '1320', '3. … e a grade também')
+    ok(db(p, MARCADAS) == [] and p.locator('#caAplicar').is_disabled(), '3. depois do "Desfazer", nada fica marcado')
+    marcar(p, ['mk1', 'mk2', 'mk3', 'mk8'])
     p.click('#caAplicar')
     p.wait_for_function('() => /boletos atualizados/.test((document.querySelector("#caAviso") || {}).textContent || "")', timeout=8000)
     p.keyboard.press('Escape')
@@ -183,10 +207,14 @@ def fluxo(b, base_url, tema, erros):
     aviso = p.inner_text('#caResumo')
     ok('outro valor em 1 boleto a emitir (o que vence em 11/2026): 1 desce · 1 pede a sua conferência.' in aviso, '3. o aviso do alto se refaz: sobra só a que pede conferência: ' + aviso.replace('\n', ' ')[:200])
     antes = db(p, 'window.__chamadas.filter(c => c.modo === "boletos").length')
+    ok(p.inner_text('#caResumoVer') == 'Ver as diferenças' and 'nada é gravado' in (p.get_attribute('#caResumoVer', 'title') or ''),
+       '3. o botão do aviso diz "Ver as diferenças", com o "nada é gravado" no título')
     p.click('#caResumoVer')
     p.wait_for_function('() => /boletos:/.test((document.querySelector("#caBody") || {}).textContent || "")', timeout=8000)
-    ok(db(p, 'window.__chamadas.filter(c => c.modo === "boletos").length') == antes and 'QUEDA DE TESTE' in p.inner_text('#caBody'),
-       '3. "Ver e aplicar" abre a janela sem ler o Conta Azul de novo (leu há menos de 10 minutos)')
+    ok(db(p, 'window.__chamadas.filter(c => c.modo === "boletos").length') == antes and 'QUEDA DE TESTE' in p.inner_text('#caBody')
+       and db(p, MARCADAS) == [] and cobr(p, 'k10')['valor'] == 1000,
+       '3. "Ver as diferenças" abre a janela sem ler o Conta Azul de novo (leu há menos de 10 minutos), sem nada marcado e sem gravar')
+    ok(p.locator('#caTodas').count() == 0, '3. … com um boleto só, sem o "Marcar todas"')
     # aplicando também a que pedia conferência, nada mais difere: o aviso sai e o botão mostra o ✓
     p.check('.ca-marca[data-id="mk10"]'); p.click('#caAplicar')
     p.wait_for_function('() => /boleto atualizado/.test((document.querySelector("#caAviso") || {}).textContent || "")', timeout=8000)
@@ -236,7 +264,8 @@ def fluxo(b, base_url, tema, erros):
     aviso = p.inner_text('#caAviso')
     ok('Ao gerar o mês, 1 boleto ficou com tudo o que vence no Conta Azul (+ R$ 120,00 no mês).' in aviso and '1 boleto que já estava no mês tem outro valor no Conta Azul' in aviso,
        '6. o aviso da janela: ' + aviso[:240])
-    ok(p.locator('.ca-marca[data-id="mk2n"]').is_checked() and p.locator('#caDesfazer').is_visible(), '6. … o que já estava fica marcado pro "Aplicar", e há o "Desfazer"')
+    ok(not p.locator('.ca-marca[data-id="mk2n"]').is_checked() and 'marque abaixo se ele deve mudar' in aviso and p.locator('#caDesfazer').is_visible(),
+       '6. … o que já estava fica desmarcado, pra decidir, e há o "Desfazer"')
     ok(linha(p, 'ADEGA DE TESTE').locator('input[data-f="valor"]').input_value() == '860', '6. a grade já mostra o total novo (860)')
     p.click('#caDesfazer')
     p.wait_for_function('() => /voltou ao que era/.test((document.querySelector("#caAviso") || {}).textContent || "")', timeout=8000)

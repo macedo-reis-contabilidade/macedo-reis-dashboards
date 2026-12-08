@@ -673,8 +673,9 @@ async function abrirContaAzul(op = {}){
 // Só os sócios (a função ca-vendas confere): com boleto a emitir no mês, lê em silêncio o que vence no Conta Azul e mostra
 // no botão "Conferir com o Conta Azul" (o selo: ✓, o número, !) e, havendo diferença, no aviso embaixo da barra, quantos
 // boletos ele mudaria. Não grava: o boleto pode ter um ajuste à mão (o que ainda falta no Conta
-// Azul), que a conferência desfaria — aplicar é na janela, com um clique. O aviso se refaz a cada desenho da grade
-// (render), com o que já foi lido; ler de novo é ao abrir, ao trocar o mês e na janela.
+// Azul), que a conferência desfaria — o "Ver as diferenças" só abre a janela, com tudo desmarcado, e muda só o que a
+// pessoa marcar e aplicar (08/12/2026, o Samuel: "queria ver e depois confirmar ou não"). O aviso se refaz a cada desenho
+// da grade (render), com o que já foi lido; ler de novo é ao abrir, ao trocar o mês e na janela.
 let conferenciaDoMes = null;   // { comp, dados: { itens, soltas, em } } ou { comp, erro: true } ou { comp, lendo: true }
 let vezDaConferencia = 0;
 async function conferirAoAbrir(){
@@ -724,7 +725,7 @@ function atualizarResumo(){
   el.style.borderColor = 'var(--warn)'; el.style.background = 'rgba(224,168,0,.08)';
   el.innerHTML = '<span style="color:var(--text);">O Conta Azul tem outro valor em <b>' + n(res.muda, 'boleto a emitir', 'boletos a emitir') + '</b>' + esc(mes) + ': ' + esc(partes.join(', '))
     + (res.confira ? ' · ' + n(res.confira, 'pede', 'pedem') + ' a sua conferência' : '') + '.</span>'
-    + ' <button type="button" class="btn btn-primary btn-sm" id="caResumoVer" style="margin-left:6px;">Ver e aplicar</button>';
+    + ' <button type="button" class="btn btn-primary btn-sm" id="caResumoVer" style="margin-left:6px;" title="Abre a lista do que muda em cada boleto; nada é gravado até você marcar e clicar em Aplicar">Ver as diferenças</button>';
   el.querySelector('#caResumoVer').addEventListener('click', () => abrirContaAzul({ dados: c.dados }));
 }
 
