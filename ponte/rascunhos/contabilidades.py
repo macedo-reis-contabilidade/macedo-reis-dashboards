@@ -333,6 +333,7 @@ def ler_lista():
 HONORARIOS = BASE / 'honorarios.json'
 TIPOS_CA = ('mensal', 'adicional', 'extra', 'renegociacao', 'pessoal', 'repasse', 'outro')
 ESPELHO_DESDE = '2024-12'   # o espelho do Conta Azul está inteiro desde esta competência
+GRUPO_ADMINISTRATIVAS = '32204'   # as despesas administrativas, no plano modelo (a fila de 08/12 do sócio, a 2ª)
 HON = None                  # o honorarios.json, quando o script roda com o --honorarios
 
 
@@ -648,6 +649,26 @@ class Dados:
 
     def disponivel(self, cta):
         return self.grupo(cta) in ('11101', '11102')
+
+    def outra_estrutura(self):
+        """O plano de outra estrutura (a fila de 11/11/2026: nele o grupo pelos 5 dígitos não é o do modelo), pelas contas
+        com lançamento: a metade ou mais delas num grupo que o plano modelo não tem, ou o grupo 3 (os custos e as
+        despesas, no modelo) com a maior parte de natureza credora (o plano invertido da fila de 05/11), pela natureza
+        da ctnatureza_conta, sem a inversão da retificadora: ela vem do grupo de 1 dígito, e no plano invertido as
+        deduções da receita, retificadoras, também são do grupo credor. Nas 68 da fila de 07/12, o primeiro jeito separa
+        4 planos (os outros têm até 26% das contas fora do modelo) e o segundo, 3 (nos outros, o grupo 3 é todo
+        devedor); juntos, 5, como a fila de 11/11 contou. Sem o plano modelo no PC, todo plano conta como de outra
+        estrutura (nada se escolhe pelo grupo)."""
+        us = [c for c, r in self.contas.items() if r.get('usada')]
+        if not self.titulos:
+            return True
+        if not us:
+            return False
+        if 2 * sum(1 for c in us if self.grupo(c) not in self.titulos) >= len(us):
+            return True
+        g3 = [c for c in us if self.grupo(c)[:1] == '3']
+        credora = lambda c: str(self.contas[c].get('natureza') or '').strip().upper()[:1] == 'C'
+        return bool(g3) and 2 * sum(1 for c in g3 if credora(c)) > len(g3)
 
     def analiticas(self, g=None, marca=None, usada=None, prefixo=None):
         out = []
@@ -1653,7 +1674,8 @@ class Empresa:
                 self.decisao.append(
                     'os honorários: a empresa não tem o passado deles, e o plano tem '
                     + (f'{len(cand)} contas de despesa com "honor" na descrição ('
-                       + ', '.join(f'{d.grupo(c)} {d.titulo(d.grupo(c))}' + (' — com lançamento' if c in usadas else '')
+                       # a conta na frente (o código dela no plano da empresa), como na decisão do sócio
+                       + '; '.join(d.nome_conta(c) + (' — com lançamento' if c in usadas else '')
                                    for c in cand) + ')' if cand else 'nenhuma conta de despesa com "honor" na descrição')
                     + ' — nada gerado; quem cuida da contabilidade escolhe a conta (a fila de 08/12, item 1.2.8)')
                 H['conta_de'] = f'nenhuma ({len(cand)} contas com "honor")'
@@ -2024,11 +2046,27 @@ class Empresa:
         cand = [c for c in d.analiticas(marca='tem_diversas') if d.de_resultado(c) and d.lado(c) in ('D', None)]
         usadas = [c for c in cand if d.contas[c].get('usada')]
         conta = cand[0] if len(cand) == 1 else (usadas[0] if len(usadas) == 1 else None)
-        H['socio_conta'] = conta
-        H['socio_conta_de'] = ('a única despesa com "divers" na descrição' if len(cand) == 1 else
-                               f'das {len(cand)} despesas com "divers" na descrição, a única com lançamento' if conta
-                               else 'nenhuma despesa com "divers" na descrição' if not cand
-                               else f'{len(cand)} despesas com "divers" na descrição, sem a única com lançamento')
+        de = ('a única despesa com "divers" na descrição' if len(cand) == 1 else
+              f'das {len(cand)} despesas com "divers" na descrição, a única com lançamento' if conta
+              else 'nenhuma despesa com "divers" na descrição' if not cand
+              else f'{len(cand)} despesas com "divers" na descrição, sem a única com lançamento')
+        H['socio_outra_estrutura'] = False
+        if not conta and cand:
+            # a fila de 08/12 do sócio, a 2ª (o "Pode" do Samuel, às 9h45): a do grupo das despesas administrativas,
+            # a única dele ou a única dele com lançamento — fora do plano de outra estrutura, em que o grupo é outro
+            adm = [c for c in cand if d.grupo(c) == GRUPO_ADMINISTRATIVAS]
+            adm_u = [c for c in adm if c in usadas]
+            H['socio_outra_estrutura'] = d.outra_estrutura()
+            if adm and not H['socio_outra_estrutura']:
+                if len(adm) == 1:
+                    conta = adm[0]
+                    de = (f'das {len(cand)} despesas com "divers" na descrição, a única do grupo das despesas '
+                          'administrativas')
+                elif len(adm_u) == 1:
+                    conta = adm_u[0]
+                    de = (f'das {len(cand)} despesas com "divers" na descrição, a única com lançamento no grupo das '
+                          'despesas administrativas')
+        H['socio_conta'], H['socio_conta_de'] = conta, de
         sem_conta, meses_sn = [], set()
         for x, v, ac, incompleto, origem in S['pagamentos']:
             data, movido = S['efetiva'](x)
@@ -2820,6 +2858,7 @@ class Empresa:
                 'nao_lancado': dict(collections.Counter(t for t, *_ in H.get('nao_lancado') or [])),
                 'pessoal_pago': sum(1 for x, v, st in H.get('socio') or [] if st not in ('mês fechado (do passado)', 'depois do período')),
                 'socio_lancamentos': len(self.socio.lotes()),
+                'socio_outra_estrutura': bool(H.get('socio_outra_estrutura')),
                 'socio_motivos': dict(collections.Counter(st for x, v, st in H.get('socio') or [])),
                 'perdidas': len(H.get('perdidas') or []), 'dobro': H.get('dobro', 0),
                 'sem_saldo': len(H.get('sem_saldo') or []), 'sem_mensal': len(H.get('sem_mensal') or []),
@@ -3571,7 +3610,10 @@ def resumo_honorarios(lista):
         sm.update(r['hon'].get('socio_motivos') or {})
     print('o serviço pessoal do sócio (a fila de 08/12 do sócio): empresas com o socio.csv',
           sum(1 for _, r in res if (r.get('arquivos') or {}).get('socio.csv')), '· lançamentos nele',
-          sum((r.get('arquivos') or {}).get('socio.csv', 0) for _, r in res), '· os pagamentos, por situação:', dict(sm))
+          sum((r.get('arquivos') or {}).get('socio.csv', 0) for _, r in res), '· os pagamentos, por situação:', dict(sm),
+          '· das com 2 ou mais despesas "divers" sem a escolha pela regra de antes (com pagamento do sócio ou não), com o '
+          'plano de outra estrutura:',
+          sum(1 for _, r in com if r['hon'].get('socio_outra_estrutura')))
     print('não entrou: perdidas', soma('perdidas'), '· não lançado', dict(nl), '· o pessoal pago nos meses abertos',
           soma('pessoal_pago'), '· em dobro com o Domínio', soma('dobro'), '· o par no mês com outro valor (entrou, '
           'marcado)', soma('outro_valor'), '· de mês fechado sem o saldo', soma('sem_saldo'), '· sem a conta de juros',
