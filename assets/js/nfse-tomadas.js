@@ -1,14 +1,34 @@
-// As NFS-e tomadas (08/12/2026, o pedido da Thalia, com o "Vai" do Samuel): as notas de serviço que as empresas da carteira
-// tomaram, que a ponte busca no Ambiente Nacional da NFS-e (o ADN) todo dia (ponte/nfse.py → a função `ponte` →
-// nf_gravar_nfse_tomadas), por empresa e competência, com as retenções. As regras da tela fiscal-nfse-tomadas.html, puras
-// (testadas no node: tests/nfse-tomadas.test.mjs).
+// As NFS-e tomadas (08/12/2026, o pedido da Thalia, com o "Vai" do Samuel) e, desde 09/12/2026 (o mesmo pedido, "mesmo
+// padrão"), as prestadas: as notas de serviço que as empresas da carteira tomaram e as que elas emitiram, que a ponte busca
+// no Ambiente Nacional da NFS-e (o ADN) todo dia, na mesma leitura (ponte/nfse.py → a função `ponte` →
+// nf_gravar_nfse_tomadas e nf_gravar_nfse_prestadas), por empresa e competência, com as retenções. As regras das duas
+// telas (fiscal-nfse-tomadas.html e fiscal-nfse-prestadas.html, que o assets/js/nfse-tela.js desenha), puras (testadas no
+// node: tests/nfse-tomadas.test.mjs). O que muda de uma pra outra fica em TELAS: o tipo da nota (a tomada é a de entrada,
+// a prestada a de saída), a outra parte (o prestador da tomada, o tomador da prestada) e a pasta do XML.
 //
 // A competência é a da nota (o dCompet da DPS, `data_competencia`); a nota importada antes, sem ela, vale pela emissão
 // (`porEmissao`). As retenções são as que a nota diz (o ausente fica nulo, nunca zero): o ISS retido pelo tomador ou pelo
 // intermediário, o IRRF, a contribuição previdenciária (o INSS) e o PIS, a Cofins e a CSLL retidos — somados num valor só
 // desde a NT SE/CGNFS-e 007/2026 (`ret_pcc`), com o tipo dizendo quais (`ret_pcc_tipo`) — e o total (`ret_total`).
+//
+// O XML de cada nota fica no Drive da empresa (09/12/2026, o "vai" do Samuel: a Thalia confere a quantidade com o Emissor
+// Nacional sem baixar de lá): a ponte 0.10.0 manda o XML e a função `ponte` põe na pasta da empresa do cadastro, em
+// FISCAL › NFS-E TOMADAS (ou NFS-E PRESTADAS) › o mês da EMISSÃO (AAAA-MM), a cancelada numa pasta CANCELADAS dentro do
+// mês, e grava onde ficou em `nf_documentos.xml_drive` ({ id, pasta, mes, pasta_mes, cancelada, em }). A tela mostra o
+// caminho: o link de cada XML e, por empresa, a pasta do mês com quantas notas foram emitidas nele (o número que se
+// compara com o Emissor).
 
 import { formatDocumento } from './utils.js';
+
+/** As duas telas: o tipo da nota no banco, a outra parte da nota e a pasta dos XML no Drive. */
+export const TELAS = {
+  tomadas: { id: 'tomadas', tipo: 'entrada', titulo: 'NFS-e tomadas', pasta: 'NFS-E TOMADAS', lado: 'emit', parte: 'Prestador',
+    nota: 'tomada', notas: 'tomadas' },
+  prestadas: { id: 'prestadas', tipo: 'saida', titulo: 'NFS-e prestadas', pasta: 'NFS-E PRESTADAS', lado: 'dest', parte: 'Tomador',
+    nota: 'prestada', notas: 'prestadas' }
+};
+/** A tela pelo nome (o que não é uma delas vale como a das tomadas). */
+export const telaDe = id => TELAS[id] || TELAS.tomadas;
 
 /** O tipo da retenção do PIS, da Cofins e da CSLL (o tpRetPisCofins, NT SE/CGNFS-e 007/2026): quais foram retidos.
  *  O 1 e o 2 são os códigos de antes da NT, que ela mantém por um tempo. */
@@ -160,14 +180,89 @@ export const brl = v => 'R$ ' + (Number(v) || 0).toLocaleString('pt-BR', { minim
 /** O nome da empresa: o fantasia, senão a razão social. */
 export const nomeDaEmpresa = c => (c && (c.nome_fantasia || c.nome_principal)) || 'Empresa sem cadastro';
 
-/** O prestador: o nome e o documento formatado. */
-export const prestador = d => ({ nome: d.emit_nome || 'Prestador sem nome', doc: formatDocumento(d.emit_doc || '') });
+/** A outra parte da nota, com o documento formatado: o prestador da tomada; o tomador da prestada (a pessoa física, o do
+ *  exterior, com o NIF, ou o não identificado, que a NFS-e Nacional permite). */
+export function contraparte(d, id = 'tomadas') {
+  if (telaDe(id).lado === 'emit') return { nome: d.emit_nome || 'Prestador sem nome', doc: formatDocumento(d.emit_doc || '') };
+  if (d.dest_tipo === 'EX') return { nome: d.dest_nome || 'Tomador do exterior', doc: d.dest_doc ? 'NIF ' + d.dest_doc : 'do exterior' };
+  return { nome: d.dest_nome || (d.dest_doc ? 'Tomador sem nome' : 'Tomador não identificado'), doc: formatDocumento(d.dest_doc || '') };
+}
+/** O prestador (a outra parte da tomada). */
+export const prestador = d => contraparte(d, 'tomadas');
 
-/** Junta tudo por empresa: [{ id, cliente, notas (pela emissão, depois o número), resumo, leitura }], pelo nome.
- *  Entra a empresa com nota no mês e a que tem a leitura (a lista da ponte), mesmo sem nota. */
-export function porEmpresa(notas, clientes, leituras) {
+// ---------------------------------------------------------------- o XML no Drive (09/12/2026)
+
+/** O id de um arquivo ou pasta do Drive: só letras, números, o hífen e o sublinhado (o resto não vira link). */
+const RX_ID_DRIVE = /^[A-Za-z0-9_-]{10,200}$/;
+export const idDoDrive = id => RX_ID_DRIVE.test(String(id || ''));
+/** O link de um arquivo do Drive, ou vazio. */
+export const linkDoArquivo = id => idDoDrive(id) ? `https://drive.google.com/file/d/${id}/view` : '';
+/** O link de uma pasta do Drive, ou vazio. */
+export const linkDaPasta = id => idDoDrive(id) ? `https://drive.google.com/drive/folders/${id}` : '';
+
+/** O caminho dos XML dentro da pasta da empresa (o texto da tela). */
+export const caminhoDoXml = id => `FISCAL › ${telaDe(id).pasta} › o mês da emissão`;
+export const CAMINHO_DO_XML = caminhoDoXml('tomadas');
+
+/** O XML da nota no Drive, como a função `ponte` gravou: { id, link, mes, pastaMes, cancelada } ou null (não está lá). */
+export function xmlDaNota(doc) {
+  const x = doc && doc.xml_drive;
+  if (!x || typeof x !== 'object' || !idDoDrive(x.id)) return null;
+  return { id: x.id, link: linkDoArquivo(x.id), mes: mesValido(x.mes) ? x.mes : null,
+    pastaMes: idDoDrive(x.pasta_mes) ? x.pasta_mes : null, cancelada: x.cancelada === true };
+}
+
+/** A empresa tem a pasta do Drive no cadastro (o id, ou o endereço de uma pasta do Drive) — sem ela, o XML não vai. */
+export function temPastaNoCadastro(c) {
+  if (!c) return false;
+  if (idDoDrive(c.drive_folder_id)) return true;
+  const m = String(c.drive_folder_url || '').match(/\/folders\/([A-Za-z0-9_-]{10,200})/) || String(c.drive_folder_url || '').match(/[?&]id=([A-Za-z0-9_-]{10,200})/);
+  return !!m;
+}
+
+/** Os XML de uma empresa no mês da EMISSÃO (o mês da pasta e o do Emissor Nacional), das notas dela emitidas no mês
+ *  (de qualquer competência): { pasta (o link da pasta do mês, ou vazio), noDrive (na pasta do mês), canceladas (na
+ *  CANCELADAS), faltam (ainda sem o XML no Drive), emitidas, semPasta (a empresa sem a pasta do Drive no cadastro) }. */
+export function driveDaEmpresa(emitidas, cliente, comp) {
+  const r = { pasta: '', noDrive: 0, canceladas: 0, faltam: 0, emitidas: 0, semPasta: !temPastaNoCadastro(cliente) };
+  let pasta = null;
+  for (const d of emitidas || []) {
+    r.emitidas++;
+    const x = xmlDaNota(d);
+    if (!x) { r.faltam++; continue; }
+    if (x.cancelada) r.canceladas++; else r.noDrive++;
+    // a pasta do mês da tela (a nota cujo XML está noutro mês, que não deveria vir aqui, não manda na pasta)
+    if (!pasta && x.pastaMes && (!x.mes || x.mes === comp)) pasta = x.pastaMes;
+  }
+  r.pasta = linkDaPasta(pasta);
+  return r;
+}
+
+/** O que a linha da empresa diz do Drive → { texto, aviso, link } (texto vazio = nada a dizer: nenhuma nota emitida no mês). */
+export function textoDoDrive(d, comp) {
+  if (!d || !d.emitidas) return { texto: '', aviso: false, link: '' };
+  const mes = mesPorExtenso(comp);
+  const notas = k => k === 1 ? '1 nota emitida' : `${k} notas emitidas`;
+  if (!d.noDrive && !d.canceladas) {
+    const os = d.faltam === 1 ? 'O XML da nota emitida' : `Os XML das ${d.faltam} notas emitidas`;
+    if (d.semPasta) return { texto: `${os} em ${mes} ${d.faltam === 1 ? 'não vai' : 'não vão'} pro Drive: a empresa está sem a pasta do Drive no cadastro.`, aviso: true, link: '' };
+    return { texto: `${os} em ${mes} ainda ${d.faltam === 1 ? 'não está' : 'não estão'} no Drive.`, aviso: false, link: '' };
+  }
+  const partes = d.noDrive
+    ? [`XML no Drive: ${notas(d.noDrive)} em ${mes}`, d.canceladas ? `, mais ${d.canceladas === 1 ? '1 cancelada' : d.canceladas + ' canceladas'} na pasta CANCELADAS` : '']
+    : [`XML no Drive: ${notas(d.canceladas)} em ${mes}, ${d.canceladas === 1 ? 'cancelada' : 'todas canceladas'} (na pasta CANCELADAS)`];
+  if (d.faltam) partes.push(`; ${d.faltam} ainda sem o XML`);
+  return { texto: partes.join('') + '.', aviso: d.faltam > 0, link: d.pasta };
+}
+
+/** Junta tudo por empresa: [{ id, cliente, notas (pela emissão, depois o número), resumo, leitura, drive }], pelo nome.
+ *  Entra a empresa com nota no mês e a que tem a leitura (a lista da ponte), mesmo sem nota. `emitidas` são as notas
+ *  emitidas no mês (o XML no Drive, pela emissão); sem elas (a leitura falhou), `drive` fica null. */
+export function porEmpresa(notas, clientes, leituras, { emitidas = null, comp = null } = {}) {
   const cli = new Map((clientes || []).map(c => [c.id, c]));
   const cob = new Map((leituras || []).map(l => [l.cliente_id, l]));
+  const emit = new Map();
+  for (const d of emitidas || []) { if (!emit.has(d.cliente_id)) emit.set(d.cliente_id, []); emit.get(d.cliente_id).push(d); }
   const grupos = new Map();
   const grupo = id => {
     if (!grupos.has(id)) grupos.set(id, { id, cliente: cli.get(id) || null, notas: [] });
@@ -178,7 +273,8 @@ export function porEmpresa(notas, clientes, leituras) {
   const out = [...grupos.values()].map(g => {
     g.notas.sort((a, b) => String(a.data_emissao).localeCompare(String(b.data_emissao))
       || String(a.numero || '').localeCompare(String(b.numero || ''), 'pt-BR', { numeric: true }) || String(a.chave).localeCompare(String(b.chave)));
-    return { ...g, resumo: resumoDaEmpresa(g.notas), leitura: situacaoDaLeitura(cob.get(g.id)) };
+    const drive = emitidas == null ? null : driveDaEmpresa(emit.get(g.id) || [], g.cliente, comp);
+    return { ...g, resumo: resumoDaEmpresa(g.notas), leitura: situacaoDaLeitura(cob.get(g.id)), drive };
   });
   return out.sort((a, b) => nomeDaEmpresa(a.cliente).localeCompare(nomeDaEmpresa(b.cliente), 'pt-BR'));
 }
@@ -198,12 +294,14 @@ export function contarFocos(grupos) {
   return Object.fromEntries(FOCOS.map(f => [f.id, grupos.filter(g => noFoco(g, f.id)).length]));
 }
 
-/** O foco e a busca (o nome, o fantasia, o CNPJ da empresa e o nome ou o CNPJ do prestador; sem acento, todas as palavras). */
-export function filtrar(grupos, foco, busca) {
+/** O foco e a busca (o nome, o fantasia, o CNPJ da empresa e o nome ou o documento da outra parte — o prestador da tomada,
+ *  o tomador da prestada; sem acento, todas as palavras). */
+export function filtrar(grupos, foco, busca, id = 'tomadas') {
   const palavras = semAcento(busca).split(/\s+/).filter(Boolean);
+  const lado = telaDe(id).lado;
   return grupos.filter(g => noFoco(g, foco) && palavras.every(p => {
     const c = g.cliente || {};
-    const alvo = semAcento([c.nome_principal, c.nome_fantasia, c.documento, ...g.notas.flatMap(d => [d.emit_nome, d.emit_doc])].join(' '));
+    const alvo = semAcento([c.nome_principal, c.nome_fantasia, c.documento, ...g.notas.flatMap(d => [d[lado + '_nome'], d[lado + '_doc']])].join(' '));
     return alvo.includes(p) || alvo.replace(/[.\-/]/g, '').includes(p.replace(/[.\-/]/g, ''));
   }));
 }

@@ -17,7 +17,8 @@ import { validarPedido, textoLimpo, ACOES_DO_PEDIDO } from '../supabase/function
 import { mesAntes, mesesEntre, ateDoPedido, naCarteira, abertosDaEmpresa, grupoDaEmpresa, contabilidadesDaPonte } from '../supabase/functions/ponte/contabil.js';
 import { nomeParaComparar, tipoDaParcela, situacaoDaParcela, pagamentosDaParcela, ligarPessoas, janelaDosHonorarios, honorariosDaPonte,
   resumoDosHonorarios, documentosDoNome, ESPELHO_DESDE } from '../supabase/functions/ponte/honorarios.js';
-import { validarPacoteNfse, empresasDaNfse, tomadasDasEmpresas, docNfse, DESDE_NFSE, LIMITES_NFSE, SEM_NFSE, NAO_E_TOMADA } from '../supabase/functions/ponte/nfse.js';
+import { validarPacoteNfse, empresasDaNfse, tomadasDasEmpresas, notasDasEmpresas, docNfse, DESDE_NFSE, LIMITES_NFSE, SEM_NFSE, NAO_E_TOMADA,
+  NAO_E_PRESTADA } from '../supabase/functions/ponte/nfse.js';
 
 let falhas = 0;
 const chk = (nome, cond, extra) => { if (!cond) falhas++; console.log((cond ? '  ✓ ' : '  ✗ ') + nome + (!cond && extra !== undefined ? ' → ' + JSON.stringify(extra) : '')); };
@@ -2020,7 +2021,7 @@ console.log('As NFS-e tomadas, do Ambiente Nacional (08/12/2026):');
 
   // a porta de entrada, com um banco de mentira
   const AGORA_N = () => Date.parse('2026-12-09T07:40:00-03:00');
-  function dbNfse({ rpcErro = null } = {}) {
+  function dbNfse({ rpcErro = null, rpcErroEm = null } = {}) {
     const t = {
       configuracoes_escritorio: [{ chave: 'ponte_chave_sha256', valor: h }],
       carteira_info: [{ cliente_id: A, entrada: '2025-01-01', saida: null }, { cliente_id: C, entrada: null, saida: null }],
@@ -2047,7 +2048,7 @@ console.log('As NFS-e tomadas, do Ambiente Nacional (08/12/2026):');
       },
       async rpc(nome, args) {
         chamadas.push({ nome, args });
-        if (rpcErro) return { data: null, error: rpcErro };
+        if (rpcErro && (!rpcErroEm || rpcErroEm === nome)) return { data: null, error: rpcErro };
         const n = args.p.empresas.reduce((s, e) => s + e.notas.length, 0);
         return { data: { empresas: args.p.empresas.length, coberturas: 1, recebidas: n, novas: n - 1, ja_na_base: 1, itens: n - 1, completadas: 1, canceladas: 1, eventos_sem_nota: 0 }, error: null };
       }
@@ -2076,6 +2077,306 @@ console.log('As NFS-e tomadas, do Ambiente Nacional (08/12/2026):');
   chk('o banco falhou: 500 (a ponte manda de novo na próxima rodada)', rn.status === 500, rn);
   rn = await pedirN(dbNfse(), PAC(p => { p.rodada.id = 'x'; }));
   chk('o pacote fora do contrato: 422 com o campo', rn.status === 422 && /rodada\.id/.test(rn.corpo.erro), rn);
+
+  // as prestadas (09/12/2026): as notas que a empresa emitiu, na mesma leitura
+  const CPF = '52998224725';
+  const P = (n, mexer) => ({ chave: CH(n, EMP_A), doc: DOC(d => { d.emit_doc = EMP_A; d.emit_nome = 'EMPRESA TESTE'; d.dest_doc = CPF; d.dest_tipo = 'PF';
+    d.dest_nome = 'FULANO DE TESTE'; d.iss_retido = null; d.iss_retido_por = 1; d.ret_irrf = null; d.ret_pcc = null; d.ret_pcc_tipo = null; d.ret_total = null;
+    if (mexer) mexer(d); }), itens: [ITEM()] });
+  const PACP = (mexer) => PAC(p => {
+    p.empresas[0].prestadas = [P(21), P(22, d => { d.dest_doc = '99.888.777/0001-00'; d.dest_tipo = 'PJ'; d.dest_nome = 'CLIENTE PJ'; }),
+      P(23, d => { d.dest_doc = 'AB-123'; d.dest_tipo = 'EX'; d.dest_nome = 'CLIENTE DE FORA'; d.dest_uf = 'EX'; }),
+      P(24, d => { d.dest_doc = null; d.dest_nome = null; }), P(25, d => { d.dest_doc = null; d.dest_tipo = 'EX'; d.dest_uf = 'EX'; })];
+    p.empresas[0].eventos_prestadas = [{ chave: CH(21, EMP_A), tipo: '101101' }];
+    if (mexer) mexer(p);
+  });
+  v = validarPacoteNfse(PACP(), HOJE);
+  const ps = v.ok ? v.pacote.empresas[0].prestadas : [];
+  chk('as prestadas passam: o tomador pessoa física (com o CPF ou sem documento), a empresa, o do exterior (com o NIF ou sem), e o cancelamento delas',
+    v.ok && v.recusadas.length === 0 && ps.length === 5 && ps[0].doc.dest_tipo === 'PF' && ps[0].doc.dest_doc === CPF && ps[1].doc.dest_doc === '99888777000100'
+      && ps[2].doc.dest_tipo === 'EX' && ps[2].doc.dest_doc === 'AB-123' && ps[2].doc.dest_uf === 'EX' && ps[3].doc.dest_doc === null && ps[4].doc.dest_doc === null
+      && v.pacote.empresas[0].eventos_prestadas.length === 1 && v.pacote.empresas[0].notas.length === 2, v);
+  v = validarPacoteNfse(PACP(p => { p.empresas[0].prestadas = [P(26, d => { d.dest_doc = null; d.dest_tipo = 'PJ'; }), P(27, d => { d.dest_doc = '123'; }),
+    P(28, d => { d.dest_tipo = 'XX'; }), P(29, d => { d.emit_doc = CPF; }), { ...P(30), chave: CH(1) }, P(31, d => { d.dest_uf = 'ZZ'; })]; }), HOJE);
+  const cp = v.ok ? v.recusadas.map(x => x.campo) : [];
+  chk('a prestada fora do contrato fica de fora sozinha: o tomador PJ sem CNPJ, o CPF errado, o tipo de tomador que não existe, a prestadora sem CNPJ, a chave que já veio nas tomadas, a UF que não existe',
+    v.ok && v.pacote.empresas[0].prestadas.length === 0 && v.recusadas.length === 6 && cp.filter(c => /prestadas\[\d\]\.doc\.dest_doc/.test(c)).length === 2
+      && cp.some(c => /dest_tipo/.test(c)) && cp.some(c => /emit_doc/.test(c)) && cp.some(c => /dest_uf/.test(c))
+      && v.recusadas.some(x => x.erro === 'nota repetida no pacote' && /prestadas/.test(x.campo)), v.recusadas);
+  chk('a tomada segue só com o tomador PJ (o do exterior, não)', validarPacoteNfse(PAC(p => { p.empresas[0].notas = [NOTA(1, d => { d.dest_uf = 'EX'; })]; }), HOJE).recusadas.length === 1);
+  chk('o limite das notas e o dos eventos valem pras tomadas e as prestadas juntas',
+    doPac(p => { p.empresas[0].notas = Array.from({ length: 200 }, (_, i) => NOTA(i + 100)); p.empresas[0].prestadas = Array.from({ length: LIMITES_NFSE.notas - 199 }, (_, i) => P(i + 400)); }, 'empresas')
+      && doPac(p => { p.empresas[0].eventos_prestadas = Array.from({ length: LIMITES_NFSE.eventos }, (_, i) => ({ chave: CH(i), tipo: '101101' })); }, 'empresas'));
+  v = validarPacoteNfse(PAC(), HOJE);
+  chk('o pacote da ponte de antes, sem as prestadas: as duas listas vazias', v.ok && JSON.stringify(v.pacote.empresas[0].prestadas) === '[]' && JSON.stringify(v.pacote.empresas[0].eventos_prestadas) === '[]');
+  v = validarPacoteNfse(PACP(p => { p.empresas[0].prestadas.push(P(32, d => { d.emit_doc = PREST; })); }), HOJE);
+  const gp = notasDasEmpresas(v.pacote, lista);
+  chk('só as prestadas que a empresa da lista emitiu: a de outra prestadora volta em recusadas; o cancelamento delas segue',
+    gp.empresas[0].prestadas.length === 5 && gp.empresas[0].eventos_prestadas.length === 1 && gp.recusadas.length === 1 && gp.recusadas[0].erro === NAO_E_PRESTADA
+      && tomadasDasEmpresas === notasDasEmpresas, gp.recusadas);
+  dbn = dbNfse();
+  rn = await pedirN(dbn, PACP());
+  chk('o pacote com as prestadas: o banco recebe as tomadas como antes e, depois, as prestadas com o cancelamento delas; a resposta traz as duas',
+    rn.status === 200 && dbn.chamadas.map(c => c.nome).join() === 'nf_gravar_nfse_tomadas,nf_gravar_nfse_prestadas'
+      && JSON.stringify(Object.keys(dbn.chamadas[0].args.p.empresas[0])) === JSON.stringify(['cliente_id', 'cobertura', 'notas', 'eventos'])
+      && JSON.stringify(Object.keys(dbn.chamadas[1].args.p.empresas[0])) === JSON.stringify(['cliente_id', 'notas', 'eventos'])
+      && dbn.chamadas[1].args.p.empresas[0].notas.length === 5 && dbn.chamadas[1].args.p.empresas[0].eventos.length === 1
+      && rn.corpo.recebidas === 2 && rn.corpo.prestadas.recebidas === 5 && rn.corpo.prestadas.novas === 4, rn);
+  dbn = dbNfse();
+  rn = await pedirN(dbn, PAC(p => { p.empresas[0].notas = []; p.empresas[0].eventos = []; p.empresas[0].eventos_prestadas = [{ chave: CH(21, EMP_A), tipo: '101101' }]; }));
+  chk('só o cancelamento de uma prestada: vai pro banco das prestadas, sem nota', rn.status === 200 && dbn.chamadas.length === 2
+    && dbn.chamadas[1].args.p.empresas[0].notas.length === 0 && dbn.chamadas[1].args.p.empresas[0].eventos.length === 1, rn);
+  dbn = dbNfse();
+  rn = await pedirN(dbn, PAC());
+  chk('sem as prestadas, o banco das prestadas nem é chamado; a resposta traz as prestadas zeradas', rn.status === 200 && dbn.chamadas.length === 1 && rn.corpo.prestadas.recebidas === 0, rn);
+  rn = await pedirN(dbNfse({ rpcErro: { message: 'caiu' }, rpcErroEm: 'nf_gravar_nfse_prestadas' }), PACP());
+  chk('o banco das prestadas falhou: 500 (a ponte manda tudo de novo; o banco das tomadas troca pelos mesmos números)', rn.status === 500, rn);
+}
+
+console.log('Os XML das NFS-e tomadas no Drive (09/12/2026):');
+{
+  const { validarXmlNfse, nomeDoXml, pastaTomadas, pastaPrestadas, pastaDoTipo, pastaDoMes, pastaCanceladas, mesDoXml, LIMITES_XML, SEM_PASTA_XML } = await import('../supabase/functions/ponte/nfse.js');
+  const { SEM_DRIVE, DRIVE_FORA, SEM_CADASTRO } = await import('../supabase/functions/ponte/relatorio.js');
+  const A = '1a2b3c4d-0000-4000-8000-000000000001', B = '1a2b3c4d-0000-4000-8000-000000000002', SEM = '1a2b3c4d-0000-4000-8000-000000000003';
+  const PREST = '55666777000100';
+  const CH = n => '432150122' + PREST + String(n).padStart(27, '0');
+  const XML = (ch, extra = '') => `<?xml version="1.0" encoding="UTF-8"?><NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01"><infNFSe Id="NFS${ch}"><nNFSe>1</nNFSe>${extra}</infNFSe></NFSe>`;
+  const b64 = s => Buffer.from(s, 'utf8').toString('base64');
+  const PED = (arquivos, mexer) => { const p = { versao: 1, tipo: 'nfse', xml: 'arquivar', cliente_id: A, arquivos }; if (mexer) mexer(p); return p; };
+  const ARQ = (n, xml) => ({ chave: CH(n), xml: b64(xml || XML(CH(n))) });
+
+  // o pedido conferido
+  let v = validarXmlNfse(PED([ARQ(1), ARQ(2)]));
+  chk('o pedido bom passa: os bytes do XML como vieram, a chave em maiúscula', v.ok && v.recusadas.length === 0 && v.pedido.cliente_id === A
+    && v.pedido.arquivos.length === 2 && Buffer.from(v.pedido.arquivos[0].bytes).toString('utf8') === XML(CH(1)), v);
+  v = validarXmlNfse(PED([ARQ(1), { chave: CH(2), xml: 'isto não é base64!' }, { chave: CH(3), xml: b64(XML(CH(4))) },
+    { chave: CH(5), xml: b64('<!DOCTYPE x [<!ENTITY a "b">]>' + XML(CH(5))) }, ARQ(1), { chave: 'X', xml: b64(XML('X')) },
+    { chave: CH(6), xml: b64('não é xml') }, { chave: CH(7) }, { chave: CH(8).toLowerCase(), xml: b64('﻿  ' + XML(CH(8))) },
+    { chave: CH(9), xml: b64('<ns2:NFSe xmlns:ns2="x"><ns2:infNFSe versao="1" Id=\'NFS' + CH(9) + '\'/></ns2:NFSe>') }]));
+  const porCampo = c => v.recusadas.filter(x => x.campo.endsWith(c)).length;
+  chk('o XML fora do contrato fica de fora sozinho: o base64 quebrado, o XML de outra nota, o DOCTYPE, o repetido, a chave inválida, o que não é XML, sem o XML; o BOM, a chave em minúscula e o prefixo do namespace passam',
+    v.ok && v.pedido.arquivos.map(a => a.chave).join() === [CH(1), CH(8), CH(9)].join() && v.recusadas.length === 7
+      && porCampo('.xml') === 5 && porCampo('.chave') === 2 && v.recusadas.some(x => x.erro === 'XML repetido no pedido')
+      && v.recusadas.some(x => /o XML não é o desta nota/.test(x.erro)) && v.recusadas.some(x => /DOCTYPE/.test(x.erro)), v.recusadas);
+  const recusaP = (p, campo) => { const r = validarXmlNfse(p); return !r.ok && r.campo === campo; };
+  chk('o que é do pedido recusa o pedido: a versão, o tipo, o xml que não é arquivar, o cliente, a lista vazia e a lista grande demais',
+    recusaP(PED([ARQ(1)], p => { p.versao = 2; }), 'versao') && recusaP(PED([ARQ(1)], p => { p.tipo = 'sedif'; }), 'tipo')
+      && recusaP(PED([ARQ(1)], p => { p.xml = 'baixar'; }), 'xml') && recusaP(PED([ARQ(1)], p => { p.cliente_id = 'x'; }), 'cliente_id')
+      && recusaP(PED([]), 'arquivos') && recusaP(PED(Array.from({ length: LIMITES_XML.arquivos + 1 }, (_, i) => ARQ(i + 1))), 'arquivos'));
+  const grande = XML(CH(1), 'x'.repeat(LIMITES_XML.bytes));
+  chk('o XML acima de 1 MB fica de fora', validarXmlNfse(PED([{ chave: CH(1), xml: b64(grande) }])).recusadas.length === 1);
+
+  // os nomes e as pastas
+  chk('o nome do arquivo: o dia da emissão, o prestador e o número; sem os caracteres que o Windows recusa nem o ponto no fim',
+    nomeDoXml({ data_emissao: '2026-11-19', emit_nome: 'SUITABLE LTDA', numero: '8665', chave: CH(1) }) === '2026-11-19 - SUITABLE LTDA - NFS-e 8665.xml'
+      && nomeDoXml({ data_emissao: '2026-11-03', emit_nome: 'FACEBOOK SERVICOS ONLINE DO BRASIL LTDA.', numero: '149862190' }) === '2026-11-03 - FACEBOOK SERVICOS ONLINE DO BRASIL LTDA - NFS-e 149862190.xml'
+      && nomeDoXml({ data_emissao: '2026-11-05', emit_nome: 'A/B: "C" <D>|E?*', numero: null, chave: CH(42) }) === '2026-11-05 - A-B- -C- -D-E- - NFS-e ' + CH(42).slice(-12) + '.xml'
+      && nomeDoXml({ data_emissao: null, emit_nome: '', numero: '7' }) === 'sem data - PRESTADOR - NFS-e 7.xml');
+  const F = (id, name) => ({ id: id.padEnd(12, '0'), name });
+  chk('as pastas: NFS-E TOMADAS (a numerada e a NFSE também), o mês exato, a CANCELADAS',
+    pastaTomadas([F('a', 'Outra'), F('b', 'NFS-e Tomadas')]).name === 'NFS-e Tomadas' && pastaTomadas([F('c', '03 - NFSE TOMADAS')]) !== null
+      && pastaTomadas([F('d', 'NOTAS TOMADAS')]) === null && pastaDoMes([F('e', '2026-10'), F('f', '2026-11')], '2026-11').name === '2026-11'
+      && pastaDoMes([F('g', '2026-1')], '2026-11') === null && pastaCanceladas([F('h', 'Canceladas')]).name === 'Canceladas'
+      && mesDoXml({ data_emissao: '2026-12-02' }) === '2026-12' && mesDoXml({ data_emissao: '2026-13-02' }) === null);
+
+  // um Google de mentira com as propriedades do arquivo e o mover
+  function googleXml({ falhas = {} } = {}) {
+    const g = { itens: new Map(), pedidos: [], tokens: 0, subidos: [], criadas: [], movidos: [], seq: 0 };
+    g.add = (id, name, pai, pasta = true, extra = {}) => { g.itens.set(id, { id, name, parents: pai ? [pai] : [], mimeType: pasta ? 'application/vnd.google-apps.folder' : 'application/xml', trashed: false, ...extra }); return id; };
+    const novoId = p => p + String(++g.seq).padStart(9, '0');
+    const json = (x, status = 200) => new Response(JSON.stringify(x), { status, headers: { 'Content-Type': 'application/json' } });
+    g.fetch = async (url, init = {}) => {
+      const u = new URL(url), metodo = init.method || 'GET';
+      const tipo = u.host === 'oauth2.googleapis.com' ? 'token' : u.pathname.startsWith('/upload/') ? 'subir' : metodo === 'POST' ? 'criar'
+        : metodo === 'PATCH' ? 'mover' : /\/files\/[^/]+$/.test(u.pathname) ? 'meta' : 'listar';
+      g.pedidos.push({ tipo, url, init });
+      if (falhas[tipo] && falhas[tipo].length) return json({ error: 'x' }, falhas[tipo].shift());
+      if (tipo === 'token') { g.tokens++; return json({ access_token: 'tok-' + g.tokens, expires_in: 3600 }); }
+      if ((init.headers || {}).Authorization !== 'Bearer tok-' + g.tokens) return json({ error: 'sem token' }, 401);
+      const it = g.itens.get(u.pathname.split('/').pop());
+      if (tipo === 'meta') return it ? json({ id: it.id, mimeType: it.mimeType, trashed: it.trashed, parents: it.parents }) : json({ error: 'nf' }, 404);
+      if (tipo === 'listar') {
+        const q = u.searchParams.get('q'), pai = /^'([^']+)' in parents/.exec(q)[1], pastas = / mimeType = /.test(q);
+        const comProp = /appProperties/.test(u.searchParams.get('fields') || '');
+        return json({ files: [...g.itens.values()].filter(i => i.parents.includes(pai) && !i.trashed && (i.mimeType === 'application/vnd.google-apps.folder') === pastas)
+          .map(i => ({ id: i.id, name: i.name, ...(comProp && i.appProperties ? { appProperties: i.appProperties } : {}) })) });
+      }
+      if (tipo === 'criar') { const b = JSON.parse(init.body); const id = g.add(novoId('PASTA'), b.name, b.parents[0]); g.criadas.push(b.name); return json({ id }); }
+      if (tipo === 'mover') {
+        if (!it) return json({ error: 'nf' }, 404);
+        const add = u.searchParams.get('addParents'), rem = (u.searchParams.get('removeParents') || '').split(',').filter(Boolean);
+        it.parents = [...it.parents.filter(p => !rem.includes(p)), add];
+        g.movidos.push({ id: it.id, para: add, de: rem });
+        return json({ id: it.id });
+      }
+      const fronteira = /boundary=(.+)$/.exec(init.headers['Content-Type'])[1];
+      const partes = Buffer.from(init.body).toString('utf8').split('--' + fronteira);
+      const meta = JSON.parse(partes[1].split('\r\n\r\n')[1].trim());
+      const [cab, ...resto] = partes[2].replace(/^\r\n/, '').split('\r\n\r\n');
+      const conteudo = resto.join('\r\n\r\n').replace(/\r\n$/, '');
+      const id = g.add(novoId('ARQ'), meta.name, meta.parents[0], false, { appProperties: meta.appProperties, mimeType: meta.mimeType });
+      g.subidos.push({ id, nome: meta.name, pai: meta.parents[0], conteudo, tipo: cab.replace('Content-Type: ', ''), propriedades: meta.appProperties });
+      return json({ id });
+    };
+    return g;
+  }
+  const ENV = { GOOGLE_OAUTH_CLIENT_ID: 'id-teste', GOOGLE_OAUTH_CLIENT_SECRET: 'segredo-teste', GOOGLE_OAUTH_REFRESH_TOKEN: 'refresh-teste' };
+  const nada = async () => {};
+
+  // o banco de mentira: o cadastro (a pasta do Drive), as notas, a carteira e o gravar das tomadas (que cancela pelos eventos)
+  const NOTA = (n, mexer) => { const d = { id: 'doc-' + n, cliente_id: A, chave: CH(n), modelo: 'nfse', numero: String(n), data_emissao: '2026-11-1' + (n % 10),
+    emit_nome: 'PRESTADOR TESTE LTDA', status: 'autorizada', xml_drive: null }; if (mexer) mexer(d); return d; };
+  function dbXml({ docs, falharUpdate = 0 } = {}) {
+    const t = {
+      configuracoes_escritorio: [{ chave: 'ponte_chave_sha256', valor: h }],
+      clientes: [{ id: A, documento: '22333444000100', regime_tributario: 'Simples Nacional', tipo_pessoa: 'PJ', drive_folder_id: 'RAIZ00000001' },
+        { id: B, documento: '33444555000100', regime_tributario: 'Simples Nacional', tipo_pessoa: 'PJ', drive_folder_id: null, drive_folder_url: null }],
+      carteira_info: [{ cliente_id: A, entrada: '2025-01-01', saida: null }, { cliente_id: B, entrada: '2025-01-01', saida: null }],
+      receita_empresas: [],
+      nf_documentos: docs || []
+    };
+    const db = { t, updates: 0, rpcs: [], falhar: falharUpdate };
+    db.from = tabela => {
+      const filtros = [];
+      let upd = null, lim = null;
+      const linhas = () => (t[tabela] || []).filter(l => filtros.every(([op, c, x]) => op === 'eq' ? l[c] === x : op === 'in' ? x.includes(l[c]) : op === 'notnull' ? l[c] != null : true));
+      const api = {
+        select() { return api; }, order() { return api; }, limit(n) { lim = n; return api; },
+        eq(c, x) { filtros.push(['eq', c, x]); return api; }, in(c, x) { filtros.push(['in', c, x]); return api; },
+        not(c, op, x) { if (op === 'is' && x === null) filtros.push(['notnull', c]); return api; },
+        update(x) { upd = x; return api; },
+        async maybeSingle() { return { data: linhas()[0] || null, error: null }; },
+        then(ok, erro) {
+          if (upd) {
+            if (db.falhar > 0) { db.falhar--; return Promise.resolve({ data: null, error: { message: 'caiu' } }).then(ok, erro); }
+            linhas().forEach(l => Object.assign(l, JSON.parse(JSON.stringify(upd))));
+            db.updates++;
+            return Promise.resolve({ data: null, error: null }).then(ok, erro);
+          }
+          const d = linhas();
+          return Promise.resolve({ data: JSON.parse(JSON.stringify(lim == null ? d : d.slice(0, lim))), error: null }).then(ok, erro);
+        }
+      };
+      return api;
+    };
+    db.rpc = async (nome, args) => {
+      db.rpcs.push(nome);
+      for (const e of args.p.empresas) for (const ev of e.eventos) {
+        const n = t.nf_documentos.find(d => d.cliente_id === e.cliente_id && d.chave === ev.chave);
+        if (n) n.status = 'cancelada';
+      }
+      return { data: { empresas: args.p.empresas.length, coberturas: 0, recebidas: 0, novas: 0, ja_na_base: 0, itens: 0, completadas: 0, canceladas: 1, eventos_sem_nota: 0 }, error: null };
+    };
+    return db;
+  }
+  const pedirX = async (db, g, corpo, env = ENV) => {
+    const atender = criarServidor({ criarDb: () => db, agora: () => Date.parse('2026-12-09T15:00:00-03:00'), env: k => env[k], google: g.fetch, esperar: nada });
+    const res = await atender(new Request('http://local/ponte', { method: 'POST', headers: { 'x-chave': 'segredo' }, body: JSON.stringify(corpo) }));
+    return { status: res.status, corpo: await res.json() };
+  };
+  const montar = () => { const g = googleXml(); g.add('RAIZ00000001', 'EMPRESA TESTE', null); g.add('FISC00000001', 'Fiscal', 'RAIZ00000001'); return g; };
+  const nomeDe = (g, id) => (g.itens.get(id) || {}).name;
+  const caminho = (g, id) => { const out = []; let x = g.itens.get(id); while (x) { out.unshift(x.name); x = g.itens.get(x.parents[0]); } return out.join(' › '); };
+
+  // 1. a primeira vez: duas autorizadas (uma emitida em dezembro, de competência de novembro) e uma cancelada
+  let g = montar();
+  let db = dbXml({ docs: [NOTA(1), NOTA(2, d => { d.data_emissao = '2026-12-02'; }), NOTA(3, d => { d.status = 'cancelada'; })] });
+  let r = await pedirX(db, g, PED([ARQ(1), ARQ(2), ARQ(3)]));
+  const d1 = db.t.nf_documentos[0].xml_drive, d2 = db.t.nf_documentos[1].xml_drive, d3 = db.t.nf_documentos[2].xml_drive;
+  chk('os XML vão pra pasta da empresa › Fiscal › NFS-E TOMADAS › o mês da emissão; a cancelada, em CANCELADAS dentro do mês',
+    r.status === 200 && r.corpo.gravado === true && r.corpo.feitas.length === 3 && r.corpo.novas === 3 && g.subidos.length === 3
+      && caminho(g, g.subidos[0].id) === 'EMPRESA TESTE › Fiscal › NFS-E TOMADAS › 2026-11 › 2026-11-11 - PRESTADOR TESTE LTDA - NFS-e 1.xml'
+      && caminho(g, g.subidos[1].id) === 'EMPRESA TESTE › Fiscal › NFS-E TOMADAS › 2026-12 › 2026-12-02 - PRESTADOR TESTE LTDA - NFS-e 2.xml'
+      && caminho(g, g.subidos[2].id) === 'EMPRESA TESTE › Fiscal › NFS-E TOMADAS › 2026-11 › CANCELADAS › 2026-11-13 - PRESTADOR TESTE LTDA - NFS-e 3.xml'
+      && g.criadas.join() === 'NFS-E TOMADAS,2026-11,2026-12,CANCELADAS', { r, criadas: g.criadas, subidos: g.subidos.map(s => caminho(g, s.id)) });
+  chk('o arquivo é o XML como veio, do tipo XML, com a chave da nota nas propriedades',
+    g.subidos[0].conteudo === XML(CH(1)) && g.subidos[0].tipo === 'application/xml' && g.subidos[0].propriedades.chave === CH(1), g.subidos[0]);
+  chk('o banco fica com onde cada um está: o arquivo, a pasta, o mês da emissão, a pasta do mês e se é cancelada',
+    d1 && d1.id === g.subidos[0].id && d1.pasta === g.subidos[0].pai && d1.mes === '2026-11' && d1.pasta_mes === g.subidos[0].pai && d1.cancelada === false
+      && d1.em === '2026-12-09T18:00:00.000Z' && d2.mes === '2026-12' && d3.cancelada === true && d3.pasta !== d3.pasta_mes && nomeDe(g, d3.pasta) === 'CANCELADAS'
+      && nomeDe(g, d3.pasta_mes) === '2026-11', { d1, d2, d3 });
+
+  // 2. de novo: nada sobe nem é criado
+  const pedidosAntes = g.pedidos.length;
+  r = await pedirX(db, g, PED([ARQ(1), ARQ(2), ARQ(3)]));
+  chk('mandado de novo: as três já estão, nada sobe nem é criado, e o Drive nem é listado', r.status === 200 && r.corpo.feitas.length === 3 && r.corpo.novas === 0
+    && g.subidos.length === 3 && g.criadas.length === 4 && !g.pedidos.slice(pedidosAntes).some(p => ['subir', 'criar', 'listar'].includes(p.tipo)), r);
+
+  // 3. o banco falhou depois de subir: o arquivo é achado pela chave, e não sobe de novo
+  g = montar(); db = dbXml({ docs: [NOTA(4)], falharUpdate: 1 });
+  r = await pedirX(db, g, PED([ARQ(4)]));
+  chk('o banco falhou depois de subir: 500 (a ponte manda de novo)', r.status === 500 && g.subidos.length === 1 && db.t.nf_documentos[0].xml_drive === null, r);
+  r = await pedirX(db, g, PED([ARQ(4)]));
+  chk('na volta, o XML que já subiu é achado pela chave nas propriedades: não sobe outro, e o banco fica com ele',
+    r.status === 200 && r.corpo.novas === 0 && r.corpo.feitas.length === 1 && g.subidos.length === 1 && db.t.nf_documentos[0].xml_drive.id === g.subidos[0].id, r);
+
+  // 4. a nota que não está no sistema, a empresa sem a pasta, o Drive sem configurar, o Drive fora, a empresa fora do cadastro
+  g = montar(); db = dbXml({ docs: [NOTA(5), NOTA(6, d => { d.cliente_id = B; })] });
+  r = await pedirX(db, g, PED([ARQ(5), ARQ(6), ARQ(7)]));
+  chk('a nota que não está no sistema (ou é de outra empresa) volta em sem_nota; as outras vão', r.status === 200 && r.corpo.feitas.join() === CH(5)
+    && r.corpo.sem_nota.join() === [CH(6), CH(7)].join() && g.subidos.length === 1, r);
+  g = montar(); db = dbXml({ docs: [NOTA(8, d => { d.cliente_id = B; })] });
+  r = await pedirX(db, g, PED([ARQ(8)], p => { p.cliente_id = B; }));
+  chk('a empresa sem a pasta do Drive no cadastro: 200, nada no Drive nem no banco, com o porquê (a ponte guarda e manda de novo)',
+    r.status === 200 && r.corpo.gravado === false && r.corpo.motivo === SEM_PASTA_XML && !g.subidos.length && db.t.nf_documentos[0].xml_drive === null, r);
+  r = await pedirX(dbXml({ docs: [NOTA(9)] }), montar(), PED([ARQ(9)]), {});
+  chk('sem os segredos do Google: 503', r.status === 503 && r.corpo.erro === SEM_DRIVE, r);
+  g = googleXml({ falhas: { meta: [503, 503, 503] } }); g.add('RAIZ00000001', 'EMPRESA', null);
+  r = await pedirX(dbXml({ docs: [NOTA(9)] }), g, PED([ARQ(9)]));
+  chk('o Drive fora: 502, sem detalhe do Google', r.status === 502 && r.corpo.erro === DRIVE_FORA, r);
+  r = await pedirX(dbXml({ docs: [] }), montar(), PED([ARQ(9)], p => { p.cliente_id = SEM; }));
+  chk('a empresa fora do cadastro: 422', r.status === 422 && r.corpo.erro === SEM_CADASTRO, r);
+  r = await pedirX(dbXml({ docs: [] }), montar(), PED([ARQ(9)], p => { p.xml = 'outra'; }));
+  chk('o pedido fora do contrato: 422 com o campo', r.status === 422 && /\(xml\)/.test(r.corpo.erro), r);
+
+  // 5. a nota cancelada depois de arquivada: o pacote com o cancelamento move o XML pra CANCELADAS
+  g = montar(); db = dbXml({ docs: [NOTA(10), NOTA(11)] });
+  await pedirX(db, g, PED([ARQ(10), ARQ(11)]));
+  const id10 = db.t.nf_documentos[0].xml_drive.id;
+  const PAC_EV = { versao: 1, tipo: 'nfse', rodada: { id: '9d0c5c56-1111-4a2b-9c3d-000000000099', inicio: '2026-12-09T15:00:00-03:00' },
+    empresas: [{ cliente_id: A, cobertura: { situacao: 'ok', via: 'escritorio' }, notas: [], eventos: [{ chave: CH(10), tipo: '101101' }] }] };
+  r = await pedirX(db, g, PAC_EV);
+  const x10 = db.t.nf_documentos[0].xml_drive;
+  chk('o cancelamento que chega com o XML já no Drive: o arquivo vai pra CANCELADAS do mês, o mesmo arquivo, e o banco diz',
+    r.status === 200 && r.corpo.movidas === 1 && g.movidos.length === 1 && g.movidos[0].id === id10 && caminho(g, id10).endsWith('2026-11 › CANCELADAS › 2026-11-10 - PRESTADOR TESTE LTDA - NFS-e 10.xml')
+      && x10.cancelada === true && x10.id === id10 && nomeDe(g, x10.pasta) === 'CANCELADAS' && g.subidos.length === 2, { r, x10 });
+  r = await pedirX(db, g, PAC_EV);
+  chk('o mesmo cancelamento de novo: nada se move', r.status === 200 && r.corpo.movidas === 0 && g.movidos.length === 1, r);
+
+  // 6. o Drive estava fora quando o cancelamento chegou: o próximo pedido dos XML da empresa move
+  g = montar(); db = dbXml({ docs: [NOTA(12), NOTA(13)] });
+  await pedirX(db, g, PED([ARQ(12)]));
+  db.t.nf_documentos[0].status = 'cancelada';
+  r = await pedirX(db, g, PED([ARQ(13)]));
+  chk('a cancelada que ficou na pasta do mês vai pra CANCELADAS no pedido seguinte da empresa', r.status === 200 && r.corpo.movidas === 1
+    && db.t.nf_documentos[0].xml_drive.cancelada === true && nomeDe(g, db.t.nf_documentos[0].xml_drive.pasta) === 'CANCELADAS', r);
+  // o arquivo que sumiu do Drive (apagado à mão): o banco deixa de apontar pra ele
+  g.itens.get(db.t.nf_documentos[1].xml_drive.id).trashed = true;
+  r = await pedirX(db, g, { ...PAC_EV, empresas: [{ ...PAC_EV.empresas[0], eventos: [{ chave: CH(13), tipo: '101101' }] }] });
+  chk('a cancelada cujo arquivo foi pra lixeira: o banco fica sem o XML (a tela diz que não está no Drive)', r.status === 200 && db.t.nf_documentos[1].xml_drive === null, db.t.nf_documentos[1]);
+
+  // 7. as prestadas (09/12/2026): a nota de saída vai pra NFS-E PRESTADAS, com o tomador no nome do arquivo
+  chk('a pasta das prestadas (a numerada e a NFSE também) e a do tipo da nota',
+    pastaPrestadas([F('i', 'NFS-e Prestadas')]).name === 'NFS-e Prestadas' && pastaPrestadas([F('j', '04 - NFSE PRESTADAS')]) !== null
+      && pastaPrestadas([F('k', 'NFS-E TOMADAS')]) === null && pastaDoTipo('saida').nome === 'NFS-E PRESTADAS' && pastaDoTipo('entrada').nome === 'NFS-E TOMADAS'
+      && pastaDoTipo(undefined).nome === 'NFS-E TOMADAS');
+  chk('o nome do XML da prestada: o tomador; sem ele, TOMADOR',
+    nomeDoXml({ tipo: 'saida', data_emissao: '2026-11-20', emit_nome: 'A EMPRESA', dest_nome: 'CLIENTE DO SERVIÇO LTDA', numero: '57' }) === '2026-11-20 - CLIENTE DO SERVIÇO LTDA - NFS-e 57.xml'
+      && nomeDoXml({ tipo: 'saida', data_emissao: '2026-11-20', emit_nome: 'A EMPRESA', dest_nome: null, numero: '58' }) === '2026-11-20 - TOMADOR - NFS-e 58.xml');
+  g = montar();
+  db = dbXml({ docs: [NOTA(14, d => { d.tipo = 'saida'; d.emit_nome = 'EMPRESA TESTE'; d.dest_nome = 'CLIENTE DO SERVIÇO LTDA'; }), NOTA(15, d => { d.tipo = 'entrada'; }),
+    NOTA(16, d => { d.tipo = 'saida'; d.status = 'cancelada'; d.dest_nome = null; })] });
+  r = await pedirX(db, g, PED([ARQ(14), ARQ(15), ARQ(16)]));
+  chk('a prestada vai pra Fiscal › NFS-E PRESTADAS › o mês da emissão (a cancelada em CANCELADAS), a tomada pra NFS-E TOMADAS, no mesmo pedido',
+    r.status === 200 && r.corpo.novas === 3 && caminho(g, g.subidos[0].id) === 'EMPRESA TESTE › Fiscal › NFS-E PRESTADAS › 2026-11 › 2026-11-14 - CLIENTE DO SERVIÇO LTDA - NFS-e 14.xml'
+      && caminho(g, g.subidos[1].id) === 'EMPRESA TESTE › Fiscal › NFS-E TOMADAS › 2026-11 › 2026-11-15 - PRESTADOR TESTE LTDA - NFS-e 15.xml'
+      && caminho(g, g.subidos[2].id) === 'EMPRESA TESTE › Fiscal › NFS-E PRESTADAS › 2026-11 › CANCELADAS › 2026-11-16 - TOMADOR - NFS-e 16.xml'
+      && nomeDe(g, db.t.nf_documentos[0].xml_drive.pasta_mes) === '2026-11' && db.t.nf_documentos[2].xml_drive.cancelada === true,
+    { r, caminhos: g.subidos.map(x => caminho(g, x.id)) });
+  const id14 = db.t.nf_documentos[0].xml_drive.id;
+  r = await pedirX(db, g, { ...PAC_EV, empresas: [{ ...PAC_EV.empresas[0], eventos: [], eventos_prestadas: [{ chave: CH(14), tipo: '101101' }] }] });
+  chk('o cancelamento da prestada: o XML vai pra CANCELADAS da pasta das prestadas', r.status === 200 && r.corpo.movidas === 1 && db.rpcs.includes('nf_gravar_nfse_prestadas')
+    && caminho(g, id14) === 'EMPRESA TESTE › Fiscal › NFS-E PRESTADAS › 2026-11 › CANCELADAS › 2026-11-14 - CLIENTE DO SERVIÇO LTDA - NFS-e 14.xml', { r, c: caminho(g, id14) });
 }
 
 console.log('O código que a função roda:');

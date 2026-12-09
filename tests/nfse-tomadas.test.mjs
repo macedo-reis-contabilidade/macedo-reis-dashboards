@@ -3,7 +3,8 @@
 // focos e a busca. Dados inventados. Rodar com: node tests/nfse-tomadas.test.mjs
 import { TIPOS_PCC, QUEM_RETEVE_ISS, FOCOS, mesValido, competenciaPadrao, limitesDoMes, mesVizinho, mesPorExtenso, competenciaDa,
   emitidaDepois, retencoes, retidoDaNota, temRetencao, textoDoIss, textoDoPcc, conta, resumoDaEmpresa, situacaoDaLeitura, dataHora,
-  dia, brl, nomeDaEmpresa, prestador, porEmpresa, noFoco, contarFocos, filtrar } from '../assets/js/nfse-tomadas.js';
+  dia, brl, nomeDaEmpresa, prestador, porEmpresa, noFoco, contarFocos, filtrar, idDoDrive, linkDoArquivo, linkDaPasta, xmlDaNota,
+  temPastaNoCadastro, driveDaEmpresa, textoDoDrive, CAMINHO_DO_XML, TELAS, telaDe, caminhoDoXml, contraparte } from '../assets/js/nfse-tomadas.js';
 
 let falhas = 0;
 const chk = (nome, cond, extra) => { if (!cond) falhas++; console.log((cond ? '  ✓ ' : '  ✗ ') + nome + (!cond && extra !== undefined ? ' → ' + JSON.stringify(extra) : '')); };
@@ -91,6 +92,61 @@ chk('o foco "sem a leitura": a sem procuração e a nunca lida', filtrar(gs, 'se
 chk('a busca sem acento e pelo prestador', filtrar(gs, 'todas', 'acao alfa').map(g => g.id).join(',') === 'c2' && filtrar(gs, 'todas', 'zeta').map(g => g.id).join(',') === 'c2');
 chk('a busca pelo CNPJ, com ou sem pontuação', filtrar(gs, 'todas', '22.333.444').map(g => g.id).join(',') === 'c1' && filtrar(gs, 'todas', '22333444').map(g => g.id).join(',') === 'c1');
 chk('no foco, só quem entra nele', !noFoco(gs.find(g => g.id === 'c3'), 'todas') && noFoco(gs.find(g => g.id === 'c1'), 'retencao'));
+
+console.log('O XML no Drive (09/12/2026):');
+const ID = 'AbCdEf_123-xyzXYZ';
+chk('o id do Drive: só letras, números, o hífen e o sublinhado', idDoDrive(ID) && !idDoDrive('curto') && !idDoDrive('abc"><img src=x>12345')
+  && !idDoDrive('../../../etc/passwd') && !idDoDrive(null) && !idDoDrive('javascript:alert(1)'));
+chk('os links do arquivo e da pasta; o id estranho não vira link', linkDoArquivo(ID) === `https://drive.google.com/file/d/${ID}/view`
+  && linkDaPasta(ID) === `https://drive.google.com/drive/folders/${ID}` && linkDoArquivo('x"y') === '' && linkDaPasta('') === '');
+chk('o caminho dito na tela', CAMINHO_DO_XML === 'FISCAL › NFS-E TOMADAS › o mês da emissão');
+const x1 = xmlDaNota(nota({ xml_drive: { id: ID, pasta: 'PastaDoMes_0001', mes: '2026-11', pasta_mes: 'PastaDoMes_0001', cancelada: false, em: '2026-12-09T10:00:00Z' } }));
+chk('o XML da nota: o link, o mês e a pasta do mês', x1 && x1.link === linkDoArquivo(ID) && x1.mes === '2026-11' && x1.pastaMes === 'PastaDoMes_0001' && x1.cancelada === false, x1);
+chk('sem o XML (nulo, sem o id, o id estranho, não é objeto): null', xmlDaNota(nota()) === null && xmlDaNota(nota({ xml_drive: {} })) === null
+  && xmlDaNota(nota({ xml_drive: { id: 'x"y' } })) === null && xmlDaNota(nota({ xml_drive: 'texto' })) === null && xmlDaNota(null) === null);
+chk('a cancelada só com o verdadeiro; o mês e a pasta estranhos ficam nulos', xmlDaNota(nota({ xml_drive: { id: ID, cancelada: 'sim', mes: '2026-13', pasta_mes: '<b>' } })).cancelada === false
+  && xmlDaNota(nota({ xml_drive: { id: ID, mes: '2026-13', pasta_mes: '<b>' } })).mes === null && xmlDaNota(nota({ xml_drive: { id: ID, pasta_mes: '<b>' } })).pastaMes === null);
+chk('a pasta do Drive no cadastro: o id ou o endereço de uma pasta', temPastaNoCadastro({ drive_folder_id: ID }) && temPastaNoCadastro({ drive_folder_url: `https://drive.google.com/drive/u/1/folders/${ID}` })
+  && temPastaNoCadastro({ drive_folder_url: `https://drive.google.com/open?id=${ID}` }) && !temPastaNoCadastro({ drive_folder_url: 'https://exemplo.com' })
+  && !temPastaNoCadastro({}) && !temPastaNoCadastro(null));
+const xd = (o = {}) => ({ id: ID, pasta: 'PastaDoMes_0001', mes: '2026-11', pasta_mes: 'PastaDoMes_0001', cancelada: false, ...o });
+const emit = [nota({ xml_drive: xd() }), nota({ xml_drive: xd({ id: 'OutroArquivo_02' }) }), nota({ status: 'cancelada', xml_drive: xd({ id: 'Cancelada_0003', pasta: 'Canceladas_0004', cancelada: true }) }), nota()];
+const dv = driveDaEmpresa(emit, { drive_folder_id: ID }, '2026-11');
+chk('os XML da empresa no mês da emissão: no Drive, canceladas, faltam; a pasta do mês', dv.noDrive === 2 && dv.canceladas === 1 && dv.faltam === 1 && dv.emitidas === 4
+  && dv.pasta === linkDaPasta('PastaDoMes_0001') && dv.semPasta === false, dv);
+chk('a pasta de outro mês não vira a do mês da tela', driveDaEmpresa([nota({ xml_drive: xd({ mes: '2026-10', pasta_mes: 'PastaOutubro_01' }) })], { drive_folder_id: ID }, '2026-11').pasta === '');
+const t1 = textoDoDrive(dv, '2026-11');
+chk('o texto com o link da pasta, as canceladas e o que falta (aviso)', t1.texto === 'XML no Drive: 2 notas emitidas em novembro de 2026, mais 1 cancelada na pasta CANCELADAS; 1 ainda sem o XML.'
+  && t1.aviso === true && t1.link === linkDaPasta('PastaDoMes_0001'), t1);
+chk('tudo no Drive: sem aviso', textoDoDrive(driveDaEmpresa(emit.slice(0, 2), { drive_folder_id: ID }, '2026-11'), '2026-11').aviso === false);
+const t2 = textoDoDrive(driveDaEmpresa([nota(), nota()], { drive_folder_id: ID }, '2026-11'), '2026-11');
+chk('nenhum ainda no Drive (antes da ponte 0.10.0): sem link, sem aviso', t2.texto === 'Os XML das 2 notas emitidas em novembro de 2026 ainda não estão no Drive.' && !t2.aviso && !t2.link, t2);
+const t3 = textoDoDrive(driveDaEmpresa([nota()], { nome_principal: 'SEM PASTA LTDA' }, '2026-11'), '2026-11');
+chk('sem a pasta do Drive no cadastro: o aviso (no singular)', t3.texto === 'O XML da nota emitida em novembro de 2026 não vai pro Drive: a empresa está sem a pasta do Drive no cadastro.' && t3.aviso, t3);
+chk('o singular e o plural', textoDoDrive(driveDaEmpresa([nota({ xml_drive: xd() })], { drive_folder_id: ID }, '2026-11'), '2026-11').texto === 'XML no Drive: 1 nota emitida em novembro de 2026.'
+  && textoDoDrive(driveDaEmpresa([nota()], { drive_folder_id: ID }, '2026-11'), '2026-11').texto === 'O XML da nota emitida em novembro de 2026 ainda não está no Drive.'
+  && textoDoDrive(driveDaEmpresa([nota({ xml_drive: xd({ cancelada: true }) }), nota({ xml_drive: xd({ cancelada: true }) })], { drive_folder_id: ID }, '2026-11'), '2026-11').texto === 'XML no Drive: 2 notas emitidas em novembro de 2026, todas canceladas (na pasta CANCELADAS).');
+chk('nenhuma nota emitida no mês, ou sem a leitura: nada a dizer', textoDoDrive(driveDaEmpresa([], { drive_folder_id: ID }, '2026-11'), '2026-11').texto === '' && textoDoDrive(null, '2026-11').texto === '');
+const gd = porEmpresa([nota({ cliente_id: 'c1' })], clientes, leituras, { emitidas: [nota({ cliente_id: 'c1', xml_drive: xd() }), nota({ cliente_id: 'c2' })], comp: '2026-11' });
+chk('por empresa: o Drive de cada uma pelas emitidas no mês', gd.find(g => g.id === 'c1').drive.noDrive === 1 && gd.find(g => g.id === 'c2').drive.faltam === 1
+  && gd.find(g => g.id === 'c3').drive.emitidas === 0, gd.map(g => [g.id, g.drive]));
+chk('sem as emitidas (a leitura falhou): o Drive fica nulo', porEmpresa([nota({ cliente_id: 'c1' })], clientes, leituras).every(g => g.drive === null));
+
+console.log('As prestadas (09/12/2026):');
+chk('as duas telas: o tipo da nota, a outra parte e a pasta', TELAS.tomadas.tipo === 'entrada' && TELAS.prestadas.tipo === 'saida'
+  && TELAS.tomadas.parte === 'Prestador' && TELAS.prestadas.parte === 'Tomador' && telaDe('outra') === TELAS.tomadas && telaDe('prestadas') === TELAS.prestadas);
+chk('o caminho de cada uma', caminhoDoXml('prestadas') === 'FISCAL › NFS-E PRESTADAS › o mês da emissão' && caminhoDoXml('tomadas') === CAMINHO_DO_XML);
+const pr = o => nota({ tipo: 'saida', emit_doc: '22333444000100', emit_nome: 'A EMPRESA', ...o });
+chk('o tomador PJ, a pessoa física com o CPF, o do exterior e o não identificado',
+  JSON.stringify(contraparte(pr({ dest_tipo: 'PJ', dest_doc: '33444555000100', dest_nome: 'CLIENTE PJ' }), 'prestadas')) === '{"nome":"CLIENTE PJ","doc":"33.444.555/0001-00"}'
+  && JSON.stringify(contraparte(pr({ dest_tipo: 'PF', dest_doc: '12345678901', dest_nome: 'FULANA' }), 'prestadas')) === '{"nome":"FULANA","doc":"123.456.789-01"}'
+  && JSON.stringify(contraparte(pr({ dest_tipo: 'EX', dest_doc: 'AB12', dest_nome: null }), 'prestadas')) === '{"nome":"Tomador do exterior","doc":"NIF AB12"}'
+  && JSON.stringify(contraparte(pr({ dest_tipo: 'PF', dest_doc: null, dest_nome: null }), 'prestadas')) === '{"nome":"Tomador não identificado","doc":""}');
+chk('na tomada, a outra parte segue o prestador', JSON.stringify(contraparte(nota(), 'tomadas')) === JSON.stringify(prestador(nota())));
+const gp = porEmpresa([pr({ cliente_id: 'c1', dest_tipo: 'PF', dest_doc: '12345678901', dest_nome: 'FULANA DE TAL' }),
+  pr({ cliente_id: 'c2', dest_tipo: 'PJ', dest_doc: '33444555000100', dest_nome: 'CLIENTE PJ' })], clientes, []);
+chk('a busca das prestadas pelo tomador (o nome e o CPF), não pelo prestador', filtrar(gp, 'todas', 'fulana', 'prestadas').map(g => g.id).join(',') === 'c1'
+  && filtrar(gp, 'todas', '123.456.789', 'prestadas').map(g => g.id).join(',') === 'c1' && filtrar(gp, 'todas', 'a empresa', 'prestadas').length === 0);
 
 console.log(falhas ? '\n' + falhas + ' falha(s).' : '\nTudo certo.');
 process.exit(falhas ? 1 : 0);

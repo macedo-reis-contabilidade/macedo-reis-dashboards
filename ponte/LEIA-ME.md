@@ -432,6 +432,36 @@ hora). O log sai por empresa (a posição e o começo do id do sistema), só com
 próxima) · 2 a configuração não deixa, ou o sistema recusou. Teste: `tests/ponte-nfse.test.py` (o ADN e o sistema de
 mentira; cada pacote pelo `validarPacoteNfse` de verdade, no node).
 
+### As prestadas e o XML no Drive (0.10.0, 09/12/2026)
+
+**As prestadas** (o pedido da Thalia, "mesmo padrão" das tomadas): o ADN já manda, no lote de cada empresa, as notas que
+ela **emitiu**; a 0.9 as deixava de fora, e a 0.10.0 manda (`prestadas` e `eventos_prestadas` no pacote de cada
+empresa, com os mesmos limites: 300 notas e 3 mil eventos, as duas listas juntas). O tomador da prestada pode ser
+empresa (o CNPJ), pessoa física (o CPF, ou ninguém: "não identificado") ou do exterior (o NIF, quando vem). O sistema
+grava pela `nf_gravar_nfse_prestadas` (a nota de saída, no mesmo lote da ponte), e a tela é a **NFS-e prestadas**
+(`fiscal-nfse-prestadas.html`). As mesmas empresas da lista (o MEI fica de fora).
+
+**O XML no Drive** (o "vai" do Samuel: "arquivar no drive dentro do setor fiscal e apenas dar o caminho no sistema"):
+depois que o sistema recebeu as notas, a ponte guarda o XML de cada uma em `C:\ponte-dominio\nfse\xml\<id da empresa no
+sistema>\<chave>.xml` e, no fim da rodada, manda os que esperam, de uma empresa por pedido, até 25 por pedido
+(`ponte\nfse_drive.py`). A função `ponte` põe cada um na pasta da empresa no Drive (a do cadastro) › FISCAL (ou a que
+já existe: SETOR FISCAL, 2. FISCAL…) › **NFS-E TOMADAS** ou **NFS-E PRESTADAS** › **o mês da emissão** (AAAA-MM; a
+cancelada na pasta CANCELADAS do mês) e grava onde ficou (`nf_documentos.xml_drive`), pra tela mostrar o caminho. O que
+ela confirmou sai do PC; a empresa sem a pasta do Drive no cadastro, o sistema ou o Drive fora esperam a rodada seguinte,
+até 60 dias. Um erro nisso não muda o código de saída. Sem perguntar ao ADN:
+
+    py -3 -m ponte nfse xml
+
+**A releitura**: a 0.10.0 lê cada empresa de novo desde o NSU 0, **uma vez** (a marca `xml` do `estado.json`), pra
+arquivar o XML das tomadas que já tinham ido e mandar as prestadas de 2026. A nota que o sistema já tem não entra de
+novo (vem como "já na base").
+
+**Uma rodada das NFS-e por vez** neste PC: a de mão, a das 7h e a de um pedido de leitura do Domínio (a mesma etapa no
+fim) não rodam juntas — duas ao mesmo tempo mandariam o mesmo XML duas vezes pro Drive e gravariam o estado uma por cima
+da outra. A trava é o arquivo `C:\ponte-dominio\nfse\rodando.trava`; a rodada que chega com outra viva não roda (o log
+diz "outra rodada das NFS-e está rodando neste PC"), e a trava sem sinal de vida há mais de 2 horas é de uma rodada que
+caiu (o PC desligou no meio) e vale de novo. Teste: `tests/ponte-nfse.test.py` (os casos 9, 10 e 11).
+
 ---
 
 # Ponte da Receita (Integra Contador)

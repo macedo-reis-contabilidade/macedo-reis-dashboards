@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fiscal — NFS-e prestadas — Macedo & Reis</title>
+  <link rel="icon" href="assets/favicon.ico">
+  <link rel="stylesheet" href="assets/css/style.css">
+  <script type="module" src="assets/js/auth-guard.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="topbar-brand">
+        <div class="topbar-logo"><img src="assets/logo-mr.png" alt="Macedo & Reis" width="32" height="32" style="display:block;object-fit:contain;"></div>
+        <div class="topbar-name">Macedo <span>&</span> Reis</div>
+      </div>
+      <div class="topbar-actions">
+        <div class="user-chip"><div class="user-avatar" id="userAvatar">—</div><span id="userName">Carregando…</span></div>
+        <button class="btn btn-ghost btn-sm" id="btnLogout">Sair</button>
+      </div>
+    </header>
+
+    <!-- As NFS-e prestadas (09/12/2026): as notas de serviço que as empresas da carteira emitiram, do Ambiente Nacional. A tela inteira é a de assets/js/nfse-tela.js (a mesma das duas páginas). -->
+    <main class="content" id="ntApp"></main>
+  </div>
+
+  <script type="module">
+    import { initNfse } from './assets/js/nfse-tela.js';
+    initNfse({ tipo: 'prestadas' });
+  </script>
+</body>
+</html>

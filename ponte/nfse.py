@@ -1,4 +1,5 @@
-"""`py -3 -m ponte nfse rodar` — as NFS-e tomadas das empresas da carteira, do Ambiente Nacional pro sistema (08/12/2026).
+"""`py -3 -m ponte nfse rodar` — as NFS-e tomadas (08/12/2026) e as prestadas (09/12/2026) das empresas da carteira, do
+Ambiente Nacional pro sistema.
 Roda também no fim do `py -3 -m ponte rodar` (etapa()), no mesmo modo, depois das notas de entrada da SEDIF/DeSTDA.
 
 O pedido da Thalia: as NFS-e de serviços tomados das empresas, sem baixar uma por uma no Emissor Nacional, separadas por
@@ -10,23 +11,32 @@ procuração eletrônica do cliente: o e-CNPJ do escritório ([integra] certific
 procurador_*) — o que a procuração da Receita indica primeiro e, recusado, o outro. Cada chamada traz até 50 documentos
 depois do último NSU lido, na ordem em que o ADN os recebeu; sem documento novo, a API pede 1 hora antes de outra
 pergunta pela mesma empresa. Cada documento é lido como o importador dos XMLs do sistema lê (ponte/nfse_xml.py), e vão
-só as notas que a empresa TOMOU, da competência da lista em diante, com os cancelamentos delas. O sistema grava como a
-importação grava (a função `ponte`, nfse.js, e o banco, nf_gravar_nfse_tomadas): a nota nova num lote da ponte, com a
-competência e as retenções; a que já estava ganha a competência e as retenções; o cancelamento muda a situação; e a
-cobertura de cada empresa (alcançada, sem a procuração ou com erro) fica pra tela.
+as notas que a empresa TOMOU e, desde 09/12/2026 (o pedido da Thalia, "mesmo padrão"), as que ela EMITIU (as prestadas,
+na mesma leitura: o tomador pode ser empresa, pessoa física, do exterior ou não identificado), da competência da lista em
+diante, com os cancelamentos delas. O sistema grava como a importação grava (a função `ponte`, nfse.js, e o banco,
+nf_gravar_nfse_tomadas e nf_gravar_nfse_prestadas): a nota nova num lote da ponte, com a competência e as retenções; a que
+já estava ganha a competência e as retenções; o cancelamento muda a situação; e a cobertura de cada empresa (alcançada,
+sem a procuração ou com erro) fica pra tela.
 
-O XML não sai do PC (e não é guardado: vai o que a tela usa). A nota que a empresa prestou não vai.
+O XML de cada nota vai pro Drive da empresa (09/12/2026, o pedido da Thalia e o "vai" do Samuel): depois que o sistema
+recebeu as notas, a ponte guarda o XML delas em C:\\ponte-dominio\\nfse\\xml e, no fim da rodada, manda, de uma empresa
+por pedido; a função os põe na pasta da empresa no Drive › FISCAL › NFS-E TOMADAS (a prestada, NFS-E PRESTADAS) › o mês
+da emissão (a cancelada em CANCELADAS), e o que ela confirmou sai do PC (ponte/nfse_drive.py; `py -3 -m ponte nfse xml`
+manda os que esperam, sem perguntar ao ADN). Um erro nisso não muda o código de saída. A ponte 0.10.0 lê de novo cada
+empresa desde o NSU 0, uma vez (a marca "xml" do estado), pra arquivar também as notas que já tinham ido e mandar as
+prestadas, que a de antes não mandava.
 
 O que já foi: C:\\ponte-dominio\\nfse\\estado.json — de cada empresa (o CNPJ), o último NSU lido, o certificado que o ADN
-aceitou, quando a leitura chegou ao fim (a regra da 1 hora) e as chaves das tomadas mandadas, com o mês da competência
-(pra mandar o cancelamento delas), nada mais. O NSU só anda depois que o sistema recebeu as notas lidas até ele.
+aceitou, quando a leitura chegou ao fim (a regra da 1 hora) e as chaves das tomadas e das prestadas mandadas, com o mês da
+competência (pra mandar o cancelamento delas), nada mais. O NSU só anda depois que o sistema recebeu as notas lidas até
+ele.
 
     --sem-enviar   pede a lista, pergunta ao ADN, lê e conta; não manda nem grava o estado
     --falso        o ADN de mentira (o cenário do PONTE_NFSE_FALSO, um JSON); manda só pra um sistema local
-    --tudo         lê de novo desde o NSU 0 e manda de novo as tomadas da janela, mesmo as que já foram
+    --tudo         lê de novo desde o NSU 0 e manda de novo as notas da janela, mesmo as que já foram
 
 O log, pela posição da empresa na lista (nunca o CNPJ, um nome, uma chave ou um valor): o que o ADN respondeu, as tomadas
-que vão, as de antes da janela, as prestadas e as ilegíveis; e o que o sistema respondeu. O contrato:
+e as prestadas que vão, as de antes da janela e as ilegíveis; e o que o sistema respondeu. O contrato:
 supabase/functions/ponte/nfse.js e docs/FILA-CODE-2026-12-08-NFSE.md.
 Código de saída: 0 (foi, ou nada a mandar, ou --sem-enviar) · 1 (a lista não veio, o ADN fora, o envio não foi: vai na
 próxima rodada) · 2 (configuração, chave recusada, pacote recusado).
@@ -63,12 +73,16 @@ LIMITE_NOTAS = 300                  # o da função (LIMITES_NFSE.notas)
 LIMITE_EVENTOS = 3000               # o da função (LIMITES_NFSE.eventos)
 LIMITE_EMPRESAS = 300               # o da função (LIMITES_NFSE.empresas)
 LIMITE_BYTES = 4 * 1024 * 1024      # cada pacote; a função recebe até 16 MB
+GUARDA_XML = 1                      # a ponte guarda o XML das notas pro Drive e manda as prestadas (0.10.0): o estado sem
+                                    # esta marca lê de novo desde o NSU 0, uma vez, pra arquivar também as tomadas que já
+                                    # tinham ido e mandar as prestadas de antes
 COMO = {('ok', 'escritorio'): 'pela procuração do escritório', ('ok', 'procurador'): 'pela procuração do procurador',
         ('sem_procuracao', None): 'sem a procuração da NFS-e', ('erro', None): 'erro na consulta'}
 CONTAS = {
-    'tomadas': 'tomada(s) que vão', 'antes': 'tomada(s) de competência antes da janela', 'futuras': 'tomada(s) de competência depois de hoje',
-    'sem_competencia': 'tomada(s) sem a competência', 'prestadas': 'prestada(s) (não vão)', 'outras': 'nota(s) em que a empresa não é a tomadora',
-    'cancelamentos': 'cancelamento(s) de tomada', 'eventos_outros': 'outro(s) evento(s)', 'ilegiveis': 'ilegível(is)',
+    'tomadas': 'tomada(s) que vão', 'prestadas': 'prestada(s) que vão', 'antes': 'nota(s) de competência antes da janela',
+    'futuras': 'nota(s) de competência depois de hoje', 'sem_competencia': 'nota(s) sem a competência',
+    'outras': 'nota(s) em que a empresa não é a tomadora nem a prestadora', 'cancelamentos': 'cancelamento(s) de tomada',
+    'cancelamentos_prestadas': 'cancelamento(s) de prestada', 'eventos_outros': 'outro(s) evento(s)', 'ilegiveis': 'ilegível(is)',
     'repetidas': 'repetida(s)', 'com_retencao': 'com retenção', 'depois_do_mes': 'emitida(s) depois do mês da competência',
 }
 
@@ -274,14 +288,16 @@ def contextos(cfg, reg, pasta_tmp):
 
 class Estado:
     """{"versao": 1, "leitor": "1", "empresas": {"<CNPJ>": {"nsu": 0, "via": "procurador", "fim": "AAAA-MM-DDTHH:MM:SS",
-    "tomadas": {"<chave>": "AAAA-MM"}, "fora": "AAAA-MM-DDTHH:MM:SS"}}} — só isso de cada empresa ("fora": a última
-    vez que o ADN não respondeu sobre ela, sem ler nada; ela vai pro fim da fila da rodada seguinte)."""
+    "tomadas": {"<chave>": "AAAA-MM"}, "prestadas": {"<chave>": "AAAA-MM"}, "fora": "AAAA-MM-DDTHH:MM:SS"}}} — só isso de
+    cada empresa ("fora": a última vez que o ADN não respondeu sobre ela, sem ler nada; ela vai pro fim da fila da rodada
+    seguinte)."""
 
     def __init__(self, pasta, gravar=True):
         self.arquivo = pasta / 'estado.json'
         self.pode_gravar = gravar
-        self.dados = {'versao': 1, 'leitor': nfse_xml.LEITOR, 'empresas': {}}
+        self.dados = {'versao': 1, 'leitor': nfse_xml.LEITOR, 'xml': GUARDA_XML, 'empresas': {}}
         self.problema = None
+        self.recomecou = False
         try:
             lido = json.loads(self.arquivo.read_text(encoding='utf-8'))
             if isinstance(lido, dict) and isinstance(lido.get('empresas'), dict):
@@ -294,9 +310,11 @@ class Estado:
             self.problema = 'o arquivo está ilegível'
         except OSError as e:
             self.problema = f'o arquivo não abriu ({type(e).__name__})'
-        # o leitor mudou: lê de novo desde o começo (o que sai da nota mudou)
-        if self.dados.get('leitor') != nfse_xml.LEITOR:
-            self.dados = {'versao': 1, 'leitor': nfse_xml.LEITOR, 'empresas': {}}
+        # o leitor mudou (o que sai da nota mudou), ou o estado é de antes de a ponte guardar o XML pro Drive: lê de novo
+        # desde o começo
+        if self.dados.get('leitor') != nfse_xml.LEITOR or self.dados.get('xml') != GUARDA_XML:
+            self.recomecou = bool(self.dados.get('empresas'))
+            self.dados = {'versao': 1, 'leitor': nfse_xml.LEITOR, 'xml': GUARDA_XML, 'empresas': {}}
 
     def de(self, doc):
         e = self.dados['empresas'].get(doc)
@@ -322,6 +340,10 @@ class Estado:
         t = self.de(doc).get('tomadas')
         return t if isinstance(t, dict) else {}
 
+    def prestadas(self, doc):
+        t = self.de(doc).get('prestadas')
+        return t if isinstance(t, dict) else {}
+
     def fora(self, doc):
         """Quando o ADN não respondeu sobre a empresa da última vez ('' se respondeu): a ordem da fila."""
         v = self.de(doc).get('fora')
@@ -335,7 +357,7 @@ class Estado:
         if isinstance(e, dict):
             e.pop('fora', None)
 
-    def marcar(self, doc, nsu, via, fim, tomadas):
+    def marcar(self, doc, nsu, via, fim, tomadas, prestadas=None):
         e = self.dados['empresas'].setdefault(doc, {})
         e.pop('fora', None)
         if nsu is not None:
@@ -345,6 +367,8 @@ class Estado:
         e['fim'] = fim
         if tomadas:
             e.setdefault('tomadas', {}).update(tomadas)
+        if prestadas:
+            e.setdefault('prestadas', {}).update(prestadas)
 
     def podar(self, docs, desde):
         """A empresa que saiu da lista some; a chave de competência antes da janela também."""
@@ -353,10 +377,11 @@ class Estado:
             del self.dados['empresas'][d]
         mes = desde[:7]
         for e in self.dados['empresas'].values():
-            t = e.get('tomadas')
-            if isinstance(t, dict):
-                for ch in [ch for ch, m in t.items() if str(m) < mes]:
-                    del t[ch]
+            for lista in ('tomadas', 'prestadas'):
+                t = e.get(lista)
+                if isinstance(t, dict):
+                    for ch in [ch for ch, m in t.items() if str(m) < mes]:
+                        del t[ch]
 
     def gravar(self):
         if not self.pode_gravar:
@@ -446,16 +471,19 @@ def ordem_das_vias(preferida, vias):
 
 def ler_empresa(adn, emp, est, desde, hoje, tudo=False):
     """Lê do ADN o que há de novo de uma empresa. → (bloco, novo, resumo): o bloco do pacote ({cliente_id, cobertura,
-    notas, eventos}), o que o estado ganha depois que o sistema receber ({nsu, via, fim, tomadas}) e as contagens.
-    resumo['parou']: 'fora' ou 'limite' quando o ADN parou de responder (o resto da rodada não pergunta)."""
+    notas, eventos, prestadas, eventos_prestadas}), o que o estado ganha depois que o sistema receber ({nsu, via, fim,
+    tomadas, prestadas}) e as contagens. resumo['parou']: 'fora' ou 'limite' quando o ADN parou de responder (o resto da
+    rodada não pergunta)."""
     doc = emp['documento']
     conta = collections.Counter()
-    resumo = {'conta': conta, 'lotes': 0, 'situacao': None, 'parou': None}
+    resumo = {'conta': conta, 'lotes': 0, 'situacao': None, 'parou': None, 'xmls': {}}
     nsu = 0 if tudo else est.nsu(doc)
     ja = {} if tudo else est.tomadas(doc)
+    ja_p = {} if tudo else est.prestadas(doc)
     vias = ordem_das_vias(est.via(doc) or emp.get('via'), adn.vias)
     via, situacao, erro, fim = None, None, None, False
     notas, eventos, tomadas, vistas = [], [], {}, set()
+    prestadas, eventos_p, prestadas_m = [], [], {}
     while resumo['lotes'] < LOTES_MAX:
         if via is None:   # a primeira chamada: o certificado que a procuração indica e, recusado, o outro
             tentadas = []
@@ -486,24 +514,27 @@ def ler_empresa(adn, emp, est, desde, hoje, tudo=False):
             if n is not None and n > maior:
                 maior = n
             try:
-                lido = nfse_xml.ler(descompactar(pega(it, 'ArquivoXml', 'arquivoXml', 'xml')))
+                bruto = descompactar(pega(it, 'ArquivoXml', 'arquivoXml', 'xml'))
+                lido = nfse_xml.ler(bruto)
             except (Ilegivel, ValueError, OSError, EOFError):
                 conta['ilegiveis'] += 1
                 continue
             if lido['tipo'] == 'evento':
                 ch = lido['chave']
-                if lido['cancela'] and lido['homologado'] and ch and (ch in ja or ch in tomadas):
+                cancela = lido['cancela'] and lido['homologado'] and ch
+                if cancela and (ch in ja or ch in tomadas):
                     eventos.append({'chave': ch, 'tipo': lido['evento']})
                     conta['cancelamentos'] += 1
+                elif cancela and (ch in ja_p or ch in prestadas_m):
+                    eventos_p.append({'chave': ch, 'tipo': lido['evento']})
+                    conta['cancelamentos_prestadas'] += 1
                 else:
                     conta['eventos_outros'] += 1
                 continue
             for nota in lido['notas']:
                 d = nota['doc']
-                if d['emit_doc'] == doc:
-                    conta['prestadas'] += 1
-                    continue
-                if d['dest_doc'] != doc:
+                prestada = d['emit_doc'] == doc          # a empresa emitiu (a prestada); senão, só a que ela tomou
+                if not prestada and d['dest_doc'] != doc:
                     conta['outras'] += 1
                     continue
                 comp = d.get('data_competencia')
@@ -520,13 +551,19 @@ def ler_empresa(adn, emp, est, desde, hoje, tudo=False):
                     conta['repetidas'] += 1
                     continue
                 vistas.add(nota['chave'])
-                conta['tomadas'] += 1
-                if _retencao(d):
-                    conta['com_retencao'] += 1
-                if d['data_emissao'] > _fim_do_mes(datetime.date.fromisoformat(comp)).isoformat():
-                    conta['depois_do_mes'] += 1
-                tomadas[nota['chave']] = comp[:7]
-                notas.append({'chave': nota['chave'], 'doc': d, 'itens': nota['itens']})
+                if prestada:
+                    conta['prestadas'] += 1
+                    prestadas_m[nota['chave']] = comp[:7]
+                    prestadas.append({'chave': nota['chave'], 'doc': d, 'itens': nota['itens']})
+                else:
+                    conta['tomadas'] += 1
+                    if _retencao(d):
+                        conta['com_retencao'] += 1
+                    if d['data_emissao'] > _fim_do_mes(datetime.date.fromisoformat(comp)).isoformat():
+                        conta['depois_do_mes'] += 1
+                    tomadas[nota['chave']] = comp[:7]
+                    notas.append({'chave': nota['chave'], 'doc': d, 'itens': nota['itens']})
+                resumo['xmls'][nota['chave']] = bruto      # o XML vai pro Drive depois que o sistema receber a nota
         if maior <= nsu:      # o lote não andou: pra não perguntar o mesmo NSU de novo
             fim = True
             break
@@ -546,9 +583,10 @@ def ler_empresa(adn, emp, est, desde, hoje, tudo=False):
         cob = {'situacao': 'sem_procuracao', 'via': None, 'erro': 'o ADN recusou os dois certificados (sem a procuração da NFS-e)'}
     else:
         cob = {'situacao': 'erro', 'via': None, 'erro': sem_numeros(erro or 'a API respondeu com erro')}
-    bloco = {'cliente_id': emp['cliente_id'], 'cobertura': cob, 'notas': notas, 'eventos': eventos}
+    bloco = {'cliente_id': emp['cliente_id'], 'cobertura': cob, 'notas': notas, 'eventos': eventos, 'prestadas': prestadas,
+             'eventos_prestadas': eventos_p}
     novo = {'nsu': nsu if via else None, 'via': via, 'fim': agora_local().isoformat() if (fim or not via) else None,
-            'tomadas': tomadas}
+            'tomadas': tomadas, 'prestadas': prestadas_m}
     return bloco, novo, resumo
 
 
@@ -559,15 +597,20 @@ def _corpo(pacote):
 
 
 def partes(bloco):
-    """Os pedaços de uma empresa que cabem num pacote: as notas de LIMITE_NOTAS em LIMITE_NOTAS (a cobertura no primeiro,
-    os eventos no último, depois das notas que eles cancelam)."""
-    notas = bloco['notas']
-    fatias = [notas[i:i + LIMITE_NOTAS] for i in range(0, len(notas), LIMITE_NOTAS)] or [[]]
+    """Os pedaços de uma empresa que cabem num pacote: as notas — as tomadas e as prestadas juntas — de LIMITE_NOTAS em
+    LIMITE_NOTAS (a cobertura no primeiro, os eventos das duas no último, depois das notas que eles cancelam, até
+    LIMITE_EVENTOS juntos)."""
+    todas = [('notas', n) for n in bloco['notas']] + [('prestadas', n) for n in bloco.get('prestadas') or []]
+    fatias = [todas[i:i + LIMITE_NOTAS] for i in range(0, len(todas), LIMITE_NOTAS)] or [[]]
+    ev = bloco['eventos'][:LIMITE_EVENTOS]
+    ev_p = (bloco.get('eventos_prestadas') or [])[:LIMITE_EVENTOS - len(ev)]
     out = []
     for k, f in enumerate(fatias):
         ultimo = k == len(fatias) - 1
-        out.append({'cliente_id': bloco['cliente_id'], 'cobertura': bloco['cobertura'] if k == 0 else None, 'notas': f,
-                    'eventos': bloco['eventos'][:LIMITE_EVENTOS] if ultimo else [], '_ultimo': ultimo})
+        out.append({'cliente_id': bloco['cliente_id'], 'cobertura': bloco['cobertura'] if k == 0 else None,
+                    'notas': [n for t, n in f if t == 'notas'], 'eventos': ev if ultimo else [],
+                    'prestadas': [n for t, n in f if t == 'prestadas'], 'eventos_prestadas': ev_p if ultimo else [],
+                    '_ultimo': ultimo})
     return out
 
 
@@ -586,13 +629,14 @@ def pacotes(blocos, rodada):
         for p in partes(b):
             ultimo = p.pop('_ultimo')
             t = len(_corpo(p)) + 1
-            if atual and (p['cliente_id'] in ids or len(atual) >= LIMITE_EMPRESAS or n_notas + len(p['notas']) > LIMITE_NOTAS
-                          or n_ev + len(p['eventos']) > LIMITE_EVENTOS or tam + t > LIMITE_BYTES - 4096):
+            notas_p, ev_p = len(p['notas']) + len(p['prestadas']), len(p['eventos']) + len(p['eventos_prestadas'])
+            if atual and (p['cliente_id'] in ids or len(atual) >= LIMITE_EMPRESAS or n_notas + notas_p > LIMITE_NOTAS
+                          or n_ev + ev_p > LIMITE_EVENTOS or tam + t > LIMITE_BYTES - 4096):
                 fechar()
             atual.append(p)
             ids.add(p['cliente_id'])
-            n_notas += len(p['notas'])
-            n_ev += len(p['eventos'])
+            n_notas += notas_p
+            n_ev += ev_p
             tam += t
             if ultimo:
                 fechadas.append(p['cliente_id'])
@@ -601,13 +645,20 @@ def pacotes(blocos, rodada):
 
 
 def _anotar(reg, rotulo, resp, soma):
-    """O que a função respondeu: os números (somados), e as recusadas sem as sequências de números."""
+    """O que a função respondeu: os números (somados; os das prestadas com o p_ na frente), e as recusadas sem as
+    sequências de números."""
     if not isinstance(resp, dict):
         return
-    for k in ('recebidas', 'novas', 'ja_na_base', 'completadas', 'canceladas', 'eventos_sem_nota', 'coberturas'):
+    numeros = ('recebidas', 'novas', 'ja_na_base', 'completadas', 'canceladas', 'eventos_sem_nota', 'coberturas')
+    for k in numeros:
         v = resp.get(k)
         if isinstance(v, int) and not isinstance(v, bool):
             soma[k] += v
+    pres = resp.get('prestadas') if isinstance(resp.get('prestadas'), dict) else {}
+    for k in numeros:
+        v = pres.get(k)
+        if isinstance(v, int) and not isinstance(v, bool):
+            soma['p_' + k] += v
     rec = [x for x in (resp.get('recusadas') or []) if isinstance(x, dict)]
     total = resp.get('total_recusadas')
     total = total if isinstance(total, int) and not isinstance(total, bool) and total >= len(rec) else len(rec)
@@ -635,7 +686,7 @@ def rodar(sem_enviar=False, falso=False, tudo=False, etapa=False, registro=None)
     if not cfg.existe or cfg.erro_leitura or cfg.falta(precisa):
         falta = cfg.falta(precisa) if cfg.existe and not cfg.erro_leitura else ['config.ini']
         if etapa:
-            reg('nfse: a etapa das NFS-e tomadas não roda (falta no config.ini: ' + ', '.join(falta) + ')')
+            reg('nfse: a etapa das NFS-e (tomadas e prestadas) não roda (falta no config.ini: ' + ', '.join(falta) + ')')
             return OK
         reg('nfse: a configuração não deixa rodar; falta: ' + ', '.join(falta), 'erro')
         return NAO_ADIANTA
@@ -648,12 +699,31 @@ def rodar(sem_enviar=False, falso=False, tudo=False, etapa=False, registro=None)
             reg('nfse: --falso só manda pra um sistema de mentira (endereço local); use --falso --sem-enviar', 'erro')
             return NAO_ADIANTA
 
+    # uma rodada das NFS-e por vez neste PC (a de mão, a das 7h, a de um pedido de leitura do Domínio): duas juntas
+    # mandariam o mesmo XML duas vezes pro Drive e gravariam o estado uma por cima da outra (nfse_drive.Trava)
+    from . import nfse_drive
+    trava = nfse_drive.Trava(base)
+    try:
+        trava.prender()
+    except nfse_drive.Ocupado:
+        reg('nfse: outra rodada das NFS-e está rodando neste PC — esta não roda (o que falta vai na próxima)', 'aviso')
+        return OK if etapa else TENTAR_DE_NOVO
+    except OSError as e:
+        reg(f'nfse: a trava das NFS-e não abriu ({type(e).__name__}) — esta rodada não roda', 'erro')
+        return OK if etapa else TENTAR_DE_NOVO
+    try:
+        return _rodada(cfg, reg, base, falso, pode_mandar, tudo, etapa, trava)
+    finally:
+        trava.soltar()
+
+
+def _rodada(cfg, reg, base, falso, pode_mandar, tudo, etapa, trava):
     if falso:
         adn = AdnFalso()
     else:
         ctx = contextos(cfg, reg, base / 'nfse' / 'tmp')
         if not ctx:
-            reg('nfse: nenhum certificado da [integra] abriu — as NFS-e tomadas não são buscadas', 'aviso' if etapa else 'erro')
+            reg('nfse: nenhum certificado da [integra] abriu — as NFS-e não são buscadas', 'aviso' if etapa else 'erro')
             return OK if etapa else NAO_ADIANTA
         adn = Adn(ctx)
 
@@ -668,11 +738,14 @@ def rodar(sem_enviar=False, falso=False, tudo=False, etapa=False, registro=None)
     if not empresas:
         reg('nfse: nenhuma empresa na lista — nada a fazer')
         return OK
-    reg(f'nfse: {len(empresas)} empresa(s) na lista; as tomadas da competência de {_data(desde):%d/%m/%Y} em diante')
+    reg(f'nfse: {len(empresas)} empresa(s) na lista; as tomadas e as prestadas da competência de {_data(desde):%d/%m/%Y} em diante')
 
     est = Estado(base / 'nfse', gravar=pode_mandar)
     if est.problema:
         reg(f'nfse: o estado das NFS-e não abriu ({est.problema}): lê de novo desde o começo', 'aviso')
+    if est.recomecou:
+        reg('nfse: a ponte agora guarda o XML de cada nota no Drive da empresa e manda as prestadas: lê de novo desde o '
+            'começo, uma vez, pra arquivar também as que já tinham ido')
     est.podar([e['documento'] for e in empresas], desde)
     # quem ficou sem resposta do ADN numa rodada vai pro fim da fila da seguinte, a mais antiga primeiro (a ordem da
     # lista fica entre as outras): uma empresa que o ADN não atende não segura as que vêm depois dela, rodada após rodada
@@ -684,12 +757,13 @@ def rodar(sem_enviar=False, falso=False, tudo=False, etapa=False, registro=None)
                          cfg.valor('sistema', 'chave_ponte'), reg)
     rodada = {'id': str(uuid.uuid4()), 'inicio': agora(), 'maquina': socket.gethostname()[:60], 'ponte': VERSAO}
     codigo, t0 = OK, time.monotonic()
-    blocos, novos = [], {}
+    blocos, novos, xmls_de = [], {}, {}
     total, situacoes = collections.Counter(), collections.Counter()
     pulos, fora_seguidas, parou = 0, 0, None
     agora_ = agora_local()
     try:
         for i, emp in enumerate(empresas, 1):
+            trava.tocar()
             rot = f'nfse [{i}/{len(empresas)} {emp["cliente_id"][:8]}]'
             if not tudo and est.recente(emp['documento'], agora_):
                 pulos += 1
@@ -715,6 +789,7 @@ def rodar(sem_enviar=False, falso=False, tudo=False, etapa=False, registro=None)
                 situacoes[bloco['cobertura']['situacao'] + ('_' + bloco['cobertura']['via'] if bloco['cobertura']['via'] else '')] += 1
                 blocos.append(bloco)
                 novos[emp['cliente_id']] = (emp['documento'], novo)
+                xmls_de[emp['cliente_id']] = r.get('xmls') or {}
                 reg(f'{rot}: {r["lotes"]} lote(s), ' + COMO[bloco['cobertura']['situacao'], bloco['cobertura']['via']]
                     + (f'; {_texto_contas(r["conta"])}' if r['conta'] else '; nada novo'))
             if r['parou'] == 'limite' or fora_seguidas >= FORA_SEGUIDAS:
@@ -728,13 +803,15 @@ def rodar(sem_enviar=False, falso=False, tudo=False, etapa=False, registro=None)
         if pode_mandar and blocos:
             lote = pacotes(blocos, rodada)
             for k, (pac, fechadas) in enumerate(lote, 1):
+                trava.tocar()
                 rotulo = f'nfse: pacote {k} de {len(lote)} ({len(pac["empresas"])} empresa(s), ' \
-                         f'{sum(len(e["notas"]) for e in pac["empresas"])} nota(s))'
+                         f'{sum(len(e["notas"]) + len(e["prestadas"]) for e in pac["empresas"])} nota(s))'
                 r = env.mandar(_corpo(pac), rotulo)
                 if r == envio.FOI:
                     for cli in fechadas:
                         doc, novo = novos[cli]
-                        est.marcar(doc, novo['nsu'], novo['via'], novo['fim'], novo['tomadas'])
+                        est.marcar(doc, novo['nsu'], novo['via'], novo['fim'], novo['tomadas'], novo['prestadas'])
+                        _guardar_xmls(base, cli, xmls_de.pop(cli, None), reg)
                     est.gravar()
                     _anotar(reg, rotulo, env.ultima_resposta, soma)
                     continue
@@ -760,23 +837,49 @@ def rodar(sem_enviar=False, falso=False, tudo=False, etapa=False, registro=None)
         + f'; {total["tomadas"]} tomada(s) ' + ('mandada(s)' if pode_mandar else 'iriam')
         + (f' ({total["com_retencao"]} com retenção, {total["depois_do_mes"]} emitida(s) depois do mês da competência)' if total['tomadas'] else '')
         + (f', {total["cancelamentos"]} cancelamento(s)' if total['cancelamentos'] else '')
+        + f'; {total["prestadas"]} prestada(s) ' + ('mandada(s)' if pode_mandar else 'iriam')
+        + (f', {total["cancelamentos_prestadas"]} cancelamento(s) delas' if total['cancelamentos_prestadas'] else '')
         + f'; {adn.chamadas} chamada(s) ao ADN em {time.monotonic() - t0:.0f} s'
-        + (f'; de fora: ' + _texto_contas({k: total[k] for k in ('antes', 'futuras', 'sem_competencia', 'prestadas', 'outras', 'ilegiveis', 'repetidas', 'eventos_outros')})
-           if any(total[k] for k in ('antes', 'futuras', 'sem_competencia', 'prestadas', 'outras', 'ilegiveis', 'repetidas', 'eventos_outros')) else ''))
+        + (f'; de fora: ' + _texto_contas({k: total[k] for k in ('antes', 'futuras', 'sem_competencia', 'outras', 'ilegiveis', 'repetidas', 'eventos_outros')})
+           if any(total[k] for k in ('antes', 'futuras', 'sem_competencia', 'outras', 'ilegiveis', 'repetidas', 'eventos_outros')) else ''))
     if pode_mandar and soma:
-        reg(f'nfse: o sistema recebeu {soma["recebidas"]} nota(s): {soma["novas"]} nova(s) na base, {soma["ja_na_base"]} já estavam '
+        reg(f'nfse: o sistema recebeu {soma["recebidas"]} tomada(s): {soma["novas"]} nova(s) na base, {soma["ja_na_base"]} já estavam '
             f'({soma["completadas"]} com a competência ou a retenção nova), {soma["canceladas"]} cancelada(s); '
-            f'{soma["coberturas"]} cobertura(s) gravada(s)' + (f'; {soma["recusadas"]} deixada(s) de fora' if soma['recusadas'] else ''))
+            f'{soma["coberturas"]} cobertura(s) gravada(s)'
+            + (f'; e {soma["p_recebidas"]} prestada(s): {soma["p_novas"]} nova(s) na base, {soma["p_ja_na_base"]} já estavam '
+               f'({soma["p_completadas"]} com a competência ou a retenção nova), {soma["p_canceladas"]} cancelada(s)'
+               if soma['p_recebidas'] or soma['p_canceladas'] else '')
+            + (f'; {soma["recusadas"]} deixada(s) de fora' if soma['recusadas'] else ''))
     if not pode_mandar:
         reg('nfse: sem enviar — nada foi mandado nem gravado')
+    else:
+        # os XML no Drive: os desta rodada e os que esperavam; um erro aqui vai pro log e não muda o código de saída
+        try:
+            from . import nfse_drive
+            nfse_drive.apagar_velhos(base, reg)
+            nfse_drive.mandar(cfg, base, reg, trava=trava)
+        except Exception as e:
+            onde = traceback.extract_tb(e.__traceback__)[-1]
+            reg(f'nfse: os XML não foram pro Drive: {type(e).__name__} em {pathlib.Path(onde.filename).name}:{onde.lineno}', 'erro')
     return codigo
 
 
+def _guardar_xmls(base, cliente_id, xmls, reg):
+    """Guarda no PC os XML das notas que o sistema acabou de receber (a fila do Drive); um erro aqui vai pro log."""
+    if not xmls:
+        return
+    try:
+        from . import nfse_drive
+        nfse_drive.guardar(base, cliente_id, xmls)
+    except OSError as e:
+        reg(f'nfse: os XML de uma empresa não foram guardados no PC ({type(e).__name__}) — vão quando ela for lida de novo', 'aviso')
+
+
 def etapa(falso=False, sem_enviar=False, registro=None):
-    """A etapa das NFS-e tomadas no fim do `py -3 -m ponte rodar`: um erro aqui vai pro log e não muda a rodada dos
-    totais."""
+    """A etapa das NFS-e (as tomadas e as prestadas) no fim do `py -3 -m ponte rodar`: um erro aqui vai pro log e não
+    muda a rodada dos totais."""
     try:
         rodar(sem_enviar=sem_enviar, falso=falso, etapa=True, registro=registro)
     except Exception as e:
         if registro is not None:
-            registro(f'nfse: a etapa das NFS-e tomadas parou ({type(e).__name__}) — a rodada dos totais segue como foi', 'erro')
+            registro(f'nfse: a etapa das NFS-e parou ({type(e).__name__}) — a rodada dos totais segue como foi', 'erro')

@@ -31,6 +31,10 @@ export const nomeNormal = s => String(s == null ? '' : s).normalize('NFD').repla
   .replace(/[^A-Z0-9]+/g, ' ').trim();
 
 // a pasta certa entre as filhas ([{ id, name }]): a de nome exato primeiro, depois as variações aceitas, na ordem do nome
+// (exportada: as pastas dos XML das NFS-e tomadas, nfse.js, escolhem do mesmo jeito)
+export function escolherPasta(filhas, exato, aceita = () => false) {
+  return escolher(filhas, exato, aceita);
+}
 function escolher(filhas, exato, aceita) {
   const lista = (Array.isArray(filhas) ? filhas : []).filter(f => f && ID_DRIVE.test(String(f.id || '')));
   const ordem = (a, b) => String(a.name).localeCompare(String(b.name));

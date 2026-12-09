@@ -303,10 +303,10 @@ def caso_leitura(sis):
     ok(sis.pedido['situacao'] == 'feito' and fim.get('ok') is True and fim.get('codigo') == 0
        and fim.get('rodada') == sis.pacotes[0]['rodada']['id'].lower() and 'erro' not in fim,
        'o fim: feito, código 0, com a rodada do pacote, sem erro')
-    ok(sis.pacotes[0]['rodada']['ponte'] == ped.VERSAO == '0.9.1', 'a rodada vai com a versão da ponte (0.9.1)')
+    ok(sis.pacotes[0]['rodada']['ponte'] == ped.VERSAO == '0.10.0', 'a rodada vai com a versão da ponte (0.10.0)')
     log = logs(pasta)
     ok('pedidos: pedido de leitura das ' in log and 'leio o Domínio agora' in log and 'pedidos: a leitura do pedido terminou' in log
-       and 'rodada da ponte 0.9.1: 14 mes(es)' in log, 'o log diz o pedido (a hora), a rodada de 14 meses e o fim')
+       and 'rodada da ponte 0.10.0: 14 mes(es)' in log, 'o log diz o pedido (a hora), a rodada de 14 meses e o fim')
 
 
 def caso_leitura_falhou(sis):

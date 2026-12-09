@@ -22,6 +22,7 @@
     a[href="fator-r.html"]           .dashboard-card-icon { background: rgba(82,208,165,.16);  color:#52D0A5; }
     a[href="fiscal-destda.html"]     .dashboard-card-icon { background: rgba(91,184,214,.15);  color:#5BB8D6; }
     a[href="fiscal-nfse-tomadas.html"] .dashboard-card-icon { background: rgba(209,127,224,.15); color:#D17FE0; }
+    a[href="fiscal-nfse-prestadas.html"] .dashboard-card-icon { background: rgba(229,128,110,.15); color:#E5806E; }
     a[href="fiscal-comparativo.html"] .dashboard-card-icon { background: rgba(156,196,107,.16); color:#9CC46B; }
 
     /* Selo "hoje" (urgência do dia) — canto superior direito */
@@ -134,6 +135,15 @@
           <div class="dashboard-card-footer"><span>Acessar →</span><span class="badge card-status st-load" data-mod="fiscal-nfse-tomadas.html">·</span></div>
         </a>
 
+        <a href="fiscal-nfse-prestadas.html" class="dashboard-card">
+          <div class="dashboard-card-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h7"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="13" y2="13"/><line x1="16" y1="21" x2="22" y2="15"/><polyline points="17 15 22 15 22 20"/></svg>
+          </div>
+          <h3>NFS-e prestadas</h3>
+          <p>As notas de serviço que as empresas emitiram, do Ambiente Nacional, por competência: as retenções que o tomador fez e as emitidas depois do mês.</p>
+          <div class="dashboard-card-footer"><span>Acessar →</span><span class="badge card-status st-load" data-mod="fiscal-nfse-prestadas.html">·</span></div>
+        </a>
+
         <a href="fiscal-clientes.html" class="dashboard-card">
           <div class="dashboard-card-icon">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
@@ -207,11 +217,14 @@
           carteira: kDestda.data || [], clientes: cDestda.data || [], hoje: hojeLocal() }).length;
         setBadge('fiscal-destda.html', empDestda == null ? '—' : empDestda + (empDestda === 1 ? ' empresa' : ' empresas'));
 
-        // as NFS-e tomadas (08/12/2026): quantas notas da competência que a tela abre (o mês passado), sem as canceladas; a leitura que falha, "—"
+        // as NFS-e tomadas (08/12/2026) e as prestadas (09/12/2026): quantas notas da competência que a tela abre (o mês
+        // passado), sem as canceladas; a leitura que falha, "—"
         const limNfse = limitesDoMes(competenciaPadrao(hojeLocal()));
-        const { count: nNfse, error: eNfse } = await supabase.from('nf_documentos').select('id', { count: 'exact', head: true })
-          .eq('modelo', 'nfse').eq('tipo', 'entrada').neq('status', 'cancelada').gte('data_competencia', limNfse.de).lte('data_competencia', limNfse.ate);
-        setBadge('fiscal-nfse-tomadas.html', eNfse ? '—' : (nNfse ?? 0) + (nNfse === 1 ? ' nota' : ' notas'));
+        const contarNfse = tipo => supabase.from('nf_documentos').select('id', { count: 'exact', head: true })
+          .eq('modelo', 'nfse').eq('tipo', tipo).neq('status', 'cancelada').gte('data_competencia', limNfse.de).lte('data_competencia', limNfse.ate);
+        const [tNfse, pNfse] = await Promise.all([contarNfse('entrada'), contarNfse('saida')]);
+        setBadge('fiscal-nfse-tomadas.html', tNfse.error ? '—' : (tNfse.count ?? 0) + (tNfse.count === 1 ? ' nota' : ' notas'));
+        setBadge('fiscal-nfse-prestadas.html', pNfse.error ? '—' : (pNfse.count ?? 0) + (pNfse.count === 1 ? ' nota' : ' notas'));
 
         const { count: rtPend } = await supabase.from('rt_casos')
           .select('id', { count: 'exact', head: true }).eq('decisao', 'pendente');

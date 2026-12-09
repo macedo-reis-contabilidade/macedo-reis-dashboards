@@ -57,11 +57,20 @@
 //                                                              (as de hoje na carteira, PJ, do Simples, do Presumido ou
 //                                                              do Real), com a procuração da Receita de cada uma, e a
 //                                                              competência mais antiga que vai pro sistema (08/12/2026)
-//   { versao: 1, tipo: 'nfse', rodada, empresas: [{ cliente_id, cobertura, notas, eventos }] }
+//   { versao: 1, tipo: 'nfse', rodada, empresas: [{ cliente_id, cobertura, notas, eventos, prestadas?, eventos_prestadas? }] }
 //                                                            → a cobertura da busca de cada empresa e as NFS-e tomadas
 //                                                              dela, lidas do XML do ADN como o importador lê (nfse.js),
 //                                                              com a competência e as retenções, e os cancelamentos:
-//                                                              gravadas como a importação grava (nf_gravar_nfse_tomadas)
+//                                                              gravadas como a importação grava (nf_gravar_nfse_tomadas);
+//                                                              desde 09/12/2026, também as que ela EMITIU, com os
+//                                                              cancelamentos delas (nf_gravar_nfse_prestadas, o tipo
+//                                                              saida); a nota cancelada cujo XML já está no Drive vai
+//                                                              pra CANCELADAS (09/12/2026)
+//   { versao: 1, tipo: 'nfse', xml: 'arquivar', cliente_id, arquivos: [{ chave, xml }] }
+//                                                            → os XML de uma empresa na pasta dela no Drive (FISCAL ›
+//                                                              NFS-E TOMADAS, ou NFS-E PRESTADAS, › o mês da emissão;
+//                                                              a cancelada em CANCELADAS), e onde cada um ficou em
+//                                                              nf_documentos.xml_drive, que a tela mostra (09/12/2026)
 //   { versao: 1, tipo: 'dominio', pedido: 'olhar' | 'pegar' | 'fim', … }
 //                                                            → o pedido de leitura do Domínio fora da hora (30/11/2026, o
 //                                                              botão "Ler o Domínio agora"): a ponte do PC olha de 5 em 5
@@ -91,7 +100,8 @@ import { criarDrive, ErroDrive } from './drive.js';
 import { validarPacoteEntradas, janelaDasEntradas, empresasDasEntradas, notasParaGravar, clientesParaVarrer, clientesDaSedif, LIMITES_ENTRADAS, SEM_SEDIF } from './entradas.js';
 import { validarPacoteSedif, notasDaEmpresa, LIMITES_SEDIF } from './sedif.js';
 import { validarPedido } from './pedido.js';
-import { validarPacoteNfse, empresasDaNfse, tomadasDasEmpresas, DESDE_NFSE, LIMITES_NFSE } from './nfse.js';
+import { validarPacoteNfse, empresasDaNfse, notasDasEmpresas, DESDE_NFSE, LIMITES_NFSE, LIMITES_XML, PASTA_CANCELADAS,
+  SEM_PASTA_XML, pastaDoTipo, pastaDoMes, pastaCanceladas, mesDoXml, nomeDoXml, validarXmlNfse, xmlDrive } from './nfse.js';
 import { ateDoPedido, contabilidadesDaPonte } from './contabil.js';
 import { honorariosDaPonte, janelaDosHonorarios, resumoDosHonorarios, ESPELHO_DESDE } from './honorarios.js';
 
@@ -317,18 +327,184 @@ async function empresasDaBuscaNfse(db, agora) {
 }
 
 // as NFS-e tomadas (08/12/2026): só das empresas da lista de hoje, e cada nota tomada por ela; o banco grava a cobertura,
-// as notas novas num lote da ponte, a competência e as retenções das que já estavam e os cancelamentos
+// as notas novas num lote da ponte, a competência e as retenções das que já estavam e os cancelamentos. E, desde
+// 09/12/2026, as prestadas: cada nota emitida pela empresa, gravada do mesmo jeito, com o tipo saida
+// (nf_gravar_nfse_prestadas) — só quando o pacote as traz (a ponte de antes não manda)
 const NUMEROS_NFSE = ['empresas', 'coberturas', 'recebidas', 'novas', 'ja_na_base', 'itens', 'completadas', 'canceladas', 'eventos_sem_nota'];
-async function gravarNfse(db, v, agora) {
-  const g = tomadasDasEmpresas(v.pacote, await empresasDaBuscaNfse(db, agora));
+const NUMEROS_PRESTADAS = ['empresas', 'recebidas', 'novas', 'ja_na_base', 'itens', 'completadas', 'canceladas', 'eventos_sem_nota'];
+async function gravarNfse(db, drive, v, agora) {
+  const g = notasDasEmpresas(v.pacote, await empresasDaBuscaNfse(db, agora));
   const recusadas = [...v.recusadas, ...g.recusadas];
   const total = Object.fromEntries(NUMEROS_NFSE.map(k => [k, 0]));
+  const prestadas = Object.fromEntries(NUMEROS_PRESTADAS.map(k => [k, 0]));
+  let movidas = 0;
   if (g.empresas.length) {
-    const { data, error } = await db.rpc('nf_gravar_nfse_tomadas', { p: { empresas: g.empresas } });
+    const tomadas = g.empresas.map(e => ({ cliente_id: e.cliente_id, cobertura: e.cobertura, notas: e.notas, eventos: e.eventos }));
+    const { data, error } = await db.rpc('nf_gravar_nfse_tomadas', { p: { empresas: tomadas } });
     if (error) throw error;
     for (const k of NUMEROS_NFSE) total[k] = Number((data || {})[k]) || 0;
+    const delas = g.empresas.filter(e => e.prestadas.length || e.eventos_prestadas.length)
+      .map(e => ({ cliente_id: e.cliente_id, notas: e.prestadas, eventos: e.eventos_prestadas }));
+    if (delas.length) {
+      const { data: dp, error: ep } = await db.rpc('nf_gravar_nfse_prestadas', { p: { empresas: delas } });
+      if (ep) throw ep;
+      for (const k of NUMEROS_PRESTADAS) prestadas[k] = Number((dp || {})[k]) || 0;
+    }
+    // a nota cancelada agora cujo XML já está no Drive vai pra CANCELADAS; o que não der (o Drive fora) fica pro
+    // próximo pedido dos XML da empresa — as notas já estão gravadas, e isso não derruba o pacote
+    const chaves = [...new Set(g.empresas.flatMap(e => [...e.eventos, ...e.eventos_prestadas].map(x => x.chave)))];
+    if (chaves.length && drive.configurado()) {
+      try { movidas = await moverCanceladasDasChaves(db, drive, chaves, agora); } catch (e) { console.error('ponte: as canceladas no Drive', e && e.message); }
+    }
   }
-  return resposta({ ok: true, gravado: true, ...total, recusadas: recusadas.slice(0, LIMITES_NFSE.recusadas), total_recusadas: recusadas.length });
+  return resposta({ ok: true, gravado: true, ...total, prestadas, movidas, recusadas: recusadas.slice(0, LIMITES_NFSE.recusadas), total_recusadas: recusadas.length });
+}
+
+// ---------------------------------------------------------------- os XML das NFS-e tomadas no Drive (09/12/2026)
+
+// as pastas de uma empresa, achadas (ou criadas) uma vez por pedido: FISCAL › NFS-E TOMADAS (a nota de entrada) ou NFS-E
+// PRESTADAS (a de saída) › AAAA-MM › CANCELADAS; e a lista dos XML de cada pasta, com a chave da nota (pra não subir duas
+// vezes o que já subiu)
+function pastasDaEmpresa(drive, raiz) {
+  const cache = new Map();
+  const uma = (k, f) => { if (!cache.has(k)) cache.set(k, f()); return cache.get(k); };
+  const fiscal = () => uma('fiscal', async () => { const f = pastaFiscal(await drive.filhas(raiz)); return f ? f.id : drive.criarPasta(PASTA_FISCAL, raiz); });
+  const doTipo = tipo => uma('tipo:' + tipo, async () => {
+    const { nome, achar } = pastaDoTipo(tipo);
+    const id = await fiscal(); const t = achar(await drive.filhas(id)); return t ? t.id : drive.criarPasta(nome, id);
+  });
+  const mes = (tipo, m) => uma('mes:' + tipo + ':' + m, async () => { const id = await doTipo(tipo); const x = pastaDoMes(await drive.filhas(id), m); return x ? x.id : drive.criarPasta(m, id); });
+  const canceladasQueExiste = (tipo, m) => uma('canc?:' + tipo + ':' + m, async () => { const x = pastaCanceladas(await drive.filhas(await mes(tipo, m))); return x ? x.id : null; });
+  const canceladas = (tipo, m) => uma('canc:' + tipo + ':' + m, async () => (await canceladasQueExiste(tipo, m)) || drive.criarPasta(PASTA_CANCELADAS, await mes(tipo, m)));
+  const listas = new Map();
+  const arquivos = async id => { if (!listas.has(id)) listas.set(id, await drive.arquivosComChave(id)); return listas.get(id); };
+  const anotar = (id, arq) => { if (listas.has(id)) listas.get(id).push(arq); };
+  return { mes, canceladas, canceladasQueExiste, arquivos, anotar };
+}
+
+async function gravarXmlDrive(db, id, valor) {
+  const { error } = await db.from('nf_documentos').update({ xml_drive: valor }).eq('id', id);
+  if (error) throw error;
+}
+
+// o XML de uma nota já arquivada vai pra CANCELADAS do mês dela; o arquivo que sumiu do Drive (apagado, na lixeira) sai
+// do banco: a tela mostra que o XML não está lá
+async function moverParaCanceladas(db, drive, p, n, agora) {
+  const x = n.xml_drive;
+  const mes = x.mes || mesDoXml(n);
+  if (!mes) return false;
+  const idC = await p.canceladas(n.tipo, mes);
+  const ok = await drive.mover(x.id, idC);
+  await gravarXmlDrive(db, n.id, ok ? xmlDrive(x.id, idC, mes, x.pasta_mes || null, true, new Date(agora()).toISOString()) : null);
+  return ok;
+}
+
+const canceladaSemMover = n => n && n.status === 'cancelada' && n.xml_drive && typeof n.xml_drive === 'object' && n.xml_drive.id && !n.xml_drive.cancelada;
+
+// as notas canceladas destas chaves cujo XML está na pasta do mês: pra CANCELADAS (até LIMITES_XML.movidas)
+async function moverCanceladasDasChaves(db, drive, chaves, agora) {
+  const pend = [];
+  for (let i = 0; i < chaves.length && pend.length < LIMITES_XML.movidas; i += 200) {
+    const { data, error } = await db.from('nf_documentos').select('id, cliente_id, chave, tipo, data_emissao, status, xml_drive')
+      .eq('modelo', 'nfse').eq('status', 'cancelada').not('xml_drive', 'is', null).in('chave', chaves.slice(i, i + 200));
+    if (error) throw error;
+    pend.push(...(data || []).filter(canceladaSemMover));
+  }
+  if (!pend.length) return 0;
+  const porCli = new Map();
+  pend.slice(0, LIMITES_XML.movidas).forEach(n => { if (!porCli.has(n.cliente_id)) porCli.set(n.cliente_id, []); porCli.get(n.cliente_id).push(n); });
+  let movidas = 0;
+  for (const [cli, notas] of porCli) {
+    const { data: cs, error } = await db.from('clientes').select('id, drive_folder_id, drive_folder_url').eq('id', cli).limit(1);
+    if (error) throw error;
+    const raiz = idDaPasta(cs && cs[0]);
+    if (!raiz) continue;
+    const p = pastasDaEmpresa(drive, raiz);
+    for (const n of notas) if (await moverParaCanceladas(db, drive, p, n, agora)) movidas++;
+  }
+  return movidas;
+}
+
+// guarda o XML de uma nota: na pasta do mês da emissão (a das tomadas ou a das prestadas, pelo tipo da nota), ou em
+// CANCELADAS; o que já subiu antes (o banco falhou depois de subir) é achado pela chave nas propriedades do arquivo e não
+// sobe de novo → 'novo' | 'ja' | 'movido'
+async function guardarXml(db, drive, p, n, bytes, agora) {
+  const cancelada = n.status === 'cancelada';
+  const x = n.xml_drive && typeof n.xml_drive === 'object' ? n.xml_drive : null;
+  if (x && x.id) {
+    if (cancelada && !x.cancelada) return (await moverParaCanceladas(db, drive, p, n, agora)) ? 'movido' : 'ja';
+    return 'ja';
+  }
+  const mes = mesDoXml(n);
+  const idMes = await p.mes(n.tipo, mes);
+  let onde = idMes, achado = (await p.arquivos(idMes)).find(f => f.chave === n.chave);
+  if (!achado) {
+    const idC = await p.canceladasQueExiste(n.tipo, mes);
+    if (idC) { achado = (await p.arquivos(idC)).find(f => f.chave === n.chave); if (achado) onde = idC; }
+  }
+  const destino = cancelada ? await p.canceladas(n.tipo, mes) : idMes;
+  let id;
+  if (achado) {
+    id = achado.id;
+    if (onde !== destino && !(await drive.mover(id, destino))) achado = null;
+  }
+  if (!achado) {
+    id = await drive.subir(destino, nomeDoXml(n), bytes, { tipo: 'application/xml', propriedades: { chave: n.chave } });
+    p.anotar(destino, { id, name: nomeDoXml(n), chave: n.chave });
+  }
+  await gravarXmlDrive(db, n.id, xmlDrive(id, destino, mes, idMes, cancelada, new Date(agora()).toISOString()));
+  return achado ? 'ja' : 'novo';
+}
+
+// os XML de uma empresa (um pedido da ponte): a empresa do cadastro, as notas dela no banco (a que não está — o pacote
+// dela não passou, ou é de outra empresa — volta em sem_nota, e a ponte não manda de novo), a pasta do cadastro; sem a
+// pasta, nada (200, gravado: false: a ponte guarda e manda de novo na próxima rodada); o Drive fora, 502
+async function arquivarXml(db, drive, v, agora) {
+  const { cliente_id: cli, arquivos } = v.pedido;
+  const recusadas = v.recusadas.slice();
+  const { data: cs, error: e1 } = await db.from('clientes').select('id, drive_folder_id, drive_folder_url').eq('id', cli).limit(1);
+  if (e1) throw e1;
+  const c = cs && cs[0];
+  if (!c) return resposta({ erro: SEM_CADASTRO }, 422);
+  const notas = new Map();
+  const chaves = arquivos.map(a => a.chave);
+  if (chaves.length) {
+    const { data, error } = await db.from('nf_documentos').select('id, chave, tipo, numero, data_emissao, emit_nome, dest_nome, status, xml_drive')
+      .eq('cliente_id', cli).eq('modelo', 'nfse').in('chave', chaves);
+    if (error) throw error;
+    (data || []).forEach(n => { if (mesDoXml(n)) notas.set(String(n.chave).toUpperCase(), { ...n, chave: String(n.chave).toUpperCase() }); });
+  }
+  const semNota = chaves.filter(ch => !notas.has(ch));
+  if (!drive.configurado()) return resposta({ erro: SEM_DRIVE }, 503);
+  try {
+    const raiz = idDaPasta(c);
+    if (!raiz || !(await drive.pastaAbre(raiz))) {
+      return resposta({ ok: true, gravado: false, motivo: SEM_PASTA_XML, feitas: [], sem_nota: semNota, recusadas });
+    }
+    const p = pastasDaEmpresa(drive, raiz);
+    const feitas = [];
+    let novas = 0, movidas = 0;
+    for (const a of arquivos) {
+      const n = notas.get(a.chave);
+      if (!n) continue;
+      const r = await guardarXml(db, drive, p, n, a.bytes, agora);
+      feitas.push(a.chave);
+      if (r === 'novo') novas++;
+      if (r === 'movido') movidas++;
+    }
+    // e as canceladas desta empresa que ficaram na pasta do mês (o Drive estava fora quando o cancelamento chegou)
+    const { data: canc, error: e2 } = await db.from('nf_documentos').select('id, chave, tipo, data_emissao, status, xml_drive')
+      .eq('cliente_id', cli).eq('modelo', 'nfse').eq('status', 'cancelada').not('xml_drive', 'is', null).limit(200);
+    if (e2) throw e2;
+    for (const n of (canc || []).filter(canceladaSemMover).slice(0, LIMITES_XML.movidas)) {
+      if (await moverParaCanceladas(db, drive, p, n, agora)) movidas++;
+    }
+    return resposta({ ok: true, gravado: true, feitas, novas, movidas, sem_nota: semNota, recusadas });
+  } catch (e) {
+    if (!(e instanceof ErroDrive)) throw e;
+    console.error('ponte: o Drive dos XML', e.message);
+    return resposta({ erro: DRIVE_FORA }, 502);
+  }
 }
 
 // as notas de uma empresa: a autorização conferida de novo aqui (o código do Domínio, o documento do cadastro e a
@@ -571,10 +747,15 @@ export function criarServidor({ criarDb, agora = () => Date.now(), enviar = (url
       if (corpo.tipo === 'nfse' && corpo.pedir === 'empresas') {
         return resposta({ empresas: await empresasDaBuscaNfse(db, agora), desde: DESDE_NFSE });
       }
+      if (corpo.tipo === 'nfse' && corpo.xml != null) {
+        const v = validarXmlNfse(corpo);
+        if (!v.ok) return resposta({ erro: 'Pedido dos XML recusado: ' + v.erro + ' (' + v.campo + ').' }, 422);
+        return await arquivarXml(db, drive, v, agora);
+      }
       if (corpo.tipo === 'nfse') {
         const v = validarPacoteNfse(corpo, hojeEmBrasilia(agora()));
         if (!v.ok) return resposta({ erro: 'Pacote das NFS-e tomadas recusado: ' + v.erro + ' (' + v.campo + ').' }, 422);
-        return await gravarNfse(db, v, agora);
+        return await gravarNfse(db, drive, v, agora);
       }
       if (corpo.tipo === 'contabil' && corpo.pedir === 'meses') {
         const hoje = hojeEmBrasilia(agora());

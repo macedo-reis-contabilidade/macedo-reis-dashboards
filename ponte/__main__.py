@@ -11,8 +11,11 @@
                                             (as notas de entrada das empresas da SEDIF/DeSTDA, com os itens, lidas do
                                              XML que a Domínio guarda — ponte/sedif.py)
    py -3 -m ponte nfse rodar [--sem-enviar] [--falso] [--tudo]
-                                            (as NFS-e tomadas das empresas da carteira, do Ambiente Nacional, com a
-                                             competência e as retenções — ponte/nfse.py)
+                                            (as NFS-e tomadas e prestadas das empresas da carteira, do Ambiente
+                                             Nacional, com a competência e as retenções — ponte/nfse.py; no fim, os
+                                             XML pro Drive)
+   py -3 -m ponte nfse xml                  (manda pro Drive da empresa os XML das NFS-e que esperam no PC, sem
+                                             perguntar ao Ambiente Nacional — ponte/nfse_drive.py, 09/12/2026)
    py -3 -m ponte chave [--trocar]          (gera a chave da ponte no config.ini e mostra só a impressão digital)
    py -3 -m ponte dominio conexao [--esperar] | tabelas [--procurar termo] [--saida arquivo.txt]
                           | sql "SELECT …" | --arquivo consulta.sql [--mes AAAA-MM] [--linhas N]
@@ -122,12 +125,13 @@ def main(argv=None):
     sr.add_argument('--sem-enviar', action='store_true', help='lê e conta; não manda nem grava o estado')
     sr.add_argument('--falso', action='store_true', help='lê da Domínio de mentira (só manda pra endereço local)')
     sr.add_argument('--tudo', action='store_true', help='manda de novo as notas da janela, mesmo as que já foram')
-    nf = sub.add_parser('nfse', help='as NFS-e tomadas das empresas da carteira, do Ambiente Nacional (ponte/nfse.py)')
+    nf = sub.add_parser('nfse', help='as NFS-e tomadas e prestadas das empresas da carteira, do Ambiente Nacional (ponte/nfse.py)')
     nfsub = nf.add_subparsers(dest='acao', required=True)
-    nfr = nfsub.add_parser('rodar', help='pede a lista ao sistema, pergunta ao ADN, lê as notas, manda as tomadas')
+    nfr = nfsub.add_parser('rodar', help='pede a lista ao sistema, pergunta ao ADN, lê as notas, manda as tomadas e as prestadas')
     nfr.add_argument('--sem-enviar', action='store_true', help='pergunta, lê e conta; não manda nem grava o estado')
     nfr.add_argument('--falso', action='store_true', help='o ADN de mentira (só manda pra endereço local)')
-    nfr.add_argument('--tudo', action='store_true', help='lê de novo desde o começo e manda de novo as tomadas da janela')
+    nfr.add_argument('--tudo', action='store_true', help='lê de novo desde o começo e manda de novo as notas da janela')
+    nfsub.add_parser('xml', help='manda pro Drive os XML das NFS-e que esperam no PC, sem perguntar ao ADN (ponte/nfse_drive.py)')
     ch = sub.add_parser('chave', help='gera a chave da ponte (x-chave) no config.ini e mostra só a impressão digital')
     ch.add_argument('--trocar', action='store_true', help='troca a chave que existe (pede confirmação)')
     dom = sub.add_parser('dominio', help='a ligação com o banco do Domínio Web: conexao, tabelas, sql — o LEIA-ME explica')
@@ -172,6 +176,9 @@ def main(argv=None):
         return rodar_sedif(sem_enviar=args.sem_enviar, falso=args.falso, tudo=args.tudo)
 
     if args.comando == 'nfse':
+        if args.acao == 'xml':
+            from .nfse_drive import rodar as rodar_xml
+            return rodar_xml()
         from .nfse import rodar as rodar_nfse
         return rodar_nfse(sem_enviar=args.sem_enviar, falso=args.falso, tudo=args.tudo)
 

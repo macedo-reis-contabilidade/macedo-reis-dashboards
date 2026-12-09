@@ -1,4 +1,4 @@
-"""Teste da ponte das NFS-e tomadas (ponte/nfse.py e ponte/nfse_xml.py, 08/12/2026) — sem o Ambiente Nacional, sem o
+"""Teste da ponte das NFS-e tomadas e prestadas (ponte/nfse.py e ponte/nfse_xml.py, 08 e 09/12/2026) — sem o Ambiente Nacional, sem o
 sistema e sem internet. Precisa do Python 3.11+ e do node (o validarPacoteNfse e o tomadasDasEmpresas de verdade, de
 supabase/functions/ponte/nfse.js).
 
@@ -11,9 +11,10 @@ caso usa uma pasta temporária em PONTE_PASTA. Empresas, prestadores e notas inv
 errado de propósito).
 
   1. a primeira vez: o certificado que a procuração indica e, recusado, o outro; a empresa sem a procuração e a com erro
-     na cobertura; só as tomadas da janela vão (com a competência e as retenções), e o cancelamento de uma delas; de fora,
-     contadas: a de antes da janela, a prestada, a de outro tomador, a ilegível, a repetida e os outros eventos; os dois
-     lotes de uma empresa com mais de 50; o pacote passa pelo validarPacoteNfse e pelo tomadasDasEmpresas sem recusa
+     na cobertura; as tomadas e as prestadas da janela vão (com a competência e as retenções), e o cancelamento de uma
+     de cada; de fora, contadas: a de antes da janela, a de outro tomador, a ilegível, a repetida e os outros eventos;
+     os dois lotes de uma empresa com mais de 50; o pacote passa pelo validarPacoteNfse e pelo notasDasEmpresas sem
+     recusa
   2. de novo, logo depois: a empresa lida até o fim há menos de 1 hora não é perguntada (a regra da API)
   3. uma hora depois: pergunta do NSU onde parou, e o cancelamento de uma tomada mandada antes vai
   4. --tudo lê de novo desde o NSU 0; --sem-enviar não manda nem grava o estado
@@ -21,6 +22,17 @@ errado de propósito).
   6. os pacotes: até 300 notas cada, a empresa nunca duas vezes no mesmo, o NSU só anda depois da última parte
   7. o `ponte rodar` roda a etapa no fim, no mesmo modo, e um erro nela não muda a rodada dos totais
   8. nada de CNPJ, chave, nome ou valor no log, na tela ou no estado (o estado guarda as chaves das tomadas: é o PC)
+  9. os XML no Drive (09/12/2026): guardados no PC depois que o sistema recebeu as notas, mandados de uma empresa por
+     pedido (até 25), conferidos pelo validarXmlNfse de verdade e apagados do PC quando a função confirma; a empresa
+     sem a pasta do Drive espera (o `nfse xml` manda depois); o Drive fora para a etapa sem mudar o código de saída; o
+     pedido recusado sai do PC; o que espera há mais de 60 dias sai do PC; o --sem-enviar não guarda nada; o estado de
+     antes da 0.10.0 lê de novo desde o NSU 0, uma vez
+ 10. as prestadas (09/12/2026): o tomador pessoa física (com o CPF), o não identificado e o do exterior (com o NIF); a
+     prestada de antes da janela fica de fora; o estado guarda as chaves delas, e o cancelamento de uma, na rodada
+     seguinte, vai em eventos_prestadas; as tomadas e as prestadas juntas nos pedaços de 300
+ 11. uma rodada das NFS-e por vez (09/12/2026): com outra viva, a de mão não roda (sai com 1), a etapa do `ponte rodar`
+     diz e sai com 0, e o `nfse xml` espera; a trava de uma rodada que caiu (sem sinal de vida há mais de 2 horas) vale de
+     novo; a rodada solta a trava no fim
 Termina com código 1 se alguma checagem falhar.
 """
 import base64
@@ -62,10 +74,12 @@ EMP = {'A': '22333444000100', 'B': '33444555000100', 'C': '44555666000100', 'D':
 CLI = {k: f'1a2b3c4d-0000-4000-8000-0000000000{i:02d}' for i, k in enumerate(EMP, 1)}
 PREST = '99000111000100'
 OUTRO = '11000222000100'
+CPF = '52998224725'
+NIF = 'AB12345'
 NOMES = ('PRESTADOR DE TESTE LTDA', 'EMPRESA TOMADORA TESTE', 'SERVICO DE CONSULTORIA TESTE')
 VALORES = ('1234.56', '98.76')
 
-PASTAS, SEGREDOS = [], set(EMP.values()) | {PREST, OUTRO, *NOMES, *VALORES}
+PASTAS, SEGREDOS = [], set(EMP.values()) | {PREST, OUTRO, CPF, NIF, *NOMES, *VALORES}
 falhas = 0
 
 
@@ -93,7 +107,15 @@ def chave(n, emit=PREST):
 
 
 def nfse_doc(ch, toma, prest=PREST, comp='2026-10-01', emissao='2026-10-20', tp_iss='1', iss='', irrf='', pcc='', tp_pcc='',
-             total='', valor=VALORES[0]):
+             total='', valor=VALORES[0], toma_tipo='CNPJ'):
+    """toma None: sem o tomador (o não identificado); toma_tipo 'CPF' ou 'NIF' (o do exterior, com o endereço de fora)."""
+    if toma is None:
+        toma_xml = ''
+    elif toma_tipo == 'NIF':
+        toma_xml = f'<toma><NIF>{toma}</NIF><xNome>{NOMES[1]}</xNome><end><endExt><cPais>US</cPais></endExt></end></toma>'
+    else:
+        toma_xml = (f'<toma><{toma_tipo}>{toma}</{toma_tipo}><xNome>{NOMES[1]}</xNome><end><endNac>'
+                    f'<cMun>4321501</cMun></endNac></end></toma>')
     trib_fed = (f'<tribFed><piscofins><CST>01</CST><vPis>6.50</vPis><vCofins>30.00</vCofins>'
                 + (f'<tpRetPisCofins>{tp_pcc}</tpRetPisCofins>' if tp_pcc != '' else '') + '</piscofins>'
                 + (f'<vRetIRRF>{irrf}</vRetIRRF>' if irrf else '') + (f'<vRetCSLL>{pcc}</vRetCSLL>' if pcc else '') + '</tribFed>')
@@ -104,8 +126,7 @@ def nfse_doc(ch, toma, prest=PREST, comp='2026-10-01', emissao='2026-10-20', tp_
             + (f'<vISSQN>{iss}</vISSQN>' if iss else '') + (f'<vTotalRet>{total}</vTotalRet>' if total else '')
             + f'<vLiq>{valor}</vLiq></valores><DPS versao="1.01"><infDPS Id="DPS1"><dhEmi>{emissao}T09:00:00-03:00</dhEmi>'
             f'<serie>900</serie><nDPS>1</nDPS><dCompet>{comp}</dCompet><prest><CNPJ>{prest}</CNPJ><regTrib>'
-            f'<opSimpNac>3</opSimpNac></regTrib></prest><toma><CNPJ>{toma}</CNPJ><xNome>{NOMES[1]}</xNome><end><endNac>'
-            f'<cMun>4321501</cMun></endNac></end></toma><serv><cServ><cTribNac>010101</cTribNac><xDescServ>{NOMES[2]}'
+            f'<opSimpNac>3</opSimpNac></regTrib></prest>{toma_xml}<serv><cServ><cTribNac>010101</cTribNac><xDescServ>{NOMES[2]}'
             f'</xDescServ></cServ></serv><valores><vServPrest><vServ>{valor}</vServ></vServPrest><trib><tribMun>'
             f'<tribISSQN>1</tribISSQN><tpRetISSQN>{tp_iss}</tpRetISSQN></tribMun>{trib_fed}</trib></valores>'
             f'</infDPS></DPS></infNFSe></NFSe>')
@@ -169,6 +190,23 @@ class Sistema:
                     with dono.trava:
                         dono.listas += 1
                         return self._enviar(200, {'empresas': copy.deepcopy(dono.empresas), 'desde': DESDE})
+                if corpo.get('xml') is not None:
+                    with dono.trava:
+                        dono.xmls.append(corpo)
+                        fila = dono.respostas_xml.pop(0) if dono.respostas_xml else None
+                        sem_pasta = corpo.get('cliente_id') in dono.sem_pasta
+                    if fila is not None:
+                        return self._enviar(fila[0], {'erro': fila[1]})
+                    r = validar_no_node({'xml': corpo}, [])
+                    with dono.trava:
+                        dono.validacoes_xml.append(r)
+                    v = r['v']
+                    if not v['ok']:
+                        return self._enviar(422, {'erro': f"Pedido dos XML recusado: {v['erro']} ({v['campo']})."})
+                    if sem_pasta:
+                        return self._enviar(200, {'ok': True, 'gravado': False, 'motivo': 'sem a pasta', 'feitas': [], 'sem_nota': [], 'recusadas': []})
+                    return self._enviar(200, {'ok': True, 'gravado': True, 'feitas': v['chaves'], 'novas': len(v['chaves']), 'movidas': 0,
+                                              'sem_nota': [], 'recusadas': v['recusadas']})
                 with dono.trava:
                     dono.pacotes.append(corpo)
                     fila = dono.respostas.pop(0) if dono.respostas else None
@@ -183,21 +221,34 @@ class Sistema:
                     return self._enviar(422, {'erro': f"Pacote das NFS-e tomadas recusado: {v['erro']} ({v['campo']})."})
                 recusadas = list(v['recusadas']) + list(r['g']['recusadas'])
                 notas = sum(len(e['notas']) for e in r['g']['empresas'])
+                prest = sum(len(e.get('prestadas') or []) for e in r['g']['empresas'])
+                canc_p = sum(len(e.get('eventos_prestadas') or []) for e in r['g']['empresas'])
                 return self._enviar(200, {'ok': True, 'gravado': True, 'empresas': len(r['g']['empresas']),
                                           'coberturas': sum(1 for e in r['g']['empresas'] if e['cobertura']),
                                           'recebidas': notas, 'novas': notas, 'ja_na_base': 0, 'itens': notas,
                                           'completadas': 0, 'canceladas': sum(len(e['eventos']) for e in r['g']['empresas']),
-                                          'eventos_sem_nota': 0, 'recusadas': recusadas, 'total_recusadas': len(recusadas)})
+                                          'eventos_sem_nota': 0,
+                                          'prestadas': {'empresas': len(r['g']['empresas']), 'recebidas': prest, 'novas': prest,
+                                                        'ja_na_base': 0, 'itens': prest, 'completadas': 0, 'canceladas': canc_p,
+                                                        'eventos_sem_nota': 0},
+                                          'recusadas': recusadas, 'total_recusadas': len(recusadas)})
 
         self.srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H)
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
         self.url = f'http://127.0.0.1:{self.srv.server_address[1]}/functions/v1/ponte'
 
-    def zerar(self, empresas=(), respostas=()):
+    def zerar(self, empresas=(), respostas=(), respostas_xml=(), sem_pasta=()):
         with self.trava:
             self.empresas = [{'cliente_id': CLI[k], 'documento': EMP[k], 'via': via} for k, via in empresas]
             self.respostas = list(respostas)
+            self.respostas_xml = list(respostas_xml)
+            self.sem_pasta = {CLI[k] for k in sem_pasta}
             self.pacotes, self.validacoes, self.listas = [], [], 0
+            self.xmls, self.validacoes_xml = [], []
+
+    def chaves_xml(self):
+        with self.trava:
+            return [a['chave'] for x in self.xmls for a in x['arquivos']]
 
     def blocos(self):
         with self.trava:
@@ -277,7 +328,7 @@ def envelhecer(pasta, horas=2):
 # ---------------------------------------------------------------- os casos
 
 def caso_primeira(sis):
-    titulo('1. a primeira vez: só as tomadas da janela vão, com a competência e as retenções; a cobertura de cada empresa')
+    titulo('1. a primeira vez: as tomadas e as prestadas da janela vão, com a competência e as retenções; a cobertura de cada empresa')
     pasta = pasta_nova()
     config_ini(pasta, sis)
     t1, t2, antiga, prestada, de_outro = chave(1), chave(2), chave(3), chave(4, EMP['A']), chave(5)
@@ -290,7 +341,7 @@ def caso_primeira(sis):
         (6, evento_doc(t2, '101101'), 'EVENTO'),                                          # cancela a t2
         (7, evento_doc(t1, '105105'), 'EVENTO'),                                          # o indeferido não cancela
         (8, '<NFSe><infNFSe', 'NFSE'),                                                    # ilegível
-        (9, evento_doc(prestada, '101101'), 'EVENTO'),                                    # cancela uma prestada: não vai
+        (9, evento_doc(prestada, '101101'), 'EVENTO'),                                    # cancela a prestada
         (10, nfse_doc(t1, EMP['A'], tp_iss='2', iss='50.00'), 'NFSE'),                    # a t1 de novo
     ]
     docs_e = [(n, nfse_doc(chave(100 + n), EMP['E'], comp='2026-11-01'), 'NFSE') for n in range(1, 56)]
@@ -306,11 +357,14 @@ def caso_primeira(sis):
     ok(cod == 0 and sis.listas == 1 and len(sis.pacotes) == 1, f'pediu a lista e mandou um pacote (saiu {cod}, {len(sis.pacotes)} pacote(s))')
     val = sis.validacoes[0] if sis.validacoes else {'v': {'ok': False}, 'g': {}}
     ok(val['v']['ok'] and not val['v'].get('recusadas') and not val['g'].get('recusadas'),
-       'o pacote passa pelo validarPacoteNfse e pelo tomadasDasEmpresas sem nenhuma recusa')
+       'o pacote passa pelo validarPacoteNfse e pelo notasDasEmpresas sem nenhuma recusa')
     b = {x['cliente_id']: x for x in sis.blocos()}
-    a = b.get(CLI['A']) or {'notas': [], 'eventos': [], 'cobertura': {}}
+    a = b.get(CLI['A']) or {'notas': [], 'eventos': [], 'cobertura': {}, 'prestadas': [], 'eventos_prestadas': []}
     ok(sorted(n['chave'] for n in a['notas']) == sorted([t1, t2]) and a['eventos'] == [{'chave': t2, 'tipo': '101101'}],
-       'da empresa A: as duas tomadas da janela e o cancelamento da t2 (o indeferido da t1 e o da prestada não vão)')
+       'da empresa A: as duas tomadas da janela e o cancelamento da t2 (o indeferido da t1 não vai)')
+    ok([n['chave'] for n in a.get('prestadas', [])] == [prestada] and a.get('eventos_prestadas') == [{'chave': prestada, 'tipo': '101101'}]
+       and a['prestadas'][0]['doc'].get('emit_doc') == EMP['A'] and a['prestadas'][0]['doc'].get('dest_doc') == OUTRO,
+       'e a prestada (a empresa é a prestadora), com o cancelamento dela, nas listas das prestadas')
     n1 = next((n for n in a['notas'] if n['chave'] == t1), {'doc': {}, 'itens': []})
     d = n1['doc']
     ok(d.get('data_competencia') == '2026-10-01' and d.get('iss_retido') == 50 and d.get('iss_retido_por') == 2
@@ -335,16 +389,19 @@ def caso_primeira(sis):
     est = estado(pasta) or {'empresas': {}}
     ea = est['empresas'].get(EMP['A'], {})
     ok(ea.get('nsu') == 10 and ea.get('via') == 'procurador' and ea.get('fim') and ea.get('tomadas') == {t1: '2026-10', t2: '2026-09'}
+       and ea.get('prestadas') == {prestada: '2026-10'}
        and est['empresas'].get(EMP['E'], {}).get('nsu') == 55 and est['empresas'].get(EMP['C'], {}).get('fim')
        and 'nsu' not in est['empresas'].get(EMP['C'], {}),
-       'o estado: o NSU, o certificado, o fim da leitura e as tomadas mandadas (com o mês); a sem procuração, só o fim')
+       'o estado: o NSU, o certificado, o fim da leitura e as tomadas e as prestadas mandadas (com o mês); a sem procuração, só o fim')
     log = logs(pasta)
     ok('5 empresa(s) consultada(s): 2 pela procuração do escritório, 1 pela do procurador, 1 sem a procuração da NFS-e, 1 com erro' in log
        and '58 tomada(s) mandada(s) (1 com retenção, 1 emitida(s) depois do mês da competência), 1 cancelamento(s)' in log
-       and '1 tomada(s) de competência antes da janela' in log and '1 prestada(s) (não vão)' in log
-       and '1 nota(s) em que a empresa não é a tomadora' in log and '1 ilegível(is)' in log and '1 repetida(s)' in log
-       and '2 outro(s) evento(s)' in log, 'o log conta o que foi e o que ficou de fora, por motivo')
-    ok('o sistema recebeu 58 nota(s): 58 nova(s) na base' in log, 'e o que o sistema respondeu')
+       and '1 prestada(s) mandada(s), 1 cancelamento(s) delas' in log
+       and '1 nota(s) de competência antes da janela' in log and '1 prestada(s) que vão' in log
+       and '1 nota(s) em que a empresa não é a tomadora nem a prestadora' in log and '1 ilegível(is)' in log and '1 repetida(s)' in log
+       and '1 outro(s) evento(s)' in log, 'o log conta o que foi e o que ficou de fora, por motivo')
+    ok('o sistema recebeu 58 tomada(s): 58 nova(s) na base' in log and 'e 1 prestada(s): 1 nova(s) na base' in log,
+       'e o que o sistema respondeu, das tomadas e das prestadas')
     return pasta, arq, t1, t2
 
 
@@ -486,7 +543,188 @@ def caso_rodar(sis):
     ok(cod == 0 and 'nfse:' in out and 'Traceback' not in out, 'um erro na etapa vai pro log e não muda o código de saída da rodada')
     pasta2 = pasta_nova()
     cod, out, _ = ponte(pasta2, 'rodar', '--falso', '--sem-enviar', arq=arq)
-    ok(cod == 0 and 'a etapa das NFS-e tomadas não roda' in out, 'sem o [sistema] no config.ini: a etapa diz que não roda')
+    ok(cod == 0 and 'a etapa das NFS-e (tomadas e prestadas) não roda' in out, 'sem o [sistema] no config.ini: a etapa diz que não roda')
+
+
+def fila_xml(pasta):
+    """{id da empresa: [chaves]} da fila dos XML no PC."""
+    raiz = pasta / 'nfse' / 'xml'
+    if not raiz.is_dir():
+        return {}
+    return {d.name: sorted(a.stem for a in d.glob('*.xml')) for d in raiz.iterdir() if d.is_dir() and any(d.glob('*.xml'))}
+
+
+def caso_xml(sis):
+    titulo('9. os XML no Drive: guardados depois que o sistema recebeu, mandados por empresa, apagados quando a função confirma')
+    pasta = pasta_nova()
+    config_ini(pasta, sis)
+    t1, t2, prestada = chave(70), chave(71), chave(72, EMP['A'])
+    docs_e = [(n, nfse_doc(chave(300 + n), EMP['E'], comp='2026-11-01'), 'NFSE') for n in range(1, 31)]
+    arq = cenario(pasta, {
+        'A': {'docs': [(1, nfse_doc(t1, EMP['A']), 'NFSE'), (2, nfse_doc(t2, EMP['A'], comp='2026-11-01', emissao='2026-12-02'), 'NFSE'),
+                       (3, nfse_doc(prestada, OUTRO, prest=EMP['A']), 'NFSE')]},
+        'E': {'docs': docs_e},
+    })
+    sis.zerar(empresas=[('A', None), ('E', None)])
+    cod, out, feitas = rodar_nfse(pasta, '--sem-enviar', arq=arq)
+    ok(cod == 0 and not sis.xmls and not (pasta / 'nfse' / 'xml').exists(), '--sem-enviar: nenhum XML guardado nem mandado')
+    sis.zerar(empresas=[('A', None), ('E', None)])
+    cod, out, feitas = rodar_nfse(pasta, arq=arq)
+    por = {}
+    for x in sis.xmls:
+        por.setdefault(x['cliente_id'], []).append(len(x['arquivos']))
+    ok(cod == 0 and por == {CLI['A']: [3], CLI['E']: [25, 5]},
+       f'as notas de cada empresa (as tomadas e a prestada), num pedido por empresa, até 25 por pedido ({por})')
+    textos = {ch: t for v in sis.validacoes_xml for ch, t in zip(v['v'].get('chaves', []), v['v'].get('textos', []))}
+    ok(all(v['v']['ok'] and not v['v']['recusadas'] for v in sis.validacoes_xml) and textos.get(t1) == nfse_doc(t1, EMP['A'])
+       and len(textos) == 33 and textos.get(prestada) == nfse_doc(prestada, OUTRO, prest=EMP['A']),
+       'todo pedido passa no validarXmlNfse de verdade, e o XML vai como o Ambiente Nacional mandou (o da prestada também)')
+    ok(fila_xml(pasta) == {} and '33 no Drive (2 empresa(s))' in logs(pasta) and '0 esperando no PC' in logs(pasta),
+       'confirmados, saem do PC; o log diz quantos')
+
+    # a empresa sem a pasta do Drive: os XML dela esperam, e o `nfse xml` manda depois
+    pasta2 = pasta_nova()
+    config_ini(pasta2, sis)
+    tb = chave(80)
+    arq2 = cenario(pasta2, {'A': {'docs': [(1, nfse_doc(chave(79), EMP['A']), 'NFSE')]}, 'B': {'docs': [(1, nfse_doc(tb, EMP['B']), 'NFSE')]}})
+    sis.zerar(empresas=[('A', None), ('B', None)], sem_pasta=['B'])
+    cod, out, feitas = rodar_nfse(pasta2, arq=arq2)
+    ok(cod == 0 and fila_xml(pasta2) == {CLI['B']: [tb]} and '1 empresa(s) sem a pasta do Drive no cadastro' in logs(pasta2),
+       'a empresa sem a pasta do Drive: o XML dela espera no PC; o da outra foi')
+    sis.zerar(empresas=[('A', None), ('B', None)])
+    cod, out, _ = ponte(pasta2, 'nfse', 'xml')
+    ok(cod == 0 and sis.chaves_xml() == [tb] and fila_xml(pasta2) == {} and not sis.listas,
+       f'o `nfse xml` manda o que espera, sem pedir a lista nem perguntar ao ADN (saiu {cod})')
+
+    # o sistema ou o Drive fora: tenta mais duas vezes e para a etapa, sem mudar o código de saída; vai na próxima
+    pasta3 = pasta_nova()
+    config_ini(pasta3, sis)
+    tc = chave(90)
+    arq3 = cenario(pasta3, {'A': {'docs': [(1, nfse_doc(tc, EMP['A']), 'NFSE')]}})
+    sis.zerar(empresas=[('A', None)], respostas_xml=[(502, 'O Drive não respondeu agora.')] * 3)
+    cod, out, feitas = rodar_nfse(pasta3, arq=arq3)
+    ok(cod == 0 and len(sis.xmls) == 3 and fila_xml(pasta3) == {CLI['A']: [tc]} and 'os XML que faltam vão na próxima rodada' in logs(pasta3),
+       f'o Drive fora: três tentativas, o XML fica no PC e a rodada sai com 0 (saiu {cod}, {len(sis.xmls)} tentativa(s))')
+    sis.zerar(empresas=[('A', None)], respostas_xml=[(422, 'Pedido dos XML recusado: teste (xml).')])
+    cod, out, _ = ponte(pasta3, 'nfse', 'xml')
+    ok(cod == 0 and fila_xml(pasta3) == {} and 'o sistema recusou 1 XML' in logs(pasta3), 'o pedido recusado: sai do PC, e o log diz')
+
+    # o que espera há mais de 60 dias sai do PC
+    from ponte import nfse_drive
+    velho = pasta3 / 'nfse' / 'xml' / CLI['A'] / f'{chave(91)}.xml'
+    velho.parent.mkdir(parents=True, exist_ok=True)
+    velho.write_bytes(nfse_doc(chave(91), EMP['A']).encode('utf-8'))
+    antes = (datetime.datetime.now() - datetime.timedelta(days=61)).timestamp()
+    os.utime(velho, (antes, antes))
+    sis.zerar(empresas=[('A', None)])
+    cod, out, _ = ponte(pasta3, 'nfse', 'xml')
+    ok(cod == 0 and not velho.exists() and not sis.xmls and 'esperavam o Drive há mais de 60 dias' in logs(pasta3),
+       'o XML que espera há mais de 60 dias sai do PC sem ir')
+    ok(nfse_drive.POR_PEDIDO == 25 and nfse_drive.MAX_BYTES == 1024 * 1024, 'os limites são os da função (25 por pedido, 1 MB cada)')
+
+    # o estado de antes da 0.10.0 (sem a marca do XML): lê de novo desde o NSU 0, uma vez
+    pasta4 = pasta_nova()
+    config_ini(pasta4, sis)
+    td = chave(95)
+    arq4 = cenario(pasta4, {'A': {'docs': [(1, nfse_doc(td, EMP['A']), 'NFSE')]}})
+    (pasta4 / 'nfse').mkdir(parents=True, exist_ok=True)
+    velho_estado = {'versao': 1, 'leitor': nfse_xml.LEITOR, 'empresas': {EMP['A']: {'nsu': 1, 'via': 'escritorio',
+                    'fim': (datetime.datetime.now() - datetime.timedelta(hours=2)).replace(microsecond=0).isoformat(), 'tomadas': {td: '2026-10'}}}}
+    (pasta4 / 'nfse' / 'estado.json').write_text(json.dumps(velho_estado), encoding='utf-8')
+    sis.zerar(empresas=[('A', None)])
+    cod, out, feitas = rodar_nfse(pasta4, arq=arq4)
+    est = estado(pasta4) or {}
+    ok(cod == 0 and feitas and feitas[0][1] == 0 and sis.chaves_xml() == [td] and est.get('xml') == nfse.GUARDA_XML
+       and 'lê de novo desde o começo, uma vez' in logs(pasta4),
+       'o estado de antes: lê de novo desde o NSU 0, manda o XML da nota que já tinha ido e marca o estado')
+    envelhecer(pasta4)
+    sis.zerar(empresas=[('A', None)])
+    cod, out, feitas = rodar_nfse(pasta4, arq=arq4)
+    ok(cod == 0 and feitas and feitas[0][1] == 1 and not sis.xmls, 'a rodada seguinte segue do NSU onde parou (uma vez só)')
+
+
+def caso_prestadas(sis):
+    titulo('10. as prestadas: o tomador pessoa física, o não identificado e o do exterior; o cancelamento na rodada seguinte')
+    pasta = pasta_nova()
+    config_ini(pasta, sis)
+    p1, p2, p3, p4, t9 = chave(500, EMP['B']), chave(501, EMP['B']), chave(502, EMP['B']), chave(503, EMP['B']), chave(504)
+    docs_b = [
+        (1, nfse_doc(p1, CPF, prest=EMP['B'], toma_tipo='CPF', tp_iss='2', iss='20.00', total='20.00'), 'NFSE'),
+        (2, nfse_doc(p2, None, prest=EMP['B']), 'NFSE'),                                   # o tomador não identificado
+        (3, nfse_doc(p3, NIF, prest=EMP['B'], toma_tipo='NIF'), 'NFSE'),                   # o do exterior
+        (4, nfse_doc(t9, EMP['B']), 'NFSE'),                                               # e uma tomada
+        (5, nfse_doc(p4, OUTRO, prest=EMP['B'], comp='2025-12-01', emissao='2025-12-10'), 'NFSE'),  # antes da janela
+    ]
+    arq = cenario(pasta, {'B': {'docs': docs_b}})
+    sis.zerar(empresas=[('B', None)])
+    cod, out, feitas = rodar_nfse(pasta, arq=arq)
+    b = next((x for x in sis.blocos() if x['cliente_id'] == CLI['B']), {'notas': [], 'prestadas': []})
+    val = sis.validacoes[0] if sis.validacoes else {'v': {'ok': False}, 'g': {}}
+    ok(cod == 0 and sorted(n['chave'] for n in b['prestadas']) == sorted([p1, p2, p3]) and [n['chave'] for n in b['notas']] == [t9]
+       and val['v']['ok'] and not val['v'].get('recusadas') and not val['g'].get('recusadas'),
+       'as três prestadas da janela e a tomada vão, e passam pelo validarPacoteNfse e pelo notasDasEmpresas sem recusa')
+    por = {n['chave']: n['doc'] for n in b['prestadas']}
+    d1, d2, d3 = por.get(p1, {}), por.get(p2, {}), por.get(p3, {})
+    ok(d1.get('dest_tipo') == 'PF' and d1.get('dest_doc') == CPF and d1.get('emit_doc') == EMP['B'] and d1.get('iss_retido') == 20
+       and d1.get('iss_retido_por') == 2 and d2.get('dest_tipo') == 'PF' and d2.get('dest_doc') is None
+       and d3.get('dest_tipo') == 'EX' and d3.get('dest_doc') == NIF and d3.get('dest_uf') == 'EX',
+       'o tomador pessoa física com o CPF (e o ISS que ele reteve), o não identificado sem documento, o do exterior com o NIF')
+    est = (estado(pasta) or {}).get('empresas', {}).get(EMP['B'], {})
+    log = logs(pasta)
+    ok(est.get('prestadas') == {p1: '2026-10', p2: '2026-10', p3: '2026-10'} and est.get('tomadas') == {t9: '2026-10'}
+       and '3 prestada(s) mandada(s)' in log and '1 nota(s) de competência antes da janela' in log
+       and sorted(sis.chaves_xml()) == sorted([p1, p2, p3, t9]),
+       'o estado guarda as chaves das prestadas; o log conta; os XML das quatro vão pro Drive')
+    dados = json.loads(arq.read_text(encoding='utf-8'))
+    dados['empresas'][EMP['B']]['docs'].append({'nsu': 6, 'xml': evento_doc(p1, '101101'), 'tipo': 'EVENTO'})
+    arq.write_text(json.dumps(dados), encoding='utf-8')
+    envelhecer(pasta)
+    sis.zerar(empresas=[('B', None)])
+    cod, out, feitas = rodar_nfse(pasta, arq=arq)
+    b = next((x for x in sis.blocos() if x['cliente_id'] == CLI['B']), {})
+    ok(cod == 0 and b.get('eventos_prestadas') == [{'chave': p1, 'tipo': '101101'}] and b.get('eventos') == [] and b.get('prestadas') == []
+       and '1 cancelamento(s) delas' in logs(pasta),
+       'na rodada seguinte, o cancelamento da prestada mandada antes vai em eventos_prestadas')
+    bloco = {'cliente_id': CLI['B'], 'cobertura': {'situacao': 'ok', 'via': 'escritorio'}, 'notas': [{'chave': f't{i}'} for i in range(250)],
+             'eventos': [{'chave': 'e1'}], 'prestadas': [{'chave': f'p{i}'} for i in range(100)], 'eventos_prestadas': [{'chave': 'e2'}]}
+    ps = nfse.partes(bloco)
+    ok(len(ps) == 2 and len(ps[0]['notas']) == 250 and len(ps[0]['prestadas']) == 50 and len(ps[1]['notas']) == 0
+       and len(ps[1]['prestadas']) == 50 and ps[0]['cobertura'] and ps[1]['cobertura'] is None and not ps[0]['eventos']
+       and not ps[0]['eventos_prestadas'] and ps[1]['eventos'] and ps[1]['eventos_prestadas'],
+       'as tomadas e as prestadas juntas em pedaços de 300; a cobertura no primeiro, os eventos das duas no último')
+
+
+def caso_trava(sis):
+    titulo('11. uma rodada das NFS-e por vez: com outra viva, esta não roda; a trava de uma rodada que caiu vale de novo')
+    from ponte import nfse_drive
+    pasta = pasta_nova()
+    config_ini(pasta, sis)
+    ta = chave(600)
+    arq = cenario(pasta, {'A': {'docs': [(1, nfse_doc(ta, EMP['A']), 'NFSE')]}})
+    trava = pasta / 'nfse' / nfse_drive.TRAVA
+    trava.parent.mkdir(parents=True, exist_ok=True)
+    trava.write_text('4242 2026-12-09T18:00:00\n', encoding='utf-8')
+    sis.zerar(empresas=[('A', None)])
+    cod, out, feitas = rodar_nfse(pasta, arq=arq)
+    ok(cod == 1 and not feitas and not sis.listas and not sis.pacotes and trava.exists()
+       and 'outra rodada das NFS-e está rodando neste PC' in logs(pasta),
+       f'com outra viva, a de mão não roda: sai com 1, não pede a lista, não pergunta ao ADN e deixa a trava da outra (saiu {cod})')
+    cod, out, feitas = ponte(pasta, 'rodar', '--falso', '--sem-enviar', arq=arq)
+    ok(cod == 0 and not feitas and 'outra rodada das NFS-e está rodando neste PC' in out and trava.exists(),
+       'a etapa do `ponte rodar` (a das 7h, a de um pedido de leitura) diz e não muda o código de saída')
+    fila = pasta / 'nfse' / 'xml' / CLI['A'] / f'{ta}.xml'
+    fila.parent.mkdir(parents=True, exist_ok=True)
+    fila.write_bytes(nfse_doc(ta, EMP['A']).encode('utf-8'))
+    cod, out, _ = ponte(pasta, 'nfse', 'xml')
+    ok(cod == 1 and not sis.xmls and fila.exists() and 'os XML vão nela (ou na próxima)' in logs(pasta),
+       f'o `nfse xml` com outra rodada viva: não manda, e o XML espera (saiu {cod})')
+    antes = (datetime.datetime.now() - datetime.timedelta(hours=3)).timestamp()
+    os.utime(trava, (antes, antes))
+    sis.zerar(empresas=[('A', None)])
+    cod, out, feitas = rodar_nfse(pasta, arq=arq)
+    ok(cod == 0 and feitas and sis.chaves_xml() == [ta] and not trava.exists() and fila_xml(pasta) == {},
+       'a trava sem sinal de vida há mais de 2 horas é de uma rodada que caiu: esta roda, manda e solta a trava no fim')
+    ok(nfse_drive.TRAVA_VELHA == 2 * 3600, 'a trava velha é a de mais de 2 horas sem sinal de vida')
 
 
 def caso_segredos():
@@ -497,8 +735,9 @@ def caso_segredos():
     estados = [json.loads((p / 'nfse' / 'estado.json').read_text(encoding='utf-8')) for p in PASTAS
                if (p / 'nfse' / 'estado.json').exists()]
     campos = {k for e in estados for v in e['empresas'].values() for k in v}
-    ok(estados and campos <= {'nsu', 'via', 'fim', 'tomadas', 'fora'} and not any(n in json.dumps(estados) for n in NOMES + VALORES),
-       'o estado: só o NSU, o certificado, o fim, as chaves das tomadas e a hora do último "fora", sem nome nem valor')
+    ok(estados and campos <= {'nsu', 'via', 'fim', 'tomadas', 'prestadas', 'fora'} and not any(n in json.dumps(estados) for n in NOMES + VALORES)
+       and not any(x in json.dumps(estados) for x in (CPF, NIF)),
+       'o estado: só o NSU, o certificado, o fim, as chaves das tomadas e das prestadas e a hora do último "fora", sem nome, valor ou documento do tomador')
 
 
 def caso_leitor():
@@ -534,9 +773,13 @@ def main():
     tmp = pasta_nova()
     VALIDADOR = tmp / 'validar.mjs'
     VALIDADOR.write_text(
-        f"import {{ validarPacoteNfse, tomadasDasEmpresas }} from '{NFSE_JS.resolve().as_uri()}';\n"
+        f"import {{ validarPacoteNfse, tomadasDasEmpresas, validarXmlNfse }} from '{NFSE_JS.resolve().as_uri()}';\n"
         "let s = ''; process.stdin.setEncoding('utf8'); process.stdin.on('data', d => s += d);\n"
-        "process.stdin.on('end', () => { const x = JSON.parse(s); const v = validarPacoteNfse(x.p, process.argv[2]);\n"
+        "process.stdin.on('end', () => { const x = JSON.parse(s);\n"
+        "  if (x.p && x.p.xml) { const v = validarXmlNfse(x.p.xml);\n"
+        "    process.stdout.write(JSON.stringify({ v: v.ok ? { ok: true, chaves: v.pedido.arquivos.map(a => a.chave),\n"
+        "      textos: v.pedido.arquivos.map(a => Buffer.from(a.bytes).toString('utf8')), recusadas: v.recusadas } : v })); return; }\n"
+        "  const v = validarPacoteNfse(x.p, process.argv[2]);\n"
         "  const g = v.ok ? tomadasDasEmpresas(v.pacote, x.lista) : { empresas: [], recusadas: [] };\n"
         "  process.stdout.write(JSON.stringify({ v, g })); });\n",
         encoding='utf-8')
@@ -549,6 +792,9 @@ def main():
         caso_respostas(sis)
         caso_pacotes(sis)
         caso_rodar(sis)
+        caso_xml(sis)
+        caso_prestadas(sis)
+        caso_trava(sis)
         caso_segredos()
     finally:
         sis.fechar()

@@ -1,6 +1,7 @@
 """
-NFS-e tomadas (Fiscal, 08/12/2026, o pedido da Thalia) — sem login e sem banco (o mock do conferir.py, com as notas
-semeadas só neste teste; empresas, prestadores e notas inventados). O relógio fica parado em 08/12/2026, meio-dia.
+NFS-e tomadas (Fiscal, 08/12/2026, o pedido da Thalia) e NFS-e prestadas (09/12/2026, "mesmo padrão"), as duas páginas
+finas da mesma tela (assets/js/nfse-tela.js) — sem login e sem banco (o mock do conferir.py, com as notas semeadas só neste
+teste; empresas, prestadores, tomadores e notas inventados). O relógio fica parado em 08/12/2026, meio-dia.
 
     python tests/harness/nfse-tomadas.py
 
@@ -18,7 +19,12 @@ Confere:
   6. texto de fora entra como texto (o prestador e a empresa com <img onerror>);
   7. no celular (390 px), a página não rola de lado: a tabela das notas rola dentro dela;
   8. sem nenhuma leitura do Ambiente Nacional, o aviso de que a ponte ainda não leu;
-  9. o card no Fiscal: "3 notas" (sem a cancelada);
+  9. o card no Fiscal: "3 notas" (sem a cancelada) nas tomadas e "3 notas" nas prestadas;
+ 10. o XML no Drive (09/12/2026): a linha de cada empresa com as notas emitidas no mês e o link da pasta do mês (as
+     canceladas na CANCELADAS, a que falta, a empresa sem a pasta do Drive no cadastro); o link de cada XML na tabela; o
+     id de arquivo estranho não vira link;
+ 11. as prestadas: o título, o tomador no lugar do prestador (a pessoa física com o CPF, o do exterior), a busca pelo
+     tomador, o caminho NFS-E PRESTADAS, e as tomadas e a NF-e de fora;
 e nenhum erro de JavaScript.
 Termina com código 1 se alguma checagem falhar. Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -47,28 +53,40 @@ SEMEAR = """
       { cliente_id: 'c3', situacao: 'sem_procuracao', via: null, erro: null, consultado_em: '2026-12-08T10:07:00Z', lido_em: null },
       { cliente_id: 'c4', situacao: 'erro', via: null, erro: 'E9999 a API respondeu com erro', consultado_em: '2026-12-08T10:08:00Z', lido_em: '2026-12-01T10:00:00Z' },
     ]; }
-    v.clientes = (v.clientes || []).filter(c => !['c3', 'c4'].includes(c.id)).concat([
+    v.clientes = (v.clientes || []).filter(c => !['c3', 'c4'].includes(c.id))
+      .map(c => ['c1', 'c2'].includes(c.id) ? Object.assign({}, c, { drive_folder_id: 'PastaDaEmpresa_' + c.id + '_00' }) : c).concat([
       { id: 'c3', nome_principal: 'LOJA <img src=x onerror="window.__pego=1">', nome_fantasia: null, documento: '44555666000100', status: 'ativo' },
       { id: 'c4', nome_principal: 'OFICINA INVENTADA LTDA', nome_fantasia: null, documento: '55666777000100', status: 'ativo' },
     ]);
     v.nf_documentos = [
       N({ id: 'd1', cliente_id: 'c1', chave: '%(c1)s', numero: '101', data_emissao: '2026-11-10', data_competencia: '2026-11-01',
           emit_doc: '99000111000100', emit_nome: 'CONSULTORIA ZETA LTDA', valor_total: 1000, iss_retido: 50, iss_retido_por: 2,
-          ret_irrf: 15, ret_pcc: 46.5, ret_pcc_tipo: 3, ret_total: 161.5 }),
+          ret_irrf: 15, ret_pcc: 46.5, ret_pcc_tipo: 3, ret_total: 161.5,
+          xml_drive: { id: 'ArquivoXml_d1_0000', pasta: 'PastaMes_c1_2026_11', mes: '2026-11', pasta_mes: 'PastaMes_c1_2026_11', cancelada: false, em: '2026-12-08T10:10:00Z' } }),
       N({ id: 'd2', cliente_id: 'c1', chave: '%(c2)s', numero: '102', data_emissao: '2026-12-02', data_competencia: '2026-11-15',
-          emit_doc: '99000111000100', emit_nome: 'CONSULTORIA ZETA LTDA', valor_total: 500, iss_retido: 0, iss_retido_por: 1 }),
+          emit_doc: '99000111000100', emit_nome: 'CONSULTORIA ZETA LTDA', valor_total: 500, iss_retido: 0, iss_retido_por: 1,
+          xml_drive: { id: 'ArquivoXml_d2_0000', pasta: 'PastaMes_c1_2026_12', mes: '2026-12', pasta_mes: 'PastaMes_c1_2026_12', cancelada: false, em: '2026-12-08T10:10:00Z' } }),
       N({ id: 'd3', cliente_id: 'c1', chave: '%(c3)s', numero: '103', data_emissao: '2026-11-12', data_competencia: '2026-11-12',
-          emit_doc: '88000222000100', emit_nome: 'LIMPEZA ALFA', valor_total: 300, status: 'cancelada', ret_inss: 33 }),
+          emit_doc: '88000222000100', emit_nome: 'LIMPEZA ALFA', valor_total: 300, status: 'cancelada', ret_inss: 33,
+          xml_drive: { id: 'ArquivoXml_d3_0000', pasta: 'Canceladas_c1_2026_11', mes: '2026-11', pasta_mes: 'PastaMes_c1_2026_11', cancelada: true, em: '2026-12-08T10:10:00Z' } }),
       N({ id: 'd4', cliente_id: 'c2', chave: '%(c4)s', numero: '7', data_emissao: '2026-11-20', data_competencia: null,
           emit_doc: '77000333000100', emit_nome: 'ADVOCACIA BETA', valor_total: 2000 }),
       N({ id: 'd5', cliente_id: 'c2', chave: '%(c5)s', numero: '6', data_emissao: '2026-10-20', data_competencia: '2026-10-01',
           emit_doc: '77000333000100', emit_nome: 'ADVOCACIA BETA', valor_total: 2000, ret_irrf: 30, ret_total: 30 }),
       N({ id: 'd6', cliente_id: 'c3', chave: '%(c6)s', numero: '1', data_emissao: '2026-11-03', data_competencia: '2026-11-01',
-          emit_doc: '66000444000100', emit_nome: 'PRESTADOR <img src=x onerror="window.__pego=2">', valor_total: 80 }),
+          emit_doc: '66000444000100', emit_nome: 'PRESTADOR <img src=x onerror="window.__pego=2">', valor_total: 80,
+          xml_drive: { id: 'x" onmouseover="window.__pego=3', mes: '2026-11', pasta_mes: 'y"><img src=x onerror="window.__pego=4">' } }),
       { id: 'd7', cliente_id: 'c1', modelo: '55', tipo: 'entrada', chave: '4'.repeat(44), numero: '9', data_emissao: '2026-11-10', data_competencia: null,
         emit_doc: '11000555000100', emit_nome: 'NF-E DE COMPRA', valor_total: 999, status: 'autorizada' },
       N({ id: 'd8', cliente_id: 'c1', tipo: 'saida', chave: '%(c8)s', numero: '55', data_emissao: '2026-11-10', data_competencia: '2026-11-01',
-          emit_doc: '22333444000100', emit_nome: 'A PRÓPRIA', valor_total: 777 }),
+          emit_doc: '22333444000100', emit_nome: 'A PRÓPRIA', valor_total: 777, dest_doc: '33444555000100', dest_tipo: 'PJ',
+          dest_nome: 'CLIENTE PJ TESTE LTDA', dest_uf: 'RS', iss_retido: 20, iss_retido_por: 2, ret_total: 20,
+          xml_drive: { id: 'ArquivoXml_d8_0000', pasta: 'PastaPrest_c1_2026_11', mes: '2026-11', pasta_mes: 'PastaPrest_c1_2026_11', cancelada: false, em: '2026-12-08T10:10:00Z' } }),
+      N({ id: 'd9', cliente_id: 'c2', tipo: 'saida', chave: '%(c9)s', numero: '12', data_emissao: '2026-11-05', data_competencia: '2026-11-05',
+          emit_doc: '11111111111111', emit_nome: 'EMPRESA EXEMPLO LTDA', valor_total: 150, dest_doc: '12345678901', dest_tipo: 'PF',
+          dest_nome: 'FULANA DE TESTE', dest_uf: 'RS' }),
+      N({ id: 'd10', cliente_id: 'c1', tipo: 'saida', chave: '%(c10)s', numero: '56', data_emissao: '2026-11-20', data_competencia: '2026-11-20',
+          emit_doc: '22333444000100', emit_nome: 'A PRÓPRIA', valor_total: 900, dest_doc: null, dest_tipo: 'EX', dest_nome: null, dest_uf: 'EX' }),
     ];
     v.nf_itens = [
       { documento_id: 'd1', codigo: '010101', descricao: 'CONSULTORIA EM GESTÃO' },
@@ -77,7 +95,7 @@ SEMEAR = """
     ];
   } });
 })();
-""" % {f'c{i}': CH(i) for i in range(1, 9)}
+""" % {f'c{i}': CH(i) for i in range(1, 11)}
 TOUR = "(() => { const g = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return String(k).startsWith('mr_tour_') ? 'ok' : g.call(this, k); }; })()"
 
 falhas = 0
@@ -136,7 +154,7 @@ def main():
         ok(canc == 1 and 'cancelada' in next((l for l in linhas if '103' in l), ''), 'a cancelada riscada')
         pe = p.inner_text('.nt-emp[data-id="c1"] table.nt tfoot')
         ok('2 nota(s) (fora 1 cancelada(s))' in pe and 'R$ 1.500,00' in pe and 'R$ 161,50' in pe and 'R$ 0,00' in pe, f'o total da empresa, sem a cancelada ({pe!r})')
-        ok(p.get_attribute('.nt-emp[data-id="c1"] a', 'href') == 'clientes/editar.html?id=c1', 'o link da ficha da empresa')
+        ok(p.get_attribute('.nt-emp[data-id="c1"] .nt-emp-linha > a', 'href') == 'clientes/editar.html?id=c1', 'o link da ficha da empresa')
         p.click('.nt-emp[data-id="c1"] .nt-emp-nome button')
         ok(p.is_hidden('#corpo-c1'), 'fecha de novo')
 
@@ -197,9 +215,70 @@ def main():
 
         print('9. O card no Fiscal')
         p.goto(base + 'fiscal.html')
-        p.wait_for_function("() => { const s = document.querySelector('.card-status[data-mod=\"fiscal-nfse-tomadas.html\"]'); return s && !s.classList.contains('st-load'); }", timeout=8000)
+        p.wait_for_function("() => ['tomadas', 'prestadas'].every(t => { const s = document.querySelector('.card-status[data-mod=\"fiscal-nfse-' + t + '.html\"]'); return s && !s.classList.contains('st-load'); })", timeout=8000)
         selo = p.inner_text('.card-status[data-mod="fiscal-nfse-tomadas.html"]')
-        ok(selo == '3 notas', f'o selo do card, sem a cancelada ({selo!r})')
+        ok(selo == '3 notas', f'o selo do card das tomadas, sem a cancelada ({selo!r})')
+        selo = p.inner_text('.card-status[data-mod="fiscal-nfse-prestadas.html"]')
+        ok(selo == '3 notas', f'o selo do card das prestadas ({selo!r})')
+
+        print('10. O XML no Drive')
+        p.goto(base + 'fiscal-nfse-tomadas.html')
+        p.wait_for_selector('#lista .nt-emp', timeout=8000)
+        d1 = p.inner_text('.nt-emp[data-id="c1"] .nt-drive')
+        ok(d1 == 'XML no Drive: 1 nota emitida em novembro de 2026, mais 1 cancelada na pasta CANCELADAS. Abrir a pasta ↗',
+           f'a linha da empresa: as emitidas no mês (a de dezembro, não) e a cancelada ({d1!r})')
+        ok(p.get_attribute('.nt-emp[data-id="c1"] .nt-drive a', 'href') == 'https://drive.google.com/drive/folders/PastaMes_c1_2026_11'
+           and p.get_attribute('.nt-emp[data-id="c1"] .nt-drive a', 'target') == '_blank'
+           and 'NFS-E TOMADAS' in p.get_attribute('.nt-emp[data-id="c1"] .nt-drive a', 'title'), 'o link da pasta do mês, numa aba nova, com o caminho')
+        d2 = p.inner_text('.nt-emp[data-id="c2"] .nt-drive')
+        ok(d2 == 'O XML da nota emitida em novembro de 2026 ainda não está no Drive.' and not p.query_selector('.nt-emp[data-id="c2"] .nt-drive a'),
+           f'a empresa com a pasta e o XML ainda não arquivado ({d2!r})')
+        d3 = p.eval_on_selector('.nt-emp[data-id="c3"] .nt-drive', 'e => [e.textContent, e.classList.contains("nt-warn")]')
+        ok('sem a pasta do Drive no cadastro' in d3[0] and d3[1], f'a empresa sem a pasta do Drive no cadastro, em aviso ({d3})')
+        p.click('.nt-emp[data-id="c1"] .nt-emp-nome button')
+        p.wait_for_selector('.nt-emp[data-id="c1"] table.nt', timeout=3000)
+        links = p.eval_on_selector_all('.nt-emp[data-id="c1"] table.nt tbody td.nt-xml', 'tds => tds.map(t => [t.innerText, (t.querySelector("a") || {}).href || ""])')
+        ok(['No Drive ↗', 'https://drive.google.com/file/d/ArquivoXml_d1_0000/view'] in links
+           and ['No Drive ↗', 'https://drive.google.com/file/d/ArquivoXml_d2_0000/view'] in links
+           and any(t.startswith('No Drive ↗') and 'na pasta CANCELADAS' in t and h.endswith('ArquivoXml_d3_0000/view') for t, h in links),
+           f'o link de cada XML na tabela, a cancelada na CANCELADAS ({links})')
+        ok(p.eval_on_selector_all('.nt-emp[data-id="c1"] table.nt thead th', 'ths => ths.map(t => t.textContent)')[10:12] == ['XML', 'Chave'], 'a coluna do XML antes da chave')
+        p.click('.nt-emp[data-id="c3"] .nt-emp-nome button')
+        p.wait_for_selector('.nt-emp[data-id="c3"] table.nt', timeout=3000)
+        ok(p.inner_text('.nt-emp[data-id="c3"] table.nt tbody td.nt-xml') == '—' and not p.query_selector('.nt-emp[data-id="c3"] td.nt-xml a')
+           and p.evaluate('() => window.__pego') is None, 'o id de arquivo estranho não vira link (nem roda nada)')
+        ok('FISCAL › NFS-E TOMADAS › o mês da emissão' in p.inner_text('.page-header p') and 'FISCAL › NFS-E TOMADAS' in p.inner_text('.nt-emp[data-id="c1"] .nt-nota'),
+           'o caminho na abertura da tela e embaixo das notas')
+
+        print('11. As prestadas')
+        p.goto(base + 'fiscal-nfse-prestadas.html')
+        p.wait_for_selector('#lista .nt-emp', timeout=8000)
+        ok(p.inner_text('h1') == 'NFS-e prestadas' and p.title().startswith('Fiscal — NFS-e prestadas'), f'o título ({p.inner_text("h1")!r})')
+        ok(empresas(p) == ['c1', 'c2'], f'as empresas com prestada no mês ({empresas(p)})')
+        f = focos(p)
+        ok(f == {'todas': '2', 'retencao': '1', 'depois': '0', 'sem_leitura': '2'}, f'os números dos focos ({f})')
+        res = p.inner_text('#resumo')
+        ok('3 nota(s) de 2 empresa(s)' in res and 'R$ 1.827,00' in res and 'ISS retido R$ 20,00' in res, f'o resumo do mês ({res!r})')
+        ok('CONSULTORIA ZETA' not in p.inner_text('#lista') and 'NF-E DE COMPRA' not in p.inner_text('#lista'), 'as tomadas e a NF-e de fora')
+        p.click('.nt-emp[data-id="c1"] .nt-emp-nome button')
+        p.wait_for_selector('.nt-emp[data-id="c1"] table.nt', timeout=3000)
+        cab = p.eval_on_selector_all('.nt-emp[data-id="c1"] table.nt thead th', 'ths => ths.map(t => t.textContent)')
+        ok(cab[2] == 'Tomador', f'o tomador no lugar do prestador ({cab[2]!r})')
+        t1 = p.inner_text('.nt-emp[data-id="c1"] table.nt tbody')
+        ok('CLIENTE PJ TESTE LTDA' in t1 and '33.444.555/0001-00' in t1 and 'retido pelo tomador' in t1 and 'Tomador do exterior' in t1 and 'do exterior' in t1,
+           'o tomador PJ com a retenção e o do exterior')
+        ok(p.get_attribute('.nt-emp[data-id="c1"] td.nt-xml a', 'href') == 'https://drive.google.com/file/d/ArquivoXml_d8_0000/view', 'o link do XML da prestada')
+        dp = p.inner_text('.nt-emp[data-id="c1"] .nt-drive')
+        ok(dp.startswith('XML no Drive: 1 nota emitida em novembro de 2026; 1 ainda sem o XML.')
+           and 'NFS-E PRESTADAS' in p.get_attribute('.nt-emp[data-id="c1"] .nt-drive a', 'title'), f'a pasta das prestadas ({dp!r})')
+        ok('FISCAL › NFS-E PRESTADAS › o mês da emissão' in p.inner_text('.page-header p'), 'o caminho das prestadas na abertura')
+        p.click('.nt-emp[data-id="c2"] .nt-emp-nome button')
+        p.wait_for_selector('.nt-emp[data-id="c2"] table.nt', timeout=3000)
+        ok('FULANA DE TESTE' in p.inner_text('.nt-emp[data-id="c2"] table.nt') and '123.456.789-01' in p.inner_text('.nt-emp[data-id="c2"] table.nt'),
+           'o tomador pessoa física, com o CPF')
+        p.fill('#busca', 'fulana')
+        ok(empresas(p) == ['c2'], f'a busca pelo tomador ({empresas(p)})')
+        p.fill('#busca', '')
 
         b.close()
     srv.shutdown()

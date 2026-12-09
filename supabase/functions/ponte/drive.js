@@ -1,9 +1,11 @@
 // ============================================================
-// MACEDO & REIS — Edge Function ponte: o Drive (09/11/2026), pro relatório de situação fiscal (relatorio.js)
+// MACEDO & REIS — Edge Function ponte: o Drive (09/11/2026), pro relatório de situação fiscal (relatorio.js) e, desde
+// 09/12/2026, pros XML das NFS-e tomadas (nfse.js)
 // A mesma autorização do "Registrar processo" e do arquivar-guia (os segredos GOOGLE_OAUTH_CLIENT_ID,
-// GOOGLE_OAUTH_CLIENT_SECRET e GOOGLE_OAUTH_REFRESH_TOKEN do projeto: a conta dona do Drive do escritório). Só o que o
-// relatório precisa: conferir a pasta da empresa, listar as subpastas e os arquivos de uma pasta, criar uma pasta e
-// subir um PDF. Nunca apaga nem move nada. Os 429 e 5xx passageiros do Google tentam de novo (até 3 vezes).
+// GOOGLE_OAUTH_CLIENT_SECRET e GOOGLE_OAUTH_REFRESH_TOKEN do projeto: a conta dona do Drive do escritório). Só o que os
+// dois precisam: conferir a pasta da empresa, listar as subpastas e os arquivos de uma pasta (com a chave da nota que o
+// XML guarda nas propriedades do arquivo), criar uma pasta, subir um arquivo e mover o XML de uma nota cancelada pra
+// CANCELADAS. Nunca apaga nada. Os 429 e 5xx passageiros do Google tentam de novo (até 3 vezes).
 // Puro: fetch, env e a espera injetados — testes em tests/ponte-funcao.test.mjs, com um Google de mentira.
 // ============================================================
 import { ID_DRIVE } from './relatorio.js';
@@ -62,17 +64,20 @@ export function criarDrive({ fetch: f = (u, i) => fetch(u, i), env = () => null,
     const j = await r.json().catch(() => null);
     return !!(j && j.mimeType === PASTA && !j.trashed);
   }
-  async function listar(pai, pastas) {
+  async function listar(pai, pastas, comChave = false) {
     const q = "'" + conferirId(pai) + "' in parents and trashed = false and mimeType " + (pastas ? '=' : '!=') + " '" + PASTA + "'";
     const out = [];
     let pagina = null;
-    for (let i = 0; i < 5; i++) {
-      const u = API + '?q=' + encodeURIComponent(q) + '&fields=' + encodeURIComponent('nextPageToken,files(id,name)')
+    // até 25 páginas de 200 (5 mil itens): a pasta de um mês dos XML de uma empresa grande passa das 1.000
+    for (let i = 0; i < (comChave ? 25 : 5); i++) {
+      const u = API + '?q=' + encodeURIComponent(q) + '&fields=' + encodeURIComponent('nextPageToken,files(id,name' + (comChave ? ',appProperties' : '') + ')')
         + '&pageSize=200&' + TODOS + (pagina ? '&pageToken=' + encodeURIComponent(pagina) : '');
       const r = await chamar(u, { headers: await cab() });
       if (!r.ok) throw new ErroDrive('o Drive não listou a pasta (' + r.status + ')');
       const j = await r.json().catch(() => null);
-      out.push(...((j && j.files) || []).filter(x => x && x.id && x.name != null).map(x => ({ id: String(x.id), name: String(x.name) })));
+      out.push(...((j && j.files) || []).filter(x => x && x.id && x.name != null).map(x => comChave
+        ? { id: String(x.id), name: String(x.name), chave: (x.appProperties && typeof x.appProperties.chave === 'string') ? x.appProperties.chave : null }
+        : { id: String(x.id), name: String(x.name) }));
       pagina = j && j.nextPageToken;
       if (!pagina) break;
     }
@@ -82,6 +87,8 @@ export function criarDrive({ fetch: f = (u, i) => fetch(u, i), env = () => null,
   const filhas = pai => listar(pai, true);
   /** Os arquivos (não as pastas) de uma pasta: [{ id, name }]. */
   const arquivos = pai => listar(pai, false);
+  /** Os arquivos de uma pasta com a chave da nota que o XML guarda nas propriedades: [{ id, name, chave }]. */
+  const arquivosComChave = pai => listar(pai, false, true);
   /** Cria a pasta e devolve o id. */
   async function criarPasta(nome, pai) {
     const r = await chamar(API + '?fields=id&supportsAllDrives=true', { method: 'POST',
@@ -91,12 +98,14 @@ export function criarDrive({ fetch: f = (u, i) => fetch(u, i), env = () => null,
     if (!j || !ID_DRIVE.test(String(j.id || ''))) throw new ErroDrive('o Drive não devolveu a pasta criada');
     return j.id;
   }
-  /** Sobe o PDF (bytes: Uint8Array) e devolve o id do arquivo. */
-  async function subir(pai, nome, bytes) {
+  /** Sobe o arquivo (bytes: Uint8Array) e devolve o id dele. O PDF do relatório, sem opções; o XML da nota, com
+   *  { tipo: 'application/xml', propriedades: { chave } } (a chave fica nas propriedades do arquivo: quem manda de
+   *  novo acha o que já subiu, mesmo com outro nome). */
+  async function subir(pai, nome, bytes, { tipo = 'application/pdf', propriedades = null } = {}) {
     const fronteira = 'mr_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
-    const meta = JSON.stringify({ name: nome, parents: [conferirId(pai)], mimeType: 'application/pdf' });
+    const meta = JSON.stringify({ name: nome, parents: [conferirId(pai)], mimeType: tipo, ...(propriedades ? { appProperties: propriedades } : {}) });
     const antes = new TextEncoder().encode('--' + fronteira + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + meta
-      + '\r\n--' + fronteira + '\r\nContent-Type: application/pdf\r\n\r\n');
+      + '\r\n--' + fronteira + '\r\nContent-Type: ' + tipo + '\r\n\r\n');
     const depois = new TextEncoder().encode('\r\n--' + fronteira + '--');
     const corpo = new Uint8Array(antes.length + bytes.length + depois.length);
     corpo.set(antes, 0); corpo.set(bytes, antes.length); corpo.set(depois, antes.length + bytes.length);
@@ -107,5 +116,23 @@ export function criarDrive({ fetch: f = (u, i) => fetch(u, i), env = () => null,
     if (!j || !ID_DRIVE.test(String(j.id || ''))) throw new ErroDrive('o Drive não devolveu o arquivo');
     return j.id;
   }
-  return { configurado, pastaAbre, filhas, arquivos, criarPasta, subir };
+  /** Põe o arquivo na pasta `para`, tirando das que ele está (o XML da nota cancelada depois de arquivada vai pra
+   *  CANCELADAS). → true; false quando o arquivo não existe mais, está na lixeira ou ficou sem acesso. */
+  async function mover(id, para) {
+    conferirId(id); conferirId(para);
+    const r = await chamar(API + '/' + id + '?fields=id,parents,trashed&supportsAllDrives=true', { headers: await cab() });
+    if (r.status === 404 || r.status === 403) return false;
+    if (!r.ok) throw new ErroDrive('o Drive não abriu o arquivo (' + r.status + ')');
+    const j = await r.json().catch(() => null);
+    if (!j || j.trashed) return false;
+    const antes = (Array.isArray(j.parents) ? j.parents : []).map(String).filter(p => ID_DRIVE.test(p) && p !== para);
+    if (!antes.length && (j.parents || []).includes(para)) return true;
+    const u = API + '/' + id + '?addParents=' + encodeURIComponent(para) + (antes.length ? '&removeParents=' + encodeURIComponent(antes.join(',')) : '')
+      + '&fields=id&supportsAllDrives=true';
+    const m = await chamar(u, { method: 'PATCH', headers: await cab({ 'Content-Type': 'application/json' }), body: '{}' });
+    if (m.status === 404) return false;
+    if (!m.ok) throw new ErroDrive('o Drive não moveu o arquivo (' + m.status + ')');
+    return true;
+  }
+  return { configurado, pastaAbre, filhas, arquivos, arquivosComChave, criarPasta, subir, mover };
 }
