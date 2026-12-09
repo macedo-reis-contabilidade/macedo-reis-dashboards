@@ -1,13 +1,16 @@
-# Fila do Claude Code — 24/11/2026 · os prazos do DP no Domínio: as férias que vencem, a experiência que termina, o afastamento que passa de 15 dias e o eSocial recusado · branch `fila-24-11-dp`
+# Fila do Claude Code — 10/12/2026 · os prazos do DP no Domínio: as férias que vencem, a experiência que termina, o afastamento que passa de 15 dias e o eSocial recusado · branch `fila-10-12-dp`
 
 > **Para o Code do PC do escritório.** **Leia este arquivo inteiro antes de começar**, junto com o
 > `docs/FILA-CODE-2026-10-29-DUVIDAS.md` (as tabelas da folha: a `foempregados`, a `forescisoes` e a `FOAFASTAMENTOS`,
 > com os tipos de afastamento) e o `docs/FILA-CODE-2026-11-09-JORNADAS-DUVIDAS.md` (o "ativo hoje" e os afastados no
 > dia, como o `jornadas.sql` conta).
 > Faça os itens **inteiros, sem parar pra perguntar**: nenhum item precisa do Samuel na frente do PC. Na dúvida, a
-> opção que **muda menos**, anotada em `docs/FILA-CODE-2026-11-24-DP-DUVIDAS.md`. Ao terminar: o **Registro de
-> progresso** (fim deste arquivo) preenchido, commit e `git push origin fila-24-11-dp`. **Nunca** push em
+> opção que **muda menos**, anotada em `docs/FILA-CODE-2026-12-10-DP-DUVIDAS.md`. Ao terminar: o **Registro de
+> progresso** (fim deste arquivo) preenchido, commit e `git push origin fila-10-12-dp`. **Nunca** push em
 > `main` nem merge pra ela. **Esta fila não muda a ponte nem instala nada**: só descobre e escreve rascunhos.
+>
+> Escrita em 24/11 e guardada em `docs/filas-em-espera/` até o Samuel chamar. Ele chamou em 09/12, às 20h19 ("Leituras
+> do DP", depois da contabilidade do grupo 3).
 
 ## O que é
 - Em 16/11 o Samuel aprovou as leituras novas do Domínio pro DP ("os avisos de prazo do DP são bons", com o DP na
@@ -58,11 +61,11 @@
 - Commits em pt-BR.
 
 ## Antes de começar
-1. Esta fila vem **depois** da `docs/FILA-CODE-2026-11-19-PROCURACAO.md` (a ponte da Receita 0.4.4, só instalar): se
-   o ramo dela (`fila-19-11-procuracao`) ainda não existe em origin, faça ela antes.
-2. Precisa da conexão com o Domínio. O escritório mudou de endereço, e a primeira rodada do endereço novo (24/11, das
-   16h53 às 17h13) conectou e mandou as 474 empresas. Rode `py -3 -m ponte conferir` uma vez, da pasta
-   `C:\ponte-dominio\app` (é uma tentativa de login, como a rodada):
+1. Esta fila vem **depois** da `docs/FILA-CODE-2026-12-10-CONTABILIDADES-G3.md` (as contabilidades do grupo 3): se
+   o ramo dela (`fila-10-12-contabilidades-g3`) ainda não existe em origin, ou existe e o registro dela, no ramo, ainda
+   não tem a linha do item 5 (o push do fim), **termine aquela primeiro** e só depois volte pra esta.
+2. Precisa da conexão com o Domínio. Rode `py -3 -m ponte conferir` uma vez, da pasta `C:\ponte-dominio\app` (é uma
+   tentativa de login, como a rodada):
    - abriu: siga;
    - não abriu pela rede (o servidor não respondeu: `08001`, `-100`, tempo esgotado): **pare sem criar o ramo desta
      fila** e sem escrever nada. Ela fica pendente e o plantão tenta de novo na hora seguinte;
@@ -74,7 +77,7 @@
 git fetch origin --prune
 git checkout main
 git pull
-git checkout -b fila-24-11-dp
+git checkout -b fila-10-12-dp
 py -3 tests/ponte.test.py
 ```
 O teste da ponte tem de terminar em "Tudo certo.". Se não terminar, **pare aqui**: registro e push.
@@ -168,19 +171,13 @@ aceito depois.
 ## 5. Revisão, registro, DUVIDAS e push
 1. **Uma revisão independente** dos rascunhos e do DUVIDAS (o SQL, a privacidade e as contas), como nas filas de
    11/11: cada achado conferido por outro revisor antes de mudar.
-2. O `docs/FILA-CODE-2026-11-24-DP-DUVIDAS.md` com, pra cada rascunho: as tabelas e as colunas usadas (com a
+2. O `docs/FILA-CODE-2026-12-10-DP-DUVIDAS.md` com, pra cada rascunho: as tabelas e as colunas usadas (com a
    descrição do catálogo), a regra de cada coluna e o que ficou de fora, o tempo, os números da conferência (só do
    escritório inteiro e contagens) e o que o Claude da sessão do Samuel tem de decidir (onde o Domínio não tem o dado,
    onde há dois caminhos, o que a Vitória precisa confirmar).
 3. O resultado por empresa fica só em `C:\ponte-dominio\prazos_dp_*.txt`, nunca no repositório.
-4. O registro preenchido, `py -3 tests/ponte.test.py` verde, commit e `git push origin fila-24-11-dp`.
+4. O registro preenchido, `py -3 tests/ponte.test.py` verde, commit e `git push origin fila-10-12-dp`.
 
 ## Registro de progresso
 | Data | Item | Situação / observação |
 |---|---|---|
-| | Antes | |
-| | 1 | |
-| | 2 | |
-| | 3 | |
-| | 4 | |
-| | 5 | |
