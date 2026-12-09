@@ -15,10 +15,5 @@ dia no nome e no título, e o plantão pega na hora seguinte.
 - `FILA-CODE-2026-11-24-SEDIF.md` — a Conferência SEDIF/DeSTDA sem o ZIP: o ICMS de cada item das notas de entrada de
   fora do RS, na Domínio e no XML (o passo 1 que ele escolheu em 27/10).
 
-- `FILA-CODE-2026-12-09-NFSE-XML.md` — a ponte 0.10.0 das NFS-e: as prestadas e os XML no Drive da empresa. Espera o
-  "vai" do Samuel pra função do banco que grava as prestadas (`nf_gravar_nfse_prestadas`): instalada antes dela, a
-  ponte mandaria as prestadas pra um sistema que ainda não sabe gravá-las, e a leitura das NFS-e não andaria. Com a
-  função no banco, a fila volta pra `docs/` (o Claude da sessão do Samuel faz).
-
-As três de 24/11 só leem e escrevem rascunhos que a ponte não lê: nada muda no sistema nem no banco. Cada uma diz, no
+As três só leem e escrevem rascunhos que a ponte não lê: nada muda no sistema nem no banco. Cada uma diz, no
 começo, qual vem antes dela.
