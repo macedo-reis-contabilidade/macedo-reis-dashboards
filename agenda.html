@@ -156,6 +156,11 @@
     .ag-tag svg { width:13px; height:13px; }
     .ag-tag.t-prio { color:var(--pc); background:color-mix(in srgb, var(--pc) var(--ag-tinta), transparent); }
     .ag-tag.t-fat { color:var(--ok); background:color-mix(in srgb, var(--ok) var(--ag-tinta), transparent); }
+    /* o PGDAS transmitido segundo a Receita (09/12/2026): estado, então o verde */
+    .ag-tag.t-prova, .ag-chip.st-ok, .t-hora.t-prova { color:var(--ok); background:color-mix(in srgb, var(--ok) var(--ag-tinta), transparent); }
+    .d-prova { margin:2px 0 6px; font-size:13px; color:var(--ok); }
+    .d-prova small { display:block; color:var(--text-muted); font-size:12px; }
+    .d-prova a { color:var(--brand-light); text-decoration:none; }
     .ag-foco-card .ag-card-titulo { font-size:24px; font-weight:700; line-height:1.25; letter-spacing:-.015em; text-wrap:balance; }
     .ag-foco-card .ag-emp { font-size:12px; white-space:normal; }
     .ag-foco-l2 { font-size:14px; font-weight:600; color:var(--text-muted); }
@@ -506,6 +511,7 @@
         <div id="dAdmWrap" style="display:none; margin:2px 0 4px;"><a id="dAdmLink" href="#" style="color:var(--brand-light); font-size:13px; text-decoration:none;">🧾 Abrir a admissão no módulo Admissões →</a></div>
         <div id="dResWrap" style="display:none; margin:2px 0 4px;"><a id="dResLink" href="#" style="color:var(--brand-light); font-size:13px; text-decoration:none;">📤 Abrir a rescisão no módulo Rescisões →</a></div>
         <div id="dGestWrap" style="display:none; margin:2px 0 4px;"><a id="dGestLink" href="#" style="color:var(--brand-light); font-size:13px; text-decoration:none;">📌 Ver no módulo Gestão →</a></div>
+        <div id="dProvaWrap" class="d-prova" hidden></div>
         <label class="fa-field"><span>Título</span><input type="text" id="dTituloInp" class="input"></label>
         <div class="fa-field" style="margin-bottom:10px;"><span style="display:block;font-size:12px;color:var(--text-muted);margin-bottom:4px;">Trocar empresa</span>
           <input type="text" id="dCliBusca" class="input" placeholder="Buscar por razão ou fantasia… (3+ letras)" autocomplete="off">
@@ -598,6 +604,7 @@
     import { alterarTarefas, desfazerAlteracao, concluirTarefas, desfazerConclusao } from './assets/js/tarefas-acoes.js';
     import { feriado } from './assets/js/rescisao-datas.js';
     import { linkDaRotina, linkDeFora, linkParaGravar } from './assets/js/rotina-link.js';   // a tela da rotina (01/12/2026)
+    import { carregarProvas, textoDoChip, tituloDaProva, textoDaProva, textoDoDas } from './assets/js/receita-prova.js';   // o PGDAS segundo a Receita (09/12/2026)
 
     // ---- identidade visual por setor ----
     const SETOR_INFO = {
@@ -632,6 +639,12 @@
     function hojeMeiaNoite(){ const d=new Date(); d.setHours(0,0,0,0); return d; }
     // a lista da descrição (☐/☑, assets/js/checklist.js): o chip "☑ 3/13" no cartão
     const chipLista = t => { const r = rotuloDoProgresso(t.descricao); return r ? `<span class="t-hora" title="Itens da lista feitos">${r}</span>` : ''; };
+    // a tarefa do PGDAS com a prova da Receita (assets/js/receita-prova.js, 09/12/2026): "Receita: transmitido dd/mm".
+    // As provas são lidas junto com as tarefas (recarregarCaches, a busca, o link direto); sem elas, nada aparece
+    let provas = new Map();
+    const provaDe = t => (t ? provas.get(String(t.id)) || null : null);
+    const juntarProvas = m => m.forEach((v, k) => provas.set(k, v));
+    const chipProva = t => { const p = provaDe(t); return p ? `<span class="t-hora t-prova" title="${escA(tituloDaProva(p))}">✓ ${esc(textoDoChip(p))}</span>` : ''; };
     function ymd(d){ const y=d.getFullYear(), m=String(d.getMonth()+1).padStart(2,'0'), dd=String(d.getDate()).padStart(2,'0'); return `${y}-${m}-${dd}`; }
     function diaSemanaISO(d){ const x=d.getDay(); return x===0?7:x; }
     function diasNoMes(ano, mes0){ return new Date(ano, mes0+1, 0).getDate(); }
@@ -767,7 +780,7 @@
         html += `<div class="ag-card ${classePrio(t.prioridade)}" data-bstask="${t.id}">
           ${loteCheck(t)}
           <div class="ag-card-main">
-            <div class="ag-card-titulo">${t.faturavel ? '💰 ' : ''}${esc(t.titulo) || '(sem título)'}${horaDaTarefa(t) ? `<span class="t-hora">🕐 ${horaDaTarefa(t)}</span>` : ''}${chipLista(t)}${t.competencia_fiscal ? `<span class="t-hora" title="Competência">comp. ${esc(t.competencia_fiscal)}</span>` : ''}${atras}</div>
+            <div class="ag-card-titulo">${t.faturavel ? '💰 ' : ''}${esc(t.titulo) || '(sem título)'}${horaDaTarefa(t) ? `<span class="t-hora">🕐 ${horaDaTarefa(t)}</span>` : ''}${chipLista(t)}${t.competencia_fiscal ? `<span class="t-hora" title="Competência">comp. ${esc(t.competencia_fiscal)}</span>` : ''}${chipProva(t)}${atras}</div>
             <div class="ag-card-meta"><b style="color:var(--brand-light);">${fData(t.prazo)}</b><span class="sep">·</span>${chip(t.setor)} ${cli} ${resp}</div>
           </div>
         </div>`;
@@ -828,6 +841,7 @@
       [...(porTexto.data || []), ...(porCliente.data || [])].forEach(x => mapa.set(x.id, x));
       cacheBusca = ordenarLista([...mapa.values()]);
       termoBusca = termo; modoBusca = true;
+      juntarProvas(await carregarProvas(supabase, cacheBusca));
       render();
     }
 
@@ -1153,7 +1167,7 @@
         html += `<div class="ag-card ${classePrio(t.prioridade)}" data-bstask="${t.id}"${concl ? ' style="opacity:.55;"' : ''}>
           ${loteCheck(t)}
           <div class="ag-card-main">
-            <div class="ag-card-titulo">${concl ? '✓ ' : ''}${esc(t.titulo) || '(sem título)'}${horaDaTarefa(t) ? `<span class="t-hora">🕐 ${horaDaTarefa(t)}</span>` : ''}${chipLista(t)}${t.competencia_fiscal ? `<span class="t-hora" title="Competência">comp. ${esc(t.competencia_fiscal)}</span>` : ''}${t.transicao_id ? '<span class="t-hora" title="tarefa de transição">🔁</span>' : ''}</div>
+            <div class="ag-card-titulo">${concl ? '✓ ' : ''}${esc(t.titulo) || '(sem título)'}${horaDaTarefa(t) ? `<span class="t-hora">🕐 ${horaDaTarefa(t)}</span>` : ''}${chipLista(t)}${t.competencia_fiscal ? `<span class="t-hora" title="Competência">comp. ${esc(t.competencia_fiscal)}</span>` : ''}${chipProva(t)}${t.transicao_id ? '<span class="t-hora" title="tarefa de transição">🔁</span>' : ''}</div>
             <div class="ag-card-meta"><b style="color:var(--brand-light);">${fData(t.prazo)}</b><span class="sep">·</span>${chip(t.setor)} ${cli} ${resp}</div>
           </div>
         </div>`;
@@ -1202,7 +1216,7 @@
         const resp = t.responsavel ? chipPessoa(t.responsavel) : '';
         html += `<div class="ag-card ${classePrio(t.prioridade)}" data-sptask="${t.id}">
           <div class="ag-card-main">
-            <div class="ag-card-titulo">${esc(t.titulo) || '(sem título)'}${horaDaTarefa(t) ? `<span class="t-hora">🕐 ${horaDaTarefa(t)}</span>` : ''}${chipLista(t)}${t.competencia_fiscal ? `<span class="t-hora" title="Competência">comp. ${esc(t.competencia_fiscal)}</span>` : ''}${t.transicao_id ? '<span class="t-hora" title="tarefa de transição">🔁</span>' : ''}</div>
+            <div class="ag-card-titulo">${esc(t.titulo) || '(sem título)'}${horaDaTarefa(t) ? `<span class="t-hora">🕐 ${horaDaTarefa(t)}</span>` : ''}${chipLista(t)}${t.competencia_fiscal ? `<span class="t-hora" title="Competência">comp. ${esc(t.competencia_fiscal)}</span>` : ''}${chipProva(t)}${t.transicao_id ? '<span class="t-hora" title="tarefa de transição">🔁</span>' : ''}</div>
             <div class="ag-card-meta">${chip(t.setor)} ${cli} ${resp}</div>
           </div>
         </div>`;
@@ -1349,6 +1363,7 @@
       return (h ? `<span class="ag-chip">${IC.hora}${esc(h)}</span>` : '')
         + (lista ? `<span class="ag-chip" title="Itens da lista feitos">${esc(lista)}</span>` : '')
         + (t.competencia_fiscal ? `<span class="ag-chip" title="Competência">comp. ${esc(t.competencia_fiscal)}</span>` : '')
+        + (provaDe(t) ? `<span class="ag-chip st-ok" title="${escA(tituloDaProva(provaDe(t)))}">✓ ${esc(textoDoChip(provaDe(t)))}</span>` : '')
         + (t.transicao_id ? '<span class="ag-chip" title="Tarefa de transição">🔁</span>' : '')
         + (t.faturavel ? '<span class="ag-chip" title="Faturável: ao concluir, gera a cobrança">💰</span>' : '')
         + (st ? `<span class="ag-chip ${st[0]}">${st[1]}</span>` : '');
@@ -1429,6 +1444,7 @@
         const tags = `<span class="ag-tag t-prio">${PRIO_NOME[p]}</span>${chip(t.setor)}`
           + (h ? `<span class="ag-tag">${IC.hora}${esc(h)}</span>` : '')
           + (t.competencia_fiscal ? `<span class="ag-tag">comp. ${esc(t.competencia_fiscal)}</span>` : '')
+          + (provaDe(t) ? `<span class="ag-tag t-prova" title="${escA(tituloDaProva(provaDe(t)))}">✓ ${esc(textoDoChip(provaDe(t)))}</span>` : '')
           + (t.transicao_id ? '<span class="ag-tag">🔁 Transição</span>' : '')
           + (t.faturavel ? '<span class="ag-tag t-fat">💰 Faturável</span>' : '')
           + (st ? `<span class="ag-tag ag-chip ${st[0]}">${st[1]}</span>` : '')
@@ -2104,6 +2120,16 @@
         document.getElementById('dResLink').href = 'dp-rescisoes.html?rescisao=' + t.rescisao_id;
         rw.style.display = 'block';
       } else { rw.style.display = 'none'; }
+      {
+        // o PGDAS segundo a Receita (09/12/2026): a linha, o DAS na consulta e o perfil da empresa em Integrações › Receita
+        const pw2 = document.getElementById('dProvaWrap'), pv = provaDe(t);
+        pw2.hidden = !pv;
+        if (pv) {
+          const das = textoDoDas(pv);
+          pw2.innerHTML = `✓ ${esc(textoDaProva(pv))}<small>${esc((das ? das + ' ' : '') + 'A Receita diz que a declaração foi entregue, não que os números estão certos.')}`
+            + (t.cliente_id ? ` <a href="integracao-receita.html?empresa=${encodeURIComponent(t.cliente_id)}">Ver na Receita →</a>` : '') + '</small>';
+        }
+      }
       const gw = document.getElementById('dGestWrap');
       if (t.setor === 'gestao' && SOCIOS.includes(usuarioEmail)) {
         document.getElementById('dGestLink').href = 'gestao.html?item=' + t.id;
@@ -2354,6 +2380,7 @@
     async function recarregarCaches(){
       const [ini, fim] = rangeAtual();
       await Promise.all([carregarDados(ini, fim), estado.view === 'dia' ? carregarProxDias() : null, carregarFoco()]);
+      provas = await carregarProvas(supabase, [...cacheTarefas, ...cacheSemPrazo, ...cacheFoco, ...(proxDias.tarefas || []), ...cacheLink, ...cacheBusca]);
     }
     // o assistente do escritório concluiu, criou ou desfez tarefas: a agenda se atualiza
     window.addEventListener('mr:tarefas-mudaram', async () => {
@@ -2450,7 +2477,7 @@
         const { data: tl } = await supabase.from('tarefas')
           .select(CAMPOS_TAREFA)
           .eq('id', tidLink).maybeSingle();
-        if (tl) { cacheLink = [tl]; abrirDetalhe(tl.id); }
+        if (tl) { cacheLink = [tl]; juntarProvas(await carregarProvas(supabase, cacheLink)); abrirDetalhe(tl.id); }
       }
     }
 
