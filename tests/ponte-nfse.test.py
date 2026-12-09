@@ -411,6 +411,31 @@ def caso_respostas(sis):
     ok(cod == 1 and not [f for f in feitas if f[0] == EMP['D']] and not sis.pacotes
        and 'o ADN não respondeu em 3 empresas seguidas' in logs(pasta2),
        f'o ADN fora em 3 empresas seguidas: para de perguntar e sai com 1 (saiu {cod})')
+    emps = ((estado(pasta2) or {}).get('empresas') or {})
+    marcadas = [k for k in 'ABCD' if (emps.get(EMP[k]) or {}).get('fora')]
+    ok(marcadas == ['A', 'B', 'C'], f'as 3 sem resposta ficam marcadas no estado, a que não foi perguntada não ({marcadas})')
+    # a rodada seguinte: as 3 vão pro fim da fila, e a empresa D, que ficou sem perguntar, é lida antes delas
+    sis.zerar(empresas=[('A', None), ('B', None), ('C', None), ('D', None)])
+    cod, out, feitas = rodar_nfse(pasta2, arq=arq2)
+    d = next((x for x in sis.blocos() if x['cliente_id'] == CLI['D']), {'notas': []})
+    emps = ((estado(pasta2) or {}).get('empresas') or {})
+    ok(cod == 1 and feitas and feitas[0][0] == EMP['D'] and len(d['notas']) == 1
+       and not (emps.get(EMP['D']) or {}).get('fora') and (emps.get(EMP['D']) or {}).get('nsu') == 1
+       and all((emps.get(EMP[k]) or {}).get('fora') for k in 'ABC'),
+       f'a rodada seguinte começa pela que ficou sem perguntar e manda a nota dela; as 3 seguem no fim (saiu {cod}, '
+       f'{len(feitas)} chamada(s), a primeira: {feitas[0][0][-4:] if feitas else "-"})')
+    # o porquê do "fora" no log, sem dado de empresa: o HTTP do ADN, ou o tipo do erro da conexão
+    from ponte import nfse
+    class _Adn:
+        ultimo_status, ultimo_erro = 0, 'TimeoutError'
+    a = _Adn()
+    p1 = nfse.porque_fora(a)
+    a.ultimo_status, a.ultimo_erro = 502, None
+    p2 = nfse.porque_fora(a)
+    a.ultimo_status = 0
+    p3 = nfse.porque_fora(a)
+    ok((p1, p2, p3, nfse.porque_fora(object())) == ('sem resposta: TimeoutError', 'HTTP 502', 'sem resposta: a conexão caiu', ''),
+       f'o porquê do "fora": {p1!r}, {p2!r}, {p3!r}')
 
 
 def caso_pacotes(sis):
@@ -472,8 +497,8 @@ def caso_segredos():
     estados = [json.loads((p / 'nfse' / 'estado.json').read_text(encoding='utf-8')) for p in PASTAS
                if (p / 'nfse' / 'estado.json').exists()]
     campos = {k for e in estados for v in e['empresas'].values() for k in v}
-    ok(estados and campos <= {'nsu', 'via', 'fim', 'tomadas'} and not any(n in json.dumps(estados) for n in NOMES + VALORES),
-       'o estado: só o NSU, o certificado, o fim e as chaves das tomadas, sem nome nem valor')
+    ok(estados and campos <= {'nsu', 'via', 'fim', 'tomadas', 'fora'} and not any(n in json.dumps(estados) for n in NOMES + VALORES),
+       'o estado: só o NSU, o certificado, o fim, as chaves das tomadas e a hora do último "fora", sem nome nem valor')
 
 
 def caso_leitor():

@@ -410,10 +410,15 @@ foi. **O XML não sai do PC.** Cada empresa leva também a **cobertura** (lida, 
 certificado), que a tela mostra.
 
 **A regra da API**: sem documento novo, o ADN pede 1 hora antes de perguntar de novo a mesma empresa; a ponte guarda o
-fim da leitura e não pergunta antes disso. O ADN fora em 3 empresas seguidas, ou o 429, param a rodada.
+fim da leitura e não pergunta antes disso. O ADN fora em 3 empresas seguidas, ou o 429, param a rodada. Desde a
+0.9.1 (08/12/2026: a primeira rodada parou na 8ª empresa, com 5 sem resposta), a empresa que fica sem resposta vai
+pro fim da fila da rodada seguinte, a mais antiga primeiro, e não segura as outras rodada após rodada; e o aviso de
+cada uma diz o porquê, sem dado da empresa: o HTTP do ADN (`fora: HTTP 502`) ou, sem resposta, o tipo do erro da
+conexão (`fora: sem resposta: TimeoutError`).
 
 **O que já foi**: `C:\ponte-dominio\nfse\estado.json` — de cada empresa, o último NSU, o certificado que deu certo, o fim
-da leitura e as chaves das tomadas mandadas, com o mês (pro cancelamento delas). Nada mais. O NSU só anda depois que o
+da leitura, as chaves das tomadas mandadas, com o mês (pro cancelamento delas), e a hora do último "fora" (a ordem
+da fila). Nada mais. O NSU só anda depois que o
 sistema recebeu a última parte da empresa; o leitor novo (`nfse_xml.LEITOR`) lê tudo de novo.
 
 **Quando**: no fim do `py -3 -m ponte rodar` (a tarefa das 7h), depois das notas da SEDIF/DeSTDA, no mesmo modo — um

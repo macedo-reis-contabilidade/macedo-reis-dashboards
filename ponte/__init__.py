@@ -15,4 +15,4 @@ contado, e o que vier além dos campos do contrato é descartado antes de montar
 
 Leia ponte/LEIA-ME.md.
 """
-VERSAO = '0.9.0'
+VERSAO = '0.9.1'

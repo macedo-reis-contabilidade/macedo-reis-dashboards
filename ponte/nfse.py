@@ -142,6 +142,17 @@ def classificar(status, js):
     return 'erro'
 
 
+def porque_fora(adn):
+    """O porquê do último "fora", sem dado de empresa: o HTTP do ADN ou, sem resposta, o tipo do erro da conexão
+    ('' quando não se sabe: o ADN de mentira)."""
+    st = getattr(adn, 'ultimo_status', None)
+    if st == 0:
+        return 'sem resposta: ' + (getattr(adn, 'ultimo_erro', None) or 'a conexão caiu')
+    if isinstance(st, int) and st >= 500:
+        return f'HTTP {st}'
+    return ''
+
+
 def descompactar(b64):
     bruto = base64.b64decode(b64 or '')
     if bruto[:2] == b'\x1f\x8b':
@@ -156,6 +167,7 @@ class Adn:
         self.contextos = contextos          # {'escritorio': SSLContext, 'procurador': SSLContext}
         self.pausa, self.dormir = pausa, dormir
         self.chamadas, self.segundos = 0, 0.0
+        self.ultimo_status, self.ultimo_erro = None, None   # o porquê do último "fora", pro log (porque_fora)
 
     @property
     def vias(self):
@@ -167,13 +179,15 @@ class Adn:
                 return None
         abridor = urllib.request.build_opener(urllib.request.HTTPSHandler(context=self.contextos[via]), _SemRedirecionar())
         req = urllib.request.Request(url, headers={'Accept': 'application/json'})
+        self.ultimo_erro = None
         try:
             with abridor.open(req, timeout=PRAZO) as r:
                 return r.status, r.read()
         except urllib.error.HTTPError as e:
             return e.code, e.read()
-        except (OSError, http.client.HTTPException):
+        except (OSError, http.client.HTTPException) as e:
             # a conexão que o ADN fecha sem responder, o tempo esgotado, a rede fora: "o ADN fora" (status 0)
+            self.ultimo_erro = type(e).__name__
             return 0, b''
 
     def lote(self, documento, nsu, via):
@@ -185,6 +199,7 @@ class Adn:
                 self.dormir(self.pausa)
             t0 = time.monotonic()
             status, corpo = self._abrir(url, via)
+            self.ultimo_status = status
             self.chamadas += 1
             self.segundos += time.monotonic() - t0
             js = ler_json(corpo)
@@ -259,7 +274,8 @@ def contextos(cfg, reg, pasta_tmp):
 
 class Estado:
     """{"versao": 1, "leitor": "1", "empresas": {"<CNPJ>": {"nsu": 0, "via": "procurador", "fim": "AAAA-MM-DDTHH:MM:SS",
-    "tomadas": {"<chave>": "AAAA-MM"}}}} — só isso de cada empresa."""
+    "tomadas": {"<chave>": "AAAA-MM"}, "fora": "AAAA-MM-DDTHH:MM:SS"}}} — só isso de cada empresa ("fora": a última
+    vez que o ADN não respondeu sobre ela, sem ler nada; ela vai pro fim da fila da rodada seguinte)."""
 
     def __init__(self, pasta, gravar=True):
         self.arquivo = pasta / 'estado.json'
@@ -306,8 +322,22 @@ class Estado:
         t = self.de(doc).get('tomadas')
         return t if isinstance(t, dict) else {}
 
+    def fora(self, doc):
+        """Quando o ADN não respondeu sobre a empresa da última vez ('' se respondeu): a ordem da fila."""
+        v = self.de(doc).get('fora')
+        return v if isinstance(v, str) else ''
+
+    def marcar_fora(self, doc, quando):
+        self.dados['empresas'].setdefault(doc, {})['fora'] = quando
+
+    def limpar_fora(self, doc):
+        e = self.dados['empresas'].get(doc)
+        if isinstance(e, dict):
+            e.pop('fora', None)
+
     def marcar(self, doc, nsu, via, fim, tomadas):
         e = self.dados['empresas'].setdefault(doc, {})
+        e.pop('fora', None)
         if nsu is not None:
             e['nsu'] = nsu
         if via:
@@ -644,6 +674,9 @@ def rodar(sem_enviar=False, falso=False, tudo=False, etapa=False, registro=None)
     if est.problema:
         reg(f'nfse: o estado das NFS-e não abriu ({est.problema}): lê de novo desde o começo', 'aviso')
     est.podar([e['documento'] for e in empresas], desde)
+    # quem ficou sem resposta do ADN numa rodada vai pro fim da fila da seguinte, a mais antiga primeiro (a ordem da
+    # lista fica entre as outras): uma empresa que o ADN não atende não segura as que vêm depois dela, rodada após rodada
+    empresas = sorted(empresas, key=lambda e: est.fora(e['documento']))
     env = None
     if pode_mandar:
         from .notas.sistema import EnvioNotas
@@ -671,8 +704,13 @@ def rodar(sem_enviar=False, falso=False, tudo=False, etapa=False, registro=None)
             if bloco is None:
                 situacoes['nao_lidas'] += 1
                 fora_seguidas += 1
-                reg(f'{rot}: o ADN não respondeu ({r["parou"]})', 'aviso')
+                pq = ''
+                if r['parou'] == 'fora':
+                    est.marcar_fora(emp['documento'], agora_local().isoformat())
+                    pq = porque_fora(adn)
+                reg(f'{rot}: o ADN não respondeu ({r["parou"]}' + (f': {pq}' if pq else '') + ')', 'aviso')
             else:
+                est.limpar_fora(emp['documento'])
                 fora_seguidas = 0 if r['parou'] is None else fora_seguidas + 1
                 situacoes[bloco['cobertura']['situacao'] + ('_' + bloco['cobertura']['via'] if bloco['cobertura']['via'] else '')] += 1
                 blocos.append(bloco)
