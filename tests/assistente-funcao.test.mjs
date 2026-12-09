@@ -1151,10 +1151,13 @@ console.log('O comparativo tributário (a mesma conta da tela, com o "e se"):');
     chk('a leitura do Domínio pede a apuração do PIS/Cofins e o ICMS das saídas', pa.some(u => /dominio_mensal\?/.test(u) && /pis_cofins_a_recolher/.test(u) && /base_pis_cofins/.test(u) && /icms_saidas/.test(u)));
     chk('sem o CST em toda a venda, a alíquota zero vem da apuração do PIS/Cofins do Domínio, e a missão fica cumprida pela ponte', /vendas com alíquota zero de PIS\/Cofins 100% \[Domínio, pela ponte: pela apuração do PIS\/Cofins de out\/25 a set\/26, a venda é de alíquota zero \(ou isenta\) e recolhe 10% da alíquota desde abril de 2026 \(0,37% da receita sem o ICMS\)\] \(fora da Cesta Básica Nacional: pagam 10% da alíquota desde abril de 2026/.test(ta)
       && /\[cumprida: veio do Domínio pela ponte\] O PIS\/Cofins das vendas: /.test(ta), (ta.match(/vendas com alíquota zero[^;\n]*/) || [''])[0]);
-    // o empate: R$ 57.000 (os R$ 13.680 de IRPJ e CSLL do Presumido ÷ 24%); o prejuízo de R$ 256.400,33 no Real de 2027
-    // (os R$ 240.000 da DRE levada aos 12 meses, com a troca dos tributos): faltam R$ 313.400,33, 87% dos R$ 360.000 de compras
-    chk('o que muda o resultado: quanto do custo teria de ser estoque pra o Presumido passar, contra as compras', /\n- Pra o Presumido ficar mais barato que o Real em 2027, o lucro do Real teria de subir R\$\s?313\.400,33: é o quanto do custo e da despesa que a contabilidade lançou teria de ser estoque que ficou no fim do período, investimento \(que vai pro ativo\) ou lançamento de outro ano\. São 87% das compras dos 12 meses \(R\$\s?360\.000,00\)\.\n/.test(ta)
-      && /com lucro de R\$\s?57\.000,00 antes do IR \(9,5% da receita\) — abaixo disso, o Real é mais barato; a conta deu prejuízo de R\$\s?256\.400,33, pela contabilidade\./.test(ta),
+    // o empate: R$ 57.000 (os R$ 13.680 de IRPJ e CSLL do Presumido ÷ 24%); o prejuízo de R$ 261.031,35 no Real de 2027
+    // (os R$ 240.000 da DRE levada aos 12 meses, com a troca dos tributos): faltam R$ 318.031,35, 88% dos R$ 360.000 de compras.
+    // Desde 09/12/2026 o ICMS das vendas é o destacado nas notas (10%, não os 17% do padrão): a CBS e o IBS de 2027 sobre
+    // R$ 42.000 a mais (11,3%: R$ 4.746,00) menos o PIS/Cofins de 2026 que a DRE descontou a mais (0,365% × 9/12: R$ 114,98)
+    // = R$ 4.631,02 a menos no lucro do Real (antes, R$ 313.400,33 e R$ 256.400,33)
+    chk('o que muda o resultado: quanto do custo teria de ser estoque pra o Presumido passar, contra as compras', /\n- Pra o Presumido ficar mais barato que o Real em 2027, o lucro do Real teria de subir R\$\s?318\.031,35: é o quanto do custo e da despesa que a contabilidade lançou teria de ser estoque que ficou no fim do período, investimento \(que vai pro ativo\) ou lançamento de outro ano\. São 88% das compras dos 12 meses \(R\$\s?360\.000,00\)\.\n/.test(ta)
+      && /com lucro de R\$\s?57\.000,00 antes do IR \(9,5% da receita\) — abaixo disso, o Real é mais barato; a conta deu prejuízo de R\$\s?261\.031,35, pela contabilidade\./.test(ta),
       (ta.match(/\n- Pra o Presumido ficar[^\n]*/) || [''])[0]);
     chk('a confirmação da contabilidade diz o custo que só ela tem, além das notas e da folha', /A contabilidade tem R\$\s?[\d.]+ de custo ou despesa além das notas e da folha \(\d+% da receita\)\./.test(ta) && /Pergunte o que é: a depreciação, os juros, o ajuste do estoque, lançamento de outro período\./.test(ta),
       (ta.match(/Pela contabilidade, o resultado no Real[^\n]{0,300}/) || [''])[0]);

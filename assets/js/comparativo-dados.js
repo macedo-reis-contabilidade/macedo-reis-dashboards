@@ -223,9 +223,11 @@ export const CAMPOS_PISCOFINS = ['pc_tributada', 'pc_monofasica', 'pc_st', 'pc_a
 // a apuração do PIS e da Cofins que o Domínio fez no mês (a base da alíquota cheia, o débito, o crédito do não cumulativo
 // e o saldo a recolher) e o que sai da base (o ICMS, o ICMS-ST e o IPI destacados nas saídas): apuracaoPisCofins
 export const CAMPOS_APURACAO = ['base_pis_cofins', 'pis_apurado', 'cofins_apurada', 'creditos_pis_cofins', 'pis_cofins_a_recolher', 'icms_saidas', 'icms_st_saidas', 'ipi_saidas'];
+// o ICMS creditado nas notas de compra (09/12/2026, icmsDaPonte; o destacado nas vendas, o icms_saidas, já vem com a apuração)
+export const CAMPOS_ICMS = ['icms_compras'];
 export const CAMPOS_PONTE = ['receita_bruta', 'receita_mercadorias', 'receita_servicos', 'receita_simples', 'receita_st', 'receita_monofasica', 'receita_exportacao',
   'receita_anexo_1', 'receita_anexo_2', 'receita_anexo_3', 'receita_anexo_4', 'receita_anexo_5', 'compras', 'servicos_tomados', 'ativo_e_consumo',
-  'salarios', 'decimo_terceiro', 'pro_labore_valor', 'base_inss', 'inss_rat', 'inss_terceiros', ...CAMPOS_PISCOFINS, ...CAMPOS_APURACAO];
+  'salarios', 'decimo_terceiro', 'pro_labore_valor', 'base_inss', 'inss_rat', 'inss_terceiros', ...CAMPOS_PISCOFINS, ...CAMPOS_APURACAO, ...CAMPOS_ICMS];
 // os que dizem se a empresa já estava no escritório no mês (27/11/2026, antesDoEscritorio): os lançamentos, as notas, a
 // receita lançada na contabilidade e os lançamentos em conta de resultado
 const CAMPOS_ANTES = ['lancamentos', 'notas_saida', 'notas_entrada', 'receita_lancada', 'lanc_resultado'];
@@ -357,6 +359,33 @@ export function apuracaoPisCofins(meses) {
     && out.taxaPos >= 0.75 * LC224_NO_CUMULATIVO && out.taxaPos <= 1.25 * LC224_NO_CUMULATIVO) out.conclui = 'zero_lc224';
   return out;
 }
+
+// O ICMS das vendas e o crédito das compras pela ponte (09/12/2026, a versão 5: o ICMS destacado nas notas de saída e o
+// creditado nas de compra, mês a mês). Na empresa do Presumido e do Real é o ICMS que ela paga hoje: o débito é o destacado
+// na venda e o crédito, o das compras. Na carteira de 09/12/2026, das 7 empresas do Presumido e do Real com venda de
+// mercadoria, o destacado ficou abaixo dos 17% do padrão em 6, e o creditado abaixo dos 12% do padrão em todas: a venda com
+// ICMS-ST, a isenta, a base reduzida, a venda pra outro estado e a compra de fornecedor do Simples já estão no número. No
+// Simples não serve: a venda não destaca o ICMS (está no DAS), e o Domínio grava o das compras só em parte das empresas.
+// meses: os da janela da receita. Volta { vendas, credito } — cada um { n, de, ate, base (a venda de mercadoria, antes
+// das devoluções, ou as compras de mercadorias e insumos), icms, taxa (icms ÷ base) } ou null, com menos de 3 meses lidos
+// ou sem a base —, ou null sem nenhum dos dois. Acima de 30% (ICMS_TETO), a medida não vale: o número não fecha
+export const ICMS_MESES = 3, ICMS_TETO = 0.3;
+export function icmsDaPonte(meses) {
+  const soma = (l, c) => l.reduce((t, m) => t + num(m[c]), 0);
+  const parte = (campo, base) => {
+    const l = (meses || []).filter(m => m[campo] != null && m[base] != null).slice(-12);
+    const b = soma(l, base);
+    if (l.length < ICMS_MESES || !(b > 0)) return null;
+    const icms = soma(l, campo);
+    return { n: l.length, de: l[0].competencia, ate: l[l.length - 1].competencia, base: b, icms, taxa: icms / b };
+  };
+  const vendas = parte('icms_saidas', 'receita_mercadorias'), credito = parte('icms_compras', 'compras');
+  return vendas || credito ? { vendas, credito } : null;
+}
+// o imposto embutido nas compras (o ICMS, o ICMS-ST e o IPI no preço: o crédito da CBS e do IBS é sobre o valor sem eles)
+// segue, no motor, o crédito de ICMS. Com o crédito medido pela ponte, ele fica no número de antes, no padrão: a compra com
+// ICMS-ST não dá crédito de ICMS, mas tem o imposto no preço
+export const origemDoEmbutido = v => origem('padrao', 'padrão: ' + pct1(v) + '% — confira', 'o ICMS, o ICMS-ST e o IPI no preço das compras: o crédito da CBS e do IBS é sobre o valor sem eles (LC 214, art. 12, §2º). Não segue o crédito de ICMS medido: a compra com ICMS-ST não dá crédito, mas tem o imposto no preço');
 
 // as linhas de receita a partir do total e da divisão mercadoria × serviço
 function linhas(receita, mercadorias, servicos, tipoMerc, tipoServ) {
@@ -651,6 +680,34 @@ export function entradaDoSistema({ cliente = null, caso = null, fatorR = [], pgd
           + (ap.taxaPos != null && ap.taxaPos > 0.0002 ? ' e o recolhido além dela desde abril de 2026 foi de ' + taxa(ap.taxaPos) : '') : '';
         origens[p + '.pctAliqZero'] = origem('padrao', 'padrão: nenhuma — confira (só ' + pct1(pc.classificada / pc.total * 100) + '% das vendas têm o CST do PIS/Cofins nas notas do Domínio' + daApuracao + ')', antes && antes.dica);
       }
+    }
+  }
+
+  // o ICMS das vendas e o crédito das compras pela ponte (icmsDaPonte, 09/12/2026): só na empresa do Presumido ou do Real.
+  // A alíquota das vendas vira a que dá, na conta do motor, o ICMS destacado (sobre a venda de mercadoria sem ICMS-ST, que a
+  // conta separa); a do crédito, a que dá o creditado sobre as compras sem ICMS-ST. O restaurante do RS fica no padrão: com o
+  // RDA ou a base reduzida da refeição, o destacado não diz qual caminho a conta deve seguir
+  if (iMerc >= 0 && (regimeHoje === 'presumido' || regimeHoje === 'real') && !refeicao && !e.rda) {
+    const ic = icmsDaPonte(sPonte ? sPonte.janela : mp);
+    const am = atividades[iMerc], p = 'atividades.' + iMerc;
+    const semST = 1 - num(am.pctST) / 100;
+    if (ic && ic.vendas && semST >= 0.05 && ic.vendas.taxa <= ICMS_TETO) {
+      am.aliqIcms = Math.round(Math.min(40, ic.vendas.taxa * 100 / semST) * 100) / 100;
+      origens[p + '.aliqIcms'] = { ...origem('ponte', 'Domínio, pela ponte: o ICMS destacado nas notas de venda é ' + pct2(ic.vendas.taxa * 100) + '% das vendas de mercadoria, de ' + periodoCurto(ic.vendas)
+        + (semST < 0.9999 ? ' (' + pct2(am.aliqIcms) + '% sobre a venda sem ICMS-ST, que a conta separa)' : ''),
+        'o ICMS que a empresa destacou nas notas de saída, dividido pelas vendas de mercadoria dos mesmos meses: a venda sem destaque (com ICMS-ST, isenta), a base reduzida e a venda pra outro estado já estão no número'), icms: true };
+      if (ic.vendas.taxa < 0.1 && !(num(am.pctST) > 0)) {
+        const n = 'O ICMS destacado nas vendas é ' + pct1(ic.vendas.taxa * 100) + '% das vendas de mercadoria: parte da venda não tem destaque (com ICMS-ST, isenta ou com base reduzida). No Simples, a venda com ICMS-ST sai da fatia do ICMS do DAS, e a conta supõe nenhuma: confira a parte das vendas com ICMS-ST.';
+        notas.push(n); notasSimples.push(n);
+      }
+    }
+    if (ic && ic.credito && semST >= 0.05 && ic.credito.taxa <= ICMS_TETO) {
+      const antes = num(e.aliqCreditoIcms, 12);
+      e.aliqCreditoIcms = Math.round(Math.min(40, ic.credito.taxa * 100 / semST) * 100) / 100;
+      origens.aliqCreditoIcms = { ...origem('ponte', 'Domínio, pela ponte: o ICMS creditado nas notas de compra é ' + pct2(ic.credito.taxa * 100) + '% das compras, de ' + periodoCurto(ic.credito)
+        + (semST < 0.9999 ? ' (' + pct2(e.aliqCreditoIcms) + '% sobre as compras sem ICMS-ST)' : ''),
+        'o ICMS das notas de compra que a escrita fiscal do Domínio creditou, dividido pelas compras de mercadorias e insumos dos mesmos meses: a compra com ICMS-ST e a de fornecedor do Simples já estão no número'), icms: true };
+      if (e.pctImpostoEmbutido == null) { e.pctImpostoEmbutido = antes; origens.pctImpostoEmbutido = origemDoEmbutido(antes); }
     }
   }
 

@@ -14,12 +14,14 @@
 // (resultadoPonte): o lucro do Real entra sozinho até onde o Controle das contabilidades dá a contabilidade como feita, e a
 // venda com alíquota zero de PIS/Cofins sai do CST das notas. Em 12/11/2026: sem o CST em toda a venda, a alíquota zero
 // pela apuração do PIS/Cofins do Domínio (a marca `apuracao` da origem), e quanto o lucro teria de andar pra decisão virar
-// entre o Presumido e o Real, contra as compras (viradaDoLucro). Testado por tests/comparativo-estudo.test.mjs.
+// entre o Presumido e o Real, contra as compras (viradaDoLucro). Em 09/12/2026: na empresa do Presumido e do Real, o ICMS das
+// vendas e o crédito das compras pelo que as notas do Domínio destacaram (a marca `icms` da origem, icmsDaPonte). Testado
+// por tests/comparativo-estudo.test.mjs.
 // ============================================================
 
 import { comparar, testarPremissas, REGIMES, ROTULO_REGIME, TIPOS, OBJETIVOS, regimesDoObjetivo } from './comparativo-motor.js';
 import { entradaDoSistema, empresasDosSocios, receitaDaEmpresa, situacaoDoGrupo, premissasParaTestar, prazosDaEscolha, foraDaSoma, avisoDaSoma, mesclarSerie, CAMPOS_PONTE,
-  objetivoSugerido, objetivoValido, porQueDoObjetivo, rotuloComp, periodoDaDre, CAMPOS_RESULTADO, listaDoResultado, lucroDaPonte, aplicarLucroDaPonte } from './comparativo-dados.js';
+  objetivoSugerido, objetivoValido, porQueDoObjetivo, rotuloComp, periodoDaDre, CAMPOS_RESULTADO, listaDoResultado, lucroDaPonte, aplicarLucroDaPonte, origemDoEmbutido } from './comparativo-dados.js';
 import { roteiroDoEstudo, ultimoMesFechado, precisaoDoEstudo } from './comparativo-roteiro.js';
 import { vedacoesDoSimples, resumoDasVedacoes, linhaDasVedacoes } from './simples-vedacoes.js';
 import { resumoDaEmpresa as resumoDoControle, mapaDosMeses, estadoDoMes, dominioPorMes, andamentoDaEmpresa, problemasDoMes, folhaCalculada, CAMPOS_DOMINIO, ultimoFechavel } from './contabil-controle.js';
@@ -302,6 +304,26 @@ export async function carregarEstudo({ ler, cliente, cadastroDe = null, hoje = n
         if (!est.pelaPonte.includes('piscofins')) est.pelaPonte.push('piscofins');
       });
     });
+    // O ICMS das vendas e o crédito das compras que o Domínio mostra (a marca `icms` da origem, 09/12/2026): entram onde o
+    // estudo ainda está no padrão, com a mesma atividade e a mesma venda com ICMS-ST (a alíquota medida é sobre ela) e fora
+    // do restaurante. O imposto embutido nas compras, que seguia o crédito de ICMS, fica com o número que a conta usava
+    if (!est.entrada.rda) {
+      const icms = () => { if (!est.pelaPonte.includes('icms')) est.pelaPonte.push('icms'); };
+      const ia = est.entrada.atividades.findIndex(a => TIPOS[a.tipo] && TIPOS[a.tipo].tributo === 'icms');
+      const a = ia >= 0 ? est.entrada.atividades[ia] : null, aSis = ia >= 0 ? sis.entrada.atividades[ia] : null;
+      const igual = !!(a && aSis && aSis.tipo === a.tipo && (num(a.pctST) || 0) === (num(aSis.pctST) || 0) && !((num(a.redIcms) || 0) > 0));
+      const noPadrao = k => !est.origens[k] || est.origens[k].fonte === 'padrao';
+      const kv = 'atividades.' + ia + '.aliqIcms', hv = igual ? sis.origens[kv] : null;
+      if (hv && hv.icms && noPadrao(kv)) { a.aliqIcms = aSis.aliqIcms; est.origens[kv] = hv; icms(); }
+      const hc = igual ? sis.origens.aliqCreditoIcms : null;
+      if (hc && hc.icms && noPadrao('aliqCreditoIcms')) {
+        if (num(est.entrada.pctImpostoEmbutido) == null) {
+          const antes = num(est.entrada.aliqCreditoIcms) != null ? num(est.entrada.aliqCreditoIcms) : PADROES.aliqCreditoIcms;
+          est.entrada.pctImpostoEmbutido = antes; est.origens.pctImpostoEmbutido = origemDoEmbutido(antes);
+        }
+        est.entrada.aliqCreditoIcms = sis.entrada.aliqCreditoIcms; est.origens.aliqCreditoIcms = hc; icms();
+      }
+    }
   } else {
     est.entrada = comPadroes(sis.entrada); est.origens = { ...ORIGENS_PADRAO, ...sis.origens }; est.conferencia = sis.conferencia;
   }

@@ -10,7 +10,7 @@
 // quanto o lucro teria de andar pra decisão virar entre o Presumido e o Real (viradaDoLucro).
 // Rodar com: node tests/comparativo-estudo.test.mjs
 import { comparar } from '../assets/js/comparativo-motor.js';
-import { sinaisDaContabilidade } from '../assets/js/comparativo-roteiro.js';
+import { sinaisDaContabilidade, AUTOMATICO } from '../assets/js/comparativo-roteiro.js';
 import { PADROES, comPadroes, ORIGENS_PADRAO, CAMPOS, erroSemTabela, entradaDoMotor, carregarEstudo, estudoGravado, contaDoEstudo, situacaoComGrupo,
   oQueMuda, avisosDoEstudo, alertaDoLimite, resumoParaGravar, aplicarESe, E_SE, objetivoDoEstudo, opcoesDeObjetivo, alertaDasVedacoes, contabilDoEstudo,
   perguntaDaConfirmacao, pedirConfirmacao, ERRO_AO_PERGUNTAR, viradaDoLucro, ESTOQUE_PLAUSIVEL, METODO_DO_SISTEMA, atualizarDoSistema } from '../assets/js/comparativo-estudo.js';
@@ -575,16 +575,17 @@ console.log('O PIS/Cofins pela apuração do Domínio e quanto falta pro resulta
     && est.origens['atividades.0.pctAliqZero'].fonte === 'ponte' && est.origens['atividades.0.pctAliqZero'].apuracao === true && /pela apuração do PIS\/Cofins de out\/25 a set\/26/.test(est.origens['atividades.0.pctAliqZero'].texto), JSON.stringify(est.origens['atividades.0.pctAliqZero']));
   const conta = contaDoEstudo({ ...est, entrada: { ...est.entrada, objetivo: 'presumido_real' }, aliq2027: ALIQ, hoje: '2026-11-12' });
   const mPc = conta.roteiro.fases.flatMap(f => f.missoes).find(m => m.id === 'piscofins');
-  chk('a missão do PIS/Cofins vem cumprida pela ponte, com o que a venda paga desde abril', mPc.estado === 'feita' && mPc.como === 'veio do Domínio pela ponte' && /das vendas com alíquota zero: em 2026, R\$\s1\.363 no Presumido\. Desde abril de 2026 a alíquota zero de fora da Cesta Básica Nacional/.test(mPc.texto), mPc.texto);
+  chk('a missão do PIS/Cofins vem cumprida pela ponte, com o que a venda paga desde abril', mPc.estado === 'feita' && mPc.como === 'veio do Domínio pela ponte' && /das vendas com alíquota zero: em 2026, R\$\s1\.478 no Presumido\. Desde abril de 2026 a alíquota zero de fora da Cesta Básica Nacional/.test(mPc.texto), mPc.texto);
   // o estudo gravado com a alíquota zero no padrão recebe a da apuração; o que a equipe digitou ou conferiu fica
   const gravado = (ativ, origens) => [{ id: 'e8', cliente_id: 'c8', entrada: { v: 1, entrada: { atividades: [{ tipo: 'industria', receita: 600000, ...ativ }], regimeAtual: 'presumido', objetivo: 'presumido_real', compras: 360000 }, origens },
     atualizado_em: '2026-11-12T10:00:00Z', atualizado_por: 'financeiro@macedoereis.com.br' }];
   const g1 = (await abrir(gravado({}, { 'atividades.0.pctAliqZero': { fonte: 'padrao', texto: 'padrão: nenhuma — confira' } }))).est;
-  chk('o gravado com a alíquota zero no padrão ganha a da apuração (a tela grava de novo)', g1.estudoId === 'e8' && g1.entrada.atividades[0].pctAliqZero === 100 && g1.origens['atividades.0.pctAliqZero'].apuracao === true && g1.pelaPonte.join() === 'piscofins', JSON.stringify([g1.entrada.atividades[0], g1.pelaPonte]));
+  chk('o gravado com a alíquota zero no padrão ganha a da apuração (a tela grava de novo)', g1.estudoId === 'e8' && g1.entrada.atividades[0].pctAliqZero === 100 && g1.origens['atividades.0.pctAliqZero'].apuracao === true && g1.pelaPonte.join() === 'piscofins,icms'
+    && g1.entrada.atividades[0].aliqIcms === 10 && g1.origens['atividades.0.aliqIcms'].icms === true, JSON.stringify([g1.entrada.atividades[0], g1.pelaPonte]));
   const g2 = (await abrir(gravado({ pctAliqZero: 40 }, { 'atividades.0.pctAliqZero': { fonte: 'digitado', texto: 'digitado' } }))).est;
   const g3 = (await abrir(gravado({ pctAliqZero: 0 }, { 'atividades.0.pctAliqZero': { fonte: 'confirmado', texto: 'conferido' } }))).est;
   chk('a alíquota zero digitada ou conferida pela equipe fica como está', g2.entrada.atividades[0].pctAliqZero === 40 && g2.origens['atividades.0.pctAliqZero'].fonte === 'digitado' && g3.entrada.atividades[0].pctAliqZero === 0
-    && g3.origens['atividades.0.pctAliqZero'].fonte === 'confirmado' && !g2.pelaPonte.length && !g3.pelaPonte.length);
+    && g3.origens['atividades.0.pctAliqZero'].fonte === 'confirmado' && !g2.pelaPonte.includes('piscofins') && !g3.pelaPonte.includes('piscofins'));
 
   // ---------- quanto o lucro teria de andar pra decisão virar (viradaDoLucro) ----------
   // o comércio do Presumido de R$ 1 milhão com R$ 500 mil de compras: o Real empata com o Presumido com lucro de R$ 95.000
@@ -663,6 +664,49 @@ console.log('A empresa que veio de outro escritório: os meses de antes e o estu
   const g3 = (await abrir(velho(METODO_DO_SISTEMA))).est;
   chk('o gravado com a regra de agora não muda sozinho', g3.entrada.atividades[0].receita === 1200000 && g3.entrada.folha === 17000 && g3.entrada.lucroDe === '2026-08' && !g3.pelaPonte.includes('metodo'));
   chk('atualizarDoSistema sem nada a trocar: false', atualizarDoSistema({ folha: 1 }, { folha: { fonte: 'digitado' } }, { entrada: { folha: 2 }, origens: { folha: { fonte: 'ponte' } } }) === false);
+}
+
+console.log('O ICMS das vendas e o crédito das compras pela ponte do Domínio (09/12/2026)');
+{
+  // o comércio do Presumido de R$ 50.000 por mês: R$ 4.500 de ICMS destacado nas vendas (9%) e R$ 2.700 creditado nas
+  // compras de R$ 30.000 (9%)
+  const COM = { id: 'c9', nome_principal: 'COMERCIO DO ICMS LTDA', nome_fantasia: null, documento: '99999999000199', tipo_pessoa: 'PJ', regime_tributario: 'Lucro Presumido', cidade: 'Igrejinha', uf: 'RS',
+    cnae_principal: '4744-0/01 - Comércio varejista de ferragens e ferramentas', cnaes_secundarios: [], natureza_juridica: '206-2 - Sociedade Empresária Limitada' };
+  const mes = i => new Date(Date.UTC(2025, 10 + i, 1)).toISOString().slice(0, 7);
+  const linha = i => ({ codigo: 900, cliente_id: 'c9', competencia: mes(i), receita_bruta: 50000, receita_mercadorias: 50000, receita_servicos: 0, receita_simples: null, compras: 30000, servicos_tomados: 0, ativo_e_consumo: 0,
+    salarios: 0, decimo_terceiro: 0, pro_labore_valor: 1621, icms_saidas: 4500, icms_st_saidas: 0, ipi_saidas: 0, icms_compras: 2700 });
+  const extras = { dominio_mensal: Array.from({ length: 12 }, (_, i) => linha(i)), contabil_empresas: [], contabil_meses: [], dominio_andamento: [], receita_empresas: [] };
+  const abrir = async (comparativos = []) => { const b = banco({ socios: [], extras, comparativos }); return { est: await carregarEstudo({ ler: b.ler, cliente: COM, hoje: '2026-12-09' }), log: b.log }; };
+  const { est, log } = await abrir();
+  chk('a leitura pede o ICMS das vendas e o das compras', log.some(x => x.t === 'dominio_mensal' && /\bicms_compras\b/.test(x.o.cols) && /\bicms_saidas\b/.test(x.o.cols)));
+  chk('o estudo novo: o ICMS das vendas e o crédito das compras medidos (9%), o embutido nos 12% de antes', est.entrada.atividades[0].aliqIcms === 9 && est.origens['atividades.0.aliqIcms'].icms === true
+    && est.entrada.aliqCreditoIcms === 9 && est.origens.aliqCreditoIcms.fonte === 'ponte' && est.entrada.pctImpostoEmbutido === 12 && est.origens.pctImpostoEmbutido.fonte === 'padrao' && !est.pelaPonte.length,
+    JSON.stringify([est.entrada.atividades[0], est.entrada.aliqCreditoIcms, est.entrada.pctImpostoEmbutido, est.pelaPonte]));
+  const conta = contaDoEstudo({ ...est, entrada: { ...est.entrada, objetivo: 'presumido_real' }, aliq2027: ALIQ, hoje: '2026-12-09' });
+  const fontes = conta.roteiro.fases.flatMap(f => f.fontes || []);
+  const fc = fontes.find(x => x.id === 'credito'), fi = fontes.find(x => x.id === 'icms');
+  chk('"O que usar nesta fase": o crédito e o ICMS das vendas vêm da ponte, sozinhos', fc && fc.estado === 'tem' && fc.auto === AUTOMATICO.ponte && fi && fi.estado === 'tem' && fi.auto === AUTOMATICO.ponte, JSON.stringify([fc, fi]));
+  const resto = conta.roteiro.fases.flatMap(f => f.missoes).find(m => m.id === 'resto');
+  chk('nos outros padrões, nem o ICMS das vendas nem o crédito', !resto || !/ICMS/.test(resto.texto), resto && resto.texto);
+  // sem o ICMS na ponte: os dois no padrão, e o "O que usar" diz que a ponte traz só das empresas do Presumido e do Real
+  const semIcms = { ...extras, dominio_mensal: extras.dominio_mensal.map(l => ({ ...l, icms_saidas: null, icms_compras: null })) };
+  const e0 = await carregarEstudo({ ler: banco({ socios: [], extras: semIcms }).ler, cliente: COM, hoje: '2026-12-09' });
+  const f0 = contaDoEstudo({ ...e0, entrada: { ...e0.entrada, objetivo: 'presumido_real' }, aliq2027: ALIQ, hoje: '2026-12-09' }).roteiro.fases.flatMap(f => f.fontes || []);
+  chk('sem o ICMS na ponte: os dois no padrão, com o porquê', e0.origens.aliqCreditoIcms.fonte === 'padrao' && e0.entrada.pctImpostoEmbutido == null
+    && f0.find(x => x.id === 'credito').auto === AUTOMATICO.icms && f0.find(x => x.id === 'icms').auto === AUTOMATICO.icms);
+  // o estudo gravado
+  const gravado = (extra, origens) => [{ id: 'e9', cliente_id: 'c9', entrada: { v: 1, entrada: { atividades: [{ tipo: 'comercio', receita: 600000, aliqIcms: 17, ...((extra && extra.ativ) || {}) }], regimeAtual: 'presumido', objetivo: 'presumido_real',
+    compras: 360000, aliqCreditoIcms: 12, ...((extra && extra.e) || {}) }, origens }, atualizado_em: '2026-12-01T10:00:00Z', atualizado_por: 'financeiro@macedoereis.com.br' }];
+  const P = { 'atividades.0.aliqIcms': { fonte: 'padrao', texto: 'padrão: 17%, a interna do RS' }, aliqCreditoIcms: { fonte: 'padrao', texto: 'padrão: 12% — confira' } };
+  const g1 = (await abrir(gravado(null, P))).est;
+  chk('o gravado no padrão ganha os dois medidos, e o embutido fica no que a conta usava (12%): a tela grava de novo', g1.estudoId === 'e9' && g1.entrada.atividades[0].aliqIcms === 9 && g1.entrada.aliqCreditoIcms === 9
+    && g1.origens.aliqCreditoIcms.icms === true && g1.entrada.pctImpostoEmbutido === 12 && g1.origens.pctImpostoEmbutido.fonte === 'padrao' && g1.pelaPonte.join() === 'icms', JSON.stringify([g1.entrada, g1.pelaPonte]));
+  const g2 = (await abrir(gravado({ e: { aliqCreditoIcms: 10 }, ativ: { aliqIcms: 12 } }, { 'atividades.0.aliqIcms': { fonte: 'digitado', texto: 'digitado' }, aliqCreditoIcms: { fonte: 'confirmado', texto: 'conferido' } }))).est;
+  chk('o digitado ou conferido pela equipe fica', g2.entrada.atividades[0].aliqIcms === 12 && g2.entrada.aliqCreditoIcms === 10 && !g2.pelaPonte.includes('icms') && g2.entrada.pctImpostoEmbutido == null);
+  const g3 = (await abrir(gravado({ ativ: { pctST: 30 } }, { ...P, 'atividades.0.pctST': { fonte: 'digitado', texto: 'digitado' } }))).est;
+  chk('com outra venda com ICMS-ST no estudo (a alíquota medida é sobre a do sistema): fica como está', g3.entrada.atividades[0].aliqIcms === 17 && g3.entrada.aliqCreditoIcms === 12 && !g3.pelaPonte.includes('icms'));
+  const g4 = (await abrir(gravado({ e: { pctImpostoEmbutido: 15 } }, P))).est;
+  chk('o imposto embutido que o estudo já tinha fica', g4.entrada.pctImpostoEmbutido === 15 && g4.entrada.aliqCreditoIcms === 9);
 }
 
 console.log('\n' + (falhas ? falhas + ' falha(s)' : 'tudo certo'));

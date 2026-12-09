@@ -1058,20 +1058,27 @@ def main():
            and oz == 'Domínio, pela ponte: pela apuração do PIS/Cofins de out/25 a set/26, a venda é de alíquota zero (ou isenta) e recolhe 10% da alíquota desde abril de 2026 (0,37% da receita sem o ICMS)',
            f'sem o CST em toda a venda, a alíquota zero vem da apuração do PIS/Cofins do Domínio: {qa.input_value(PZ)}% ({oz[:70]}…)')
         ok(not qa.is_checked('#f_atividades_0_aliqZeroCesta'), 'a marca da Cesta Básica Nacional segue desmarcada: quem diz é a equipe')
+        # 09/12/2026: o ICMS das vendas é o destacado nas notas (R$ 5.000 de R$ 50.000 por mês: 10%), não os 17% do padrão
+        oi = texto(qa, '.ct-orig[data-orig="atividades.0.aliqIcms"]')
+        ok(qa.input_value('#f_atividades_0_aliqIcms') == '10' and qa.get_attribute('.ct-orig[data-orig="atividades.0.aliqIcms"]', 'data-fonte') == 'ponte'
+           and oi == 'Domínio, pela ponte: o ICMS destacado nas notas de venda é 10% das vendas de mercadoria, de out/25 a set/26',
+           f'o ICMS das vendas vem das notas do Domínio: {qa.input_value("#f_atividades_0_aliqIcms")}% ({oi})')
         # a missão da confirmação: o custo que só a contabilidade tem
         mc = texto(qa, '#fase .ct-m[data-id="contabil"]')
         ok('A contabilidade tem R$' in mc and 'de custo ou despesa além das notas e da folha' in mc and 'Pergunte o que é: a depreciação, os juros, o ajuste do estoque, lançamento de outro período.' in mc
            and 'Pela contabilidade, o resultado no Real é prejuízo de R$' in mc, f'a confirmação diz o custo que só a contabilidade tem ({mc[mc.find("Pela contabilidade"):][:150]}…)')
-        # o que muda o resultado: quanto do custo teria de ser estoque, contra as compras (R$ 313.400,33, 87% dos R$ 360.000)
+        # o que muda o resultado: quanto do custo teria de ser estoque, contra as compras (R$ 318.031,35, 88% dos R$ 360.000 —
+        # desde 09/12/2026 com o ICMS destacado nas notas, 10% das vendas; com os 17% do padrão, eram R$ 313.400,33 e 87%)
         mu = [t.replace('\xa0', ' ') for t in qa.locator('#resultado .ct-bloco li').all_inner_texts()]
         virada = [t for t in mu if t.startswith('Pra o Presumido ficar mais barato que o Real em 2027')]
-        ok(len(virada) == 1 and 'o lucro do Real teria de subir R$ 313.400,33' in virada[0] and virada[0].endswith('São 87% das compras dos 12 meses (R$ 360.000,00).'),
+        ok(len(virada) == 1 and 'o lucro do Real teria de subir R$ 318.031,35' in virada[0] and virada[0].endswith('São 88% das compras dos 12 meses (R$ 360.000,00).'),
            f'o que muda o resultado: quanto do custo teria de ser estoque pra virar ({virada[0][-70:] if virada else mu})')
         ok(qa.locator('#resultado .ct-bloco li.ct-muda', has_text='Pra o Presumido ficar mais barato').count() == 0, 'longe de um quarto das compras, a linha sai sem o amarelo')
-        # a missão do PIS/Cofins vem cumprida pela ponte, e a conta de 2026 do Presumido não cobra os 3,65% de tudo
+        # a missão do PIS/Cofins vem cumprida pela ponte, e a conta de 2026 do Presumido não cobra os 3,65% de tudo (0,365% da
+        # receita sem o ICMS destacado, de abril a dezembro: R$ 1.478)
         qa.click('#trilha button[data-fase="2"]')
         mp = texto(qa, '#fase .ct-m[data-id="piscofins"]')
-        ok(qa.get_attribute('#fase .ct-m[data-id="piscofins"]', 'data-estado') == 'feita' and 'veio do Domínio pela ponte' in mp and 'em 2026, R$ 1.363 no Presumido' in mp, f'a missão do PIS/Cofins vem cumprida pela ponte ({mp[:120]}…)')
+        ok(qa.get_attribute('#fase .ct-m[data-id="piscofins"]', 'data-estado') == 'feita' and 'veio do Domínio pela ponte' in mp and 'em 2026, R$ 1.478 no Presumido' in mp, f'a missão do PIS/Cofins vem cumprida pela ponte ({mp[:120]}…)')
         qa.wait_for_function("() => (window.__mockDb.comparativos || []).some(r => r.cliente_id === 'c7' && r.entrada.entrada.atividades[0].pctAliqZero === 100 && r.entrada.origens['atividades.0.pctAliqZero'].apuracao === true)", timeout=6000)
         ok(True, 'o estudo grava a alíquota zero com a origem da apuração')
         qa.close()

@@ -141,6 +141,8 @@ export const AUTOMATICO = {
   resultado: 'Automático: a ponte do Domínio traz o resultado de cada mês, e o lucro entra até onde o Controle das contabilidades dá a contabilidade como feita.',
   semResultado: 'A ponte do Domínio ainda não leu o resultado da contabilidade desta empresa: por enquanto, digite o lucro da DRE.',
   cst: 'A ponte do Domínio traz quando os itens das notas têm a situação tributária do PIS/Cofins (o CST) ou, sem ela, quando a apuração do PIS/Cofins do Domínio fecha sozinha (toda a venda na base, ou a alíquota zero que recolhe 10% desde abril de 2026); senão, pelo relatório.',
+  // 09/12/2026: o ICMS destacado nas notas de venda e o creditado nas de compra (icmsDaPonte, em comparativo-dados.js)
+  icms: 'A ponte do Domínio traz o ICMS das notas da empresa do Presumido e do Real (o restaurante segue a regra da refeição); nas outras, pelo relatório.',
   contrato: 'As pontes não trazem: está no contrato.',
   conversa: 'Nenhum sistema tem: é conversa com o cliente.'
 };
@@ -549,7 +551,7 @@ export function fontesDoEstudo({ entrada = {}, origens = {}, comparacao = null, 
     add('premissas', { id: 'credito', info: 'O crédito de ICMS das compras', estado: padrao('aliqCreditoIcms') ? 'padrao' : 'tem', campo: 'aliqCreditoIcms',
       situacao: padrao('aliqCreditoIcms') ? 'no padrão: ' + pct(num(e.aliqCreditoIcms, 12), 2) + '% das compras' : como('aliqCreditoIcms'),
       onde: 'Domínio Escrita Fiscal: a apuração do ICMS (o crédito das entradas) ou as notas de entrada em XML.',
-      auto: AUTOMATICO.dominio });
+      auto: fonte('aliqCreditoIcms') === 'ponte' ? AUTOMATICO.ponte : AUTOMATICO.icms });
   }
   if (temIcms) {
     const ks = comRec.filter(x => tributo(x.a) === 'icms').map(x => 'atividades.' + x.i + '.aliqIcms');
@@ -558,7 +560,7 @@ export function fontesDoEstudo({ entrada = {}, origens = {}, comparacao = null, 
       estado: noPadrao.length ? 'padrao' : 'tem', campo: ks[0], situacao: noPadrao.length ? 'no padrão' : como(ks[0]),
       onde: 'Domínio Escrita Fiscal: o Acompanhamento de Saídas (as vendas com ST, CFOP x401 a x405) e a apuração do ICMS' +
         (restaurante ? '; a opção do restaurante no regime geral (o RDA, a base reduzida ou o crédito presumido), na apuração ou com o cliente.' : '.'),
-      auto: AUTOMATICO.dominio });
+      auto: ks.length && ks.every(k => fonte(k) === 'ponte') ? AUTOMATICO.ponte : AUTOMATICO.icms });
   }
   if (geral && temIcms && comparacao && comparacao.anos[0] && comparacao.anos[0].ano < 2027) {
     // as vendas com alíquota zero (a cesta básica) ficam no padrão até alguém conferir; a revenda monofásica vem do sistema

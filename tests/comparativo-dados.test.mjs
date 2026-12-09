@@ -8,7 +8,7 @@ import { entradaDoSistema, aplicarRelatorios, premissasParaTestar, prazosDaEscol
   pareceFolha, cnpjsDoCabecalho, juntarFolha, folhaDoAno, aplicarFolha, mesesDaPonte, seriePonte, somaDaPonte, objetivoSugerido, porQueDoObjetivo, objetivoValido, doRegimeGeral, simplesNoEstudo,
   presuncaoPeloCnae, periodoCurto, mesesDeAte, janelaDaReceita, periodoDaDre, dreSugerida,
   CAMPOS_PONTE, CAMPOS_PISCOFINS, CAMPOS_RESULTADO, pisCofinsDaPonte, cstVale, resultadoDaPonte, listaDoResultado, lucroDaPonte, aplicarLucroDaPonte, origemDoLucroDaPonte,
-  CAMPOS_APURACAO, apuracaoPisCofins, MES_LC224, aberturaDaPonte, ATIVO_FISCAL, ATIVO_FOLHA, antesDoEscritorio, serieComAntes } from '../assets/js/comparativo-dados.js';
+  CAMPOS_APURACAO, apuracaoPisCofins, MES_LC224, aberturaDaPonte, ATIVO_FISCAL, ATIVO_FOLHA, antesDoEscritorio, serieComAntes, icmsDaPonte, ICMS_TETO, CAMPOS_ICMS } from '../assets/js/comparativo-dados.js';
 import { comparar, testarPremissas } from '../assets/js/comparativo-motor.js';
 
 let falhas = 0, total = 0;
@@ -683,13 +683,14 @@ console.log('=== o PIS/Cofins pela apuração do Domínio, quando o CST das nota
   ok('sem conclusão: segue no padrão a conferir, com o que as notas e a apuração mostram', gn.entrada.atividades[0].pctAliqZero === undefined && gn.origens['atividades.0.pctAliqZero'].fonte === 'padrao'
     && gn.origens['atividades.0.pctAliqZero'].texto === 'padrão: nenhuma — confira (só 60% das vendas têm o CST do PIS/Cofins nas notas do Domínio; pela apuração do PIS/Cofins de out/25 a set/26, 90% da receita sem o ICMS entrou na base cheia)',
     gn.origens['atividades.0.pctAliqZero']);
-  // a conta de 2026 do Presumido: só os 10% da alíquota, de abril a dezembro. A conta tira o ICMS pelo padrão dela (17% das
-  // vendas, não o destacado): 0,365% de R$ 498.000 (600.000 − 17%) × 9/12 = R$ 1.363,28 — no padrão, seriam 3,65% de
-  // R$ 498.000 = R$ 18.177,00
+  // a conta de 2026 do Presumido: só os 10% da alíquota, de abril a dezembro. Desde 09/12/2026 a conta tira o ICMS destacado
+  // nas notas (10% das vendas, icmsDaPonte), a mesma base da apuração: 0,365% de R$ 540.000 (600.000 − 10%) × 9/12 =
+  // R$ 1.478,25 — no padrão, seriam 3,65% de R$ 540.000 = R$ 19.710,00 (antes, com o ICMS de 17% do padrão, R$ 1.363,28 e
+  // R$ 18.177,00)
   const cg = comparar({ ...g.entrada, regimes: ['presumido', 'real'] });
   const pisCofins = r => r.itens.filter(i => i.tributo === 'PIS' || i.tributo === 'Cofins').reduce((t, i) => t + i.valor, 0);
-  ok('a conta do Presumido de 2026: PIS/Cofins de R$ 1.363,28 (0,365% da receita sem o ICMS, de abril a dezembro), não os R$ 18.177,00 de 3,65% em tudo', cg.anos[0].ano === 2026 && perto(pisCofins(cg.anos[0].presumido), 1363.275, 0.01)
-    && perto(pisCofins(comparar({ ...gn.entrada, regimes: ['presumido', 'real'] }).anos[0].presumido), 18177, 0.01), pisCofins(cg.anos[0].presumido));
+  ok('a conta do Presumido de 2026: PIS/Cofins de R$ 1.478,25 (0,365% da receita sem o ICMS destacado, de abril a dezembro), não os R$ 19.710,00 de 3,65% em tudo', cg.anos[0].ano === 2026 && perto(pisCofins(cg.anos[0].presumido), 1478.25, 0.01)
+    && perto(pisCofins(comparar({ ...gn.entrada, regimes: ['presumido', 'real'] }).anos[0].presumido), 19710, 0.01), pisCofins(cg.anos[0].presumido));
   ok('a base acima da receita: a origem diz o porquê provável', /156% da receita sem o ICMS entrou na base cheia \(a base passa da receita: regime de caixa ou meses apurados juntos\)\)$/.test(
     entradaDoSistema({ cliente: ind, dominio: doze(() => ({ base_pis_cofins: 70200, pis_apurado: 456.3, cofins_apurada: 2106, pis_cofins_a_recolher: 2562.3 })) }).origens['atividades.0.pctAliqZero'].texto));
   // o Real (não cumulativo: o saldo tem crédito) não usa a apuração; e o CST completo segue valendo na frente
@@ -811,6 +812,68 @@ console.log('=== os meses de antes de a empresa vir pro escritório (27/11/2026)
     const sempre = mesesDeAte('2025-11', '2026-10').map(c => ({ competencia: c, total: 100000 }));
     const js = janelaDaReceita(sempre); return js.dre === '2025-11' && js.estimados.length === 0 && js.cobertos.size === 0;
   })());
+}
+
+console.log('=== o ICMS das vendas e o crédito das compras pela ponte (09/12/2026) ===');
+{
+  // o comércio do Presumido de R$ 50.000 por mês: R$ 4.500 de ICMS destacado nas vendas (9%) e R$ 2.700 creditado nas
+  // compras de R$ 30.000 (9%)
+  const mes = (i, extra = {}) => ({ codigo: 7, competencia: new Date(Date.UTC(2025, 9 + i, 1)).toISOString().slice(0, 7), receita_bruta: 50000, receita_mercadorias: 50000, receita_servicos: 0,
+    compras: 30000, servicos_tomados: 0, ativo_e_consumo: 0, icms_saidas: 4500, icms_compras: 2700, ...extra });
+  const doze = f => Array.from({ length: 12 }, (_, i) => mes(i, f ? f(i) : {}));
+  const ic = icmsDaPonte(doze());
+  ok('icmsDaPonte: 9% das vendas e 9% das compras, nos 12 meses', ic.vendas.n === 12 && ic.vendas.de === '2025-10' && ic.vendas.ate === '2026-09' && ic.vendas.base === 600000 && ic.vendas.icms === 54000
+    && perto(ic.vendas.taxa, 0.09, 1e-12) && ic.credito.n === 12 && ic.credito.base === 360000 && ic.credito.icms === 32400 && perto(ic.credito.taxa, 0.09, 1e-12), ic);
+  ok('a leitura do estudo pede o ICMS das vendas e o das compras', CAMPOS_ICMS.every(c => CAMPOS_PONTE.includes(c)) && CAMPOS_PONTE.includes('icms_saidas') && ICMS_TETO === 0.3);
+  ok('só os meses que a ponte leu (a ponte antiga, sem o bloco, fica fora); com menos de 3, nada daquela parte', (() => {
+    const v = icmsDaPonte(doze(i => (i < 10 ? { icms_saidas: null } : {})));
+    const w = icmsDaPonte(doze(i => (i < 9 ? { icms_saidas: null, icms_compras: null } : { icms_saidas: 6000 })));
+    return v.vendas === null && v.credito.n === 12 && w.vendas.n === 3 && w.vendas.de === '2026-07' && perto(w.vendas.taxa, 0.12, 1e-12) && w.credito.n === 3; })());
+  ok('sem venda de mercadoria nem compras: nada', icmsDaPonte(doze(() => ({ receita_mercadorias: 0, compras: 0 }))) === null && icmsDaPonte([]) === null && icmsDaPonte(null) === null);
+
+  const pres = { regime_tributario: 'Lucro Presumido', cnae_principal: '4744-0/01 - Comércio varejista de ferragens e ferramentas', uf: 'RS' };
+  const g = entradaDoSistema({ cliente: pres, dominio: doze() });
+  const a0 = g.entrada.atividades[0], oi = g.origens['atividades.0.aliqIcms'];
+  ok('no Presumido: o ICMS das vendas é o destacado (9%), com a origem da ponte e a marca', a0.tipo === 'comercio' && a0.aliqIcms === 9 && oi.fonte === 'ponte' && oi.icms === true
+    && oi.texto === 'Domínio, pela ponte: o ICMS destacado nas notas de venda é 9% das vendas de mercadoria, de out/25 a set/26', oi);
+  ok('e o crédito das compras é o creditado (9%); o imposto embutido nas compras fica nos 12% do padrão', g.entrada.aliqCreditoIcms === 9 && g.origens.aliqCreditoIcms.fonte === 'ponte' && g.origens.aliqCreditoIcms.icms === true
+    && g.origens.aliqCreditoIcms.texto === 'Domínio, pela ponte: o ICMS creditado nas notas de compra é 9% das compras, de out/25 a set/26'
+    && g.entrada.pctImpostoEmbutido === 12 && g.origens.pctImpostoEmbutido.fonte === 'padrao' && g.origens.pctImpostoEmbutido.texto === 'padrão: 12% — confira', [g.entrada.aliqCreditoIcms, g.origens.aliqCreditoIcms, g.entrada.pctImpostoEmbutido]);
+  ok('medidos, os dois saem do teste das premissas', !premissasParaTestar(g.entrada, g.origens, ['presumido', 'real']).some(t => t.campo === 'aliqCreditoIcms' || /aliqIcms$/.test(t.campo))
+    && premissasParaTestar(entradaDoSistema({ cliente: pres, dominio: doze(() => ({ icms_saidas: null, icms_compras: null })) }).entrada, entradaDoSistema({ cliente: pres, dominio: doze(() => ({ icms_saidas: null, icms_compras: null })) }).origens, ['presumido', 'real'])
+      .filter(t => t.campo === 'aliqCreditoIcms' || /aliqIcms$/.test(t.campo)).length === 2);
+  // a conta do ICMS de 2026 no Presumido: R$ 54.000 de débito (9% de R$ 600.000) menos R$ 32.400 de crédito (9% de
+  // R$ 360.000) = R$ 21.600 — no padrão, 17% e 12%: R$ 102.000 − R$ 43.200 = R$ 58.800
+  const icmsDe = r => r.itens.filter(i => i.tributo === 'ICMS').reduce((t, i) => t + i.valor, 0);
+  const cg = comparar({ ...g.entrada, regimes: ['presumido', 'real'] });
+  const cp = comparar({ ...g.entrada, aliqCreditoIcms: 12, atividades: g.entrada.atividades.map(a => ({ ...a, aliqIcms: 17 })), regimes: ['presumido', 'real'] });
+  ok('a conta do ICMS de 2026 no Presumido: R$ 21.600 (o destacado menos o creditado), não os R$ 58.800 do padrão', perto(icmsDe(cg.anos[0].presumido), 21600, 0.01) && perto(icmsDe(cp.anos[0].presumido), 58800, 0.01),
+    [icmsDe(cg.anos[0].presumido), icmsDe(cp.anos[0].presumido)]);
+  // com a venda com ICMS-ST que o caso da Reforma mediu (25%): a alíquota vira a que dá o mesmo ICMS sobre a venda sem ST
+  // (9% ÷ 0,75 = 12%), e o crédito também, sobre as compras sem ST — a conta dá os mesmos R$ 21.600
+  const gs = entradaDoSistema({ cliente: pres, caso: { sim_obs: { input: {}, dominio: { vendas: { mercadorias: 600000, st: 150000 } } } }, dominio: doze() });
+  const as = gs.entrada.atividades[0];
+  ok('com 25% da venda com ICMS-ST: 12% sobre a venda sem ST e sobre as compras sem ST, o mesmo ICMS', as.pctST === 25 && as.aliqIcms === 12 && gs.entrada.aliqCreditoIcms === 12
+    && / \(12% sobre a venda sem ICMS-ST, que a conta separa\)$/.test(gs.origens['atividades.0.aliqIcms'].texto) && / \(12% sobre as compras sem ICMS-ST\)$/.test(gs.origens.aliqCreditoIcms.texto)
+    && perto(icmsDe(comparar({ ...gs.entrada, regimes: ['presumido', 'real'] }).anos[0].presumido), 21600, 0.01), [as, gs.origens['atividades.0.aliqIcms']]);
+  const gb = entradaDoSistema({ cliente: pres, dominio: doze(() => ({ icms_saidas: 2000 })) });
+  const g12 = entradaDoSistema({ cliente: pres, dominio: doze(() => ({ icms_saidas: 6000 })) });
+  ok('o destacado abaixo de 10% (4%, 9%): a nota pede a parte das vendas com ICMS-ST, só com o Simples no estudo; com 12%, ou com o ST já medido, sem a nota', gb.entrada.atividades[0].aliqIcms === 4
+    && gb.notasSimples.some(n => /^O ICMS destacado nas vendas é 4% das vendas de mercadoria/.test(n)) && gb.notas.some(n => /ICMS destacado nas vendas é 4%/.test(n))
+    && g.notasSimples.some(n => /^O ICMS destacado nas vendas é 9%/.test(n)) && g12.entrada.atividades[0].aliqIcms === 12 && !g12.notas.some(n => /ICMS destacado nas vendas é/.test(n))
+    && !gs.notas.some(n => /ICMS destacado nas vendas é/.test(n)));
+  ok('no Real, o mesmo', entradaDoSistema({ cliente: { ...pres, regime_tributario: 'Lucro Real' }, dominio: doze() }).entrada.atividades[0].aliqIcms === 9);
+  const gsn = entradaDoSistema({ cliente: { ...pres, regime_tributario: 'Simples Nacional' }, dominio: doze(() => ({ receita_simples: 50000, receita_anexo_1: 50000 })) });
+  ok('no Simples, nada: a venda não destaca o ICMS e o creditado nas compras não é o crédito que ela teria', gsn.entrada.atividades[0].aliqIcms === undefined && gsn.origens['atividades.0.aliqIcms'].fonte === 'padrao'
+    && gsn.entrada.aliqCreditoIcms === undefined && gsn.origens.aliqCreditoIcms.fonte === 'padrao' && gsn.entrada.pctImpostoEmbutido === undefined, [gsn.entrada.atividades[0], gsn.origens.aliqCreditoIcms]);
+  const gr = entradaDoSistema({ cliente: { ...pres, cnae_principal: '5611-2/01 - Restaurantes e similares' }, dominio: doze() });
+  ok('o restaurante do RS fica com a regra da refeição (o RDA e a base reduzida a 60%)', gr.entrada.atividades[0].aliqIcms === 12 && gr.origens['atividades.0.aliqIcms'].fonte === 'padrao'
+    && gr.origens.aliqCreditoIcms.fonte === 'padrao' && gr.entrada.rda === 'melhor');
+  ok('o destacado acima de 30% das vendas não vale (o número não fecha): o das vendas fica no padrão, o das compras vale', (() => {
+    const x = entradaDoSistema({ cliente: pres, dominio: doze(() => ({ icms_saidas: 16000 })) });
+    return x.origens['atividades.0.aliqIcms'].fonte === 'padrao' && x.entrada.aliqCreditoIcms === 9; })());
+  const ge = entradaDoSistema({ cliente: pres, caso: { sim_obs: { input: { pctImpostoEmbutido: 15 } } }, dominio: doze() });
+  ok('o imposto embutido que o caso da Reforma mediu nas notas fica', ge.entrada.pctImpostoEmbutido === 15 && ge.origens.pctImpostoEmbutido.fonte === 'reforma' && ge.entrada.aliqCreditoIcms === 9);
 }
 
 console.log('\n' + (total - falhas) + ' de ' + total + ' conferências ok' + (falhas ? ' — ' + falhas + ' FALHA(S)' : ''));

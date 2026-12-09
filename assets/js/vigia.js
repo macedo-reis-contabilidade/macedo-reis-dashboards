@@ -37,6 +37,8 @@ export const ROTULOS = {
   dominio_prolabore_parado: 'Pró-labore que parou de ser calculado no Domínio',
   // 05/11/2026: o faturamento do Domínio contra o PGDAS da Receita
   dominio_pgdas_diferente: 'Faturamento do Domínio diferente do PGDAS',
+  // o Fator R (09/12/2026): vigia_regras_fator_r()
+  fator_r_anexo_diferente: 'PGDAS apurado num anexo que o fator r não dá', fator_r_troca_anexo: 'Fator r mudando de anexo',
   // as perguntas pra equipe (02/11/2026): vigia_regras_gerente() (o nome é só interno) — respondidas no cartão
   pergunta_aberta: 'Perguntas pra responder',
   // os Relatórios Vivos (29/10/2026): vigia_regras_relatorios()
