@@ -39,6 +39,11 @@ export const ROTULOS = {
   dominio_pgdas_diferente: 'Faturamento do Domínio diferente do PGDAS',
   // o Fator R (09/12/2026): vigia_regras_fator_r()
   fator_r_anexo_diferente: 'PGDAS apurado num anexo que o fator r não dá', fator_r_troca_anexo: 'Fator r mudando de anexo',
+  // os prazos do DP pela ponte do Domínio (10/12/2026): vigia_regras_dp_prazos() — o afastamento, só o DP e os sócios veem
+  dp_ferias_vencem: 'Férias pra conceder', dp_ferias_vencidas: 'Férias vencidas',
+  dp_experiencia_termina: 'Experiência terminando', dp_experiencia_vencida: 'Experiência que terminou e seguiu',
+  dp_afastamento: 'Afastamento passando de 15 dias', dp_esocial_recusado: 'eSocial recusado',
+  dp_esocial_pendente: 'eSocial sem resposta',
   // as perguntas pra equipe (02/11/2026): vigia_regras_gerente() (o nome é só interno) — respondidas no cartão
   pergunta_aberta: 'Perguntas pra responder',
   // os Relatórios Vivos (29/10/2026): vigia_regras_relatorios()

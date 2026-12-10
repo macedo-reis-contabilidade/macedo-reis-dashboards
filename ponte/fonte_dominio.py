@@ -3,8 +3,9 @@
 Cada bloco tem a sua consulta num arquivo em ponte/consultas/ — empresas.sql, folha.sql, fiscal.sql, contabil.sql,
 desde a versão 2 do pacote (05/11/2026) faturamento.sql, compras.sql e folha_valores.sql e, desde a versão 3 (também
 05/11/2026), origens.sql, cruzamentos.sql, saldos.sql, andamento.sql e encerramento.sql, desde a versão 4
-(09/11/2026), jornadas.sql e, desde a versão 5 (11/11/2026, o Comparativo tributário), saidas_cfop.sql,
-entradas_icms.sql, servicos_iss.sql, piscofins.sql, presumido.sql e resultado.sql.
+(09/11/2026), jornadas.sql, desde a versão 5 (11/11/2026, o Comparativo tributário), saidas_cfop.sql,
+entradas_icms.sql, servicos_iss.sql, piscofins.sql, presumido.sql e resultado.sql e, desde a versão 6 (10/12/2026, os
+prazos do DP no vigia), dp_ferias.sql, dp_experiencia.sql, dp_afastamentos.sql e dp_esocial.sql.
 Consulta que ainda tem a linha "-- A CONFERIR" não roda: o bloco fica de fora da rodada (vai pro `faltou` do
 pacote) e o resto segue. Sem a de empresas, a rodada não manda nada.
 
@@ -19,6 +20,8 @@ O que cada consulta recebe e devolve (o contrato está em fonte.py):
     encerramento.sql  ? = 1º de janeiro, ? = 31 de dezembro do ano (uma vez por ano lido)
     jornadas.sql   ? = hoje (date), ? = o salário do art. 8º da EC 141 (numeric) -> uma linha por empresa e GRUPO de
                    empregados (o grupo do contrato, fonte.GRUPO_JORNADAS), já contada (a foto do dia, uma vez por rodada)
+    dp_ferias.sql, dp_experiencia.sql, dp_afastamentos.sql, dp_esocial.sql  ? = hoje (date) -> uma linha por empresa,
+                   já contada, só das empresas com algum número (a foto do dia, uma vez por rodada)
 Se a consulta precisar das datas mais de uma vez, use um WITH no começo que as receba uma vez só.
 Os nomes das colunas do resultado têm que ser os do contrato (use AS); maiúscula ou minúscula tanto faz.
 
@@ -169,6 +172,19 @@ class FonteDominio(Fonte):
     # a versão 4 (09/11/2026): a jornada dos funcionários
     def jornadas(self, hoje, teto):
         return self._consultar('jornadas', (hoje, teto))
+
+    # a versão 6 (10/12/2026): os prazos do DP
+    def dp_ferias(self, hoje):
+        return self._consultar('dp_ferias', (hoje,))
+
+    def dp_experiencia(self, hoje):
+        return self._consultar('dp_experiencia', (hoje,))
+
+    def dp_afastamentos(self, hoje):
+        return self._consultar('dp_afastamentos', (hoje,))
+
+    def dp_esocial(self, hoje):
+        return self._consultar('dp_esocial', (hoje,))
 
     def fechar(self):
         if self._con is not None:

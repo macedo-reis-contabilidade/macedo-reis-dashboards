@@ -1,4 +1,4 @@
-"""O que a ponte lê do Domínio: dezenove funções, cada uma devolve uma lista de dicionários.
+"""O que a ponte lê do Domínio: vinte e três funções, cada uma devolve uma lista de dicionários.
 
     empresas()     -> codigo (o código da empresa no Domínio, número), documento (sem pontuação), nome, ativa
     folha(mes)     -> por empresa: codigo, funcionarios_ativos, admissoes, desligamentos, afastados,
@@ -50,6 +50,11 @@
                       controle, categoria, unidade) —, com a jornada (a semana, os minutos, o ciclo da escala) e quantos
                       empregados, afastados, com o sábado compensado e com o superior completo, e a soma dos salários do
                       grupo (CAMPOS_JORNADAS); `teto` é o salário do art. 8º da EC 141 do ano (teto_art8)
+    dp_ferias(hoje), dp_experiencia(hoje), dp_afastamentos(hoje), dp_esocial(hoje) -> as fotos do dia (desde a versão 6
+                      do pacote, 10/12/2026: os prazos do DP no vigia), uma linha por empresa, já somada, só das
+                      empresas com algum número: as férias que vencem pelo limite de gozo (CAMPOS_DP['dp_ferias']), o
+                      contrato de experiência que termina, o afastamento que passa de 15 dias (só contagens, sem o
+                      tipo) e o evento do eSocial recusado — quantos, nunca quem
 
 `mes` é a competência, 'AAAA-MM'; `ano`, o ano (número); `hoje`, a data da rodada. Uma linha por empresa no mês — já contado. Empresa sem
 linha no mês fica com os campos daquele bloco em branco (null) no pacote: a ponte nunca inventa um 0.
@@ -113,7 +118,19 @@ GRUPO_JORNADAS = ('codigo', 'jornada', 'horas_semana', 'horas_mes', 'forma', 'co
 # que num grupo de uma ou duas pessoas dizem de quem é — vão null (o sistema usa a média da empresa)
 GRUPO_MINIMO_JORNADA = 3
 CAMPOS_SO_GRUPO_GRANDE = ('salarios', 'afastados', 'superior', 'superior_teto')
-BLOCOS_FOTO = ('andamento', 'encerramento', 'jornadas')
+# a versão 6 (10/12/2026): os prazos do DP, uma foto do dia por bloco, uma linha por empresa — só contagens e o dia do
+# próximo prazo; o afastamento sem o tipo (é dado de saúde do funcionário de um cliente)
+CAMPOS_DP = {
+    'dp_ferias': ('ferias_vencem_60', 'ferias_vencem_30', 'ferias_vencidas', 'ferias_marcadas_60',
+                  'ferias_proximo_limite'),
+    'dp_experiencia': ('experiencia_10_dias', 'experiencia_prorrogavel', 'experiencia_vencida', 'experiencia_ativos',
+                       'experiencia_proximo_fim'),
+    'dp_afastamentos': ('afast_10_a_15', 'afast_16_a_45', 'afast_longos', 'afast_outros'),
+    'dp_esocial': ('esocial_recusados', 'esocial_pendentes', 'esocial_aceitos', 'esocial_ultimo_aceito'),
+}
+BLOCOS_DP = tuple(CAMPOS_DP)
+DATAS_DP = {'ferias_proximo_limite', 'experiencia_proximo_fim', 'esocial_ultimo_aceito'}
+BLOCOS_FOTO = ('andamento', 'encerramento', 'jornadas') + BLOCOS_DP
 ANOS_ENCERRAMENTO = 2   # os dois anos antes do de hoje
 
 # o 2º parâmetro do art. 8º da EC 141/2026: 2,5 × o teto do RGPS do ano (em 2026, 2,5 × R$ 8.475,55). Ano novo: ponha o
@@ -138,7 +155,8 @@ CAMPOS_INTEIROS = {'funcionarios_ativos', 'admissoes', 'desligamentos', 'afastad
                    'forma', 'controle', 'categoria', 'unidade', 'empregados', 'compensa_sabado', 'superior',
                    'superior_teto',
                    # a versão 5: a apuração por trimestre (1) ou por mês (0) e os lançamentos em conta de resultado
-                   'apuracao_trimestral', 'lanc_resultado'}
+                   'apuracao_trimestral', 'lanc_resultado'} | {
+    c for b in BLOCOS_DP for c in CAMPOS_DP[b] if c not in DATAS_DP}   # a versão 6: as contagens dos prazos do DP
 CAMPOS_VALOR = {'valor_saidas', 'valor_entradas', 'receita_lancada', 'folha_lancada', 'encargos_lancados',
                 'transitorias_valor'} | {
     c for b in ('faturamento', 'compras', 'folha_valores') + BLOCOS_V5 for c in CAMPOS_MES[b]
@@ -147,7 +165,7 @@ CAMPOS_NUMERO = {'horas_semana', 'horas_mes'}   # horas, com até duas casas (n�
 CAMPOS_SEMANA = {'semana'}                      # sete caracteres: T, C, F ou -
 CAMPOS_DATA = {'ultimo_lancamento', 'incluido_ate', 'banco_ate', 'banco_ultimo', 'banco_ultimo_geral', 'caixa_ate',
                'caixa_contador_ate', 'extrato_ate', 'conciliado_ate', 'fechamento_em', 'zerado_em',
-               'zerado_incluido_em'}
+               'zerado_incluido_em'} | DATAS_DP
 
 
 class ConsultaAConferir(Exception):
@@ -159,7 +177,7 @@ class ConsultaAConferir(Exception):
 
 
 class Fonte:
-    """O contrato. Cada fonte implementa as dezenove funções; fechar() solta o que estiver aberto."""
+    """O contrato. Cada fonte implementa as vinte e três funções; fechar() solta o que estiver aberto."""
 
     def empresas(self):
         raise NotImplementedError
@@ -216,6 +234,18 @@ class Fonte:
         raise NotImplementedError
 
     def jornadas(self, hoje, teto):
+        raise NotImplementedError
+
+    def dp_ferias(self, hoje):
+        raise NotImplementedError
+
+    def dp_experiencia(self, hoje):
+        raise NotImplementedError
+
+    def dp_afastamentos(self, hoje):
+        raise NotImplementedError
+
+    def dp_esocial(self, hoje):
         raise NotImplementedError
 
     def fechar(self):

@@ -9,7 +9,7 @@ import { posix } from 'node:path';
 import { createHash } from 'node:crypto';
 import { validarPacote, empresasDaCarteira, documento, hojeEmBrasilia, sha256Hex, iguais, LIMITES, VIAS } from '../supabase/functions/ponte/receita.js';
 import { criarServidor } from '../supabase/functions/ponte/servidor.js';
-import { validarPacoteDominio, LIMITES_DOMINIO, BLOCOS_DA_VERSAO, BLOCOS_DOMINIO, BLOCOS_DA_5 } from '../supabase/functions/ponte/dominio.js';
+import { validarPacoteDominio, LIMITES_DOMINIO, BLOCOS_DA_VERSAO, BLOCOS_DOMINIO, BLOCOS_DA_5, BLOCOS_DP, CAMPOS_DP } from '../supabase/functions/ponte/dominio.js';
 import { validarPacoteNotas, empresasAutorizadas, destinosDaConfig, dvDaChave, pareceCpf, semCpf, LIMITES_NOTAS, SEM_DESTINO, SEM_AUTORIZACAO, DESTINO_FORA } from '../supabase/functions/ponte/notas.js';
 import { validarPacoteEntradas, janelaDasEntradas, empresasDasEntradas, notasParaGravar, clientesParaVarrer, clientesDaSedif, LIMITES_ENTRADAS, SEM_SEDIF } from '../supabase/functions/ponte/entradas.js';
 import { validarPacoteSedif, notasDaEmpresa, docNorm, avulsa, LIMITES_SEDIF, NAO_E_DA_EMPRESA } from '../supabase/functions/ponte/sedif.js';
@@ -327,7 +327,7 @@ chk('a folha em reais vazia: 0 na empresa ativa, null na inativa (como a folha)'
     && r2.pacote.mensal.every(l => l.receita_bruta === null && l.compras === null && l.salarios === null), r2);
 }
 chk('na versão 1, bloco novo no faltou recusa o pacote (ela não tem esse bloco)', !!recusaD(p => { p.faltou = [{ bloco: 'compras', motivo: 'x' }]; }, 'faltou[0].bloco'));
-chk('versão 6 recusa o pacote', !!recusaD(p => { p.versao = 6; }, 'versao'));
+chk('versão 7 recusa o pacote', !!recusaD(p => { p.versao = 7; }, 'versao'));
 {
   const p = DOMINIO2();
   p.mensal.push({ codigo: 12, competencia: '2026-09', meses_rbt12: 2.5 });
@@ -594,6 +594,61 @@ chk('o faltou com os 18 blocos da versão 5 cabe (o limite é ' + LIMITES_DOMINI
     && a.venda_revenda === 1500.5 && a.venda_producao === 0 && a.lanc_resultado === 3 && a.resultado_antes_ir === 210.1 && a.pis_apurado === null && a.notas_saida === 0
     && Object.keys(b).length === 116 && b.lanc_resultado === 0 && b.resultado_antes_ir === null && b.venda_revenda === 0 && b.funcionarios_ativos === 0, r2.ok ? { a, b } : r2);
 }
+console.log('O pacote do Domínio, versão 6 (10/12/2026: os prazos do DP no vigia):');
+// a versão 6: a 10 com férias que vencem e uma vencida, uma experiência que termina em 3 dias, um afastamento no 12º dia
+// e um evento do eSocial recusado; a 12 com a experiência que terminou e seguiu e os aceitos do mês
+function DOMINIO6() {
+  const p = DOMINIO5();
+  p.versao = 6;
+  p.dp_ferias = [{ codigo: 10, ferias_vencem_60: 2, ferias_vencem_30: 1, ferias_vencidas: 1, ferias_marcadas_60: 0, ferias_proximo_limite: '2026-11-25', nome: 'FULANO DE TAL' }];
+  p.dp_experiencia = [
+    { codigo: 10, experiencia_10_dias: 1, experiencia_prorrogavel: 1, experiencia_vencida: 0, experiencia_ativos: 3, experiencia_proximo_fim: '2026-11-08' },
+    { codigo: 12, experiencia_10_dias: 0, experiencia_prorrogavel: 0, experiencia_vencida: 1, experiencia_ativos: 0, experiencia_proximo_fim: null }
+  ];
+  p.dp_afastamentos = [{ codigo: 10, afast_10_a_15: 1, afast_16_a_45: 0, afast_longos: null, afast_outros: 0, tipo: 'DOENÇA' }];
+  p.dp_esocial = [{ codigo: 10, esocial_recusados: 1, esocial_pendentes: 0, esocial_aceitos: 14, esocial_ultimo_aceito: '2026-11-04' },
+    { codigo: 12, esocial_recusados: 0, esocial_pendentes: 0, esocial_aceitos: 3, esocial_ultimo_aceito: '2026-11-02' }];
+  return p;
+}
+const v6 = validarPacoteDominio(DOMINIO6());
+const pz = v6.ok && v6.pacote.prazos_dp;
+chk('o pacote da versão 6 passa, com os quatro blocos dos prazos do DP marcados como lidos', v6.ok && v6.pacote.versao === 6
+  && BLOCOS_DP.every(b => v6.pacote.blocos_ok[b] === true) && pz.dp_ferias.length === 1 && pz.dp_experiencia.length === 2
+  && pz.dp_afastamentos.length === 1 && pz.dp_esocial.length === 2 && v6.linhas_recusadas === v5.linhas_recusadas, v6.ok ? v6.pacote.blocos_ok : v6);
+chk('cada item só com os campos do contrato, nessa ordem: o nome e o tipo que vieram ficam de fora',
+  v6.ok && BLOCOS_DP.every(b => pz[b].every(it => JSON.stringify(Object.keys(it)) === JSON.stringify(['codigo', ...CAMPOS_DP[b]])))
+  && !JSON.stringify(pz).includes('FULANO') && !JSON.stringify(pz).includes('DOENÇA'), pz);
+chk('a contagem em branco vira 0 (a linha só vem com algum número) e o dia sem prazo segue null',
+  v6.ok && pz.dp_afastamentos[0].afast_longos === 0 && pz.dp_experiencia[1].experiencia_proximo_fim === null
+  && pz.dp_ferias[0].ferias_proximo_limite === '2026-11-25', pz);
+chk('a versão 5 não tem os prazos do DP: as listas vão vazias e as marcas falsas (o banco não mexe neles)',
+  v5.ok && BLOCOS_DP.every(b => v5.pacote.prazos_dp[b].length === 0 && v5.pacote.blocos_ok[b] === false));
+chk('na versão 5, um bloco dos prazos do DP no faltou recusa o pacote (ela não tem esse bloco)',
+  !!recusaD(p => { p.versao = 5; p.faltou = [{ bloco: 'dp_ferias', motivo: 'x' }]; }, 'faltou[0].bloco'));
+{
+  const p = DOMINIO6(); p.faltou = [{ bloco: 'dp_esocial', motivo: 'erro na consulta' }];
+  const r2 = validarPacoteDominio(p);
+  chk('o bloco dos prazos do DP no faltou vai vazio e com a marca falsa; os outros seguem lidos',
+    r2.ok && r2.pacote.prazos_dp.dp_esocial.length === 0 && r2.pacote.blocos_ok.dp_esocial === false && r2.pacote.blocos_ok.dp_ferias === true
+    && r2.pacote.prazos_dp.dp_ferias.length === 1, r2);
+}
+{
+  const p = DOMINIO6();
+  const base = p.dp_ferias[0];
+  p.dp_ferias.push({ ...base });                                                   // a mesma empresa de novo
+  p.dp_ferias.push({ ...base, codigo: 99 });                                       // empresa fora da lista
+  p.dp_ferias.push({ ...base, codigo: 12, ferias_vencem_30: 3, ferias_vencem_60: 2 }); // o de 30 dias é parte do de 60
+  p.dp_ferias.push({ ...base, codigo: 11, ferias_vencidas: -1 });                  // contagem negativa
+  p.dp_ferias.push({ ...base, codigo: 11, ferias_proximo_limite: '2026-02-30' });  // dia que não existe
+  p.dp_experiencia.push({ codigo: 11, experiencia_10_dias: 1, experiencia_prorrogavel: 2, experiencia_vencida: 0, experiencia_ativos: 1, experiencia_proximo_fim: null });
+  p.dp_esocial.push({ codigo: 11, esocial_recusados: '3', esocial_pendentes: 0, esocial_aceitos: 0, esocial_ultimo_aceito: null });
+  const r2 = validarPacoteDominio(p);
+  chk('o item fora do contrato fica de fora sozinho (a empresa repetida, a de fora da lista, a parte maior que o todo, a contagem negativa ou em texto, o dia que não existe)',
+    r2.ok && r2.pacote.prazos_dp.dp_ferias.length === 1 && r2.pacote.prazos_dp.dp_experiencia.length === 2 && r2.pacote.prazos_dp.dp_esocial.length === 2
+    && r2.linhas_recusadas === v5.linhas_recusadas + 7 && r2.recusadas.some(x => x.campo === 'dp_ferias[3].ferias_vencem_30') && r2.recusadas.some(x => x.campo === 'dp_experiencia[2].experiencia_prorrogavel')
+    && r2.recusadas.some(x => x.campo === 'dp_ferias[5].ferias_proximo_limite') && r2.recusadas.some(x => x.campo === 'dp_esocial[2].esocial_recusados'), r2);
+}
+chk('a lista dos prazos do DP que não é lista recusa o pacote', !!recusaD(p => { p.versao = 6; p.dp_ferias = {}; }, 'dp_ferias'));
 {
   // os dois lados do contrato juntos: o pacote que a ponte do PC monta (ponte/pacote.py, com o Domínio de mentira e os
   // 14 meses da tarefa) passa aqui inteiro, sem nenhuma linha nem item recusado
@@ -608,10 +663,11 @@ chk('o faltou com os 18 blocos da versão 5 cabe (o limite é ' + LIMITES_DOMINI
     vp.ok && vp.pacote.versao === doPc.versao && vp.linhas_recusadas === 0 && vp.pacote.mensal.length === doPc.mensal.length
     && vp.pacote.andamento.length === doPc.andamento.length && vp.pacote.encerramento.length === doPc.encerramento.length
     && vp.pacote.jornadas.length === (doPc.jornadas || []).length
+    && BLOCOS_DP.every(b => vp.pacote.prazos_dp[b].length === (doPc[b] || []).length && vp.pacote.prazos_dp[b].length > 0)
     && BLOCOS_DA_VERSAO[doPc.versao].every(b => vp.pacote.blocos_ok[b] === true), vp.ok ? { recusadas: vp.recusadas, blocos_ok: vp.pacote.blocos_ok } : vp);
   const vc = validarPacoteDominio(compacto);
-  chk('a ponte do PC manda a versão 5, na forma compacta: toda empresa e mês com a sua linha, nenhum campo em branco nela, e bem menor que o por extenso',
-    doPc.versao === 5 && compacto.versao === 5 && compacto.mensal.length === doPc.mensal.length
+  chk('a ponte do PC manda a versão 6, na forma compacta: toda empresa e mês com a sua linha, nenhum campo em branco nela, e bem menor que o por extenso',
+    doPc.versao === 6 && compacto.versao === 6 && compacto.mensal.length === doPc.mensal.length
     && compacto.mensal.every(l => Object.values(l).every(v => v != null) && 'codigo' in l && 'competencia' in l)
     && compacto.mensal.some(l => Object.keys(l).length === 2) && saidaPc.compacto.length < JSON.stringify(doPc).length * 0.6,
     { extenso: JSON.stringify(doPc).length, compacto: saidaPc.compacto.length });
@@ -720,8 +776,45 @@ r = await pedir(db, DOMINIO5());
     && !('resultado_antes_ir' in l11) && !('pis_apurado' in l11) && !('funcionarios_ativos' in l11) && 'codigo' in l11 && 'competencia' in l11
     && Object.keys(l10).length > Object.keys(l11).length, g && { l11 });
 }
-r = await pedir(fakeDb(), { ...DOMINIO5(), versao: 6 });
-chk('a versão 6 do pacote do Domínio recusa (422): esta função lê até a 5', r.status === 422 && /da 1 à 5/.test(r.corpo.erro), r);
+r = await pedir(fakeDb(), { ...DOMINIO6(), versao: 7 });
+chk('a versão 7 do pacote do Domínio recusa (422): esta função lê até a 6', r.status === 422 && /da 1 à 6/.test(r.corpo.erro), r);
+{
+  // a versão 6: os prazos do DP não vão nas partes; depois delas (e da jornada), os blocos lidos vão pra
+  // dominio_gravar_prazos_dp, com o nome do bloco no banco
+  const db6 = fakeDb();
+  db6.rpc = async (nome, args) => { db6.chamadas.push({ nome, args }); return nome === 'dominio_gravar_prazos_dp' ? { data: { ferias: 1, experiencia: 2, afastamentos: 1, esocial: 2 }, error: null } : nome === 'dominio_gravar_jornadas' ? { data: { jornadas: args.p.jornadas.length }, error: null } : { data: { empresas: args.p.empresas.length, linhas: args.p.mensal.length }, error: null }; };
+  const r6 = await pedir(db6, DOMINIO6());
+  const nomes6 = db6.chamadas.filter(c => !c.nome.startsWith('update:')).map(c => c.nome);
+  const gp = db6.chamadas.find(c => c.nome === 'dominio_gravar_prazos_dp');
+  chk('a versão 6: a parte do mês, a jornada e, por último, os quatro blocos dos prazos do DP numa chamada só, com a rodada; a resposta diz quantos',
+    r6.status === 200 && nomes6.join(',') === 'dominio_gravar,dominio_gravar_jornadas,dominio_gravar_prazos_dp'
+    && !('prazos_dp' in db6.chamadas[0].args.p) && !('dp_ferias' in db6.chamadas[0].args.p)
+    && JSON.stringify(Object.keys(gp.args.p.blocos)) === JSON.stringify(['ferias', 'experiencia', 'afastamentos', 'esocial'])
+    && gp.args.p.blocos.experiencia.length === 2 && gp.args.p.rodada.dados_ate === DOMINIO6().rodada.dados_ate
+    && r6.corpo.prazos_dp && r6.corpo.prazos_dp.experiencia === 2, { status: r6.status, corpo: r6.corpo, nomes6 });
+  const dbE = fakeDb();
+  dbE.rpc = async (nome, args) => nome === 'dominio_gravar_prazos_dp' ? { data: null, error: { message: 'a função não existe' } } : nome === 'dominio_gravar_jornadas' ? { data: { jornadas: 1 }, error: null } : { data: { empresas: args.p.empresas.length, linhas: args.p.mensal.length }, error: null };
+  const rE = await pedir(dbE, DOMINIO6());
+  chk('os prazos do DP que não gravam não derrubam a rodada: 200, os números do mês gravados, o aviso na resposta',
+    rE.status === 200 && rE.corpo.gravado === true && /prazos do DP/.test(rE.corpo.prazos_dp_erro || ''), rE);
+  const dbF = fakeDb();
+  dbF.rpc = async (nome, args) => { dbF.chamadas.push({ nome, args }); return { data: { empresas: 1, linhas: 1 }, error: null }; };
+  const pF = DOMINIO6(); pF.faltou = [{ bloco: 'dp_esocial', motivo: 'erro na consulta' }, { bloco: 'dp_ferias', motivo: 'consulta a conferir' }];
+  await pedir(dbF, pF);
+  const gF = dbF.chamadas.find(c => c.nome === 'dominio_gravar_prazos_dp');
+  const pV = DOMINIO6(); pV.dp_afastamentos = [];
+  const dbV = fakeDb();
+  dbV.rpc = async (nome, args) => { dbV.chamadas.push({ nome, args }); return { data: { empresas: 1, linhas: 1 }, error: null }; };
+  await pedir(dbV, pV);
+  const gV = dbV.chamadas.find(c => c.nome === 'dominio_gravar_prazos_dp');
+  const db5 = fakeDb();
+  db5.rpc = async (nome, args) => { db5.chamadas.push({ nome, args }); return { data: { empresas: 1, linhas: 1 }, error: null }; };
+  await pedir(db5, DOMINIO5());
+  chk('o bloco no faltou não vai (o banco fica com o que tinha); a lista vazia de um bloco lido vai (ninguém com aquele prazo hoje); a versão 5 nem chama a gravação dos prazos',
+    gF && JSON.stringify(Object.keys(gF.args.p.blocos)) === JSON.stringify(['experiencia', 'afastamentos'])
+    && gV && Array.isArray(gV.args.p.blocos.afastamentos) && gV.args.p.blocos.afastamentos.length === 0
+    && !db5.chamadas.some(c => c.nome === 'dominio_gravar_prazos_dp'), { gF: gF && Object.keys(gF.args.p.blocos), gV: gV && gV.args.p.blocos });
+}
 r = await pedir(fakeDb(), { ...BOM(), versao: 2 });
 chk('a versão 2 é só do pacote do Domínio: a da Receita recusa (422)', r.status === 422 && /Versão do pacote/.test(r.corpo.erro), r);
 r = await pedir(fakeDb(), { versao: 2, ping: true });

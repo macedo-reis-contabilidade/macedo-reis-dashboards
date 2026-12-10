@@ -31,7 +31,9 @@
 //                                                              (09/11/2026), ou 5 com o que o Comparativo tributário
 //                                                              apura pelas notas e pela contabilidade (11/11/2026: as
 //                                                              vendas pelo CFOP, o ICMS, o ISS, o PIS/Cofins, a
-//                                                              presunção e o resultado)
+//                                                              presunção e o resultado), ou 6 com os prazos do DP
+//                                                              (10/12/2026: as férias, a experiência, o afastamento
+//                                                              e o eSocial, fotos do dia que o vigia do DP lê)
 //   { versao: 1, tipo: 'notas', pedir: 'autorizadas' }       → as empresas cujo cliente autorizou mandar as notas de
 //                                                              entrada (compartilhamentos), pelo código do Domínio
 //   { versao: 1, tipo: 'notas', rodada, empresa, notas }     → as notas de uma empresa, conferidas (notas.js) e mandadas
@@ -630,10 +632,13 @@ async function guardarRelatorio(db, drive, r, agora) {
 // nela não derruba a rodada: os números do mês já foram, e a foto da jornada é do dia (a de amanhã vem de novo).
 // A linha do mês vai pro banco só com os campos que têm valor (11/11/2026, a versão 5: 114 campos por linha): o banco
 // lê o campo que falta como null, igual ao null escrito, e cada parte fica com menos da metade do tamanho.
+// Os prazos do DP (a versão 6, 10/12/2026) também não vão nas partes: depois da jornada, os blocos lidos inteiros (fora
+// do `faltou`) vão pra dominio_gravar_prazos_dp, cada um a foto inteira do dia — a lista vazia de um bloco lido diz que
+// ninguém tem aquele prazo hoje, e o banco zera o que tinha. Um erro nela não derruba a rodada (a de amanhã vem de novo).
 export const LINHAS_POR_PARTE = 800;
 const semVazios = l => Object.fromEntries(Object.entries(l).filter(([, v]) => v != null));
 export async function gravarDominio(db, p) {
-  const { jornadas = [], ...resto } = p;
+  const { jornadas = [], prazos_dp: prazosDp = {}, ...resto } = p;
   const total = { empresas: 0, ligadas: 0, sem_cadastro: 0, linhas: 0, andamento: 0, encerramento: 0, jornadas: 0 };
   const n = Math.max(1, Math.ceil(p.mensal.length / LINHAS_POR_PARTE));
   for (let i = 0; i < n; i++) {
@@ -661,6 +666,15 @@ export async function gravarDominio(db, p) {
     if (error) { console.error('ponte: a jornada', error); total.jornadas_erro = 'Não gravei a jornada agora; fica a da rodada anterior.'; }
     else total.jornadas = (data && Number.isInteger(data.jornadas)) ? data.jornadas : jornadas.length;
   }
+  // os blocos dos prazos do DP lidos inteiros, com o nome do bloco no banco (dp_ferias → ferias)
+  const blocos = Object.fromEntries(Object.entries(prazosDp)
+    .filter(([b, l]) => p.blocos_ok && p.blocos_ok[b] === true && Array.isArray(l))
+    .map(([b, l]) => [b.replace(/^dp_/, ''), l]));
+  if (Object.keys(blocos).length) {
+    const { data, error } = await db.rpc('dominio_gravar_prazos_dp', { p: { rodada: p.rodada, blocos } });
+    if (error) { console.error('ponte: os prazos do DP', error); total.prazos_dp_erro = 'Não gravei os prazos do DP agora; ficam os da rodada anterior.'; }
+    else total.prazos_dp = data && typeof data === 'object' ? data : {};
+  }
   return { ...total, partes: n };
 }
 
@@ -683,11 +697,11 @@ export function criarServidor({ criarDb, agora = () => Date.now(), enviar = (url
     let corpo;
     try { corpo = JSON.parse(bruto); } catch { return resposta({ erro: 'O corpo não é um JSON.' }, 400); }
     if (!corpo || typeof corpo !== 'object' || Array.isArray(corpo)) return resposta({ erro: 'O corpo não é um objeto.' }, 400);
-    // as versões 2 a 5 são só do pacote do Domínio (05/11/2026: o faturamento, as compras e a folha em reais; o
+    // as versões 2 a 6 são só do pacote do Domínio (05/11/2026: o faturamento, as compras e a folha em reais; o
     // andamento das contabilidades; 09/11/2026: a jornada dos funcionários; 11/11/2026: o que o Comparativo tributário
-    // apura pelas notas e pela contabilidade); o resto lê a 1
+    // apura pelas notas e pela contabilidade; 10/12/2026: os prazos do DP); o resto lê a 1
     const doDominio = corpo.tipo == null && Array.isArray(corpo.mensal);
-    if (corpo.versao !== 1 && !(doDominio && [2, 3, 4, 5].includes(corpo.versao))) return resposta({ erro: 'Versão do pacote desconhecida (esta função lê a 1; o pacote do Domínio, da 1 à 5).' }, 422);
+    if (corpo.versao !== 1 && !(doDominio && [2, 3, 4, 5, 6].includes(corpo.versao))) return resposta({ erro: 'Versão do pacote desconhecida (esta função lê a 1; o pacote do Domínio, da 1 à 6).' }, 422);
     try {
       if (corpo.ping === true) return resposta({ ok: true, ponte: 'ok' });
       if (corpo.tipo === 'receita' && corpo.pedir === 'empresas') {

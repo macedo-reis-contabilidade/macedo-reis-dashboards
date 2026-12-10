@@ -1,6 +1,6 @@
-"""Monta o pacote — o contrato com o sistema (versão 5, desde 11/11/2026).
+"""Monta o pacote — o contrato com o sistema (versão 6, desde 10/12/2026).
 
-    { "versao": 5,
+    { "versao": 6,
       "rodada":   { id, inicio, fim, dados_ate, maquina, ponte },
       "empresas": [ { codigo, documento, nome, ativa } ],
       "mensal":   [ { codigo, competencia 'AAAA-MM', funcionarios_ativos, admissoes, desligamentos, afastados,
@@ -38,12 +38,21 @@
                           ciclo_trabalho, horas_semana, horas_mes, forma, controle, categoria, unidade, empregados,
                           afastados, compensa_sabado, superior, superior_teto, salarios } ],
                                                      (a foto do dia: uma linha por empresa e grupo de empregados)
+      "dp_ferias":       [ { codigo, ferias_vencem_60, ferias_vencem_30, ferias_vencidas, ferias_marcadas_60,
+                             ferias_proximo_limite } ],
+      "dp_experiencia":  [ { codigo, experiencia_10_dias, experiencia_prorrogavel, experiencia_vencida,
+                             experiencia_ativos, experiencia_proximo_fim } ],
+      "dp_afastamentos": [ { codigo, afast_10_a_15, afast_16_a_45, afast_longos, afast_outros } ],
+      "dp_esocial":      [ { codigo, esocial_recusados, esocial_pendentes, esocial_aceitos, esocial_ultimo_aceito } ],
+                                                     (as fotos do dia dos prazos do DP: uma linha por empresa, só as
+                                                      com algum número — quantos, nunca quem)
       "faltou":   [ { bloco, motivo } ] }
 
 A versão 1 (até 04/11/2026) não tinha o faturamento, as compras e a folha em reais; a 2 (05/11/2026), o andamento das
 contabilidades (origens, cruzamentos, saldos, andamento e encerramento); a 3 (05/11/2026), as jornadas (o fim da escala
 6x1, 09/11/2026); a 4 (09/11/2026), o que o Comparativo tributário apura pelas notas e pela contabilidade (saidas_cfop,
-entradas_icms, servicos_iss, piscofins, presumido e resultado, 11/11/2026). A versão diz ao sistema quais blocos foram
+entradas_icms, servicos_iss, piscofins, presumido e resultado, 11/11/2026); a 5 (11/11/2026), os prazos do DP no
+vigia (dp_ferias, dp_experiencia, dp_afastamentos e dp_esocial, 10/12/2026). A versão diz ao sistema quais blocos foram
 lidos: o que uma versão antiga não tem, ele não mexe no que já tinha.
 
 O pacote vai pro sistema (e pros pendentes) na forma compacta — compactar() e corpo(), abaixo: cada linha do `mensal` só
@@ -62,6 +71,8 @@ Regras:
     unidade); dois com o mesmo grupo = não veio contada (o bloco fica de fora); o grupo sem empregado não vai. A
     `semana` são sete caracteres (T, C, F ou -, de segunda a domingo); outra coisa vira null. O nome, o CPF, o cargo e
     o salário de cada pessoa nunca saem: só os campos do contrato, somados.
+  - os prazos do DP (a versão 6): uma linha por empresa em cada bloco; duas da mesma empresa = não veio contada (o bloco
+    fica de fora). Só as contagens e o dia do próximo prazo: o nome do funcionário e o tipo do afastamento nunca saem.
   - `dados_ate` é o dia da rodada: o banco do Domínio Web é o de produção, ao vivo (02/11/2026 — o plano era uma
     cópia do dia anterior, e a ponte usava ontem); as horas, com o fuso do PC.
 """
@@ -73,11 +84,12 @@ import uuid
 from decimal import Decimal, InvalidOperation
 
 from . import VERSAO
-from .fonte import (ANOS_ENCERRAMENTO, BLOCOS, CAMPOS_ANDAMENTO, CAMPOS_DATA, CAMPOS_ENCERRAMENTO, CAMPOS_INTEIROS,
+from .fonte import (ANOS_ENCERRAMENTO, BLOCOS, BLOCOS_DP, CAMPOS_ANDAMENTO, CAMPOS_DATA, CAMPOS_DP, CAMPOS_ENCERRAMENTO,
+                    CAMPOS_INTEIROS,
                     CAMPOS_JORNADAS, CAMPOS_MES, CAMPOS_SO_GRUPO_GRANDE, GRUPO_MINIMO_JORNADA, CAMPOS_NUMERO, CAMPOS_SEMANA, CAMPOS_VALOR, GRUPO_JORNADAS,
                     ConsultaAConferir, teto_art8)
 
-VERSAO_PACOTE = 5
+VERSAO_PACOTE = 6
 ORDEM_MENSAL = ('codigo', 'competencia') + tuple(c for b in BLOCOS for c in CAMPOS_MES[b])
 
 
@@ -339,8 +351,8 @@ def _ler_lista(fonte, bloco, chamadas, campos, codigos, registro, grupo=None):
 
 
 def ler_fotos(fonte, dados_ate, codigos, registro):
-    """A foto do dia (o mês de hoje), o encerramento dos ANOS_ENCERRAMENTO anos antes do de hoje e as jornadas de hoje.
-    Devolve (andamento, encerramento, jornadas, faltou)."""
+    """A foto do dia (o mês de hoje), o encerramento dos ANOS_ENCERRAMENTO anos antes do de hoje, as jornadas de hoje e
+    os prazos do DP de hoje. Devolve (andamento, encerramento, jornadas, dp, faltou) — `dp` é {bloco: linhas}."""
     faltou = []
     mes = f'{dados_ate.year:04d}-{dados_ate.month:02d}'
     andamento, motivo = _ler_lista(fonte, 'andamento', [((mes,), {})], CAMPOS_ANDAMENTO, codigos, registro)
@@ -377,7 +389,16 @@ def ler_fotos(fonte, dados_ate, codigos, registro):
     if pequenos:
         registro(f'jornadas: {pequenos} grupo(s) com menos de {GRUPO_MINIMO_JORNADA} empregados foram sem o salário, '
                  f'os afastados e o superior (ficam no PC)')
-    return andamento, encerramento, jornadas, faltou
+    # a versão 6 (10/12/2026): os prazos do DP de hoje, um bloco por consulta, uma linha por empresa
+    dp = {}
+    for bloco in BLOCOS_DP:
+        linhas, motivo = _ler_lista(fonte, bloco, [((dados_ate,), {})], CAMPOS_DP[bloco], codigos, registro)
+        dp[bloco] = linhas
+        if motivo:
+            faltou.append({'bloco': bloco, 'motivo': motivo})
+            if motivo != 'consulta a conferir':
+                registro(f'bloco {bloco} ficou de fora: {motivo}', 'aviso')
+    return andamento, encerramento, jornadas, dp, faltou
 
 
 def montar(fonte, meses, registro, inicio=None, dados_ate=None):
@@ -386,8 +407,8 @@ def montar(fonte, meses, registro, inicio=None, dados_ate=None):
     dados_ate = dados_ate or hoje()
     comps = competencias(dados_ate, meses)
     empresas, mensal, faltou = ler(fonte, comps, registro)
-    andamento, encerramento, jornadas, faltou_fotos = ler_fotos(fonte, dados_ate, {e['codigo'] for e in empresas},
-                                                                registro)
+    andamento, encerramento, jornadas, dp, faltou_fotos = ler_fotos(fonte, dados_ate, {e['codigo'] for e in empresas},
+                                                                    registro)
     faltou = faltou + faltou_fotos
     return {
         'versao': VERSAO_PACOTE,
@@ -404,6 +425,7 @@ def montar(fonte, meses, registro, inicio=None, dados_ate=None):
         'andamento': andamento,
         'encerramento': encerramento,
         'jornadas': jornadas,
+        **{bloco: dp[bloco] for bloco in BLOCOS_DP},
         'faltou': faltou,
     }
 
@@ -439,6 +461,9 @@ def resumo(pacote):
     if jor:
         texto += (f"; as jornadas de {len({l['codigo'] for l in jor})} empresa(s) ({len(jor)} grupo(s), "
                   f"{sum(l['empregados'] for l in jor)} empregado(s))")
+    prazos = {l['codigo'] for b in BLOCOS_DP for l in pacote.get(b) or []}
+    if prazos:
+        texto += f"; os prazos do DP de {len(prazos)} empresa(s)"
     if pacote['faltou']:
         texto += '; faltou: ' + ', '.join(f"{f['bloco']} ({f['motivo']})" for f in pacote['faltou'])
     return texto

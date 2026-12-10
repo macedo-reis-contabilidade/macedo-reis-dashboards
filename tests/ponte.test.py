@@ -108,6 +108,16 @@ CONTRATO_JORNADAS = ['codigo', 'jornada', 'tipo', 'tipo_escala', 'semana', 'min_
 INTEIROS_JORNADAS = ['jornada', 'tipo', 'tipo_escala', 'min_semana', 'min_maior_dia', 'ciclo_dias', 'ciclo_trabalho',
                      'forma', 'controle', 'categoria', 'unidade', 'empregados', 'afastados', 'compensa_sabado',
                      'superior', 'superior_teto']
+# a versão 6 (10/12/2026): os prazos do DP, uma linha por empresa em cada bloco (a fila de 10/12 e a decisão do Samuel)
+CONTRATO_DP = {
+    'dp_ferias': ['codigo', 'ferias_vencem_60', 'ferias_vencem_30', 'ferias_vencidas', 'ferias_marcadas_60',
+                  'ferias_proximo_limite'],
+    'dp_experiencia': ['codigo', 'experiencia_10_dias', 'experiencia_prorrogavel', 'experiencia_vencida',
+                       'experiencia_ativos', 'experiencia_proximo_fim'],
+    'dp_afastamentos': ['codigo', 'afast_10_a_15', 'afast_16_a_45', 'afast_longos', 'afast_outros'],
+    'dp_esocial': ['codigo', 'esocial_recusados', 'esocial_pendentes', 'esocial_aceitos', 'esocial_ultimo_aceito'],
+}
+DATAS_DP = ('ferias_proximo_limite', 'experiencia_proximo_fim', 'esocial_ultimo_aceito')
 
 SEGREDO = 'SEGREDO-DE-TESTE'
 SENHA = 'SENHA-DE-TESTE'
@@ -341,9 +351,9 @@ def caso_pacote():
         return
     texto = saida.read_text(encoding='utf-8')
     p = json.loads(texto)
-    ok(p['versao'] == 5 and set(p) == {'versao', 'rodada', 'empresas', 'mensal', 'andamento', 'encerramento', 'jornadas',
-                                       'faltou'},
-       'versão 5, só as oito chaves do contrato (com as jornadas)')
+    ok(p['versao'] == 6 and set(p) == {'versao', 'rodada', 'empresas', 'mensal', 'andamento', 'encerramento', 'jornadas',
+                                       *CONTRATO_DP, 'faltou'},
+       'versão 6, só as doze chaves do contrato (com as jornadas e os quatro blocos dos prazos do DP)')
     r = p['rodada']
     ok(set(r) == {'id', 'inicio', 'fim', 'dados_ate', 'maquina', 'ponte'}, 'rodada com id, inicio, fim, dados_ate, maquina, ponte')
     ok(r['dados_ate'] == hoje().isoformat(), f"dados_ate é hoje — o banco do Domínio Web é ao vivo ({r['dados_ate']})")
@@ -351,7 +361,7 @@ def caso_pacote():
     hora_com_fuso = r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d'
     ok(re.fullmatch(hora_com_fuso, r['inicio']) and re.fullmatch(hora_com_fuso, r['fim']) and r['inicio'] <= r['fim'],
        'inicio e fim com o fuso do PC, inicio <= fim')
-    ok(bool(r['maquina']) and r['ponte'] == '0.10.0', 'maquina preenchida, ponte 0.10.0')
+    ok(bool(r['maquina']) and r['ponte'] == '0.11.0', 'maquina preenchida, ponte 0.11.0')
 
     emp = {e['codigo']: e for e in p['empresas']}
     ok(sorted(emp) == [101, 102, 103, 104], 'as 4 empresas inventadas, pelo código')
@@ -526,7 +536,25 @@ def caso_pacote():
     ok(all(sum(l['empregados'] for l in jor if l['codigo'] == c) == ativos[c] for c in (101, 104)),
        'a soma dos empregados das jornadas bate com os funcionários ativos do mês de hoje (a 101 e a 104)')
     ok('as jornadas de 2 empresa(s) (4 grupo(s)' in out, 'o resumo da tela diz as jornadas')
-    ok(p['faltou'] == [], 'faltou vazio (o Domínio de mentira tem os dezenove blocos)')
+    # a versão 6: os prazos do DP, uma linha por empresa em cada bloco
+    for b, campos in CONTRATO_DP.items():
+        ok(p[b] and all(list(l) == campos for l in p[b]), f'{b}: cada linha com os campos do contrato, nessa ordem')
+    ok(all(type(l[c]) is int for b, campos in CONTRATO_DP.items() for l in p[b] for c in campos if c not in DATAS_DP)
+       and all(l[c] is None or re.fullmatch(r'\d{4}-\d{2}-\d{2}', l[c])
+               for b, campos in CONTRATO_DP.items() for l in p[b] for c in campos if c in DATAS_DP),
+       'os prazos do DP: as contagens inteiras e os dias em AAAA-MM-DD (ou null)')
+    fer, exp_ = p['dp_ferias'], {l['codigo']: l for l in p['dp_experiencia']}
+    ok([l['codigo'] for l in fer] == [101] and fer[0]['ferias_vencem_30'] == 1 and fer[0]['ferias_vencidas'] == 1
+       and fer[0]['ferias_proximo_limite'] == (hoje() + datetime.timedelta(days=20)).isoformat(),
+       'as férias: só a 101, com uma em até 30 dias, uma vencida e o limite daqui a 20 dias')
+    ok(sorted(exp_) == [101, 104] and exp_[101]['experiencia_proximo_fim'] == (hoje() + datetime.timedelta(days=4)).isoformat()
+       and exp_[104]['experiencia_vencida'] == 1 and exp_[104]['experiencia_proximo_fim'] is None,
+       'a experiência: a 101 termina em 4 dias (e dá pra prorrogar); a 104 terminou e seguiu, sem o próximo fim (null)')
+    ok([(l['codigo'], l['afast_10_a_15'], l['afast_longos'], l['afast_outros']) for l in p['dp_afastamentos']]
+       == [(101, 1, 0, 0), (104, 0, 1, 1)],
+       'o afastamento: só as contagens por faixa de dias, por empresa')
+    ok('os prazos do DP de 2 empresa(s)' in out, 'o resumo da tela diz os prazos do DP')
+    ok(p['faltou'] == [], 'faltou vazio (o Domínio de mentira tem os vinte e três blocos)')
     ok('4 empresa(s)' in out and '12 linha(s)' in out, 'mostra o resumo na tela')
     ok(pendentes(pasta) == [], '--sem-enviar não deixa nada em pendentes')
 
@@ -539,6 +567,9 @@ def caso_pacote():
        'nem o usuário que lançou, o nome da conta (com o sócio) e o do banco (com a conta corrente) que a versão 3 de mentira devolve')
     ok('000.000.000-00' not in texto and not any('nome' in l or 'cpf' in l for l in p['jornadas']),
        'nem o nome e o CPF da pessoa que as jornadas de mentira devolvem')
+    ok('tipo_afastamento' not in texto and 'DOENÇA' not in texto
+       and not any(k in l for b in CONTRATO_DP for l in p[b] for k in ('nome_funcionario', 'tipo_afastamento')),
+       'nem o nome do funcionário e o tipo do afastamento que os prazos do DP de mentira devolvem')
     ok('CLIENTE DA NOTA' not in texto and 'SICRANO' not in texto and 'BELTRANO' not in texto
        and not any(k in l for l in p['mensal'] for k in ('cliente', 'socio', 'conta')),
        'nem o cliente da nota, o sócio e o nome da conta (com o lucro distribuído) que a versão 5 de mentira devolve')
@@ -668,10 +699,11 @@ def caso_a_conferir(sis):
     fonte.fechar()
     ok(pc['faltou'] == [{'bloco': b, 'motivo': 'consulta a conferir'} for b in ('fiscal', 'faturamento', 'compras', 'folha_valores',
                                                                                 'origens', 'cruzamentos', 'saldos', *BLOCOS_V5,
-                                                                                'andamento', 'encerramento', 'jornadas')],
-       'o fiscal "A CONFERIR" vai pro faltou (e os blocos das versões 2, 3, 4 e 5, que este caso deixa "A CONFERIR")')
-    ok(pc['andamento'] == [] and pc['encerramento'] == [] and pc['jornadas'] == [],
-       'o andamento, o encerramento e as jornadas a conferir saem como listas vazias')
+                                                                                'andamento', 'encerramento', 'jornadas',
+                                                                                *CONTRATO_DP)],
+       'o fiscal "A CONFERIR" vai pro faltou (e os blocos das versões 2 a 6, que este caso deixa "A CONFERIR")')
+    ok(pc['andamento'] == [] and pc['encerramento'] == [] and pc['jornadas'] == [] and all(pc[b] == [] for b in CONTRATO_DP),
+       'o andamento, o encerramento, as jornadas e os prazos do DP a conferir saem como listas vazias')
     ok(all(l['receita_bruta'] is None and l['compras'] is None and l['salarios'] is None and l['lanc_resultado'] is None
            and l['venda_revenda'] is None and l['pc_tributada'] is None for l in pc['mensal']),
        'e os campos dos blocos a conferir saem null')
@@ -707,9 +739,17 @@ def caso_a_conferir(sis):
     respostas2['folha'] = (['codigo', 'funcionarios_ativos'], [(1, 1), (1, 1), (1, 1)])   # uma linha por funcionário
     respostas2['contabil'] = RuntimeError(f'[SQL Anywhere] erro de teste na conexão PWD={SENHA};UID=EXTERNO')
     respostas2['jornadas'] = RuntimeError('[SQL Anywhere] erro de teste nas jornadas')
+    # os prazos do DP (a versão 6): o eSocial com erro, as férias uma linha por funcionário, o afastamento com o tipo junto
+    respostas2['dp_esocial'] = RuntimeError('[SQL Anywhere] erro de teste no eSocial')
+    respostas2['dp_ferias'] = (CONTRATO_DP['dp_ferias'], [(1, 1, 1, 0, 0, datetime.date(2026, 11, 5))] * 2)
+    respostas2['dp_afastamentos'] = (CONTRATO_DP['dp_afastamentos'] + ['tipo'], [(1, 0, 1, 0, 0, 'DOENÇA (INVENTADO)')])
+    respostas2['dp_experiencia'] = (CONTRATO_DP['dp_experiencia'], [(2, 0, 0, 1, 0, None), (99, 1, 0, 0, 1, ate)])
     con = ConexaoFalsa(respostas2)
     fonte = FonteDominio(CONEXAO, consultas(p / 'c3', empresas='/*empresas*/ SELECT 1', folha='/*folha*/ SELECT 1',
-                                             contabil='/*contabil*/ SELECT 1', jornadas='/*jornadas*/ SELECT 1'),
+                                             contabil='/*contabil*/ SELECT 1', jornadas='/*jornadas*/ SELECT 1',
+                                             dp_ferias='/*dp_ferias*/ SELECT 1', dp_experiencia='/*dp_experiencia*/ SELECT 1',
+                                             dp_afastamentos='/*dp_afastamentos*/ SELECT 1',
+                                             dp_esocial='/*dp_esocial*/ SELECT 1'),
                          conectar=lambda s: con)
     reg = Anotador(segredos=[CONEXAO, SENHA])
     pc = pacote.montar(fonte, 2, reg, dados_ate=ate)
@@ -724,6 +764,19 @@ def caso_a_conferir(sis):
     from decimal import Decimal
     jornadas_prm = [prm for b, prm in con.executados if b == 'jornadas']
     ok(jornadas_prm == [(ate, Decimal('21188.88'))], 'jornadas.sql recebe pelo ? o dia da rodada e o salário do art. 8º do ano')
+    ok(motivos.get('dp_esocial') == 'erro na consulta' and pc['dp_esocial'] == [],
+       'o eSocial com erro no banco: a lista vazia e o bloco no faltou (o sistema não mexe no que tinha dele)')
+    ok(motivos.get('dp_ferias', '').startswith('mais de uma linha por empresa') and pc['dp_ferias'] == [],
+       'as férias que vieram uma linha por funcionário ficam de fora inteiras (não vieram contadas)')
+    ok(pc['dp_afastamentos'] == [{'codigo': 1, 'afast_10_a_15': 0, 'afast_16_a_45': 1, 'afast_longos': 0, 'afast_outros': 0}]
+       and 'DOENÇA' not in json.dumps(pc, ensure_ascii=False) and 'dp_afastamentos' not in motivos,
+       'o afastamento entra só com as contagens: o tipo que veio junto fica no PC')
+    ok(pc['dp_experiencia'] == [{'codigo': 2, 'experiencia_10_dias': 0, 'experiencia_prorrogavel': 0,
+                                 'experiencia_vencida': 1, 'experiencia_ativos': 0, 'experiencia_proximo_fim': None}],
+       'a experiência da empresa que não está na lista de empresas fica de fora; a outra entra')
+    dp_prm = sorted({prm for b, prm in con.executados if b.startswith('dp_')})
+    ok(dp_prm == [(ate,)] and sum(1 for b, _ in con.executados if b.startswith('dp_')) == 4,
+       'cada consulta dos prazos do DP roda uma vez, com o dia da rodada pelo ?')
 
     # as jornadas que não vieram contadas: duas linhas com o mesmo grupo tiram o bloco inteiro
     cols = ['codigo'] + CONTRATO_JORNADAS[1:]
@@ -765,18 +818,20 @@ def caso_a_conferir(sis):
 
     # as consultas do repositório: prontas, cada uma com o comentário no começo, as colunas do contrato (AS) e os
     # parâmetros que a fonte manda (empresas, nenhum; as outras, o primeiro e o último dia do mês, uma vez cada)
-    from ponte.fonte import CAMPOS_ANDAMENTO, CAMPOS_EMPRESA, CAMPOS_ENCERRAMENTO, CAMPOS_JORNADAS, CAMPOS_MES
+    from ponte.fonte import CAMPOS_ANDAMENTO, CAMPOS_DP, CAMPOS_EMPRESA, CAMPOS_ENCERRAMENTO, CAMPOS_JORNADAS, CAMPOS_MES
     from ponte.fonte_dominio import PASTA_CONSULTAS, a_conferir
     for bloco, campos in ((('empresas', CAMPOS_EMPRESA),) + tuple((b, ('codigo',) + c) for b, c in CAMPOS_MES.items())
                           + (('andamento', ('codigo',) + CAMPOS_ANDAMENTO), ('encerramento', ('codigo',) + CAMPOS_ENCERRAMENTO),
-                             ('jornadas', ('codigo',) + CAMPOS_JORNADAS))):
+                             ('jornadas', ('codigo',) + CAMPOS_JORNADAS))
+                          + tuple((b, ('codigo',) + c) for b, c in CAMPOS_DP.items())):
         texto = (PASTA_CONSULTAS / f'{bloco}.sql').read_text(encoding='utf-8-sig')
         codigo = '\n'.join(l.split('--', 1)[0] for l in texto.splitlines())
         comentario = '\n'.join(l for l in texto.splitlines() if l.lstrip().startswith('--'))
         faltam = [c for c in campos if not re.search(rf'\bAS\s+{c}\b', codigo, re.I)]
+        params = 0 if bloco == 'empresas' else 1 if bloco in CAMPOS_DP else 2
         ok(not a_conferir(texto) and texto.lstrip().startswith('--') and not faltam
-           and codigo.count('?') == (0 if bloco == 'empresas' else 2) and '?' not in comentario,
-           f'{bloco}.sql pronta: o comentário no começo, as colunas do contrato e {"nenhum parâmetro" if bloco == "empresas" else "os 2 parâmetros"}'
+           and codigo.count('?') == params and '?' not in comentario,
+           f'{bloco}.sql pronta: o comentário no começo, as colunas do contrato e {params} parâmetro(s)'
            + (f' (faltam: {", ".join(faltam)})' if faltam else ''))
     # as das notas das empresas autorizadas (ponte/notas/fonte.py): o código da empresa e o período, e as colunas que
     # o pacote.py lê
@@ -819,7 +874,7 @@ def caso_envio(sis):
        'apikey e Authorization: Bearer = a chave pública')
     ok(cab.get('content-type', '').startswith('application/json'), 'Content-Type: application/json')
     corpo = sis.recebidos[-1]['corpo']
-    ok(corpo['versao'] == 5 and len(corpo['empresas']) == 4, 'o corpo é o pacote (a versão 5)')
+    ok(corpo['versao'] == 6 and len(corpo['empresas']) == 4, 'o corpo é o pacote (a versão 6)')
     n_meses = len({l['competencia'] for l in corpo['mensal']})
     da103 = [l for l in corpo['mensal'] if l['codigo'] == 103]
     ok(len(corpo['mensal']) == 4 * n_meses and all(v is not None for l in corpo['mensal'] for v in l.values())
@@ -864,7 +919,7 @@ def caso_envio(sis):
     ok(cod == 1 and len(pend) == 1, f'rede fora: guarda em pendentes e sai com 1 (saiu {cod}, {len(pend)} pendente(s))')
     guardado = json.loads(pend[0].read_text(encoding='utf-8')) if pend else {'rodada': {}, 'mensal': [None]}
     id_pendente = guardado['rodada'].get('id')
-    ok(guardado.get('versao') == 5 and all(v is not None for l in guardado['mensal'] for v in l.values())
+    ok(guardado.get('versao') == 6 and all(v is not None for l in guardado['mensal'] for v in l.values())
        and ', ' not in pend[0].read_text(encoding='utf-8')[:200],
        'o pendente é o pacote compacto, como ia no envio (sem campo em branco e sem espaços)')
     sis.zerar()

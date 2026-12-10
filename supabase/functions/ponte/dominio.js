@@ -37,10 +37,17 @@
 // As versões 3 e 4 seguem aceitas, com os blocos delas: os da 5 vão com a marca falsa, e o banco não mexe neles.
 // A ponte manda a linha do mês só com os campos que têm valor (o pacote por extenso passaria dos 16 MB): o campo que
 // falta é lido como null, e toda empresa e mês seguem com a sua linha.
+// A versão 6 (10/12/2026, os prazos do DP no vigia): quatro fotos do dia, uma linha por empresa, só das empresas com
+// algum número — as férias que vencem pelo limite de gozo (dp_ferias), o contrato de experiência que termina
+// (dp_experiencia), o afastamento que passa de 15 dias, só as contagens e sem o tipo (dp_afastamentos: dado de saúde do
+// funcionário de um cliente, que no banco só o DP e os sócios leem) e o evento do eSocial recusado (dp_esocial). Montadas
+// de novo só com os campos do contrato (o nome ou o tipo que viessem ficam de fora); o item fora do contrato fica de fora
+// sozinho. Quem grava é a dominio_gravar_prazos_dp, depois das partes, cada bloco lido inteiro trocando a foto dele.
 // Sem import: testes no node em tests/ponte-funcao.test.mjs.
 // ============================================================
 
-export const LIMITES_DOMINIO = { empresas: 5000, mensal: 60000, andamento: 5000, encerramento: 20000, jornadas: 20000, anos: 5, faltou: 30, meses: 36, recusadas: 50 };
+export const LIMITES_DOMINIO = { empresas: 5000, mensal: 60000, andamento: 5000, encerramento: 20000, jornadas: 20000,
+  dp_ferias: 5000, dp_experiencia: 5000, dp_afastamentos: 5000, dp_esocial: 5000, anos: 5, faltou: 30, meses: 36, recusadas: 50 };
 export const BLOCOS_DOMINIO = {
   folha: ['funcionarios_ativos', 'admissoes', 'desligamentos', 'afastados', 'pro_labore'],
   fiscal: ['notas_saida', 'valor_saidas', 'notas_entrada', 'valor_entradas'],
@@ -81,14 +88,26 @@ export const CAMPOS_JORNADA = ['jornada', 'tipo', 'tipo_escala', 'semana', 'min_
   'ciclo_trabalho', 'horas_semana', 'horas_mes', 'forma', 'controle', 'categoria', 'unidade', 'empregados', 'afastados',
   'compensa_sabado', 'superior', 'superior_teto', 'salarios'];
 const CHAVE_DO_GRUPO = ['codigo', 'jornada', 'horas_semana', 'horas_mes', 'forma', 'controle', 'categoria', 'unidade'];
-const BLOCOS_FOTO = ['andamento', 'encerramento', 'jornadas'];
+// os prazos do DP (a versão 6): uma linha por empresa em cada bloco, só contagens e o dia do próximo prazo
+export const CAMPOS_DP = {
+  dp_ferias: ['ferias_vencem_60', 'ferias_vencem_30', 'ferias_vencidas', 'ferias_marcadas_60', 'ferias_proximo_limite'],
+  dp_experiencia: ['experiencia_10_dias', 'experiencia_prorrogavel', 'experiencia_vencida', 'experiencia_ativos', 'experiencia_proximo_fim'],
+  dp_afastamentos: ['afast_10_a_15', 'afast_16_a_45', 'afast_longos', 'afast_outros'],
+  dp_esocial: ['esocial_recusados', 'esocial_pendentes', 'esocial_aceitos', 'esocial_ultimo_aceito']
+};
+export const BLOCOS_DP = Object.keys(CAMPOS_DP);
+const DATAS_DP = new Set(['ferias_proximo_limite', 'experiencia_proximo_fim', 'esocial_ultimo_aceito']);
+// o que não pode ser maior que outro número da mesma linha (é parte dele): uma consulta mal escrita, e o item fica de fora
+const PARTE_DE = { ferias_vencem_30: 'ferias_vencem_60', experiencia_prorrogavel: 'experiencia_10_dias' };
+const BLOCOS_FOTO = ['andamento', 'encerramento', 'jornadas', ...BLOCOS_DP];
 // os blocos de cada versão do pacote
 export const BLOCOS_DA_VERSAO = {
   1: ['folha', 'fiscal', 'contabil'],
   2: ['folha', 'fiscal', 'contabil', 'faturamento', 'compras', 'folha_valores'],
   3: [...BLOCOS_ATE_A_3, 'andamento', 'encerramento'],
   4: [...BLOCOS_ATE_A_3, 'andamento', 'encerramento', 'jornadas'],
-  5: [...BLOCOS_ATE_A_3, ...BLOCOS_DA_5, 'andamento', 'encerramento', 'jornadas']
+  5: [...BLOCOS_ATE_A_3, ...BLOCOS_DA_5, 'andamento', 'encerramento', 'jornadas'],
+  6: [...BLOCOS_ATE_A_3, ...BLOCOS_DA_5, 'andamento', 'encerramento', 'jornadas', ...BLOCOS_DP]
 };
 const VERSOES = Object.keys(BLOCOS_DA_VERSAO).map(Number);
 const TODOS_OS_BLOCOS = [...Object.keys(BLOCOS_DOMINIO), ...BLOCOS_FOTO];
@@ -282,9 +301,28 @@ function itemDaJornada(j, onde) {
   return s;
 }
 
+// um item dos prazos do DP (a versão 6): o código, as contagens (o vazio é 0: a linha só vem com algum número) e o dia
+// do próximo prazo, perto do dia da leitura
+function itemDoPrazo(bloco) {
+  return (x, onde, dadosAte) => {
+    objeto(x, onde);
+    if (typeof x.codigo !== 'number' || !Number.isInteger(x.codigo) || x.codigo <= 0) recusar(onde + '.codigo', 'código que não é um inteiro positivo');
+    const s = { codigo: x.codigo };
+    for (const c of CAMPOS_DP[bloco]) {
+      if (DATAS_DP.has(c)) s[c] = dataLarga(x[c], onde + '.' + c, dadosAte);
+      else { const v = inteiroDe(x[c], onde + '.' + c); s[c] = v == null ? 0 : v; }
+    }
+    for (const [parte, todo] of Object.entries(PARTE_DE)) {
+      if (parte in s && s[parte] > s[todo]) recusar(onde + '.' + parte, 'maior que o ' + todo + ', de que é parte');
+    }
+    return s;
+  };
+}
+
 // validarPacoteDominio(corpo) → { ok: true, pacote, recusadas } | { ok: false, erro, campo }
-// pacote = { versao, rodada, empresas, mensal, andamento, encerramento, jornadas, faltou, blocos_ok } — o que vai pra
-// dominio_gravar (a jornada vai à parte, pra dominio_gravar_jornadas)
+// pacote = { versao, rodada, empresas, mensal, andamento, encerramento, jornadas, prazos_dp, faltou, blocos_ok } — o que
+// vai pra dominio_gravar (a jornada vai à parte, pra dominio_gravar_jornadas, e os prazos do DP, { dp_ferias: [...] … },
+// pra dominio_gravar_prazos_dp)
 // (blocos_ok com todos os blocos: o que a versão do pacote não tem vai falso, e o banco não mexe nele)
 export function validarPacoteDominio(corpo) {
   try {
@@ -377,10 +415,12 @@ export function validarPacoteDominio(corpo) {
     const encerramento = lerLista('encerramento', it => it.codigo + '|' + it.ano, itemDoEncerramento);
     // a jornada (a versão 4): o grupo repetido (a mesma chave) fica de fora, como o item repetido das outras fotos
     const jornadas = lerLista('jornadas', it => CHAVE_DO_GRUPO.map(c => it[c]).join('|'), itemDaJornada);
+    // os prazos do DP (a versão 6): a empresa repetida no mesmo bloco fica de fora, como o item repetido das outras fotos
+    const prazosDp = Object.fromEntries(BLOCOS_DP.map(b => [b, lerLista(b, it => it.codigo, itemDoPrazo(b))]));
 
     return {
       ok: true,
-      pacote: { versao: corpo.versao, rodada, empresas, mensal, andamento, encerramento, jornadas, faltou, blocos_ok: blocosOk },
+      pacote: { versao: corpo.versao, rodada, empresas, mensal, andamento, encerramento, jornadas, prazos_dp: prazosDp, faltou, blocos_ok: blocosOk },
       recusadas, linhas_recusadas: foraDaLista
     };
   } catch (e) {

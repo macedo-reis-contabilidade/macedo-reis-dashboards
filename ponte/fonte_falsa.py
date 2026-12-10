@@ -20,6 +20,11 @@ do Simples não tem) e o lucro do mês; a 102 com a revenda nos meses pares e pr
 a 104 (do Presumido, serviços) com o ISS, a venda tributada de PIS/Cofins com a apuração, a presunção de 32% com a
 apuração do trimestre — e sem resultado, que ela não tem contabilidade. O cliente da nota, o sócio e o nome da conta
 que uma consulta mal escrita traria ficam no PC.
+Desde a versão 6 (10/12/2026), os prazos do DP (fotos do dia, só das empresas com algum número): a 101 com férias que
+vencem pelo limite de gozo (uma em até 30 dias) e uma já vencida, um contrato de experiência que termina em 4 dias (que
+ainda dá pra prorrogar), um afastamento no 12º dia e um evento do eSocial recusado; a 104 com uma experiência que
+terminou há 10 dias e seguiu, um afastamento longo e um de outro tipo, e os eventos aceitos do mês. As consultas de
+mentira trazem também o nome do funcionário e o tipo do afastamento, que não podem sair do PC.
 """
 import calendar
 import datetime
@@ -321,4 +326,36 @@ class FonteFalsa(Fonte):
              'min_maior_dia': None, 'ciclo_dias': None, 'ciclo_trabalho': None, 'horas_semana': 44, 'horas_mes': 220,
              'forma': 1, 'controle': 1, 'categoria': 101, 'unidade': 5, 'empregados': 2, 'afastados': 0,
              'compensa_sabado': 0, 'superior': 0, 'superior_teto': 0, 'salarios': 4600},
+        ]
+
+    # desde a versão 6 do pacote (10/12/2026): os prazos do DP, uma linha por empresa (só as com algum número)
+    def dp_ferias(self, hoje):
+        return [
+            {'codigo': 101, 'ferias_vencem_60': 2, 'ferias_vencem_30': 1, 'ferias_vencidas': 1, 'ferias_marcadas_60': 0,
+             'ferias_proximo_limite': hoje + datetime.timedelta(days=20),
+             # o que uma consulta mal escrita devolveria — não pode sair deste PC
+             'nome_funcionario': 'FULANO DE TAL (INVENTADO)'},
+        ]
+
+    def dp_experiencia(self, hoje):
+        return [
+            {'codigo': 101, 'experiencia_10_dias': 1, 'experiencia_prorrogavel': 1, 'experiencia_vencida': 0,
+             'experiencia_ativos': 2, 'experiencia_proximo_fim': hoje + datetime.timedelta(days=4)},
+            {'codigo': 104, 'experiencia_10_dias': 0, 'experiencia_prorrogavel': 0, 'experiencia_vencida': 1,
+             'experiencia_ativos': 0, 'experiencia_proximo_fim': None},
+        ]
+
+    def dp_afastamentos(self, hoje):
+        return [
+            {'codigo': 101, 'afast_10_a_15': 1, 'afast_16_a_45': 0, 'afast_longos': 0, 'afast_outros': 0,
+             'tipo_afastamento': 'DOENÇA (INVENTADO)'},
+            {'codigo': 104, 'afast_10_a_15': 0, 'afast_16_a_45': 0, 'afast_longos': 1, 'afast_outros': 1},
+        ]
+
+    def dp_esocial(self, hoje):
+        return [
+            {'codigo': 101, 'esocial_recusados': 1, 'esocial_pendentes': 0, 'esocial_aceitos': 12,
+             'esocial_ultimo_aceito': hoje},
+            {'codigo': 104, 'esocial_recusados': 0, 'esocial_pendentes': 0, 'esocial_aceitos': 5,
+             'esocial_ultimo_aceito': hoje - datetime.timedelta(days=2)},
         ]
