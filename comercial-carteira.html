@@ -502,14 +502,25 @@
       const el = document.createElement('div');
       el.setAttribute('role', 'status');
       el.textContent = txt;
-      const direita = Math.min(window.innerWidth - 16, (window.innerWidth + 560) / 2);   // até onde o aviso vai
-      let baixo = 28;
-      ['.as-lancador', '.mrt-help'].forEach(s => {
-        const e = document.querySelector(s), r = e && e.getBoundingClientRect();
-        if (r && r.width && r.left < direita) baixo = Math.max(baixo, Math.round(window.innerHeight - r.top + 10));
-      });
-      el.style.cssText = 'position:fixed;left:16px;right:16px;margin:0 auto;width:fit-content;max-width:560px;bottom:' + baixo + 'px;z-index:1200;background:var(--surface);border:1px solid var(--fill-3);border-radius:10px;padding:10px 14px;color:var(--text);font-size:13px;text-wrap:balance;box-shadow:0 6px 24px rgba(0,0,0,.4);';
+      // acima do balão do assistente e do "?" do tour, quando eles estão embaixo do aviso. A conta usa o tamanho cheio do
+      // balão: com uma janela aberta ele encolhe pro canto de baixo (a base fica onde está) e cresce de novo quando ela
+      // fecha; medido encolhido, o aviso ficava por cima dele. E se refaz quando o balão e o "?" voltam (o assistente
+      // confere as janelas 180 ms e 900 ms depois do clique, assistente-escritorio.js).
+      const posicionar = () => {
+        const direita = Math.min(window.innerWidth - 16, (window.innerWidth + 560) / 2);   // até onde o aviso vai
+        let baixo = 28;
+        ['.as-lancador', '.mrt-help'].forEach(s => {
+          const e = document.querySelector(s), r = e && e.getBoundingClientRect();
+          if (!r || !r.width) return;
+          const topo = r.bottom - (e.offsetHeight || r.height), esquerda = r.right - (e.offsetWidth || r.width);
+          if (esquerda < direita) baixo = Math.max(baixo, Math.round(window.innerHeight - topo + 10));
+        });
+        el.style.bottom = baixo + 'px';
+      };
+      el.style.cssText = 'position:fixed;left:16px;right:16px;margin:0 auto;width:fit-content;max-width:560px;z-index:1200;background:var(--surface);border:1px solid var(--fill-3);border-radius:10px;padding:10px 14px;color:var(--text);font-size:13px;text-wrap:balance;box-shadow:0 6px 24px rgba(0,0,0,.4);';
+      posicionar();
       document.body.appendChild(el);
+      setTimeout(posicionar, 300); setTimeout(posicionar, 1000);
       setTimeout(() => el.remove(), 6000);
     }
     async function criarPastaDriveBg(clienteId, nome){
