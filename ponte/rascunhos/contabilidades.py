@@ -993,6 +993,7 @@ class Empresa:
         # o grupo 3 (a fila de 10/12): o banco entra pelo extrato importado
         self.g3 = item.get('grupo') == 3
         self.g3_lista, self.g3_pendente, self.g3_outra, self.g3_caminho = [], [], [], {}
+        self.g3_na_conta = []   # a guia que o Domínio já tem na conta do imposto, com outra divisão (não gerada)
         self.g3_meses, self.g3_contas, self.g3_faltam, self.g3_msg = {}, {}, [], ''
         self.g3_cont, self.g3_dobro13, self.g3_saldos, self.g3_cob = collections.Counter(), [], [], {}
 
@@ -1677,6 +1678,10 @@ class Empresa:
                 t[1] = x if t[1] is None or x < t[1] else t[1]
                 bruto_mes[mes_de(x)] += v
         H['prov_mes'], H['pago_mes'] = hon_mes, {m: tuple(v) for m, v in pago_mes.items()}
+        # cada pagamento, bruto (a fila de 10/12: a lista dos honorários sem a conta, no grupo 3; fora do H)
+        self._hon_pgs = sorted(((x, v, ac, q['comp'], q['tipo'], q['incompleto']) for q in ps
+                                if q['tipo'] in ('mensal', 'adicional', 'extra') and q['situacao'] != 'perdido'
+                                and not q['estorno'] for x, v, ac in partes(q)[0]), key=lambda y: (y[0], y[4]))
 
         # o passado: a provisão (o par e o dia), ou a despesa paga direto, ou nenhum
         prov, pag, dire = self.p_hon_prov, self.p_hon_pag, self.p_hon_dir
@@ -2918,6 +2923,7 @@ class Empresa:
             self.gerar_socio()   # a fila de 08/12 do sócio: por último, pra não mudar o que os outros fazem
             if self.g3:   # a fila de 10/12: o que o passado pagava ou recebia pelo banco vem com o extrato
                 self.g3_caminhos()
+                self.g3_hon_sem_conta()
         if self.pulados:
             self.fora.append('nos meses sem nada no Domínio (' + ', '.join(ref(m) for m in self.sem_nada) + '), que '
                              'ficam sem arquivo, não entrou: ' + '; '.join(f'{k} ({v})' for k, v in self.pulados.items())
@@ -2958,9 +2964,10 @@ class Empresa:
         sistema) ou pela integração —; até quando o extrato chegou (o Domínio não guarda o período nem o saldo final da
         importação, pelo catálogo: o último dia com linha, de todo o tempo); e o mês coberto em cada conta: o extrato vai
         até o último dia do mês (ou a conta tem linha depois dele, ou a importação daquela competência chega ao último
-        dia útil do mês), nenhuma linha do mês está sem lançamento, e o mês não é um mês sem linha nenhuma do extrato (no
-        meio dele, ou antes da primeira linha, sem lançamento da conta) nem a importação daquela competência. Na conta
-        sem extrato no período, o mês está coberto quando ela tem lançamento até o fim dele."""
+        dia útil do mês), nenhuma linha do mês está sem lançamento, e o mês não é um mês sem linha nenhuma do extrato: no
+        meio dele, sem a importação daquela competência (mesmo com lançamento por outro caminho); ou antes da primeira
+        linha, sem lançamento da conta e sem a importação. Na conta sem extrato no período, o mês está coberto quando ela
+        tem lançamento até o fim dele."""
         d = self.d
         bancos = {c for c in d.contas if d.grupo(c) == '11102'}
         mov = collections.defaultdict(lambda: collections.defaultdict(collections.Counter))
@@ -3046,6 +3053,9 @@ class Empresa:
                                  'competencias': comps.get(c, set())}
         self.g3_cob = {m: all(v['coberto'].get(m, False) for v in self.g3_contas.values() if m in v['uso'])
                        for m in self.leitura}
+        # o mês com o extrato de verdade: coberto e com alguma conta de banco em uso (sem conta em uso, o g3_cob é True
+        # sem extrato nenhum)
+        self.g3_ext_mes = {m: self.g3_cob[m] and any(m in v['uso'] for v in self.g3_contas.values()) for m in self.leitura}
 
     def _g3_meses_por_caminho(self, contas, lado, meses):
         """Os meses (dentre `meses`) em que as `contas` foram pagas (lado 'C': a conta a débito e o crédito no caixa ou
@@ -3086,17 +3096,27 @@ class Empresa:
         base = tipo if lado == 'C' or tipo == 'recebimento' else f'{tipo}_entrada'
         return f'{base}:' + (','.join(sorted(str(c) for c in contas if c)) or '-')
 
-    def g3_caminho_de(self, chave, contas, lado):
+    def g3_caminho_de(self, chave, contas, lado, base_tipo=None):
         """O caminho de um tipo numa conta (a fila de 10/12, 1.3): pelo passado de referência (os mesmos 12 meses de
         07/12), o caixa ou o banco, pelo que mais meses usaram (no empate, o banco: no grupo 3, o caminho de sempre, e não
-        gerar é o que muda menos); sem passado, pelos meses abertos que o Domínio já tem; sem isso também, o banco."""
+        gerar é o que muda menos); a conta sem passado segue o passado do tipo (as outras contas dele: o cliente ou o
+        fornecedor novo, a fila de 10/12, 1.3, em que "sem passado" é o tipo que nunca apareceu na referência); sem
+        passado do tipo, pelos meses abertos que o Domínio já tem; sem isso também, o banco."""
         if chave in self.g3_caminho:
             return self.g3_caminho[chave]
         contas = {c for c in contas if c}
+        base = base_tipo or chave.partition(':')[0]
+        todas = set(getattr(self, 'g3_todas', {}).get(base, set())) - {None}
+        if base in ('recebimento', 'fornecedores'):   # o cliente e o fornecedor novo: as outras contas do mesmo grupo
+            grupos = {self.d.grupo(c) for c in contas}
+            todas |= {c for c in self.d.contas if self.d.grupo(c) in grupos}
         cx, bc = self._g3_meses_por_caminho(contas, lado, self.refs)
         de = 'o passado'
+        if not cx and not bc and todas - contas:
+            cx, bc = self._g3_meses_por_caminho(contas | todas, lado, self.refs)
+            de = 'o passado do tipo'
         if not cx and not bc:
-            cx, bc = self._g3_meses_por_caminho(contas, lado, self.abertos)
+            cx, bc = self._g3_meses_por_caminho(contas | todas, lado, self.abertos)
             de = 'os meses abertos'
         if not cx and not bc:
             cam, de = 'banco', 'sem passado'
@@ -3137,14 +3157,19 @@ class Empresa:
                     continue
                 if abs(r['valor'] - g.total) <= UM_REAL or abs(r['valor'] - g.principal) <= UM_REAL:
                     cands.append((abs((r['dia'] - g.pago).days), i, r))
-            if cands:
-                _, i, r = min(cands, key=lambda t: (t[0], t[1]))
-                usados.add(i)
+            for _, i, r in sorted(cands, key=lambda t: (t[0], t[1])):
                 if r['debito']:
-                    contas = [r['debito']]
-                else:   # a partida múltipla: as contas a débito do mesmo lote
-                    contas = sorted({x['debito'] for x in d.lancados if x['dia'] == r['dia'] and x['lote'] == r['lote']
-                                     and x['debito']})
+                    pernas = [i]
+                else:   # a partida múltipla: as pernas de débito do mesmo lote
+                    pernas = [j for j, x in enumerate(d.lancados) if x['dia'] == r['dia'] and x['lote'] == r['lote']
+                              and x['debito']]
+                if any(j in usados or j in ja for j in pernas):   # a perna de crédito de um pagamento já casado
+                    continue
+                contas = sorted({d.lancados[j]['debito'] for j in pernas}) if pernas else [r['debito']]
+                usados.add(i)
+                usados.update(pernas)
+                if conta in contas:   # já na conta do imposto, com outra divisão entre o principal e os acréscimos
+                    return 'na_conta', contas, r['dia']
                 return ('banco' if grupo == '11102' else 'caixa'), contas, r['dia']
         return None
 
@@ -3152,10 +3177,14 @@ class Empresa:
         """Os arquivos do grupo 3 (a fila de 10/12, 1.3): cada pagamento ou recebimento pelo caixa que o script de 07/12
         gerou passa pelo caminho que o passado usava — pelo caixa, fica (com a regra das linhas do extrato sem lançamento
         e a marca "conferir: o extrato do mês não traz…"); pelo banco, sai e vai pra lista "vem com o extrato". A guia
-        paga pelo Integra num mês coberto pelo extrato, que o Domínio não mostra paga na conta do imposto, não é gerada:
-        o extrato a pôs noutra conta (dito), ou pede decisão. Os honorários sem a provisão no passado não são gerados (o
-        extrato lança a despesa quando ela é paga). O que não passa pelo caixa (a provisão, o se-nao-apurar) fica como
-        em 07/12."""
+        paga pelo Integra num mês coberto pelo extrato, que o Domínio não mostra paga na conta do imposto, achada noutra
+        conta (de banco ou o caixa), não é gerada (dito); não achada, no caminho do banco pede decisão, e no do caixa é
+        gerada pelo caixa, com o "conferir" próprio (o caixa não vem no extrato: o mês coberto não diz nada do pagamento
+        pelo caixa). A guia de mês fechado do caminho do banco: a linha do extrato sem lançamento primeiro, depois noutra
+        conta (com o extrato até o dia do pagamento), e só então a decisão, com o porquê. Os honorários sem a provisão no
+        passado não são gerados (o extrato lança a despesa quando ela é paga). O caminho é decidido pela conta principal
+        (a do imposto ou da despesa): a perna dos juros e da multa da partida múltipla não decide. O que não passa pelo
+        caixa (a provisão, o se-nao-apurar) fica como em 07/12."""
         d = self.d
         if not self.cx:
             return
@@ -3178,18 +3207,36 @@ class Empresa:
                     outras = [l.credito for l in g if l.credito and l.credito != self.cx]
                     valor = deb[0].valor
                 tipo = g[0].tipo
-                chave = self.g3_chave(tipo, lado, outras)
+                # o caminho é o da conta principal: a perna dos juros e da multa não decide (no grupo 3 o extrato também
+                # debita a conta de juros); o honorário ou o sócio só com o acréscimo segue o passado do tipo
+                principais = sorted({c for c in outras if c != self.juros})
+                if not principais and tipo not in ('honorarios', 'socio'):
+                    principais = sorted(set(outras))   # o par fixo em que a conta é os próprios juros
+                chave = self.g3_chave(tipo, lado, principais)
+                gu = getattr(g[0], 'guia', None)
+                # o passado do tipo: o da guia de mês fechado é o do imposto dela, não o de todas as guias fechadas
+                base_tipo = chave.partition(':')[0]
+                if tipo == 'fechado' and gu is not None:
+                    base_tipo = {'das': 'das', 'previdencia': 'inss', 'darf': 'darf', 'parcela': 'parcela'}.get(
+                        gu.tipo, base_tipo)
                 itens.append({'arq': arq, 'lote': g, 'tipo': tipo, 'chave': chave, 'lado': lado,
-                              'conta': outras[0] if outras else None, 'contas': outras, 'valor': valor,
-                              'data': g[0].data, 'guia': getattr(g[0], 'guia', None)})
+                              'conta': outras[0] if outras else None, 'contas': outras, 'principais': principais,
+                              'base_tipo': base_tipo, 'valor': valor, 'data': g[0].data, 'guia': gu})
+        self.g3_todas = collections.defaultdict(set)   # as contas de cada tipo (o passado do tipo)
         for it in itens:
-            self.g3_caminho_de(it['chave'], set(it['contas']), it['lado'])
+            self.g3_todas[it['base_tipo']] |= set(it['principais'])
+        for it in itens:
+            self.g3_caminho_de(it['chave'], set(it['principais']), it['lado'], base_tipo=it['base_tipo'])
+        dec_cob, dec_sem_uso, dec_fech = [], [], []   # as decisões das guias, juntas no fim (uma linha de cada)
         usados_ext, usados_lanc, remover = set(), set(), set()
+        self._g3_usados_ext = usados_ext
         destino = {}   # o lote tirado: pra onde foi (o sócio, o recebimento e os fornecedores)
         self.g3_cont = collections.Counter()
         conf_txt = {'C': 'conferir: o extrato do mês não traz esse pagamento?',
                     'D': 'conferir: o extrato do mês não traz esse recebimento?'}
+        conf_cob = 'conferir: o extrato do mês já está no Domínio e não traz esse pagamento — foi pelo caixa?'
         for it in itens:
+            cob_cx = False
             g, tipo, lado, conta = it['guia'], it['tipo'], it['lado'], it['conta']
             cam = self.g3_caminho[it['chave']]['caminho']
             if tipo == 'honorarios' and not hon_prov:
@@ -3206,24 +3253,57 @@ class Empresa:
                 achado = self._g3_noutra_conta(g, conta, usados_lanc)
                 if achado:
                     onde, contas_x, dia_x = achado
-                    self.g3_outra.append(dict(base, onde=onde, onde_contas=contas_x, onde_dia=dia_x))
-                    self.g3_cont[(tipo, 'noutra conta')] += 1
+                    (self.g3_na_conta if onde == 'na_conta' else self.g3_outra).append(
+                        dict(base, onde=onde, onde_contas=contas_x, onde_dia=dia_x))
+                    self.g3_cont[(tipo, 'na conta do imposto, com outra divisão' if onde == 'na_conta' else 'noutra conta')] += 1
                     remover.add(key)
                     continue
                 if cam != 'caixa':
                     em_uso = any(mes_q in v['uso'] for v in self.g3_contas.values())
-                    self.decisao.append(f'a guia {nome_guia(g)} de {g.ref}, paga em {tf.br(g.pago)}: ' + (
-                        f'o extrato de {ref(mes_q)} já está no Domínio e não traz o pagamento (nem noutra conta de banco, '
-                        'nem no caixa)' if em_uso else f'nenhuma conta de banco em uso em {ref(mes_q)}, e o pagamento não '
-                        'está no caixa nem noutra conta') + ' — pago de outra conta? pelo sócio? Não gerada')
+                    (dec_cob if em_uso else dec_sem_uso).append(
+                        f'{nome_guia(g)} de {g.ref}, paga em {tf.br(g.pago)}' + (f' (o extrato de {ref(mes_q)})'
+                                                                                  if em_uso else ''))
                     self.g3_cont[(tipo, 'decisão')] += 1
                     remover.add(key)
                     continue
+                cob_cx = self.g3_ext_mes.get(mes_q, False)   # o caminho do caixa: gerado, com o "conferir" próprio
             if cam != 'caixa':
                 if tipo == 'fechado' and not coberto:
-                    self.decisao.append(f'a guia {nome_guia(g)} de {g.ref}, paga em {tf.br(g.pago)} (mês fechado), que '
-                                        'falta no Domínio: o passado pagava pelo banco, e o extrato daquele mês não está '
-                                        'no Domínio — não gerada')
+                    # a guia de mês fechado (a revisão do fim, o 12): a linha do extrato sem lançamento, noutra conta
+                    # com o extrato até o dia do pagamento, e só então a decisão, com o porquê
+                    pend = self._g3_linha_pendente(it['valor'], lado, quando, usados_ext)
+                    if pend is not None:
+                        aviso = (' — a linha é de mês fechado: classificá-la lança no mês já marcado no Controle'
+                                 if pend['mes'] not in self.abertos_set else '')
+                        self.g3_lista.append(dict(base, pendente=True, nota=(
+                            f'já está numa linha do extrato sem lançamento (a conta {pend["conta"]}, em '
+                            f'{tf.br(pend["dia"])}): classifique na conta {conta}' + aviso)))
+                        self.g3_cont[(tipo, 'vem com o extrato')] += 1
+                        remover.add(key)
+                        destino[key] = (tipo, it['data'], it['valor'], 'vem com o extrato', it['chave'])
+                        continue
+                    em_uso = [v for v in self.g3_contas.values() if mes_q in v['uso']]
+                    if any(v['cobre'] and v['cobre'] >= g.pago for v in em_uso):
+                        achado = self._g3_noutra_conta(g, conta, usados_lanc)
+                        if achado:
+                            onde, contas_x, dia_x = achado
+                            (self.g3_na_conta if onde == 'na_conta' else self.g3_outra).append(
+                                dict(base, onde=onde, onde_contas=contas_x, onde_dia=dia_x))
+                            self.g3_cont[(tipo, 'na conta do imposto, com outra divisão' if onde == 'na_conta' else 'noutra conta')] += 1
+                            remover.add(key)
+                            continue
+                    if self.g3_caminho[it['chave']]['de'] == 'sem passado':
+                        porque = 'sem passado do imposto (no grupo 3, o banco é o caminho de sempre)'
+                    elif mes_q not in self.leitura:
+                        porque = 'o mês fora do período lido (antes da referência)'
+                    else:
+                        mos = {v['motivo'].get(mes_q) for v in em_uso if not v['coberto'].get(mes_q)}
+                        porque = ('o extrato está no Domínio com linha(s) sem lançamento, nenhuma com o valor da guia: '
+                                  'classificar as linhas, ou dizer como foi pago' if mos == {'pendente'} else
+                                  'a conta de banco sem extrato não tem lançamento até o fim do mês'
+                                  if mos == {'lançamento'} else
+                                  'o extrato daquele mês não chegou ao Domínio: importar o extrato, ou dizer como foi pago')
+                    dec_fech.append((porque, f'{nome_guia(g)} de {g.ref}, paga em {tf.br(g.pago)}'))
                     self.g3_cont[(tipo, 'decisão')] += 1
                     remover.add(key)
                     continue
@@ -3248,8 +3328,21 @@ class Empresa:
                 destino[key] = (tipo, it['data'], it['valor'], 'numa linha do extrato sem lançamento', it['chave'])
                 continue
             for l in it['lote']:
-                l.conferir = (l.conferir + '; ' if l.conferir else '') + conf_txt[lado]
-            self.g3_cont[(tipo, 'gerado pelo caixa')] += 1
+                l.conferir = (l.conferir + '; ' if l.conferir else '') + (conf_cob if cob_cx else conf_txt[lado])
+            self.g3_cont[(tipo, 'gerado pelo caixa (o extrato do mês sem o pagamento)' if cob_cx
+                          else 'gerado pelo caixa')] += 1
+        if dec_cob:
+            self.decisao.append(f'{len(dec_cob)} guia(s) paga(s) pelo Integra num mês em que o extrato já está no Domínio '
+                                'e não traz o pagamento, nem noutra conta de banco, nem no caixa (pago de outra conta? '
+                                'pelo sócio?) — não gerada(s): ' + '; '.join(dec_cob))
+        if dec_sem_uso:
+            self.decisao.append(f'{len(dec_sem_uso)} guia(s) paga(s) pelo Integra num mês sem conta de banco em uso, que '
+                                'não está(ão) no caixa nem noutra conta (pago de outra conta? pelo sócio?) — não '
+                                'gerada(s): ' + '; '.join(dec_sem_uso))
+        for porque in dict.fromkeys(x for x, _ in dec_fech):
+            gs = [y for x, y in dec_fech if x == porque]
+            self.decisao.append(f'{len(gs)} guia(s) paga(s) em mês fechado que falta(m) no Domínio, do caminho do banco '
+                                f'({porque}) — não gerada(s): ' + '; '.join(gs))
         for arq in self.arquivos():
             arq.linhas = [l for gr in arq.lotes() if id(gr[0]) not in remover for l in gr]
         # o que dependia das linhas que saíram
@@ -3278,6 +3371,46 @@ class Empresa:
         self.recebimento = estado('recebimento', self.recebimento,
                                   any(l.tipo == 'recebimento' for l in self.final.linhas))
         self.fornecedores = estado('fornecedores', self.fornecedores, bool(self.se_nao['fornecedores'].linhas))
+
+    def g3_hon_sem_conta(self):
+        """Os honorários sem o passado e sem a conta da despesa (a decisão de 08/12, "a conta de despesa da empresa sem
+        passado"): nada foi gerado, e no grupo 3 os pagamentos do Conta Azul nos meses abertos vão pra lista "vem com o
+        extrato", com o dia e o valor, e a conta a decidir (a fila de 10/12, 1.3) — ou, se já estão numa linha do
+        extrato sem lançamento, pra essa lista."""
+        H = self.hon
+        if not (self.usar_ca and H.get('fonte') == 'Conta Azul') or not self.cx or H.get('modo') != 'sem passado' \
+                or H.get('desp') or self.hon_gerado:
+            return
+        if any(x['tipo'] == 'honorarios' for x in self.g3_lista + self.g3_pendente):
+            return
+        usados = getattr(self, '_g3_usados_ext', set())
+        fim = ultimo(self.ate)
+        hist = {'mensal': lambda c, x: f'HONORARIOS CONTABEIS REF {ref(c)}' if c else 'HONORARIOS CONTABEIS',
+                'adicional': lambda c, x: f'HONORARIO ADICIONAL ANUAL {(c or mes_de(x))[:4]}',
+                'extra': lambda c, x: 'SERVICOS CONTABEIS EXTRAS'}
+        decidir = 'a conta da despesa: a decidir (o que pede decisão: "os honorários: a empresa não tem o passado deles")'
+        for x, v, ac, comp, tp, incompleto in getattr(self, '_hon_pgs', []):
+            if x > fim or mes_de(x) not in self.abertos_set:
+                continue
+            if mes_de(x) in self.sem_nada_set:
+                self.pulados['o pagamento dos honorários'] += 1
+                continue
+            valor = reais(v)
+            base = {'mes': mes_de(x), 'dia': x, 'tipo': 'honorarios', 'nome': ROTULO_TIPO['honorarios'], 'valor': valor,
+                    'contas': [], 'lado': 'C', 'historico': hist.get(tp, hist['extra'])(comp, x),
+                    'caminho': 'sem provisão', 'sem_conta': True}
+            pend = self._g3_linha_pendente(valor, 'C', x, usados)
+            if pend is not None:
+                self.g3_pendente.append(dict(base, linha_conta=pend['conta'], linha_dia=pend['dia']))
+                self.g3_cont[('honorarios', 'sem a conta: numa linha do extrato sem lançamento')] += 1
+                continue
+            nota = decidir
+            if self.g3_ext_mes.get(mes_de(x)):
+                nota += '; o extrato do mês já está no Domínio: a linha já foi classificada — confira em que conta'
+            if incompleto:
+                nota += '; conferir: os pagamentos que o Conta Azul tem desta parcela não somam o pago'
+            self.g3_lista.append(dict(base, pendente=False, nota=nota))
+            self.g3_cont[('honorarios', 'sem a conta: vem com o extrato')] += 1
 
     def g3_pelo_caixa(self, chave, contas, lado):
         """No grupo 3, o gerador só faz o que o passado pagava pelo caixa (a prova, 1.7)."""
@@ -3406,7 +3539,8 @@ class Empresa:
             if gerados.get(m):
                 outras.append(f'o script gerou {gerados[m]} lançamento(s) pra este mês (o que falta no Domínio)')
             for nome, xs in (('na lista "vem com o extrato", com o extrato do mês já no Domínio', [
-                    x for x in self.g3_lista if x['mes'] == m and self.g3_cob.get(mes_de(x['dia']))]),
+                    x for x in self.g3_lista if x['mes'] == m and not x.get('sem_conta')
+                    and self.g3_cob.get(mes_de(x['dia']))]),
                     ('guia(s) que o extrato pôs noutra conta', [x for x in self.g3_outra if mes_de(x['dia']) == m])):
                 if xs:
                     outras.append(f'{len(xs)} {nome}')
@@ -3425,16 +3559,23 @@ class Empresa:
         último importado até o fim do último mês aberto (e os meses sem linha nenhuma do extrato), e a mensagem
         pronta, sem palavra de dentro do escritório e sem valor."""
         fim = ultimo(self.ate)
+        # a conta em uso no último mês e a que aparece no "falta o extrato" de algum mês aberto (a que parou: a revisão
+        # do fim, o 2)
+        no_mes = {c for v in self.g3_meses.values() for c, _, _ in v['faltam']}
         self.g3_faltam = []
         for c, v in self.g3_contas.items():
-            if self.ate not in v['uso']:
+            if self.ate not in v['uso'] and c not in no_mes:
                 continue
-            buracos = [m for m in self.abertos if v['motivo'].get(m) == 'buraco']
+            buracos = [m for m in self.abertos if any(cc == c and mo == 'buraco' for cc, _, mo
+                                                      in self.g3_meses.get(m, {}).get('faltam', []))]
             de = (v['cobre'] + dt.timedelta(days=1)) if v['cobre'] else dia(f'{self.primeiro}-01')
             if v['cobre'] and v['cobre'] >= fim and not buracos:
                 continue
+            parada = None
+            if self.ate not in v['uso']:
+                parada = max((x for x in (v['ult_lanc'], v['chegou']) if x), default=None)
             self.g3_faltam.append({'conta': c, 'de': de if not (v['cobre'] and v['cobre'] >= fim) else None,
-                                   'buracos': buracos, 'tem_extrato': v['tem_extrato']})
+                                   'buracos': buracos, 'tem_extrato': v['tem_extrato'], 'parada': parada})
         if not self.g3_faltam:
             return
         datas = [x['de'] for x in self.g3_faltam if x['de']] + [dia(f'{x["buracos"][0]}-01') for x in self.g3_faltam
@@ -3452,6 +3593,9 @@ class Empresa:
                 t += ' (e os meses sem linha nenhuma do extrato: ' + ', '.join(ref(m) for m in x['buracos']) + ')'
             if not x['tem_extrato']:
                 t += ' — esta conta não tem extrato importado: é lançada de outro jeito (o ponto 15)'
+            if x.get('parada'):
+                t += (f' — sem movimento desde {tf.br(x["parada"])}: perguntar ao cliente se a conta foi encerrada (e '
+                      f'quando); se não foi, os extratos até {tf.br(fim)}')
             partes.append(t)
         self.cliente.insert(0, 'os extratos das contas de banco: ' + '; '.join(partes) + '; e, em janeiro, os de '
                             'novembro e dezembro, pro fechamento do ano')
@@ -3513,9 +3657,10 @@ class Empresa:
             'contas': len(C), 'contas_extrato': sum(1 for v in C.values() if v['tem_extrato']),
             'contas_sem_extrato': sum(1 for v in C.values() if not v['tem_extrato']),
             'extratos_faltam': len(self.g3_faltam),
+            'extratos_parados': sum(1 for x in self.g3_faltam if x.get('parada')),
             'extratos_desde': desde.isoformat() if desde else None,
             'faltam_desde_meses': sorted(mes_de(x['de']) for x in self.g3_faltam if x['de']),
-            'buracos': sum(1 for v in C.values() for m in self.abertos if v['motivo'].get(m) == 'buraco'),
+            'buracos': sum(len(x['buracos']) for x in self.g3_faltam),
             'pendentes': sum(sum(v['pend'].values()) for v in C.values()),
             'pendentes_contas': sum(1 for v in C.values() if sum(v['pend'].values())),
             'pendentes_desde': pend_desde.isoformat() if pend_desde else None,
@@ -3524,10 +3669,12 @@ class Empresa:
             'resultado': {f'{t} · {o}': n for (t, o), n in sorted(self.g3_cont.items())},
             'lista': dict(collections.Counter(x['tipo'] for x in self.g3_lista)),
             'lista_pendente': sum(1 for x in self.g3_lista if x['pendente']),
-            'lista_coberto': sum(1 for x in self.g3_lista if self.g3_cob.get(mes_de(x['dia']))),
+            'lista_coberto': sum(1 for x in self.g3_lista if not x.get('sem_conta') and self.g3_cob.get(mes_de(x['dia']))),
+            'lista_sem_conta': sum(1 for x in self.g3_lista + self.g3_pendente if x.get('sem_conta')),
             'pendente': dict(collections.Counter(x['tipo'] for x in self.g3_pendente)),
             'outra': dict(collections.Counter(x['tipo'] for x in self.g3_outra)),
             'outra_onde': dict(collections.Counter(x['onde'] for x in self.g3_outra)),
+            'na_conta': len(self.g3_na_conta),
             'meses13': sum(1 for c, v in C.items() for m, cam in v['caminhos'].items()
                            if cam.get('extrato') and (cam.get('layout') or cam.get('digitada'))),
             'dobro13': sum(n for _, n in self.g3_dobro13),
@@ -3898,7 +4045,8 @@ def g3_secoes(e):
         ['mês', 'situação', 'por quê'],
         [[esc(ref(m)), f'<b>{esc(M[m]["situacao"])}</b>', esc('; '.join(
             ([f'falta o extrato da conta {c}' + (f' (chegou até {tf.br(a)})' if a else '')
-              + (' — o mês sem linha nenhuma do extrato nem lançamento na conta' if mo == 'buraco' else '')
+              + (' — o mês sem linha nenhuma do extrato e sem a importação daquela competência' if mo == 'buraco'
+                 else '')
               for c, a, mo in M[m]['faltam']])
             + M[m]['outras']) or 'tudo dentro, pelo que se leu: conferir e marcar no Controle')]
          for m in e.abertos if m in M]))
@@ -3909,7 +4057,8 @@ def g3_secoes(e):
                  'último dia com linha (e, na importação da competência que chega ao último dia útil do mês, o fim do '
                  'mês: os dias depois são fim de semana ou feriado — marcado "conferir"). O mês está coberto numa conta '
                  'quando o extrato vai até o fim dele, nenhuma linha dele está sem lançamento e ele não é um mês sem linha '
-                 'nenhuma do extrato (no meio dele, ou antes do começo dele, sem lançamento na conta).</p>')
+                 'nenhuma do extrato: no meio dele, sem a importação daquela competência (mesmo com lançamento na conta '
+                 'por outro caminho: pede-se o extrato); ou antes do começo dele, sem lançamento na conta.</p>')
         linhas = []
         for c, v in C.items():
             tot = collections.Counter()
@@ -3958,7 +4107,7 @@ def g3_secoes(e):
                      'despesa.</p>')
 
     def contas_txt(x):
-        return '; '.join(d.nome_conta(c) for c in x['contas'] if c)
+        return '; '.join(d.nome_conta(c) for c in x['contas'] if c) or ('a decidir' if x.get('sem_conta') else '')
     if e.g3_lista:
         h.append('<h2>Vem com o extrato (não gerado)</h2><p>O passado pagava ou recebia isto pelo banco: quando o extrato '
                  'chegar, a linha tem de ser classificada na conta abaixo (o pagamento a débito dela; o recebimento a '
@@ -3975,12 +4124,23 @@ def g3_secoes(e):
     if e.g3_outra:
         h.append('<h2>O pagamento que o extrato pôs noutra conta (não gerado)</h2><p>A guia paga pelo Integra num mês em '
                  'que o extrato já está no Domínio, que não aparece paga na conta do imposto: o pagamento está noutra conta '
-                 '— troque pra conta do imposto.</p>' + tf.tabela(
+                 '— troque pra conta do imposto.'
+                 + (' As guias pagas em mês fechado cujo pagamento está lançado num mês já marcado no Controle (a coluna '
+                    '"lançado em"): trocar a classificação mexe nele — conferir com quem cuida da contabilidade antes.'
+                    if any(x['tipo'] == 'fechado' and mes_de(x['onde_dia']) not in e.abertos_set for x in e.g3_outra)
+                    else '') + '</p>' + tf.tabela(
             ['pago em', 'o quê', 'valor', 'a conta do imposto', 'onde está', 'lançado em', 'histórico do script'],
             [[esc(tf.br(x['dia'])), esc(x['nome']), br_reais(x['valor']), esc(contas_txt(x)),
               esc(('no banco' if x['onde'] == 'banco' else 'no caixa') + ', na conta '
                   + ', '.join(d.nome_conta(c) for c in x['onde_contas'])), esc(tf.br(x['onde_dia'])),
               esc(x['historico'])] for x in e.g3_outra]))
+    if e.g3_na_conta:
+        h.append('<h2>Já na conta do imposto, com outra divisão (não gerado)</h2><p>A guia paga pelo Integra que o Domínio '
+                 'tem na própria conta do imposto, num lançamento com outra divisão entre o principal e os acréscimos (o '
+                 'juro e a multa): conferir a divisão.</p>' + tf.tabela(
+            ['pago em', 'o quê', 'valor', 'lançado em', 'as contas do lançamento', 'histórico do script'],
+            [[esc(tf.br(x['dia'])), esc(x['nome']), br_reais(x['valor']), esc(tf.br(x['onde_dia'])),
+              esc(', '.join(d.nome_conta(c) for c in x['onde_contas'])), esc(x['historico'])] for x in e.g3_na_conta]))
     if e.g3_dobro13:
         h.append('<h3>O provável dobro do ponto 13 (o mesmo dia, valor e lado, pelo extrato e por outro caminho)</h3>'
                  + tf.tabela(['conta', 'dia', 'lado', 'valor', 'vezes'],
@@ -4598,7 +4758,9 @@ def resumo_g3(lista):
     print('os extratos que faltam:', sum(r['g3']['extratos_faltam'] for r in res), 'conta(s), em',
           sum(1 for r in res if r['g3']['extratos_faltam']), 'empresa(s); desde (o mês):',
           dict(sorted(c(m for r in res for m in r['g3']['faltam_desde_meses']).items())),
-          '· meses sem linha nenhuma do extrato:', sum(r['g3']['buracos'] for r in res))
+          '· meses sem linha nenhuma do extrato:', sum(r['g3']['buracos'] for r in res),
+          '· contas sem movimento no último mês (a confirmar se encerradas):',
+          sum(r['g3'].get('extratos_parados', 0) for r in res))
     print('as linhas do extrato sem lançamento:', sum(r['g3']['pendentes'] for r in res), 'em',
           sum(r['g3']['pendentes_contas'] for r in res), 'conta(s) de', sum(1 for r in res if r['g3']['pendentes']),
           'empresa(s); a mais antiga por ano:',
@@ -4630,8 +4792,12 @@ def resumo_g3(lista):
         pend_.update(r['g3']['pendente'])
         outra_.update(r['g3']['outra'])
         onde_.update(r['g3']['outra_onde'])
-    print('numa linha do extrato sem lançamento (não gerado), por tipo:', dict(pend_))
-    print('a guia noutra conta, por tipo:', dict(outra_), '· onde:', dict(onde_))
+    print('numa linha do extrato sem lançamento (não gerado), por tipo:', dict(pend_),
+          '· os honorários sem a conta (na lista ou numa linha sem lançamento):',
+          sum(r['g3'].get('lista_sem_conta', 0) for r in res), 'em',
+          sum(1 for r in res if r['g3'].get('lista_sem_conta')), 'empresa(s)')
+    print('a guia noutra conta, por tipo:', dict(outra_), '· onde:', dict(onde_),
+          '· já na conta do imposto, com outra divisão:', sum(r['g3'].get('na_conta', 0) for r in res))
     print('o ponto 13: empresas', sum(1 for r in res if r['g3']['meses13']), '· conta × mês',
           sum(r['g3']['meses13'] for r in res), '· provável dobro', sum(r['g3']['dobro13'] for r in res))
     print('o fim do extrato pelo último dia útil (conta × mês):', sum(r['g3'].get('pelo_util', 0) for r in res),
