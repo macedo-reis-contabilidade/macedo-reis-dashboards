@@ -5,7 +5,8 @@ Pra cada empresa dos grupos 1 e 2 com mês aberto (a lista que a função `ponte
 faz o que as três filas do teste do fechamento fizeram numa só (17/11, 17/11 dos acertos e 24/11): lê o passado dela no
 Domínio, aponta os pontos a ajustar e deixa os arquivos pra importar — o que sempre entra (`arquivo.csv`) e o que só
 entra se o Domínio não lançar pela rotina (`se-nao-apurar.csv`, `se-nao-folha.csv`, `se-nao-fornecedores.csv`), e, à
-parte, o serviço pessoal do sócio que a empresa pagou (`socio.csv`, a fila de 08/12 do sócio), cada um também no leiaute
+parte, o serviço pessoal do sócio que a empresa pagou (`socio.csv`, a fila de 08/12 do sócio) e os honorários da empresa
+sem o passado deles, na conta do padrão das outras (`honorarios.csv`, a fila de 10/12), cada um também no leiaute
 37 do importador (`…-leiaute.txt`) —, a conferência, as marcas que travam a importação e o
 `relatorio.html`. No fim, o `indice.html` pra quem cuida da contabilidade.
 
@@ -36,6 +37,10 @@ A fila de 08/12 (os honorários pelo Conta Azul do escritório, que a função `
     py -3 ponte/rascunhos/contabilidades.py --honorarios --todas [--de N] refaz todas
     py -3 ponte/rascunhos/contabilidades.py --honorarios --escolher       as quatro de jeitos diferentes (só as posições)
     py -3 ponte/rascunhos/contabilidades.py --honorarios --resumo         os totais de todas juntas (pro DUVIDAS)
+    py -3 ponte/rascunhos/contabilidades.py --honorarios --padrao         a conta e o par dos honorários que a maioria das
+                                                                         outras usa (a fila de 10/12: grava o
+                                                                         padrao-honorarios.json; abre o Domínio só pro nome
+                                                                         das duas contas)
 O --empresa e o --todas sem o --honorarios (lendo o Domínio de novo) seguem com os honorários do Conta Azul quando o
 honorarios.json é do mesmo período que o lista.json; com outro, os do padrão de 07/12, com o aviso.
 
@@ -336,6 +341,9 @@ TIPOS_CA = ('mensal', 'adicional', 'extra', 'renegociacao', 'pessoal', 'repasse'
 ESPELHO_DESDE = '2024-12'   # o espelho do Conta Azul está inteiro desde esta competência
 GRUPO_ADMINISTRATIVAS = '32204'   # as despesas administrativas, no plano modelo (a fila de 08/12 do sócio, a 2ª)
 HON = None                  # o honorarios.json, quando o script roda com o --honorarios
+PADRAO = None               # o padrao-honorarios.json (a fila de 10/12): o par dos honorários das outras contabilidades
+PADRAO_FALTA = ''           # o porquê, quando há o padrao-honorarios.json, mas de outro período
+MODO_PADRAO = 'padrão das outras'   # o jeito dos honorários da empresa sem o passado que ficou com o par do padrão
 # A fila de 10/12: --grupo 3 (o extrato importado) e --grupo 4 (sem a foto do andamento) usam os arquivos deles
 # (lista-grupo3.json e honorarios-grupo3.json): o lista.json, o honorarios.json e as pastas das 68 não mudam.
 GRUPO = None
@@ -388,6 +396,110 @@ def honorarios_da_empresa(h, item):
     cods = set(item.get('codigos') or [])
     achadas = [e for e in h.get('empresas') or [] if cods & set(e.get('codigos') or [])]
     return achadas[0] if len(achadas) == 1 else None
+
+
+# A fila de 10/12 (a decisão do Samuel, às 9h07: "a conta deve ser a que for padrão às outras contabilidades"): a empresa sem
+# o passado dos honorários e sem a conta única com "honor" usa o par que a maioria das outras usa.
+
+def arquivo_padrao():
+    return BASE / 'padrao-honorarios.json'
+
+
+def chave_da_classificacao(s):
+    """A conta pela classificação completa: o grupo (os 5 primeiros dígitos) e o número dela no grupo. O plano escreve o
+    último trecho com 3, 4 ou 5 dígitos conforme a empresa (32204015 e 3220400015 são a mesma conta: nas que usam o par do
+    padrão, o código reduzido é o mesmo nas duas larguras)."""
+    s = str(s or '').strip()
+    return (s[:5], int(s[5:])) if len(s) > 5 and s.isdigit() else None
+
+
+def medir_padrao(lista):
+    """O par dos honorários que a maioria usa, nas 68 com a provisão no passado (fora o plano de outra estrutura), pela
+    classificação das duas contas, e o dia da provisão. Devolve o padrão e, pra ler o nome, uma das que o usam."""
+    pares, reduzidos, escritas = collections.Counter(), collections.defaultdict(set), collections.defaultdict(set)
+    dias, exemplo, provisao, outra, sem_chave = collections.defaultdict(collections.Counter), {}, 0, 0, 0
+    for pos, item in enumerate(da_fila(lista), 1):
+        cod = next((c for c in item['codigos'] if (BASE / str(c) / 'saida' / 'contas.json').exists()), None)
+        if cod is None:
+            continue
+        e = Empresa(item, lista['ate'], BASE / str(cod), pos, None)
+        e.codigo = cod
+        e.ca, e.usar_ca, e.ca_lido_em = honorarios_da_empresa(HON, item), True, HON.get('conta_azul_lido_em')
+        e.rodar()
+        if e.hon.get('modo') != 'provisão':
+            continue
+        provisao += 1
+        if e.d.outra_estrutura():
+            outra += 1
+            continue
+        par = e.hon['prov_par']
+        clas = tuple(e.d.contas.get(c, {}).get('classificacao', '') for c in par)
+        k = tuple(chave_da_classificacao(c) for c in clas)
+        if None in k:
+            sem_chave += 1
+            continue
+        pares[k] += 1
+        reduzidos[k].add(par)
+        escritas[k].add(clas)
+        # o dia de cada uma: o último do mês, se a maior parte das provisões dela caiu nele; senão, o dia mais comum
+        ls = e.p_hon_prov.lancs if e.p_hon_prov else []
+        no_fim = sum(1 for l in ls if l.dia.day == tf.ultimo_dia(l.mes))
+        dias[k]['último' if ls and 2 * no_fim > len(ls) else e.hon['prov_dia']] += 1
+        exemplo.setdefault(k, (e.d.contas[par[0]].get('plano'), par))
+    if not pares:
+        return None, None
+    k, n = pares.most_common(1)[0]
+    if sum(1 for v in pares.values() if v == n) > 1:
+        return None, None
+    ds = dias[k]
+    dia_ = 31 if 2 * ds['último'] > n else min((x for x in ds if x != 'último'), key=lambda x: (-ds[x], x), default=31)
+    return {'ate': lista['ate'], 'feito_em': dt.datetime.now().isoformat(timespec='seconds'), 'chave': [list(x) for x in k],
+            'escritas': [sorted({c[i] for c in escritas[k]}, key=len) for i in (0, 1)], 'usam': n,
+            'de': sum(pares.values()), 'provisao': provisao, 'outra_estrutura': outra, 'sem_chave': sem_chave,
+            'mesmo_reduzido': len(reduzidos[k]) == 1, 'dia': dia_, 'dias': {str(x): v for x, v in ds.items()},
+            'outros': [[x[0][0], x[1][0], v] for x, v in pares.items() if x != k], 'nomes': None}, exemplo[k]
+
+
+# A trava (o coluna_pessoal) recusa toda coluna que começa com "nome": a nome_cta sai aqui com outro apelido de propósito, só
+# pras duas contas do padrão, que o item 1.4 da fila de 10/12 autoriza. A descrição de outra conta pode ter o nome de uma
+# pessoa ou o número de uma conta de banco, e segue sem sair (só nos filtros).
+NOMES_DO_PADRAO = """SELECT c.codi_cta AS reduzido, TRIM(c.nome_cta) AS descricao_da_conta
+  FROM bethadba.ctcontas c WHERE c.codi_emp = ? AND c.codi_cta IN (?, ?)"""
+
+
+def achar_padrao(lista):
+    """Mede o padrão, lê do Domínio só o nome das duas contas dele (no plano de uma das que o usam: a estrutura do plano,
+    não dado de empresa), grava o padrao-honorarios.json e mostra os totais."""
+    P, exemplo = medir_padrao(lista)
+    if not P:
+        print('o padrão dos honorários: nenhum par com a maioria')
+        return 1
+    tmp = BASE / 'nomes_do_padrao.json'
+    dom = Dominio()
+    try:
+        dom.rodar('nomes_do_padrao', 0, (exemplo[0], *exemplo[1]), tmp, 'o padrão dos honorários', texto=NOMES_DO_PADRAO)
+        nomes = {int(r['reduzido']): ' '.join(str(r['descricao_da_conta'] or '').split()) for r in _ler(tmp)}
+    finally:
+        dom.fechar()
+        if tmp.exists():
+            tmp.unlink()
+    P['nomes'] = [nomes.get(c) or '' for c in exemplo[1]]
+    arquivo_padrao().write_text(json.dumps(P, ensure_ascii=False, indent=1), encoding='utf-8')
+    for i, qual in enumerate(('a despesa', 'o a pagar')):
+        print(f'{qual}: {" ou ".join(P["escritas"][i])} — {P["nomes"][i]}')
+    print(f'usam o par: {P["usam"]} de {P["de"]} (das {P["provisao"]} com a provisão no passado, {P["outra_estrutura"]} de '
+          f'plano de outra estrutura) · os outros pares, pelos grupos: {P["outros"]} · o código reduzido é o mesmo em todas: '
+          f'{"sim" if P["mesmo_reduzido"] else "não"} · o dia: {P["dia"]} ({P["dias"]})')
+    return 0
+
+
+def ler_padrao(lista):
+    """O padrao-honorarios.json do mesmo período, ou None (a empresa sem o passado segue com a decisão). No grupo 3 e no 4,
+    None: a fila de 10/12 é só das 68."""
+    if GRUPO in (3, 4) or not arquivo_padrao().exists():
+        return None
+    P = json.loads(arquivo_padrao().read_text(encoding='utf-8'))
+    return P if P.get('ate') == lista['ate'] and P.get('nomes') else None
 
 
 def da_fila(lista):
@@ -479,9 +591,10 @@ class Dominio:
         except Exception:
             pass
 
-    def rodar(self, nome, codigo, params, destino, rotulo):
+    def rodar(self, nome, codigo, params, destino, rotulo, texto=None):
         from ponte.dominio import coluna_pessoal, interrogacoes, problema_da_consulta
-        texto = (AQUI / f'contabilidades_{nome}.sql').read_text(encoding='utf-8-sig')
+        if texto is None:
+            texto = (AQUI / f'contabilidades_{nome}.sql').read_text(encoding='utf-8-sig')
         corpo = corpo_da_consulta(texto, codigo)
         problema = problema_da_consulta(corpo)
         if problema:
@@ -980,6 +1093,9 @@ class Empresa:
         # importado, e ele não muda)
         self.socio = Arquivo('socio.csv', 'sempre: o serviço pessoal do sócio que a empresa pagou, como despesa diversa '
                                           '(decisão do Samuel, 08/12/2026)')
+        # a fila de 10/12: os honorários da empresa sem o passado, na conta do padrão das outras, também à parte
+        self.hon_pad = Arquivo('honorarios.csv', 'sempre: os honorários pelo Conta Azul, na conta e no par do padrão das '
+                                                 'outras contabilidades (decisão do Samuel, 10/12/2026)')
         self.se_nao = {k: Arquivo(f'se-nao-{k}.csv', q) for k, q in (
             ('apurar', 'se a apuração dos meses abertos não for rodada no Domínio'),
             ('folha', 'se a integração da folha não lançar o pagamento'),
@@ -998,8 +1114,9 @@ class Empresa:
         self.g3_cont, self.g3_dobro13, self.g3_saldos, self.g3_cob = collections.Counter(), [], [], {}
 
     def arquivos(self):
-        """Todos os arquivos da empresa: o arquivo.csv, os se-nao-… e o socio.csv (a fila de 08/12 do sócio)."""
-        return [self.final] + list(self.se_nao.values()) + [self.socio]
+        """Todos os arquivos da empresa: o arquivo.csv, os se-nao-…, o socio.csv (a fila de 08/12 do sócio) e, só na
+        que o tem, o honorarios.csv (a fila de 10/12: nas outras, nada muda, nem no relatório)."""
+        return [self.final] + list(self.se_nao.values()) + [self.socio] + ([self.hon_pad] if self.hon_pad.linhas else [])
 
     # ------------------------------------------------------------------------------------------- o período
     def fechado_no_escritorio(self, m):
@@ -1610,7 +1727,7 @@ class Empresa:
                         'sem_mensal': [], 'pulados': [], 'depois': 0, 'desp': None, 'apagar': None, 'sem_juros': [],
                         'adiantado_depois': [], 'duas': [], 'provisionava': [], 'prov_mes': {}, 'pago_mes': {},
                         'conta_de': '', 'marcas': [], 'recuadas': 0, 'recuadas_abertas': [], 'incompletos': [],
-                        'fechado_direto': 0, 'desp_direta': []}
+                        'fechado_direto': 0, 'desp_direta': [], 'noutro_igual': 0}
         if not ca or ca.get('como') not in ('id', 'nome'):
             self.gerar_honorarios()
             H['fonte'] = 'padrão' if self.hon_gerado else 'sem honorários'
@@ -1697,6 +1814,7 @@ class Empresa:
                 prov_par, prov_dia = par, tf.moda([r['dia'].day for r in rs])
                 marca_prov = 'conferir: a provisão do passado não é do contador (veio de outra origem do Domínio)'
         modo = H['modo'] = 'provisão' if prov_par else ('direto' if dire else 'sem passado')
+        H['prov_par'], H['prov_dia'] = prov_par, prov_dia   # a fila de 10/12: o padrão sai daqui (medir_padrao)
 
         # 1.1: a conferência com o passado, nos meses da referência desde o espelho inteiro. O mês em que o Domínio tem e
         # o Conta Azul não (fora o da mensalidade perdida) conta à parte: sem nenhum mês comparável e com algum desses,
@@ -1739,6 +1857,7 @@ class Empresa:
         if not cx:
             return
         desp = apagar = None
+        arq_hon, marcas_hon, do_par, noutro_par = self.final, [], 'do passado', {}
         if modo == 'provisão':
             desp, apagar = prov_par
             H['conta_de'] = 'o par da provisão do passado' + (' (de outra origem do Domínio)' if marca_prov else '')
@@ -1751,7 +1870,27 @@ class Empresa:
                 desp = cand[0]
                 marcas.append('conferir: sem o passado, o par saiu do plano de contas')
                 H['conta_de'] = 'a única conta de despesa com "honor" na descrição'
+                par_pad, porque = None, ''
             else:
+                par_pad, porque = self.par_do_padrao(cand)
+            if par_pad:
+                # a fila de 10/12: a conta, o par e o dia do padrão das outras contabilidades, no jeito da provisão, com as
+                # linhas no honorarios.csv (o arquivo.csv pode já ter sido importado, e não muda)
+                desp, apagar = par_pad
+                modo, prov_dia, H['modo'] = 'provisão', PADRAO['dia'], MODO_PADRAO
+                arq_hon, do_par = self.hon_pad, 'do padrão das outras contabilidades'
+                marcas_hon = ['conferir: sem o passado, a conta e o par do padrão das outras contabilidades'] + (
+                    [] if all(d.honorario(c) for c in par_pad) else
+                    ['conferir: a conta do padrão, achada pela classificação'])
+                # o nome é o do padrão (o plano desta empresa não foi lido): na conta sem "honor" na descrição, diz isso
+                H['conta_de'] = ('a conta do padrão das outras contabilidades: ' + ' e '.join(
+                    d.contas[c]['classificacao'] + (f' {n}' if d.honorario(c) else f' (no padrão, {n}; neste plano, sem '
+                                                                                   '"honor" na descrição)')
+                    for c, n in zip(par_pad, PADRAO['nomes'])))
+                noutro_par.update(self.honorarios_noutro_par(desp, apagar))
+                H['noutro_par'] = noutro_par
+            elif len(cand) != 1:
+                H['sem_padrao'] = porque
                 usadas = [c for c in cand if d.contas[c].get('usada')]
                 self.decisao.append(
                     'os honorários: a empresa não tem o passado deles, e o plano tem '
@@ -1759,10 +1898,11 @@ class Empresa:
                        # a conta na frente (o código dela no plano da empresa), como na decisão do sócio
                        + '; '.join(d.nome_conta(c) + (' — com lançamento' if c in usadas else '')
                                    for c in cand) + ')' if cand else 'nenhuma conta de despesa com "honor" na descrição')
-                    + ' — nada gerado; quem cuida da contabilidade escolhe a conta (a fila de 08/12, item 1.2.8)')
+                    + (f' — nada gerado: {porque}' if porque else
+                       ' — nada gerado; quem cuida da contabilidade escolhe a conta (a fila de 08/12, item 1.2.8)'))
                 H['conta_de'] = f'nenhuma ({len(cand)} contas com "honor")'
         H['desp'], H['apagar'] = desp, apagar
-        H['marcas'] = marcas
+        H['marcas'] = marcas_hon + marcas
         fim_ate = ultimo(self.ate)
         usados = self.__dict__.setdefault('_usados_dom', set())
         # a perna de crédito de cada partida múltipla do Domínio, pelo dia e o lote (a perna de débito vem com o crédito 0)
@@ -1817,7 +1957,7 @@ class Empresa:
             com `cobre` dizendo que não, 'sem saldo'. `real`: o dia de verdade do pagamento levado de um mês fechado (o
             dobro procura também no mês dele e no seguinte, como as guias). `arq`, `cnt`, `hon` e `tipo`: o serviço
             pessoal do sócio vai pro socio.csv, com os contadores dele, e não conta como honorário."""
-            arq = arq or self.final
+            arq = arq or arq_hon
             cnt = H if cnt is None else cnt
             princ = valor - acres
             meses = {mes_de(data)} | ({mes_de(real), mes_seguinte(mes_de(real))} if real else set())
@@ -1830,7 +1970,15 @@ class Empresa:
             if outro_valor_no_dominio(meses, deb, cre):
                 cnt['outro_valor'] += 1
                 extra.append('conferir: o Domínio já tem um lançamento desse par no mês, com outro valor')
-            conf = '; '.join(dict.fromkeys(marcas + extra))
+            if hon and noutro_par:   # só no par do padrão: o Domínio já tem honorários noutro par de contas
+                perto = {mes_de(data), do_mes, mes_seguinte(do_mes)} | ({mes_de(real)} if real else set())
+                if any(abs(v - x) <= UM_REAL for m in perto for v, _ in noutro_par.get(m, ()) for x in (princ, valor)):
+                    H['noutro_igual'] += 1
+                    extra.append('conferir: o Domínio já tem esse valor em honorários, noutro par de contas e perto do mês '
+                                 '(seria em dobro)')
+                elif mes_de(data) in noutro_par:
+                    extra.append('conferir: o Domínio já tem honorários no mês, noutro par de contas')
+            conf = '; '.join(dict.fromkeys((marcas_hon if hon else []) + marcas + extra))
             if acres > CENTAVO and juros and princ > CENTAVO:
                 arq.multipla(data, [(deb, princ), (juros, acres)], cre, valor, hist, regra, 'Conta Azul', conf, do_mes,
                              tipo=tipo)
@@ -1882,7 +2030,7 @@ class Empresa:
                 if direta:
                     H['desp_direta'].append(m)
                 lancar(data, desp, apagar, hon_mes[m], f'HONORARIOS CONTABEIS REF {ref(m)}',
-                       'os honorários: a provisão do honorário do mês pelo Conta Azul, no par e no dia do passado'
+                       f'os honorários: a provisão do honorário do mês pelo Conta Azul, no par e no dia {do_par}'
                        + (' (no dia do pagamento: pago adiantado)' if data != base else ''), 'provisões', m,
                        extra_conf=(MARCA_DUAS if m in H['duas'] else '',
                                    MARCA_INCOMPLETO if any(q['incompleto'] for q in por_comp[m]) else '',
@@ -1926,6 +2074,14 @@ class Empresa:
                         e = fim_do_bloco(c)
                         if e not in pools:
                             pools[e] = max(Decimal(0), -reais(self.S.get(e, {}).get(apagar, 0)))
+                            if H['modo'] == MODO_PADRAO and e > self.abertos[0]:
+                                # o mês fechado entre dois abertos: só cobre o que ele mesmo provisionou (o resto do a
+                                # pagar é a provisão de um mês aberto, que um honorarios.csv já importado pôs lá)
+                                ini = e
+                                while tf.mes_antes(ini) not in self.abertos_set:
+                                    ini = tf.mes_antes(ini)
+                                pools[e] = min(pools[e], sum((reais(r['soma']) for r in d.dia if r['credito'] == apagar
+                                                              and r['origem'] != 2 and ini <= r['mes'] <= e), Decimal(0)))
                         cobre = (lambda e=e, pr=v - ac: pools[e] + CENTAVO >= pr)
                     st = lancar(data, apagar, cx, v, f'PAGAMENTO HONORARIOS CONTABEIS REF {ref(c)}'
                                 + (f' (PAGO EM {tf.br(x)})' if movido else ''),
@@ -2084,6 +2240,12 @@ class Empresa:
                                          ''))
         self._socio = {'pagamentos': sorted(socio_pg, key=lambda t: t[0]), 'lancar': lancar, 'efetiva': efetiva,
                        'fim_ate': fim_ate}
+        if H['noutro_igual']:
+            self.decisao.append(f'os honorários: {H["noutro_igual"]} linha(s) do honorarios.csv com o valor que o Domínio já '
+                                'tem em honorários noutro par de contas ('
+                                + '; '.join(d.nome_conta(c) for c in sorted({c for v in noutro_par.values() for _, c in v}))
+                                + ') — seriam em dobro: entraram marcadas "conferir"; quem cuida da contabilidade escolhe qual '
+                                'fica')
         if H['sem_saldo']:
             self.decisao.append(f'os honorários: {len(H["sem_saldo"])} pagamento(s) nos meses abertos de honorário de mês '
                                 'fechado (' + ', '.join(sorted({ref(c) for _, c, _ in H['sem_saldo']})) + ') que o a '
@@ -2097,14 +2259,15 @@ class Empresa:
                                 'não somam o pago (o espelho sem todas as baixas, ou uma baixa estornada) — '
                                 + ', '.join(sorted({ref(c) for c, *_ in H['incompletos'] if c}))
                                 + ': marcadas "conferir"; conferir no Conta Azul')
-        if H['sem_mensal'] and modo in ('provisão', 'direto'):
+        if H['sem_mensal'] and H['modo'] in ('provisão', 'direto'):
             self.decisao.append('os honorários: o Conta Azul não tem a mensalidade de ' + ', '.join(ref(m) for m in
                                 H['sem_mensal']) + ' — ' + ('a provisão desses meses não entrou' if modo == 'provisão'
                                                             else 'nenhuma despesa desses meses entrou')
                                 + '; conferir (o contrato parado, outra pessoa pagando)')
         elif H['sem_mensal']:
             self.avisos.append('os honorários: o Conta Azul não tem a mensalidade de ' + ', '.join(ref(m) for m in
-                               H['sem_mensal']))
+                               H['sem_mensal']) + (' — a provisão desses meses não entrou' if H['modo'] == MODO_PADRAO else
+                                                   ''))
         if H['adiantado_depois']:
             self.decisao.append(f'os honorários: {len(H["adiantado_depois"])} pagamento(s) adiantado(s), dentro do período, '
                                 f'de honorário de mês depois de {ref(self.ate)} — não entrou (a provisão é de depois do '
@@ -2113,6 +2276,61 @@ class Empresa:
             self.avisos.append('os honorários: o Conta Azul tem pagamento ou mensalidade nos meses sem nada no Domínio ('
                                + ', '.join(ref(m) for m in sorted(set(H['pulados']))) + '): se a empresa pagou, o mês '
                                'teve movimento — conferir antes de marcar o mês sem movimento no Controle')
+
+    def honorarios_noutro_par(self, desp, apagar):
+        """Os honorários que o Domínio já tem, nos meses abertos, fora do par do padrão: a despesa com "honor" contra outra
+        conta (ou outra despesa com "honor"), e o pagamento de outro a pagar com "honor". {mês: [(valor, a outra conta)]}. O
+        nada em dobro só enxerga o par da linha; aqui o par vem de fora, e a empresa pode usar outro. Só marca: a outra conta
+        pode ser o honorário de outro profissional."""
+        d, out = self.d, collections.defaultdict(list)
+        for r in d.dia:
+            deb, cre = r['debito'], r['credito']
+            if r['origem'] == 2 or r['mes'] not in self.abertos_set or not d.honorario(deb):
+                continue
+            if d.de_resultado(deb):
+                if (deb, cre) == (desp, apagar) or (deb == desp and not cre):
+                    continue
+            elif deb == apagar or not d.disponivel(cre):
+                continue
+            out[r['mes']].append((reais(r['soma']), deb if deb != desp else cre))
+        return dict(out)
+
+    def par_do_padrao(self, cand):
+        """A despesa e o a pagar do padrão das outras contabilidades (o medir_padrao) no plano desta empresa, pela
+        classificação, e o porquê de não dar (a fila de 10/12, 1.3). `cand`: as despesas com "honor" na descrição; havendo, a
+        do padrão tem de ser uma delas. Sem o padrão, no grupo 3 e no plano de outra estrutura: (None, ''), e a decisão de
+        08/12 fica como estava."""
+        d = self.d
+        if self.g3 or d.outra_estrutura():
+            return None, ''
+        if not PADRAO:
+            return None, PADRAO_FALTA
+        larg = collections.Counter(len(r['classificacao']) for r in d.contas.values() if
+                                   chave_da_classificacao(r['classificacao'])).most_common(1)
+        larg = larg[0][0] if larg else 8
+        nome, achadas = [], []
+        for (g, n), titulo in zip(PADRAO['chave'], PADRAO['nomes']):
+            cs = [c for c, r in d.contas.items() if chave_da_classificacao(r['classificacao']) == (g, n)]
+            achadas.append(cs)
+            nome.append(f'{d.contas[cs[0]]["classificacao"] if cs else g + str(n).zfill(larg - 5)} {titulo}')
+        de = 'do padrão das outras contabilidades'
+        if any(len(cs) > 1 for cs in achadas):
+            return None, f'mais de uma conta do plano com a classificação da conta {de}; quem cuida da contabilidade escolhe'
+        if achadas[0] and cand and achadas[0][0] not in cand:
+            return None, (f'a conta da despesa {de} ({nome[0]}) não é nenhuma delas: neste plano, essa classificação é de '
+                          'outra conta, sem "honor" na descrição; quem cuida da contabilidade escolhe')
+        faltam = [x for x, cs in zip(nome, achadas) if not cs]
+        passivo = [c for c in d.analiticas(marca='tem_honorario') if d.grupo(c)[:1] == '2']
+        if achadas[1] and passivo and achadas[1][0] not in passivo:
+            return None, (f'a conta do a pagar {de} ({nome[1]}) é de outra conta neste plano, sem "honor" na descrição; no '
+                          'passivo, com "honor", o plano tem ' + '; '.join(d.nome_conta(c) for c in passivo)
+                          + '; quem cuida da contabilidade escolhe')
+        if faltam:
+            return None, (f'criar no plano a conta {" e a conta ".join(faltam)} {de}'
+                          + (' (no passivo, com "honor" na descrição, o plano tem '
+                             + '; '.join(d.nome_conta(c) for c in passivo) + ': conferir se é ela)'
+                             if passivo and not achadas[1] else ''))
+        return (achadas[0][0], achadas[1][0]), ''
 
     def gerar_socio(self):
         """O serviço pessoal do sócio pago pela empresa ao escritório (o IRPF, a declaração ou o MEI dele), como despesa
@@ -3698,8 +3916,12 @@ class Empresa:
         H = self.hon
         if not self.usar_ca:
             return None
-        lotes = [g for g in self.final.lotes() if g[0].tipo == 'honorarios']
-        return {'como': H.get('como') or (self.ca or {}).get('como'), 'modo': H.get('modo'),
+        lotes = [g for a in (self.final, self.hon_pad) for g in a.lotes() if g[0].tipo == 'honorarios']
+        return {'padrao': ('entrou' if H.get('modo') == MODO_PADRAO else
+                           None if not (H.get('fonte') == 'Conta Azul' and self.cx and not H.get('desp')) else
+                           'o plano de outra estrutura' if self.d.outra_estrutura() else
+                           re.split(r' \d', H.get('sem_padrao') or 'sem o padrão')[0]),
+                'como': H.get('como') or (self.ca or {}).get('como'), 'modo': H.get('modo'),
                 'fonte': H.get('fonte') or 'sem lançamento no período', 'comp': H.get('comp', 0),
                 'so_dominio': H.get('so_dominio', 0), 'recuadas': H.get('recuadas', 0),
                 'incompletos': len(H.get('incompletos') or []), 'fechado_direto': H.get('fechado_direto', 0),
@@ -3716,13 +3938,15 @@ class Empresa:
                 'sem_saldo': len(H.get('sem_saldo') or []), 'sem_mensal': len(H.get('sem_mensal') or []),
                 'pulados': len(H.get('pulados') or []), 'depois': H.get('depois', 0),
                 'sem_juros': len(H.get('sem_juros') or []), 'adiantado_depois': len(H.get('adiantado_depois') or []),
-                'outro_valor': H.get('outro_valor', 0),
+                'outro_valor': H.get('outro_valor', 0), 'noutro_par': len(H.get('noutro_par') or {}),
+                'noutro_igual': H.get('noutro_igual', 0),
                 'nao_lancado_aberto': dict(collections.Counter(t for t, x, v, s in H.get('nao_lancado') or []
                                                                if s == 'em aberto')),
                 'sem_caixa': not self.cx,
                 'decisoes': {k: 1 for k, v in (
                     ('a ligação não fecha com o passado (o padrão)', H.get('fonte') == 'padrão' and (
                         H.get('comp') or H.get('so_dominio')) and H.get('como') in ('id', 'nome')),
+                    ('o honorário que o Domínio já tem noutro par de contas', H.get('noutro_igual')),
                     ('a conta de despesa da empresa sem passado', H.get('fonte') == 'Conta Azul' and self.cx
                      and not H.get('desp')),
                     ('as parcelas perdidas', H.get('perdidas')),
@@ -3849,6 +4073,7 @@ def secao_honorarios(e):
         h.append('<p>A empresa não tem lançamento no período lido: nenhum arquivo, e nada dos honorários.</p>')
         return '\n'.join(h)
     modo = H.get('modo')
+    pad = modo == MODO_PADRAO   # a fila de 10/12: sem o passado, no jeito da provisão, com o par do padrão das outras
     if H.get('comp'):
         conf = (f'o Conta Azul bateu com o passado em {H["bate"]} de {H["comp"]} mês(es) comparável(is) (até R$ 1,00, '
                 f'desde {ref(ESPELHO_DESDE)}; ' + ('a provisão de cada mês contra a mensalidade daquela competência'
@@ -3857,12 +4082,15 @@ def secao_honorarios(e):
     elif H.get('so_dominio'):
         conf = (f'o Domínio tem os honorários em {H["so_dominio"]} mês(es) do passado, e o Conta Azul não tem a mensalidade '
                 'de nenhum deles: a ligação não fecha')
+    elif pad:
+        conf = 'a empresa não tem os honorários em meses bastantes do passado (ou em nenhum): nada a comparar'
     elif modo == 'sem passado':
         conf = 'a empresa não tem os honorários no passado: nada a comparar'
     elif modo:
         conf = 'nenhum mês comparável no passado desde ' + ref(ESPELHO_DESDE)
     else:
         conf = 'sem a conferência (a empresa não está ligada ao Conta Azul)'
+    modo = 'provisão' if pad else modo
     fonte = H.get('fonte')
     h.append(f'<p>A conferência com o passado: {esc(conf)}. Os honorários dos arquivos: <b>'
              + ('nenhum no arquivo: os pagamentos estão na lista "vem com o extrato" (o grupo 3)'
@@ -3874,12 +4102,14 @@ def secao_honorarios(e):
                   ('os juros e a multa', e.juros)]
         h.append('<p>O jeito: <b>' + esc({'provisão': 'a provisão do mês e o pagamento, como o passado',
                                          'direto': 'a despesa no dia do pagamento, sem provisão, como o passado',
-                                         'sem passado': 'a despesa no dia do pagamento, sem provisão (sem o passado)'}
-                                        .get(modo, '')) + '</b>; a conta: ' + esc(H.get('conta_de') or '—') + '. '
+                                         'sem passado': 'a despesa no dia do pagamento, sem provisão (sem o passado)',
+                                         MODO_PADRAO: 'a provisão do mês e o pagamento, no par e no dia do padrão das '
+                                                      'outras contabilidades (sem o passado; decisão do Samuel, 10/12/2026)'}
+                                        .get(H.get('modo'), '')) + '</b>; a conta: ' + esc(H.get('conta_de') or '—') + '. '
                  + esc(' · '.join(f'{n}: {d.nome_conta(c)}' for n, c in contas if c)) + '.</p>')
         if H.get('marcas'):
             h.append('<p>Marcadas em todas as linhas: ' + esc('; '.join(H['marcas'])) + '.</p>')
-        lotes = [g for g in e.final.lotes() if g[0].tipo == 'honorarios']
+        lotes = [g for g in (e.hon_pad if pad else e.final).lotes() if g[0].tipo == 'honorarios']
         if lotes:
             linhas = []
             for g in lotes:
@@ -3891,7 +4121,8 @@ def secao_honorarios(e):
                                esc(d.nome_conta(cre)), br_reais(sum((l.valor for l in g if l.credito), Decimal(0))
                                                                  or sum((l.valor for l in g), Decimal(0))),
                                esc(g[0].conferir)])
-            h.append(f'<p>As linhas ({len(lotes)}, no <code>arquivo.csv</code>):</p>'
+            h.append(f'<p>As linhas ({len(lotes)}, no <code>{(e.hon_pad if pad else e.final).nome}</code>'
+                     + (', à parte do <code>arquivo.csv</code>, que pode já ter sido importado' if pad else '') + '):</p>'
                      + tf.tabela(['dia', 'histórico', 'débito', 'crédito', 'valor', 'conferir'], linhas))
         else:
             h.append('<p>Nenhuma linha de honorários entrou.</p>')
@@ -3927,6 +4158,10 @@ def secao_honorarios(e):
     if H.get('outro_valor'):
         det.append(f'{H["outro_valor"]} linha(s) cujo par o Domínio já tem no mês com outro valor: entraram, marcadas '
                    '"conferir" (o contador pode ter lançado errado, ou a linha seria em dobro)')
+    if H.get('noutro_par'):
+        det.append('o Domínio já tem honorários noutro par de contas nos meses abertos: ' + '; '.join(
+            f'{ref(m)} ({", ".join(sorted({d.nome_conta(c) for _, c in v}))})' for m, v in sorted(H['noutro_par'].items()))
+            + ' — as linhas perto deles foram marcadas "conferir"')
     if H.get('desp_direta'):
         det.append('o Domínio já tem a despesa de honorários paga direto (contra o caixa ou o banco) em '
                    + ', '.join(ref(m) for m in H['desp_direta']) + ': a provisão desses meses entrou, marcada '
@@ -4209,7 +4444,10 @@ def comeco_07(e, arqs):
              '<code>se-nao-…-leiaute.txt</code> do que o Domínio não lançou pela rotina'
              + ('; e o <code>socio-leiaute.txt</code> (o mesmo do <code>socio.csv</code>: o serviço pessoal do sócio que '
                 'a empresa pagou, como despesa diversa — decisão do Samuel, 08/12/2026), à parte do '
-                '<code>arquivo.csv</code>, que pode já ter sido importado' if e.socio.linhas else '') + '.</li>')
+                '<code>arquivo.csv</code>, que pode já ter sido importado' if e.socio.linhas else '')
+             + ('; e o <code>honorarios-leiaute.txt</code> (o mesmo do <code>honorarios.csv</code>: os honorários pelo Conta '
+                'Azul, na conta do padrão das outras contabilidades — decisão do Samuel, 10/12/2026), também à parte'
+                if e.hon_pad.linhas else '') + '.</li>')
     h.append('<li class="passo"><b>Depois</b>: conferir os saldos com o quadro da conferência, abaixo.</li></ol>')
     return h
 
@@ -4368,6 +4606,7 @@ def resto_do_relatorio(e, arqs):
                           [frac(-float(e.saldo_fim.get(m, {}).get(hp, 0)), med) for m in e.abertos])
     h.append('<p>Os saldos no fim de cada mês aberto com o <code>arquivo.csv</code>, todos os <code>se-nao-…</code>'
              + (' e o <code>socio.csv</code>' if e.socio.linhas else '')
+             + (' e o <code>honorarios.csv</code>' if e.hon_pad.linhas else '')
              + ' (o caso de nada rodar no Domínio):</p>' + tf.tabela(['', 'conta'] + [ref(m) for m in e.abertos], linhas))
     h.append(f'<p>O caixa: {"negativo em " + str(e.cx_neg_dias) + " dia(s)" if e.cx_neg_dias else "nunca negativo, nem num dia"}.'
              f' Nada em dobro com o Domínio: ' + esc('; '.join(f'{k}: {v[0]} igual a um lançamento que já está lá'
@@ -4574,7 +4813,7 @@ def indice(lista):
          '<li><b>Depois das rotinas no Domínio, rodar de novo o script da empresa</b> (o Samuel pede ao Claude, que manda '
          'pro PC): os <code>se-nao-…</code> foram montados com o Domínio de antes. Os honorários seguem pelo Conta Azul '
          '(o <code>honorarios.json</code>), se a lista dos meses for a mesma; com outra, peça os honorários de novo '
-         '(<code>--honorarios --pedir</code>).</li></ol>',
+         '(<code>--honorarios --pedir</code>) e refaça o padrão (<code>--honorarios --padrao</code>).</li></ol>',
          '<p class="nota"><b>O objetivo</b> (o Samuel, 08/12/2026): produtividade e só o crucial. Em cada empresa, o '
          'crucial é o "Por onde começar" do relatório (as rotinas no Domínio, as linhas "conferir", a importação e a '
          'conferência dos saldos) e o que pede decisão. O resto (a leitura, os pontos a ajustar, a prova e o que pedir ao '
@@ -4921,7 +5160,7 @@ def resumo_honorarios(lista):
         h = r['hon']
         if not h['modo']:
             conf['sem lançamento no período'] += 1
-        elif h['modo'] == 'sem passado':
+        elif h['modo'] in ('sem passado', MODO_PADRAO):
             conf['sem passado de honorários'] += 1
         elif not h['comp'] and h.get('so_dominio'):
             conf['o Domínio tem e o Conta Azul não (a ligação não fecha)'] += 1
@@ -4954,6 +5193,27 @@ def resumo_honorarios(lista):
           '· das com 2 ou mais despesas "divers" sem a escolha pela regra de antes (com pagamento do sócio ou não), com o '
           'plano de outra estrutura:',
           sum(1 for _, r in com if r['hon'].get('socio_outra_estrutura')))
+    pad = [(pos, r) for pos, r in com if r['hon'].get('padrao')]
+    if pad:   # a fila de 10/12: a conta do padrão nas que pediam a conta da despesa
+        ent = [r for _, r in pad if r['hon']['padrao'] == 'entrou']
+        lp = c()
+        for r in ent:
+            lp.update(r['hon']['linhas'])
+        sp = lambda k: sum(r['hon'].get(k) or 0 for r in ent)
+        print(f'a conta do padrão das outras (a fila de 10/12): {len(pad)} pediam a conta · entraram {len(ent)} · seguem com '
+              'a decisão:', dict(c(r['hon']['padrao'] for _, r in pad if r['hon']['padrao'] != 'entrou')),
+              '· empresas com o honorarios.csv', sum(1 for r in ent if r['arquivos'].get('honorarios.csv')),
+              '· lançamentos nele', sum(r['arquivos'].get('honorarios.csv', 0) for r in ent), '· as linhas:', dict(lp))
+        print('  nessas, não entrou:', {k: sp(k) for k in (
+            'dobro', 'sem_saldo', 'sem_mensal', 'pulados', 'sem_juros', 'adiantado_depois', 'incompletos', 'perdidas',
+            'depois') if sp(k)}, '· em aberto (meses):', sp('em_aberto'), '· pagos depois do período (meses):',
+              sp('pago_depois'), '· com outro valor no Domínio (entrou, marcado):', sp('outro_valor'),
+              '· meses com honorários noutro par de contas:', sp('noutro_par'), '· linhas com o mesmo valor:',
+              sp('noutro_igual'))
+    print('sem o passado, com a conta única e sem a provisão (08/12):',
+          sum(1 for _, r in com if r['hon']['modo'] == 'sem passado' and not r['hon']['sem_conta']), 'empresa(s), das quais',
+          sum(1 for _, r in com if r['hon']['modo'] == 'sem passado' and not r['hon']['sem_conta'] and r['hon']['lotes']),
+          'com linhas')
     print('não entrou: perdidas', soma('perdidas'), '· não lançado', dict(nl), '· o pessoal pago nos meses abertos',
           soma('pessoal_pago'), '· em dobro com o Domínio', soma('dobro'), '· o par no mês com outro valor (entrou, '
           'marcado)', soma('outro_valor'), '· de mês fechado sem o saldo', soma('sem_saldo'), '· sem a conta de juros',
@@ -4995,6 +5255,8 @@ def estrutura(e):
     sem_dia = lambda s: re.sub(r'\b\d{2}/\d{2}/\d{4}\b', 'dd/mm/aaaa', str(s))
     fora = (lambda l: e.usar_ca and l.tipo in ('honorarios', 'socio'))   # o financeiro do escritório: nunca na tela
     for a in e.arquivos():
+        if a is e.hon_pad:   # ele só existe em quem ficou com o par do padrão: pela posição, diria o financeiro do escritório
+            continue
         ls = [l for l in a.linhas if not fora(l)]
         print(f'== {a.nome}: {len({(l.lote or id(l)) for l in ls})} lançamentos, {len(ls)} linhas'
               + (' (os honorários do Conta Azul ficam de fora: só no relatório do PC)'
@@ -5172,6 +5434,7 @@ def main():
     ap.add_argument('--reler-notas', action='store_true')
     ap.add_argument('--honorarios', action='store_true')
     ap.add_argument('--pedir', action='store_true')
+    ap.add_argument('--padrao', action='store_true')      # a fila de 10/12: com o --honorarios
     ap.add_argument('--grupo', type=int, choices=(3, 4))   # a fila de 10/12
     ap.add_argument('--base', help='outra pasta no lugar da das contabilidades (a prova das 68, a fila de 10/12, 2.1); '
                                    'o caminho solto vai pra C:\\ponte-dominio\\fechamento\\, nunca pro repositório')
@@ -5212,7 +5475,7 @@ def main():
         print(f'  desta fila ({qual}): {len(da_fila(lista))}')
         return 0
     lista = ler_lista()
-    global HON
+    global HON, PADRAO, PADRAO_FALTA
     if a.honorarios:   # a fila de 08/12: só os honorários mudam; o Domínio não é aberto (as saídas já estão no PC)
         if not fora_do_horario():
             print('parei: o horário das tarefas do Domínio (6h50 às 7h20, 8h20 às 9h)')
@@ -5228,6 +5491,19 @@ def main():
         else:
             print('os honorários: o honorarios.json é de outro período — ficam os do padrão; pra usar o Conta Azul, '
                   'peça de novo:   py -3 ponte/rascunhos/contabilidades.py --honorarios --pedir')
+    if a.padrao:
+        if not a.honorarios or GRUPO in (3, 4):
+            print('o --padrao é das 68, com o --honorarios')
+            return 2
+        return achar_padrao(lista)
+    if HON is not None and (a.empresa or a.todas or a.estrutura):
+        PADRAO = ler_padrao(lista)
+        if PADRAO is None and GRUPO not in (3, 4):
+            if arquivo_padrao().exists():
+                PADRAO_FALTA = ('falta medir de novo o padrão das outras contabilidades, com a lista dos meses de agora '
+                                '(--honorarios --padrao)')
+            print('a conta de honorários do padrão: sem o padrao-honorarios.json deste período — a empresa sem o passado fica '
+                  'com a decisão; pra usar:   py -3 ponte/rascunhos/contabilidades.py --honorarios --padrao')
     if a.indice:
         indice(lista)
         return 0

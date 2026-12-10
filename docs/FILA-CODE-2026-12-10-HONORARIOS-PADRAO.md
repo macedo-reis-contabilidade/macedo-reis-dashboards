@@ -100,3 +100,8 @@ Depois, o registro abaixo, o commit e `git push origin fila-10-12-honorarios-pad
 ## Registro
 | Data | Item | Situação / observação |
 |---|---|---|
+| 10/12/2026 | Antes | Fila achada pelo plantão das 16h50. O ramo saiu da `origin/main`; `py -3 tests/ponte.test.py`: "Tudo certo.". Os 188 `.csv` das 68 pastas (e os 39 das do grupo 3) copiados pra `antes-1012-hon`, conferidos um a um. |
+| 10/12/2026 | 1 | O padrão: a despesa **32204015 HONORÁRIOS** contra o a pagar **21501004 HONORÁRIOS A PAGAR**, no dia 30, em 30 das 32 empresas com a provisão no passado (fora 2 de plano de outra estrutura), com o mesmo código reduzido em todas. O plano escreve a classificação em duas larguras (3220400015 é a mesma conta): o script compara o grupo e o número. O nome das duas contas lido do Domínio às 16h58, e nada mais. |
+| 10/12/2026 | 1.3 e 2 | Das 14: 9 ganharam a conta e o par (8 com o `honorarios.csv`, 113 lançamentos) e 5 seguem com a decisão (3 de plano de outra estrutura, 1 sem o a pagar no plano e 1 em que a conta do padrão não é uma das duas). O relatório diz de onde veio a conta, e o índice mostra o `honorarios.csv`. |
+| 10/12/2026 | 3 | `--honorarios --todas` (sem o `--pedir`) e `--indice`, às 17h18: os 227 `.csv` de antes iguais byte a byte, e os leiautes também; novo, só o `honorarios.csv` de 8 empresas. Os relatórios das outras 54 iguais. A empresa do teste igual. O teste da ponte: "Tudo certo.". |
+| 10/12/2026 | 4 | O DUVIDAS com os totais: decisões 121 → 117, o caixa negativo 18 → 19, e as 16 empresas que em 08/12 ficaram sem a provisão, pro Samuel decidir. A revisão independente (3 leitores, 12 achados, 11 tratados) e 15 cenários inventados rodaram antes da rodada de verdade. |
