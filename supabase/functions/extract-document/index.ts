@@ -6,6 +6,6 @@
 // verify_jwt = true · segredo: ANTHROPIC_API_KEY
 // ============================================================
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { atender } from "https://raw.githubusercontent.com/macedo-reis-contabilidade/macedo-reis-dashboards/4c05d17490fc34aa35172eadbdfe859538f0c23b/supabase/functions/extract-document/servidor.ts";
+import { atender } from "https://raw.githubusercontent.com/macedo-reis-contabilidade/macedo-reis-dashboards/db4e8658ed35b75b28ac6cb3a4da1efa12084f43/supabase/functions/extract-document/servidor.ts";
 
 Deno.serve(atender);
