@@ -243,6 +243,9 @@ def main():
         est = '.sv-card[data-slug="relatorio-em-estudo"]'
         p.click(est + ' .sv-nome'); p.wait_for_function("() => document.getElementById('ovServico').classList.contains('is-open')")
         nota = '#sRegua [data-chave="testado"] .sv-item-nota'
+        # a altura de uma linha só depois de o autogrow.js medir a ficha recém-aberta (ele mede no quadro seguinte):
+        # com a máquina ocupada (os testes em paralelo), a medida antes dele pegava a altura padrão da caixa (09/12/2026)
+        p.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
         umaLinha = p.evaluate("s => document.querySelector(s).clientHeight", nota)
         p.fill(nota, ('Nota comprida, pra ver a caixa crescer com o texto. ' * 7).strip())
         ok(p.evaluate("s => { const c = document.querySelector(s); return c.tagName === 'TEXTAREA' && c.scrollHeight <= c.clientHeight + 2; }", nota) and p.evaluate("s => document.querySelector(s).clientHeight", nota) > umaLinha * 1.8,
