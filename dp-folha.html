@@ -998,6 +998,11 @@
       return carregando[qual];
     }
     const MAX_PAGINAS = 40, LADO_MAX = 2000, MAX_GIROS = 2;
+    // a pausa antes da nova tentativa da leitura que falhou (o teste encurta por window.__esperaLeitura)
+    const ESPERA_DE_NOVO = typeof window.__esperaLeitura === 'number' ? window.__esperaLeitura : 2000;
+    // o que não foi lido e ainda dá pra mandar de novo (a imagem, a página ou a aba ficam guardadas até ler)
+    // (a foto que segue de lado depois de girada, não: essa pede outra foto)
+    const paraLerDeNovo = () => (leitor ? leitor.pedacos.filter(p => p.estado === 'erro' && p.data && !p.semJeito) : []);
     let leitor = null;   // { empresaId, pedacos: [{ id, rotulo, media_type, data, estado, erro, resultado }], linhas: Map(id do cartão → { escolha, marcado, aberto, erro }), lendo, parar, cadastrando }
     function zerarLeitor() { leitor = { empresaId: empresa && empresa.id, pedacos: [], linhas: new Map(), lendo: false, parar: false, cadastrando: null, seq: 0, periodoPosto: false }; }
     function abrirPonto() {
@@ -1123,7 +1128,11 @@
       try { resp = await supabase.functions.invoke('extract-document', { body: { modo: 'cartao_ponto', documents: [{ media_type: p.media_type, data: p.data, filename: p.rotulo }] } }); }
       catch (e) { resp = { data: null, error: e }; }
       const { data, error } = resp || {};
-      if (error || !data || data.error) { p.estado = 'erro'; p.erro = textoDoErro(error, data); return; }
+      if (error || !data || data.error) {
+        // a leitura que falha (a resposta fora do formato, a função ocupada) tenta de novo uma vez, sozinha
+        if (!p.tentou) { p.tentou = true; await new Promise(r => setTimeout(r, ESPERA_DE_NOVO)); return lerPedaco(p); }
+        p.estado = 'erro'; p.erro = textoDoErro(error, data); return;
+      }
       if (data.modo !== 'cartao_ponto') {
         // a função publicada ainda é a de antes: leria o cartão como contrato social. Para tudo.
         p.estado = 'erro'; p.erro = 'a leitura com IA ainda não sabe ler cartão ponto (falta publicar a versão nova da função)';
@@ -1134,9 +1143,9 @@
       // a foto de lado: a leitura diz onde está o topo; gira e lê de novo, de pé (até 2 vezes: de lado depois disso, volta o aviso)
       const giro = /^image\//.test(p.media_type) ? giroDaResposta(data.data) : 0;
       if (giro) {
-        if ((p.giros || 0) >= MAX_GIROS) { p.estado = 'erro'; p.erro = 'a foto continua de lado depois de girada: tire a foto de novo, com o cartão de pé'; return; }
+        if ((p.giros || 0) >= MAX_GIROS) { p.estado = 'erro'; p.semJeito = true; p.erro = 'a foto continua de lado depois de girada: tire a foto de novo, com o cartão de pé'; return; }
         try { p.data = await girarImagem(p.data, giro); }
-        catch (e) { p.estado = 'erro'; p.erro = 'a foto está de lado e não consegui girar: tire a foto de novo, com o cartão de pé'; return; }
+        catch (e) { p.estado = 'erro'; p.semJeito = true; p.erro = 'a foto está de lado e não consegui girar: tire a foto de novo, com o cartão de pé'; return; }
         p.giros = (p.giros || 0) + 1;
         return lerPedaco(p);
       }
@@ -1158,6 +1167,14 @@
       leitor.lendo = false;
       desenharFila(); montarRevisao();
     }
+    // Ler de novo: o que falhou volta pra fila (com a nova tentativa sozinha de novo), sem soltar os arquivos outra vez
+    $('pFila').addEventListener('click', e => {
+      if (!e.target.closest('[data-reler]') || !leitor || leitor.lendo) return;
+      for (const p of paraLerDeNovo()) { p.estado = 'fila'; p.erro = ''; p.tentou = false; }
+      leitor.parar = false; $('pErro').textContent = '';
+      desenharFila();
+      lerFila();
+    });
     function desenharFila() {
       if (!leitor) return;
       const linha = p => {
@@ -1170,7 +1187,9 @@
         return '<div class="fp-ok">' + esc(p.rotulo) + ': ' + esc(partes.join(' · ') || 'nada pra ler') + '</div>';
       };
       const lidos = leitor.pedacos.filter(p => p.estado === 'ok' || p.estado === 'erro').length, total = leitor.pedacos.filter(p => p.estado !== 'abrindo').length;
-      $('pFila').innerHTML = (leitor.lendo && total ? '<div><b>' + lidos + ' de ' + total + '</b> lidos…</div>' : '') + leitor.pedacos.map(linha).join('');
+      const deNovo = paraLerDeNovo().length;
+      $('pFila').innerHTML = (leitor.lendo && total ? '<div><b>' + lidos + ' de ' + total + '</b> lidos…</div>' : '') + leitor.pedacos.map(linha).join('')
+        + (!leitor.lendo && deNovo ? '<div><button type="button" class="btn btn-sm" data-reler>' + (deNovo === 1 ? 'Ler de novo o que não foi lido' : 'Ler de novo os ' + deNovo + ' que não foram lidos') + '</button></div>' : '');
     }
 
     // ---------- a revisão: um cartão por linha ----------

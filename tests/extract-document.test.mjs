@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { conferirQuadro, mesmaPessoa, nomeChave } from '../supabase/functions/extract-document/quadro.js';
+import { jsonDaResposta, objetosDoTexto, respostaDoCartao } from '../supabase/functions/extract-document/resposta.js';
 
 let falhas = 0;
 const chk = (nome, cond, extra) => { if (!cond) falhas++; console.log((cond ? '  ✓ ' : '  ✗ ') + nome + (!cond && extra !== undefined ? ' → ' + extra : '')); };
@@ -50,6 +51,23 @@ chk('o quadro de sócios é o de DEPOIS do ato (a consolidação), e o preâmbul
 chk('quem saiu vai em socios_retirantes, que está no formato da resposta', /"socios_retirantes": \[/.test(srv) && /Essa pessoa NUNCA entra em "socios"/.test(srv));
 chk('a conferência roda depois da leitura do cadastro', /import \{ conferirQuadro \} from "\.\/quadro\.js"/.test(srv) && /if \(modo === "cadastro"\) conferirQuadro\(parsed\)/.test(srv));
 chk('aceita documento em texto', /doc\.media_type === "text\/plain"/.test(srv) && /source: \{ type: "text", media_type: "text\/plain"/.test(srv));
+
+console.log('A resposta em JSON, com texto antes (10/12/2026: na foto de lado do cartão ponto, o modelo escrevia antes do JSON):');
+const lida = (t, a) => { const r = jsonDaResposta(t, a); return r.ok ? JSON.stringify(r.valor) : null; };
+chk('o JSON puro, e entre ```json e ```', lida('{"a":1}') === '{"a":1}' && lida('```json\n{"a":1}\n```') === '{"a":1}' && lida('  {"a": {"b": [1, 2]}}  ') === '{"a":{"b":[1,2]}}');
+chk('o texto antes do JSON (o lado do topo, como chegava)', lida('Preciso ler com cuidado. O documento está girado: o topo está à direita.\n\n{"topo_na_imagem": "direita"}', respostaDoCartao) === '{"topo_na_imagem":"direita"}');
+chk('o JSON no meio da conversa e a leitura no fim: vale o último', lida('Então eu devolveria {"topo_na_imagem": "direita"}. Espere, dá pra ler: {"documentos": [{"tipo": "outro", "descricao": "x"}]} pronto.', respostaDoCartao) === '{"documentos":[{"tipo":"outro","descricao":"x"}]}');
+chk('o bloco ```json depois do texto', lida('Lendo o cartão:\n```json\n{"documentos": []}\n```\nFim.', respostaDoCartao) === '{"documentos":[]}');
+chk('a chave na prosa que não é JSON é pulada (e a chave dentro das aspas não conta)', lida('O campo {nome} está {cortado. Resposta: {"documentos": [{"tipo": "outro", "descricao": "chave } solta e \\"aspas\\""}]}', respostaDoCartao) === '{"documentos":[{"tipo":"outro","descricao":"chave } solta e \\"aspas\\""}]}');
+chk('no cartão ponto, um objeto qualquer não é a resposta: a resposta cortada no meio não passa pelo dia de dentro dela', lida('{"documentos": [{"tipo": "cartao_ponto", "dias": [{"data": "2026-12-01", "valores": {"NORMAIS": "09:40"}}, {"data": "2026-12-0', respostaDoCartao) === null);
+chk('o "<lado>" do prompt, copiado na conversa, não é a resposta: vale o lado de verdade', lida('Eu devolvo {"topo_na_imagem": "direita"} e não {"topo_na_imagem": "<lado>"}.', respostaDoCartao) === '{"topo_na_imagem":"direita"}'
+  && lida('Formato: {"topo_na_imagem": "<lado>"}', respostaDoCartao) === null);
+chk('sem JSON, a lista, o texto vazio: não vale', lida('Não consegui ler a foto.') === null && lida('[1, 2]') === null && lida('') === null && lida(null) === null);
+chk('fora do cartão ponto, qualquer objeto vale (como antes)', lida('Segue: {"razao_social": "X"}') === '{"razao_social":"X"}');
+chk('os objetos do texto, na ordem, sem os de dentro de um JSON inteiro', JSON.stringify(objetosDoTexto('a {"x": {"y": 1}} b {nada c {"z": 2}')) === JSON.stringify(['{"x": {"y": 1}}', '{"z": 2}']));
+chk('a função usa a leitura robusta, com a resposta do cartão ponto, e para na resposta cortada', /import \{ jsonDaResposta, respostaDoCartao \} from "\.\/resposta\.js"/.test(srv)
+  && /jsonDaResposta\(text, modo === "cartao_ponto" \? respostaDoCartao : null\)/.test(srv) && /claudeData\.stop_reason === "max_tokens"/.test(srv));
+chk('o prompt do cartão ponto pede a posição sem escrever nada', /Decida a posição sem escrever nada sobre ela/.test(srv) && /começa com \{ e termina com \}, sem nenhuma palavra antes ou depois/.test(srv));
 
 console.log('Commit fixado na função (o código cru do GitHub):');
 const idx = readFileSync(raiz + 'supabase/functions/extract-document/index.ts', 'utf8');

@@ -26,7 +26,9 @@ Confere:
      novo, sem o valor), o valor preenchido na tela, importar grava os novos e o valor novo; a planilha de outra empresa
      (pelo CNPJ) não importa, e "Abrir … e importar lá" troca de empresa;
  11. a foto de lado: a leitura diz em que lado está o topo, a tela gira a imagem (aquele lado pra cima) e lê de novo; ainda
-     de lado depois de 2 giros, o aviso pra tirar a foto de novo;
+     de lado depois de 2 giros, o aviso pra tirar a foto de novo (e fora do "Ler de novo");
+ 12. a leitura que falha (a função devolve erro) tenta de novo sozinha, uma vez; a que falha de novo fica com o aviso e
+     o botão "Ler de novo", que manda só o que falhou, sem soltar os arquivos outra vez;
 e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -107,6 +109,11 @@ LEITURAS = {
                                        SEMANA + [dia('2026-12-07', CHEIO, {'NORMAIS': '09:40'})] + RESTO)]}],
     # e a que segue de lado, girada ou não
     'teimosa': {'topo_na_imagem': 'esquerda'},
+    # a leitura que falha (a função devolve erro): uma vez, e duas
+    'falha-uma': {'__falhas': 1, 'depois': {'documentos': [cartao('UMA FALHA DE TESTE', {'NORMAIS': '73:00', 'FALTAS': '00:00', 'EXTRAS': '00:00', 'DSR': '07:20', 'ATRAS.': '00:00'},
+                                                                  SEMANA + [dia('2026-12-07', CHEIO, {'NORMAIS': '09:40'})] + RESTO)]}},
+    'falha-duas': {'__falhas': 2, 'depois': {'documentos': [cartao('DUAS FALHAS DE TESTE', {'NORMAIS': '73:00', 'FALTAS': '00:00', 'EXTRAS': '00:00', 'DSR': '07:20', 'ATRAS.': '00:00'},
+                                                                   SEMANA + [dia('2026-12-07', CHEIO, {'NORMAIS': '09:40'})] + RESTO)]}},
 }
 
 falhas = 0
@@ -134,6 +141,7 @@ def main():
     (tmp / 'cartao.pdf').write_bytes(b'%PDF-1.4 de mentira')
     (tmp / 'ponto.csv').write_text('Nome;CICLANO\n2026-12-01;0.2652777777777778;0.4791666666666667\n', encoding='utf-8')
     (tmp / 'deitada.png').write_bytes(png_deitado()); (tmp / 'teimosa.png').write_bytes(png_deitado())
+    (tmp / 'falha-uma.png').write_bytes(PNG); (tmp / 'falha-duas.png').write_bytes(PNG)
     def frios(cnpj):
         return json.dumps({'FUNCIONÁRIOS': [['Nº', 'FUNCIONÁRIOS', 'SALÁRIO', 'COMPETÊNCIA'], [], ['', 'FULANA', 9, '12/2026'], ['', 'MENSALISTA DE TESTE', 2600, ''], ['', 'NOVA PESSOA <b>X</b>', '10,50', ''],
                                             ['', 'SEM VALOR DE TESTE', '', ''], [], ['', 'ANTIGA', 8, '08/2025'], ['', 'MAIS ANTIGA', 7, '']],
@@ -154,6 +162,7 @@ def main():
         p.add_init_script(SEMEAR)
         p.add_init_script('window.__LEITURAS = ' + json.dumps(LEITURAS, ensure_ascii=False) + ';' + """
 window.__chamadas = [];
+window.__esperaLeitura = 0;
 // o tamanho da imagem que chegou e a cor do quarto de cima à esquerda (a foto de lado é metade vermelha, metade azul)
 async function infoDaImagem(doc) {
   if (!/^image\\//.test(doc.media_type || '')) return {};
@@ -175,6 +184,10 @@ window.__mockInvoke = async (nome, opts) => {
   const chave = Object.keys(window.__LEITURAS).find(k => String(doc.filename || '').includes(k));
   await new Promise(r => setTimeout(r, 30));
   let leitura = chave ? window.__LEITURAS[chave] : null;
+  if (leitura && leitura.__falhas != null) {
+    if (window.__chamadas.filter(c => c.filename === doc.filename).length <= leitura.__falhas) return { data: null, error: { message: 'Edge Function returned a non-2xx status code' } };
+    leitura = leitura.depois;
+  }
   if (Array.isArray(leitura)) leitura = leitura[Math.min(window.__chamadas.filter(c => c.filename === doc.filename).length - 1, leitura.length - 1)];
   return leitura ? { data: { data: leitura, modo: 'cartao_ponto' }, error: null } : { data: { error: 'nada' }, error: null };
 };""")
@@ -344,6 +357,25 @@ window.__mockInvoke = async (nome, opts) => {
         ok('deitada.png: cartão de DEITADA DE TESTE' in fila, f'a girada vira o cartão ({fila!r})')
         ok('teimosa.png: a foto continua de lado depois de girada: tire a foto de novo, com o cartão de pé' in fila, 'a que segue de lado volta com o aviso')
         ok(p.locator('#pLinhas tr[data-c]').count() == 1, 'só a girada entra na revisão')
+        ok(p.locator('#pFila [data-reler]').count() == 0, 'a foto que segue de lado não volta pro Ler de novo (pede outra foto)')
+
+        print('12. A leitura que falha')
+        p.evaluate('window.__chamadas = []')
+        p.set_input_files('#pArquivos', [str(tmp / 'falha-uma.png'), str(tmp / 'falha-duas.png')])
+        p.wait_for_function("() => window.__chamadas.length >= 4 && !/lendo|na fila|Abrindo/.test(document.getElementById('pFila').textContent)", timeout=15000)
+        ch = p.evaluate('window.__chamadas')
+        conta = lambda nome: len([c for c in ch if c['filename'] == nome])
+        fila = p.inner_text('#pFila')
+        ok(conta('falha-uma.png') == 2 and 'falha-uma.png: cartão de UMA FALHA DE TESTE' in fila, f'a que falha uma vez é lida na nova tentativa, sozinha ({conta("falha-uma.png")} chamadas)')
+        ok(conta('falha-duas.png') == 2 and 'falha-duas.png: a leitura com IA não respondeu: tente de novo em instantes' in fila, f'a que falha de novo fica com o aviso, depois de uma nova tentativa só ({conta("falha-duas.png")} chamadas)')
+        bt = p.locator('#pFila [data-reler]')
+        ok(bt.count() == 1 and bt.inner_text() == 'Ler de novo o que não foi lido', f'o botão pra ler de novo o que falhou ({bt.all_inner_texts()})')
+        bt.click()
+        p.wait_for_function("() => /falha-duas.png: cartão de DUAS FALHAS DE TESTE/.test(document.getElementById('pFila').textContent)", timeout=10000)
+        ch = p.evaluate('window.__chamadas')
+        ok(len([c for c in ch if c['filename'] == 'falha-duas.png']) == 3 and len([c for c in ch if c['filename'] == 'falha-uma.png']) == 2, 'lê de novo só o que falhou, sem soltar os arquivos outra vez')
+        ok(p.locator('#pFila [data-reler]').count() == 0, 'lido tudo, o botão sai')
+        ok(linha(p, 'DUAS FALHAS DE TESTE').count() == 1 and linha(p, 'UMA FALHA DE TESTE').count() == 1, 'os dois cartões na revisão')
         p.click('#pFechar')
 
         b.close()

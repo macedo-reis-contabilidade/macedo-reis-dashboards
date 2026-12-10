@@ -25,6 +25,7 @@
 
 // v29: a conferência do quadro de sócios depois da leitura (o modelo pode errar; a regra não)
 import { conferirQuadro } from "./quadro.js";
+import { jsonDaResposta, respostaDoCartao } from "./resposta.js";
 
 const ANTHROPIC_API_URL = "https://api.anthropic.com/v1/messages";
 const CLAUDE_MODEL = "claude-sonnet-4-6";
@@ -434,6 +435,7 @@ Ou, quando o documento estiver de lado ou de cabeça pra baixo na imagem, só {"
 A POSIÇÃO DA IMAGEM (antes de tudo):
 - O documento precisa estar de pé na imagem, com o texto na posição normal de leitura. Se estiver de lado ou de cabeça pra baixo, NÃO leia: retorne só {"topo_na_imagem": "<lado>"}, com o lado da imagem em que está o topo do documento (o cabeçalho, o começo das linhas de cima): "esquerda", "direita" ou "baixo". O sistema gira a imagem e manda de novo, de pé.
 - Inclinação pequena (menos de 45 graus) não conta: leia normalmente. Documento de texto (planilha) nunca está de lado.
+- Decida a posição sem escrever nada sobre ela: a resposta é sempre só o JSON, começando com { e terminando com }. Nada de "o documento está girado", "vou ler", "espere" ou análise antes ou depois.
 
 O CARTÃO PONTO:
 - "nome": o nome do funcionário como está impresso. "nome_cortado": true quando o nome parece cortado pelo tamanho do campo (termina no meio de um sobrenome ou numa letra solta).
@@ -804,7 +806,7 @@ export async function atender(req: Request): Promise<Response> {
     const txtAlvara = "Analise o(s) documento(s) de alvará/licença acima e extraia os campos conforme as instruções do sistema. Retorne APENAS o JSON, sem markdown nem comentários.";
     const txtConvencao = "Analise a convenção coletiva acima e extraia o cabeçalho e TODOS os pisos por função, conforme as instruções do sistema. Retorne APENAS o JSON, sem markdown nem comentários.";
     const txtFatorR = "Analise o(s) documento(s) acima (extrato da folha, relatório de faturamento e/ou apuração do Simples — pode haver mais de um) e extraia as séries mensais conforme as instruções do sistema: aplique a hierarquia de fontes para folha, CPP e receita (cada informação sai de uma única fonte) e mantenha cada valor na COMPETÊNCIA exatamente como consta nos documentos (as tabelas do PGDAS e do relatório da Domínio são por competência/PA — o deslocamento para o mês de pagamento é feito pelo sistema; use meses_caixa apenas para documentos que informem explicitamente a data de pagamento). Retorne APENAS o JSON, sem markdown nem comentários.";
-    const txtCartaoPonto = "Leia o documento acima (cartão ponto, espelho de ponto ou comprovante) conforme as instruções do sistema: os dias, as marcações e a linha dos totais, conferindo a soma de cada coluna. Retorne APENAS o JSON, sem markdown nem comentários.";
+    const txtCartaoPonto = "Leia o documento acima (cartão ponto, espelho de ponto ou comprovante) conforme as instruções do sistema: os dias, as marcações e a linha dos totais, conferindo a soma de cada coluna. Retorne APENAS o JSON, sem markdown nem comentários: a resposta começa com { e termina com }, sem nenhuma palavra antes ou depois, também quando a foto estiver de lado.";
     const textoDoModo: Record<string, string> = { alvara: txtAlvara, convencao: txtConvencao, fator_r: txtFatorR, cartao_ponto: txtCartaoPonto };
     const sistemaDoModo: Record<string, string> = { alvara: SYSTEM_PROMPT_ALVARA, convencao: SYSTEM_PROMPT_CONVENCAO, fator_r: SYSTEM_PROMPT_FATOR_R, cartao_ponto: SYSTEM_PROMPT_CARTAO_PONTO };
     contentBlocks.push({
@@ -841,17 +843,27 @@ export async function atender(req: Request): Promise<Response> {
     }
 
     const claudeData = await claudeRes.json();
-    const text: string = claudeData.content?.[0]?.text || "";
+    const text: string = (claudeData.content || [])
+      .filter((b: any) => b && b.type === "text")
+      .map((b: any) => b.text || "")
+      .join("");
 
-    // Parse robusto: remove possíveis code blocks markdown
-    let parsed;
-    try {
-      const cleaned = text
-        .replace(/^```(?:json)?\s*\n?/i, "")
-        .replace(/\n?```\s*$/i, "")
-        .trim();
-      parsed = JSON.parse(cleaned);
-    } catch (e) {
+    // a resposta cortada no limite de tokens não tem o JSON inteiro: o objeto de dentro dela não pode passar pela resposta
+    if (claudeData.stop_reason === "max_tokens") {
+      console.error("Claude response cut at max_tokens:", modo, text.length);
+      return new Response(
+        JSON.stringify({
+          error: "A leitura ficou longa demais e foi cortada no meio: tente de novo; se continuar, mande o documento em partes.",
+          raw: text.substring(0, 300),
+        }),
+        { status: 500, headers: cors(origin) },
+      );
+    }
+
+    // Parse robusto (resposta.js): o JSON inteiro, o bloco ```json ou o último objeto completo do texto — o modelo às vezes
+    // escreve antes do JSON (a foto de lado do cartão ponto, 10/12/2026)
+    const lido = jsonDaResposta(text, modo === "cartao_ponto" ? respostaDoCartao : null);
+    if (!lido.ok) {
       console.error("Failed to parse Claude response:", text.substring(0, 500));
       return new Response(
         JSON.stringify({
@@ -861,6 +873,7 @@ export async function atender(req: Request): Promise<Response> {
         { status: 500, headers: cors(origin) },
       );
     }
+    const parsed = lido.valor;
 
     if (modo === "cadastro") conferirQuadro(parsed);
 
