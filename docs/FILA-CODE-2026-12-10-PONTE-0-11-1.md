@@ -82,3 +82,6 @@ Commit só deste arquivo (o registro preenchido) e `git push origin fila-10-12-p
 ## Registro de progresso
 | Data | Item | O que aconteceu |
 |---|---|---|
+| 10/12/2026 | 1 | Fila achada pelo plantão das 19h16. O ramo saiu da `main` (a8e10c3). `tests/ponte.test.py` (com as duas linhas do 409 em texto), `tests/ponte-nfse.test.py` (com o caso "4b. --empresa" e o 409 em texto que deixa o XML no PC) e `tests/ponte-pedidos.test.py`: "Tudo certo." nos três. |
+| 10/12/2026 | 2 | Instalada às 19h18, código 0. A última linha do instalador: "py -3 -m ponte rodar --sem-enviar" (o lembrete de antes da primeira rodada). `VERSAO = '0.11.1'`, os arquivos da cópia iguais aos da `main` e o `nfse\estado.json` intacto na instalação. As tarefas como antes: a "Ponte Domínio" todo dia às 07:00, a "Ponte Domínio (pedidos)" de 5 em 5 minutos e a "Ponte Receita" de segunda a sexta às 08:30. |
+| 10/12/2026 | 3 | `nfse rodar --empresa` da cópia instalada, das 19h18 às 19h20, **código 0**, nenhum erro nem aviso. "1 empresa(s) consultada(s)", 78 tomadas mandadas e nenhuma prestada; "o sistema recebeu 78 tomada(s): 0 nova(s) na base, 78 já estavam"; **"XML — 78 no Drive (1 empresa(s)), 0 esperando no PC"**. Os 25 do 409 estão entre as 78; os outros já estavam lá. Conferir no sistema se as 25 ganharam o `xml_drive`. |
