@@ -18,6 +18,8 @@ errado de propósito).
   2. de novo, logo depois: a empresa lida até o fim há menos de 1 hora não é perguntada (a regra da API)
   3. uma hora depois: pergunta do NSU onde parou, e o cancelamento de uma tomada mandada antes vai
   4. --tudo lê de novo desde o NSU 0; --sem-enviar não manda nem grava o estado
+ 4b. --empresa (10/12/2026): só a empresa do id, de novo desde o NSU 0, e os XML dela voltam pro Drive; o estado das
+     outras não muda; o começo que serve a mais de uma, ou a nenhuma, sai com 2 sem perguntar nada
   5. o sistema fora: o NSU não anda; o pacote recusado; o ADN fora em 3 empresas seguidas para a rodada
   6. os pacotes: até 300 notas cada, a empresa nunca duas vezes no mesmo, o NSU só anda depois da última parte
   7. o `ponte rodar` roda a etapa no fim, no mesmo modo, e um erro nela não muda a rodada dos totais
@@ -25,7 +27,7 @@ errado de propósito).
   9. os XML no Drive (09/12/2026): guardados no PC depois que o sistema recebeu as notas, mandados de uma empresa por
      pedido (até 25), conferidos pelo validarXmlNfse de verdade e apagados do PC quando a função confirma; a empresa
      sem a pasta do Drive espera (o `nfse xml` manda depois); o Drive fora para a etapa sem mudar o código de saída; o
-     pedido recusado sai do PC; o que espera há mais de 60 dias sai do PC; o --sem-enviar não guarda nada; o estado de
+     409 em texto do Cloudflare (10/12/2026) não é recusa: o XML fica no PC; o pedido recusado pela função sai do PC; o que espera há mais de 60 dias sai do PC; o --sem-enviar não guarda nada; o estado de
      antes da 0.10.0 lê de novo desde o NSU 0, uma vez
  10. as prestadas (09/12/2026): o tomador pessoa física (com o CPF), o não identificado e o do exterior (com o NIF); a
      prestada de antes da janela fica de fora; o estado guarda as chaves delas, e o cancelamento de uma, na rodada
@@ -174,6 +176,17 @@ class Sistema:
                 except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                     pass
 
+            def _texto(self, codigo, texto):
+                bruto = texto.encode('utf-8')
+                try:
+                    self.send_response(codigo)
+                    self.send_header('Content-Type', 'text/plain; charset=UTF-8')
+                    self.send_header('Content-Length', str(len(bruto)))
+                    self.end_headers()
+                    self.wfile.write(bruto)
+                except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                    pass
+
             def do_POST(self):
                 n = int(self.headers.get('Content-Length') or 0)
                 bruto = self.rfile.read(n)
@@ -196,6 +209,8 @@ class Sistema:
                         fila = dono.respostas_xml.pop(0) if dono.respostas_xml else None
                         sem_pasta = corpo.get('cliente_id') in dono.sem_pasta
                     if fila is not None:
+                        if len(fila) > 2 and fila[2] == 'texto':
+                            return self._texto(fila[0], fila[1])      # o Cloudflare, não a função
                         return self._enviar(fila[0], {'erro': fila[1]})
                     r = validar_no_node({'xml': corpo}, [])
                     with dono.trava:
@@ -447,6 +462,42 @@ def caso_tudo_e_sem_enviar(sis):
        '--tudo: pergunta do NSU 0 (sem esperar a hora) e manda de novo')
 
 
+def caso_empresa(sis):
+    titulo('4b. --empresa: só a empresa do id, de novo desde o NSU 0, e os XML dela voltam pro Drive; as outras não mudam')
+    pasta = pasta_nova()
+    config_ini(pasta, sis)
+    ta, tb1, tb2 = chave(40), chave(41), chave(42)
+    arq = cenario(pasta, {'A': {'docs': [(1, nfse_doc(ta, EMP['A']), 'NFSE')]},
+                          'B': {'docs': [(1, nfse_doc(tb1, EMP['B']), 'NFSE'), (2, nfse_doc(tb2, EMP['B']), 'NFSE')]}})
+    sis.zerar(empresas=[('A', None), ('B', None)])
+    cod, out, feitas = rodar_nfse(pasta, arq=arq)
+    ok(cod == 0 and sorted(sis.chaves_xml()) == sorted([ta, tb1, tb2]) and fila_xml(pasta) == {},
+       'a primeira rodada: as três notas vão, e os três XML')
+    antes = estado(pasta) or {'empresas': {}}
+    # o que aconteceu em 10/12/2026: os XML de uma empresa saíram do PC sem ir pro Drive; a ponte já tinha mandado as notas
+    sis.zerar(empresas=[('A', None), ('B', None)])
+    cod, out, feitas = rodar_nfse(pasta, '--empresa', CLI['B'], arq=arq)
+    blocos = sis.blocos()
+    ok(cod == 0 and feitas == [[EMP['B'], 0, 'escritorio']] and [b['cliente_id'] for b in blocos] == [CLI['B']]
+       and sorted(n['chave'] for b in blocos for n in b['notas']) == sorted([tb1, tb2])
+       and sorted(sis.chaves_xml()) == sorted([tb1, tb2]) and fila_xml(pasta) == {},
+       f'--empresa: só ela é perguntada, desde o NSU 0 e sem esperar a hora; as notas dela vão de novo e os XML voltam '
+       f'pro Drive ({feitas})')
+    depois = estado(pasta) or {'empresas': {}}
+    ok(depois['empresas'].get(EMP['A']) == antes['empresas'].get(EMP['A']) and depois['empresas'].get(EMP['B'], {}).get('nsu') == 2,
+       'o estado da outra não muda; o dela segue no NSU onde parou')
+    sis.zerar(empresas=[('A', None), ('B', None)])
+    cod, out, feitas = rodar_nfse(pasta, '--empresa', CLI['A'][:8], arq=arq)
+    ok(cod == 2 and not feitas and not sis.pacotes and 'use mais letras do id' in logs(pasta),
+       f'o começo que serve a mais de uma: sai com 2, sem perguntar nada (saiu {cod})')
+    cod, out, feitas = rodar_nfse(pasta, '--empresa', 'ffffffff', arq=arq)
+    ok(cod == 2 and not feitas and not sis.pacotes and 'nenhuma empresa da lista' in logs(pasta),
+       f'o começo que não serve a nenhuma: sai com 2 (saiu {cod})')
+    cod, out, feitas = rodar_nfse(pasta, '--empresa', 'xyz', arq=arq)
+    ok(cod == 2 and not feitas and 'começo do id' in out, f'o que não é o começo de um id: recusado na linha de comando (saiu {cod})')
+    ok(depois == (estado(pasta) or {}), 'nada disso mexeu no estado')
+
+
 def caso_respostas(sis):
     titulo('5. o sistema fora, o pacote recusado, o ADN fora')
     pasta = pasta_nova()
@@ -605,6 +656,12 @@ def caso_xml(sis):
     cod, out, feitas = rodar_nfse(pasta3, arq=arq3)
     ok(cod == 0 and len(sis.xmls) == 3 and fila_xml(pasta3) == {CLI['A']: [tc]} and 'os XML que faltam vão na próxima rodada' in logs(pasta3),
        f'o Drive fora: três tentativas, o XML fica no PC e a rodada sai com 0 (saiu {cod}, {len(sis.xmls)} tentativa(s))')
+    sis.zerar(empresas=[('A', None)], respostas_xml=[(409, 'error code: 1001', 'texto')] * 3)
+    cod, out, _ = ponte(pasta3, 'nfse', 'xml')
+    ok(cod == 1 and len(sis.xmls) == 3 and fila_xml(pasta3) == {CLI['A']: [tc]} and 'HTTP 409' in logs(pasta3)
+       and 'o sistema recusou' not in logs(pasta3),
+       f'o 409 em texto (o Cloudflare na frente da função, 10/12/2026): não é recusa — três tentativas, o XML fica no PC '
+       f'(saiu {cod}, {len(sis.xmls)} tentativa(s))')
     sis.zerar(empresas=[('A', None)], respostas_xml=[(422, 'Pedido dos XML recusado: teste (xml).')])
     cod, out, _ = ponte(pasta3, 'nfse', 'xml')
     ok(cod == 0 and fila_xml(pasta3) == {} and 'o sistema recusou 1 XML' in logs(pasta3), 'o pedido recusado: sai do PC, e o log diz')
@@ -789,6 +846,7 @@ def main():
         r = caso_primeira(sis)
         caso_de_novo(sis, *r)
         caso_tudo_e_sem_enviar(sis)
+        caso_empresa(sis)
         caso_respostas(sis)
         caso_pacotes(sis)
         caso_rodar(sis)

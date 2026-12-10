@@ -10,10 +10,11 @@
    py -3 -m ponte sedif rodar [--sem-enviar] [--falso] [--tudo]
                                             (as notas de entrada das empresas da SEDIF/DeSTDA, com os itens, lidas do
                                              XML que a Domínio guarda — ponte/sedif.py)
-   py -3 -m ponte nfse rodar [--sem-enviar] [--falso] [--tudo]
+   py -3 -m ponte nfse rodar [--sem-enviar] [--falso] [--tudo] [--empresa ID]
                                             (as NFS-e tomadas e prestadas das empresas da carteira, do Ambiente
                                              Nacional, com a competência e as retenções — ponte/nfse.py; no fim, os
-                                             XML pro Drive)
+                                             XML pro Drive. --empresa: só a empresa cujo id no sistema começa assim
+                                             — os 8 do log bastam —, lida de novo desde o NSU 0)
    py -3 -m ponte nfse xml                  (manda pro Drive da empresa os XML das NFS-e que esperam no PC, sem
                                              perguntar ao Ambiente Nacional — ponte/nfse_drive.py, 09/12/2026)
    py -3 -m ponte chave [--trocar]          (gera a chave da ponte no config.ini e mostra só a impressão digital)
@@ -60,6 +61,15 @@ def _empresas(texto):
     if n < 1:
         raise argparse.ArgumentTypeError('tem que ser 1 ou mais')
     return n
+
+
+def _id_da_empresa(texto):
+    """O começo do id da empresa no sistema (o do log, entre colchetes): de 8 a 36 letras de a a f, números e hífens."""
+    import re
+    t = (texto or '').strip().strip('[]').lower()
+    if not re.fullmatch(r'[0-9a-f][0-9a-f-]{7,35}', t):
+        raise argparse.ArgumentTypeError('tem que ser o começo do id da empresa no sistema, como no log (8 letras ou mais)')
+    return t
 
 
 def _mes(texto):
@@ -131,6 +141,8 @@ def main(argv=None):
     nfr.add_argument('--sem-enviar', action='store_true', help='pergunta, lê e conta; não manda nem grava o estado')
     nfr.add_argument('--falso', action='store_true', help='o ADN de mentira (só manda pra endereço local)')
     nfr.add_argument('--tudo', action='store_true', help='lê de novo desde o começo e manda de novo as notas da janela')
+    nfr.add_argument('--empresa', type=_id_da_empresa, metavar='ID',
+                     help='só a empresa cujo id no sistema começa assim (os 8 do log bastam), lida de novo desde o NSU 0')
     nfsub.add_parser('xml', help='manda pro Drive os XML das NFS-e que esperam no PC, sem perguntar ao ADN (ponte/nfse_drive.py)')
     ch = sub.add_parser('chave', help='gera a chave da ponte (x-chave) no config.ini e mostra só a impressão digital')
     ch.add_argument('--trocar', action='store_true', help='troca a chave que existe (pede confirmação)')
@@ -180,7 +192,7 @@ def main(argv=None):
             from .nfse_drive import rodar as rodar_xml
             return rodar_xml()
         from .nfse import rodar as rodar_nfse
-        return rodar_nfse(sem_enviar=args.sem_enviar, falso=args.falso, tudo=args.tudo)
+        return rodar_nfse(sem_enviar=args.sem_enviar, falso=args.falso, tudo=args.tudo, empresa=args.empresa)
 
     if args.comando == 'notas':
         from .notas.rodada import rodar as rodar_notas

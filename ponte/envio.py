@@ -3,8 +3,13 @@
 POST na url do [sistema], com os cabeçalhos apikey e Authorization (a chave pública do Supabase) e x-chave (o
 segredo da ponte). Respostas:
     2xx                            foi
-    4xx                            recusado: não repete (chave errada, pacote inválido — repetir não adianta)
-    5xx, tempo esgotado, rede fora tenta de novo 3 vezes, esperando 10 s, 60 s e 5 min; se não for, falhou
+    4xx da função                  recusado: não repete (chave errada, pacote inválido — repetir não adianta). É o 4xx
+                                   com o JSON da função (o `erro`), o 401 e o 403 (a chave) e o 413 (grande demais)
+    o outro 4xx, 5xx, tempo esgotado, rede fora
+                                   tenta de novo 3 vezes, esperando 10 s, 60 s e 5 min; se não for, falhou. O outro
+                                   4xx é o de quem está na frente da função (o Cloudflare, o gateway do Supabase), que
+                                   passa: em 10/12/2026, um "HTTP 409 — error code: 1001" do Cloudflare foi lido como
+                                   recusa, e 25 XML de NFS-e saíram do PC sem ir pro Drive
     3xx, endereço que não dá pra usar  configuração: não repete e não mexe nos pendentes — redirecionamento NÃO é
                                    seguido (o urllib reenviaria a chave pro outro endereço, e como GET, sem o pacote)
 
@@ -28,6 +33,23 @@ ESPERAS = (10, 60, 300)
 TIMEOUT = 60
 DIAS_PENDENTE = 30
 FOI, RECUSADO, FALHOU, CONFIG = 'foi', 'recusado', 'falhou', 'configuracao'
+DEFINITIVOS = (401, 403, 413)       # o 4xx que não adianta repetir, venha de onde vier: a chave e o pacote grande demais
+
+
+def da_funcao(bruto):
+    """O corpo é a resposta da própria função: o JSON com o `erro` (toda recusa dela vem assim)."""
+    try:
+        texto = bruto.decode('utf-8') if isinstance(bruto, (bytes, bytearray)) else str(bruto or '')
+        obj = json.loads(texto)
+    except (ValueError, UnicodeDecodeError):
+        return False
+    return isinstance(obj, dict) and isinstance(obj.get('erro'), str) and bool(obj['erro'].strip())
+
+
+def recusa_de_verdade(codigo, bruto):
+    """O 4xx que não adianta repetir: o da função (o JSON com o `erro`), a chave (401, 403) e o grande demais (413).
+    O outro 4xx é de quem está na frente da função (o Cloudflare, o gateway): passa, e vai como o 5xx."""
+    return 400 <= codigo < 500 and (codigo in DEFINITIVOS or da_funcao(bruto))
 
 
 def _esperas():
@@ -80,15 +102,15 @@ class Envio:
             return CONFIG, None, f'a configuração não deixa mandar ({type(e).__name__})'
         except urllib.error.HTTPError as e:
             try:
-                detalhe = e.read(300).decode('utf-8', 'replace')
+                bruto = e.read(2000)
             except Exception:
-                detalhe = ''
-            detalhe = re.sub(r'\s+', ' ', detalhe).strip()
+                bruto = b''
+            detalhe = re.sub(r'\s+', ' ', bruto.decode('utf-8', 'replace')).strip()[:300]
             if 300 <= e.code < 400:
                 return CONFIG, e.code, 'o endereço redireciona pra outro lugar — confira a [sistema] url'
-            if 400 <= e.code < 500:
+            if recusa_de_verdade(e.code, bruto):
                 return RECUSADO, e.code, detalhe
-            return FALHOU, e.code, detalhe
+            return FALHOU, e.code, detalhe          # o 5xx e o 4xx de quem está na frente da função: passa
         except (urllib.error.URLError, http.client.HTTPException, OSError) as e:   # rede fora, tempo esgotado…
             razao = getattr(e, 'reason', e)
             return FALHOU, None, type(razao).__name__ if not isinstance(razao, str) else razao

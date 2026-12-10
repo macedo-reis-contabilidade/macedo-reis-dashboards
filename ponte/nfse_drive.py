@@ -15,8 +15,9 @@ rodada.
     {"versao": 1, "tipo": "nfse", "xml": "arquivar", "cliente_id", "arquivos": [{"chave", "xml" (base64)}]}
       → 200 {"gravado": true, "feitas", "sem_nota", "recusadas"}  saem do PC as feitas, as sem nota no sistema e as recusadas
       → 200 {"gravado": false, "motivo"}                        a empresa sem a pasta do Drive: ficam, e a empresa espera
-      → 4xx                                                       o pedido recusado: o lote sai do PC (o log diz quantos)
-      → 5xx, sem resposta                                         o sistema ou o Drive fora: duas tentativas a mais e, sem
+      → 4xx da função (o JSON com o `erro`)                       o pedido recusado: o lote sai do PC (o log diz quantos)
+      → 5xx, sem resposta, o 4xx de quem está na frente da função (o Cloudflare: o "HTTP 409 — error code: 1001" de
+        10/12/2026, que até a 0.11.0 apagava o lote)             o sistema ou o Drive fora: duas tentativas a mais e, sem
                                                                   ir, para aqui; o resto vai na próxima rodada
 O log diz só os números (nunca a chave, o CNPJ, o nome ou o id da empresa inteiro).
 

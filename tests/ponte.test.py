@@ -157,12 +157,12 @@ class Sistema:
             def log_message(self, *a):
                 pass
 
-            def _responder(self, codigo, corpo):
+            def _responder(self, codigo, corpo, tipo='application/json'):
                 try:
                     self.send_response(codigo)
                     if 300 <= codigo < 400:
                         self.send_header('Location', '/outro-lugar')
-                    self.send_header('Content-Type', 'application/json')
+                    self.send_header('Content-Type', tipo)
                     self.send_header('Content-Length', str(len(corpo)))
                     self.end_headers()
                     self.wfile.write(corpo)
@@ -207,6 +207,9 @@ class Sistema:
                 if resposta == 'lento':
                     time.sleep(1.5)
                     resposta = 200
+                if resposta == 'cloudflare':
+                    # o 4xx de quem está na frente da função, em texto (10/12/2026: o "HTTP 409 — error code: 1001")
+                    return self._responder(409, b'error code: 1001', tipo='text/plain; charset=UTF-8')
                 self._responder(resposta, b'{"ok":true}' if resposta < 300 else b'{"erro":"recusado pelo teste"}')
 
         self.srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H)
@@ -361,7 +364,7 @@ def caso_pacote():
     hora_com_fuso = r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d'
     ok(re.fullmatch(hora_com_fuso, r['inicio']) and re.fullmatch(hora_com_fuso, r['fim']) and r['inicio'] <= r['fim'],
        'inicio e fim com o fuso do PC, inicio <= fim')
-    ok(bool(r['maquina']) and r['ponte'] == '0.11.0', 'maquina preenchida, ponte 0.11.0')
+    ok(bool(r['maquina']) and r['ponte'] == '0.11.1', 'maquina preenchida, ponte 0.11.1')
 
     emp = {e['codigo']: e for e in p['empresas']}
     ok(sorted(emp) == [101, 102, 103, 104], 'as 4 empresas inventadas, pelo código')
@@ -898,6 +901,12 @@ def caso_envio(sis):
     cod, out = ponte(pasta, 'rodar', '--falso', timeout_req='0.5')
     ok(cod == 0 and len(sis.recebidos) == 2, f'tempo esgotado na primeira: tenta de novo e vai (saiu {cod}, {len(sis.recebidos)} tentativa(s))')
 
+    sis.zerar('cloudflare', 200)
+    cod, out = ponte(pasta, 'rodar', '--falso')
+    ok(cod == 0 and len(sis.recebidos) == 2 and 'HTTP 409' in out and 'tento de novo' in out,
+       f'o 409 em texto (o Cloudflare na frente da função, 10/12/2026) não é recusa: tenta de novo e vai (saiu {cod}, '
+       f'{len(sis.recebidos)} tentativa(s))')
+
     print('   — o --falso não toca nos pendentes')
     de_verdade = pasta / 'pendentes' / f'{(datetime.date.today() - datetime.timedelta(days=1)):%Y%m%d}-070000-cccccccc.json'
     de_verdade.parent.mkdir(exist_ok=True)
@@ -950,6 +959,17 @@ def caso_envio(sis):
        'pendente de mais de 30 dias é apagado, com aviso no log')
     ok(not recusavel.exists() and len(sis.recebidos) == 2 and cod == 2,
        f'pendente recusado (400) é apagado, a rodada do dia vai, e sai com 2 pra alguém olhar (saiu {cod})')
+
+    passageiro = pasta / 'pendentes' / f'{(datetime.date.today() - datetime.timedelta(days=2)):%Y%m%d}-070000-abababab.json'
+    passageiro.write_text(json.dumps({'versao': 1, 'rodada': {'id': 'abababab-pendente'}}), encoding='utf-8')
+    sis.zerar(*(['cloudflare'] * 4))
+    cod, out = rodar_dentro(pasta, sis.url)
+    ok(passageiro.exists() and len(sis.recebidos) == 4 and cod == 1,
+       f'o pendente com o 409 em texto (o Cloudflare) não é apagado: 4 tentativas e fica pra próxima rodada (saiu {cod}, '
+       f'{len(sis.recebidos)} tentativa(s))')
+    sis.zerar()
+    cod, out = rodar_dentro(pasta, sis.url)
+    ok(not passageiro.exists() and cod == 0, 'na rodada seguinte, ele vai')
 
     print('   — redirecionamento')
     guarda = pasta / 'pendentes' / f'{(datetime.date.today() - datetime.timedelta(days=1)):%Y%m%d}-070000-ffffffff.json'

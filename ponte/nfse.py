@@ -34,6 +34,10 @@ ele.
     --sem-enviar   pede a lista, pergunta ao ADN, lê e conta; não manda nem grava o estado
     --falso        o ADN de mentira (o cenário do PONTE_NFSE_FALSO, um JSON); manda só pra um sistema local
     --tudo         lê de novo desde o NSU 0 e manda de novo as notas da janela, mesmo as que já foram
+    --empresa ID   só a empresa cujo id no sistema começa assim (os 8 do log, entre colchetes, bastam), lida de novo
+                   desde o NSU 0: as notas dela vão de novo (o sistema as tem: "já estavam") e o XML de cada uma volta
+                   pro Drive, o que já estava lá fica (10/12/2026: os 25 XML que um 409 do Cloudflare tirou do PC);
+                   o estado das outras não muda
 
 O log, pela posição da empresa na lista (nunca o CNPJ, um nome, uma chave ou um valor): o que o ADN respondeu, as tomadas
 e as prestadas que vão, as de antes da janela e as ilegíveis; e o que o sistema respondeu. O contrato:
@@ -677,7 +681,7 @@ def _texto_contas(c):
 
 # ---------------------------------------------------------------- a rodada
 
-def rodar(sem_enviar=False, falso=False, tudo=False, etapa=False, registro=None):
+def rodar(sem_enviar=False, falso=False, tudo=False, etapa=False, registro=None, empresa=None):
     base = config.pasta()
     cfg = config.carregar()
     reg = registro or Registro(base / 'logs', segredos=cfg.segredos())
@@ -712,12 +716,12 @@ def rodar(sem_enviar=False, falso=False, tudo=False, etapa=False, registro=None)
         reg(f'nfse: a trava das NFS-e não abriu ({type(e).__name__}) — esta rodada não roda', 'erro')
         return OK if etapa else TENTAR_DE_NOVO
     try:
-        return _rodada(cfg, reg, base, falso, pode_mandar, tudo, etapa, trava)
+        return _rodada(cfg, reg, base, falso, pode_mandar, tudo, etapa, trava, empresa)
     finally:
         trava.soltar()
 
 
-def _rodada(cfg, reg, base, falso, pode_mandar, tudo, etapa, trava):
+def _rodada(cfg, reg, base, falso, pode_mandar, tudo, etapa, trava, empresa=None):
     if falso:
         adn = AdnFalso()
     else:
@@ -747,6 +751,15 @@ def _rodada(cfg, reg, base, falso, pode_mandar, tudo, etapa, trava):
         reg('nfse: a ponte agora guarda o XML de cada nota no Drive da empresa e manda as prestadas: lê de novo desde o '
             'começo, uma vez, pra arquivar também as que já tinham ido')
     est.podar([e['documento'] for e in empresas], desde)
+    if empresa:
+        # só uma empresa, desde o NSU 0 (o podar acima usa a lista inteira: o estado das outras fica como está)
+        so = [e for e in empresas if str(e.get('cliente_id') or '').lower().startswith(empresa)]
+        if len(so) != 1:
+            reg(f'nfse: --empresa [{empresa[:8]}]: ' + ('nenhuma empresa da lista tem o id começando assim' if not so else
+                f'{len(so)} empresas da lista têm o id começando assim — use mais letras do id'), 'erro')
+            return NAO_ADIANTA
+        empresas, tudo = so, True
+        reg(f'nfse: só a empresa [{empresa[:8]}], lida de novo desde o NSU 0 (--empresa)')
     # quem ficou sem resposta do ADN numa rodada vai pro fim da fila da seguinte, a mais antiga primeiro (a ordem da
     # lista fica entre as outras): uma empresa que o ADN não atende não segura as que vêm depois dela, rodada após rodada
     empresas = sorted(empresas, key=lambda e: est.fora(e['documento']))

@@ -424,10 +424,12 @@ sistema recebeu a última parte da empresa; o leitor novo (`nfse_xml.LEITOR`) l�
 **Quando**: no fim do `py -3 -m ponte rodar` (a tarefa das 7h), depois das notas da SEDIF/DeSTDA, no mesmo modo — um
 erro nela vai pro log e não muda a rodada dos totais —, ou sozinha:
 
-    py -3 -m ponte nfse rodar [--sem-enviar] [--falso] [--tudo]
+    py -3 -m ponte nfse rodar [--sem-enviar] [--falso] [--tudo] [--empresa ID]
 
 O `--sem-enviar` pergunta e conta, não manda e não grava o estado; o `--tudo` lê de novo desde o NSU 0 (e não espera a
-hora). O log sai por empresa (a posição e o começo do id do sistema), só com números. Os pacotes vão até 300 notas e
+hora); o `--empresa` (0.11.1) faz o mesmo só com a empresa cujo id no sistema começa assim (os 8 do log, entre colchetes,
+bastam): as notas dela vão de novo (o sistema já as tem: "já estavam"), o XML de cada uma volta pro Drive (o que já
+estava lá fica) e o estado das outras não muda. O log sai por empresa (a posição e o começo do id do sistema), só com números. Os pacotes vão até 300 notas e
 4 MB, a empresa nunca duas vezes no mesmo. Código de saída: 0 · 1 o sistema ou o ADN fora (o que foi lido vai na
 próxima) · 2 a configuração não deixa, ou o sistema recusou. Teste: `tests/ponte-nfse.test.py` (o ADN e o sistema de
 mentira; cada pacote pelo `validarPacoteNfse` de verdade, no node).
@@ -448,7 +450,10 @@ sistema>\<chave>.xml` e, no fim da rodada, manda os que esperam, de uma empresa 
 já existe: SETOR FISCAL, 2. FISCAL…) › **NFS-E TOMADAS** ou **NFS-E PRESTADAS** › **o mês da emissão** (AAAA-MM; a
 cancelada na pasta CANCELADAS do mês) e grava onde ficou (`nf_documentos.xml_drive`), pra tela mostrar o caminho. O que
 ela confirmou sai do PC; a empresa sem a pasta do Drive no cadastro, o sistema ou o Drive fora esperam a rodada seguinte,
-até 60 dias. Um erro nisso não muda o código de saída. Sem perguntar ao ADN:
+até 60 dias. Um erro nisso não muda o código de saída. **Só sai do PC o que a função recusou** (o 4xx com o JSON
+dela): o 4xx de quem está na frente da função, em texto, é passageiro e vai de novo, como o 5xx (0.11.1: em 10/12/2026,
+um "HTTP 409 — error code: 1001" do Cloudflare foi lido como recusa, e 25 XML saíram do PC sem ir; o `--empresa`
+lê a empresa de novo e os manda). Sem perguntar ao ADN:
 
     py -3 -m ponte nfse xml
 
@@ -543,7 +548,7 @@ de antes) vai pra função do sistema, **um por pedido**, só com o CNPJ, o dia 
 a função o salva na pasta da empresa no Drive (a que o cadastro aponta), em **FISCAL › SITUAÇÃO FISCAL**, e a ficha da
 empresa ganha o link "Abrir o relatório (PDF)" — sem botão, sem nenhuma consulta a mais ao Serpro. Cada PDF vai uma
 vez (`relatorios.json`); a empresa sem a pasta do Drive no cadastro e o sistema (ou o Drive) fora ficam pra rodada
-seguinte, enquanto o PDF estiver no PC (30 dias); o recusado (4xx) não vai de novo; o sistema fora para no primeiro e o
+seguinte, enquanto o PDF estiver no PC (30 dias); o recusado pela função (o 4xx com o JSON dela) não vai de novo; o sistema fora para no primeiro e o
 resto espera; nada disso muda o código de saída da rodada. `py -3 -m ponte receita relatorios` manda agora os que
 faltam, sem o Serpro (nenhuma chamada paga). O `--falso`, a demonstração e o `--sem-enviar` não mandam relatório.
 

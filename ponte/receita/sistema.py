@@ -8,6 +8,7 @@ que a função responde.
     a chave da ponte não cadastrada no sistema            → 503 {"erro": "A chave da ponte ainda não foi cadastrada no sistema."}
     a chave errada                                        → 401 {"erro": "Chave da ponte recusada."}
     o pacote fora do contrato no que é da rodada          → 422 {"erro": "..."}
+    o 4xx sem o JSON da função (o Cloudflare na frente)   → passa: vai de novo, como o 5xx (envio.recusa_de_verdade)
 
 O envio é o do Domínio (ponte/envio.py: os cabeçalhos, as novas tentativas, os pendentes), com três diferenças:
 o `erro` da resposta vai pro log como veio (no lugar do corpo cru); o 503 da chave não cadastrada não é tentado de
@@ -88,13 +89,15 @@ class EnvioReceita(envio.Envio):
             return envio.CONFIG, None, f'a configuração não deixa mandar ({type(e).__name__})'
         except urllib.error.HTTPError as e:
             try:
-                detalhe = erro_da_resposta(e.read(2000))
+                bruto = e.read(2000)
             except Exception:
-                detalhe = ''
+                bruto = b''
+            detalhe = erro_da_resposta(bruto)
             if 300 <= e.code < 400:
                 return envio.CONFIG, e.code, 'o endereço redireciona pra outro lugar — confira a [sistema] url'
-            if 400 <= e.code < 500:
+            if envio.recusa_de_verdade(e.code, bruto):
                 return envio.RECUSADO, e.code, detalhe
+            # o 5xx e o 4xx de quem está na frente da função (o Cloudflare, o gateway): passa, e vai de novo
             return envio.FALHOU, e.code, detalhe
         except (urllib.error.URLError, http.client.HTTPException, OSError) as e:
             razao = getattr(e, 'reason', e)
