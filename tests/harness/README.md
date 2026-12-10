@@ -29,7 +29,10 @@ teste de tela monta a cópia do site numa pasta só dele, `.harness/site-<nome d
 e, sem ela, a `.harness/site` de sempre. Os mais demorados começam primeiro, pelo tempo da última vez
 (`.harness/tempos-dos-testes.json`). Teste que só passa sozinho entra na lista `SOZINHOS` do `rodar-tudo.py`
 (roda depois dos outros, um por vez) — antes disso, troque a espera fixa (`wait_for_timeout`) por esperar a
-condição (`wait_for_function`, `wait_for_selector`).
+condição (`wait_for_function`, `wait_for_selector`). E a janela que põe o foco no primeiro campo uns milissegundos
+depois de abrir (o `setTimeout` do foco): espere o foco chegar antes de preencher outro campo, senão, com a
+máquina carregada, o foco chega no meio do `fill` e o texto cai no campo errado (o `janela()` do
+`servicos-digitais.py`, 10/12/2026: o "Como foi entregue" saía vazio uma vez ou outra no `rodar-tudo.py`).
 
 ## Fotografar telas (ferramenta)
 

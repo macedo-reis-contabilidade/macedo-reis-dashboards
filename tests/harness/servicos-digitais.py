@@ -145,6 +145,10 @@ def venda(p, numero): return p.evaluate("n => window.__mockDb.servicos_vendas.fi
 def tarefas(p): return p.evaluate("t => window.__mockDb.tarefas.filter(x => x.titulo === t)", TITULO)
 def texto(p, sel): return p.evaluate("s => { const e = document.querySelector(s); return e ? e.textContent.replace(/\\s+/g, ' ').trim() : null; }", sel)
 def aberto(p, id): return p.evaluate("i => document.getElementById(i).classList.contains('is-open')", id)
+# a janela abre e a tela põe o foco no primeiro campo 30 ms depois (abrirJanela): preencher outro campo
+# antes disso deixa o texto cair no campo errado, quando o foco chega no meio do fill (10/12/2026, o
+# "Como foi entregue" que ficava vazio uma vez ou outra com os testes rodando 4 ao mesmo tempo)
+def janela(p, id): p.wait_for_function("i => { const o = document.getElementById(i); return o.classList.contains('is-open') && o.contains(document.activeElement); }", arg=id, timeout=5000)
 def visivel(p, sel): return p.evaluate("s => { const e = document.querySelector(s); return !!e && !e.hidden && getComputedStyle(e).display !== 'none'; }", sel)
 def aviso(p):
     p.wait_for_function("() => !document.getElementById('aviso').hidden", timeout=5000)
@@ -218,7 +222,7 @@ def main():
         p.screenshot(path=str(fotos / 'escuro-comercial-servicos.png'), full_page=True)
 
         print('3. A ficha do serviço e a régua')
-        p.click(prep + ' .sv-nome'); p.wait_for_function("() => document.getElementById('ovServico').classList.contains('is-open')")
+        p.click(prep + ' .sv-nome'); janela(p, 'ovServico')
         ok(texto(p, '#sTitulo') == 'Calculadora em preparo' and 's=calculadora-em-preparo' in p.url and p.evaluate("() => document.getElementById('sSlug').disabled"), '3. a ficha abre com o nome, o endereço curto travado e o link direto no endereço')
         ok(texto(p, '#sReguaConta') == '3 de 14' and p.evaluate("() => document.querySelectorAll('#sRegua .sv-item').length") == 14 and p.evaluate("() => document.querySelectorAll('#sRegua .sv-grupo').length") == 5, '3. a régua inteira, em 5 grupos, com a conta → ' + str(texto(p, '#sReguaConta')))
         ok(p.evaluate("() => { const i = document.querySelector('#sRegua [data-chave=\"pode_vender\"]'); return i.querySelector('.sv-item-estado').value === 'ok' && i.querySelector('.sv-item-quem').textContent === 'Marcado por Diego em 10/11/2026.' && i.querySelector('.sv-item-ajuda').textContent.includes('Base: Res. CFC 1.640/2021'); }"), '3. cada item com o estado, quem marcou, a ajuda e a base')
@@ -241,7 +245,7 @@ def main():
         ok(p.evaluate("() => [...document.querySelectorAll('#vitrine > .sv-secao[data-secao=\"no_ar\"] .sv-card')].map(c => c.dataset.slug)") == ['calculadora-em-preparo', 'planilha-no-ar', 'gratis-no-ar'], '3. o cartão passa pra seção "No ar" (pela ordem e pelo nome)')
 
         est = '.sv-card[data-slug="relatorio-em-estudo"]'
-        p.click(est + ' .sv-nome'); p.wait_for_function("() => document.getElementById('ovServico').classList.contains('is-open')")
+        p.click(est + ' .sv-nome'); janela(p, 'ovServico')
         nota = '#sRegua [data-chave="testado"] .sv-item-nota'
         # a altura de uma linha só depois de o autogrow.js medir a ficha recém-aberta (ele mede no quadro seguinte):
         # com a máquina ocupada (os testes em paralelo), a medida antes dele pegava a altura padrão da caixa (09/12/2026)
@@ -270,7 +274,7 @@ def main():
         ok(s['situacao'] == 'descartado' and s['motivo'] == 'Concorre com um cliente da carteira' and s['regua']['carteira']['estado'] == 'nao' and s['regua']['carteira']['nota'] == 'Concorre com um cliente' and list(s['regua'].keys()) == ['carteira'], '3. descartado com o motivo, e a régua só com o que foi marcado → ' + json.dumps(s['regua'], ensure_ascii=False))
         ok(p.evaluate("() => document.querySelectorAll('#secFora .sv-card').length") == 3 and p.evaluate("() => !document.querySelector('#vitrine > .sv-secao[data-secao=\"estudo\"]')"), '3. o descartado vai pros recolhidos, e a seção vazia some')
 
-        p.click('#btnNovoServico'); p.wait_for_function("() => document.getElementById('ovServico').classList.contains('is-open')")
+        p.click('#btnNovoServico'); janela(p, 'ovServico')
         ok(texto(p, '#sTitulo') == 'Novo serviço' and not p.evaluate("() => document.getElementById('sSlug').disabled") and p.evaluate("() => document.getElementById('sSituacao').value") == 'ideia' and p.evaluate("() => document.getElementById('sResponsavel').value") == 'Samuel', '3. o serviço novo nasce como ideia, com quem entrou como responsável')
         p.fill('#sNome', 'Novo serviço de teste')
         ok(p.evaluate("() => document.getElementById('sSlug').value") == 'novo-servico-de-teste', '3. o endereço curto sai do nome')
@@ -281,7 +285,7 @@ def main():
         s = servico(p, 'novo-servico-de-teste')
         ok(s is not None and s['modelo'] == 'gratis' and s['preco'] is None and s['situacao'] == 'ideia' and s['regua'] == {} and s['responsavel'] == 'Samuel' and s['criado_por'] == 'financeiro@macedoereis.com.br', '3. o serviço novo é gravado')
         ok(aviso(p) == 'Serviço "Novo serviço de teste" cadastrado.' and p.evaluate("() => !!document.querySelector('#vitrine > .sv-secao[data-secao=\"ideia\"] .sv-card[data-slug=\"novo-servico-de-teste\"]')"), '3. e aparece em Ideias')
-        p.click('#btnNovoServico'); p.wait_for_function("() => document.getElementById('ovServico').classList.contains('is-open')")
+        p.click('#btnNovoServico'); janela(p, 'ovServico')
         p.fill('#sNome', 'Outro'); p.fill('#sSlug', 'Com Espaço')
         p.click('#sSalvar'); p.wait_for_timeout(200)
         ok(aberto(p, 'ovServico') and 'endereço curto' in (texto(p, '#sErro') or ''), '3. endereço curto fora do formato não grava')
@@ -289,12 +293,12 @@ def main():
         ok(not aberto(p, 'ovServico') and servico(p, 'outro') is None, '3. Esc fecha a ficha sem gravar')
 
         print('4. A ficha que mudou por baixo')
-        p.click(ar + ' .sv-nome'); p.wait_for_function("() => document.getElementById('ovServico').classList.contains('is-open')")
+        p.click(ar + ' .sv-nome'); janela(p, 'ovServico')
         p.evaluate("() => { const s = window.__mockDb.servicos_digitais.find(x => x.slug === 'planilha-no-ar'); s.nome = 'Planilha renomeada por outra pessoa'; s.atualizado_por = 'diego@macedoereis.com.br'; s.atualizado_em = '2026-11-16T13:30:00+00:00'; }")
         p.fill('#sResumo', 'Mudança que não pode gravar por cima')
         p.click('#sSalvar'); p.wait_for_function("() => !document.getElementById('sMudou').hidden", timeout=5000)
         ok(aberto(p, 'ovServico') and 'foi alterado por Diego enquanto a ficha estava aberta. Nada foi gravado.' in texto(p, '#sMudou') and servico(p, 'planilha-no-ar')['resumo'] == 'Uma planilha inventada, só pro teste.', '4. a ficha não grava por cima do que outra pessoa salvou → ' + str(texto(p, '#sMudou')))
-        p.click('#sRecarregar'); p.wait_for_timeout(200)
+        p.click('#sRecarregar'); p.wait_for_function("() => document.activeElement && document.activeElement.id === 'sNome'", timeout=5000)
         ok(texto(p, '#sTitulo') == 'Planilha renomeada por outra pessoa' and p.evaluate("() => document.getElementById('sResumo').value") == 'Uma planilha inventada, só pro teste.' and not visivel(p, '#sMudou'), '4. "Ver como ficou" abre a ficha como está no banco')
         p.fill('#sResumo', 'Agora grava')
         p.click('#sSalvar'); p.wait_for_function("() => !document.getElementById('ovServico').classList.contains('is-open')", timeout=5000)
@@ -321,7 +325,7 @@ def main():
         p.uncheck('#fPendencia')
         ok(p.evaluate("() => [...document.querySelectorAll('#fServico option')].map(o => o.textContent)") == ['Todos os serviços', 'Planilha de teste no ar', 'Serviço pausado'], '5. o filtro do serviço tem os que vendem e os que têm venda')
 
-        p.click('#btnNovaVenda'); p.wait_for_function("() => document.getElementById('ovVenda').classList.contains('is-open')")
+        p.click('#btnNovaVenda'); janela(p, 'ovVenda')
         opcoes = p.evaluate("() => ({ soltos: [...document.querySelectorAll('#vServico > option')].map(o => o.textContent), antes: [...document.querySelectorAll('#vServico optgroup option')].map(o => o.textContent), grupo: (document.querySelector('#vServico optgroup') || {}).label })")
         ok(opcoes == {'soltos': ['Escolha…', 'Planilha de teste no ar'], 'antes': ['Serviço pausado'], 'grupo': 'Fora do ar (venda de antes)'}, f'5. só vende o pago que está no ar ou que já esteve (nem o em preparo, nem o grátis) → {opcoes}')
         p.click('#vSalvar'); p.wait_for_timeout(150)
@@ -340,7 +344,7 @@ def main():
         ok(aviso(p) == 'Venda nº 5 registrada. Falta confirmar o pagamento.' and p.evaluate("() => document.querySelector('#vendas .sv-venda .sv-venda-n').textContent") == 'Nº 5' and p.evaluate("s => !!document.querySelector(s + ' .sv-pill-cliente')", linha(p, 5)), '5. e aparece em cima da lista, com a marca de cliente do escritório')
 
         l5 = linha(p, 5)
-        p.click(l5 + ' [data-acao="pagar"]'); p.wait_for_function("() => document.getElementById('ovAcao').classList.contains('is-open')")
+        p.click(l5 + ' [data-acao="pagar"]'); janela(p, 'ovAcao')
         ok(texto(p, '#aTitulo') == 'Confirmar pagamento' and p.evaluate("() => document.getElementById('aData').value") == '2026-11-16' and p.evaluate("() => document.getElementById('aTarefa').checked") and visivel(p, '#aTarefaCampo') and visivel(p, '#aPixCampo')
            and texto(p, '#aQuem') == 'Venda nº 5 · Planilha de teste no ar · COMPRADOR NOVO LTDA · R$ 97,00', '5. confirmar pagamento: o dia de hoje, o Pix e a tarefa das NFS-e marcada → ' + str(texto(p, '#aQuem')))
         p.fill('#aData', '2026-11-17'); p.click('#aConfirmar'); p.wait_for_timeout(150)
@@ -355,7 +359,7 @@ def main():
         ok(v5['tarefa_id'] == ts[0]['id'] and p.evaluate("id => window.__mockDb.tarefa_historico.some(h => h.tarefa_id === id && h.autor === 'Samuel')", ts[0]['id']), '5. a venda guarda a tarefa, e a tarefa tem a linha no histórico')
         ok(aviso(p) == 'Pagamento da venda nº 5 confirmado · tarefa das NFS-e criada pra Thalia.' and visivel(p, '#btnDesfazer'), '5. a tela diz o que fez e oferece o Desfazer → ' + str(aviso(p)))
 
-        p.click(linha(p, 2) + ' [data-acao="pagar"]'); p.wait_for_function("() => document.getElementById('ovAcao').classList.contains('is-open')")
+        p.click(linha(p, 2) + ' [data-acao="pagar"]'); janela(p, 'ovAcao')
         p.fill('#aData', '2026-11-13')
         p.click('#aConfirmar'); p.wait_for_function("() => !document.getElementById('ovAcao').classList.contains('is-open')", timeout=5000)
         v2 = venda(p, 2); ts = tarefas(p)
@@ -369,7 +373,7 @@ def main():
         ok(len(ts) == 1 and ts[0]['descricao'].split('\n')[1:] == [LINHA5], '5. e tira a linha dela da tarefa (a outra fica)')
         ok(aviso(p) == 'Desfeito: a venda nº 2 voltou ao que era.' and not visivel(p, '#btnDesfazer'), '5. e avisa')
 
-        p.click(linha(p, 5) + ' [data-acao="nfse"]'); p.wait_for_function("() => document.getElementById('ovAcao').classList.contains('is-open')")
+        p.click(linha(p, 5) + ' [data-acao="nfse"]'); janela(p, 'ovAcao')
         ok(visivel(p, '#aNumeroCampo') and not visivel(p, '#aPixCampo') and not visivel(p, '#aTarefaCampo'), '5. informar a NFS-e pede o número')
         p.click('#aConfirmar'); p.wait_for_timeout(150)
         ok(aberto(p, 'ovAcao') and texto(p, '#aErro') == 'Diga o número da NFS-e.', '5. sem o número não grava')
@@ -383,13 +387,13 @@ def main():
         v5 = venda(p, 5); ts = tarefas(p)
         ok(v5['nfse_numero'] is None and v5['nfse_em'] is None and ts[0]['descricao'].split('\n')[1:] == [LINHA5], '5. o Desfazer tira a nota e desmarca a linha')
 
-        p.click(l3 + ' [data-acao="entregar"]'); p.wait_for_function("() => document.getElementById('ovAcao').classList.contains('is-open')")
+        p.click(l3 + ' [data-acao="entregar"]'); janela(p, 'ovAcao')
         p.fill('#aObs', 'planilha por e-mail')
         p.click('#aConfirmar'); p.wait_for_function("() => !document.getElementById('ovAcao').classList.contains('is-open')", timeout=5000)
         v3 = venda(p, 3)
         ok(v3['entregue_em'] == '2026-11-16T13:00:00.000Z' and v3['entrega_obs'] == 'planilha por e-mail' and v3['entregue_por'] == 'financeiro@macedoereis.com.br', '5. a entrega fica gravada, com o dia e como foi')
         ok(texto(p, l3 + ' .sv-venda-arr') == 'Dentro do prazo de arrependimento até 23/11/2026.' and p.evaluate("s => [...document.querySelectorAll(s + ' .sv-pill-pend')].map(e => e.textContent)", l3) == ['Emitir a NFS-e'], '5. com a entrega, o arrependimento passa a ter data → ' + str(texto(p, l3 + ' .sv-venda-arr')))
-        p.click(l3 + ' [data-acao="devolver"]'); p.wait_for_function("() => document.getElementById('ovAcao').classList.contains('is-open')")
+        p.click(l3 + ' [data-acao="devolver"]'); janela(p, 'ovAcao')
         ok('Dentro do prazo de arrependimento (CDC, art. 49)' in texto(p, '#aAviso') and 'O sistema só registra: o dinheiro volta pelo banco.' in texto(p, '#aAviso'), '5. devolver avisa do arrependimento e que o dinheiro volta pelo banco → ' + str(texto(p, '#aAviso')))
         p.click('#aConfirmar'); p.wait_for_timeout(150)
         ok(aberto(p, 'ovAcao') and texto(p, '#aErro') == 'Diga o motivo da devolução.' and venda(p, 3)['pagamento'] == 'pago', '5. devolver sem o motivo não grava')
@@ -399,7 +403,7 @@ def main():
         ok(v3['pagamento'] == 'devolvido' and v3['devolucao_motivo'] == 'Comprou errado' and v3['devolvido_em'] == '2026-11-16T13:00:00.000Z' and v3['pago_em'] == '2026-11-12T15:00:00+00:00', '5. a devolução fica gravada, e o pagamento de antes continua')
         ok(texto(p, l3 + ' .sv-pill-pag') == 'Devolvida em 16/11/2026' and botoes(3) == ['editar'] and texto(p, l3 + ' .sv-venda-arr') is None, '5. a devolvida não tem mais ação nem prazo correndo')
 
-        p.click(linha(p, 2) + ' [data-acao="cancelar"]'); p.wait_for_function("() => document.getElementById('ovAcao').classList.contains('is-open')")
+        p.click(linha(p, 2) + ' [data-acao="cancelar"]'); janela(p, 'ovAcao')
         ok(not visivel(p, '#aDataCampo') and visivel(p, '#aMotivoCampo') and 'nada se apaga' in texto(p, '#aAviso'), '5. cancelar não pede dia e diz que nada se apaga')
         p.fill('#aMotivo', 'desistiu')
         p.click('#aConfirmar'); p.wait_for_function("() => !document.getElementById('ovAcao').classList.contains('is-open')", timeout=5000)
@@ -409,13 +413,13 @@ def main():
         ok(venda(p, 2)['pagamento'] == 'aguardando' and venda(p, 2)['observacao'] is None, '5. o Desfazer do cancelamento volta a venda e a observação')
 
         p.evaluate("() => { const v = window.__mockDb.servicos_vendas.find(x => x.numero === 2); v.atualizado_em = '2026-11-16T13:40:00+00:00'; v.comprador_nome = 'MERCADO RENOMEADO POR OUTRA PESSOA'; }")
-        p.click(linha(p, 2) + ' [data-acao="pagar"]'); p.wait_for_function("() => document.getElementById('ovAcao').classList.contains('is-open')")
+        p.click(linha(p, 2) + ' [data-acao="pagar"]'); janela(p, 'ovAcao')
         p.click('#aConfirmar'); p.wait_for_function("() => document.getElementById('aErro').textContent.length > 0", timeout=5000)
         ok(aberto(p, 'ovAcao') and texto(p, '#aErro').startswith('Esta venda mudou enquanto a janela estava aberta. Nada foi gravado') and venda(p, 2)['pagamento'] == 'aguardando' and len(tarefas(p)) == 1, '5. a venda que mudou por baixo não é gravada → ' + str(texto(p, '#aErro')))
         p.click('#aCancelar'); p.wait_for_timeout(150)
         ok(texto(p, linha(p, 2) + ' .sv-venda-nome') == 'MERCADO RENOMEADO POR OUTRA PESSOA', '5. e a lista mostra como ela ficou')
 
-        p.click(linha(p, 1) + ' [data-acao="editar"]'); p.wait_for_function("() => document.getElementById('ovVenda').classList.contains('is-open')")
+        p.click(linha(p, 1) + ' [data-acao="editar"]'); janela(p, 'ovVenda')
         ok(texto(p, '#vTitulo') == 'Venda nº 1' and p.evaluate("() => document.getElementById('vValor').disabled") and not visivel(p, '#vServicoCampo') and texto(p, '#vServicoFixo') == 'Planilha de teste no ar · Paga'
            and p.evaluate("() => document.getElementById('vDoc').value") == '11.222.333/0001-81', '5. editar a venda paga: o serviço e o valor não mudam → ' + str(texto(p, '#vServicoFixo')))
         p.fill('#vCidade', 'Outra Cidade')
@@ -441,7 +445,7 @@ def main():
         ok(cel == {'cab': 'table-header-group', 'td': 'table-cell', 'larg': 400} and cols['cab'] == cols['corpo'] == cols['total'],
            f'6. no celular os números seguem em tabela (rolando de lado), com o mês em cima → {cel} {cols}')
         p.set_viewport_size({'width': 1500, 'height': 950}); p.wait_for_timeout(150)
-        p.click('#numeros .sv-testes button'); p.wait_for_function("() => document.getElementById('ovServico').classList.contains('is-open')")
+        p.click('#numeros .sv-testes button'); janela(p, 'ovServico')
         ok(texto(p, '#sTitulo') == 'Planilha de teste no ar', '6. o nome leva à ficha')
         p.keyboard.press('Escape'); p.wait_for_timeout(150)
         p.click('#tabVitrine'); p.wait_for_timeout(100)
@@ -460,7 +464,7 @@ def main():
         p.click('#sClose'); p.wait_for_timeout(150)
         p.click('#guiaCorpo .sv-guia-item[data-aba="vendas"]'); p.wait_for_timeout(150)
         ok(visivel(p, '#painelVendas') and p.evaluate("() => document.getElementById('fPendencia').checked") and p.evaluate("() => document.querySelectorAll('#vendas .sv-venda').length") == 2, '7. o passo das vendas do guia abre a aba só com as pendências')
-        p.click('#tabVitrine'); p.click('#guiaCorpo .sv-guia-item[data-servico="calculadora-em-preparo"]'); p.wait_for_function("() => document.getElementById('ovServico').classList.contains('is-open')")
+        p.click('#tabVitrine'); p.click('#guiaCorpo .sv-guia-item[data-servico="calculadora-em-preparo"]'); janela(p, 'ovServico')
         ok(texto(p, '#sTitulo') == 'Calculadora em preparo', '7. o passo do serviço em preparo abre a ficha dele')
         p.keyboard.press('Escape'); p.wait_for_timeout(150)
         p.screenshot(path=str(fotos / 'claro-comercial-servicos.png'), full_page=True)
@@ -476,7 +480,7 @@ def main():
         ok('A vitrine está vazia' in texto(p, '#vitrine') and texto(p, '#guiaCorpo') == 'Comece cadastrando a primeira ideia em "+ Novo serviço".', '8. vitrine vazia: manda cadastrar a primeira ideia → ' + str(texto(p, '#guiaCorpo')))
         p.click('#tabVendas')
         ok('Nenhuma venda ainda' in texto(p, '#vendas'), '8. sem venda, a aba diz')
-        p.click('#btnNovaVenda'); p.wait_for_function("() => document.getElementById('ovVenda').classList.contains('is-open')")
+        p.click('#btnNovaVenda'); janela(p, 'ovVenda')
         ok(visivel(p, '#vSemServico') and p.evaluate("() => document.getElementById('vSalvar').disabled"), '8. sem serviço pago no ar, não dá pra registrar venda')
         p.click('#vCancelar'); p.click('#tabNumeros')
         ok('Ainda sem venda paga' in texto(p, '#numeros'), '8. sem venda paga, os números dizem')
@@ -498,7 +502,7 @@ def main():
         card = '.sv-card[data-slug="planilha-no-ar"]'
         ok(p.evaluate("s => { const b = document.querySelector(s + ' [data-pedir]'); return b ? b.textContent : null; }", card) == 'O que pedir ao cliente'
            and p.evaluate("() => document.querySelectorAll('#vitrine [data-pedir]').length") == 1, '9. só o cartão com a lista tem o "O que pedir ao cliente"')
-        p.click(card + ' [data-pedir]'); p.wait_for_function("() => document.getElementById('ovServico').classList.contains('is-open')")
+        p.click(card + ' [data-pedir]'); janela(p, 'ovServico')
         try: p.wait_for_function("() => document.activeElement && document.activeElement.id === 'sPedirTitulo'", timeout=3000)
         except Exception: pass
         p.wait_for_timeout(100)
@@ -538,7 +542,7 @@ def main():
         p.fill('#sResumo', 'Mudou só o resumo'); p.click('#sSalvar'); p.wait_for_function("() => !document.getElementById('ovServico').classList.contains('is-open')", timeout=5000)
         s = servico(p, 'planilha-no-ar')
         ok(s['resumo'] == 'Mudou só o resumo' and len(s['pedir']) == 2 and s['pedir'][1]['itens'] == ['Um', 'Dois'], '9. salvar a ficha por outro motivo não perde a lista')
-        p.click('#btnNovoServico'); p.wait_for_function("() => document.getElementById('ovServico').classList.contains('is-open')")
+        p.click('#btnNovoServico'); janela(p, 'ovServico')
         ok(p.evaluate("() => document.querySelectorAll('#sPedir .sv-pedir-grupo').length") == 0 and texto(p, '#sPedirConta') == 'nenhum tipo ainda', '9. o serviço novo começa sem lista')
         p.keyboard.press('Escape'); p.wait_for_timeout(150)
         p.set_viewport_size({'width': 390, 'height': 800})
