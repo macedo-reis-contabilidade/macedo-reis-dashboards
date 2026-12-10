@@ -237,3 +237,14 @@ em todo o tempo.
 ## Registro de progresso
 | Data | Item | Situação / observação |
 |---|---|---|
+| 09/12/2026 | Antes 1 | 20h30, o plantão das 20h29: `py -3 -m ponte conferir` da pasta `C:\ponte-dominio\app`, uma vez: abriu (SQL Anywhere 17, o usuário vê 5.208 tabelas); o sistema respondeu ao ping (200). |
+| 09/12/2026 | Antes 2 | O ramo criado da `main` em c887d7b; `py -3 tests/ponte.test.py`: "Tudo certo.". |
+| 09/12/2026 | Antes 3 | A impressão das 68 em `impressao-antes-g3.txt`: 68 pastas, 2.519 arquivos (com o `lista.json`, o `honorarios.json` e o `antes-honorarios.json`). |
+| 09/12/2026 | Antes 4 | `--grupo 3 --lista`: no grupo 3 com mês aberto, 16 empresas e 82 meses; no grupo 4, 3 e 26 — os mesmos números da fila. |
+| 09/12/2026 | Antes 5 | `--grupo 3 --honorarios --pedir`: o `honorarios-grupo3.json`, 89 empresas na resposta (64 pelo id, 23 pelo nome, 2 sem), o espelho desde 12/2024. |
+| 09/12/2026 | 1 | O `--grupo 3` e o `--grupo 4` no script e as 3 consultas novas (`contabilidades_extrato.sql`, `_extrato_cab.sql` e `_g4.sql`, todas pela trava); tudo atrás do `--grupo`. O que o catálogo disse do cabeçalho do extrato e as decisões na dúvida, no DUVIDAS. |
+| 09/12/2026 | 2.1 | As posições 1, 12 e 53 das 68 remontadas sem consultar numa pasta à parte: 114 de 114 arquivos iguais byte a byte (de novo depois dos consertos da revisão, igual); a impressão das 68 confere, 2.519 de 2.519. |
+| 09/12/2026 | 2.2 | As duas escolhidas pelo script: a 6ª do grupo 3 (22 meses, 108 s) e a 1ª (só 10/2026, 85 s). A revisão independente (três leitores, cada achado conferido por outro): 19 achados, 15 confirmados e consertados, 4 derrubados; as duas remontadas sem consultar, e as 68 iguais. |
+| 09/12/2026 | 4 | O grupo 4, feito antes do 2.4 (só contagem): as 3 lidas, 2 sem nada no Domínio em todo o tempo e 1 só com a folha calculada; sem arquivo. |
+| 09/12/2026 | 2.3 | 21h45: o ponto de controle — o commit do script, das consultas, do DUVIDAS parcial e deste registro, e o push do ramo. Falta: o 2.4 (as outras 14 do grupo 3), o 2.6 (o índice) e o 5. |
+| 09/12/2026 | Conferência | Pelo Claude da sessão do Samuel, às 22h50: o ponto de controle revisado e publicado na `main` (o registro, o DUVIDAS parcial, o script e as 3 consultas novas). Só contagens e proporções; nenhuma empresa, código, CNPJ, valor, dia ou conta. As consultas não leem a descrição da linha do extrato, e o script põe na tela só a posição, a consulta, as linhas e os segundos, com o erro pelo código, nunca pela mensagem. As 68 seguem iguais pelo registro (2.519 de 2.519 arquivos; as 3 remontadas, 114 de 114). A lista bate com a fila (16 e 82 no grupo 3; 3 e 26 no grupo 4). Falta o 2.4, o 2.6 e o 5; a fila do DP espera o item 5 deste ramo. |
