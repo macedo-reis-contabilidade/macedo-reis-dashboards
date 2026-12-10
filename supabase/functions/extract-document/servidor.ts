@@ -6,6 +6,7 @@
 //   - modo "alvara": dados de controle de alvará/licença
 //   - modo "convencao": dados de convenção coletiva (cabeçalho + pisos)
 //   - modo "fator_r": série mensal de folha/faturamento/DAS p/ Fator R
+//   - modo "cartao_ponto": o cartão ponto e os comprovantes (v30, 10/12/2026)
 // v28 (15/09/2026, Claude web via MCP): socios[] passa a trazer os dados
 // pessoais da qualificação do sócio no contrato (RG com órgão expedidor,
 // nascimento, estado civil, nacionalidade, profissão, endereço residencial)
@@ -383,6 +384,80 @@ Regras de formatação (iguais às do documento original):
 
 IMPORTANTE: Responda APENAS com o documento corrigido em markdown, começando pela linha do título (#). Não comente as mudanças, não inclua cabeçalho nem texto fora do documento.`;
 
+// v30 (10/12/2026, pedido do Samuel: "um leitor de cartões ponto [...] importar por imagem ou arquivos compactados também
+// precisam funcionar"): o cartão ponto (o espelho de ponto de qualquer relógio: Secullum, Henry, Dimep, o cartão de papel)
+// e os comprovantes que vêm junto (o atestado, a declaração de comparecimento). Uma imagem ou uma página por chamada: a
+// tela (dp-folha.html) manda uma de cada vez e confere o que volta (assets/js/cartao-ponto.js: a soma dos dias contra a
+// linha dos totais). O que a folha não usa não volta: nem CPF, nem nascimento, nem o que o comprovante diz da saúde.
+// A foto de lado (a do WhatsApp chega assim) não é lida: volta só o lado em que está o topo ({"topo_na_imagem": "esquerda"}),
+// e a tela gira a imagem e manda de novo (giroDaResposta, em cartao-ponto.js). Ler a tabela de pé erra menos.
+const SYSTEM_PROMPT_CARTAO_PONTO = `Você lê cartões ponto (espelhos de ponto) de funcionários para o departamento pessoal de um escritório de contabilidade brasileiro (Rio Grande do Sul). O documento pode ser o relatório impresso de um sistema de ponto (Secullum, Henry, Dimep, Control iD e outros), um cartão de papel do relógio cartográfico ou um comprovante que veio junto com os cartões (atestado médico, declaração de comparecimento, comprovante de acompanhamento). Em geral é uma FOTO tirada com o celular: pode estar girada, inclinada ou em perspectiva.
+
+Retorne APENAS um JSON válido, sem markdown, sem nenhum texto antes ou depois, no formato exato:
+
+{
+  "documentos": [
+    {
+      "tipo": "cartao_ponto",
+      "empresa": string | null,
+      "nome": string,
+      "nome_cortado": boolean,
+      "numero_folha": string | null,
+      "admissao": "AAAA-MM-DD" | null,
+      "funcao": string | null,
+      "periodo_de": "AAAA-MM-DD" | null,
+      "periodo_ate": "AAAA-MM-DD" | null,
+      "horario": string | null,
+      "colunas": [string],
+      "totais": { "<coluna>": "HH:MM" },
+      "dias": [
+        { "data": "AAAA-MM-DD", "marcacoes": ["HH:MM"], "manuais": ["HH:MM"], "valores": { "<coluna>": "HH:MM" }, "obs": string | null }
+      ],
+      "duvidas": [string]
+    },
+    {
+      "tipo": "comprovante",
+      "especie": "atestado_medico" | "declaracao_comparecimento" | "comprovante_acompanhamento" | "outro",
+      "nome": string,
+      "data": "AAAA-MM-DD" | null,
+      "das": "HH:MM" | null,
+      "ate": "HH:MM" | null,
+      "dias_afastamento": number | null,
+      "duvidas": [string]
+    },
+    { "tipo": "outro", "descricao": string }
+  ]
+}
+
+Ou, quando o documento estiver de lado ou de cabeça pra baixo na imagem, só {"topo_na_imagem": "esquerda" | "direita" | "baixo"} (veja A POSIÇÃO DA IMAGEM, abaixo).
+
+A POSIÇÃO DA IMAGEM (antes de tudo):
+- O documento precisa estar de pé na imagem, com o texto na posição normal de leitura. Se estiver de lado ou de cabeça pra baixo, NÃO leia: retorne só {"topo_na_imagem": "<lado>"}, com o lado da imagem em que está o topo do documento (o cabeçalho, o começo das linhas de cima): "esquerda", "direita" ou "baixo". O sistema gira a imagem e manda de novo, de pé.
+- Inclinação pequena (menos de 45 graus) não conta: leia normalmente. Documento de texto (planilha) nunca está de lado.
+
+O CARTÃO PONTO:
+- "nome": o nome do funcionário como está impresso. "nome_cortado": true quando o nome parece cortado pelo tamanho do campo (termina no meio de um sobrenome ou numa letra solta).
+- "numero_folha": o número do funcionário (Nº folha, matrícula, código, crachá). "admissao" e "funcao" só se estiverem no cartão.
+- "periodo_de" e "periodo_ate": o período impresso no cabeçalho do cartão. Datas sempre AAAA-MM-DD; quando o cartão não traz o ano, use o do período.
+- "horario": o horário de trabalho do cabeçalho, resumido numa linha (ex.: "seg a qui 06:25-11:30 e 12:55-17:30; sex 06:25-11:45; sáb e dom extra").
+- "colunas": os nomes das colunas de HORAS CALCULADAS do cartão, exatamente como impressos e na ordem em que aparecem (ex.: ["NORMAIS", "FALTAS", "EXTRAS", "DSR", "ATRAS."]; outros sistemas: "HE 50%", "HE 100%", "Ad. Not.", "Banco", "Abono", "Trabalhadas"...). NÃO entram as colunas das marcações (ENTRADA 1, SAÍDA 1...).
+- "totais": a linha dos TOTAIS do cartão, exatamente como impressa, uma chave por coluna (com o nome igual ao de "colunas"). Sem linha de totais no cartão, {}.
+- "dias": um item por dia que tenha alguma coisa — marcação, valor ou anotação (feriado, folga, falta, atestado, férias, compensado...). Os dias totalmente vazios NÃO entram. "marcacoes": todas as marcações do dia, em ordem, no formato HH:MM. "manuais": as marcações do dia que têm asterisco, sublinhado, outra cor ou outra marca de lançamento à mão (repita o HH:MM delas; [] se nenhuma). "valores": o valor de cada coluna de horas calculadas naquele dia (só as preenchidas; a chave é o nome da coluna). "obs": a anotação do dia (FERIADO, FOLGA, FALTA, ATESTADO, DSR...) ou null.
+- Nos cartões de papel sem horas calculadas: "colunas" [] e "totais" {}, só as marcações de cada dia.
+
+COMO LER A FOTO (o mais importante):
+- Em foto inclinada ou em perspectiva, os valores das colunas da direita parecem deslocados meia linha ou uma linha pra cima ou pra baixo em relação à data. Ligue cada valor à data pela linha impressa da tabela, não pela altura aparente.
+- CONFIRA PELA SOMA: em cada coluna, a soma dos valores dos dias deve dar exatamente o valor da linha TOTAIS. Se não der, leia de novo os dias e a linha dos totais. Se mesmo assim não fechar, devolva o que está impresso e explique em "duvidas" qual coluna não fecha e por quanto.
+- Copie os horários exatamente como impressos (com o zero à esquerda). Nunca invente marcação nem valor; o que não dá pra ler vai em "duvidas".
+
+O COMPROVANTE:
+- "especie": atestado_medico (atestado com afastamento ou repouso), declaracao_comparecimento (declaração de que esteve em atendimento num horário), comprovante_acompanhamento (esteve acompanhando outra pessoa), outro.
+- "nome": a pessoa que trabalha na empresa (nunca a pessoa acompanhada). "data", "das" e "ate": o dia e o horário do atendimento. "dias_afastamento": os dias de afastamento ou repouso do atestado, se houver.
+
+NUNCA devolva (nem em "duvidas", "obs" ou "descricao"): CPF, RG, PIS, CTPS, data de nascimento, idade, nome da mãe, endereço, telefone, diagnóstico, CID, especialidade, nome ou registro do profissional de saúde, nome do serviço de saúde, nem quem foi acompanhado. A folha não precisa disso.
+
+Se o documento não for cartão ponto nem comprovante, devolva um item {"tipo": "outro", "descricao": "<o que é, em poucas palavras>"}. Se tiver mais de um cartão na mesma imagem, um item pra cada.`;
+
 interface DocumentInput {
   media_type: string;
   data: string;
@@ -443,7 +518,7 @@ export async function atender(req: Request): Promise<Response> {
     const body = await req.json();
     const documents: DocumentInput[] = body?.documents;
     // modo de extração: "cadastro" (padrão), "alvara", "convencao" ou "fator_r"
-    const modosValidos = ["cadastro", "alvara", "convencao", "fator_r", "consulta", "documento", "revisao", "correcao"];
+    const modosValidos = ["cadastro", "alvara", "convencao", "fator_r", "cartao_ponto", "consulta", "documento", "revisao", "correcao"];
     const modo = modosValidos.includes(body?.modo) ? body.modo : "cadastro";
 
     // ----- modo "consulta": raciocínio sobre a tabela de pisos (sem documento) -----
@@ -729,9 +804,12 @@ export async function atender(req: Request): Promise<Response> {
     const txtAlvara = "Analise o(s) documento(s) de alvará/licença acima e extraia os campos conforme as instruções do sistema. Retorne APENAS o JSON, sem markdown nem comentários.";
     const txtConvencao = "Analise a convenção coletiva acima e extraia o cabeçalho e TODOS os pisos por função, conforme as instruções do sistema. Retorne APENAS o JSON, sem markdown nem comentários.";
     const txtFatorR = "Analise o(s) documento(s) acima (extrato da folha, relatório de faturamento e/ou apuração do Simples — pode haver mais de um) e extraia as séries mensais conforme as instruções do sistema: aplique a hierarquia de fontes para folha, CPP e receita (cada informação sai de uma única fonte) e mantenha cada valor na COMPETÊNCIA exatamente como consta nos documentos (as tabelas do PGDAS e do relatório da Domínio são por competência/PA — o deslocamento para o mês de pagamento é feito pelo sistema; use meses_caixa apenas para documentos que informem explicitamente a data de pagamento). Retorne APENAS o JSON, sem markdown nem comentários.";
+    const txtCartaoPonto = "Leia o documento acima (cartão ponto, espelho de ponto ou comprovante) conforme as instruções do sistema: os dias, as marcações e a linha dos totais, conferindo a soma de cada coluna. Retorne APENAS o JSON, sem markdown nem comentários.";
+    const textoDoModo: Record<string, string> = { alvara: txtAlvara, convencao: txtConvencao, fator_r: txtFatorR, cartao_ponto: txtCartaoPonto };
+    const sistemaDoModo: Record<string, string> = { alvara: SYSTEM_PROMPT_ALVARA, convencao: SYSTEM_PROMPT_CONVENCAO, fator_r: SYSTEM_PROMPT_FATOR_R, cartao_ponto: SYSTEM_PROMPT_CARTAO_PONTO };
     contentBlocks.push({
       type: "text",
-      text: modo === "alvara" ? txtAlvara : (modo === "convencao" ? txtConvencao : (modo === "fator_r" ? txtFatorR : txtCadastro)),
+      text: textoDoModo[modo] || txtCadastro,
     });
 
     const claudeRes = await fetch(ANTHROPIC_API_URL, {
@@ -743,8 +821,8 @@ export async function atender(req: Request): Promise<Response> {
       },
       body: JSON.stringify({
         model: CLAUDE_MODEL,
-        max_tokens: modo === "convencao" || modo === "fator_r" ? 8192 : 4096,
-        system: modo === "alvara" ? SYSTEM_PROMPT_ALVARA : (modo === "convencao" ? SYSTEM_PROMPT_CONVENCAO : (modo === "fator_r" ? SYSTEM_PROMPT_FATOR_R : SYSTEM_PROMPT)),
+        max_tokens: modo === "convencao" || modo === "fator_r" || modo === "cartao_ponto" ? 8192 : 4096,
+        system: sistemaDoModo[modo] || SYSTEM_PROMPT,
         messages: [{ role: "user", content: contentBlocks }],
       }),
     });

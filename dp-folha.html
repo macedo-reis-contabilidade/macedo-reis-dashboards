@@ -117,12 +117,49 @@
     .fp-hist-linha span:last-child { color:var(--ok); font-variant-numeric:tabular-nums; }
     .fp-so-leitor { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
 
+    /* o leitor dos cartões ponto (abaixo do recibo e do funcionário, que abrem por cima dele) */
+    #ovPonto { z-index:90; }
+    .fa-modal.fp-ponto { max-width:1180px; }
+    .fp-solta { display:flex; flex-direction:column; gap:6px; align-items:center; text-align:center; border:2px dashed var(--line-strong); border-radius:14px; padding:18px 16px; background:var(--fill-1); color:var(--text-muted); font-size:13.5px; cursor:pointer; }
+    .fp-solta b { color:var(--text); }
+    .fp-solta:hover, .fp-solta.fp-arrastando, .fp-solta:focus-within { border-color:var(--brand-primary); }
+    .fp-solta .fp-dica { max-width:720px; }
+    .fp-fila { display:flex; flex-direction:column; gap:3px; font-size:12.5px; color:var(--text-muted); max-height:150px; overflow-y:auto; }
+    .fp-fila:empty { display:none; }
+    .fp-fila .fp-ok { color:var(--ok); }
+    .fp-fila .fp-mal { color:var(--err); }
+    .fp-pt-topo { display:grid; grid-template-columns:1.3fr 1fr 1fr 1.5fr; gap:14px; align-items:end; }
+    .fp-pt-resumo { margin:0; font-size:13.5px; color:var(--text-muted); }
+    .fp-pt-resumo b { color:var(--text); }
+    .fp-pt-wrap { overflow-x:auto; }
+    .fp-pt-tab { width:100%; min-width:980px; border-collapse:collapse; font-size:13.5px; }
+    .fp-pt-tab th { text-align:left; font-size:12px; font-weight:600; color:var(--text-muted); padding:6px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
+    .fp-pt-tab td { padding:8px; border-bottom:1px solid var(--line); vertical-align:top; color:var(--text); }
+    .fp-pt-tab th.fp-num, .fp-pt-tab td.fp-num { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+    .fp-pt-tab td.fp-pt-marca { width:28px; padding-top:10px; }
+    .fp-pt-nome { font-weight:600; }
+    .fp-pt-sub { display:block; margin-top:2px; font-size:12px; color:var(--text-dim); }
+    .fp-pt-sel { min-width:190px; width:100%; }
+    .fp-pt-ok { color:var(--ok); }
+    .fp-pt-mal { color:var(--warn); }
+    .fp-pt-erro { color:var(--err); }
+    .fp-pt-acoes { display:flex; flex-direction:column; gap:4px; align-items:flex-start; white-space:nowrap; }
+    .fp-pt-det td { background:var(--fill-1); }
+    .fp-pt-dias { width:100%; border-collapse:collapse; font-size:12.5px; margin:4px 0 8px; }
+    .fp-pt-dias th, .fp-pt-dias td { padding:3px 8px; border-bottom:1px solid var(--line); text-align:left; white-space:nowrap; background:none; }
+    .fp-pt-dias th.fp-num, .fp-pt-dias td.fp-num { text-align:right; font-variant-numeric:tabular-nums; }
+    .fp-pt-notas { margin:0; padding-left:18px; font-size:12.5px; color:var(--text-muted); }
+    .fp-pt-soltos { font-size:13px; color:var(--text-muted); }
+    .fp-pt-soltos:empty { display:none; }
+
     @media (max-width:900px) {
       .fp-topo { grid-template-columns:1fr; }
       .fp-g4 { grid-template-columns:1fr 1fr; }
       .fp-totais { grid-template-columns:1fr 1fr; justify-content:stretch; }
     }
+    @media (max-width:900px) { .fp-pt-topo { grid-template-columns:1fr 1fr; } }
     @media (max-width:640px) {
+      .fp-pt-topo { grid-template-columns:1fr; }
       .fp-g2, .fp-g3, .fp-base-edit { grid-template-columns:1fr; }
       .fp-totais > div:nth-child(3), .fp-totais .fp-total { grid-column:1 / -1; }
       .fp-totais .fp-total b { font-size:18px; white-space:nowrap; }
@@ -194,6 +231,8 @@
           <div><h2 id="empNome"></h2><p id="empInfo"></p></div>
           <div class="fp-acoes">
             <button type="button" class="btn btn-ghost" id="btnNovoFunc">+ Funcionário</button>
+            <button type="button" class="btn btn-ghost" id="btnPonto">Ler cartões ponto</button>
+            <button type="button" class="btn btn-ghost" id="btnPlanilha">Importar planilha</button>
             <label class="fp-check" title="Cada recibo sai duas vezes: a via do empregador e a do funcionário"><input type="checkbox" id="duasVias"> Duas vias</label>
             <button type="button" class="btn btn-primary" id="btnImprimirMes">Imprimir os recibos do mês</button>
           </div>
@@ -203,6 +242,74 @@
         <details class="fp-fora" id="fora" hidden><summary id="foraTitulo"></summary><div id="listaFora"></div></details>
       </section>
     </main>
+  </div>
+
+  <!-- O LEITOR DOS CARTÕES PONTO (10/12/2026): as fotos, o PDF, a planilha ou um ZIP com tudo; cada foto ou página é lida
+       pela função extract-document (modo cartao_ponto) e conferida aqui (assets/js/cartao-ponto.js) -->
+  <div class="fa-modal-overlay" id="ovPonto">
+    <div class="fa-modal fp-ponto" role="dialog" aria-modal="true" aria-labelledby="pTitulo">
+      <div class="fa-modal-head"><h3 id="pTitulo">Ler cartões ponto</h3><button class="fa-modal-close" id="pClose" aria-label="Fechar">&times;</button></div>
+      <div class="fa-modal-body">
+        <label class="fp-solta" id="pSolta">
+          <input type="file" id="pArquivos" class="fp-so-leitor" multiple accept=".pdf,.xlsx,.xlsm,.xls,.csv,.zip,image/*">
+          <span><b>Solte aqui os cartões</b> ou clique pra escolher: fotos, PDF, planilha ou um ZIP com tudo.</span>
+          <span class="fp-dica">Cada foto ou página é lida com IA, uns 15 segundos cada, três de cada vez, e a soma dos dias é conferida com o total do cartão. O atestado e a declaração que vierem junto vão pro cartão de quem os trouxe.</span>
+        </label>
+        <div class="fp-fila" id="pFila" aria-live="polite"></div>
+        <div id="pRevisao" hidden>
+          <div class="fp-pt-topo">
+            <label class="fa-field"><span>Competência</span><select id="pComp" class="input"></select></label>
+            <label class="fa-field"><span>Período de</span><input type="date" id="pDe" class="input"></label>
+            <label class="fa-field"><span>até</span><input type="date" id="pAte" class="input"></label>
+            <label class="fa-field"><span>Descanso remunerado</span><select id="pDsr" class="input"><option value="cartao">o do cartão</option><option value="sugestao">todo domingo e feriado do período</option></select></label>
+          </div>
+          <p class="fp-pt-resumo" id="pResumo"></p>
+          <div class="fp-pt-wrap">
+            <table class="fp-pt-tab">
+              <thead><tr><th scope="col"><span class="fp-so-leitor">Fazer o recibo</span></th><th scope="col">Cartão</th><th scope="col">Funcionário</th><th scope="col" class="fp-num">Horas</th><th scope="col" class="fp-num">Extras</th><th scope="col" class="fp-num">Descanso</th><th scope="col" class="fp-num">Atestado</th><th scope="col" class="fp-num">Faltas</th><th scope="col">Soma dos dias</th><th scope="col" class="fp-num">Total</th><th scope="col"><span class="fp-so-leitor">Ações</span></th></tr></thead>
+              <tbody id="pLinhas"></tbody>
+            </table>
+          </div>
+          <div class="fp-pt-soltos" id="pSoltos"></div>
+        </div>
+        <div id="pErro" class="fp-erro" role="alert"></div>
+      </div>
+      <div class="fa-modal-foot">
+        <button class="btn btn-ghost" id="pFechar">Fechar</button>
+        <button class="btn btn-primary" id="pCriar" disabled>Criar os recibos</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- A PLANILHA DE FRIOS DO DP (10/12/2026): a lista de agora da aba dos funcionários no cadastro da empresa
+       (assets/js/folha-planilha.js) -->
+  <div class="fa-modal-overlay" id="ovPlan">
+    <div class="fa-modal fp-largo" role="dialog" aria-modal="true" aria-labelledby="iTitulo">
+      <div class="fa-modal-head"><h3 id="iTitulo">Importar a planilha de frios</h3><button class="fa-modal-close" id="iClose" aria-label="Fechar">&times;</button></div>
+      <div class="fa-modal-body">
+        <label class="fp-solta" id="iSolta">
+          <input type="file" id="iArquivo" class="fp-so-leitor" accept=".xlsx,.xlsm,.xls">
+          <span><b>Escolha a planilha da empresa</b>, a do Excel em que o DP faz os frios.</span>
+          <span class="fp-dica">Entra a lista de agora da aba dos funcionários: o nome e o valor, por hora ou o salário do mês. As listas antigas, embaixo dela, ficam de fora. Nada é gravado antes de "Importar".</span>
+        </label>
+        <div id="iAviso" class="fp-aviso" role="status"></div>
+        <div id="iRevisao" hidden>
+          <p class="fp-pt-resumo" id="iResumo"></p>
+          <div class="fp-pt-wrap">
+            <table class="fp-tab">
+              <thead><tr><th scope="col"><span class="fp-so-leitor">Importar</span></th><th scope="col">Funcionário</th><th scope="col">Recebe</th><th scope="col" class="fp-num">Valor (R$)</th><th scope="col">O que acontece</th></tr></thead>
+              <tbody id="iLinhas"></tbody>
+            </table>
+          </div>
+          <p class="fp-dica" id="iFora"></p>
+        </div>
+        <div id="iErro" class="fp-erro" role="alert"></div>
+      </div>
+      <div class="fa-modal-foot">
+        <button class="btn btn-ghost" id="iFechar">Fechar</button>
+        <button class="btn btn-primary" id="iImportar" disabled>Importar</button>
+      </div>
+    </div>
   </div>
 
   <!-- O FUNCIONÁRIO -->
@@ -297,6 +404,10 @@
       itensParaGravar, quantidadeTexto, lerQuantidade, lerNumero, horasTexto, fmtValor, fmtData, centavos, porExtenso, problemaDoFuncionario,
       problemaDoRecibo, totaisDoMes, ordenarRecibos, ativoNoMes, rotuloDoEvento, GRAUS_INSALUBRIDADE, grauInsalubridade, salarioMinimo } from './assets/js/folha-recibos.js';
     import { recibosPdf, nomeDoArquivo } from './assets/js/folha-recibos-pdf.js';
+    import { lerResposta, conferirCartao, horasDoCartao, acharFuncionario, chaveDoNome, comprovantesDoCartao, atestadoDosComprovantes,
+      textoDoComprovante, periodoDoCartao, periodoDosCartoes, linhasDoCartao, tipoDoArquivo, entradaUtil, abaComoTexto, hhmm, NOME_DO_PAPEL, giroDaResposta } from './assets/js/cartao-ponto.js';
+    import { abasDaPlanilha, PDFJS_WORKER } from './assets/js/relatorios-arquivos.js';
+    import { lerPlanilhaDeFrios, planoDaImportacao } from './assets/js/folha-planilha.js';
 
     const $ = id => document.getElementById(id);
     const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
@@ -465,6 +576,7 @@
       $('fora').hidden = !fora.length;
       $('foraTitulo').textContent = fora.length + (fora.length === 1 ? ' funcionário fora deste mês' : ' funcionários fora deste mês') + ' (entrou depois ou já saiu)';
       $('listaFora').innerHTML = fora.map(linhaFunc).join('');
+      if ($('ovPonto').classList.contains('is-open')) montarRevisao();   // o recibo gravado aparece no leitor
     }
     function cliqueNaLista(e) {
       const b = e.target.closest('[data-acao]');
@@ -545,7 +657,7 @@
       const i = funcs.findIndex(x => x.id === salvo.id);
       if (i >= 0) funcs[i] = salvo; else funcs.push(salvo);
       funcs.sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
-      if (!funcAtual) { comFuncionarios.set(empresa.id, (comFuncionarios.get(empresa.id) || 0) + 1); atalhos(); }
+      if (!funcAtual) { comFuncionarios.set(empresa.id, (comFuncionarios.get(empresa.id) || 0) + 1); atalhos(); cadastradoPeloLeitor(salvo); }
       fecharFunc();
       render();
     });
@@ -863,6 +975,537 @@
     $('btnImprimirMes').addEventListener('click', () => {
       const doMes = recibos.filter(r => r.competencia === comp);
       if (doMes.length) imprimir(doMes);
+    });
+
+    // ---------- o leitor dos cartões ponto ----------
+    // Os arquivos viram pedaços (uma foto, uma página do PDF, uma aba da planilha; o ZIP é aberto aqui), cada pedaço vai
+    // pra leitura com IA (a função extract-document, modo cartao_ponto, três de cada vez) e o que volta é conferido e
+    // mostrado por cartão: o funcionário do cadastro, as horas, a soma dos dias contra os totais e o valor do recibo.
+    // Nada é gravado até "Criar os recibos" (ou o "Abrir o recibo" de um, que abre o editor de sempre).
+    const ovPonto = $('ovPonto');
+    const LIBS = { zip: ['https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js', 'JSZip'],
+      pdf: ['https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js', 'pdfjsLib'],
+      xlsx: ['https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js', 'XLSX'] };
+    const carregando = {};
+    function carregar(qual) {
+      const [url, global] = LIBS[qual];
+      if (window[global]) return Promise.resolve(true);
+      if (!carregando[qual]) carregando[qual] = new Promise(res => {
+        const s = document.createElement('script');
+        s.src = url; s.onload = () => res(!!window[global]); s.onerror = () => { delete carregando[qual]; res(false); };
+        document.head.appendChild(s);
+      });
+      return carregando[qual];
+    }
+    const MAX_PAGINAS = 40, LADO_MAX = 2000, MAX_GIROS = 2;
+    let leitor = null;   // { empresaId, pedacos: [{ id, rotulo, media_type, data, estado, erro, resultado }], linhas: Map(id do cartão → { escolha, marcado, aberto, erro }), lendo, parar, cadastrando }
+    function zerarLeitor() { leitor = { empresaId: empresa && empresa.id, pedacos: [], linhas: new Map(), lendo: false, parar: false, cadastrando: null, seq: 0, periodoPosto: false }; }
+    function abrirPonto() {
+      if (!empresa) return;
+      if (!leitor || leitor.empresaId !== empresa.id) zerarLeitor();
+      leitor.parar = false;
+      $('pErro').textContent = '';
+      ovPonto.classList.add('is-open');
+      desenharFila(); montarRevisao();
+      if (leitor.pedacos.some(p => p.estado === 'fila')) lerFila();
+      $('pArquivos').focus();
+    }
+    function fecharPonto() {
+      if (leitor && leitor.lendo && !confirm('Ainda tem cartão sendo lido. Fechar e parar a leitura? O que já foi lido fica aqui.')) return;
+      if (leitor) leitor.parar = true;
+      ovPonto.classList.remove('is-open');
+    }
+    $('btnPonto').addEventListener('click', abrirPonto);
+    $('pClose').addEventListener('click', fecharPonto);
+    $('pFechar').addEventListener('click', fecharPonto);
+    ovPonto.addEventListener('click', e => { if (e.target === ovPonto) fecharPonto(); });
+    $('pArquivos').addEventListener('change', () => { const fs = [...$('pArquivos').files]; $('pArquivos').value = ''; receberArquivos(fs); });
+    const solta = $('pSolta');
+    solta.addEventListener('dragover', e => { e.preventDefault(); solta.classList.add('fp-arrastando'); });
+    solta.addEventListener('dragleave', () => solta.classList.remove('fp-arrastando'));
+    solta.addEventListener('drop', e => { e.preventDefault(); solta.classList.remove('fp-arrastando'); receberArquivos([...(e.dataTransfer && e.dataTransfer.files || [])]); });
+
+    const base64 = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(new Error('não consegui ler o arquivo')); r.readAsDataURL(blob); });
+    const nomeCurto = n => String(n || '').split('/').pop();
+    // a foto reduzida (o lado maior até 2000 px, em JPEG): a do celular passa do tamanho que a leitura aceita
+    async function fotoParaLeitura(blob) {
+      let bmp;
+      try { bmp = await createImageBitmap(blob); } catch (e) { throw new Error('não consegui abrir a imagem'); }
+      const k = Math.min(1, LADO_MAX / Math.max(bmp.width, bmp.height));
+      const cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(bmp.width * k)); cv.height = Math.max(1, Math.round(bmp.height * k));
+      cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+      return cv.toDataURL('image/jpeg', 0.88).split(',')[1];
+    }
+    // a imagem (o JPEG em base64) girada no sentido horário, em 90, 180 ou 270 graus: a foto de lado, de pé
+    async function girarImagem(b64, graus) {
+      const bin = atob(b64), u = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      const bmp = await createImageBitmap(new Blob([u], { type: 'image/jpeg' }));
+      const deLado = graus === 90 || graus === 270;
+      const cv = document.createElement('canvas');
+      cv.width = deLado ? bmp.height : bmp.width; cv.height = deLado ? bmp.width : bmp.height;
+      const g = cv.getContext('2d');
+      g.translate(cv.width / 2, cv.height / 2); g.rotate(graus * Math.PI / 180);
+      g.drawImage(bmp, -bmp.width / 2, -bmp.height / 2);
+      return cv.toDataURL('image/jpeg', 0.88).split(',')[1];
+    }
+    // cada página do PDF vira uma imagem (um cartão por página, quase sempre); serve pro PDF de texto e pro escaneado
+    async function paginasParaLeitura(blob) {
+      if (!await carregar('pdf')) throw new Error('o leitor de PDF não carregou: confira a internet e recarregue a página (Ctrl+F5)');
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
+      const doc = await window.pdfjsLib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
+      const out = [];
+      for (let p = 1; p <= Math.min(doc.numPages, MAX_PAGINAS); p++) {
+        const pg = await doc.getPage(p);
+        const v1 = pg.getViewport({ scale: 1 });
+        const vp = pg.getViewport({ scale: Math.min(3, 1800 / Math.max(v1.width, v1.height)) });
+        const cv = document.createElement('canvas');
+        cv.width = Math.max(1, Math.round(vp.width)); cv.height = Math.max(1, Math.round(vp.height));
+        await pg.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+        out.push(cv.toDataURL('image/jpeg', 0.88).split(',')[1]);
+      }
+      return { paginas: out, total: doc.numPages };
+    }
+    // o arquivo (ou o que está dentro do ZIP) → os pedaços da leitura; o que não dá, vai pra fila com o porquê
+    async function pedacosDoArquivo(blob, rotulo, nivel = 0) {
+      const tipo = tipoDoArquivo(rotulo);
+      const erro = texto => [{ rotulo, estado: 'erro', erro: texto }];
+      try {
+        if (tipo === 'zip') {
+          if (nivel > 1) return erro('ZIP dentro de ZIP dentro de ZIP: abra antes de mandar');
+          if (!await carregar('zip')) return erro('o leitor de ZIP não carregou: confira a internet e recarregue a página (Ctrl+F5)');
+          const z = await window.JSZip.loadAsync(blob);
+          const entradas = Object.values(z.files).filter(e => !e.dir && entradaUtil(e.name)).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { numeric: true }));
+          if (!entradas.length) return erro('o ZIP está vazio');
+          const out = [];
+          for (const e of entradas) out.push(...await pedacosDoArquivo(await e.async('blob'), nomeCurto(rotulo) + ' › ' + nomeCurto(e.name), nivel + 1));
+          return out;
+        }
+        if (tipo === 'foto') return [{ rotulo, media_type: 'image/jpeg', data: await fotoParaLeitura(blob) }];
+        if (tipo === 'heic') return erro('foto em HEIC (do iPhone): mande em JPG');
+        if (tipo === 'pdf') {
+          const { paginas, total } = await paginasParaLeitura(blob);
+          const out = paginas.map((data, i) => ({ rotulo: rotulo + (paginas.length > 1 ? ' · página ' + (i + 1) : ''), media_type: 'image/jpeg', data }));
+          if (total > paginas.length) out.push({ rotulo, estado: 'erro', erro: 'só as ' + paginas.length + ' primeiras páginas: mande o resto num PDF à parte' });
+          return out.length ? out : erro('o PDF está vazio');
+        }
+        if (tipo === 'planilha') {
+          if (!/\.xls$/i.test(rotulo) && !await carregar('xlsx')) return erro('o leitor de planilha não carregou: confira a internet e recarregue a página (Ctrl+F5)');
+          const abas = await abasDaPlanilha(new File([blob], nomeCurto(rotulo)));
+          const out = abas.map(a => ({ rotulo: rotulo + (abas.length > 1 ? ' · aba ' + a.nome : ''), media_type: 'text/plain', data: abaComoTexto(a) })).filter(p => p.data);
+          return out.length ? out : erro('a planilha está vazia');
+        }
+        return erro('não é foto, PDF, planilha nem ZIP');
+      } catch (e) {
+        return erro(e && e.message ? e.message : 'não consegui abrir');
+      }
+    }
+    async function receberArquivos(arquivos) {
+      if (!arquivos.length || !leitor) return;
+      $('pErro').textContent = '';
+      const aviso = { rotulo: arquivos.length === 1 ? arquivos[0].name : arquivos.length + ' arquivos', estado: 'abrindo', id: 'abrindo' + (++leitor.seq) };
+      leitor.pedacos.push(aviso); desenharFila();
+      const novos = [];
+      for (const f of arquivos) novos.push(...await pedacosDoArquivo(f, f.name));
+      leitor.pedacos.splice(leitor.pedacos.indexOf(aviso), 1, ...novos.map(p => ({ estado: 'fila', ...p, id: 'p' + (++leitor.seq) })));
+      desenharFila();
+      lerFila();
+    }
+    function textoDoErro(error, data) {
+      const m = (data && data.error) || (error && error.message) || '';
+      if (/non-2xx|FunctionsHttpError/i.test(m)) return 'a leitura com IA não respondeu: tente de novo em instantes';
+      return m ? String(m).slice(0, 160) : 'a leitura com IA não respondeu';
+    }
+    async function lerPedaco(p) {
+      p.estado = 'lendo'; desenharFila();
+      let resp;
+      try { resp = await supabase.functions.invoke('extract-document', { body: { modo: 'cartao_ponto', documents: [{ media_type: p.media_type, data: p.data, filename: p.rotulo }] } }); }
+      catch (e) { resp = { data: null, error: e }; }
+      const { data, error } = resp || {};
+      if (error || !data || data.error) { p.estado = 'erro'; p.erro = textoDoErro(error, data); return; }
+      if (data.modo !== 'cartao_ponto') {
+        // a função publicada ainda é a de antes: leria o cartão como contrato social. Para tudo.
+        p.estado = 'erro'; p.erro = 'a leitura com IA ainda não sabe ler cartão ponto (falta publicar a versão nova da função)';
+        leitor.parar = true;
+        $('pErro').textContent = 'A leitura com IA ainda não tem o cartão ponto: falta publicar a versão nova da função. Nada foi lido.';
+        return;
+      }
+      // a foto de lado: a leitura diz onde está o topo; gira e lê de novo, de pé (até 2 vezes: de lado depois disso, volta o aviso)
+      const giro = /^image\//.test(p.media_type) ? giroDaResposta(data.data) : 0;
+      if (giro) {
+        if ((p.giros || 0) >= MAX_GIROS) { p.estado = 'erro'; p.erro = 'a foto continua de lado depois de girada: tire a foto de novo, com o cartão de pé'; return; }
+        try { p.data = await girarImagem(p.data, giro); }
+        catch (e) { p.estado = 'erro'; p.erro = 'a foto está de lado e não consegui girar: tire a foto de novo, com o cartão de pé'; return; }
+        p.giros = (p.giros || 0) + 1;
+        return lerPedaco(p);
+      }
+      p.resultado = lerResposta(data.data, { arquivo: p.rotulo });
+      p.resultado.cartoes.forEach((c, i) => { c.id = p.id + ':' + i; });
+      p.estado = 'ok'; p.data = null;
+    }
+    async function lerFila() {
+      if (!leitor || leitor.lendo) return;
+      leitor.lendo = true; atualizarCriar();
+      const trabalhar = async () => {
+        let p;
+        while (!leitor.parar && (p = leitor.pedacos.find(x => x.estado === 'fila'))) {
+          await lerPedaco(p);
+          desenharFila(); montarRevisao();
+        }
+      };
+      await Promise.all([trabalhar(), trabalhar(), trabalhar()]);
+      leitor.lendo = false;
+      desenharFila(); montarRevisao();
+    }
+    function desenharFila() {
+      if (!leitor) return;
+      const linha = p => {
+        if (p.estado === 'abrindo') return '<div>Abrindo ' + esc(p.rotulo) + '…</div>';
+        if (p.estado === 'fila') return '<div>' + esc(p.rotulo) + ': na fila</div>';
+        if (p.estado === 'lendo') return '<div>' + esc(p.rotulo) + (p.giros ? ': estava de lado, lendo de pé…' : ': lendo…') + '</div>';
+        if (p.estado === 'erro') return '<div class="fp-mal">' + esc(p.rotulo) + ': ' + esc(p.erro) + '</div>';
+        const r = p.resultado || { cartoes: [], comprovantes: [], outros: [] };
+        const partes = [...r.cartoes.map(c => 'cartão de ' + c.nome), ...r.comprovantes.map(c => 'comprovante de ' + c.nome), ...r.outros.map(o => 'não é cartão (' + o.descricao + ')')];
+        return '<div class="fp-ok">' + esc(p.rotulo) + ': ' + esc(partes.join(' · ') || 'nada pra ler') + '</div>';
+      };
+      const lidos = leitor.pedacos.filter(p => p.estado === 'ok' || p.estado === 'erro').length, total = leitor.pedacos.filter(p => p.estado !== 'abrindo').length;
+      $('pFila').innerHTML = (leitor.lendo && total ? '<div><b>' + lidos + ' de ' + total + '</b> lidos…</div>' : '') + leitor.pedacos.map(linha).join('');
+    }
+
+    // ---------- a revisão: um cartão por linha ----------
+    const todosOs = campo => leitor.pedacos.flatMap(p => (p.resultado ? p.resultado[campo] : []));
+    const doMesmoFunc = (f, comp) => recibos.find(r => r.funcionario_id === f.id && r.competencia === comp && r.tipo === 'mensal');
+    // o cartão de outra empresa (a foto errada no meio): pela primeira palavra do nome
+    function outraEmpresa(c) {
+      if (!c.empresa) return false;
+      const p = chaveDoNome(c.empresa).split(' ').find(x => x.length >= 3);
+      if (!p) return false;
+      return ![empresa.nome_principal, empresa.nome_fantasia].some(n => chaveDoNome(n).split(' ').includes(p));
+    }
+    // o recibo que o cartão dá: as linhas da folha mensal (o que já foi pago no mês entra como desconto) com as horas do
+    // cartão, o descanso do cartão ou o de todo domingo e feriado do período, e o salário e a insalubridade pelos dias do período
+    function reciboDoCartao(c, st) {
+      const f = funcs.find(x => x.id === st.escolha);
+      const comp = $('pComp').value;
+      if (!f || !competenciaValida(comp)) return null;
+      const de = $('pDe').value || null, ate = $('pAte').value || null;
+      const h = horasDoCartao(c);
+      const comps = comprovantesDoCartao(c, todosOs('comprovantes'));
+      const linhas = linhasDoCartao(h, f, linhasIniciais('mensal', f, comp, jaPago(recibos, f.id, comp)), atestadoDosComprovantes(c, comps));
+      const porMes = f.tipo_valor === 'mes';
+      const dias = de && ate ? diasDoSalario(de, ate, comp) : null;
+      for (const l of linhas) {
+        if ((l.ev === 'salario' || l.ev === 'insalubridade') && dias) l.q = dias;
+        if (l.ev === 'dsr' && !porMes && ($('pDsr').value === 'sugestao' || h.dsr == null)) l.q = de && ate ? (dsrSugerido(de, ate, f.horas_semana) || null) : null;
+      }
+      const r = { competencia: comp, periodo_de: de, periodo_ate: ate, tipo_valor: f.tipo_valor, valor: Number(f.valor) || 0, horas_semana: Number(f.horas_semana) || 44,
+        insalubridade: grauInsalubridade(f.insalubridade), itens: linhas.map(l => ({ ev: l.ev, q: l.q, desc: null })), arredondar: ler(CHAVE_ARRED) !== 'nao' };
+      const calc = calcularRecibo(r);
+      return { f, r, calc, linhas, h, comps, problema: problemaDoRecibo(r, calc) };
+    }
+    function montarRevisao() {
+      if (!leitor) return;
+      const cartoes = todosOs('cartoes'), comps = todosOs('comprovantes'), outros = todosOs('outros');
+      $('pRevisao').hidden = !cartoes.length && !comps.length && !outros.length;
+      if (!leitor.periodoPosto && cartoes.length) {
+        const per = periodoDosCartoes(cartoes);
+        if (per) { preencherMeses($('pComp'), per.competencia); $('pDe').value = per.de; $('pAte').value = per.ate; leitor.periodoPosto = true; }
+      }
+      if (!$('pComp').value) preencherMeses($('pComp'), comp);
+      // o estado de cada linha nasce uma vez: o funcionário achado pelo nome e marcado pra fazer o recibo quando a soma fecha
+      const usados = new Set();
+      for (const c of cartoes) {
+        if (leitor.linhas.has(c.id)) { const st = leitor.linhas.get(c.id); if (st.escolha) usados.add(st.escolha); continue; }
+        const achado = acharFuncionario(c.nome, funcs);
+        const k = conferirCartao(c);
+        const escolha = achado.id && !usados.has(achado.id) ? achado.id : null;
+        if (escolha) usados.add(escolha);
+        const f = funcs.find(x => x.id === escolha);
+        leitor.linhas.set(c.id, { escolha, como: escolha ? achado.como : null, marcado: !!f && !doMesmoFunc(f, $('pComp').value) && (k.fecha || !k.temTotais) && !outraEmpresa(c), aberto: false, erro: '' });
+      }
+      const contaFunc = new Map();
+      cartoes.forEach(c => { const e = leitor.linhas.get(c.id).escolha; if (e) contaFunc.set(e, (contaFunc.get(e) || 0) + 1); });
+      const opcoes = '<option value="">— escolha —</option>' + funcs.map(f => '<option value="' + esc(f.id) + '">' + esc(f.nome) + '</option>').join('') + '<option value="__novo">+ Cadastrar quem está no cartão</option>';
+      let html = '', marcados = 0, totalMarcado = 0, fecham = 0, achados = 0;
+      for (const c of cartoes) {
+        const st = leitor.linhas.get(c.id);
+        const k = conferirCartao(c), h = horasDoCartao(c);
+        const rec = reciboDoCartao(c, st);
+        const ja = rec && doMesmoFunc(rec.f, $('pComp').value);
+        if (k.fecha) fecham++;
+        if (st.escolha) achados++;
+        const pode = rec && !ja && !rec.problema;
+        if (!pode) st.marcado = false;
+        if (st.marcado) { marcados++; totalMarcado += rec.calc.total; }
+        const per = periodoDoCartao(c, h);
+        const sub = [c.numero ? 'nº ' + c.numero : null, per ? fmtData(per.de).slice(0, 5) + ' a ' + fmtData(per.ate).slice(0, 5) : null, c.origem.arquivo].filter(Boolean).join(' · ');
+        const avisos = [];
+        if (c.nomeCortado) avisos.push('nome cortado no cartão');
+        if (outraEmpresa(c)) avisos.push('cartão de ' + c.empresa);
+        if (st.escolha && contaFunc.get(st.escolha) > 1) avisos.push('outro cartão também é deste funcionário');
+        if (st.como === 'parecido') avisos.push('achado pelo nome parecido: confira');
+        const ext = [h.he50 ? hhmm(h.he50) + ' a 50%' : '', h.he100 ? hhmm(h.he100) + ' a 100%' : ''].filter(Boolean).join('<br>') || '—';
+        const dsrL = rec && rec.linhas.find(l => l.ev === 'dsr');
+        const dsrTxt = rec && rec.f.tipo_valor !== 'mes' ? (dsrL && dsrL.q ? hhmm(dsrL.q) + (h.dsr == null || $('pDsr').value === 'sugestao' ? '<span class="fp-pt-sub">pelos domingos e feriados</span>' : '') : '—') : (h.dsr != null ? hhmm(h.dsr) : '—');
+        const atL = rec && rec.linhas.find(l => l.ev === 'atestado');
+        const naoFecha = k.colunas.filter(x => x.fecha === false);
+        const conf = !k.temTotais ? '<span class="fp-pt-mal">sem a linha dos totais</span>'
+          : k.fecha ? '<span class="fp-pt-ok">✓ fecha com os totais</span>'
+          : '<span class="fp-pt-mal">⚠ não fecha: ' + esc(naoFecha.map(x => x.nome + ' (dias ' + hhmm(x.soma) + ', total ' + hhmm(x.total) + ')').join(', ')) + '</span>';
+        const status = ja ? '<span class="fp-pt-sub">já tem a folha mensal de ' + esc(competenciaTexto($('pComp').value).toLowerCase()) + ': ' + reais(centavos(ja.total)) + '</span>'
+          : rec && rec.problema ? '<span class="fp-pt-sub fp-pt-erro">' + esc(rec.problema.texto) + '</span>' : st.erro ? '<span class="fp-pt-sub fp-pt-erro">' + esc(st.erro) + '</span>' : '';
+        html += '<tr data-c="' + esc(c.id) + '">'
+          + '<td class="fp-pt-marca"><input type="checkbox" data-marca' + (st.marcado ? ' checked' : '') + (pode ? '' : ' disabled') + ' aria-label="Fazer o recibo de ' + esc(c.nome) + '"></td>'
+          + '<td><span class="fp-pt-nome">' + esc(c.nome) + '</span><span class="fp-pt-sub">' + esc(sub) + '</span>' + (avisos.length ? '<span class="fp-pt-sub fp-pt-mal">' + esc(avisos.join(' · ')) + '</span>' : '') + '</td>'
+          + '<td><select class="input fp-pt-sel" data-func aria-label="Funcionário do cadastro pro cartão de ' + esc(c.nome) + '">' + opcoes.replace('value="' + esc(st.escolha || '') + '"', 'value="' + esc(st.escolha || '') + '" selected') + '</select>' + status + '</td>'
+          + '<td class="fp-num">' + hhmm(h.normais) + (h.semCalculo ? '<span class="fp-pt-sub">pelas marcações</span>' : '') + '</td>'
+          + '<td class="fp-num">' + ext + '</td>'
+          + '<td class="fp-num">' + dsrTxt + '</td>'
+          + '<td class="fp-num">' + (atL && atL.q ? hhmm(atL.q) : '—') + '</td>'
+          + '<td class="fp-num">' + (h.faltas ? hhmm(h.faltas) : '—') + (h.atrasos ? '<span class="fp-pt-sub">atrasos ' + hhmm(h.atrasos) + '</span>' : '') + '</td>'
+          + '<td>' + conf + '</td>'
+          + '<td class="fp-num">' + (rec ? reais(rec.calc.total) : '—') + '</td>'
+          + '<td><div class="fp-pt-acoes"><button type="button" class="fp-link" data-dias aria-expanded="' + (st.aberto ? 'true' : 'false') + '">' + (st.aberto ? 'Esconder os dias' : 'Ver os dias') + '</button>'
+          + (rec && !ja ? '<button type="button" class="fp-link" data-abrir>Abrir o recibo</button>' : '') + '</div></td></tr>';
+        if (st.aberto) html += '<tr class="fp-pt-det"><td></td><td colspan="10">' + detalheDoCartao(c, h, rec) + '</td></tr>';
+      }
+      $('pLinhas').innerHTML = html;
+      // os comprovantes de quem não tem cartão aqui, e o que não é cartão
+      const soltos = comps.filter(x => !cartoes.some(c => comprovantesDoCartao(c, [x]).length));
+      $('pSoltos').innerHTML = (soltos.length ? '<p><b>Comprovantes sem cartão:</b> ' + soltos.map(x => esc(x.nome + ': ' + textoDoComprovante(x))).join(' · ') + '</p>' : '')
+        + (outros.length ? '<p><b>Não é cartão ponto:</b> ' + outros.map(o => esc(o.origem.arquivo + ' (' + o.descricao + ')')).join(' · ') + '</p>' : '');
+      $('pResumo').innerHTML = cartoes.length
+        ? '<b>' + cartoes.length + '</b> ' + (cartoes.length === 1 ? 'cartão' : 'cartões') + ' · <b>' + achados + '</b> com o funcionário achado · <b>' + fecham + '</b> ' + (fecham === 1 ? 'fecha' : 'fecham') + ' com os totais'
+          + (comps.length ? ' · <b>' + comps.length + '</b> ' + (comps.length === 1 ? 'comprovante' : 'comprovantes') : '')
+          + (marcados ? ' · marcados: <b>' + marcados + '</b>, total de <b>' + reais(totalMarcado) + '</b>' : '')
+        : 'Nenhum cartão ponto lido ainda.';
+      atualizarCriar(marcados);
+    }
+    function detalheDoCartao(c, h, rec) {
+      const cols = c.colunas;
+      const linhas = c.dias.map(d => '<tr><td>' + esc(fmtData(d.data).slice(0, 5)) + ' ' + esc(['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][new Date(d.data + 'T12:00:00Z').getUTCDay()]) + '</td>'
+        + '<td>' + esc(d.marcacoes.map(m => m + (d.manuais.includes(m) ? '*' : '')).join('  ')) + '</td>'
+        + cols.map(col => '<td class="fp-num">' + (d.valores[col.nome] != null ? hhmm(d.valores[col.nome]) : '') + '</td>').join('')
+        + '<td>' + esc(d.obs || '') + '</td></tr>').join('');
+      const tot = '<tr><th scope="row">Totais</th><td></td>' + cols.map(col => '<td class="fp-num"><b>' + (c.totais[col.nome] != null ? hhmm(c.totais[col.nome]) : '') + '</b></td>').join('') + '<td></td></tr>';
+      const notas = [];
+      if (c.horario) notas.push('Horário do cartão: ' + c.horario + '.');
+      if (h.manuais.length) notas.push('Marcação lançada à mão (*) em ' + h.manuais.map(d => fmtData(d).slice(0, 5)).join(', ') + '.');
+      h.avisos.forEach(a => notas.push(a));
+      if (h.noturno) notas.push('Adicional noturno: ' + hhmm(h.noturno) + ' (o recibo não tem a linha: lance em "Outras verbas").');
+      if (h.banco) notas.push('Banco de horas no cartão: ' + hhmm(h.banco) + ' (não entra no recibo).');
+      (rec ? rec.comps : comprovantesDoCartao(c, todosOs('comprovantes'))).forEach(x => notas.push(textoDoComprovante(x) + '.'));
+      c.duvidas.forEach(d => notas.push('A leitura avisou: ' + d));
+      return '<table class="fp-pt-dias"><thead><tr><th scope="col">Dia</th><th scope="col">Marcações</th>' + cols.map(col => '<th scope="col" class="fp-num">' + esc(col.nome) + (col.papel ? '<span class="fp-so-leitor"> (' + esc(NOME_DO_PAPEL[col.papel] || '') + ')</span>' : '') + '</th>').join('') + '<th scope="col">Obs.</th></tr></thead><tbody>'
+        + linhas + tot + '</tbody></table>' + (notas.length ? '<ul class="fp-pt-notas">' + notas.map(n => '<li>' + esc(n) + '</li>').join('') + '</ul>' : '');
+    }
+    function atualizarCriar(n) {
+      if (n == null) n = leitor ? [...leitor.linhas.values()].filter(s => s.marcado).length : 0;
+      const b = $('pCriar');
+      b.disabled = !n || (leitor && leitor.lendo);
+      b.textContent = !n ? 'Criar os recibos' : n === 1 ? 'Criar o recibo' : 'Criar os ' + n + ' recibos';
+    }
+    const cartaoDaLinha = tr => todosOs('cartoes').find(c => c.id === tr.dataset.c);
+    $('pLinhas').addEventListener('change', e => {
+      const tr = e.target.closest('tr[data-c]'); if (!tr) return;
+      const c = cartaoDaLinha(tr), st = c && leitor.linhas.get(c.id); if (!st) return;
+      if (e.target.matches('[data-marca]')) { st.marcado = e.target.checked; montarRevisao(); return; }
+      if (e.target.matches('[data-func]')) {
+        const v = e.target.value;
+        if (v === '__novo') {
+          e.target.value = st.escolha || '';
+          leitor.cadastrando = c.id;
+          abrirFunc(null);
+          $('fNome').value = c.nome; $('fFuncao').value = c.funcao || ''; $('fAdmissao').value = c.admissao || '';
+          $('fObs').value = 'Cadastrado pelo leitor de cartões ponto (' + c.origem.arquivo + ').';
+          return;
+        }
+        st.escolha = v || null; st.como = v ? 'escolhido' : null; st.erro = '';
+        const f = funcs.find(x => x.id === st.escolha);
+        const k = conferirCartao(c);
+        st.marcado = !!f && !doMesmoFunc(f, $('pComp').value) && (k.fecha || !k.temTotais);
+        montarRevisao();
+      }
+    });
+    $('pLinhas').addEventListener('click', e => {
+      const tr = e.target.closest('tr[data-c]'); if (!tr) return;
+      const c = cartaoDaLinha(tr), st = c && leitor.linhas.get(c.id); if (!st) return;
+      if (e.target.closest('[data-dias]')) { st.aberto = !st.aberto; montarRevisao(); const b = $('pLinhas').querySelector('tr[data-c="' + CSS.escape(c.id) + '"] [data-dias]'); if (b) b.focus(); }
+      if (e.target.closest('[data-abrir]')) abrirReciboDoCartao(c, st);
+    });
+    ['pComp', 'pDe', 'pAte', 'pDsr'].forEach(id => $(id).addEventListener('change', () => montarRevisao()));
+    // quem foi cadastrado pelo "+ Cadastrar" de uma linha vira o funcionário dela
+    function cadastradoPeloLeitor(f) {
+      if (!leitor || !leitor.cadastrando) return;
+      const st = leitor.linhas.get(leitor.cadastrando);
+      leitor.cadastrando = null;
+      if (st) { st.escolha = f.id; st.como = 'escolhido'; st.marcado = true; }
+    }
+    // o editor de sempre, com as linhas do cartão (nada gravado até o Salvar dele)
+    function abrirReciboDoCartao(c, st) {
+      const rec = reciboDoCartao(c, st);
+      if (!rec) return;
+      ed = { id: null, func: rec.f, tipo: 'mensal', comp: rec.r.competencia, de: rec.r.periodo_de || primeiroDia(rec.r.competencia), ate: rec.r.periodo_ate || ultimoDia(rec.r.competencia),
+        tipo_valor: rec.r.tipo_valor, valor: rec.r.valor, horas_semana: rec.r.horas_semana, insalubridade: rec.r.insalubridade,
+        linhas: comTexto(rec.linhas.map(l => ({ ev: l.ev, q: l.q, desc: null, auto: (l.ev === 'adiantamento' || l.ev === 'decimo_pago') && l.q != null }))),
+        arredondar: rec.r.arredondar, pagamento: null, observacao: 'Do cartão ponto (' + c.origem.arquivo + ').', sujo: true };
+      mostrarEditor();
+    }
+    $('pCriar').addEventListener('click', async () => {
+      if (!leitor || leitor.lendo || !empresa) return;
+      const fila = todosOs('cartoes').map(c => ({ c, st: leitor.linhas.get(c.id) })).filter(x => x.st && x.st.marcado);
+      if (!fila.length) return;
+      const comp = $('pComp').value;
+      if (!confirm('Criar ' + (fila.length === 1 ? 'o recibo' : 'os ' + fila.length + ' recibos') + ' da folha mensal de ' + competenciaTexto(comp).toLowerCase() + '?')) return;
+      const b = $('pCriar'); b.disabled = true; b.textContent = 'Criando…';
+      let feitos = 0;
+      for (const { c, st } of fila) {
+        const rec = reciboDoCartao(c, st);
+        if (!rec) { st.erro = 'escolha o funcionário'; continue; }
+        if (rec.problema) { st.erro = rec.problema.texto; continue; }
+        if (doMesmoFunc(rec.f, comp)) { st.marcado = false; continue; }
+        const dados = { cliente_id: empresa.id, funcionario_id: rec.f.id, nome: rec.f.nome, tipo: 'mensal', competencia: comp, periodo_de: rec.r.periodo_de, periodo_ate: rec.r.periodo_ate,
+          tipo_valor: rec.r.tipo_valor, valor: rec.r.valor, horas_semana: rec.r.horas_semana, insalubridade: rec.r.insalubridade || 0, itens: itensParaGravar(rec.calc), arredondar: rec.r.arredondar,
+          arredondamento: rec.calc.arredondamento / 100, total: rec.calc.total / 100, pagamento: null, observacao: 'Do cartão ponto (' + c.origem.arquivo + '), lido em ' + fmtData(HOJE) + '.' };
+        const { data, error } = await supabase.from('folha_recibos').insert(dados).select(COLS_R).single();
+        if (error) { st.erro = 'não consegui gravar: ' + error.message; continue; }
+        recibos.push(data || { ...dados, id: 'novo' + feitos });
+        st.marcado = false; st.erro = ''; feitos++;
+      }
+      if (competenciaValida(comp) && comp !== competenciaAtual()) trocarMes(comp); else render();   // a lista mostra o mês dos recibos novos
+      montarRevisao();
+      $('pErro').textContent = feitos ? '' : 'Nenhum recibo criado: veja o porquê em cada linha.';
+      $('pResumo').insertAdjacentHTML('afterbegin', feitos ? '<b class="fp-pt-ok">' + feitos + (feitos === 1 ? ' recibo criado' : ' recibos criados') + ' em ' + esc(competenciaTexto(comp).toLowerCase()) + '.</b> ' : '');
+    });
+    const competenciaAtual = () => comp;
+
+    // ---------- a planilha de frios do DP ----------
+    // A lista de agora da aba dos funcionários (assets/js/folha-planilha.js) contra o cadastro da empresa: quem é novo
+    // entra, quem mudou de valor é atualizado, quem já está igual fica. A planilha de outra empresa (pelo CNPJ dos recibos
+    // dela) não importa na empresa aberta.
+    const ovPlan = $('ovPlan');
+    let plan = null;   // { arquivo, lido, itens, fora, outra }
+    const textoValor = (v, tipo) => reais(centavos(v)) + (tipo === 'mes' ? ' por mês' : ' por hora');
+    function abrirPlan() {
+      if (!empresa) return;
+      plan = null;
+      $('iRevisao').hidden = true; $('iAviso').textContent = ''; $('iErro').textContent = '';
+      atualizarImportar();
+      ovPlan.classList.add('is-open');
+      $('iArquivo').focus();
+    }
+    function fecharPlan() { ovPlan.classList.remove('is-open'); plan = null; }
+    $('btnPlanilha').addEventListener('click', abrirPlan);
+    $('iClose').addEventListener('click', fecharPlan);
+    $('iFechar').addEventListener('click', fecharPlan);
+    ovPlan.addEventListener('click', e => { if (e.target === ovPlan) fecharPlan(); });
+    $('iArquivo').addEventListener('change', () => { const f = $('iArquivo').files[0]; $('iArquivo').value = ''; if (f) lerPlanilha(f); });
+    const iSolta = $('iSolta');
+    iSolta.addEventListener('dragover', e => { e.preventDefault(); iSolta.classList.add('fp-arrastando'); });
+    iSolta.addEventListener('dragleave', () => iSolta.classList.remove('fp-arrastando'));
+    iSolta.addEventListener('drop', e => { e.preventDefault(); iSolta.classList.remove('fp-arrastando'); const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if (f) lerPlanilha(f); });
+    async function lerPlanilha(f) {
+      $('iErro').textContent = ''; $('iAviso').textContent = 'Lendo ' + f.name + '…'; $('iRevisao').hidden = true; plan = null; atualizarImportar();
+      if (!/\.(xlsx|xlsm|xls)$/i.test(f.name)) { $('iAviso').textContent = ''; $('iErro').textContent = 'Escolha a planilha do Excel (.xlsx, .xlsm ou .xls).'; return; }
+      if (!/\.xls$/i.test(f.name) && !await carregar('xlsx')) { $('iAviso').textContent = ''; $('iErro').textContent = 'O leitor de planilha não carregou: confira a internet e recarregue a página (Ctrl+F5).'; return; }
+      let abas;
+      try { abas = await abasDaPlanilha(f); } catch (e) { $('iAviso').textContent = ''; $('iErro').textContent = 'Não consegui abrir a planilha: ' + (e && e.message ? e.message : 'arquivo com problema'); return; }
+      const lido = lerPlanilhaDeFrios(abas);
+      if (lido.erro) { $('iAviso').textContent = ''; $('iErro').textContent = lido.erro; return; }
+      plan = { arquivo: f.name, lido, outra: null };
+      // a planilha de outra empresa: pelo CNPJ dos recibos dela
+      const doc = normalizarDocumento(empresa.documento || '');
+      if (lido.empresa && lido.empresa.cnpj !== doc) {
+        const outra = clientes.find(c => normalizarDocumento(c.documento || '') === lido.empresa.cnpj);
+        plan.outra = outra || { nome_principal: lido.empresa.nome || 'outra empresa' };
+        $('iAviso').innerHTML = 'Esta planilha é de <b>' + esc(lido.empresa.nome || 'outra empresa') + '</b> (CNPJ ' + esc(formatDocumento(lido.empresa.cnpj)) + '), e a empresa aberta é <b>' + esc(empresa.nome_principal) + '</b>: nada é importado aqui.'
+          + (outra ? ' <button type="button" class="fp-link" id="iAbrirOutra">Abrir ' + esc(outra.nome_principal) + ' e importar lá</button>' : '');
+      } else $('iAviso').textContent = '';
+      refazerPlano();
+    }
+    function refazerPlano() {
+      const p = planoDaImportacao(plan.lido.funcionarios, funcs);
+      plan.itens = p.itens; plan.fora = p.fora;
+      if (plan.outra) plan.itens.forEach(i => { i.marcado = false; });
+      desenharPlan();
+    }
+    function desenharPlan() {
+      const it = plan.itens, conta = a => it.filter(i => i.acao === a).length;
+      const nomeDe = id => (funcs.find(f => f.id === id) || {}).nome || '';
+      const oQue = i => {
+        if (i.acao === 'novo') return '<span class="fp-pt-ok">Entra no cadastro</span>';
+        if (i.acao === 'atualizar') return 'O valor muda: ' + esc(textoValor(i.func.valor, i.func.tipo_valor)) + ' → <b>' + esc(textoValor(i.valor, i.tipo_valor)) + '</b>' + (chaveDoNome(i.func.nome) !== chaveDoNome(i.nome) ? '<span class="fp-pt-sub">no cadastro como ' + esc(i.func.nome) + '</span>' : '');
+        if (i.acao === 'igual') return 'Já está no cadastro' + (chaveDoNome(i.func.nome) !== chaveDoNome(i.nome) ? ', como ' + esc(i.func.nome) : '');
+        if (i.acao === 'duvida') return '<span class="fp-pt-mal">Parecido com ' + esc(i.candidatos.map(nomeDe).join(' e ')) + ': cadastre à mão ou acerte o nome</span>';
+        return '<span class="fp-pt-mal">Sem o valor na planilha: preencha pra entrar</span>';
+      };
+      $('iLinhas').innerHTML = it.map((i, n) => {
+        const editavel = !plan.outra && i.acao !== 'duvida';
+        return '<tr data-n="' + n + '"><td class="fp-pt-marca"><input type="checkbox" data-marca' + (i.marcado ? ' checked' : '') + (editavel && ['novo', 'atualizar'].includes(i.acao) ? '' : ' disabled') + ' aria-label="Importar ' + esc(i.nome) + '"></td>'
+          + '<td><span class="fp-pt-nome">' + esc(i.nome) + '</span><span class="fp-pt-sub">linha ' + i.linha + '</span></td>'
+          + '<td><select class="input" data-tipo' + (editavel ? '' : ' disabled') + ' aria-label="Como ' + esc(i.nome) + ' recebe"><option value="hora"' + (i.tipo_valor === 'hora' ? ' selected' : '') + '>por hora</option><option value="mes"' + (i.tipo_valor === 'mes' ? ' selected' : '') + '>por mês</option></select></td>'
+          + '<td class="fp-num"><input type="text" class="input fp-q" data-valor inputmode="decimal" autocomplete="off" value="' + (i.valor != null ? fmtValor(centavos(i.valor)) : '') + '"' + (editavel ? '' : ' disabled') + ' aria-label="Valor de ' + esc(i.nome) + '"></td>'
+          + '<td>' + oQue(i) + '</td></tr>';
+      }).join('');
+      const l = plan.lido;
+      $('iResumo').innerHTML = '<b>' + it.length + '</b> na planilha (aba ' + esc(l.aba) + '): <b>' + conta('novo') + '</b> ' + (conta('novo') === 1 ? 'novo' : 'novos') + ', <b>' + conta('atualizar') + '</b> com o valor novo, <b>' + conta('igual') + '</b> já ' + (conta('igual') === 1 ? 'igual' : 'iguais')
+        + (conta('duvida') ? ', <b>' + conta('duvida') + '</b> com o nome parecido demais' : '') + (conta('sem_valor') ? ', <b>' + conta('sem_valor') + '</b> sem o valor' : '') + '.'
+        + (l.repetidos.length ? ' Repetido na planilha (fica o primeiro): ' + esc(l.repetidos.map(r => r.nome + ', linha ' + r.linha).join('; ')) + '.' : '')
+        + (l.antigas ? ' As ' + l.antigas + ' linhas das listas antigas, embaixo da lista de agora, ficaram de fora.' : '');
+      $('iFora').textContent = plan.fora.length ? 'No cadastro e não na planilha: ' + plan.fora.map(f => f.nome).join(', ') + '. Se saíram da empresa, marque a saída no cadastro de cada um.' : '';
+      $('iRevisao').hidden = false;
+      atualizarImportar();
+    }
+    function atualizarImportar() {
+      const n = plan && !plan.outra ? plan.itens.filter(i => i.marcado && ['novo', 'atualizar'].includes(i.acao)).length : 0;
+      $('iImportar').disabled = !n;
+      $('iImportar').textContent = !n ? 'Importar' : n === 1 ? 'Importar 1 funcionário' : 'Importar ' + n + ' funcionários';
+    }
+    $('iAviso').addEventListener('click', e => {
+      if (e.target.id !== 'iAbrirOutra' || !plan || !plan.outra || !plan.outra.id) return;
+      const lido = plan.lido, arquivo = plan.arquivo;
+      abrirEmpresa(plan.outra).then(() => { plan = { arquivo, lido, outra: null }; $('iAviso').textContent = 'Empresa trocada: ' + empresa.nome_principal + '.'; refazerPlano(); });
+    });
+    // mudar o valor ou o jeito de receber refaz o que acontece com a linha
+    $('iLinhas').addEventListener('change', e => {
+      const tr = e.target.closest('tr[data-n]'); if (!tr || !plan) return;
+      const i = plan.itens[Number(tr.dataset.n)];
+      if (e.target.matches('[data-marca]')) { i.marcado = e.target.checked; atualizarImportar(); return; }
+      if (e.target.matches('[data-tipo]')) i.tipo_valor = e.target.value;
+      if (e.target.matches('[data-valor]')) { const v = lerNumero(e.target.value); i.valor = v != null && isFinite(v) && v > 0 ? arred2(v) : null; }
+      if (i.func) { const igual = i.valor == null || (Number(i.func.valor) === Number(i.valor) && i.func.tipo_valor === i.tipo_valor); i.acao = igual ? 'igual' : 'atualizar'; i.marcado = !igual; }
+      else if (i.acao !== 'duvida') { i.acao = i.valor == null ? 'sem_valor' : 'novo'; i.marcado = i.valor != null; }
+      desenharPlan();
+    });
+    $('iImportar').addEventListener('click', async () => {
+      if (!plan || plan.outra || !empresa) return;
+      const marcados = plan.itens.filter(i => i.marcado && ['novo', 'atualizar'].includes(i.acao));
+      for (const i of marcados) {
+        const p = problemaDoFuncionario({ nome: i.nome, valor: i.valor, tipo_valor: i.tipo_valor, horas_semana: 44 });
+        if (p) { $('iErro').textContent = i.nome + ': ' + p.texto; return; }
+      }
+      const b = $('iImportar'); b.disabled = true; b.textContent = 'Importando…';
+      const obs = 'Importado da planilha ' + plan.arquivo + ' em ' + fmtData(HOJE) + '.';
+      const novos = marcados.filter(i => i.acao === 'novo').map(i => ({ cliente_id: empresa.id, nome: i.nome, tipo_valor: i.tipo_valor, valor: i.valor, horas_semana: 44, insalubridade: 0, observacao: obs }));
+      let erro = null, feitos = 0, mudados = 0;
+      if (novos.length) {
+        const { data, error } = await supabase.from('folha_funcionarios').insert(novos).select(COLS_F);
+        if (error) erro = error.message; else { (data || []).forEach(f => funcs.push(f)); feitos = (data || []).length; }
+      }
+      for (const i of marcados.filter(x => x.acao === 'atualizar')) {
+        if (erro) break;
+        const { data, error } = await supabase.from('folha_funcionarios').update({ valor: i.valor, tipo_valor: i.tipo_valor }).eq('id', i.func.id).select(COLS_F).single();
+        if (error) { erro = error.message; break; }
+        const k = funcs.findIndex(f => f.id === i.func.id); if (k >= 0) funcs[k] = data || { ...funcs[k], valor: i.valor, tipo_valor: i.tipo_valor };
+        mudados++;
+      }
+      funcs.sort((a, c) => String(a.nome).localeCompare(String(c.nome), 'pt-BR'));
+      if (feitos) { comFuncionarios.set(empresa.id, (comFuncionarios.get(empresa.id) || 0) + feitos); atalhos(); }
+      render();
+      $('iErro').textContent = erro ? 'Parou no meio: ' + erro + ' O que já foi gravado ficou.' : '';
+      $('iAviso').textContent = (feitos || mudados) ? 'Pronto: ' + [feitos ? feitos + (feitos === 1 ? ' cadastrado' : ' cadastrados') : '', mudados ? mudados + (mudados === 1 ? ' com o valor novo' : ' com o valor novo') : ''].filter(Boolean).join(' e ') + '.' : '';
+      refazerPlano();
     });
 
     // ---------- a empresa do endereço (?cliente=) ou a última aberta neste navegador ----------
