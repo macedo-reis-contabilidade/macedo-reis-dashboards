@@ -94,13 +94,13 @@ def main():
         aviso = p.inner_text('#avisoRep')
         ok(p.is_visible('#avisoRep') and 'Um alvará está cadastrado mais de uma vez' in aviso and 'Ver os repetidos' in aviso, f'1. o aviso em cima da lista ({aviso!r})')
         ok(repetidos_na_tela(p) == ['a1', 'a2'], f'1. a marca "Repetido" nos dois, e só neles ({repetidos_na_tela(p)})')
-        ok(len(ids(p)) == 6, f'1. a lista inteira segue na tela ({len(ids(p))})')
+        ok(len(ids(p)) == 5, f'1. a lista inteira segue na tela, sem o dos Bombeiros, que tem a aba dele ({len(ids(p))})')
         p.click('#btnVerRep'); p.wait_for_timeout(200)
         ok(sorted(ids(p)) == ['a1', 'a2'] and 'Ver todos' in p.inner_text('#avisoRep') and p.locator('.fa-focus-card.is-active').count() == 0, f'1. "Ver os repetidos": só os dois ({ids(p)})')
         p.click('#btnVerRep'); p.wait_for_timeout(200)
-        ok(len(ids(p)) == 6 and p.get_attribute('.fa-focus-card.is-active', 'data-f') == 'todos', '1. "Ver todos" volta pra lista inteira')
+        ok(len(ids(p)) == 5 and p.get_attribute('.fa-focus-card.is-active', 'data-f') == 'todos', '1. "Ver todos" volta pra lista inteira')
         p.click('#btnVerRep'); p.click('.fa-focus-card[data-f="vigentes"]'); p.wait_for_timeout(200)
-        ok(len(ids(p)) == 6 and 'Ver os repetidos' in p.inner_text('#avisoRep'), '1. clicar num filtro do alto sai dos repetidos')
+        ok(len(ids(p)) == 5 and 'Ver os repetidos' in p.inner_text('#avisoRep'), '1. clicar num filtro do alto sai dos repetidos')
         p.click('.fa-focus-card[data-f="todos"]')
 
         print('2. Novo alvará igual a um que já existe')
@@ -207,7 +207,7 @@ def main():
         p.click('.alv-card[data-id="a2"]'); p.wait_for_timeout(500)
         resposta['aceitar'] = True
         p.click('#dExcluir'); p.wait_for_timeout(700)
-        ok(not any(a['id'] == 'a2' for a in banco(p)) and not p.is_visible('#avisoRep') and repetidos_na_tela(p) == [] and len(ids(p)) == len(banco(p)),
+        ok(not any(a['id'] == 'a2' for a in banco(p)) and not p.is_visible('#avisoRep') and repetidos_na_tela(p) == [] and len(ids(p)) == len([a for a in banco(p) if 'Bombeiros' not in (a['tipo'] or '')]),
            f"7. excluída a cópia, o aviso e a marca somem e a lista volta inteira (a2 no banco {any(a['id'] == 'a2' for a in banco(p))}, aviso {p.is_visible('#avisoRep')}, marcados {repetidos_na_tela(p)}, tela {len(ids(p))}, banco {len(banco(p))}, dialogos {dialogos[-2:]})")
 
         print('8. Texto de fora')
@@ -222,7 +222,9 @@ def main():
         p.evaluate("""() => sessionStorage.setItem('alv_extra', JSON.stringify([{ de: 'a1', id: 'a7', numero: '219-270' }, { de: 'a4', id: 'a8', numero: 'a-00035634-aa-001' }]))""")
         p.reload(); p.wait_for_selector('#lista .alv-card', timeout=8000)
         aviso = p.inner_text('#avisoRep')
-        ok('2 alvarás estão cadastrados mais de uma vez' in aviso and repetidos_na_tela(p) == ['a1', 'a2', 'a4', 'a7', 'a8'], f'9. o aviso conta os alvarás, não as linhas: o 219270 três vezes e o AVCB duas ({aviso!r}, {repetidos_na_tela(p)})')
+        ok('2 alvarás estão cadastrados mais de uma vez' in aviso and repetidos_na_tela(p) == ['a1', 'a2', 'a7'], f'9. o aviso conta os alvarás, não as linhas: o 219270 três vezes e o AVCB duas ({aviso!r}, no Todos {repetidos_na_tela(p)})')
+        p.click('#btnVerRep'); p.wait_for_timeout(200)
+        ok(repetidos_na_tela(p) == ['a1', 'a2', 'a4', 'a7', 'a8'], f'9. "Ver os repetidos" mostra também os dos Bombeiros ({repetidos_na_tela(p)})')
         p.evaluate("() => sessionStorage.removeItem('alv_extra')")
         b.close()
     srv.shutdown()

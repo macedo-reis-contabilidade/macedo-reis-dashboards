@@ -196,9 +196,14 @@ const TELAS = {
   'contabil-dre.html': { nome: 'DRE do cliente' }, 'fator-r.html': { nome: 'Fator R' },
   'societario-alvaras.html': { nome: 'Alvarás', exemplos: ['Quais alvarás vencem nos próximos 60 dias?', 'Algum alvará vencido?'],
     dica: async () => {
-      const hoje = hojeISO();
-      const [venc, breve] = await Promise.all([contar(supabase.from('alvaras').select('id', { count: 'exact', head: true }).lt('vencimento', hoje)),
-        contar(supabase.from('alvaras').select('id', { count: 'exact', head: true }).gte('vencimento', hoje).lte('vencimento', maisDias(hoje, 60)))]);
+      // só os do escritório: os dos Bombeiros ficam de fora (desses o escritório só avisa o cliente), como na tela, pela
+      // regra de assets/js/alvaras-abas.js — o vencido sem o "a confirmar" e o encaminhado, o que vence sem o em renovação
+      const hoje = hojeISO(), ate = maisDias(hoje, 60);
+      const { data, error } = await supabase.from('alvaras').select('id, tipo, orgao, status, vencimento').lte('vencimento', ate);
+      if (error) return null;
+      const { ehDosBombeiros, vencido, venceAte } = await import('./alvaras-abas.js');
+      const doEscritorio = (data || []).filter(a => !ehDosBombeiros(a));
+      const venc = doEscritorio.filter(a => vencido(a, hoje)).length, breve = doEscritorio.filter(a => venceAte(a, hoje, ate)).length;
       const partes = [venc ? qtd(venc, 'alvará vencido', 'alvarás vencidos') : '', breve ? qtd(breve, 'vence nos próximos 60 dias', 'vencem nos próximos 60 dias') : ''].filter(Boolean);
       return partes.length ? { texto: partes.join(' e ') + '.', exemplos: ['Quais alvarás vencem nos próximos 60 dias?'] } : null;
     } },

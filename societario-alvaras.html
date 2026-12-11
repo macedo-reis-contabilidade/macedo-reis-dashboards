@@ -32,16 +32,18 @@
         </div>
         <div class="eyebrow">Controle de alvarás</div>
         <h1>Alvarás</h1>
-        <p>Acompanhe cada alvará do início ao fim. Registre os andamentos na linha do tempo — útil para os processos que andam, param e voltam a andar.</p>
+        <p>Acompanhe cada alvará do início ao fim. Registre os andamentos na linha do tempo — útil para os processos que andam, param e voltam a andar. Os dos Bombeiros ficam numa aba só deles: desses, o escritório só avisa o cliente do vencimento.</p>
       </div>
 
       <div class="fa-focus">
-        <button class="fa-focus-card fc-danger" data-f="vencidos"><span class="fc-num" id="cVenc">0</span><span class="fc-lbl">Vencidos</span></button>
-        <button class="fa-focus-card" data-f="prox30"><span class="fc-num" id="cProx">0</span><span class="fc-lbl">Vencem em 30 dias</span></button>
-        <button class="fa-focus-card" data-f="vigentes"><span class="fc-num" id="cVig">0</span><span class="fc-lbl">Vigentes</span></button>
-        <button class="fa-focus-card" data-f="renovacao"><span class="fc-num" id="cRenov">0</span><span class="fc-lbl">Em renovação</span></button>
-        <button class="fa-focus-card" data-f="aconfirmar"><span class="fc-num" id="cAConf">0</span><span class="fc-lbl">A confirmar</span></button>
-        <button class="fa-focus-card is-active" data-f="todos"><span class="fc-num" id="cTodos">0</span><span class="fc-lbl">Todos</span></button>
+        <button class="fa-focus-card fc-danger" data-f="vencidos" aria-pressed="false"><span class="fc-num" id="cVenc">0</span><span class="fc-lbl">Vencidos</span></button>
+        <button class="fa-focus-card" data-f="prox30" aria-pressed="false"><span class="fc-num" id="cProx">0</span><span class="fc-lbl">Vencem em 30 dias</span></button>
+        <button class="fa-focus-card" data-f="vigentes" aria-pressed="false"><span class="fc-num" id="cVig">0</span><span class="fc-lbl">Vigentes</span></button>
+        <button class="fa-focus-card" data-f="renovacao" aria-pressed="false"><span class="fc-num" id="cRenov">0</span><span class="fc-lbl">Em renovação</span></button>
+        <button class="fa-focus-card" data-f="encaminhados" aria-pressed="false"><span class="fc-num" id="cEnc">0</span><span class="fc-lbl">Encaminhados (1ª vez)</span></button>
+        <button class="fa-focus-card" data-f="aconfirmar" aria-pressed="false"><span class="fc-num" id="cAConf">0</span><span class="fc-lbl">A confirmar</span></button>
+        <button class="fa-focus-card is-active" data-f="todos" aria-pressed="true"><span class="fc-num" id="cTodos">0</span><span class="fc-lbl">Todos</span></button>
+        <button class="fa-focus-card fc-bomb" data-f="bombeiros" aria-pressed="false"><span class="fc-num" id="cBomb">0</span><span class="fc-lbl">Bombeiros (só avisar)</span></button>
       </div>
 
       <div class="toolbar">
@@ -54,6 +56,8 @@
       </div>
 
       <div id="avisoRep" class="alv-rep-aviso" role="status" hidden></div>
+      <div id="notaAba" class="alv-nota" hidden></div>
+      <div id="outraAba" class="alv-outra" role="status" hidden></div>
       <div id="lista"></div>
       <div id="vazio" class="empty-state" hidden>Nenhum alvará neste filtro.</div>
     </main>
@@ -64,7 +68,14 @@
     <div class="fa-modal">
       <div class="fa-modal-head"><h3>Novo alvará</h3><button class="fa-modal-close" id="nClose">&times;</button></div>
       <div class="fa-modal-body">
-        <div class="alv-extrai">
+        <label class="fa-field"><span>Situação</span>
+          <select id="nSituacao" class="input">
+            <option value="vigente">Já emitido</option>
+            <option value="encaminhado">Encaminhado: o primeiro alvará, ainda não emitido</option>
+          </select>
+        </label>
+        <div id="nEncHint" class="alv-enc-hint" hidden>Fica na aba <b>Encaminhados (1ª vez)</b>. Quando o alvará sair, abra ele aqui e clique em <b>Alvará emitido</b>: aí entram o número e o vencimento.</div>
+        <div class="alv-extrai" id="aBloco">
           <input type="file" id="aDoc" accept=".pdf,image/*" multiple hidden>
           <div class="alv-extrai-row">
             <button type="button" class="btn btn-ghost btn-sm" id="aBtnEscolher">Anexar alvará (PDF/imagem)</button>
@@ -83,15 +94,15 @@
           <input type="text" id="nTipoOutro" class="input" placeholder="Descreva o tipo de alvará">
         </label>
         <div class="fa-field-row">
-          <label class="fa-field"><span>Número do alvará</span><input type="text" id="nNumero" class="input"></label>
+          <label class="fa-field" id="nNumeroWrap"><span>Número do alvará</span><input type="text" id="nNumero" class="input"></label>
           <label class="fa-field"><span>Órgão emissor</span><input type="text" id="nOrgao" class="input" placeholder="Ex.: Prefeitura, Bombeiros, Vigilância…"></label>
         </div>
         <div id="nRepetido" class="alv-repetido" role="alert" hidden></div>
         <div class="fa-field-row">
           <label class="fa-field"><span>Cidade</span><input type="text" id="nCidade" class="input"></label>
-          <label class="fa-field"><span>Responsável * <i style="font-style:normal;color:var(--text-dim)">(a tarefa de renovação vai pra agenda dela)</i></span><select id="nResp" class="input"><option value="">— escolha —</option></select></label>
+          <label class="fa-field"><span>Responsável * <i id="nRespDica" style="font-style:normal;color:var(--text-dim)">(a tarefa de renovação vai pra agenda dela)</i></span><select id="nResp" class="input"><option value="">— escolha —</option></select></label>
         </div>
-        <div class="fa-field-row">
+        <div class="fa-field-row" id="nVencRow">
           <label class="fa-field"><span>Vencimento</span><input type="date" id="nVenc" class="input"></label>
           <label class="fa-field"><span>Recorrência</span>
             <select id="nRecorr" class="input">
@@ -126,6 +137,7 @@
             <select id="dStatus" class="input">
               <option value="vigente">Vigente</option>
               <option value="em_renovacao">Em renovação</option>
+              <option value="encaminhado">Encaminhado (1ª vez)</option>
               <option value="a_confirmar">A confirmar</option>
             </select>
           </label>
@@ -155,6 +167,7 @@
         <div class="alv-acoes">
           <button class="btn btn-ghost btn-sm" id="dSalvar">Salvar alterações</button>
           <button class="btn btn-sm alv-btn-ok" id="dRenovar">Renovar</button>
+          <button class="btn btn-sm alv-btn-ok" id="dEmitido" hidden>Alvará emitido</button>
         </div>
 
         <hr class="alv-hr">
@@ -175,6 +188,9 @@
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
     // o alvará repetido (12/11/2026, pedido da Adaini): a mesma empresa não fica com dois alvarás de mesmo tipo e número
     import { repetidosDe, emDobro, descreverAlvara, chaveDoNumero } from './assets/js/alvaras-repetidos.js';
+    // as abas (11/12/2026, pedido da Adaini): os dos Bombeiros numa aba só deles, fora do Todos e dos outros números do alto,
+    // e o primeiro alvará encaminhado (ainda não emitido) na aba Encaminhados (1ª vez)
+    import { ehDosBombeiros, STATUS, naAba, contarAbas, situacaoDaLinha, encaminhado as ehEncaminhado, vencido as estaVencido } from './assets/js/alvaras-abas.js';
 
     const TIPOS = [
       'Alvará de Funcionamento',
@@ -238,9 +254,12 @@
     document.getElementById('btnLogout').addEventListener('click', signOut);
 
     // Foco
+    function marcarAba(){
+      document.querySelectorAll('.fa-focus-card').forEach(x => { const on = x.dataset.f === filtro; x.classList.toggle('is-active', on); x.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+    }
     document.querySelectorAll('.fa-focus-card').forEach(c => c.addEventListener('click', () => {
       filtro = c.dataset.f;
-      document.querySelectorAll('.fa-focus-card').forEach(x => x.classList.toggle('is-active', x === c));
+      marcarAba();
       render();
     }));
     searchInput.addEventListener('input', render);
@@ -269,33 +288,43 @@
     }
 
     function nomeEmpresa(a){ return (a.clientes && a.clientes.nome_principal) || clientesNome[a.cliente_id] || '— sem empresa —'; }
-    function aConfirmar(a){ return a.status === 'a_confirmar'; }
-    function emRenovacao(a){ return a.status === 'em_renovacao'; }
-    function vencido(a){ return !aConfirmar(a) && a.vencimento && a.vencimento < hojeStr; }
-    function vigente(a){ return !aConfirmar(a) && !emRenovacao(a) && !vencido(a); }
-    function venceEm30(a){ return vigente(a) && a.vencimento && a.vencimento <= em30Str; }
+    const DATAS = { hoje: hojeStr, em30: em30Str };
+    const vencido = a => estaVencido(a, hojeStr);
+    const rotuloRenovar = a => ehDosBombeiros(a) ? 'Registrar o vencimento novo' : 'Renovar';
 
     function atualizarContadores(){
-      document.getElementById('cVenc').textContent = alvaras.filter(vencido).length;
-      document.getElementById('cProx').textContent = alvaras.filter(venceEm30).length;
-      document.getElementById('cRenov').textContent = alvaras.filter(emRenovacao).length;
-      document.getElementById('cAConf').textContent = alvaras.filter(aConfirmar).length;
-      document.getElementById('cVig').textContent = alvaras.filter(vigente).length;
-      document.getElementById('cTodos').textContent = alvaras.length;
+      const c = contarAbas(alvaras, DATAS);
+      [['cVenc', 'vencidos'], ['cProx', 'prox30'], ['cVig', 'vigentes'], ['cRenov', 'renovacao'], ['cEnc', 'encaminhados'],
+       ['cAConf', 'aconfirmar'], ['cTodos', 'todos'], ['cBomb', 'bombeiros']].forEach(([id, aba]) => { document.getElementById(id).textContent = c[aba]; });
     }
 
+    // os repetidos são de todos (os dos Bombeiros também); as abas, pela regra de assets/js/alvaras-abas.js
     function aplicaFiltro(a){
-      if (filtro==='vencidos') return vencido(a);
-      if (filtro==='prox30') return venceEm30(a);
-      if (filtro==='renovacao') return emRenovacao(a);
-      if (filtro==='aconfirmar') return aConfirmar(a);
-      if (filtro==='vigentes') return vigente(a);
       if (filtro==='repetidos') return dobro.has(a.id);
-      return true;
+      return naAba(a, filtro, DATAS);
     }
     function voltarParaTodos(){
       filtro = 'todos';
-      document.querySelectorAll('.fa-focus-card').forEach(x => x.classList.toggle('is-active', x.dataset.f === 'todos'));
+      marcarAba();
+    }
+    // o texto de cada aba que pede explicação, em cima da lista
+    const NOTAS = {
+      bombeiros: 'Alvarás dos Bombeiros: o escritório não encaminha a renovação. Quando o vencimento está aqui, é só avisar o cliente.',
+      encaminhados: 'O primeiro alvará da empresa, já encaminhado e ainda não emitido. Quando sair, abra e clique em Alvará emitido: aí entram o número e o vencimento.'
+    };
+    const busca = (a, q) => (nomeEmpresa(a)+' '+(a.tipo||'')+' '+(a.cidade||'')+' '+(a.numero||'')+' '+(a.orgao||'')).toLowerCase().includes(q);
+    function renderNotas(q){
+      const nota = document.getElementById('notaAba');
+      nota.hidden = !NOTAS[filtro]; nota.textContent = NOTAS[filtro] || '';
+      // a busca acha também o que ficou do outro lado (os dos Bombeiros, ou os do escritório): o atalho pra lá
+      const outra = document.getElementById('outraAba');
+      const destino = filtro === 'bombeiros' ? 'todos' : 'bombeiros';
+      const n = q && filtro !== 'repetidos' ? alvaras.filter(a => naAba(a, destino, DATAS) && busca(a, q)).length : 0;
+      if (!n) { outra.hidden = true; outra.innerHTML = ''; return; }
+      outra.hidden = false;
+      outra.innerHTML = '<span>' + (n === 1 ? 'Mais 1 alvará' : 'Mais ' + n + ' alvarás') + ' com essa busca na aba ' + (destino === 'bombeiros' ? 'Bombeiros' : 'Todos') + '.</span>'
+        + '<button type="button" class="btn btn-ghost btn-sm" id="btnOutraAba">Ver lá</button>';
+      document.getElementById('btnOutraAba').addEventListener('click', () => { filtro = destino; marcarAba(); render(); });
     }
     // o aviso em cima da lista: quantos estão em dobro, com o atalho pra ver só eles (um ao lado do outro) e excluir o que sobra
     function renderAvisoRep(){
@@ -308,7 +337,7 @@
         + '<button type="button" class="btn btn-ghost btn-sm" id="btnVerRep">' + (vendo ? 'Ver todos' : 'Ver os repetidos') + '</button>';
       document.getElementById('btnVerRep').addEventListener('click', () => {
         if (filtro === 'repetidos') voltarParaTodos();
-        else { filtro = 'repetidos'; document.querySelectorAll('.fa-focus-card').forEach(x => x.classList.remove('is-active')); }
+        else { filtro = 'repetidos'; marcarAba(); }
         render();
       });
     }
@@ -316,22 +345,20 @@
     function render(){
       const q = searchInput.value.trim().toLowerCase();
       renderAvisoRep();
+      renderNotas(q);
       let itens = alvaras.filter(aplicaFiltro);
       // nos repetidos, os iguais ficam um ao lado do outro
       if (filtro === 'repetidos') itens = [...itens].sort((a, b) => (nomeEmpresa(a) + '|' + (a.tipo || '') + '|' + chaveDoNumero(a.numero)).localeCompare(nomeEmpresa(b) + '|' + (b.tipo || '') + '|' + chaveDoNumero(b.numero), 'pt-BR'));
-      if (q) itens = itens.filter(a =>
-        (nomeEmpresa(a)+' '+(a.tipo||'')+' '+(a.cidade||'')+' '+(a.numero||'')+' '+(a.orgao||'')).toLowerCase().includes(q)
-      );
+      if (q) itens = itens.filter(a => busca(a, q));
       if (!itens.length){ elLista.innerHTML=''; elVazio.hidden=false; return; }
       elVazio.hidden = true;
+      const PILL = { vencido: 'pill-venc', encaminhado: 'pill-enc', a_confirmar: 'pill-conf', em_renovacao: 'pill-renov', vigente: 'pill-vig' };
       elLista.innerHTML = itens.map(a => {
-        const pill = vencido(a) ? '<span class="pill pill-venc">Vencido</span>'
-          : a.status==='a_confirmar' ? '<span class="pill pill-conf">A confirmar</span>'
-          : a.status==='em_renovacao' ? '<span class="pill pill-renov">Em renovação</span>'
-          : '<span class="pill pill-vig">Vigente</span>';
+        const sit = situacaoDaLinha(a, hojeStr);
+        const pill = `<span class="pill ${PILL[sit.chave]}">${escapeHtml(sit.texto)}</span>`;
         const rec = (a.recorrencia && a.recorrencia!=='nenhuma') ? `<span class="alv-recorr">↻ ${RECOR_LBL[a.recorrencia]}</span>` : '';
         const vencCls = vencido(a) ? 'alv-venc-atras' : '';
-        const vencTxt = a.vencimento ? `Vence ${fmtData(a.vencimento)}` : 'Sem vencimento';
+        const vencTxt = a.vencimento ? `Vence ${fmtData(a.vencimento)}` : ehEncaminhado(a) ? 'Aguardando a emissão' : 'Sem vencimento';
         return `<div class="alv-card" data-id="${a.id}">
           <div class="alv-top">
             <span class="alv-tipo">${escapeHtml(a.tipo||'Alvará')}</span>
@@ -374,7 +401,9 @@
     }
     const tipoDoNovo = () => { const t = document.getElementById('nTipo').value; return t === '__outro__' ? document.getElementById('nTipoOutro').value.trim() : t; };
     function conferirNovo(lista = alvaras){
-      const rep = repetidosDe(lista, { cliente_id: document.getElementById('nCliente').value, tipo: tipoDoNovo(), numero: document.getElementById('nNumero').value });
+      // o encaminhado ainda não tem número: nada a conferir
+      const rep = document.getElementById('nSituacao').value === 'encaminhado' ? { iguais: [], outroTipo: [] }
+        : repetidosDe(lista, { cliente_id: document.getElementById('nCliente').value, tipo: tipoDoNovo(), numero: document.getElementById('nNumero').value });
       mostrarRepetido(document.getElementById('nRepetido'), rep);
       return rep;
     }
@@ -418,6 +447,8 @@
       ovNovo.classList.remove('is-open');
       ['nCliente','nTipo','nTipoOutro','nNumero','nOrgao','nCidade','nResp','nVenc','nLink','nObs'].forEach(id=>document.getElementById(id).value='');
       document.getElementById('nRecorr').value='nenhuma';
+      document.getElementById('nSituacao').value='vigente';
+      ajustarSituacaoNovo();
       document.getElementById('nTipoOutroWrap').hidden = true;
       mostrarRepetido(document.getElementById('nRepetido'), { iguais: [], outroTipo: [] });
       // o bloco "Anexar alvará" também zera: arquivo, lista, status e o botão Ler e preencher
@@ -431,6 +462,17 @@
     document.getElementById('nTipo').addEventListener('change', e => {
       document.getElementById('nTipoOutroWrap').hidden = (e.target.value !== '__outro__');
     });
+    // a situação do novo: já emitido, ou o primeiro alvará encaminhado (sem número e sem vencimento ainda, e sem a leitura do documento)
+    function ajustarSituacaoNovo(){
+      const enc = document.getElementById('nSituacao').value === 'encaminhado';
+      document.getElementById('nEncHint').hidden = !enc;
+      document.getElementById('aBloco').hidden = enc;
+      document.getElementById('nNumeroWrap').hidden = enc;
+      document.getElementById('nVencRow').hidden = enc;
+      document.getElementById('nRespDica').textContent = enc ? '(quem acompanha até o alvará sair)' : '(a tarefa de renovação vai pra agenda dela)';
+      conferirNovo();
+    }
+    document.getElementById('nSituacao').addEventListener('change', ajustarSituacaoNovo);
     document.getElementById('nCliente').addEventListener('change', e => {
       const cid = e.target.value;
       if (cid && clientesCidade[cid] && !document.getElementById('nCidade').value) {
@@ -533,35 +575,45 @@
       if (tipo==='__outro__') tipo = document.getElementById('nTipoOutro').value.trim();
       if (!cliente_id) { alert('Selecione a empresa.'); return; }
       if (!tipo) { alert('Informe o tipo de alvará.'); return; }
-      if (!document.getElementById('nResp').value) { alert('Escolha o responsável — a tarefa de renovação vai pra agenda dessa pessoa.'); return; }
-      // o alvará repetido: confere no banco (outra pessoa pode ter acabado de cadastrar o mesmo)
-      const { data: daEmpresa, error: eRep } = await supabase.from('alvaras').select(COLUNAS_REP).eq('cliente_id', cliente_id);
-      const rep = conferirNovo(eRep ? alvaras : (daEmpresa || []));
-      if (rep.iguais.length) { document.getElementById('nNumero').focus(); document.getElementById('nRepetido').scrollIntoView({ block: 'center' }); return; }
-      if (rep.outroTipo.length && !perguntaOutroTipo(document.getElementById('nNumero').value, rep.outroTipo[0])) return;
+      const enc = document.getElementById('nSituacao').value === 'encaminhado';
+      if (!document.getElementById('nResp').value) { alert(enc ? 'Escolha o responsável: quem acompanha até o alvará sair.' : 'Escolha o responsável — a tarefa de renovação vai pra agenda dessa pessoa.'); return; }
+      if (!enc) {
+        // o alvará repetido: confere no banco (outra pessoa pode ter acabado de cadastrar o mesmo)
+        const { data: daEmpresa, error: eRep } = await supabase.from('alvaras').select(COLUNAS_REP).eq('cliente_id', cliente_id);
+        const rep = conferirNovo(eRep ? alvaras : (daEmpresa || []));
+        if (rep.iguais.length) { document.getElementById('nNumero').focus(); document.getElementById('nRepetido').scrollIntoView({ block: 'center' }); return; }
+        if (rep.outroTipo.length && !perguntaOutroTipo(document.getElementById('nNumero').value, rep.outroTipo[0])) return;
+      }
 
       const btn = document.getElementById('nSalvar');
       btn.disabled = true; btn.innerHTML = '<span class="spinner spinner-sm"></span>Salvando...';
+      // o encaminhado entra sem número e sem vencimento (entram no "Alvará emitido"); sem vencimento, não há tarefa de renovação
       const novo = {
         cliente_id, tipo,
-        numero: document.getElementById('nNumero').value.trim() || null,
+        numero: enc ? null : (document.getElementById('nNumero').value.trim() || null),
         orgao: document.getElementById('nOrgao').value.trim() || null,
         cidade: document.getElementById('nCidade').value.trim() || null,
         responsavel: document.getElementById('nResp').value.trim() || null,
-        vencimento: document.getElementById('nVenc').value || null,
-        recorrencia: document.getElementById('nRecorr').value,
+        vencimento: enc ? null : (document.getElementById('nVenc').value || null),
+        recorrencia: enc ? 'nenhuma' : document.getElementById('nRecorr').value,
         link_drive: document.getElementById('nLink').value.trim() || null,
         observacoes: document.getElementById('nObs').value.trim() || null,
-        status: 'vigente'
+        status: enc ? 'encaminhado' : 'vigente'
       };
       const { data: ins, error } = await supabase.from('alvaras').insert(novo).select('id').single();
       btn.disabled = false; btn.textContent = 'Cadastrar alvará';
       if (error) { alert('Erro ao salvar: ' + error.message); return; }
-      await supabase.from('alvara_historico').insert({ alvara_id: ins.id, descricao: 'Alvará cadastrado.', autor: usuarioEmail });
+      await supabase.from('alvara_historico').insert({ alvara_id: ins.id, descricao: enc ? 'Cadastrado como o primeiro alvará da empresa: encaminhado, ainda não emitido.' : 'Alvará cadastrado.', autor: usuarioEmail });
       const selCli = document.getElementById('nCliente');
       const nomeCli = selCli.selectedOptions && selCli.selectedOptions[0] ? selCli.selectedOptions[0].textContent : '';
       fecharNovo();
       await carregar();
+      // o novo fora da aba aberta (o dos Bombeiros fora do Todos, o encaminhado fora dos Vigentes): a tela vai pra aba dele
+      const gravado = alvaras.find(a => a.id === ins.id);
+      if (gravado && !aplicaFiltro(gravado)) {
+        filtro = ehDosBombeiros(gravado) ? 'bombeiros' : ehEncaminhado(gravado) ? 'encaminhados' : 'todos';
+        marcarAba(); render();
+      }
     });
 
     /* ---------- PONTE COM A AGENDA: tarefa de renovação 60 dias antes ---------- */
@@ -581,7 +633,7 @@
       const a = alvAtual;
       document.getElementById('dTipo').textContent = a.tipo || 'Alvará';
       document.getElementById('dEmpresa').textContent = nomeEmpresa(a);
-      document.getElementById('dStatus').value = ['vigente','em_renovacao','a_confirmar'].includes(a.status) ? a.status : 'vigente';
+      document.getElementById('dStatus').value = Object.keys(STATUS).includes(a.status) ? a.status : 'vigente';
       document.getElementById('dVenc').value = a.vencimento ? String(a.vencimento).slice(0,10) : '';
       document.getElementById('dNumero').value = a.numero || '';
       document.getElementById('dOrgao').value = a.orgao || '';
@@ -594,13 +646,32 @@
       if (a.link_drive) { dLinkAbrir.href = hrefWeb(a.link_drive); dLinkAbrir.style.display = 'inline-block'; }
       else { dLinkAbrir.removeAttribute('href'); dLinkAbrir.style.display = 'none'; }
 
-      const banner = document.getElementById('dConcBanner');
-      if (vencido(a)) { banner.hidden = false; banner.className = 'alv-venc-banner'; banner.textContent = 'Vencido em ' + fmtData(a.vencimento) + ' — precisa renovar.'; }
-      else { banner.hidden = true; banner.className = 'alv-conc-banner'; }
-
+      ajustarDetalhe(a);
       conferirDetalhe();
       ovDet.classList.add('is-open');
       await carregarTimeline(id);
+    }
+
+    // o aviso e os botões da janela: o encaminhado sai pelo "Alvará emitido"; o dos Bombeiros o escritório não renova
+    // (só avisa o cliente e registra o vencimento novo, quando sabe)
+    function ajustarDetalhe(a){
+      const banner = document.getElementById('dConcBanner');
+      const bomb = ehDosBombeiros(a), enc = ehEncaminhado(a);
+      let cls = '', txt = '';
+      if (vencido(a)) {
+        cls = 'alv-venc-banner';
+        txt = 'Vencido em ' + fmtData(a.vencimento) + (bomb ? '. É dos Bombeiros: avise o cliente e, se ele já renovou, registre o vencimento novo.' : ' — precisa renovar.');
+      } else if (enc) {
+        cls = 'alv-enc-banner';
+        txt = 'O primeiro alvará da empresa, encaminhado e ainda não emitido. Quando sair, preencha o número e o vencimento e clique em Alvará emitido.';
+      } else if (bomb) {
+        cls = 'alv-enc-banner';
+        txt = 'Alvará dos Bombeiros: o escritório não encaminha a renovação. Quando o vencimento chegar, é só avisar o cliente.';
+      }
+      banner.hidden = !txt; banner.className = cls || 'alv-conc-banner'; banner.textContent = txt;
+      const renovar = document.getElementById('dRenovar');
+      renovar.hidden = enc; renovar.textContent = rotuloRenovar(a);
+      document.getElementById('dEmitido').hidden = !enc;
     }
 
     async function carregarTimeline(alvId){
@@ -648,11 +719,12 @@
       btn.disabled = true; btn.innerHTML = '<span class="spinner spinner-sm"></span>';
       const { error } = await supabase.from('alvaras').update(patch).eq('id', alvAtual.id);
       if (!error && statusMudou) {
-        await supabase.from('alvara_historico').insert({ alvara_id: alvAtual.id, descricao: 'Status alterado para: ' + ({vigente:'Vigente', em_renovacao:'Em renovação', a_confirmar:'A confirmar'}[novoStatus] || novoStatus) + '.', autor: usuarioEmail });
+        await supabase.from('alvara_historico').insert({ alvara_id: alvAtual.id, descricao: 'Status alterado para: ' + (STATUS[novoStatus] || novoStatus) + '.', autor: usuarioEmail });
       }
       btn.disabled = false; btn.textContent = 'Salvar alterações';
       if (error) { alert('Erro ao salvar: ' + error.message); return; }
       Object.assign(alvAtual, patch);
+      ajustarDetalhe(alvAtual);
       await carregar();
       if (statusMudou) await carregarTimeline(alvAtual.id);
     });
@@ -682,9 +754,45 @@
       if (!error) {
         await supabase.from('alvara_historico').insert({ alvara_id: alvAtual.id, descricao: 'Renovado: vencimento ' + antiga + ' → ' + fmtData(novaData) + '.', autor: usuarioEmail });
       }
-      btn.disabled = false; btn.textContent = 'Renovar';
+      btn.disabled = false; btn.textContent = rotuloRenovar(alvAtual);
       if (error) { alert('Erro ao renovar: ' + error.message); return; }
       Object.assign(alvAtual, patch);
+      document.getElementById('dStatus').value = 'vigente';
+      ajustarDetalhe(alvAtual);
+      await carregar();
+      await carregarTimeline(alvAtual.id);
+    });
+
+    // o primeiro alvará saiu: vira vigente, com o número e o vencimento da janela (com vencimento e responsável, o banco
+    // cria a tarefa de renovação, um mês antes)
+    document.getElementById('dEmitido').addEventListener('click', async () => {
+      if (!alvAtual) return;
+      const numero = document.getElementById('dNumero').value.trim(), venc = document.getElementById('dVenc').value;
+      if (!numero && !venc && !confirm('O alvará está sem número e sem vencimento. Marcar como emitido mesmo assim?')) return;
+      if (await barrarNoDetalhe()) return;
+      const patch = {
+        status: 'vigente',
+        vencimento: venc || null,
+        numero: numero || null,
+        orgao: document.getElementById('dOrgao').value.trim() || null,
+        responsavel: document.getElementById('dResp').value.trim() || null,
+        recorrencia: document.getElementById('dRecorr').value,
+        cidade: document.getElementById('dCidade').value.trim() || null,
+        link_drive: document.getElementById('dLink').value.trim() || null,
+        observacoes: document.getElementById('dObs').value.trim() || null
+      };
+      const btn = document.getElementById('dEmitido');
+      btn.disabled = true; btn.innerHTML = '<span class="spinner spinner-sm"></span>';
+      const { error } = await supabase.from('alvaras').update(patch).eq('id', alvAtual.id);
+      if (!error) {
+        const partes = [numero ? 'nº ' + numero : '', venc ? 'vence em ' + fmtData(venc) : 'sem vencimento'].filter(Boolean);
+        await supabase.from('alvara_historico').insert({ alvara_id: alvAtual.id, descricao: 'Alvará emitido: ' + partes.join(', ') + '.', autor: usuarioEmail });
+      }
+      btn.disabled = false; btn.textContent = 'Alvará emitido';
+      if (error) { alert('Erro ao salvar: ' + error.message); return; }
+      Object.assign(alvAtual, patch);
+      document.getElementById('dStatus').value = 'vigente';
+      ajustarDetalhe(alvAtual);
       await carregar();
       await carregarTimeline(alvAtual.id);
     });
@@ -701,7 +809,8 @@
 
   <style>
 
-    .fa-focus { display:grid; grid-template-columns:repeat(6,1fr); gap:12px; margin-bottom:22px; }
+    .fa-focus { display:grid; grid-template-columns:repeat(8,1fr); gap:12px; margin-bottom:22px; }
+    .fa-focus-card.fc-bomb .fc-num { color:var(--orange); }
     .fa-focus-card { background:var(--fill-1); border:1px solid var(--line); border-radius:14px; padding:14px 16px; cursor:pointer; text-align:left; transition:border-color .15s, background .15s; display:flex; flex-direction:column; gap:4px; }
     .fa-focus-card:hover { border-color:rgba(138,174,200,.4); }
     .fa-focus-card.is-active { border-color:var(--brand-primary); background:rgba(91,130,166,.10); }
@@ -729,6 +838,13 @@
     .pill-renov { color:var(--warn); border-color:rgba(227,179,65,.45); }
     .pill-venc { color:var(--err); border-color:rgba(224,108,108,.5); }
     .pill-rep { color:var(--orange); border-color:rgba(251,146,60,.5); }
+    .pill-enc { color:var(--accent); border-color:rgba(82,180,198,.5); }
+    .alv-nota { font-size:13px; line-height:1.5; color:var(--text-2); background:var(--fill-1); border:1px solid var(--line); border-radius:12px; padding:10px 14px; margin-bottom:12px; }
+    .alv-outra { display:flex; gap:12px; align-items:center; justify-content:space-between; flex-wrap:wrap; font-size:13px; color:var(--text-2); background:rgba(91,130,166,.08); border:1px solid rgba(91,130,166,.3); border-radius:12px; padding:8px 14px; margin-bottom:12px; }
+    .alv-enc-hint { font-size:13px; line-height:1.5; color:var(--text-2); background:rgba(82,180,198,.08); border:1px solid rgba(82,180,198,.3); border-radius:10px; padding:8px 12px; }
+    .alv-enc-hint b { color:var(--text); font-weight:600; }
+    /* o [hidden] vale contra o display das classes (o "Qual?" do tipo Outro também, que ficava sempre à vista) */
+    .fa-field[hidden], .fa-field-row[hidden], .alv-extrai[hidden], .alv-acoes .btn[hidden], .alv-nota[hidden], .alv-outra[hidden], .alv-enc-hint[hidden] { display:none; }
     .alv-rep-aviso[hidden] { display:none; }
     .alv-rep-aviso { display:flex; gap:12px; align-items:center; justify-content:space-between; flex-wrap:wrap; background:rgba(251,146,60,.08); border:1px solid rgba(251,146,60,.35); color:var(--text-2); border-radius:12px; padding:10px 14px; font-size:13px; margin-bottom:12px; }
     .alv-repetido { border-radius:10px; padding:8px 12px; font-size:13px; line-height:1.5; }
@@ -759,6 +875,7 @@
     .alv-tl-head { font-weight:600; color:var(--text); font-size:15px; }
     .alv-conc-banner { background:rgba(63,176,122,.12); border:1px solid rgba(63,176,122,.35); color:var(--ok); border-radius:10px; padding:8px 12px; font-size:13px; }
     .alv-venc-banner { background:rgba(224,108,108,.12); border:1px solid rgba(224,108,108,.4); color:var(--err); border-radius:10px; padding:8px 12px; font-size:13px; }
+    .alv-enc-banner { background:rgba(82,180,198,.10); border:1px solid rgba(82,180,198,.35); color:var(--text-2); border-radius:10px; padding:8px 12px; font-size:13px; line-height:1.5; }
     .alv-excluir-wrap { text-align:right; margin-top:4px; }
     .alv-extrai { background:rgba(91,130,166,.08); border:1px dashed rgba(138,174,200,.35); border-radius:12px; padding:14px 16px; display:flex; flex-direction:column; gap:10px; }
     .alv-extrai-row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
@@ -774,6 +891,7 @@
     .tl-autor { font-size:12px; color:var(--brand-light); margin-top:2px; }
     .tl-empty { color:var(--text-muted); font-size:13px; }
 
+    @media (max-width:1100px){ .fa-focus { grid-template-columns:repeat(4,1fr); } }
     @media (max-width:720px){ .fa-focus { grid-template-columns:repeat(2,1fr); } .fa-field-row { grid-template-columns:1fr; } }
   </style>
 </body>
