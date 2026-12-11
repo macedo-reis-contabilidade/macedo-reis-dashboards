@@ -497,6 +497,7 @@
             <div class="fg-col-12">
               <div class="field-help" id="procHelp" style="margin-bottom:12px;">Anexe o contrato social consolidado e o cartão CNPJ atualizados. O sistema lê o contrato e mostra o que difere do cadastro (você marca o que aplicar), guarda os arquivos na subpasta do processo dentro de <b>PROCESSOS</b> no Drive, registra o processo no Societário e abre as tarefas nos setores — tudo num registro só.</div>
               <button id="btnKitBoasVindas" class="btn" type="button" style="margin-right:8px;">🤝 Gerar kit de boas-vindas</button>
+              <button id="btnDistrato" class="btn" type="button" style="margin-right:8px; display:none;">📄 Gerar distrato</button>
               <button id="btnRegistrarProcesso" class="btn btn-primary" type="button">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
                 Registrar processo
@@ -727,13 +728,83 @@
       </div>
     </div>
   </div>
+  <!-- o distrato do contrato (11/12/2026): só os sócios, porque os honorários em aberto vêm do Conta Azul -->
+  <div id="ovDistrato" style="display:none; position:fixed; inset:0; background:var(--overlay); z-index:80; align-items:flex-start; justify-content:center; overflow:auto; padding:36px 16px;">
+    <div role="dialog" aria-modal="true" aria-labelledby="dsTitulo" style="background:var(--surface); border:1px solid var(--fill-3); border-radius:16px; padding:20px 24px; max-width:780px; width:100%; max-height:100%; overflow-y:auto; overscroll-behavior:contain;">
+      <div class="janela-topo" style="top:-20px; display:flex; align-items:center; justify-content:space-between; gap:12px; margin:-20px -24px 4px; padding:20px 24px 8px; border-radius:16px 16px 0 0;">
+        <h3 id="dsTitulo" style="margin:0; font-size:15px; color:var(--accent); text-transform:uppercase; letter-spacing:.05em;">📄 Distrato do contrato</h3>
+        <button id="dsFechar" type="button" aria-label="Fechar" style="background:none; border:0; color:var(--text-muted); font-size:22px; cursor:pointer; line-height:1;">&times;</button>
+      </div>
+      <div id="dsEmpresa" style="font-size:13px; color:var(--text-2); margin-bottom:4px;"></div>
+
+      <div style="font-size:12px; font-weight:700; color:var(--text-2); text-transform:uppercase; letter-spacing:.04em; margin:12px 0 8px;">O contrato</div>
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px;">
+        <label><span style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Término dos serviços</span><input type="date" id="dsTermino" class="input" style="width:100%;"></label>
+        <label><span style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Data do documento</span><input type="date" id="dsData" class="input" style="width:100%;"></label>
+        <label><span style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Início dos serviços</span><input type="date" id="dsInicio" class="input" style="width:100%;"></label>
+        <label><span style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Regime (as declarações do ano)</span>
+          <select id="dsRegime" class="input" style="width:100%;">
+            <option value="Simples Nacional">Simples Nacional</option><option value="MEI">MEI</option>
+            <option value="Lucro Presumido">Lucro Presumido</option><option value="Lucro Real">Lucro Real</option><option value="">Outro</option>
+          </select></label>
+      </div>
+      <label style="display:block; margin-top:10px;"><span style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">O motivo do encerramento (cláusula 1.2)</span>
+        <select id="dsMotivo" class="input" style="width:100%; max-width:360px;">
+          <option value="pagamento">Falta de pagamento dos honorários</option>
+          <option value="pedido">Pedido do cliente</option>
+          <option value="nenhum">Não dizer o motivo</option>
+        </select></label>
+
+      <div id="dsAssTitulo" style="font-size:12px; font-weight:700; color:var(--text-2); text-transform:uppercase; letter-spacing:.04em; margin:16px 0 8px;">Quem assina pela empresa</div>
+      <div id="dsAss1Linha" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:8px;">
+        <label><span style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Assinante 1</span><select id="dsAss1" class="input" style="width:100%;"></select></label>
+        <label><span style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Nome</span><input id="dsNome1" class="input" style="width:100%;" maxlength="160"></label>
+        <label><span style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">CPF (opcional)</span><input id="dsCpf1" class="input" style="width:100%;" inputmode="numeric" maxlength="14"></label>
+        <label><span style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Tratamento</span><select id="dsTrat1" class="input" style="width:100%;"><option value="m">Sr.</option><option value="f">Sra.</option></select></label>
+        <label id="dsPapel1Wrap"><span style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Assina como</span>
+          <select id="dsPapel1" class="input" style="width:100%;"><option value="administrador">sócio administrador</option><option value="socio">sócio</option><option value="titular">titular</option></select></label>
+      </div>
+      <div id="dsAss2Linha" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:8px; margin-top:8px;">
+        <label><span style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Assinante 2 (sócio, assina junto)</span><select id="dsAss2" class="input" style="width:100%;"></select></label>
+        <label><span style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Nome</span><input id="dsNome2" class="input" style="width:100%;" maxlength="160"></label>
+        <label><span style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">CPF (opcional)</span><input id="dsCpf2" class="input" style="width:100%;" inputmode="numeric" maxlength="14"></label>
+        <label><span style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Tratamento</span><select id="dsTrat2" class="input" style="width:100%;"><option value="m">Sr.</option><option value="f">Sra.</option></select></label>
+      </div>
+      <div id="dsAssNota" style="font-size:12px; color:var(--text-muted); margin-top:6px;"></div>
+      <label id="dsSolidariosWrap" style="display:flex; gap:8px; align-items:flex-start; font-size:13px; color:var(--text-2); margin-top:8px;"><input type="checkbox" id="dsSolidarios" checked style="margin-top:3px;"> <span>Quem assina pela empresa assina também como devedor solidário dos honorários em aberto (cláusula 4)</span></label>
+
+      <div style="font-size:12px; font-weight:700; color:var(--text-2); text-transform:uppercase; letter-spacing:.04em; margin:16px 0 8px;">O que mais entra no texto</div>
+      <div id="dsFiliaisWrap" hidden style="font-size:13px; color:var(--text-2); margin-bottom:6px;"><label><input type="checkbox" id="dsFiliais" checked> <span id="dsFiliaisTxt"></span></label></div>
+      <div id="dsPendWrap" hidden style="font-size:13px; color:var(--text-2); margin-bottom:6px;"><label><input type="checkbox" id="dsPend" checked> <span id="dsPendTxt"></span></label></div>
+      <div id="dsExclWrap" hidden style="font-size:13px; color:var(--text-2); margin-bottom:6px;"><label><input type="checkbox" id="dsExcl" checked> <span id="dsExclTxt"></span></label></div>
+      <div id="dsReceitaNota" style="font-size:12px; color:var(--text-muted); margin-bottom:6px;"></div>
+      <label style="display:block;"><span style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">O que já foi encaminhado ao cliente (opcional, cláusula 3.1)</span>
+        <textarea id="dsEntregues" class="textarea" rows="2" maxlength="600" style="width:100%; min-height:52px;" placeholder="por e-mail, o certificado digital, os atos societários e as demonstrações contábeis"></textarea></label>
+
+      <div style="font-size:12px; font-weight:700; color:var(--text-2); text-transform:uppercase; letter-spacing:.04em; margin:16px 0 8px;">Honorários em aberto (Conta Azul)</div>
+      <div id="dsCaStatus" style="font-size:12.5px; color:var(--text-muted);"></div>
+      <div id="dsPessoas" style="display:flex; flex-direction:column; gap:4px; margin-top:6px;"></div>
+      <div id="dsBuscaWrap" hidden style="margin-top:8px;">
+        <input id="dsBusca" class="input" style="width:100%; max-width:420px;" placeholder="Procurar outra pessoa no Conta Azul (o nome)" autocomplete="off">
+        <div id="dsAchados" style="display:flex; flex-direction:column; gap:4px; margin-top:6px;"></div>
+      </div>
+      <div id="dsItens" style="margin-top:10px;"></div>
+      <div id="dsDepois" style="margin-top:8px;"></div>
+
+      <div id="dsMsg" role="status" aria-live="polite" style="min-height:16px; font-size:12.5px; margin-top:10px;"></div>
+      <div class="janela-pe" style="bottom:-20px; display:flex; gap:10px; justify-content:flex-end; flex-wrap:wrap; margin:4px -24px -20px; padding:8px 24px 20px; border-radius:0 0 16px 16px;">
+        <button class="btn btn-ghost" type="button" id="dsCancelar">Cancelar</button>
+        <button class="btn btn-primary" type="button" id="dsGerar">Gerar o distrato (PDF)</button>
+      </div>
+    </div>
+  </div>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 
   <script type="module">
     import { supabase, getCurrentUser, signOut } from '../assets/js/supabase.js';
     import { vincularObrigacoes } from '../assets/js/tarefas-acoes.js';
-    import { saiuDaEquipe } from '../assets/js/equipe.js';
+    import { saiuDaEquipe, SOCIOS } from '../assets/js/equipe.js';
     import { retirantesDe, sociosQueFicam, retiranteQueE, mesmaPessoa, avisoDaSoma, linhaDoRetirante } from '../assets/js/leitura-socios.js';
     import { carregarReceita, htmlDaReceita } from '../assets/js/receita-ficha.js';
     import { carregarDominio, htmlDoDominio } from '../assets/js/dominio-ficha.js';
@@ -751,6 +822,7 @@
         const displayName = user.user_metadata?.full_name || user.email?.split('@')[0] || 'Usuário';
         document.getElementById('userName').textContent = displayName;
         document.getElementById('userAvatar').textContent = displayName.charAt(0).toUpperCase();
+        mostrarBotaoDistrato();
       }
     })();
     document.getElementById('btnLogout').addEventListener('click', signOut);
@@ -830,7 +902,7 @@
         doc.setFont('helvetica', 'bold').setFontSize(8).setTextColor(91, 130, 166);
         doc.text('Macedo & Reis Contabilidade Ltda', 297.5, 800, { align: 'center' });
         doc.setFont('helvetica', 'normal').setFontSize(7.5).setTextColor(138, 147, 166);
-        doc.text('Rua Doze de Maio, 483, Loja 02 - Centro - Três Coroas/RS', 297.5, 811, { align: 'center' });
+        doc.text('Rua Doze de Maio, 483, Sala 2 - Centro - Três Coroas/RS', 297.5, 811, { align: 'center' });
         doc.text('(51) 9 9823-7182 - atendimento@macedoereis.com.br', 297.5, 822, { align: 'center' });
       }
     }
@@ -879,7 +951,7 @@
       kitTitulo(ctx, 'CONTRATO DE PRESTAÇÃO DE SERVIÇOS CONTÁBEIS');
       kitPar(ctx, `CONTRATANTE: ${v.RAZAO_SOCIAL}, com sede à ${v.ENDERECO_EMPRESA}, no município de ${v.CIDADE_UF}, inscrita no CNPJ sob o nº ${v.CNPJ}, doravante denominada CONTRATANTE, neste ato representada por seu(a) sócio(a) titular, Sr(a). ${v.SOCIO_NOME}, ${v.SOCIO_NACIONALIDADE}, ${v.SOCIO_PROFISSAO}, ${v.SOCIO_ESTADO_CIVIL}, nascido(a) em ${v.SOCIO_NASCIMENTO}, inscrito(a) no CPF sob nº ${v.SOCIO_CPF}, portador(a) da cédula de identidade nº ${v.SOCIO_RG}, residente e domiciliado(a) na ${v.SOCIO_ENDERECO}.`);
       if (v.SOCIO2_QUALIFICACAO) kitPar(ctx, v.SOCIO2_QUALIFICACAO);
-      kitPar(ctx, 'CONTRATADA: DIEGO REIS CONTABILIDADE LTDA, CNPJ 19.208.576/0001-77, Registro no CRC/RS 006418/O, estabelecida à Rua Doze de Maio, 483, Loja nº 02, Edifício Scarpia 483, Centro, na cidade de Três Coroas/RS, representada neste ato pelo Sr. Contabilista DIEGO REIS, inscrito no CPF nº 002.975.920-09, registrado no CRC nº 090018/O, doravante CONTRATADA.');
+      kitPar(ctx, 'CONTRATADA: DIEGO REIS CONTABILIDADE LTDA, CNPJ 19.208.576/0001-77, Registro no CRC/RS 006418/O, estabelecida à Rua Doze de Maio, 483, Sala nº 2, Edifício Scarpia 483, Centro, na cidade de Três Coroas/RS, representada neste ato pelo Sr. Contabilista DIEGO REIS, inscrito no CPF nº 002.975.920-09, registrado no CRC nº 090018/O, doravante CONTRATADA.');
       kitPar(ctx, 'Pelo presente instrumento particular, as partes acima, devidamente qualificadas, e em atendimento à Resolução CFC nº 1.590, de 19/03/2020 (DOU, 26/03/2020), ajustam e contratam a prestação de serviços profissionais, segundo as cláusulas e condições adiante arroladas.', { gap: 10 });
       const S = t => kitPar(ctx, t, { bold: true, size: 10, gap: 6 });
       S('DO OBJETO');
@@ -1130,6 +1202,388 @@
       } catch (e) {
         msg.style.color = 'var(--err)'; msg.textContent = 'Erro: ' + e.message;
       }
+    });
+
+    // ============================================================
+    // O DISTRATO DO CONTRATO (11/12/2026, pedido do Samuel: "só apertar um botão e sair, inclusive com os valores devidos
+    // pela empresa conforme o conta azul ... o vencimento dezembro não precisa constar pois ainda não estaria vencido").
+    // Só os sócios veem o botão: os honorários em aberto vêm do espelho do Conta Azul (ca_parcelas), que só eles leem —
+    // sem a leitura, o distrato não sai. O texto e as contas em assets/js/distrato.js; o PDF em assets/js/distrato-pdf.js
+    // (os dois carregados no primeiro clique). Teste: tests/harness/distrato.py.
+    // ============================================================
+    let DS = null, DSPDF = null, ds = null, dsGen = 0;
+    const COLS_PARCELA_DS = 'id,descricao,data_vencimento,data_competencia,status,total,pago,nao_pago,fornecedor_cliente_id,fornecedor_cliente_nome,categorias';
+    const dsEl = id => document.getElementById(id);
+    function mostrarBotaoDistrato() {
+      const b = document.getElementById('btnDistrato');
+      if (b) b.style.display = usuarioEmail && SOCIOS.includes(String(usuarioEmail).toLowerCase()) ? '' : 'none';
+    }
+    function dsMsg(texto, cor) { const m = dsEl('dsMsg'); m.style.color = cor || ''; m.textContent = texto || ''; }
+    function fecharDistrato() { dsGen++; ds = null; dsEl('ovDistrato').style.display = 'none'; }
+    dsEl('btnDistrato').addEventListener('click', abrirDistrato);
+    dsEl('dsFechar').addEventListener('click', fecharDistrato);
+    dsEl('dsCancelar').addEventListener('click', fecharDistrato);
+    bindMask(dsEl('dsCpf1'), maskCPF);
+    bindMask(dsEl('dsCpf2'), maskCPF);
+
+    async function abrirDistrato() {
+      if (!cliente) return;
+      const gen = ++dsGen;
+      dsMsg('');
+      dsEl('ovDistrato').style.display = 'flex';
+      dsEl('dsGerar').disabled = true;
+      dsEl('dsEmpresa').textContent = cliente.nome_principal || '';
+      dsEl('dsCaStatus').textContent = 'Lendo o cadastro e o Conta Azul…';
+      ['dsPessoas', 'dsItens', 'dsDepois', 'dsAchados', 'dsAssNota', 'dsReceitaNota'].forEach(id => { dsEl(id).innerHTML = ''; });
+      ['dsFiliaisWrap', 'dsPendWrap', 'dsExclWrap', 'dsBuscaWrap'].forEach(id => { dsEl(id).hidden = true; });
+      dsEl('dsBusca').value = ''; dsEl('dsEntregues').value = '';
+      try {
+        if (!DS) { const [a, b] = await Promise.all([import('../assets/js/distrato.js'), import('../assets/js/distrato-pdf.js')]); DS = a; DSPDF = b; }
+      } catch (e) { if (gen === dsGen) dsMsg('Não consegui abrir o distrato agora: recarregue a página e tente de novo.', 'var(--err)'); return; }
+      if (gen !== dsGen) return;
+      const pf = cliente.tipo_pessoa !== 'PJ';
+      const doc = normalizarDocumento(cliente.documento);
+      const raiz = !pf && doc.length === 14 ? doc.slice(0, 8) : '';
+      ds = { gen, pf, doc, raiz, matriz: !pf && doc.slice(8, 12) === '0001', ei: !pf && DS.ehEmpresarioIndividual(cliente),
+        filiais: [], orgaos: [], pendEm: '', exclRaw: '', qsa: [], rfb: 'lendo',
+        pessoas: [], mostradas: [], marcadas: new Set(), parcelas: new Map(), caErro: false, caPronto: false,
+        itens: [], edicoes: new Map(), motivoTocado: false, dataTocada: false };
+
+      // o cadastro: a carteira (o início e o término), os outros estabelecimentos (a raiz do CNPJ) e a Receita (as pendências)
+      const [cart, est, rec] = await Promise.all([
+        supabase.from('carteira_info').select('entrada,saida').eq('cliente_id', cliente.id).maybeSingle(),
+        raiz ? supabase.from('clientes').select('id,documento,nome_principal,nome_fantasia').like('documento', raiz + '%') : Promise.resolve({ data: [] }),
+        pf ? Promise.resolve({ data: null }) : supabase.from('receita_empresas').select('pendencias,situacao_fiscal_em').eq('cliente_id', cliente.id).maybeSingle(),
+      ]);
+      if (gen !== dsGen || !ds) return;
+      const hoje = hojeLocal();
+      const c = (cart && cart.data) || {};
+      const termino = c.saida || cliente.data_fim_cliente || hoje;
+      dsEl('dsTermino').value = termino;
+      dsEl('dsData').value = termino <= hoje ? termino : hoje;
+      dsEl('dsInicio').value = c.entrada || cliente.data_inicio_cliente || '';
+      const reg = String(cliente.regime_tributario || '');
+      dsEl('dsRegime').value = ['Simples Nacional', 'MEI', 'Lucro Presumido', 'Lucro Real'].includes(reg) ? reg : '';
+      dsEl('dsMotivo').value = 'nenhum';
+      const docTxt = pf ? 'CPF ' + formatCPF(doc) : 'CNPJ ' + formatCNPJ(doc);
+      dsEl('dsEmpresa').innerHTML = `<b style="color:var(--text);">${escH(cliente.nome_principal || '')}</b> · ${escH(docTxt)}`
+        + (c.saida ? ` · saída na Carteira em ${escH(DS.dataBR(c.saida))}` : ' · <span style="color:var(--warn);">sem a saída na Carteira: confira o término</span>');
+
+      ds.filiais = ((est && est.data) || []).filter(x => x && x.id !== cliente.id && normalizarDocumento(x.documento).length === 14 && normalizarDocumento(x.documento).startsWith(raiz))
+        .sort((a, b) => normalizarDocumento(a.documento).localeCompare(normalizarDocumento(b.documento)));
+      if (ds.filiais.length) {
+        const cnpjs = ds.filiais.map(f => formatCNPJ(normalizarDocumento(f.documento))).join(', ');
+        dsEl('dsFiliaisTxt').textContent = (ds.matriz ? `Abrange a matriz e ${ds.filiais.length > 1 ? 'as filiais' : 'a filial'}` : `Abrange também ${ds.filiais.length > 1 ? 'os outros estabelecimentos' : 'o outro estabelecimento'}`) + ` (cláusula 1.1): ${cnpjs}`;
+        dsEl('dsFiliais').checked = true; dsEl('dsFiliaisWrap').hidden = false;
+      }
+      const r = (rec && rec.data) || null;
+      ds.orgaos = r ? DS.orgaosDasPendencias(r.pendencias) : [];
+      ds.pendEm = r && r.situacao_fiscal_em ? String(r.situacao_fiscal_em).slice(0, 10) : '';
+      if (ds.orgaos.length) {
+        dsEl('dsPendTxt').textContent = `Pendências ${DS.juntar(ds.orgaos)}${ds.pendEm ? ', pelo relatório de situação fiscal de ' + DS.dataBR(ds.pendEm) : ''} (cláusula 2.4: a regularização fica com o cliente)`;
+        dsEl('dsPend').checked = true; dsEl('dsPendWrap').hidden = false;
+      }
+
+      // quem assina
+      dsEl('dsAssTitulo').textContent = pf ? 'Quem assina (o cliente)' : 'Quem assina pela empresa';
+      dsEl('dsAss2Linha').style.display = pf || ds.ei ? 'none' : '';
+      dsEl('dsSolidariosWrap').style.display = pf ? 'none' : '';
+      dsEl('dsPapel1Wrap').style.display = pf ? 'none' : '';
+      dsEl('dsSolidarios').checked = true;
+      montarAssinantes(false);
+
+      consultarReceitaDistrato(gen);   // o quadro de sócios e a exclusão do Simples (a BrasilAPI), sem esperar
+      await lerContaAzul(gen);
+    }
+
+    // as opções de quem assina: os sócios do cadastro (o administrador primeiro); sem sócio no cadastro, o titular pelo
+    // nome da empresa (MEI) e o quadro de sócios da Receita; no cliente pessoa física, ele mesmo
+    function opcoesAssinantes() {
+      if (ds.pf) return [{ v: 'cliente', nome: cliente.nome_principal || '', cpf: formatCPF(ds.doc), papel: 'titular', rot: cliente.nome_principal || '' }];
+      const lista = [];
+      const socs = [...socios].sort((a, b) => (b.eh_administrador ? 1 : 0) - (a.eh_administrador ? 1 : 0));
+      socs.forEach(s => lista.push({ v: 's:' + s.id, nome: s.nome || '', cpf: s.cpf ? formatCPF(String(s.cpf)) : '',
+        papel: ds.ei ? 'titular' : (s.eh_administrador ? 'administrador' : 'socio'), rot: (s.nome || '') + (s.eh_administrador ? ' (administrador)' : '') }));
+      if (!socs.length && ds.ei) {
+        const nome = DS.titularDoNome(cliente.nome_principal);
+        if (nome) lista.push({ v: 't', nome, cpf: DS.cpfDoNome(cliente.nome_principal), papel: 'titular', rot: nome + ' (titular, pelo nome da empresa)' });
+      }
+      if (!socs.length) ds.qsa.forEach((q, i) => lista.push({ v: 'r:' + i, nome: q.nome, cpf: '', papel: ds.ei ? 'titular' : q.papel, rot: q.nome + ' (quadro de sócios da Receita)' }));
+      return lista;
+    }
+    function preencherAssinante(n) {
+      if (!ds || !DS) return;
+      const sel = dsEl('dsAss' + n);
+      const o = (ds.opcoes || []).find(x => x.v === sel.value);
+      dsEl('dsNome' + n).value = o ? o.nome : '';
+      dsEl('dsCpf' + n).value = o ? o.cpf : '';
+      dsEl('dsTrat' + n).value = DS.tratamentoPeloNome(o ? o.nome : '');
+      if (n === 1) dsEl('dsPapel1').value = o ? o.papel : (ds.ei ? 'titular' : 'administrador');
+    }
+    function montarAssinantes(manter) {
+      const ops = opcoesAssinantes();
+      ds.opcoes = ops;
+      const s1 = dsEl('dsAss1'), s2 = dsEl('dsAss2');
+      const antes1 = s1.value, antes2 = s2.value;
+      const opt = o => `<option value="${escH(o.v)}">${escH(o.rot)}</option>`;
+      s1.innerHTML = ops.map(opt).join('') + (ds.pf ? '' : '<option value="outra">Outra pessoa (digite o nome)</option>');
+      s2.innerHTML = '<option value="">— ninguém</option>' + ops.map(opt).join('') + '<option value="outra">Outra pessoa (digite o nome)</option>';
+      if (manter && antes1 && antes1 !== 'outra' && ops.some(o => o.v === antes1)) s1.value = antes1;
+      else if (manter && antes1 === 'outra' && dsEl('dsNome1').value.trim()) s1.value = 'outra';
+      else { s1.value = ops.length ? ops[0].v : 'outra'; preencherAssinante(1); }
+      if (manter && antes2 && antes2 !== 'outra' && [...s2.options].some(o => o.value === antes2)) s2.value = antes2;
+      else if (manter && antes2 === 'outra' && dsEl('dsNome2').value.trim()) s2.value = 'outra';
+      else {
+        const admins = ops.filter(o => o.papel === 'administrador');
+        s2.value = admins.length === 2 ? admins[1].v : '';
+        preencherAssinante(2);
+      }
+      notaAssinantes();
+    }
+    function notaAssinantes() {
+      const n = dsEl('dsAssNota');
+      if (!ds || ds.pf) { n.textContent = ''; return; }
+      if (socios.length) { n.textContent = 'Os nomes e os CPFs vêm da seção Sócios desta página: confira antes de gerar.'; return; }
+      if (ds.ei) { n.textContent = 'Sem sócios no cadastro: o titular vem do nome da empresa. Confira o nome e o CPF.'; return; }
+      n.textContent = ds.rfb === 'lendo' ? 'Sem sócios no cadastro: consultando o quadro de sócios na Receita…'
+        : ds.qsa.length ? 'Sem sócios no cadastro: os nomes vêm do quadro de sócios da Receita, sem o CPF. Confira quem administra.'
+          : 'Sem sócios no cadastro e sem o quadro de sócios da Receita: escolha "Outra pessoa" e digite quem assina.';
+    }
+    dsEl('dsAss1').addEventListener('change', () => preencherAssinante(1));
+    dsEl('dsAss2').addEventListener('change', () => preencherAssinante(2));
+
+    // a Receita pela BrasilAPI (a mesma consulta do "Atualizar pela Receita"): o quadro de sócios, quando o cadastro não
+    // tem sócio, e a data de exclusão do Simples; sem resposta, a janela segue sem os dois
+    async function consultarReceitaDistrato(gen) {
+      if (ds.pf || !/^\d{14}$/.test(ds.doc)) { ds.rfb = 'sem'; notaAssinantes(); return; }
+      let j = null;
+      for (let tent = 1; tent <= 2 && !j; tent++) {
+        try {
+          const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 9000);
+          const resp = await fetch('https://brasilapi.com.br/api/cnpj/v1/' + ds.doc, { signal: ctl.signal });
+          clearTimeout(t);
+          if (resp.status === 429 && tent === 1) { await new Promise(rr => setTimeout(rr, 4000)); continue; }
+          if (resp.ok) j = await resp.json();
+          break;
+        } catch (e) { break; }
+      }
+      if (gen !== dsGen || !ds) return;
+      ds.rfb = j ? 'ok' : 'erro';
+      if (j) {
+        ds.qsa = DS.assinantesDaReceita(j.qsa);
+        ds.exclRaw = String(j.data_exclusao_do_simples || '').slice(0, 10);
+        if (!socios.length && ds.qsa.length) montarAssinantes(true);
+      } else if (!socios.length && !ds.ei) {
+        dsEl('dsReceitaNota').textContent = 'Não consegui consultar a Receita agora (o quadro de sócios e a exclusão do Simples ficam de fora).';
+      }
+      notaAssinantes();
+      atualizarExclusao();
+    }
+    function atualizarExclusao() {
+      if (!ds) return;
+      const ex = DS.inicioDaExclusao(ds.exclRaw, dsEl('dsTermino').value);
+      if (ex) {
+        dsEl('dsExclTxt').textContent = `Exclusão do Simples Nacional a partir de ${DS.dataBR(ex)}, pela Receita (cláusula 2.4: o acompanhamento fica com o cliente)`;
+        if (dsEl('dsExclWrap').hidden) dsEl('dsExcl').checked = true;
+      }
+      dsEl('dsExclWrap').hidden = !ex;
+    }
+
+    // o Conta Azul: as pessoas com parcela em aberto (todas), as do cliente pelo nome (a regra do vigia) e pelas vendas que o
+    // sistema lançou; depois, as parcelas em aberto delas
+    async function lerContaAzul(gen) {
+      ds.caPronto = false; ds.caErro = false;
+      renderCa();
+      const ids = [cliente.id, ...ds.filiais.map(f => f.id)];
+      const [abertas, vendas] = await Promise.all([
+        supabase.todasLinhas(() => supabase.from('ca_parcelas').select('fornecedor_cliente_id,fornecedor_cliente_nome,nao_pago,status')
+          .eq('natureza', 'receita').gt('nao_pago', 0).order('id')),
+        supabase.from('ca_vendas_lancadas').select('ca_cliente_id').in('cliente_id', ids),
+      ]);
+      if (gen !== dsGen || !ds) return;
+      if (abertas.error) { ds.caErro = true; renderCa(); return; }
+      ds.pessoas = DS.pessoasDasParcelas(abertas.data || []);
+      const nomes = [cliente.nome_principal, cliente.nome_fantasia, ...ds.filiais.flatMap(f => [f.nome_principal, f.nome_fantasia])].filter(Boolean);
+      const pelaVenda = new Set(((vendas && vendas.data) || []).map(v => v.ca_cliente_id).filter(Boolean));
+      const achadas = [...DS.pessoasDoCliente(ds.pessoas, nomes).map(p => p.id), ...ds.pessoas.filter(p => pelaVenda.has(p.id)).map(p => p.id)];
+      ds.mostradas = [...new Set(achadas)];
+      ds.marcadas = new Set(ds.mostradas);
+      const ok = await lerParcelas(gen, ds.mostradas);
+      if (gen !== dsGen || !ds) return;
+      ds.caPronto = ok;
+      renderCa();
+    }
+    async function lerParcelas(gen, ids) {
+      const faltam = ids.filter(id => !ds.parcelas.has(id));
+      if (!faltam.length) return true;
+      const r = await supabase.todasLinhas(() => supabase.from('ca_parcelas').select(COLS_PARCELA_DS)
+        .eq('natureza', 'receita').gt('nao_pago', 0).in('fornecedor_cliente_id', faltam).order('data_vencimento').order('id'));
+      if (gen !== dsGen || !ds) return false;
+      if (r.error) { ds.caErro = true; return false; }
+      faltam.forEach(id => ds.parcelas.set(id, []));
+      (r.data || []).forEach(p => { const l = ds.parcelas.get(p.fornecedor_cliente_id); if (l) l.push(p); });
+      return true;
+    }
+
+    function atualizarGerar() {
+      const semNada = ds && ds.caPronto && !ds.marcadas.size;
+      const ok = ds && ds.caPronto && !ds.caErro && (!semNada || (dsEl('dsSemCaOk') && dsEl('dsSemCaOk').checked));
+      dsEl('dsGerar').disabled = !ok;
+    }
+    function renderCa() {
+      if (!ds) return;
+      const st = dsEl('dsCaStatus');
+      if (ds.caErro) {
+        st.innerHTML = '<span style="color:var(--err);">Não consegui ler o Conta Azul agora: sem a relação dos honorários, o distrato não sai.</span> <button type="button" class="btn btn-sm" id="dsCaDeNovo">Tentar de novo</button>';
+        dsEl('dsCaDeNovo').addEventListener('click', () => { if (!ds) return; ds.parcelas = new Map(); lerContaAzul(ds.gen); });
+        ['dsPessoas', 'dsItens', 'dsDepois'].forEach(id => { dsEl(id).innerHTML = ''; });
+        dsEl('dsBuscaWrap').hidden = true;
+        atualizarGerar(); return;
+      }
+      if (!ds.caPronto) { st.textContent = 'Lendo o Conta Azul…'; atualizarGerar(); return; }
+      const lista = ds.mostradas.map(id => ds.pessoas.find(p => p.id === id)).filter(Boolean);
+      st.innerHTML = lista.length ? 'Quem é esta empresa no Conta Azul (pelo nome): marque quem entra na relação.'
+        : '<span style="color:var(--warn);">Não achei esta empresa no Conta Azul com algo em aberto.</span> Se ela estiver lá com outro nome, procure abaixo.';
+      dsEl('dsPessoas').innerHTML = lista.map(p => `<label style="display:flex; gap:8px; align-items:center; font-size:13px; color:var(--text-2);"><input type="checkbox" data-ds-pessoa="${escH(p.id)}"${ds.marcadas.has(p.id) ? ' checked' : ''}> <span><b style="color:var(--text);">${escH(p.nome)}</b> · ${p.abertas} em aberto, R$ ${DS.reais(p.total)}</span></label>`).join('');
+      dsEl('dsBuscaWrap').hidden = false;
+      renderItens();
+    }
+    function renderItens() {
+      if (!ds || !ds.caPronto) return;
+      const termino = dsEl('dsTermino').value;
+      const iv = dsEl('dsItens'), dp = dsEl('dsDepois');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(termino)) { ds.itens = []; iv.innerHTML = '<div style="font-size:13px; color:var(--warn);">Informe o término dos serviços.</div>'; dp.innerHTML = ''; atualizarGerar(); return; }
+      const todas = [...ds.marcadas].flatMap(id => ds.parcelas.get(id) || []);
+      const { dentro, depois } = DS.separarParcelas(todas, termino);
+      ds.itens = DS.itensDoDistrato(dentro);
+      if (!ds.motivoTocado) dsEl('dsMotivo').value = ds.itens.length ? 'pagamento' : 'nenhum';
+      const th = 'text-align:left; font-size:11.5px; color:var(--text-muted); font-weight:600; padding:6px 8px; border-bottom:1px solid var(--line);';
+      const td = 'padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; font-size:13px; color:var(--text-2);';
+      const num = 'text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums;';
+      if (!ds.marcadas.size) {
+        iv.innerHTML = `<label style="display:flex; gap:8px; align-items:flex-start; font-size:13px; color:var(--text-2);"><input type="checkbox" id="dsSemCaOk" style="margin-top:3px;"> <span>A empresa não deve nada no Conta Azul: gerar o distrato sem a relação dos honorários (ele diz que não dá quitação de nada).</span></label>`;
+      } else if (!ds.itens.length) {
+        iv.innerHTML = `<div style="font-size:13px; color:var(--text-2);">Nada vencido em aberto até ${escH(DS.dataBR(termino))}: o distrato sai sem a relação dos honorários e diz que não dá quitação de nada.</div>`;
+      } else {
+        const linhas = ds.itens.map(i => {
+          const ed = ds.edicoes.get(i.chave) || {};
+          const texto = ed.texto != null ? ed.texto : i.texto;
+          return `<tr><td style="${td} width:28px;"><input type="checkbox" data-ds-item="${escH(i.chave)}"${ed.marcado === false ? '' : ' checked'} aria-label="Incluir na relação"></td>`
+            + `<td style="${td} white-space:nowrap;">${escH(DS.dataBR(i.vencimento))}</td>`
+            + `<td style="${td}"><textarea class="textarea" data-ds-texto="${escH(i.chave)}" rows="1" maxlength="300" aria-label="A que se refere (vence em ${escH(DS.dataBR(i.vencimento))})" style="width:100%; min-height:34px; padding:6px 8px; font-size:13px;">${escH(texto)}</textarea></td>`
+            + `<td style="${td} ${num}">${escH(DS.reais(i.valor))}</td></tr>`;
+        }).join('');
+        iv.innerHTML = `<div style="font-size:12.5px; color:var(--text-muted); margin-bottom:4px;">Vencidos até ${escH(DS.dataBR(termino))}: entram na relação da cláusula 4.1. Desmarque o que não entra; o texto de cada um dá pra mudar.</div>`
+          + `<div style="overflow-x:auto;"><table style="width:100%; min-width:520px; border-collapse:collapse;"><thead><tr><th style="${th}"></th><th style="${th}">Vencimento</th><th style="${th}">Referente a</th><th style="${th} text-align:right;">Valor (R$)</th></tr></thead>`
+          + `<tbody>${linhas}</tbody><tfoot><tr><td style="${td}"></td><td style="${td} font-weight:700; color:var(--text);" colspan="2">Total da relação</td><td style="${td} ${num} font-weight:700; color:var(--text);" id="dsTotal"></td></tr></tfoot></table></div>`;
+        atualizarTotal();
+      }
+      const dep = DS.depoisDoTermino(depois, termino);
+      const partes = [];
+      if (dep.devidos.length) {
+        partes.push(`<div style="font-size:12.5px; color:var(--text-muted);">Ficam fora da relação porque vencem depois de ${escH(DS.dataBR(termino))} (seguem devidos, pela cláusula 4.2):</div><ul style="margin:4px 0 0; padding-left:18px; font-size:12.5px; color:var(--text-2);">`
+          + dep.devidos.map(i => `<li>${escH(DS.dataBR(i.vencimento))} · ${escH(i.texto)} · R$ ${escH(DS.reais(i.valor))}</li>`).join('') + '</ul>');
+      }
+      if (dep.contrato.quantas) {
+        partes.push(`<div style="font-size:12.5px; color:var(--warn); margin-top:6px;">⚠ O Conta Azul ainda tem ${dep.contrato.quantas} parcela${dep.contrato.quantas > 1 ? 's' : ''} de competência depois do término (R$ ${escH(DS.reais(dep.contrato.total))}, vencendo até ${escH(DS.mesAno(dep.contrato.ate))}): o contrato segue ativo lá. Encerre-o no Conta Azul (Vendas › Contratos).</div>`);
+      }
+      dp.innerHTML = partes.join('');
+      atualizarGerar();
+    }
+    function atualizarTotal() {
+      const el = dsEl('dsTotal');
+      if (!el || !ds) return;
+      const total = ds.itens.filter(i => (ds.edicoes.get(i.chave) || {}).marcado !== false).reduce((s, i) => s + i.valor, 0);
+      el.textContent = DS.reais(total);
+    }
+    dsEl('dsPessoas').addEventListener('change', async ev => {
+      const cb = ev.target.closest('[data-ds-pessoa]');
+      if (!cb || !ds) return;
+      const id = cb.getAttribute('data-ds-pessoa');
+      if (cb.checked) ds.marcadas.add(id); else ds.marcadas.delete(id);
+      renderItens();
+    });
+    dsEl('dsBusca').addEventListener('input', () => {
+      if (!ds || !DS) return;
+      const achadas = DS.acharPessoas(ds.pessoas.filter(p => !ds.mostradas.includes(p.id)), dsEl('dsBusca').value);
+      dsEl('dsAchados').innerHTML = achadas.map(p => `<div style="display:flex; gap:8px; align-items:center; font-size:13px; color:var(--text-2);"><button type="button" class="btn btn-sm" data-ds-incluir="${escH(p.id)}">+ Incluir</button> <span>${escH(p.nome)} · ${p.abertas} em aberto, R$ ${DS.reais(p.total)}</span></div>`).join('')
+        || (dsEl('dsBusca').value.trim() ? '<div style="font-size:12.5px; color:var(--text-muted);">Ninguém com esse nome e algo em aberto no Conta Azul.</div>' : '');
+    });
+    dsEl('dsAchados').addEventListener('click', async ev => {
+      const b = ev.target.closest('[data-ds-incluir]');
+      if (!b || !ds) return;
+      const id = b.getAttribute('data-ds-incluir');
+      b.disabled = true;
+      const gen = ds.gen;
+      const ok = await lerParcelas(gen, [id]);
+      if (gen !== dsGen || !ds) return;
+      if (!ok) { renderCa(); return; }
+      if (!ds.mostradas.includes(id)) ds.mostradas.push(id);
+      ds.marcadas.add(id);
+      dsEl('dsBusca').value = ''; dsEl('dsAchados').innerHTML = '';
+      renderCa();
+    });
+    dsEl('dsItens').addEventListener('change', ev => {
+      if (!ds) return;
+      if (ev.target.id === 'dsSemCaOk') { atualizarGerar(); return; }
+      const cb = ev.target.closest('[data-ds-item]');
+      if (!cb) return;
+      const k = cb.getAttribute('data-ds-item');
+      ds.edicoes.set(k, { ...(ds.edicoes.get(k) || {}), marcado: cb.checked });
+      atualizarTotal();
+    });
+    dsEl('dsItens').addEventListener('input', ev => {
+      const t = ev.target.closest('[data-ds-texto]');
+      if (!t || !ds) return;
+      const k = t.getAttribute('data-ds-texto');
+      ds.edicoes.set(k, { ...(ds.edicoes.get(k) || {}), texto: t.value });
+    });
+    dsEl('dsTermino').addEventListener('change', () => {
+      if (!ds) return;
+      const t = dsEl('dsTermino').value, hoje = hojeLocal();
+      if (!ds.dataTocada && /^\d{4}-\d{2}-\d{2}$/.test(t)) dsEl('dsData').value = t <= hoje ? t : hoje;
+      atualizarExclusao();
+      renderItens();
+    });
+    dsEl('dsData').addEventListener('change', () => { if (ds) ds.dataTocada = true; });
+    dsEl('dsMotivo').addEventListener('change', () => { if (ds) ds.motivoTocado = true; });
+
+    dsEl('dsGerar').addEventListener('click', () => {
+      if (!ds || !DS || !DSPDF || dsEl('dsGerar').disabled) return;
+      if (!window.jspdf) { dsMsg('O gerador de PDF ainda está carregando: tente de novo em 2 segundos.', 'var(--err)'); return; }
+      const termino = dsEl('dsTermino').value;
+      const itens = ds.itens.filter(i => (ds.edicoes.get(i.chave) || {}).marcado !== false)
+        .map(i => { const ed = ds.edicoes.get(i.chave) || {}; return { ...i, texto: ed.texto != null ? ed.texto : i.texto }; });
+      const linhas = DS.linhasDoDistrato(itens);
+      const assinantes = [{ nome: dsEl('dsNome1').value, cpf: dsEl('dsCpf1').value.trim(), tratamento: dsEl('dsTrat1').value, papel: ds.pf ? 'titular' : dsEl('dsPapel1').value }];
+      if (!ds.pf && !ds.ei && dsEl('dsAss2').value) {
+        const nome2 = dsEl('dsNome2').value.trim();
+        if (!nome2) { dsMsg('Digite o nome do assinante 2, ou escolha "— ninguém".', 'var(--err)'); return; }
+        const mesmo = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
+        if (mesmo(nome2) === mesmo(dsEl('dsNome1').value)) { dsMsg('O assinante 2 é o mesmo do 1: escolha outra pessoa ou "— ninguém".', 'var(--err)'); return; }
+        assinantes.push({ nome: nome2, cpf: dsEl('dsCpf2').value.trim(), tratamento: dsEl('dsTrat2').value, papel: 'socio' });
+      }
+      const d = {
+        empresa: { nome: cliente.nome_principal || '', cnpj: ds.pf ? '' : formatCNPJ(ds.doc), cpf: ds.pf ? formatCPF(ds.doc) : '', pf: ds.pf,
+          endereco: DS.enderecoDaEmpresa(cliente), cidade: cliente.cidade || '', uf: cliente.uf || '', cep: DS.cepFormatado(cliente.cep) },
+        estabelecimentos: ds.filiais.length && dsEl('dsFiliais').checked ? ds.filiais.map(f => formatCNPJ(normalizarDocumento(f.documento))) : [],
+        matriz: ds.matriz,
+        inicio: dsEl('dsInicio').value, termino, data: dsEl('dsData').value,
+        motivo: dsEl('dsMotivo').value, regime: dsEl('dsRegime').value,
+        assinantes, solidarios: !ds.pf && dsEl('dsSolidarios').checked,
+        entregues: dsEl('dsEntregues').value,
+        pendencias: { em: ds.pendEm, orgaos: ds.orgaos.length && dsEl('dsPend').checked ? ds.orgaos : [],
+          exclusao: !dsEl('dsExclWrap').hidden && dsEl('dsExcl').checked ? DS.inicioDaExclusao(ds.exclRaw, termino) : '' },
+        linhas,
+      };
+      const prob = DS.problemaDoDistrato(d);
+      if (prob) { dsMsg(prob, 'var(--err)'); return; }
+      try {
+        const doc = DS.documentoDoDistrato(d);
+        const pdf = DSPDF.distratoPdf(doc, window.jspdf.jsPDF);
+        pdf.save(DS.nomeDoArquivo(cliente.nome_principal));
+        dsMsg(`✓ Distrato gerado${linhas.length ? `, com R$ ${DS.reais(doc.total)} em aberto` : ', sem a relação dos honorários'}. Confira, assine pelo gov.br e mande pro cliente assinar.`, 'var(--ok)');
+      } catch (e) { dsMsg('Não consegui gerar o PDF: ' + ((e && e.message) || e), 'var(--err)'); }
     });
 
     let contatos = [];
