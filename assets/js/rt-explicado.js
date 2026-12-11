@@ -341,13 +341,13 @@ export function passosDaConta(r, ent) {
   return { passos, fecho };
 }
 
-// a CBS da conta é a da referência que o TCU calculou (menos 0,1 ponto)? Mesma regra da confiança (rt-confianca.js)
-const cbsDoTcu = ent => Math.abs(+ent.cbs - Math.round((REFERENCIA_CBS_2027.valor - 0.1) * 100) / 100) < MEIO_CENTAVO;
+// a CBS da conta é a da referência de 2027 (desde 11/12/2026, a do Senado), menos 0,1 ponto? Mesma regra da confiança (rt-confianca.js)
+const cbsDaReferencia = ent => Math.abs(+ent.cbs - Math.round((REFERENCIA_CBS_2027.valor - 0.1) * 100) / 100) < MEIO_CENTAVO;
 
 // o que a conta supõe, em frases
 export function premissasDaConta(r, ent) {
   const R = REFERENCIA_CBS_2027, itens = [];
-  itens.push(cbsDoTcu(ent)
+  itens.push(cbsDaReferencia(ent)
     ? 'CBS de ' + pct2(+ent.cbs) + ' e IBS de ' + pct2(+ent.ibs) + ' em 2027. A alíquota de referência de ' + pct(R.valor) + ' foi ' + R.origem + (R.fixada ? '.' : '; falta a confirmação: ' + R.pendente + '.')
     : 'CBS de ' + pct2(+ent.cbs) + ' e IBS de ' + pct2(+ent.ibs) + ', como está na ficha. A referência ' + R.origem + ' é de ' + pct(R.valor) + '.');
   itens.push(r.fatores.precoFinalMantido
@@ -392,7 +392,7 @@ export function resumoParaCopiar({ r, ent, veredito, quadro, empresa, hoje, falt
   if (veredito.depois) L.push(veredito.depois);
   if (faltam && faltam.length) L.push('Este resultado ainda depende de confirmar: ' + faltam.join('; ') + '.');
   L.push('');
-  L.push('Premissas: CBS de ' + pct2(+ent.cbs) + ' e IBS de ' + pct2(+ent.ibs) + (cbsDoTcu(ent) ? ' (referência de ' + pct(R.valor) + ', ' + R.rodape + ')' : '')
+  L.push('Premissas: CBS de ' + pct2(+ent.cbs) + ' e IBS de ' + pct2(+ent.ibs) + (cbsDaReferencia(ent) ? ' (referência de ' + pct(R.valor) + ', ' + R.rodape + ')' : '')
     + (F.precoFinalMantido ? '; preço final igual ao de hoje, com o imposto saindo de dentro dele' : '; imposto calculado sobre o faturamento de hoje')
     + '; seis meses com o faturamento do mês simulado.');
   L.push('Valores estimados, calculados com os dados informados. A decisão é da empresa.');

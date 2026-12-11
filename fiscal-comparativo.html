@@ -921,7 +921,7 @@
           (conta.regimes.includes('simples')
             ? '<li>Todo tributo é calculado sobre a receita de hoje e conta como custo da empresa. Em 2027, a CBS/IBS do Presumido e do Real vai destacada na nota e o cliente empresa do regime regular credita tudo; no Simples por dentro, ele credita só a fatia de CBS/IBS do DAS — essa diferença pro cliente não entra na conta. A opção do Simples por fora está na <a href="fiscal-reforma.html">Reforma Tributária</a>.</li>'
             : '<li>Todo tributo é calculado sobre a receita de hoje e conta como custo da empresa. Em 2027, a CBS/IBS vai destacada na nota e o cliente empresa do regime regular credita tudo.</li>') +
-          '<li>CBS de 2027: referência de ' + esc(pct((aliq2027 && aliq2027.cbs) || 11.3, 2)) + '%, a calculada pelo TCU, menos 0,1 ponto; IBS de 0,1%. Fora da conta: ' +
+          '<li>CBS de 2027: referência de ' + esc(pct((aliq2027 && aliq2027.cbs) || 10.5, 2)) + '%, a fixada pelo Senado (Resolução nº 61/2026), menos 0,1 ponto; IBS de 0,1%. Fora da conta: ' +
             (c.entrada.lucroContabil != null ? 'a compensação de prejuízo fiscal, o Real trimestral' : 'receitas financeiras, ajustes do lucro do Real') + ', lucros e dividendos (Lei 15.270) e os anos de 2029 em diante.</li>' +
           avisos.map(a => '<li>' + esc(a) + '</li>').join('') + '</ul></div>';
     }

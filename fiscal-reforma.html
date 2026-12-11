@@ -404,7 +404,7 @@
           <button class="btn btn-ghost" id="btnBase">Base legal</button>
         </div>
       </div>
-      <!-- as simulações gravadas com a CBS de antes (28/10/2026: a referência do TCU no lugar da de estudo) pedem o Refazer -->
+      <!-- as simulações gravadas com a CBS de antes (11/12/2026: a referência do Senado no lugar da do TCU) pedem o Refazer -->
       <p class="rt-nota" id="avisoRefazer" style="margin:0 0 10px;font-size:12.5px;color:var(--warn)" hidden></p>
 
       <table class="rg-tabela">
@@ -687,15 +687,16 @@
     const FUND_PADRAO_DENTRO = 'Perfil de vendas ao consumidor final, baixo volume de compras com IBS/CBS destacado e sem redução setorial aplicável — a permanência no Simples é a alternativa mais simples e sem custo adicional.';
     const FUND_PADRAO_FORA = 'A recuperação do imposto pago nas compras e o crédito integral repassado aos clientes tornam o regime regular mais vantajoso para a empresa.';
 
-    // CBS de 2027 = referência − 0,1 ponto (ADCT, art. 127, parágrafo único) e IBS 0,10 (0,05 + 0,05). Desde 28/10/2026, a
-    // referência que o TCU calculou: 11,30 − 0,10 = 11,20 (até ali, a de estudo do curso: 9,30 − 0,10 = 9,20). O número vem do
-    // rt_parametros.aliq_ref_2027; sem ele, o de REFERENCIA_CBS_2027 (rt-motor.js), que também diz de onde ele veio.
+    // CBS de 2027 = referência − 0,1 ponto (ADCT, art. 127, parágrafo único) e IBS 0,10 (0,05 + 0,05). Desde 11/12/2026, a
+    // referência que o Senado fixou (Resolução nº 61/2026): 10,50 − 0,10 = 10,40 (de 28/10 a 11/12/2026, a que o TCU calculou:
+    // 11,30 − 0,10 = 11,20; até 28/10, a de estudo do curso: 9,30 − 0,10 = 9,20). O número vem do rt_parametros.aliq_ref_2027;
+    // sem ele, o de REFERENCIA_CBS_2027 (rt-motor.js), que também diz de onde ele veio.
     let casos = [], clientesMap = {}, params = { ...aliquotas2027(null), partilha: null };
     // a simulação gravada com a CBS de antes (9,20 — ou a referência cheia, antes de 03/10/2026) é lida com a de agora: a
     // ficha, a análise e o "Refazer simulações" usam a mesma (entradaComAliquotas, rt-motor.js)
     const entradaAtual = e => entradaComAliquotas(e, params);
     const R27 = REFERENCIA_CBS_2027;
-    const ehDoTcu = cbsRef => Math.abs(+cbsRef - R27.valor) < 0.005;
+    const ehDaReferencia = cbsRef => Math.abs(+cbsRef - R27.valor) < 0.005;
     $('bNotaAliq').textContent = 'Simulação com as alíquotas de 2027: a referência da CBS ' + R27.origem + (R27.fixada ? '' : ' (' + R27.pendente + ')') + '. Valores estimativos, calculados com os dados informados; a decisão é do cliente.';
     let filtroStatus = 'todos', busca = '', fTri = '', fSeg = '', fDec = '';
     let sel = new Set(), fichaId = null, simAtual = null, usuarioEmail = '', casoDoLink = null;
@@ -715,7 +716,7 @@
         }
         if (p.chave === 'partilha_cbs_ibs' && p.valor && p.valor.anexos && Object.keys(p.valor.anexos).length) params.partilha = p.valor.anexos;
       });
-      $('sCbsHint').textContent = 'referência de ' + Number(params.cbsRef).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) + '%' + (ehDoTcu(params.cbsRef) ? ', ' + R27.origem : '') + ', menos 0,1 ponto (ADCT, art. 127)';
+      $('sCbsHint').textContent = 'referência de ' + Number(params.cbsRef).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) + '%' + (ehDaReferencia(params.cbsRef) ? ', ' + R27.origem : '') + ', menos 0,1 ponto (ADCT, art. 127)';
       const ids = casos.map(c => c.cliente_id);
       if (ids.length) {
         const [{ data: clis }, { data: cart }] = await Promise.all([
@@ -747,7 +748,7 @@
       const de = [...new Set(antigas.map(c => { try { return +JSON.parse(c.sim_obs).input.cbs; } catch (e) { return null; } }).filter(v => v != null))]
         .map(v => brPct(v) + '%').join(' e ');
       el.textContent = '⚠ ' + (antigas.length === 1 ? '1 simulação gravada usa' : antigas.length + ' simulações gravadas usam') + ' a CBS de antes (' + de + ' em 2027). A de agora é '
-        + brPct(params.cbs) + '% (referência de ' + brPct(params.cbsRef) + '%' + (ehDoTcu(params.cbsRef) ? ', ' + R27.origem : '') + '): clique em “Refazer simulações” pra recalcular '
+        + brPct(params.cbs) + '% (referência de ' + brPct(params.cbsRef) + '%' + (ehDaReferencia(params.cbsRef) ? ', ' + R27.origem : '') + '): clique em “Refazer simulações” pra recalcular '
         + (antigas.length === 1 ? 'ela' : 'todas') + ' com ela — o resumo mostra o que mudou de resultado.';
     }
 
@@ -2123,7 +2124,7 @@
       return '<div class="folha">' +
         '<header class="cab"><img src="' + logoUrl + '" alt="Macedo & Reis"><div class="firma"><strong>Macedo &amp; Reis Contabilidade</strong><span>CRC/RS 006418/O</span><span>Três Coroas – RS</span></div></header>' +
         '<hr class="reg">' + miolo +
-        '<div class="rodape">Simulações com as alíquotas de 2027: CBS ' + pc(params.cbs) + ' (referência de ' + pc(params.cbsRef) + ' menos 0,1 ponto; a referência ' + (ehDoTcu(params.cbsRef) ? R27.origem + (R27.fixada ? '' : ', e ' + R27.pendente) : 'é fixada por resolução do Senado') + ') e IBS ' + pc(params.ibs) + '. Valores estimativos. Emitido em ' + new Date().toLocaleDateString('pt-BR') + ' · Macedo &amp; Reis Contabilidade · CRC/RS 006418/O</div>' +
+        '<div class="rodape">Simulações com as alíquotas de 2027: CBS ' + pc(params.cbs) + ' (referência de ' + pc(params.cbsRef) + ' menos 0,1 ponto; a referência ' + (ehDaReferencia(params.cbsRef) ? R27.origem + (R27.fixada ? '' : ', e ' + R27.pendente) : 'é fixada por resolução do Senado') + ') e IBS ' + pc(params.ibs) + '. Valores estimativos. Emitido em ' + new Date().toLocaleDateString('pt-BR') + ' · Macedo &amp; Reis Contabilidade · CRC/RS 006418/O</div>' +
         '</div>';
     }
 
@@ -2353,10 +2354,10 @@
           virou: 'o enquadramento do serviço na lista do ' + anexoServ };
       const enqPremissaMuda = !!enq && !!enq.alerta && itemMix.categoria === 'premissa' && !!itemMix.muda;
       const valorEnq = enq ? (cheioMix ? null : itemMix.valor) : null;
-      // a CBS de 2027 (28/10/2026): a conta usa a referência que o TCU calculou (as estimativas que circulavam antes, 8,8% e
-      // 9,21%, ficaram superadas); a sensibilidade mostra o que dava com a referência de estudo usada até ali (9,30%, CBS de
-      // 9,20%) — se o número do TCU mudou a conclusão deste caso
-      const cbsDoTcu = Math.abs(ent.cbs - (R27.valor - 0.1)) < 0.005, cbsAntesMuda = mudaCom({ cbs: 9.2 });
+      // a CBS de 2027 (11/12/2026): a conta usa a referência que o Senado fixou (Resolução nº 61/2026, 10,50%, CBS de 10,40%);
+      // a sensibilidade mostra o que dava com a que o TCU calculou, usada de 28/10 a 11/12/2026 (11,30%, CBS de 11,20%) — se a
+      // resolução mudou a conclusão deste caso
+      const cbsDaReferencia = Math.abs(ent.cbs - (R27.valor - 0.1)) < 0.005, cbsAntesMuda = mudaCom({ cbs: 11.2 });
       // ENQUADRAMENTO DA REFEIÇÃO POR CONTRATO (13/10/2026): no regime de bares, −40% e o cliente não credita a refeição
       // (LC 214, arts. 275 e 276); fora dele, alíquota cheia e o cliente credita. Sem o texto do art. 273 na base, a análise
       // roda o enquadramento contrário ao da ficha e diz se o resultado muda
@@ -2398,9 +2399,9 @@
               efeito: 'de ' + brl0(-s.diferenca) + ' (0% de repasse) a ' + brl0(m.debitoFora * 6 - s.diferenca) + ' (100%)',
               muda: viraEm != null && viraEm >= 0 && viraEm <= 100 ? 'Sim — inverte a partir de ' + Math.round(viraEm) + '%' : 'Sim' },
         // em 2027 a CBS aplicada é a referência menos 0,1 ponto (ADCT art. 127)
-        { nome: 'Alíquota da CBS', hoje: p1(ent.cbs) + '% em 2027 (referência de ' + p1(ent.cbs + 0.1) + '% menos 0,1 ponto' + (cbsDoTcu ? ', ' + R27.origem : ', informada na ficha') + ')',
-          efeito: 'com a referência de estudo usada até 28/10/2026 (9,30%, CBS de 9,20%) → ' + sinal(dif({ cbs: 9.2 })),
-          muda: cbsAntesMuda ? 'Sim — com a referência de estudo o resultado era outro: o número do TCU mudou a conclusão' : 'Não — com a referência de estudo o resultado era o mesmo' },
+        { nome: 'Alíquota da CBS', hoje: p1(ent.cbs) + '% em 2027 (referência de ' + p1(ent.cbs + 0.1) + '% menos 0,1 ponto' + (cbsDaReferencia ? ', ' + R27.origem : ', informada na ficha') + ')',
+          efeito: 'com a referência que o TCU calculou, usada até 11/12/2026 (11,30%, CBS de 11,20%) → ' + sinal(dif({ cbs: 11.2 })),
+          muda: cbsAntesMuda ? 'Sim — com a referência do TCU o resultado era outro: a resolução do Senado mudou a conclusão' : 'Não — com a referência do TCU o resultado era o mesmo' },
         { nome: 'Base creditável de entradas', hoje: p1(ent.pctComprasMercadorias + ent.pctComprasDespesas) + '% da receita',
           efeito: '25% → ' + sinal(dif({ pctComprasMercadorias: 25 })) + ' · 60% → ' + sinal(dif({ pctComprasMercadorias: 60 })),
           muda: [25, 60].some(v => mudaCom({ pctComprasMercadorias: v })) ? 'Sim — com outro crédito de entrada o resultado muda' + (empataCompras ? ' (empata a ~' + Math.round(empataCompras) + '%)' : '') : (empataCompras ? 'Não (empataria só a ~' + Math.round(empataCompras) + '%)' : 'Não') },
@@ -2611,7 +2612,7 @@
       pendencias.push({ o_que: 'Receita esperada para 2027', porque: 'A simulação usa a média do período apurado', onde: 'Contratos e expectativa do cliente', quem: 'Direção', nivel: 'media', peso: 'médio' });
       // a CBS de 2027 (28/10/2026): o TCU calculou, falta a resolução do Senado — se não sair até 22/12, vale o cálculo do TCU
       if (!R27.fixada) pendencias.push({ o_que: 'Resolução do Senado com a alíquota da CBS',
-          porque: 'A referência de 2027 foi ' + R27.origem + ' (' + p1(R27.valor) + '%)' + (cbsDoTcu ? ', a que a conta usa' : ' — a conta usa ' + p1(ent.cbs + 0.1) + '%, informada na ficha') + ', e ' + R27.pendente + '. Se não fixar até 22/12, vale o cálculo do TCU (LC 214, art. 349, §2º).'
+          porque: 'A referência de 2027 foi ' + R27.origem + ' (' + p1(R27.valor) + '%)' + (cbsDaReferencia ? ', a que a conta usa' : ' — a conta usa ' + p1(ent.cbs + 0.1) + '%, informada na ficha') + ', e ' + R27.pendente + '. Se não fixar até 22/12, vale o cálculo do TCU (LC 214, art. 349, §2º).'
             + (sim.veredito.apertada ? ' Decisão apertada: conferir a conta com o número do Senado' + (janelaAberta ? ' — quem optou pode cancelar ' + RT_PRAZO.cancelamento + ', sem efeito.' : '.') : ''),
           onde: 'Resolução do Senado', quem: 'Acompanhar', nivel: 'alta', peso: 'baixo' });
 

@@ -561,18 +561,18 @@ function itensComplementares(ent, proc, ctx = {}) {
       motivo: 'Provável, não garantido: depende da regulamentação do inventário de 31/12/2026 (LC 214, art. 381).', falta: 'a regulamentação do crédito de estoque',
       variantes: [{ rotulo: 'sem o crédito de estoque', ent: { ...ent, creditoEstoqueMes: 0 } }] });
   }
-  // a CBS de 2027 (28/10/2026): a referência que o TCU calculou (REFERENCIA_CBS_2027, rt-motor.js), à espera da resolução do
-  // Senado — sem estimativa a testar, e as que circulavam antes (8,8% e 9,21%) ficaram superadas. A CBS digitada na ficha
-  // (outro número) é testada contra a do TCU
+  // a CBS de 2027 (11/12/2026): a referência que o Senado fixou na Resolução nº 61/2026 (REFERENCIA_CBS_2027, rt-motor.js;
+  // de 28/10 a 11/12/2026, a que o TCU calculou, à espera da resolução) — sem estimativa a testar, e as que circulavam antes
+  // (8,8% e 9,21%) ficaram superadas. A CBS digitada na ficha (outro número) é testada contra a da referência
   const cbs = +ent.cbs;
   if (cbs > 0) {
-    const R = REFERENCIA_CBS_2027, aplicada = Math.round((R.valor - 0.1) * 100) / 100, doTcu = Math.abs(cbs - aplicada) < 0.005;
+    const R = REFERENCIA_CBS_2027, aplicada = Math.round((R.valor - 0.1) * 100) / 100, daReferencia = Math.abs(cbs - aplicada) < 0.005;
     out.push({ chave: 'cbs', rotulo: 'Alíquota da CBS em 2027', categoria: 'premissa', valor: p2(cbs) + '% (referência de ' + p2(cbs + 0.1) + '% menos 0,1 ponto)',
-      fonte: doTcu ? R.fonte : 'Informada na ficha', periodo: '—', nivel: doTcu && R.fixada ? 'alta' : 'media', selo: doTcu ? R.selo : 'informada',
-      motivo: doTcu ? R.motivo : 'Informada na ficha. A referência ' + R.origem + ' é de ' + p2(R.valor) + '%: CBS de ' + p2(aplicada) + '% em 2027, com o −0,1 ponto do ADCT, art. 127, parágrafo único.',
-      ...(doTcu ? { motivoCliente: R.motivoCliente } : {}),
+      fonte: daReferencia ? R.fonte : 'Informada na ficha', periodo: '—', nivel: daReferencia && R.fixada ? 'alta' : 'media', selo: daReferencia ? R.selo : 'informada',
+      motivo: daReferencia ? R.motivo : 'Informada na ficha. A referência ' + R.origem + ' é de ' + p2(R.valor) + '%: CBS de ' + p2(aplicada) + '% em 2027, com o −0,1 ponto do ADCT, art. 127, parágrafo único.',
+      ...(daReferencia ? { motivoCliente: R.motivoCliente } : {}),
       falta: R.fixada ? null : 'a resolução do Senado com a alíquota da CBS (até 15/12/2026)',
-      variantes: doTcu ? [] : [{ rotulo: 'a referência ' + R.origem + ' (' + p2(R.valor) + '%, CBS de ' + p2(aplicada) + '%)', ent: { ...ent, cbs: aplicada }, valor: aplicada }] });
+      variantes: daReferencia ? [] : [{ rotulo: 'a referência ' + R.origem + ' (' + p2(R.valor) + '%, CBS de ' + p2(aplicada) + '%)', ent: { ...ent, cbs: aplicada }, valor: aplicada }] });
   }
   return out;
 }

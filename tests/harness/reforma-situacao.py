@@ -55,9 +55,9 @@ CASOS = [
     caso(6, 'rx6', 'simular', 3, 34150, 33100, obs('MANTENHA', 'Texto qualquer do veredito', empate=True)),
 ]
 # Refazer simulações (03/10/2026): o ATELIÊ ganha uma entrada completa, inventada, gravada com a CBS antiga (9,30 + 0,10) e
-# "manter"; com a CBS de 2027 de agora (11,20 + 0,10, a referência que o TCU calculou em 28/10/2026 — o padrão da tela, sem o
-# parâmetro no banco) a conta vira empate técnico (por fora sai uns R$ 98 mais barato no semestre, abaixo do limiar de
-# R$ 1.000). O fundamento é a frase automática antiga, então é trocado pela nova.
+# "manter"; com a CBS de 2027 de agora (10,40 + 0,10, a referência que o Senado fixou na Resolução nº 61/2026 — o padrão da
+# tela, sem o parâmetro no banco) a conta vira empate técnico (por fora sai um pouco mais barato no semestre, abaixo do
+# limiar de R$ 1.000). O fundamento é a frase automática antiga, então é trocado pela nova.
 ENT_ATELIE = {'anexo': 'I', 'rbt12': 600000, 'receita': 50000, 'aliqEfetivaInformada': 6, 'mixCheia': 100, 'mixRed60': 0, 'mixRed40': 0, 'mixRed30': 0,
               'mixZero': 0, 'pctComprasMercadorias': 90.05, 'pctComprasDespesas': 0, 'pctImpostoEmbutido': 0, 'pctExcluidoST': 0, 'partilha': 15.5,
               'cbs': 9.3, 'ibs': 0.1, 'pctPJ': 0, 'creditoEstoqueMes': 0}
@@ -72,7 +72,7 @@ PROC_ATELIE = {'receita': {'fonte': 'faturamento', 'meses': M12}, 'rbt12': {'fon
 CASOS[0]['sim_obs'] = json.dumps({'v': 1, 'input': ENT_ATELIE, 'veredito': 'MANTENHA', 'frase': FRASE_ATELIE, 'calculado_em': '2026-09-27', 'procedencia': PROC_ATELIE}, ensure_ascii=False)
 CASOS[0]['fundamento'] = FRASE_ATELIE
 
-# simulação gravada antes de 03/10/2026: CBS de referência cheia (9,30) com IBS 0,10 — a tela lê com a CBS de 2027 de agora (11,20)
+# simulação gravada antes de 03/10/2026: CBS de referência cheia (9,30) com IBS 0,10 — a tela lê com a CBS de 2027 de agora (10,40)
 CASOS[1]['sim_obs'] = json.dumps({'v': 1, 'input': {'anexo': 'II', 'receita': 100000, 'cbs': 9.3, 'ibs': 0.1}, 'veredito': 'OPTE',
     'frase': 'A simulação do primeiro semestre de 2027 indica custo tributário de R$ 55.000,00 pelo regime regular…', 'calculado_em': '2026-09-27'}, ensure_ascii=False)
 SEMEAR = """
@@ -114,7 +114,7 @@ def main():
         p.goto(base + 'fiscal-reforma.html'); p.wait_for_timeout(1500)
         # as gravadas com a CBS de antes pedem o Refazer (28/10/2026): o ATELIÊ e o COMÉRCIO, com 9,30 (as outras não têm a CBS)
         aviso = p.inner_text('#avisoRefazer') if p.is_visible('#avisoRefazer') else ''
-        ok(aviso.startswith('⚠ 2 simulações gravadas usam a CBS de antes (9,3% em 2027). A de agora é 11,2% (referência de 11,3%, calculada pelo TCU em 28/10/2026): clique em “Refazer simulações”'),
+        ok(aviso.startswith('⚠ 2 simulações gravadas usam a CBS de antes (9,3% em 2027). A de agora é 10,4% (referência de 10,5%, fixada pelo Senado na Resolução nº 61/2026): clique em “Refazer simulações”'),
            f'o aviso das simulações com a CBS de antes, com a de agora e de onde ela veio ({aviso!r})')
 
         por_nome = {l['nome']: l for l in linhas(p)}
@@ -146,8 +146,8 @@ def main():
         # simulador (03/10/2026): CBS de 2027 = referência − 0,1; receita monofásica; resultado sem o crédito de estoque
         p.click('#fiFechar'); p.wait_for_timeout(300)
         p.click('#rtLista tr:has-text("OFICINA DE TESTE LTDA")'); p.wait_for_timeout(500)
-        ok(p.input_value('#sCbs') == '11,2' and p.input_value('#sIbs') == '0,1', f'CBS de 2027 = 11,2 (a referência do TCU, 11,3, menos 0,1) e IBS 0,1 ({p.input_value("#sCbs")} + {p.input_value("#sIbs")})')
-        ok(p.inner_text('#sCbsHint') == 'referência de 11,30%, calculada pelo TCU em 28/10/2026, menos 0,1 ponto (ADCT, art. 127)', f'a dica da CBS diz de onde vem a referência ({p.inner_text("#sCbsHint")!r})')
+        ok(p.input_value('#sCbs') == '10,4' and p.input_value('#sIbs') == '0,1', f'CBS de 2027 = 10,4 (a referência do Senado, 10,5, menos 0,1) e IBS 0,1 ({p.input_value("#sCbs")} + {p.input_value("#sIbs")})')
+        ok(p.inner_text('#sCbsHint') == 'referência de 10,50%, fixada pelo Senado na Resolução nº 61/2026, menos 0,1 ponto (ADCT, art. 127)', f'a dica da CBS diz de onde vem a referência ({p.inner_text("#sCbsHint")!r})')
         p.select_option('#sAnexo', 'I')
         for campo, valor in [('#sRbt12', '1.800.000,00'), ('#sReceita', '150.000,00'), ('#sMixCheia', '20'), ('#sMixRed60', '70'), ('#sMixRed40', '0'), ('#sMixRed30', '0'),
                              ('#sMixZero', '10'), ('#sPctMerc', '60'), ('#sPctDesp', '5,333333'), ('#sPctEmb', '18'), ('#sPctST', '49'), ('#sPctMono', '100'),
@@ -161,7 +161,7 @@ def main():
         ok(jan == 'R$ 9.426,38', f'DAS por dentro de janeiro/2027 = R$ 9.426,38, o do caso do curso ({jan})')
         p.click('#fiFechar'); p.wait_for_timeout(300)
         p.click('#rtLista tr:has-text("COMÉRCIO DE TESTE LTDA")'); p.wait_for_timeout(500)
-        ok(p.input_value('#sCbs') == '11,2', f'simulação antiga (CBS 9,30 + IBS 0,10) abre com a CBS de 2027 de agora = 11,2 ({p.input_value("#sCbs")})')
+        ok(p.input_value('#sCbs') == '10,4', f'simulação antiga (CBS 9,30 + IBS 0,10) abre com a CBS de 2027 de agora = 10,4 ({p.input_value("#sCbs")})')
 
         # Refazer simulações: recalcula as gravadas com o cálculo atual, grava e mostra o que mudou
         p.click('#fiFechar'); p.wait_for_timeout(300)
@@ -175,7 +175,7 @@ def main():
         ok('3 não refeita(s)' in resumo and 'RBT12 não informado' in resumo, 'as entradas incompletas não são regravadas, com o motivo')
         rc1 = p.evaluate("window.__mockDb.rt_casos.find(c => c.id === 'rc1')")
         obs1 = json.loads(rc1.get('sim_obs') or '{}')
-        ok(obs1.get('input', {}).get('cbs') == 11.2 and obs1.get('empate') is True and obs1.get('veredito') == 'MANTENHA',
+        ok(obs1.get('input', {}).get('cbs') == 10.4 and obs1.get('empate') is True and obs1.get('veredito') == 'MANTENHA',
            f'gravada com a CBS de 2027 e o empate técnico (cbs {obs1.get("input", {}).get("cbs")}, empate {obs1.get("empate")})')
         ok(str(rc1.get('fundamento', '')).startswith('Empate técnico'), 'o fundamento automático antigo foi trocado pela frase nova')
         ok(abs(float(rc1.get('sim_custo_dentro') or 0) - 48300) > 1, f'o custo gravado foi recalculado ({rc1.get("sim_custo_dentro")})')

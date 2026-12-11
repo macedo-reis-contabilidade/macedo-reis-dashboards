@@ -4,7 +4,16 @@
 // Leis 9.718, 10.637 e 10.833; Lei 8.212; LC 224/2025; Lei 14.973/2024; LC 214 e Res. CGSN 190/2026), escritas
 // do lado de cada caso. Tolerância: R$ 0,01 por linha. Se não bater, o motor está errado, não o teste.
 
-import { comparar, calcularAno, normalizar, testarPremissas, irpjCsllReal, fraseDaDecisao, excessosLc224, OBJETIVOS, regimesDoObjetivo, REGIMES, TIPOS, rotuloDoTipo, ehServico } from '../assets/js/comparativo-motor.js';
+import { comparar as compararMotor, calcularAno as calcularAnoMotor, normalizar, testarPremissas as testarPremissasMotor, irpjCsllReal, fraseDaDecisao, excessosLc224, OBJETIVOS, regimesDoObjetivo, REGIMES, TIPOS, rotuloDoTipo, ehServico } from '../assets/js/comparativo-motor.js';
+
+// A CBS de 2027 das contas à mão: a referência que o TCU calculou (11,3%, CBS de 11,2%), a padrão do motor até 11/12/2026.
+// Desde então a padrão é a que o Senado fixou (Resolução nº 61/2026, 10,5%), com o teste dela no fim; as contas daqui
+// passam a de antes explicitamente, pra seguirem as mesmas.
+const ALIQ_TCU = { cbs: 11.3 };
+const comTcu = e => (e && e.pesos ? e : { aliq2027: ALIQ_TCU, ...e });
+const comparar = (e, ...r) => compararMotor(comTcu(e), ...r);
+const calcularAno = (e, ...r) => calcularAnoMotor(comTcu(e), ...r);
+const testarPremissas = (e, ...r) => testarPremissasMotor(comTcu(e), ...r);
 
 let falhas = 0, total = 0;
 function igual(nome, esperado, obtido, tol = 0.01) {
@@ -551,6 +560,14 @@ verdade('Z as duas somando mais de 100%: o aviso de que a conta usou 100%', comp
   && !comparar({ ...S, atividades: [{ ...S.atividades[0], pctMonofasico: 40, pctAliqZero: 60 }] }).avisos.some(a => /somam mais de 100%/.test(a)));
 verdade('Z sem venda sem PIS/Cofins, nenhum dos dois avisos', !cS.avisos.some(a => /^Vendas sem PIS\/Cofins|^No Simples, a alíquota zero/.test(a)));
 }
+
+// ----------------------------------------------------------------------------------------------------------------
+console.log('=== a CBS de 2027 padrão: a que o Senado fixou (Resolução nº 61/2026, 10,5% − 0,1 = 10,4%) ===');
+// o caso A sem a alíquota no estudo: débito (1.200.000 − 204.000) × 10,5% = 104.580; crédito (800.000 × 88% + 30.000) ×
+// 10,5% = 77.070 → 27.510 (CBS 27.510 × 10,4/10,5 = 27.248, IBS 262)
+const a27s = calcularAnoMotor(A, 2027);
+igual('padrão do Senado: Presumido 2027, CBS', 27248, item(a27s.presumido, 'CBS'));
+igual('padrão do Senado: Presumido 2027, IBS', 262, item(a27s.presumido, 'IBS'));
 
 console.log('\n' + (total - falhas) + ' de ' + total + ' conferências ok' + (falhas ? ' — ' + falhas + ' FALHA(S)' : ''));
 process.exit(falhas ? 1 : 0);

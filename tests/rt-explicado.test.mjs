@@ -201,11 +201,17 @@ console.log('=== rt-explicado · o resumo e as premissas ===');
   ok(!t.includes('Crédito que os clientes empresa descontam'), 'sem vendas para empresas, o resumo não fala do crédito dos clientes');
   const e35 = { ...ent, pctPJ: 35 }, t35 = tudo(e35);
   ok(resumoParaCopiar({ r: t35.r, ent: e35, veredito: t35.v, quadro: t35.q }).includes('Crédito que os clientes empresa descontam (35% das vendas): R$ 195,03 por mês por dentro · R$ 1.929,87 por fora'), 'com 35% para empresas, traz o que elas descontam em cada caminho');
-  ok(t.includes('(referência de 11,3%, calculada pelo TCU, pendente de resolução do Senado)') && t.trim().endsWith('A decisão é da empresa.'), 'e fecha com a premissa da CBS e o aviso de que a decisão é da empresa');
-  const p = premissasDaConta(r, ent);
-  ok(p.length === 6 && p[0].startsWith('CBS de 11,20% e IBS de 0,10% em 2027. A alíquota de referência de 11,3% foi calculada pelo TCU em 28/10/2026') && sem(p[5]).includes('R$ 1.000,00'), 'as seis premissas, com a referência do TCU e o limiar do empate');
+  // a CBS de 2027 da referência (11/12/2026: a do Senado, 10,5% − 0,1 = 10,4%) sai com a resolução; a loja de teste, com a
+  // 11,2% de antes (a do TCU), sai como a CBS da ficha
+  const e104 = { ...ent, cbs: 10.4 }, t104 = tudo(e104);
+  const tRef = resumoParaCopiar({ r: t104.r, ent: e104, veredito: t104.v, quadro: t104.q });
+  ok(tRef.includes('Premissas: CBS de 10,40% e IBS de 0,10% (referência de 10,5%, fixada pela Resolução do Senado nº 61/2026)') && !t.includes('(referência de') && t.trim().endsWith('A decisão é da empresa.'),
+    'e fecha com a premissa da CBS (a da resolução do Senado, quando é ela) e o aviso de que a decisão é da empresa');
+  const p = premissasDaConta(r, ent), pRef = premissasDaConta(t104.r, e104);
+  ok(pRef.length === 6 && pRef[0] === 'CBS de 10,40% e IBS de 0,10% em 2027. A alíquota de referência de 10,5% foi fixada pelo Senado na Resolução nº 61/2026.' && sem(pRef[5]).includes('R$ 1.000,00'), 'as seis premissas, com a referência do Senado e o limiar do empate');
+  ok(p[0] === 'CBS de 11,20% e IBS de 0,10%, como está na ficha. A referência fixada pelo Senado na Resolução nº 61/2026 é de 10,5%.', 'a CBS de antes (a do TCU, 11,2%) sai como a da ficha, com a referência do Senado ao lado');
   const outra = premissasDaConta(simular({ ...ent, cbs: 9.2 }), { ...ent, cbs: 9.2 });
-  ok(outra[0].startsWith('CBS de 9,20% e IBS de 0,10%, como está na ficha.'), 'a CBS digitada na ficha sai como digitada, sem dizer que é a do TCU');
+  ok(outra[0].startsWith('CBS de 9,20% e IBS de 0,10%, como está na ficha.'), 'a CBS digitada na ficha sai como digitada, sem dizer que é a da resolução');
   // a conta de sensibilidade com o preço final mantido (a ficha não usa; a análise, sim): a premissa e o resumo dizem isso, e
   // não que o imposto foi calculado sobre o faturamento de hoje
   const mantido = { ...ent, precoFinalMantido: true }, rm = simular(mantido), vm = vereditoEmPalavras(rm, mantido, zonasDaCarteira(mantido));

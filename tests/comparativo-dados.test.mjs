@@ -9,7 +9,11 @@ import { entradaDoSistema, aplicarRelatorios, premissasParaTestar, prazosDaEscol
   presuncaoPeloCnae, periodoCurto, mesesDeAte, janelaDaReceita, periodoDaDre, dreSugerida,
   CAMPOS_PONTE, CAMPOS_PISCOFINS, CAMPOS_RESULTADO, pisCofinsDaPonte, cstVale, resultadoDaPonte, listaDoResultado, lucroDaPonte, aplicarLucroDaPonte, origemDoLucroDaPonte,
   CAMPOS_APURACAO, apuracaoPisCofins, MES_LC224, aberturaDaPonte, ATIVO_FISCAL, ATIVO_FOLHA, antesDoEscritorio, serieComAntes, icmsDaPonte, ICMS_TETO, CAMPOS_ICMS } from '../assets/js/comparativo-dados.js';
-import { comparar, testarPremissas } from '../assets/js/comparativo-motor.js';
+import { comparar as compararMotor, testarPremissas as testarPremissasMotor } from '../assets/js/comparativo-motor.js';
+// as contas à mão daqui usam a CBS de 2027 que o TCU calculou (11,3%), a padrão do motor até 11/12/2026 (hoje, a do Senado)
+const comTcu = e => ({ aliq2027: { cbs: 11.3 }, ...e });
+const comparar = (e, ...r) => compararMotor(comTcu(e), ...r);
+const testarPremissas = (e, ...r) => testarPremissasMotor(comTcu(e), ...r);
 
 let falhas = 0, total = 0;
 function ok(nome, cond, extra) {

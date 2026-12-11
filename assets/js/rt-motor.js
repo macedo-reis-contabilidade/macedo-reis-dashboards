@@ -73,23 +73,24 @@ export function anexo2027(anexo, ipiMantido) {
   return a === 'II' && !ipiMantido ? 'I' : a;
 }
 
-// A REFERÊNCIA DA CBS DE 2027 (28/10/2026): o TCU calculou 11,3468%, arredondada a 11,3% (LC 214, art. 349, §14), e a manda
-// ao Senado, que a fixa por resolução até 15/12/2026 (art. 349, §1º, com a prorrogação de 45 dias do art. 353, §2º); se o
-// Senado passar de 22/12/2026, vale o cálculo do TCU (art. 349, §2º). Até 28/10/2026 o sistema usava a referência de estudo
-// de 9,3% (o exercício do curso) e testava as estimativas que circulavam (8,8% e 9,21%). O número da conta é o do
-// rt_parametros.aliq_ref_2027; daqui saem o de onde veio (os textos da ficha, da análise, do relatório e da confiança).
-// Quando sair a resolução do Senado: fixada: true e os textos dela aqui; se o número mudar, também o rt_parametros e a
-// CBS aplicada de agora em CBS_ANTERIORES (senão as simulações gravadas seguem com ela).
+// A REFERÊNCIA DA CBS DE 2027 (11/12/2026): o Senado a fixou em 10,5% pela Resolução nº 61/2026 (LC 214, art. 349, §1º): o
+// PRS 76/2026, aprovado no Plenário em 09/12/2026 e mandado à promulgação (a página do PRS no Senado: "Resolução n° 61, de
+// 2026"); a imprensa diz que saiu no DOU de 11/12/2026. É menos que os 11,3% que o TCU calculou em 28/10/2026 (11,3468%,
+// arredondada pelo art. 349, §14), que o sistema usou de 28/10 a 11/12/2026 (CBS de 11,2%); antes, a referência de estudo
+// de 9,3% (o exercício do curso). A resolução também fixa o redutor das compras da administração pública (art. 472), que
+// a conta do Simples não usa. O número da conta é o do rt_parametros.aliq_ref_2027; daqui saem o de onde veio (os textos
+// da ficha, da análise, do relatório e da confiança). Se a referência mudar de novo: o rt_parametros, estes textos e a CBS
+// aplicada de agora em CBS_ANTERIORES (senão as simulações gravadas seguem com ela).
 export const REFERENCIA_CBS_2027 = {
-  valor: 11.3,
-  fixada: false,
-  selo: 'cálculo do TCU',
-  fonte: 'Cálculo do TCU (28/10/2026)',
-  origem: 'calculada pelo TCU em 28/10/2026',
-  pendente: 'o Senado a fixa até 15/12/2026',
-  rodape: 'calculada pelo TCU, pendente de resolução do Senado',
-  motivo: 'Calculada pelo TCU em 28/10/2026: 11,3468%, arredondada ao décimo de ponto (LC 214, art. 349, §14). Falta a resolução do Senado, até 15/12/2026; se ela não sair até 22/12, vale o cálculo do TCU (art. 349, §2º). Em 2027 a CBS é a referência menos 0,1 ponto (ADCT, art. 127, parágrafo único).',
-  motivoCliente: 'Calculada pelo Tribunal de Contas da União em 28/10/2026; falta a confirmação do Senado, até 15/12/2026. Em 2027 a CBS é essa alíquota menos 0,1 ponto, e o IBS é de 0,1%.'
+  valor: 10.5,
+  fixada: true,
+  selo: 'Resolução do Senado',
+  fonte: 'Resolução do Senado nº 61/2026',
+  origem: 'fixada pelo Senado na Resolução nº 61/2026',
+  pendente: '',
+  rodape: 'fixada pela Resolução do Senado nº 61/2026',
+  motivo: 'Fixada pelo Senado na Resolução nº 61/2026 (o PRS 76/2026, aprovado em 09/12/2026), abaixo dos 11,3% que o TCU tinha calculado em 28/10/2026 (LC 214, art. 349). Em 2027 a CBS é a referência menos 0,1 ponto (ADCT, art. 127, parágrafo único).',
+  motivoCliente: 'Fixada pelo Senado Federal em dezembro de 2026. Em 2027 a CBS é essa alíquota menos 0,1 ponto, e o IBS é de 0,1%.'
 };
 
 // ALÍQUOTAS DE 2027 (rt_parametros.aliq_ref_2027 = { cbs: referência, cbs_aplicada?, ibs? }): a CBS aplicada é a referência
@@ -100,9 +101,9 @@ export function aliquotas2027(valor) {
   const cbsRef = +v.cbs || REFERENCIA_CBS_2027.valor;
   return { cbsRef, cbs: v.cbs_aplicada != null ? +v.cbs_aplicada : Math.round((cbsRef - 0.1) * 100) / 100, ibs: v.ibs != null ? +v.ibs : 0.10 };
 }
-// a CBS aplicada que o sistema já usou: 9,20 (a referência de estudo de 9,30, até 28/10/2026) e 9,30 (a referência cheia,
-// antes de 03/10/2026, sem o −0,1 ponto)
-const CBS_ANTERIORES = [9.2, 9.3];
+// a CBS aplicada que o sistema já usou: 9,20 (a referência de estudo de 9,30, até 28/10/2026), 9,30 (a referência cheia,
+// antes de 03/10/2026, sem o −0,1 ponto) e 11,20 (a referência do TCU, 11,30, de 28/10 a 11/12/2026)
+const CBS_ANTERIORES = [9.2, 9.3, 11.2];
 // a simulação gravada com uma delas — ou com a referência de agora, cheia — passa a usar a CBS aplicada de agora; a CBS
 // digitada na ficha (outro número) fica
 export function entradaComAliquotas(e, p) {

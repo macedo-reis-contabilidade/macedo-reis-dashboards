@@ -307,24 +307,22 @@ console.log('Seção 6, alertas e seção 7 com o mesmo critério:');
   const sensRec = a.d.sensibilidade.find(x => x.nome === 'Receita mensal');
   const itRec = a.d.confianca.itens.find(i => i.chave === 'receita');
   chk('"opte, se" com receita de um mês: seção 6 e seção 7 dizem que a receita muda o resultado (' + a.sim.veredito.tipo + ')', a.sim.veredito.tipo === 'OPTE_SE' && itRec.muda && /^Sim/.test(sensRec.muda) && a.d.semConclusao);
-  // (b) A CBS DE 2027 (28/10/2026): a conta usa a referência que o TCU calculou (11,3%, CBS de 11,2%); a seção 6 mostra o que
-  //     dava com a de estudo usada até ali (9,3%, CBS de 9,2%), com o "Sim"/"Não" pelo mesmo critério da seção 7, e as
-  //     estimativas que circulavam antes (8,8% e 9,21%) não aparecem mais, nem em alerta
-  const b = caso('COMÉRCIO TESTE', alvo({ ...base0, pctPJ: 0, cbs: 11.2 }, 80), domPg, null, '4744-0/99', undefined, { ...procPg, receita: { fonte: 'faturamento', meses: M12 } });
+  // (b) A CBS DE 2027 (11/12/2026): a conta usa a referência que o Senado fixou (Resolução nº 61/2026: 10,5%, CBS de 10,4%);
+  //     a seção 6 mostra o que dava com a que o TCU calculou, usada de 28/10 a 11/12/2026 (11,3%, CBS de 11,2%), com o
+  //     "Sim"/"Não" pelo mesmo critério da seção 7, e as estimativas que circulavam antes (8,8% e 9,21%) não aparecem, nem em alerta
+  const b = caso('COMÉRCIO TESTE', alvo({ ...base0, pctPJ: 0, cbs: 10.4 }, 80), domPg, null, '4744-0/99', undefined, { ...procPg, receita: { fonte: 'faturamento', meses: M12 } });
   const sensCbs = b.d.sensibilidade.find(x => x.nome === 'Alíquota da CBS');
-  const antes = decisaoDe(simular({ ...b.args[1], cbs: 9.2 })) !== decisaoDe(b.sim);
-  chk('CBS do TCU na seção 6: "11,2% em 2027 (referência de 11,3% … calculada pelo TCU)" e o efeito da de estudo, com o mesmo critério (' + sensCbs.muda + ')',
-    b.sim.veredito.tipo === 'MANTENHA' && sensCbs.hoje === '11,2% em 2027 (referência de 11,3% menos 0,1 ponto, calculada pelo TCU em 28/10/2026)'
-    && /^com a referência de estudo usada até 28\/10\/2026 \(9,30%, CBS de 9,20%\) → /.test(sensCbs.efeito) && (antes ? /^Sim/ : /^Não/).test(sensCbs.muda)
+  const antes = decisaoDe(simular({ ...b.args[1], cbs: 11.2 })) !== decisaoDe(b.sim);
+  chk('CBS do Senado na seção 6: "10,4% em 2027 (referência de 10,5% … fixada pelo Senado)" e o efeito da do TCU, com o mesmo critério (' + sensCbs.muda + ')',
+    b.sim.veredito.tipo === 'MANTENHA' && sensCbs.hoje === '10,4% em 2027 (referência de 10,5% menos 0,1 ponto, fixada pelo Senado na Resolução nº 61/2026)'
+    && /^com a referência que o TCU calculou, usada até 11\/12\/2026 \(11,30%, CBS de 11,20%\) → /.test(sensCbs.efeito) && (antes ? /^Sim — com a referência do TCU/ : /^Não — com a referência do TCU/).test(sensCbs.muda)
     && !b.d.confianca.itens.find(i => i.chave === 'cbs').muda);
   chk('as estimativas de antes (8,8% e 9,21%) saíram da análise e dos alertas', !/8,8%|9,21%|estimativas em circulação/.test(b.txt) && !b.d.alertas.some(x => /CBS/.test(x.texto)));
-  const pSen = b.d.pendencias.find(x => x.o_que === 'Resolução do Senado com a alíquota da CBS');
-  chk('a pendência é a resolução do Senado, com o cálculo do TCU que a conta já usa (peso baixo)', pSen && pSen.peso === 'baixo' && pSen.nivel === 'alta'
-    && /^A referência de 2027 foi calculada pelo TCU em 28\/10\/2026 \(11,3%\), a que a conta usa, e o Senado a fixa até 15\/12\/2026\. Se não fixar até 22\/12, vale o cálculo do TCU/.test(pSen.porque));
-  // a CBS digitada na ficha (aqui, a de estudo de antes): a seção 6 e a pendência dizem que é a informada
+  chk('com a resolução do Senado, a análise não tem mais a pendência da alíquota da CBS', !b.d.pendencias.some(x => /Resolução do Senado/.test(x.o_que)) && !/o Senado a fixa até/.test(b.txt));
+  // a CBS digitada na ficha (aqui, a de estudo de antes): a seção 6 diz que é a informada
   const b2 = caso('COMÉRCIO TESTE', alvo({ ...base0, pctPJ: 0 }, 80), domPg, null, '4744-0/99', undefined, { ...procPg, receita: { fonte: 'faturamento', meses: M12 } });
-  chk('CBS digitada na ficha: "informada na ficha" na seção 6 e na pendência', /informada na ficha\)$/.test(b2.d.sensibilidade.find(x => x.nome === 'Alíquota da CBS').hoje)
-    && /a conta usa 9,3%, informada na ficha/.test(b2.d.pendencias.find(x => x.o_que === 'Resolução do Senado com a alíquota da CBS').porque));
+  chk('CBS digitada na ficha: "informada na ficha" na seção 6', /informada na ficha\)$/.test(b2.d.sensibilidade.find(x => x.nome === 'Alíquota da CBS').hoje)
+    && !b2.d.pendencias.some(x => /Resolução do Senado/.test(x.o_que)));
 }
 
 // 11) Carteira que perde crédito e compras medidas pelo NCM (13/10/2026): por fora, a venda com alíquota zero não dá crédito

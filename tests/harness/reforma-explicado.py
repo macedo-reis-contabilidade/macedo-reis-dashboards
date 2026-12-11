@@ -79,8 +79,10 @@ CASOS = [
 def faixas(pcts):
     lims = [180000, 360000, 720000, 1800000, 3600000, 4800000]
     return [{'ate': l, 'cbs': p, 'ibs': 0, 'pct': p} for l, p in zip(lims, pcts)]
-# só a tabela de partilha: a CBS de 2027 é a padrão da tela (a referência do TCU, 11,3 − 0,1)
-PARAMS = [{'chave': 'partilha_cbs_ibs', 'valor': {'anexos': {
+# a tabela de partilha e a CBS de 2027 do banco: a referência do TCU (11,3 − 0,1), a padrão até 11/12/2026, pras contas à mão
+# deste teste seguirem as mesmas; a de agora (a do Senado, 10,5 − 0,1) tem os testes dela em tests/rt-explicado.test.mjs e
+# em tests/harness/reforma-situacao.py
+PARAMS = [{'chave': 'aliq_ref_2027', 'valor': {'cbs': 11.3, 'cbs_aplicada': 11.2, 'ibs': 0.1}}, {'chave': 'partilha_cbs_ibs', 'valor': {'anexos': {
     'I': faixas([15.5, 15.5, 15.5, 15.5, 15.5, 34.02]), 'II': faixas([14, 14, 14, 14, 14, 25.22]), 'III': faixas([15.6, 17.1, 16.6, 16.6, 15.6, 19.29]),
     'IV': faixas([21.5, 25, 24, 23, 22, 24.7]), 'V': faixas([17.15, 17.15, 18.15, 19.15, 17.15, 19.78])}}}]
 SEMEAR = """
@@ -192,7 +194,7 @@ def main():
         ok(p.eval_on_selector_all('#rxPassos .rx-tab tbody tr', 'trs => trs.length') == 6 and txt(p, '#rxPassos .rx-tab tr.aqui td:first-child') == '3ª', 'a tabela do Anexo I, com a 3ª faixa marcada')
         fecho = txt(p, '#rxFecho')
         ok('R$ 38.520,00 por dentro e R$ 51.310,12 por fora no semestre' in fecho, 'o fecho liga a conta ao custo tributário do detalhe técnico')
-        ok(p.eval_on_selector_all('#rxPremissas li', 'ls => ls.length') == 6 and txt(p, '#rxPremissas li:first-child').startswith('CBS de 11,20% e IBS de 0,10% em 2027. A alíquota de referência de 11,3% foi calculada pelo TCU em 28/10/2026'),
+        ok(p.eval_on_selector_all('#rxPremissas li', 'ls => ls.length') == 6 and txt(p, '#rxPremissas li:first-child') == 'CBS de 11,20% e IBS de 0,10%, como está na ficha. A referência fixada pelo Senado na Resolução nº 61/2026 é de 10,5%.',
            'e o que a conta supõe, com a referência da CBS')
 
         print('5. O detalhe técnico')
