@@ -1,7 +1,7 @@
 // As abas dos Alvarás (assets/js/alvaras-abas.js, 11/12/2026, pedido da Adaini, pelo Samuel): os dos Bombeiros numa aba
 // só deles, fora do Todos, e o primeiro alvará encaminhado (ainda não emitido) na aba Encaminhados. Dados inventados.
 // Rodar com: node tests/alvaras-abas.test.mjs
-import { ehDosBombeiros, STATUS, vencido, vigente, venceAte, encaminhado, ABAS, naAba, contarAbas, situacaoDaLinha } from '../assets/js/alvaras-abas.js';
+import { ehDosBombeiros, STATUS, vencido, vigente, venceAte, encaminhado, ABAS, naAba, contarAbas, situacaoDaLinha, etiquetasDaLinha } from '../assets/js/alvaras-abas.js';
 
 let falhas = 0;
 const chk = (nome, cond, extra) => { if (!cond) falhas++; console.log((cond ? '  ✓ ' : '  ✗ ') + nome + (!cond && extra !== undefined ? ' → ' + JSON.stringify(extra) : '')); };
@@ -37,6 +37,12 @@ chk('a etiqueta da linha', situacaoDaLinha(A('v', LOC, { vencimento: '2026-12-01
   && situacaoDaLinha(A('c', LOC, { status: 'a_confirmar' }), HOJE).chave === 'a_confirmar'
   && situacaoDaLinha(A('g', LOC, { vencimento: '2027-06-01' }), HOJE).chave === 'vigente'
   && situacaoDaLinha(A('l', LOC, { status: 'em_andamento' }), HOJE).chave === 'vigente');
+const txt = a => etiquetasDaLinha(a, HOJE).map(e => e.texto);
+chk('o vencido que está em renovação leva as duas etiquetas, nessa ordem', JSON.stringify(txt(A('r', LOC, { status: 'em_renovacao', vencimento: '2026-11-01' }))) === '["Vencido","Em renovação"]',
+  txt(A('r', LOC, { status: 'em_renovacao', vencimento: '2026-11-01' })));
+chk('o em renovação que não venceu, só "Em renovação"', JSON.stringify(txt(A('r', LOC, { status: 'em_renovacao', vencimento: '2027-06-01' }))) === '["Em renovação"]');
+chk('o vencido que não está em renovação, só "Vencido"', JSON.stringify(txt(A('v', LOC, { vencimento: '2026-11-01' }))) === '["Vencido"]');
+chk('os outros, uma etiqueta só, a da situação', ['a_confirmar', 'encaminhado', 'vigente'].every(st => etiquetasDaLinha(A('x', LOC, { status: st, vencimento: '2026-11-01' }), HOJE).length === 1));
 
 console.log('As abas:');
 const LISTA = [

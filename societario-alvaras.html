@@ -190,7 +190,7 @@
     import { repetidosDe, emDobro, descreverAlvara, chaveDoNumero } from './assets/js/alvaras-repetidos.js';
     // as abas (11/12/2026, pedido da Adaini): os dos Bombeiros numa aba só deles, fora do Todos e dos outros números do alto,
     // e o primeiro alvará encaminhado (ainda não emitido) na aba Encaminhados (1ª vez)
-    import { ehDosBombeiros, STATUS, naAba, contarAbas, situacaoDaLinha, encaminhado as ehEncaminhado, vencido as estaVencido } from './assets/js/alvaras-abas.js';
+    import { ehDosBombeiros, STATUS, naAba, contarAbas, etiquetasDaLinha, encaminhado as ehEncaminhado, vencido as estaVencido } from './assets/js/alvaras-abas.js';
 
     const TIPOS = [
       'Alvará de Funcionamento',
@@ -354,8 +354,8 @@
       elVazio.hidden = true;
       const PILL = { vencido: 'pill-venc', encaminhado: 'pill-enc', a_confirmar: 'pill-conf', em_renovacao: 'pill-renov', vigente: 'pill-vig' };
       elLista.innerHTML = itens.map(a => {
-        const sit = situacaoDaLinha(a, hojeStr);
-        const pill = `<span class="pill ${PILL[sit.chave]}">${escapeHtml(sit.texto)}</span>`;
+        // o vencido que já está em renovação leva as duas etiquetas: "Vencido" e "Em renovação"
+        const pill = etiquetasDaLinha(a, hojeStr).map(s => `<span class="pill ${PILL[s.chave]}">${escapeHtml(s.texto)}</span>`).join(' ');
         const rec = (a.recorrencia && a.recorrencia!=='nenhuma') ? `<span class="alv-recorr">↻ ${RECOR_LBL[a.recorrencia]}</span>` : '';
         const vencCls = vencido(a) ? 'alv-venc-atras' : '';
         const vencTxt = a.vencimento ? `Vence ${fmtData(a.vencimento)}` : ehEncaminhado(a) ? 'Aguardando a emissão' : 'Sem vencimento';

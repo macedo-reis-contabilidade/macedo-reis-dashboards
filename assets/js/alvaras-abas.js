@@ -64,3 +64,10 @@ export function situacaoDaLinha(a, hoje) {
   if (emRenovacao(a)) return { chave: 'em_renovacao', texto: STATUS.em_renovacao };
   return { chave: 'vigente', texto: STATUS.vigente };
 }
+
+/** As etiquetas da linha, na ordem: a situação e, no vencido que já está em renovação, também o "Em renovação"
+ *  (11/12/2026, pedido da Adaini: ver de relance o vencido que já está sendo renovado, ao lado do "Vencido"). */
+export function etiquetasDaLinha(a, hoje) {
+  const sit = situacaoDaLinha(a, hoje);
+  return sit.chave === 'vencido' && emRenovacao(a) ? [sit, { chave: 'em_renovacao', texto: STATUS.em_renovacao }] : [sit];
+}

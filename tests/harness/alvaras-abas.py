@@ -43,7 +43,7 @@ SEMEAR = """
       A('l1', 'c1', 'PADARIA EXEMPLO LTDA', %(LOC)s, null, { numero: '1001' }),
       A('l2', 'c1', 'PADARIA EXEMPLO LTDA', %(SANIT)s, '2020-01-01', { numero: '22/2019' }),
       A('l3', 'c1', 'PADARIA EXEMPLO LTDA', %(FUNC)s, %(EM10)s, { numero: '3003' }),
-      A('l4', 'c2', 'EMPRESA EXEMPLO LTDA', %(LOC)s, '2035-01-01', { status: 'em_renovacao' }),
+      A('l4', 'c2', 'EMPRESA EXEMPLO LTDA', %(LOC)s, '2026-11-01', { status: 'em_renovacao' }),
       A('l5', 'c2', 'EMPRESA EXEMPLO LTDA', %(SANIT)s, null, { status: 'a_confirmar' }),
       A('b1', 'c1', 'PADARIA EXEMPLO LTDA', %(AVCB)s, '2020-01-01', { numero: 'A0001', orgao: 'Corpo de Bombeiros' }),
       A('b2', 'c1', 'PADARIA EXEMPLO LTDA', 'APPCI', '2035-05-05', { numero: 'P-77', orgao: 'Corpo de Bombeiros' }),
@@ -90,11 +90,13 @@ def main():
         p.goto(base + 'societario-alvaras.html')
         p.wait_for_selector('#lista .alv-card', timeout=8000)
         n = numeros(p)
-        ok(n == {'vencidos': '1', 'prox30': '1', 'vigentes': '2', 'renovacao': '1', 'encaminhados': '0', 'aconfirmar': '1', 'todos': '5', 'bombeiros': '3'}, f'1. os números do alto, sem os dos Bombeiros ({n})')
+        ok(n == {'vencidos': '2', 'prox30': '1', 'vigentes': '2', 'renovacao': '1', 'encaminhados': '0', 'aconfirmar': '1', 'todos': '5', 'bombeiros': '3'}, f'1. os números do alto, sem os dos Bombeiros ({n})')
+        etq = lambda i: p.eval_on_selector_all(f'.alv-card[data-id="{i}"] .pill', 'els => els.map(e => e.textContent)')
+        ok(etq('l4') == ['Vencido', 'Em renovação'] and etq('l2') == ['Vencido'], f'1. o vencido que já está em renovação com as duas etiquetas ({etq("l4")}, {etq("l2")})')
         ok(sorted(ids(p)) == ['l1', 'l2', 'l3', 'l4', 'l5'] and ativa(p) == 'todos', f'1. o Todos só com os do escritório ({ids(p)})')
         ok(not p.is_visible('#notaAba'), '1. o Todos sem texto em cima')
         aba(p, 'vencidos')
-        ok(ids(p) == ['l2'], f'1. o Vencidos sem o vencido dos Bombeiros ({ids(p)})')
+        ok(sorted(ids(p)) == ['l2', 'l4'], f'1. o Vencidos sem o vencido dos Bombeiros ({ids(p)})')
         aba(p, 'bombeiros')
         ok(ids(p) == ['b1', 'b2', 'b3'], f'1. a aba Bombeiros: o AVCB, o APPCI digitado e o do órgão CBMRS ({ids(p)})')
         nota = p.inner_text('#notaAba')
