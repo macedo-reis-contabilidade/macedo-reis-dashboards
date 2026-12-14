@@ -421,11 +421,12 @@ export function mensagemDoProduto(p, { nome, quem, validade, formulario } = {}) 
 }
 
 // o nome dos arquivos: as duas da apresentação (na baixa do CNPJ, uma só) e o orçamento, com o primeiro nome do cliente
-export function nomeDoArquivo(p, cliente, i) {
+// ou, na empresa escolhida no cadastro (14/12/2026), o nome dela (rotulo: o fantasia, de rotuloDoArquivo)
+export function nomeDoArquivo(p, cliente, i, rotulo = '') {
   if (p.umaImagem && i === 0) return `${p.titulo}.png`;
   if (!p.umaImagem && i < 2) return `${p.titulo} (${i + 1} de 2).png`;
-  const pn = primeiroNome(cliente);
-  return `Orçamento - ${p.titulo}${pn ? ' - ' + pn : ''}.png`;
+  const quem = String(rotulo || '').trim() || primeiroNome(cliente);
+  return `Orçamento - ${p.titulo}${quem ? ' - ' + quem : ''}.png`;
 }
 
 // o texto do resumo da janela: o a prazo somado e a validade

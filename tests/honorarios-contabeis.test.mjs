@@ -126,7 +126,7 @@ console.log('Os arquivos e a Vitrine');
 chk('o nome dos arquivos, sem o cliente', nomeDoArquivo(0) === 'Honorários contábeis (1 de 2).png' && nomeDoArquivo(1) === 'Honorários contábeis (2 de 2).png');
 const vitrine = ler('comercial-servicos.html');
 chk('o produto tem o material na Vitrine, com o questionário na ficha', /'honorarios-contabeis': \{ rotulo: '📲 Honorários pro WhatsApp'/.test(vitrine)
-  && vitrine.includes("abrir: () => abrirHonorarios({ quem })") && vitrine.includes("linkDaProposta('constituida', location.href)"));
+  && vitrine.includes("abrir: () => abrirHonorarios({ supabase, quem })") && vitrine.includes("linkDaProposta('constituida', location.href)"));
 
 console.log(falhas ? `\n${falhas} falha(s).` : '\nTudo certo.');
 process.exit(falhas ? 1 : 0);

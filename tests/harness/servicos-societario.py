@@ -35,6 +35,11 @@ Confere:
  14. a extinção com o recorte (14/12/2026): as caixas "Só a baixa do CNPJ" e "Empresário individual" só na extinção; a
      baixa sai em duas imagens (o passo a passo com a documentação, e o orçamento), com o título, as legendas, a mensagem
      e os nomes dos arquivos dela; desmarcar volta às três; abrir de novo limpa;
+ 15. o cliente pelo cadastro (14/12/2026): digitar abre a lista das empresas do cadastro (a da carteira primeiro, a
+     inativa por último, com o fantasia, o CNPJ, a cidade e a situação); as setas e o Enter escolhem, e o clique também;
+     o campo fica com o nome do cadastro e a marca "do cadastro"; a sociedade não tem primeiro nome ("Oi! Tudo bem?") e o
+     arquivo do orçamento leva o fantasia dela; o MEI fala pelo primeiro nome, sem o CNPJ da frente; o Esc fecha só a
+     lista; o nome digitado à mão segue como antes; abrir de novo limpa; e a janela dos planos do MEI busca também;
 e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -50,6 +55,19 @@ PLANOS = [{'id': 'basico', 'nome': 'MEI BÁSICO', 'slogan': 'O essencial do mês
 SERVICOS = [{'id': 'das', 'nome': 'Envio da guia mensal (DAS)', 'grupo': 'mensal', 'tipo': 'incluso', 'valor_avulso': None, 'ativo': True, 'ordem': 1},
             {'id': 'dasn', 'nome': 'Declaração Anual do MEI', 'grupo': 'anual', 'tipo': 'incluso', 'valor_avulso': None, 'ativo': True, 'ordem': 2}]
 COMP = [('basico', 'das'), ('basico', 'dasn')]
+# o cadastro inventado pra busca do cliente (o 15): duas padarias e a inativa, uma malharia, um MEI com o CNPJ na frente
+# (os ids não batem com os da carteira do mock, k1 a k14)
+def K(id, nome, fant, doc, cidade, **o):
+    base = {'id': id, 'nome_principal': nome, 'nome_fantasia': fant, 'documento': doc, 'cidade': cidade, 'uf': 'RS', 'status': 'ativo', 'tipo_pessoa': 'PJ',
+            'regime_tributario': 'Simples Nacional', 'natureza_juridica': 'Sociedade Empresária Limitada'}
+    base.update(o); return base
+CLIENTES = [K('cad1', 'PADARIA BOM GRÃO LTDA', 'BOM GRÃO', '11222333000181', 'Três Coroas'),
+            K('cad2', 'PADARIA DO VALE LTDA', '', '55666777000145', 'Taquara'),
+            K('cad3', 'PADARIA BOM SABOR LTDA', '', '44555666000154', 'Parobé', status='inativo'),
+            K('cad4', 'A.B. INDÚSTRIA DE MALHAS LTDA', 'AB MALHAS', '22333444000172', 'Igrejinha'),
+            K('cad5', '12.345.678 CICRANA DE MELO', 'DOCES DA CICRANA', '12345678000195', 'Taquara', regime_tributario='MEI', natureza_juridica='Empresário (Individual)')]
+# na carteira: a do vale; a malharia com a saída marcada pra frente (segue na carteira); a inativa saiu
+CARTEIRA = [{'cliente_id': 'cad2', 'saida': None}, {'cliente_id': 'cad4', 'saida': '2099-12-31'}, {'cliente_id': 'cad3', 'saida': '2020-01-31'}]
 def V(id, slug, nome, **o):
     base = {'id': id, 'slug': slug, 'nome': nome, 'resumo': 'Inventado, só pro teste.', 'publico': None, 'modelo': 'pago', 'preco': 200, 'preco_obs': None, 'situacao': 'preparo',
             'motivo': None, 'janela_ate': None, 'parar_em': None, 'parar_criterio': None, 'link_pagina': None, 'link_prototipo': None, 'quem_assina': None,
@@ -83,9 +101,11 @@ SEMEAR = """
     v.mei_plano_servicos = X.COMP.map(([p, s]) => ({ plano_id: p, servico_id: s }));
     v.servicos_digitais = X.VITRINE.map(s => ({ ...s })); v.servicos_vendas = [];
     v.precificacao_parametros = X.PARAMETROS.map(r => ({ ...r }));
+    v.clientes = (v.clientes || []).concat(X.CLIENTES.map(c => ({ ...c })));
+    v.carteira_info = (v.carteira_info || []).concat(X.CARTEIRA.map(c => ({ ...c })));
   } });
 })();
-""" % json.dumps({'PLANOS': PLANOS, 'SERVICOS': SERVICOS, 'COMP': COMP, 'VITRINE': VITRINE, 'PARAMETROS': PARAMETROS}, ensure_ascii=False)
+""" % json.dumps({'PLANOS': PLANOS, 'SERVICOS': SERVICOS, 'COMP': COMP, 'VITRINE': VITRINE, 'PARAMETROS': PARAMETROS, 'CLIENTES': CLIENTES, 'CARTEIRA': CARTEIRA}, ensure_ascii=False)
 TOUR = "(() => { const g = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return String(k).startsWith('mr_tour_') ? 'ok' : g.call(this, k); }; })()"
 # o compartilhar do sistema (o Chromium de teste, no Linux, não tem): guarda o que mandaria
 COMPARTILHAR = """(() => {
@@ -456,6 +476,84 @@ def main():
         ok(espera(p, ABERTA) and espera(p, PRONTAS, 12000) and not p.is_visible('#spExt'), 'os outros produtos não têm as caixas da extinção')
         p.keyboard.press('Escape')
         ok(espera(p, FECHADA), 'Esc fecha')
+
+        print('15. O cliente pelo cadastro')
+        def lista(campo):
+            return p.evaluate("(c) => { const u = document.getElementById(document.getElementById(c).getAttribute('aria-controls')); return u && !u.hidden ? [...u.querySelectorAll('li')].map(li => li.firstChild.textContent) : null; }", campo)
+        def marca(campo):
+            return p.evaluate("(c) => { const a = document.getElementById(c).getAttribute('aria-describedby'); const m = a && document.getElementById(a); return m && !m.hidden ? m.textContent : null; }", campo)
+        aberta_lista = lambda c: espera(p, f"() => document.getElementById('{c}').getAttribute('aria-expanded') === 'true'")
+        fechada_lista = lambda c: espera(p, f"() => document.getElementById('{c}').getAttribute('aria-expanded') === 'false'")
+        p.click('[data-material="extincao-empresa"]')
+        ok(espera(p, ABERTA) and espera(p, PRONTAS, 12000), 'a extinção abre')
+        ok(p.get_attribute('#spCliente', 'role') == 'combobox' and p.get_attribute('#spCliente', 'aria-expanded') == 'false' and lista('spCliente') is None,
+           'o campo do cliente é uma busca no cadastro, fechada ao abrir')
+        p.fill('#spCliente', 'pad')
+        ok(aberta_lista('spCliente'), 'digitar abre a lista do cadastro')
+        nomes = lista('spCliente')
+        ok(nomes == ['PADARIA DO VALE LTDA', 'PADARIA BOM GRÃO LTDA', 'PADARIA BOM SABOR LTDA'], 'a da carteira primeiro, a inativa por último → ' + str(nomes))
+        det = p.evaluate("() => [...document.getElementById(document.getElementById('spCliente').getAttribute('aria-controls')).querySelectorAll('li small')].map(s => s.textContent)")
+        ok(len(det) == 3 and det[0] == '55.666.777/0001-45 · Taquara/RS' and det[1] == 'BOM GRÃO · 11.222.333/0001-81 · Três Coroas/RS · fora da carteira'
+           and det[2].endswith('inativa no cadastro'), 'cada uma com o fantasia, o CNPJ, a cidade e a situação → ' + str(det))
+        p.keyboard.press('ArrowDown'); p.keyboard.press('ArrowDown')
+        ok(p.evaluate("() => { const a = document.getElementById('spCliente').getAttribute('aria-activedescendant'); return !!a && document.getElementById(a).getAttribute('aria-selected') === 'true' && document.getElementById(a).firstChild.textContent; }")
+           == 'PADARIA BOM GRÃO LTDA', 'as setas andam na lista')
+        p.keyboard.press('Enter')
+        ok(espera(p, "() => document.getElementById('spCliente').value === 'PADARIA BOM GRÃO LTDA'") and fechada_lista('spCliente') and lista('spCliente') is None,
+           'o Enter escolhe: o nome do cadastro no campo, e a lista fecha')
+        ok(p.evaluate(ABERTA), 'a janela segue aberta')
+        ok(marca('spCliente') == '✓ do cadastro' and p.get_attribute('#spCliente', 'title') == 'Do cadastro · 11.222.333/0001-81 · Três Coroas/RS',
+           'a marca "do cadastro" no campo, com o CNPJ e a cidade no title → ' + str(marca('spCliente')) + ' | ' + str(p.get_attribute('#spCliente', 'title')))
+        ok(espera(p, "() => document.getElementById('spMsg').value.startsWith('Oi! Tudo bem? Aqui é o Samuel')"), 'a sociedade não tem primeiro nome: "Oi! Tudo bem?"')
+        p.fill('#spAVista', '600,00'); p.fill('#spEntrada', '400'); p.fill('#spParcela', '300,00')
+        ok(espera(p, "() => /^Pronto/.test(document.getElementById('spStatus').textContent)", 12000) and espera(p, PRONTAS, 12000), 'o orçamento pronto')
+        ok(p.input_value('#spCliente') == 'PADARIA BOM GRÃO LTDA' and marca('spCliente') == '✓ do cadastro', 'mexer nos valores não mexe no cliente')
+        del baixados[:]
+        p.click('#spBaixarTodas')
+        espera(p, "() => document.getElementById('spStatus').textContent.includes('baixadas')", 5000)
+        p.wait_for_timeout(800)
+        ok(baixados == ['Extinção de empresa (1 de 2).png', 'Extinção de empresa (2 de 2).png', 'Orçamento - Extinção de empresa - BOM GRÃO.png'],
+           'o arquivo do orçamento leva o fantasia da sociedade → ' + str(baixados))
+        p.fill('#spCliente', 'malh')
+        ok(aberta_lista('spCliente') and lista('spCliente') == ['A.B. INDÚSTRIA DE MALHAS LTDA'], 'o começo da palavra acha (malh → MALHAS)')
+        ok(marca('spCliente') is None and p.get_attribute('#spCliente', 'title') is None, 'mexer no nome tira a marca')
+        p.keyboard.press('Escape')
+        ok(fechada_lista('spCliente') and p.evaluate(ABERTA), 'o Esc fecha só a lista: a janela fica')
+        p.fill('#spCliente', 'ab ind')
+        ok(aberta_lista('spCliente') and lista('spCliente') == ['A.B. INDÚSTRIA DE MALHAS LTDA'], 'sem a pontuação: "ab" acha o A.B.')
+        p.click('#' + p.get_attribute('#spCliente', 'aria-controls') + ' li')
+        ok(espera(p, "() => document.getElementById('spCliente').value === 'A.B. INDÚSTRIA DE MALHAS LTDA'") and fechada_lista('spCliente'), 'o clique na lista escolhe')
+        ok(p.evaluate("() => document.activeElement && document.activeElement.id") == 'spCliente', 'e o foco fica no campo')
+        p.fill('#spCliente', 'cicrana')
+        ok(aberta_lista('spCliente') and lista('spCliente') == ['CICRANA DE MELO'], 'o MEI na lista, sem o CNPJ da frente do nome')
+        p.keyboard.press('ArrowDown'); p.keyboard.press('Enter')
+        ok(espera(p, "() => document.getElementById('spCliente').value === 'CICRANA DE MELO'") and espera(p, "() => document.getElementById('spMsg').value.startsWith('Oi, Cicrana! Tudo bem?')"),
+           'o MEI: a mensagem fala com a pessoa pelo primeiro nome')
+        ok(espera(p, PRONTAS, 12000), 'e as imagens se refazem')
+        with p.expect_download() as d:
+            p.click('[data-sp-baixar="2"]')
+        ok(d.value.suggested_filename == 'Orçamento - Extinção de empresa - Cicrana.png', 'o arquivo do orçamento, com o primeiro nome → ' + d.value.suggested_filename)
+        p.fill('#spCliente', 'Beltrano Souza')
+        ok(espera(p, "() => document.getElementById('spMsg').value.startsWith('Oi, Beltrano! Tudo bem?')") and lista('spCliente') is None and marca('spCliente') is None,
+           'o nome digitado à mão (quem não está no cadastro) segue como antes')
+        p.keyboard.press('Escape')
+        ok(espera(p, FECHADA), 'sem a lista aberta, o Esc fecha a janela')
+        p.click('[data-material="extincao-empresa"]')
+        ok(espera(p, ABERTA) and espera(p, PRONTAS, 12000) and p.input_value('#spCliente') == '' and marca('spCliente') is None and lista('spCliente') is None,
+           'abrir de novo limpa o cliente e a marca')
+        p.keyboard.press('Escape')
+        ok(espera(p, FECHADA), 'Esc fecha')
+        # os planos do MEI: a mesma busca
+        p.click('[data-material="planos-mei"]')
+        ok(espera(p, "() => { const o = document.getElementById('ovPlanosMei'); return !!o && getComputedStyle(o).display === 'flex'; }")
+           and espera(p, "() => document.querySelectorAll('#pmImagens img').length >= 2 && /^Pronto/.test(document.getElementById('pmStatus').textContent)", 12000), 'os planos do MEI abrem')
+        p.fill('#pmCliente', 'doces')
+        ok(aberta_lista('pmCliente') and lista('pmCliente') == ['CICRANA DE MELO'], 'o fantasia também acha, e a lista mostra o nome do cadastro')
+        p.keyboard.press('ArrowDown'); p.keyboard.press('Enter')
+        ok(espera(p, "() => document.getElementById('pmCliente').value === 'CICRANA DE MELO'") and espera(p, "() => document.getElementById('pmMsg').value.startsWith('Oi, Cicrana!')"),
+           'nos planos do MEI, o nome do cadastro e a mensagem pelo primeiro nome')
+        p.keyboard.press('Escape')
+        ok(espera(p, "() => getComputedStyle(document.getElementById('ovPlanosMei')).display === 'none'"), 'Esc fecha')
 
         ok(not erros, 'nenhum erro de JavaScript' + ('' if not erros else ' → ' + ' | '.join(erros[:3])))
         b.close()

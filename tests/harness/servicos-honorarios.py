@@ -18,6 +18,8 @@ Confere:
      cima da ficha, e Esc fecha a janela e a ficha fica;
   7. a ficha da transformação segue com o formulário dela (empresa.html), com o texto dela;
   8. a 400 px de largura, a janela cabe sem rolar de lado; nada gravado;
+  9. o cliente pelo cadastro (14/12/2026): digitar abre a lista das empresas do cadastro, o Enter escolhe, e a sociedade
+     não tem primeiro nome ("Oi! Tudo bem?");
 e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -191,6 +193,21 @@ def main():
         p.keyboard.press('Escape')
         ok(espera(p, FECHADA), 'Esc fecha')
         ok(p.evaluate('() => window.__mockDb.servicos_vendas.length') == 0 and p.evaluate('() => window.__mockDb.servicos_digitais.length') == 3, 'nada gravado')
+
+        print('9. O cliente pelo cadastro')
+        p.set_viewport_size({'width': 1400, 'height': 950})
+        p.click('[data-material="honorarios-contabeis"]')
+        ok(espera(p, ABERTA) and espera(p, PRONTAS, 12000), 'a janela abre')
+        # o cadastro do mock: a EMPRESA EXEMPLO LTDA (uma sociedade)
+        p.fill('#hcCliente', 'exemplo')
+        ok(espera(p, "() => document.getElementById('hcCliente').getAttribute('aria-expanded') === 'true'"), 'digitar abre a lista do cadastro')
+        p.keyboard.press('ArrowDown'); p.keyboard.press('Enter')
+        ok(espera(p, "() => document.getElementById('hcCliente').value === 'EMPRESA EXEMPLO LTDA'"), 'o Enter escolhe o nome do cadastro')
+        ok(espera(p, "() => document.getElementById('hcMsg').value.startsWith('Oi! Tudo bem? Aqui é o Samuel')"), 'a sociedade não tem primeiro nome: "Oi! Tudo bem?"')
+        p.fill('#hcCliente', 'Fulano Beltrano da Silva')
+        ok(espera(p, "() => document.getElementById('hcMsg').value.startsWith('Oi, Fulano!')"), 'o nome digitado à mão segue como antes')
+        p.keyboard.press('Escape')
+        ok(espera(p, FECHADA), 'Esc fecha')
 
         ok(not erros, 'nenhum erro de JavaScript' + ('' if not erros else ' → ' + ' | '.join(erros[:3])))
         b.close()

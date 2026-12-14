@@ -5,14 +5,18 @@
 // empresa que já funciona, ou o da empresa nova, ?perfil=nova). O cliente e a empresa só mudam a mensagem.
 // A janela em si (as imagens com o Copiar e o Baixar, o Compartilhar todas, a mensagem) é a de janela-whats.js, a mesma
 // dos planos do MEI e dos produtos do societário. Nada é gravado.
+// Desde 14/12/2026, o campo do cliente busca no cadastro (cliente-cadastro.js): a mensagem fala com a pessoa pelo primeiro
+// nome e, com a sociedade escolhida no cadastro, sai "Oi! Tudo bem?".
 // ============================================================================
 import { TITULO, PERFIS, perfilDe, linkDaProposta, mensagemDosHonorarios, nomeDoArquivo } from './honorarios-contabeis.js';
 import { imagensDosHonorarios } from './honorarios-contabeis-imagem.js';
 import { criarJanelaWhats, ROTULO, esc } from './janela-whats.js';
+import { ligarBuscaNoCadastro, nomeDoCadastro, saudacaoDoCadastro } from './cliente-cadastro.js';
 
 const $ = id => document.getElementById(id);
 const LEGENDAS = ['o que está incluso', 'como funciona e o que é à parte'];
 const CAMPO = 'display:flex; flex-direction:column; gap:4px;';
+let busca = null;       // a busca no cadastro do campo do cliente
 
 const janela = criarJanelaWhats({
   id: 'hc', ov: 'ovHonorarios', titulo: `${TITULO} pro WhatsApp`, foco: 'hcCliente',
@@ -31,7 +35,18 @@ const janela = criarJanelaWhats({
       const s = j.sessao();
       if (!s) return;
       s.st.cliente = $('hcCliente').value;
+      s.st.saudacao = s.st.cliente;
       j.redesenharDepois();
+    });
+    busca = ligarBuscaNoCadastro($('hcCliente'), {
+      supabase: () => { const s = j.sessao(); return s ? s.st.supabase : null; },
+      aoEscolher: c => {
+        const s = j.sessao();
+        if (!s) return;
+        s.st.cliente = nomeDoCadastro(c);
+        s.st.saudacao = saudacaoDoCadastro(c);
+        j.redesenhar();
+      }
     });
     $('hcPerfil').addEventListener('change', () => {
       const s = j.sessao();
@@ -40,8 +55,9 @@ const janela = criarJanelaWhats({
       j.redesenhar();
     });
   },
-  iniciar(s, { cliente = '', quem = '', perfil = 'constituida' }) {
-    s.st = { cliente: String(cliente || ''), quem, perfil: perfilDe(perfil) };
+  iniciar(s, { cliente = '', quem = '', perfil = 'constituida', supabase = null }) {
+    s.st = { cliente: String(cliente || ''), saudacao: String(cliente || ''), supabase, quem, perfil: perfilDe(perfil) };
+    if (busca) busca.limpar();
     $('hcCliente').value = s.st.cliente;
     $('hcPerfil').value = s.st.perfil;
   },
@@ -50,13 +66,13 @@ const janela = criarJanelaWhats({
     const canvases = await imagensDosHonorarios({ logo: s.logo });
     return {
       canvases,
-      mensagem: mensagemDosHonorarios({ nome: st.cliente, quem: st.quem, perfil: st.perfil, link: linkDaProposta(st.perfil, location.href) })
+      mensagem: mensagemDosHonorarios({ nome: st.saudacao, quem: st.quem, perfil: st.perfil, link: linkDaProposta(st.perfil, location.href) })
     };
   }
 });
 
-// abre a janela. opc: { cliente, quem (o nome de quem manda), perfil ('constituida' ou 'nova'), logo (Image da logo; sem
-// ela, carrega assets/logo-mr.png) }
+// abre a janela. opc: { supabase (pra busca do cliente no cadastro), cliente, quem (o nome de quem manda), perfil
+// ('constituida' ou 'nova'), logo (Image da logo; sem ela, carrega assets/logo-mr.png) }
 export function abrirHonorarios(opc = {}) {
   return janela.abrir(opc);
 }

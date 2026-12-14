@@ -277,7 +277,7 @@
       'extincao-empresa': { rotulo: '📲 Extinção pro WhatsApp', texto: 'o passo a passo e a documentação, sem valores, e o orçamento à parte, com os prazos, o que não está incluso, a validade e a mensagem pronta, pra mandar direto na conversa.',
         abrir: () => abrirProdutoSocietario({ produto: 'extincao', supabase, quem }), produto: 'extincao' },
       'honorarios-contabeis': { rotulo: '📲 Honorários pro WhatsApp', texto: 'o que está incluso, como funciona e o que é cobrado à parte, sem valores, e a mensagem pronta com o link do questionário da proposta, pra mandar direto na conversa.',
-        abrir: () => abrirHonorarios({ quem }),
+        abrir: () => abrirHonorarios({ supabase, quem }),
         formulario: { link: () => linkDaProposta('constituida', location.href), texto: 'o questionário da proposta: o cliente responde, e a proposta chega na Precificação (Propostas), com a tarefa na agenda. Pra empresa que ainda vai abrir, a janela troca o link.' } }
     };
     // o formulário do cliente de cada produto: o dos produtos do societário (empresa.html?t=…), por onde o cliente manda as

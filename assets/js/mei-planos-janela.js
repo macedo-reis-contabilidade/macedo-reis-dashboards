@@ -8,10 +8,13 @@
 // transformação do MEI em ME; aqui ficam o que é dos planos: o cliente, os botões do Recomendar e as notas do plano. Nada
 // é gravado: as imagens e a mensagem saem do que está na janela. O recomendado é o plano escolhido nela (na
 // Precificação, começa pelo marcado na tela); sem nenhum, o mais simples.
+// Desde 14/12/2026, o campo do cliente busca no cadastro (cliente-cadastro.js): a imagem e a mensagem falam com a pessoa
+// pelo primeiro nome (com a sociedade escolhida no cadastro, sem nome), e o arquivo leva o fantasia da sociedade.
 // ============================================================================
 import { montarVitrine, recomendados as recomendadosDe, mensagemWhats, primeiroNome, planosEmOrdem, nomeCurto, reais, reaisCurto, qtdNotas } from './mei-planos.js';
 import { imagensDosPlanos } from './mei-planos-imagem.js';
 import { criarJanelaWhats, ROTULO, esc } from './janela-whats.js';
+import { ligarBuscaNoCadastro, nomeDoCadastro, saudacaoDoCadastro, rotuloDoArquivo } from './cliente-cadastro.js';
 
 // as colunas que a janela lê (o mesmo que a aba MEI da Precificação mostra)
 export const COLS_PLANOS = 'id, nome, slogan, valor_mensal, ordem, ativo';
@@ -47,13 +50,15 @@ export function textoDaRecomendacao(planos, rec) {
   return `Recomendados: ${escolhidos.map(p => p.nome).join(' + ')}, ${reais(total)} por mês, juntos. Clique num plano pra mudar.`;
 }
 
-// o nome do arquivo de cada imagem: "Planos MEI - Fulana (2 de 4).png"
-export function nomeDoArquivo(cliente, i, total) {
-  const pn = primeiroNome(cliente);
-  return `Planos MEI${pn ? ' - ' + pn : ''} (${i + 1} de ${total}).png`;
+// o nome do arquivo de cada imagem: "Planos MEI - Fulana (2 de 4).png" (rotulo: o nome da sociedade escolhida no
+// cadastro, no lugar do primeiro nome)
+export function nomeDoArquivo(cliente, i, total, rotulo = '') {
+  const quem = String(rotulo || '').trim() || primeiroNome(cliente);
+  return `Planos MEI${quem ? ' - ' + quem : ''} (${i + 1} de ${total}).png`;
 }
 
 const $ = id => document.getElementById(id);
+let busca = null;       // a busca no cadastro do campo do cliente
 const LEGENDA = (i, n) => i === 0 ? 'os planos' : n > 2 ? `a lista do que cada um inclui (${i} de ${n - 1})` : 'a lista do que cada um inclui';
 
 // os botões dos planos: o escolhido em champanhe, com o ✓ (a cor do "Recomendado pra você" das imagens)
@@ -78,9 +83,26 @@ const janela = criarJanelaWhats({
       <p id="pmRecomenda" style="margin:10px 0 12px; font-size:13px; color:var(--text-muted);"></p>`,
   instrucao: 'No WhatsApp: copie a imagem 1, cole na conversa (Ctrl+V) e mande; faça o mesmo com as outras, na ordem, e mande a mensagem por último. Ela chega como imagem: a cliente vê ali mesmo, sem abrir link nem arquivo.',
   legenda: LEGENDA,
-  nomeDoArquivo: (s, i, n) => nomeDoArquivo(s.st.cliente, i, n),
+  nomeDoArquivo: (s, i, n) => nomeDoArquivo(s.st.saudacao, i, n, s.st.arquivo),
   ligar(j) {
-    $('pmCliente').addEventListener('input', () => { const s = j.sessao(); if (!s) return; s.st.cliente = $('pmCliente').value; j.redesenharDepois(); });
+    $('pmCliente').addEventListener('input', () => {
+      const s = j.sessao();
+      if (!s) return;
+      s.st.cliente = s.st.saudacao = $('pmCliente').value;
+      s.st.arquivo = '';
+      j.redesenharDepois();
+    });
+    busca = ligarBuscaNoCadastro($('pmCliente'), {
+      supabase: () => { const s = j.sessao(); return s ? s.st.supabase : null; },
+      aoEscolher: c => {
+        const s = j.sessao();
+        if (!s) return;
+        s.st.cliente = nomeDoCadastro(c);
+        s.st.saudacao = saudacaoDoCadastro(c);
+        s.st.arquivo = rotuloDoArquivo(c);
+        j.redesenhar();
+      }
+    });
     $('pmNfs').addEventListener('input', () => { const s = j.sessao(); if (!s) return; s.st.nfs = $('pmNfs').value; j.redesenharDepois(); });
     $('pmPlanos').addEventListener('click', e => {
       const b = e.target.closest('[data-pm-plano]');
@@ -94,8 +116,9 @@ const janela = criarJanelaWhats({
       j.redesenhar();
     });
   },
-  iniciar(s, { cliente = '', marcados = [], nfs = '', quem = '' }) {
-    s.st = { catalogo: null, cliente: String(cliente || ''), rec: new Set(), nfs: nfs == null ? '' : String(nfs), quem, marcados };
+  iniciar(s, { cliente = '', marcados = [], nfs = '', quem = '', supabase = null }) {
+    s.st = { catalogo: null, cliente: String(cliente || ''), saudacao: String(cliente || ''), arquivo: '', supabase, rec: new Set(), nfs: nfs == null ? '' : String(nfs), quem, marcados };
+    if (busca) busca.limpar();
     $('pmCliente').value = s.st.cliente;
     $('pmPlanos').innerHTML = ''; $('pmRecomenda').textContent = '';
   },
@@ -123,8 +146,8 @@ const janela = criarJanelaWhats({
     const st = s.st, c = st.catalogo;
     const v = montarVitrine({ planos: c.planos, servicos: c.servicos, comp: c.comp, nfs: st.nfs });
     const rec = recomendadosDe(c.planos, [...st.rec]);
-    const canvases = await imagensDosPlanos(v, { recomendados: rec, nome: st.cliente, logo: s.logo });
-    return { canvases, mensagem: mensagemWhats({ nome: st.cliente, quem: st.quem, vitrine: v, recomendados: rec, imagens: canvases.length }) };
+    const canvases = await imagensDosPlanos(v, { recomendados: rec, nome: st.saudacao, logo: s.logo });
+    return { canvases, mensagem: mensagemWhats({ nome: st.saudacao, quem: st.quem, vitrine: v, recomendados: rec, imagens: canvases.length }) };
   }
 });
 

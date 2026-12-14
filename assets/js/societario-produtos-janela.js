@@ -16,14 +16,19 @@
 // Na extinção de empresa, desde 14/12/2026, duas caixas (produtoDaExtincao): "Só a baixa do CNPJ" (a Receita Federal e a
 // Junta, a apresentação e a documentação numa imagem só, e o resto no que não está incluso) e "Empresário individual"
 // (o MEI desenquadrado: sem contrato social, com o requerimento de extinção).
+// Desde 14/12/2026, o campo do cliente busca no cadastro (cliente-cadastro.js): a empresa escolhida vai pro orçamento com o
+// nome do cadastro; a mensagem fala com a pessoa pelo primeiro nome e, com a sociedade, sai "Oi! Tudo bem?"; o arquivo do
+// orçamento leva o fantasia dela. O nome digitado à mão segue como antes.
 // ============================================================================
 import { DIAS_DA_PARCELA, produtoDe, valoresDosParametros, dadosDoOrcamento, mensagemDoProduto, nomeDoArquivo, resumoDosValores,
   hojeEmBrasilia, linkDoFormulario, produtoDaSelecao, produtoDaExtincao, ALTERACOES, ITENS } from './societario-produtos.js';
 import { itensDe } from './empresa-pedido.js';
 import { imagensDoProduto } from './societario-produtos-imagem.js';
 import { criarJanelaWhats, ROTULO, esc } from './janela-whats.js';
+import { ligarBuscaNoCadastro, nomeDoCadastro, saudacaoDoCadastro, rotuloDoArquivo } from './cliente-cadastro.js';
 
 const $ = id => document.getElementById(id);
+let busca = null;       // a busca no cadastro do campo do cliente
 const LEGENDAS = ['o passo a passo', 'a documentação', 'o orçamento (vai à parte)'];
 // a baixa do CNPJ: duas imagens (o passo a passo com a documentação, e o orçamento)
 const LEGENDAS_2 = ['o passo a passo e a documentação', 'o orçamento (vai à parte)'];
@@ -104,18 +109,33 @@ const janela = criarJanelaWhats({
       <p id="spResumo" role="status" style="margin:10px 0 12px; font-size:13px; color:var(--text-muted);"></p>`,
   instrucao: 'No WhatsApp: copie as imagens na ordem, cole na conversa (Ctrl+V) e mande cada uma; o orçamento por último, e depois a mensagem. As imagens antes do orçamento não têm valores: servem pra qualquer cliente e pro anúncio.',
   legenda: (i, n) => (n === 2 ? LEGENDAS_2 : LEGENDAS)[i] || '',
-  nomeDoArquivo: (s, i) => nomeDoArquivo(produtoAtual(s.st), s.st.cliente, i),
+  nomeDoArquivo: (s, i) => nomeDoArquivo(produtoAtual(s.st), s.st.saudacao, i, s.st.arquivo),
   ligar(j) {
     const mudou = (campo, valor) => {
       const s = j.sessao();
       if (!s) return;
-      if (campo === 'cliente') s.st.cliente = valor;
+      // o nome digitado: o orçamento, a mensagem e o arquivo com ele, como antes
+      if (campo === 'cliente') { s.st.cliente = valor; s.st.saudacao = valor; s.st.arquivo = ''; }
       else if (campo === 'dia') { if (!valor) return; s.st.dia = valor; }
       else s.st.valores = { ...s.st.valores, [campo]: valor };
       pintarResumo(s.st);
       j.redesenharDepois();
     };
     $('spCliente').addEventListener('input', () => mudou('cliente', $('spCliente').value));
+    // a empresa escolhida no cadastro: o nome dela no orçamento, a pessoa (o MEI, o empresário individual) na mensagem e o
+    // fantasia no arquivo
+    busca = ligarBuscaNoCadastro($('spCliente'), {
+      supabase: () => { const s = j.sessao(); return s ? s.st.supabase : null; },
+      aoEscolher: c => {
+        const s = j.sessao();
+        if (!s) return;
+        s.st.cliente = nomeDoCadastro(c);
+        s.st.saudacao = saudacaoDoCadastro(c);
+        s.st.arquivo = rotuloDoArquivo(c);
+        pintarResumo(s.st);
+        j.redesenhar();
+      }
+    });
     $('spData').addEventListener('change', () => mudou('dia', $('spData').value));
     for (const [campo, id] of Object.entries(CAMPOS)) $(id).addEventListener('input', () => mudou(campo, $(id).value));
     // a alteração: marcar o que muda põe os itens dele, todos marcados (o endereço na mesma cidade e o de outra cidade não
@@ -158,9 +178,10 @@ const janela = criarJanelaWhats({
     $('spSoBaixa').addEventListener('change', recorte);
     $('spIndividual').addEventListener('change', recorte);
   },
-  iniciar(s, { produto = 'transformacao', cliente = '', quem = '', dia = '', valores = null }) {
+  iniciar(s, { produto = 'transformacao', cliente = '', quem = '', dia = '', valores = null, supabase = null }) {
     const p = produtoDe(produto) || produtoDe('transformacao');
-    s.st = { p, cliente: String(cliente || ''), quem, dia: dia || hojeEmBrasilia(), valores: { ...(valores || {}) }, avisoValores: '', alt: [], fora: new Set(), cadastro: false, soBaixa: false, individual: false };
+    s.st = { p, cliente: String(cliente || ''), saudacao: String(cliente || ''), arquivo: '', supabase, quem, dia: dia || hojeEmBrasilia(), valores: { ...(valores || {}) }, avisoValores: '', alt: [], fora: new Set(), cadastro: false, soBaixa: false, individual: false };
+    if (busca) busca.limpar();
     $('spExt').hidden = p.id !== 'extincao';
     $('spSoBaixa').checked = false;
     $('spIndividual').checked = false;
@@ -205,7 +226,7 @@ const janela = criarJanelaWhats({
     return {
       canvases,
       // a mensagem leva o link do formulário do produto (empresa.html), pras informações e os documentos não irem pela conversa
-      mensagem: mensagemDoProduto(p, { nome: st.cliente, quem: st.quem, validade: d.validadeIso, formulario: linkDoFormulario(st.p, location.href, sel) }),
+      mensagem: mensagemDoProduto(p, { nome: st.saudacao, quem: st.quem, validade: d.validadeIso, formulario: linkDoFormulario(st.p, location.href, sel) }),
       pronto: semMarca ? 'Marque o que muda: a documentação, o que muda no orçamento e o link do formulário saem do que você marcar.'
         : d.problemas.length ? 'As imagens estão prontas, mas confira os valores do orçamento antes de mandar.' : undefined
     };
