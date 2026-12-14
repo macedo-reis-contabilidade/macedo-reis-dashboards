@@ -61,6 +61,9 @@
     .mov-item small { display:block; color:var(--text-dim); font-size:11px; }
     .mov-item .mt { color:var(--text-muted); font-size:11.5px; }
     .mov-item .chip { margin-left:6px; }
+    /* a saída do mês que ainda não aconteceu (14/12/2026): a borda tracejada e, embaixo da lista, quantos ficam */
+    .mov-item.sai.vai { border-left-style:dashed; }
+    .ana-bloco .mov-conta { margin:8px 0 0; font-size:12.5px; color:var(--text-2); }
     /* registrado depois do fim do mês da data (01/12/2026): o amarelo do aviso, como o "sai em" */
     .ana-retro { border:1px solid rgba(227,179,65,.35); background:rgba(227,179,65,.06); border-radius:10px; padding:12px 14px 4px; margin-bottom:22px; }
     .ana-retro h3 { font-size:13px; color:var(--warn); margin:2px 0 4px; text-transform:uppercase; letter-spacing:.05em; }
@@ -625,14 +628,37 @@
     // As saídas já marcadas e ainda por vir (01/12/2026, o Samuel: "saídas futuras também acho interessante já aparecer
     // agora ... registrei saídas ontem que são em 31/12, seria interessante já constar no relatório de novembro"): no mês
     // de hoje e no anterior (os que se mostram agora; num mês mais antigo, o que veio depois já está nos meses seguintes),
-    // com o que fica na carteira depois delas. null = mês antigo.
+    // com o que fica na carteira depois delas. null = mês antigo, ou um mês que ainda não chegou.
+    // Cada saída aparece uma vez só (14/12/2026, o Samuel, com o PDF de dezembro: "não acha que fica meio esquisito
+    // aparecer assim como se fosse 2x a análise da carteira de dezembro?"): a marcada pro mês escolhido fica na lista do
+    // mês ("Saídas em", com o "sai em" e a conta de quantos ficam — `noMes`, `depoisDoMes`), e `itens` são só as dos meses
+    // depois dele; `depois` é o que fica com todas.
     function saidasMarcadasNoMes(mes){
       const [a, m] = ymNow.split('-').map(Number);
-      if (mes < dataLocal(new Date(a, m - 2, 1)).slice(0, 7)) return null;
-      const itens = rows.filter(saidaMarcada).sort((x, y) => String(x.saida).localeCompare(String(y.saida)) || porNome(x, y));
+      if (mes < dataLocal(new Date(a, m - 2, 1)).slice(0, 7) || mes > ymNow) return null;
+      const todas = rows.filter(saidaMarcada).sort((x, y) => String(x.saida).localeCompare(String(y.saida)) || porNome(x, y));
+      const noMes = todas.filter(r => ymDe(r.saida) === mes).length;
+      const itens = todas.filter(r => ymDe(r.saida) > mes);
       const ativos = rows.filter(r => !jaSaiu(r) && (!r.entrada || String(r.entrada).slice(0, 10) <= hojeLocal())).length;
-      return { itens, ativos, depois: ativos - itens.length };
+      return { itens, noMes, ativos, depoisDoMes: ativos - noMes, depois: ativos - todas.length };
     }
+    // a saída que ainda vai acontecer: "sai em dd/mm/aaaa · motivo · registrada em dd/mm/aaaa"
+    const textoDaMarcada = r => { const reg = diaDoRegistro(r.saida_registrada_em);
+      return 'sai em ' + dBR(r.saida) + ' · ' + (r.motivo_saida || 'sem motivo') + (reg ? ' · registrada em ' + dBR(reg) : ''); };
+    // a lista de saídas do mês: "Saíram em" quando todas já aconteceram, "Saídas em" quando alguma ainda vai acontecer
+    const tituloDasSaidas = (lista, rot) => (lista.some(saidaMarcada) ? 'Saídas em ' : 'Saíram em ') + rot + ' (' + lista.length + ')';
+    // embaixo da lista do mês com saída que ainda vai acontecer: quantos ficam ('' = nada a dizer). `b` marca os números
+    // (na tela, em negrito; o texto é só número e palavra fixa)
+    const semMarca = x => String(x), negrito = x => '<b>' + x + '</b>';
+    function contaDasDoMes(sm, total, b = semMarca){
+      if (!sm || !sm.noMes) return '';
+      const quais = sm.noMes === total ? 'essas saídas' : sm.noMes === 1 ? 'a que ainda vai sair' : 'as ' + sm.noMes + ' que ainda vão sair';
+      return 'Hoje são ' + b(sm.ativos) + ' ativos; com ' + quais + ', ficam ' + b(sm.depoisDoMes) + '.';
+    }
+    // e o bloco das marcadas pros meses seguintes: o título e a conta (com as do mês na lista dele, "Outras" e "também")
+    const tituloDasMarcadas = sm => (sm.noMes ? 'Outras saídas já marcadas' : 'Saídas já marcadas') + ' (' + sm.itens.length + ')';
+    const contaDasMarcadas = (sm, b = semMarca) => sm.noMes ? 'Com essas também, ficam ' + b(sm.depois) + '.'
+      : 'Hoje são ' + b(sm.ativos) + ' ativos; com essas saídas, ficam ' + b(sm.depois) + '.';
     // "+1 entrada e 2 saídas" (o que mudou nos meses anteriores)
     const textoDoEfeito = rd => [rd.entradas ? rd.entradas + (rd.entradas === 1 ? ' entrada' : ' entradas') : '',
       rd.saidas ? rd.saidas + (rd.saidas === 1 ? ' saída' : ' saídas') : ''].filter(Boolean).join(' e ');
@@ -660,10 +686,11 @@
         const c = r.clientes;
         const dia = String(sai ? r.saida : r.entrada).slice(8, 10);
         const reg = registradaDepois(r, sai ? 'saida' : 'entrada');
-        return `<div class="mov-item${sai ? ' sai' : ''}">
+        const vai = sai && saidaMarcada(r);   // ainda não saiu: "sai em", com quando foi registrada
+        return `<div class="mov-item${sai ? ' sai' : ''}${vai ? ' vai' : ''}"${vai ? ' data-futura' : ''}>
           <a href="clientes/editar.html?id=${c.id}" target="_blank" rel="noopener">${esc(nomeVis(c))}</a>
           ${c.nome_fantasia ? `<small>${esc(c.nome_fantasia)}</small>` : ''}
-          <span class="mt">dia ${dia}${sai ? ' · ' + esc(r.motivo_saida || 'sem motivo') : ''}</span>${reg
+          <span class="mt">${vai ? esc(textoDaMarcada(r)) : 'dia ' + dia + (sai ? ' · ' + esc(r.motivo_saida || 'sem motivo') : '')}</span>${reg
             ? `<span class="chip c-ama" data-registrada title="Registrada depois do fim do mês: já conta em ${rotMes}">registrada em ${dBR(reg)}</span>` : ''}
         </div>`;
       };
@@ -689,30 +716,32 @@
         </div>`;
       }
 
-      // as saídas já marcadas, ainda por vir
+      // as saídas já marcadas pros meses depois do escolhido (as do mês ficam na lista dele, logo abaixo)
       const sm = saidasMarcadasNoMes(mes);
       const fut = document.getElementById('anaFuturas');
       if (!sm || !sm.itens.length) fut.innerHTML = '';
       else fut.innerHTML = `<div class="ana-retro">
-          <h3>Saídas já marcadas (${sm.itens.length})</h3>
+          <h3>${tituloDasMarcadas(sm)}</h3>
           <p class="ar-sub">Ainda estão na carteira e saem nas datas abaixo: contam no mês da saída.</p>
           ${sm.itens.map(r => {
-            const c = r.clientes, reg = diaDoRegistro(r.saida_registrada_em);
-            return `<div class="mov-item sai" data-futura>
+            const c = r.clientes;
+            return `<div class="mov-item sai vai" data-futura>
               <a href="clientes/editar.html?id=${c.id}" target="_blank" rel="noopener">${esc(nomeVis(c))}</a>
               ${c.nome_fantasia ? `<small>${esc(c.nome_fantasia)}</small>` : ''}
-              <span class="mt">sai em ${dBR(r.saida)} · ${esc(r.motivo_saida || 'sem motivo')}${reg ? ' · registrada em ' + dBR(reg) : ''}</span>
+              <span class="mt">${esc(textoDaMarcada(r))}</span>
             </div>`;
           }).join('')}
-          <p class="ar-conta" id="anaFuturasConta">Hoje são <b>${sm.ativos}</b> ativos; com essas saídas, ficam <b>${sm.depois}</b>.</p>
+          <p class="ar-conta" id="anaFuturasConta">${contaDasMarcadas(sm, negrito)}</p>
         </div>`;
       const mov = document.getElementById('anaMov');
+      const contaDoMes = contaDasDoMes(sm, saiuRows.length, negrito);
       if (!entrouRows.length && !saiuRows.length) mov.innerHTML = '';
       else mov.innerHTML = `
         <div class="ana-bloco"><h3>Entraram em ${rotMes} (${entrouRows.length})</h3>
           ${entrouRows.map(r => itemMov(r, false)).join('') || '<span style="color:var(--text-dim);font-size:12.5px;">Ninguém.</span>'}</div>
-        <div class="ana-bloco"><h3>Saíram em ${rotMes} (${saiuRows.length})</h3>
-          ${saiuRows.map(r => itemMov(r, true)).join('') || '<span style="color:var(--text-dim);font-size:12.5px;">Ninguém.</span>'}</div>`;
+        <div class="ana-bloco"><h3>${tituloDasSaidas(saiuRows, rotMes)}</h3>
+          ${saiuRows.map(r => itemMov(r, true)).join('') || '<span style="color:var(--text-dim);font-size:12.5px;">Ninguém.</span>'}${contaDoMes
+          ? `<p class="mov-conta" id="anaSaidasConta">${contaDoMes}</p>` : ''}</div>`;
       const saldo = entradasMes - saidasMes;
       const cS = document.getElementById('cSaldo');
       cS.textContent = (saldo > 0 ? '+' : '') + saldo;
@@ -971,9 +1000,14 @@
       if (!entrou.length) linhaTxt('Ninguém.');
       entrou.forEach(r => linhaTxt('• ' + nomeVis(r.clientes) + '  (dia ' + String(r.entrada).slice(8, 10) + regPdf(r, 'entrada') + ')'));
       y += 4;
-      secao('Saíram em ' + rot + ' (' + saiu.length + ')');
+      // cada saída uma vez só: a marcada pro mês fica aqui, com o "sai em" e quantos ficam; as dos meses seguintes, abaixo
+      const sm = saidasMarcadasNoMes(mes);
+      secao(tituloDasSaidas(saiu, rot));
       if (!saiu.length) linhaTxt('Ninguém.');
-      saiu.forEach(r => linhaTxt('• ' + nomeVis(r.clientes) + '  (dia ' + String(r.saida).slice(8, 10) + ' · ' + (r.motivo_saida || 'sem motivo') + regPdf(r, 'saida') + ')'));
+      saiu.forEach(r => linhaTxt('• ' + nomeVis(r.clientes) + '  (' + (saidaMarcada(r) ? textoDaMarcada(r)
+        : 'dia ' + String(r.saida).slice(8, 10) + ' · ' + (r.motivo_saida || 'sem motivo') + regPdf(r, 'saida')) + ')'));
+      const contaDoMes = contaDasDoMes(sm, saiu.length);
+      if (contaDoMes) linhaTxt(contaDoMes);
       y += 4;
       const rd = registradosDepoisDoMes(mes);
       if (rd.itens.length) {
@@ -983,13 +1017,11 @@
         linhaTxt('Ativos ao fim de ' + rotuloMes(ymDe(rd.fimAnt)) + ': ' + rd.agora + '. Sem esses registros (' + textoDoEfeito(rd) + '), eram ' + rd.antes + '.');
         y += 4;
       }
-      const sm = saidasMarcadasNoMes(mes);
       if (sm && sm.itens.length) {
-        secao('Saídas já marcadas (' + sm.itens.length + ')');
+        secao(tituloDasMarcadas(sm));
         linhaTxt('Ainda estão na carteira e saem nas datas abaixo: contam no mês da saída.');
-        sm.itens.forEach(r => { const reg = diaDoRegistro(r.saida_registrada_em);
-          linhaTxt('• ' + nomeVis(r.clientes) + '  (sai em ' + dBR(r.saida) + ' · ' + (r.motivo_saida || 'sem motivo') + (reg ? ' · registrada em ' + dBR(reg) : '') + ')'); });
-        linhaTxt('Hoje são ' + sm.ativos + ' ativos; com essas saídas, ficam ' + sm.depois + '.');
+        sm.itens.forEach(r => linhaTxt('• ' + nomeVis(r.clientes) + '  (' + textoDaMarcada(r) + ')'));
+        linhaTxt(contaDasMarcadas(sm));
         y += 4;
       }
 
@@ -1118,9 +1150,19 @@
       if (!entrou.length) aoa.push(['— ninguém']);
       entrou.forEach(r => aoa.push([nomeVis(r.clientes), 'dia ' + String(r.entrada).slice(8, 10), '', regXls(r, 'entrada')]));
       aoa.push([]);
-      aoa.push(['Saíram em ' + rot + ' (' + saiu.length + ')']);
+      // cada saída uma vez só, como na tela e no PDF
+      const sm = saidasMarcadasNoMes(mes);
+      // a marcada que ainda vai acontecer: "sai em dd/mm/aaaa", com quando foi registrada
+      const marcadaXls = r => { const reg = diaDoRegistro(r.saida_registrada_em);
+        return [nomeVis(r.clientes), 'sai em ' + dBR(r.saida), r.motivo_saida || 'sem motivo', reg ? 'registrada em ' + dBR(reg) : '']; };
+      aoa.push([tituloDasSaidas(saiu, rot)]);
       if (!saiu.length) aoa.push(['— ninguém']);
-      saiu.forEach(r => aoa.push([nomeVis(r.clientes), 'dia ' + String(r.saida).slice(8, 10), r.motivo_saida || 'sem motivo', regXls(r, 'saida')]));
+      saiu.forEach(r => aoa.push(saidaMarcada(r) ? marcadaXls(r)
+        : [nomeVis(r.clientes), 'dia ' + String(r.saida).slice(8, 10), r.motivo_saida || 'sem motivo', regXls(r, 'saida')]));
+      if (sm && sm.noMes) {
+        aoa.push(['Ativos hoje', sm.ativos]);
+        aoa.push([sm.noMes === saiu.length ? 'Depois dessas saídas' : 'Depois das que ainda vão sair', sm.depoisDoMes]);
+      }
       aoa.push([]);
       const rd = registradosDepoisDoMes(mes);
       if (rd.itens.length) {
@@ -1132,14 +1174,12 @@
         aoa.push(['Sem esses registros (' + textoDoEfeito(rd) + ')', rd.antes]);
         aoa.push([]);
       }
-      const sm = saidasMarcadasNoMes(mes);
       if (sm && sm.itens.length) {
-        aoa.push(['Saídas já marcadas (' + sm.itens.length + ')']);
+        aoa.push([tituloDasMarcadas(sm)]);
         aoa.push(['Ainda estão na carteira e saem nas datas abaixo: contam no mês da saída.']);
-        sm.itens.forEach(r => { const reg = diaDoRegistro(r.saida_registrada_em);
-          aoa.push([nomeVis(r.clientes), 'sai em ' + dBR(r.saida), r.motivo_saida || 'sem motivo', reg ? 'registrada em ' + dBR(reg) : '']); });
-        aoa.push(['Ativos hoje', sm.ativos]);
-        aoa.push(['Depois dessas saídas', sm.depois]);
+        sm.itens.forEach(r => aoa.push(marcadaXls(r)));
+        if (sm.noMes) aoa.push(['Depois também destas', sm.depois]);
+        else { aoa.push(['Ativos hoje', sm.ativos]); aoa.push(['Depois dessas saídas', sm.depois]); }
         aoa.push([]);
       }
       const despeja = (titulo, mapa) => {

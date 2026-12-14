@@ -168,7 +168,9 @@ def carteira(b, base, tema, erros):
     p.fill('#anaMes', '2026-12'); p.dispatch_event('#anaMes', 'change'); p.wait_for_timeout(300)
     mov = re.sub(r'\s+', ' ', p.text_content('#anaMov') or '')   # o texto do banco, não o do CSS (o título sai em maiúsculas)
     ok(p.inner_text('#cAtivos') == '13' and p.inner_text('#cSaidas') == '2', f'1. dezembro: 13 ativos ao fim do mês e 2 saídas ({p.inner_text("#cAtivos")}, {p.inner_text("#cSaidas")})')
-    ok('Saíram em 12/2026 (2)' in mov and 'FUTURA DE TESTE LTDA' in mov and 'INATIVA DE TESTE LTDA' in mov, '1. dezembro lista quem sai, com o nome')
+    ok('Saídas em 12/2026 (2)' in mov and 'FUTURA DE TESTE LTDA' in mov and 'INATIVA DE TESTE LTDA' in mov
+       and 'sai em 31/12/2026 · OUTRO ESCRITÓRIO' in mov and 'sai em 20/12/2026 · FECHOU' in mov, '1. dezembro lista quem sai, com o nome e o "sai em": ainda não saíram')
+    ok(p.inner_html('#anaFuturas').strip() == '', '1. e elas não aparecem de novo no bloco das saídas já marcadas (cada saída uma vez só)')
     p.fill('#anaMes', '2026-11'); p.dispatch_event('#anaMes', 'change'); p.wait_for_timeout(300)
 
     p.click('#btnPdfCart'); p.wait_for_timeout(400)

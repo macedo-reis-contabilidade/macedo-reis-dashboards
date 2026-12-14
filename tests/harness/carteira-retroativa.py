@@ -10,8 +10,12 @@ window.__mockAntesDeMudar.
 
 Confere, nos temas escuro e claro:
   0. as saídas já marcadas (01/12/2026, o mesmo pedido: "saídas futuras também acho interessante já aparecer agora"):
-     em novembro e em dezembro, o bloco "Saídas já marcadas" com as duas de dezembro (pela data, com quando foram
-     registradas) e o que fica na carteira depois delas; em outubro, mês antigo, sem o bloco;
+     em novembro, o bloco "Saídas já marcadas" com as duas de dezembro e a de janeiro (pela data, com quando foram
+     registradas) e o que fica na carteira depois delas; em dezembro, o mês de hoje, cada saída uma vez só (14/12/2026, o
+     Samuel: "não acha que fica meio esquisito aparecer assim como se fosse 2x a análise da carteira de dezembro?"): as
+     de dezembro só na lista do mês, que vira "Saídas em 12/2026", com o "sai em" e quantos ficam, e o bloco só com a de
+     janeiro ("Outras saídas já marcadas", "Com essas também, ficam N"), na tela, no PDF e no Excel; em outubro, mês
+     antigo, sem o bloco;
   1. novembro: o bloco "Registrado depois, com data de mês anterior" com a entrada de 01/10 e as duas saídas de 31/10
      registradas em 01/12 (a entrada primeiro), e a conta do fim de outubro (agora × sem esses registros: +1 −2);
      a entrada de 20/11 registrada em 01/12 fica na lista de novembro, com a marca, e fora do bloco; a saída de 30/11
@@ -55,6 +59,8 @@ NOVAS = [
     # as saídas marcadas pra frente, registradas em 30/11
     ['kf', 'FUTURA DEZEMBRO FIM DE TESTE LTDA', '2024-01-10', None, '2026-12-31', 'OUTRO ESCRITÓRIO', '2026-11-30T17:10:08Z'],
     ['kh', 'FUTURA DEZEMBRO MEIO DE TESTE LTDA', '2025-10-14', None, '2026-12-20', 'OUTRO ESCRITÓRIO', '2026-11-30T17:10:29Z'],
+    # e uma pra janeiro, depois do mês de hoje
+    ['kq', 'FUTURA JANEIRO DE TESTE LTDA', '2024-05-05', None, '2027-01-29', 'FECHOU', '2026-11-30T18:00:00Z'],
 ]
 SEMEAR = """(() => {
   const NOVAS = %s;
@@ -159,18 +165,57 @@ def rodar(b, base, tema, erros):
     ok('SAIDA ATRASADA UM DE TESTE LTDA (em 01/12/2026)' in titulo and 'SAIDA NA VIRADA' not in titulo, f'1. o título diz quem e quando; a registrada às 23h30 do dia 31 não conta ({titulo!r})')
     ok(p.evaluate("() => ['ENTRADA SEM HORA', 'SAIDA NA VIRADA'].every(n => !document.getElementById('anaRetro').textContent.includes(n))"), '1. a entrada sem a hora e a saída da virada ficam fora do bloco')
     fut = textos(p, '#anaFuturas .mov-item')
-    ok(len(fut) == 2 and 'FUTURA DEZEMBRO MEIO' in fut[0] and 'sai em 20/12/2026 · OUTRO ESCRITÓRIO · registrada em 30/11/2026' in fut[0]
-       and 'FUTURA DEZEMBRO FIM' in fut[1] and 'sai em 31/12/2026' in fut[1], f'0. novembro: as duas saídas marcadas pra dezembro, pela data, com quando foram registradas ({fut})')
+    ok(len(fut) == 3 and 'FUTURA DEZEMBRO MEIO' in fut[0] and 'sai em 20/12/2026 · OUTRO ESCRITÓRIO · registrada em 30/11/2026' in fut[0]
+       and 'FUTURA DEZEMBRO FIM' in fut[1] and 'sai em 31/12/2026' in fut[1] and 'FUTURA JANEIRO' in fut[2] and 'sai em 29/01/2027 · FECHOU' in fut[2],
+       f'0. novembro: as duas saídas marcadas pra dezembro e a de janeiro, pela data, com quando foram registradas ({fut})')
+    ok(p.eval_on_selector('#anaFuturas h3', 'e => e.textContent.trim()') == 'Saídas já marcadas (3)', '0. o título do bloco, sem o "Outras" (nenhuma está na lista de novembro)')
     cf = p.inner_text('#anaFuturasConta')
     mf = re.match(r'Hoje são (\d+) ativos; com essas saídas, ficam (\d+)\.$', cf)
-    ok(bool(mf) and int(mf.group(2)) == int(mf.group(1)) - 2, f'0. e o que fica na carteira depois delas ({cf!r})')
+    ok(bool(mf) and int(mf.group(2)) == int(mf.group(1)) - 3, f'0. e o que fica na carteira depois delas ({cf!r})')
     ok(not any('FUTURA' in t for t in textos(p, '#anaMov .mov-item')) and not any('FUTURA' in t for t in textos(p, '#anaRetro .mov-item')),
        '0. as marcadas não entram nas saídas de novembro nem no bloco do registrado depois')
     p.locator('#anaRetro').scroll_into_view_if_needed()
     p.screenshot(path=str(FOTOS / f'carteira-retroativa-novembro-{tema}.png'), full_page=False)
 
+    # dezembro, o mês de hoje: cada saída uma vez só
     mes(p, '2026-12')
-    ok(len(textos(p, '#anaFuturas .mov-item')) == 2, '0. dezembro, o mês de hoje: o bloco das saídas marcadas também')
+    titulo_sai = p.eval_on_selector('#anaMov .ana-bloco:nth-child(2) h3', 'e => e.textContent.trim()')
+    ok(titulo_sai == 'Saídas em 12/2026 (2)', f'0. dezembro: a lista do mês é "Saídas em", porque elas ainda vão acontecer ({titulo_sai!r})')
+    sai_dez = textos(p, '#anaMov .ana-bloco:nth-child(2) .mov-item')
+    ok(len(sai_dez) == 2 and 'FUTURA DEZEMBRO FIM' in sai_dez[0] and 'sai em 31/12/2026 · OUTRO ESCRITÓRIO · registrada em 30/11/2026' in sai_dez[0]
+       and 'FUTURA DEZEMBRO MEIO' in sai_dez[1] and 'sai em 20/12/2026 · OUTRO ESCRITÓRIO · registrada em 30/11/2026' in sai_dez[1] and not any('dia ' in t for t in sai_dez),
+       f'0. as duas de dezembro na lista do mês, com o "sai em" e quando foram registradas ({sai_dez})')
+    ok(p.eval_on_selector_all('#anaMov .ana-bloco:nth-child(2) .mov-item', 'es => es.every(e => e.hasAttribute("data-futura") && e.classList.contains("vai"))')
+       and p.eval_on_selector('#anaMov .ana-bloco:nth-child(2) .mov-item', 'e => getComputedStyle(e).borderLeftStyle') == 'dashed',
+       '0. marcadas como as que ainda vão sair (a borda tracejada)')
+    cs = p.inner_text('#anaSaidasConta')
+    ms = re.match(r'Hoje são (\d+) ativos; com essas saídas, ficam (\d+)\.$', cs)
+    ok(bool(ms) and bool(mf) and ms.group(1) == mf.group(1) and int(ms.group(2)) == int(ms.group(1)) - 2, f'0. e quantos ficam, embaixo da lista ({cs!r})')
+    ok(bool(ms) and p.inner_text('#cAtivos') == ms.group(2) and p.inner_text('#cSaidas') == '2', f'0. o mesmo número dos ativos ao fim de dezembro ({p.inner_text("#cAtivos")})')
+    fut_dez = textos(p, '#anaFuturas .mov-item')
+    ok(len(fut_dez) == 1 and 'FUTURA JANEIRO' in fut_dez[0] and 'sai em 29/01/2027' in fut_dez[0], f'0. o bloco das marcadas só com a de janeiro: as de dezembro não aparecem duas vezes ({fut_dez})')
+    tit_fut = p.eval_on_selector('#anaFuturas h3', 'e => e.textContent.trim()')
+    cfd = p.inner_text('#anaFuturasConta')
+    ok(tit_fut == 'Outras saídas já marcadas (1)' and bool(ms) and cfd == f'Com essas também, ficam {int(ms.group(1)) - 3}.', f'0. "Outras" e "também" ({tit_fut!r} · {cfd!r})')
+    p.locator('#anaMov').scroll_into_view_if_needed()
+    p.screenshot(path=str(FOTOS / f'carteira-retroativa-dezembro-{tema}.png'), full_page=False)
+    p.evaluate("() => { window.__pdfTextos = []; }")
+    p.click('#btnPdfCart'); p.wait_for_timeout(200)
+    pdf_dez = p.evaluate('() => window.__pdfTextos')
+    ok('SAÍDAS EM 12/2026 (2)' in pdf_dez and not any(t.startswith('SAÍRAM EM 12/2026') for t in pdf_dez)
+       and any(t.startswith('• FUTURA DEZEMBRO FIM DE TESTE LTDA  (sai em 31/12/2026 · OUTRO ESCRITÓRIO · registrada em 30/11/2026)') for t in pdf_dez)
+       and any(re.match(r'Hoje são \d+ ativos; com essas saídas, ficam \d+\.$', t) for t in pdf_dez), '0. o PDF de dezembro: "Saídas em", com o "sai em" e quantos ficam')
+    ok('OUTRAS SAÍDAS JÁ MARCADAS (1)' in pdf_dez and any(re.match(r'Com essas também, ficam \d+\.$', t) for t in pdf_dez)
+       and sum('FUTURA DEZEMBRO FIM' in t for t in pdf_dez) == 1 and sum('FUTURA DEZEMBRO MEIO' in t for t in pdf_dez) == 1, '0. e cada saída uma vez só no PDF')
+    p.evaluate("() => { window.__xls = { abas: [], salvo: null }; }")
+    p.click('#btnXlsCart'); p.wait_for_timeout(200)
+    aoa_dez = p.evaluate("() => (window.__xls.abas.find(a => a.__aoa) || {}).__aoa || []")
+    planas_dez = [' | '.join(str(c) for c in l) for l in aoa_dez]
+    ok('Saídas em 12/2026 (2)' in planas_dez and 'FUTURA DEZEMBRO FIM DE TESTE LTDA | sai em 31/12/2026 | OUTRO ESCRITÓRIO | registrada em 30/11/2026' in planas_dez
+       and any(l.startswith('Depois dessas saídas | ') for l in planas_dez) and 'Outras saídas já marcadas (1)' in planas_dez
+       and any(l.startswith('Depois também destas | ') for l in planas_dez) and sum(l.startswith('FUTURA DEZEMBRO') for l in planas_dez) == 2,
+       '0. e no Excel de dezembro também')
+    p.evaluate("() => { window.__xls = { abas: [], salvo: null }; }")
 
     # 2. outubro
     mes(p, '2026-10')
@@ -210,14 +255,14 @@ def rodar(b, base, tema, erros):
     ok(any('ALFA COMÉRCIO DE TESTE LTDA' in t and 'registrada em 01/12/2026' in t for t in pdf), '4. a lista de saídas do PDF marca a registrada depois')
     ok('2 (2 depois)' in pdf or any(re.fullmatch(r'\d+ \(2 depois\)', t) for t in pdf), '4. o mês a mês do PDF diz quantas foram registradas depois')
     ok(any('(N depois) = registradas depois do fim do mês' in t for t in pdf), '4. com a legenda')
-    ok('SAÍDAS JÁ MARCADAS (2)' in pdf and any(t.startswith('• FUTURA DEZEMBRO MEIO DE TESTE LTDA  (sai em 20/12/2026 · OUTRO ESCRITÓRIO · registrada em 30/11/2026)') for t in pdf)
+    ok('SAÍDAS JÁ MARCADAS (3)' in pdf and any(t.startswith('• FUTURA DEZEMBRO MEIO DE TESTE LTDA  (sai em 20/12/2026 · OUTRO ESCRITÓRIO · registrada em 30/11/2026)') for t in pdf)
        and any(re.match(r'Hoje são \d+ ativos; com essas saídas, ficam \d+\.$', t) for t in pdf), '4. o PDF leva as saídas já marcadas')
     p.click('#btnXlsCart'); p.wait_for_timeout(200)
     aoa = p.evaluate("() => (window.__xls.abas.find(a => a.__aoa) || {}).__aoa || []")
     planas = [' | '.join(str(c) for c in l) for l in aoa]
     ok(any(l.startswith('Registrado depois, com data de mês anterior (4)') for l in planas) and any('entrada em 01/10/2026' in l and 'registrada em 01/12/2026' in l for l in planas),
        '4. o Excel tem o bloco')
-    ok(any(l.startswith('Saídas já marcadas (2)') for l in planas) and any('sai em 31/12/2026' in l and 'registrada em 30/11/2026' in l for l in planas)
+    ok(any(l.startswith('Saídas já marcadas (3)') for l in planas) and any('sai em 31/12/2026' in l and 'registrada em 30/11/2026' in l for l in planas)
        and any(l.startswith('Depois dessas saídas | ') for l in planas), '4. e o Excel também')
     cab = next((l for l in aoa if l and l[0] == 'Mês'), [])
     out = next((l for l in aoa if l and l[0] == '10/2026'), [])
