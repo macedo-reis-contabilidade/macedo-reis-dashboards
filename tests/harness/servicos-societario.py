@@ -32,6 +32,9 @@ Confere:
  13. a extinção de empresa (02/12/2026): o botão dela, o título, os valores de sempre zerados nos Parâmetros (os campos
      vazios, o porquê no resumo), a mensagem do encerramento sem formulário do cliente, o preço digitado, o nome dos
      arquivos e a ficha sem o formulário;
+ 14. a extinção com o recorte (14/12/2026): as caixas "Só a baixa do CNPJ" e "Empresário individual" só na extinção; a
+     baixa sai em duas imagens (o passo a passo com a documentação, e o orçamento), com o título, as legendas, a mensagem
+     e os nomes dos arquivos dela; desmarcar volta às três; abrir de novo limpa;
 e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -408,6 +411,51 @@ def main():
            'na ficha, o material, sem o formulário do cliente')
         p.keyboard.press('Escape')
         ok(espera(p, "() => !document.getElementById('ovServico').classList.contains('is-open')"), 'Esc fecha a ficha')
+
+        print('14. A extinção: só a baixa do CNPJ e o empresário individual')
+        PRONTAS_2 = PRONTAS.replace('i.length === 3', 'i.length === 2')
+        LEGENDAS = "() => [...document.querySelectorAll('#spImagens img')].map(i => i.alt)"
+        p.click('[data-material="extincao-empresa"]')
+        ok(espera(p, ABERTA) and espera(p, PRONTAS, 12000) and p.is_visible('#spExt') and not p.is_checked('#spSoBaixa') and not p.is_checked('#spIndividual'),
+           'as duas caixas aparecem na extinção, desmarcadas, com as três imagens de sempre')
+        p.check('#spSoBaixa')
+        ok(espera(p, PRONTAS_2, 12000), 'só a baixa: duas imagens')
+        ok(txt('#spTitulo') == 'Baixa de CNPJ pro WhatsApp', 'o título vira "Baixa de CNPJ" → ' + txt('#spTitulo'))
+        alts = p.evaluate(LEGENDAS)
+        ok(alts == ['Imagem 1 de 2: o passo a passo e a documentação', 'Imagem 2 de 2: o orçamento (vai à parte)'], 'as legendas das duas → ' + str(alts))
+        msg = p.input_value('#spMsg')
+        ok('a baixa do seu CNPJ' in msg and 'as 2 etapas' in msg and 'e a documentação que vamos precisar' in msg and 'Na 2ª' not in msg,
+           'a mensagem: a baixa do CNPJ, as 2 etapas e uma imagem com a documentação')
+        p.check('#spIndividual')
+        p.wait_for_timeout(400)
+        ok(espera(p, PRONTAS_2, 12000), 'com o empresário individual, seguem duas')
+        p.fill('#spCliente', 'Fulana de Tal'); p.fill('#spAVista', '600,00'); p.fill('#spEntrada', '400'); p.fill('#spParcela', '300,00')
+        ok(espera(p, "() => document.getElementById('spResumo').textContent.replace(/\\u00a0/g, ' ').startsWith('A prazo: R$ 700,00 (entrada de R$ 400,00 + R$ 300,00 em 30 dias). À vista: R$ 600,00')")
+           and espera(p, "() => /^Pronto/.test(document.getElementById('spStatus').textContent)", 12000) and espera(p, PRONTAS_2, 12000), 'o preço digitado e o pronto → ' + txt('#spStatus'))
+        tam = p.evaluate(TAMANHOS)
+        ok(len(tam) == 2 and all(850 <= w <= 1080 and 400 < h <= 1600 for w, h in tam), 'as duas com até 1080 px de largura e no máximo 1600 de altura → ' + str(tam))
+        del baixados[:]
+        p.click('#spBaixarTodas')
+        espera(p, "() => document.getElementById('spStatus').textContent.includes('baixadas')", 5000)
+        p.wait_for_timeout(800)
+        ok(baixados == ['Baixa de CNPJ.png', 'Orçamento - Baixa de CNPJ - Fulana.png'], 'os nomes dos arquivos da baixa → ' + str(baixados))
+        p.click('#spCopiarMsg')
+        ok(espera(p, "() => document.getElementById('spStatus').textContent.includes('Mensagem copiada')") and 'a baixa do seu CNPJ' in p.evaluate('navigator.clipboard.readText()'),
+           'copia a mensagem da baixa')
+        p.uncheck('#spSoBaixa')
+        ok(espera(p, PRONTAS, 12000) and txt('#spTitulo') == 'Extinção de empresa pro WhatsApp' and 'as 5 etapas' in p.input_value('#spMsg'),
+           'desmarcar a baixa volta às três imagens e às 5 etapas, com o empresário individual')
+        p.keyboard.press('Escape')
+        ok(espera(p, FECHADA), 'Esc fecha')
+        p.click('[data-material="extincao-empresa"]')
+        ok(espera(p, ABERTA) and espera(p, PRONTAS, 12000) and not p.is_checked('#spSoBaixa') and not p.is_checked('#spIndividual')
+           and txt('#spTitulo') == 'Extinção de empresa pro WhatsApp', 'abre de novo limpa, com as caixas desmarcadas')
+        p.keyboard.press('Escape')
+        ok(espera(p, FECHADA), 'Esc fecha')
+        p.click('[data-material="transformacao-mei"]')
+        ok(espera(p, ABERTA) and espera(p, PRONTAS, 12000) and not p.is_visible('#spExt'), 'os outros produtos não têm as caixas da extinção')
+        p.keyboard.press('Escape')
+        ok(espera(p, FECHADA), 'Esc fecha')
 
         ok(not erros, 'nenhum erro de JavaScript' + ('' if not erros else ' → ' + ' | '.join(erros[:3])))
         b.close()

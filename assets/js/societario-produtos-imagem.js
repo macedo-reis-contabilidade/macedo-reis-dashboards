@@ -8,7 +8,8 @@
 // 3. o orçamento, à parte: o cliente, a data e a validade, os dois jeitos de pagar, os prazos com a barra de cada etapa
 //    e o que não está incluso.
 // As duas primeiras não têm valor nenhum: servem pra qualquer cliente e pro anúncio ("claro que sem mostrar valores, por
-// isso orçamento é separado").
+// isso orçamento é separado"). Na baixa do CNPJ (o recorte da extinção de 14/12/2026, umaImagem), o passo a passo e a
+// documentação vão numa imagem só, e são duas: ela e o orçamento.
 // O texto vem do produto (PRODUTOS, de societario-produtos.js); o tamanho, as cores, as letras, o cabeçalho e o rodapé,
 // da base comum (imagens-whats.js). Nenhuma passa de 1600 px de altura: com a letra do sistema, cabem com folga; com a de reserva
 // (sem o Google Fonts), a que passar é reduzida até caber (caber, da base).
@@ -50,7 +51,9 @@ function pintarPassoAPasso(ctx, o) {
   const f = o.fontes, p = o.produto;
   ctx.fillStyle = COR.fundo; ctx.fillRect(0, 0, LARGURA, o.altura || 5000);
   let y = cabecalho(ctx, 56, o.logo, f, o.pagina) + 44;
-  y = titulo(ctx, p.titulo, p.subtitulo, y, f) + 32;
+  // na baixa do CNPJ (umaImagem), menos espaço entre os blocos: a documentação vem embaixo, na mesma imagem
+  const junta = !!p.umaImagem;
+  y = titulo(ctx, p.titulo, p.subtitulo, y, f) + (junta ? 24 : 32);
 
   // os primeiros passos (com o cliente), na caixa champanhe
   const PAD = 32, xi = M + PAD, xt = xi + 68 + 24, larg = M + W - PAD - xt;
@@ -77,7 +80,7 @@ function pintarPassoAPasso(ctx, o) {
     escrever(ctx, m.ld, xt, ye, 25, 33);
     yy += m.h + 20;
   });
-  y += hBox + 34;
+  y += hBox + (junta ? 24 : 34);
 
   // daqui em diante, o que o escritório faz nos órgãos
   ctx.fillStyle = COR.tinta; fonte(ctx, 600, 40, f.titulo);
@@ -112,17 +115,24 @@ function pintarPassoAPasso(ctx, o) {
   for (let i = 0; i < centros.length - 1; i++) {
     ctx.beginPath(); ctx.moveTo(cx, centros[i] + R + 6); ctx.lineTo(cx, centros[i + 1] - R - 6); ctx.stroke();
   }
-  y += 2 * R + 36;
+  // a baixa do CNPJ (umaImagem, 14/12/2026): a documentação vem aqui mesmo, embaixo das etapas, sem a segunda imagem (o
+  // como mandar está nos primeiros passos; o espaço menor é pra imagem caber nos 1600 px sem ser reduzida)
+  y += 2 * R + (junta ? 20 : 36);
+  if (junta) {
+    ctx.fillStyle = COR.tinta; fonte(ctx, 600, 40, f.titulo);
+    ctx.fillText('Documentação necessária', M, y + 36);
+    y += 52;
+    if (p.docSubtitulo) {
+      ctx.fillStyle = COR.cinza; fonte(ctx, 500, 26, f.texto);
+      y = escrever(ctx, quebrar(ctx, p.docSubtitulo, W), M, y, 26, 35) - 6;
+    }
+    y = listaDeDocumentos(ctx, p, f, y) + 4;
+  }
   return { altura: rodape(ctx, y, f) };
 }
 
-// ---------- 2. a documentação ----------
-function pintarDocumentacao(ctx, o) {
-  const f = o.fontes, p = o.produto;
-  ctx.fillStyle = COR.fundo; ctx.fillRect(0, 0, LARGURA, o.altura || 5000);
-  let y = cabecalho(ctx, 56, o.logo, f, o.pagina) + 44;
-  y = titulo(ctx, 'Documentação necessária', p.docSubtitulo || 'Pode mandar tudo por aqui mesmo, em foto ou por escrito.', y, f) + 16;
-
+// a lista da documentação, por grupo, com a caixinha de marcar de cada item (a imagem 2 e, na baixa do CNPJ, a 1)
+function listaDeDocumentos(ctx, p, f, y) {
   const S = 30, xt = M + S + 20, lt = M + W - xt;
   p.documentos.forEach(g => {
     y += 22;
@@ -140,6 +150,16 @@ function pintarDocumentacao(ctx, o) {
       y = ye + 16;
     });
   });
+  return y;
+}
+
+// ---------- 2. a documentação ----------
+function pintarDocumentacao(ctx, o) {
+  const f = o.fontes, p = o.produto;
+  ctx.fillStyle = COR.fundo; ctx.fillRect(0, 0, LARGURA, o.altura || 5000);
+  let y = cabecalho(ctx, 56, o.logo, f, o.pagina) + 44;
+  y = titulo(ctx, 'Documentação necessária', p.docSubtitulo || 'Pode mandar tudo por aqui mesmo, em foto ou por escrito.', y, f) + 16;
+  y = listaDeDocumentos(ctx, p, f, y);
 
   y += 18;
   fonte(ctx, 600, 27, f.texto);
@@ -288,6 +308,13 @@ function pintarOrcamento(ctx, o) {
 export async function imagensDoProduto(produto, orcamento, opc = {}, doc = document) {
   await carregarFontes(doc);
   const o = { ...opc, produto, fontes: opc.fontes || FONTES };
+  // a baixa do CNPJ (umaImagem): o passo a passo com a documentação, sem a conta de páginas, e o orçamento
+  if (produto.umaImagem) {
+    return [
+      desenhar(pintarPassoAPasso, { ...o, pagina: null }, doc),
+      desenhar(pintarOrcamento, { ...o, orcamento }, doc)
+    ].map(c => caber(c, doc));
+  }
   return [
     desenhar(pintarPassoAPasso, { ...o, pagina: { n: 1, total: 2 } }, doc),
     desenhar(pintarDocumentacao, { ...o, pagina: { n: 2, total: 2 } }, doc),

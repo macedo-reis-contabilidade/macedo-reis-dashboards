@@ -13,15 +13,22 @@
 // orçamento e o link do formulário saem do que está marcado (produtoDaSelecao, linkDoFormulario).
 // Desde 30/11/2026, a caixa "Não é cliente do escritório": o que pedir ganha os dados de hoje (a empresa, o contrato
 // social e cada sócio, todos marcados), mude o que mudar; o que muda segue o que foi marcado.
+// Na extinção de empresa, desde 14/12/2026, duas caixas (produtoDaExtincao): "Só a baixa do CNPJ" (a Receita Federal e a
+// Junta, a apresentação e a documentação numa imagem só, e o resto no que não está incluso) e "Empresário individual"
+// (o MEI desenquadrado: sem contrato social, com o requerimento de extinção).
 // ============================================================================
 import { DIAS_DA_PARCELA, produtoDe, valoresDosParametros, dadosDoOrcamento, mensagemDoProduto, nomeDoArquivo, resumoDosValores,
-  hojeEmBrasilia, linkDoFormulario, produtoDaSelecao, ALTERACOES, ITENS } from './societario-produtos.js';
+  hojeEmBrasilia, linkDoFormulario, produtoDaSelecao, produtoDaExtincao, ALTERACOES, ITENS } from './societario-produtos.js';
 import { itensDe } from './empresa-pedido.js';
 import { imagensDoProduto } from './societario-produtos-imagem.js';
 import { criarJanelaWhats, ROTULO, esc } from './janela-whats.js';
 
 const $ = id => document.getElementById(id);
 const LEGENDAS = ['o passo a passo', 'a documentação', 'o orçamento (vai à parte)'];
+// a baixa do CNPJ: duas imagens (o passo a passo com a documentação, e o orçamento)
+const LEGENDAS_2 = ['o passo a passo e a documentação', 'o orçamento (vai à parte)'];
+// o produto como as imagens, a mensagem e os nomes dos arquivos o usam: na extinção, com o recorte marcado
+const produtoAtual = st => (st.p.id === 'extincao' ? produtoDaExtincao(st.p, { soBaixa: st.soBaixa, individual: st.individual }) : st.p);
 // o valor no campo: "1.234,50" (sem valor, vazio)
 const noCampo = v => (v == null || v === '' ? '' : (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const CAMPO = 'display:flex; flex-direction:column; gap:4px;';
@@ -87,10 +94,17 @@ const janela = criarJanelaWhats({
           </fieldset>
         </div>
       </div>
+      <fieldset id="spExt" hidden style="margin:12px 0 0; padding:12px 14px; border:1px solid var(--line); border-radius:12px;">
+        <legend style="${ROTULO} padding:0 4px;">O que entra</legend>
+        <div style="display:flex; flex-direction:column; gap:7px;">
+          <label style="${MARCA}"><input type="checkbox" id="spSoBaixa" style="margin-top:2px;"><span>Só a baixa do CNPJ (Receita Federal e Junta): sem a SEFAZ, a prefeitura e as últimas declarações, que vão pro "não está incluso" do orçamento. O passo a passo e a documentação saem numa imagem só</span></label>
+          <label style="${MARCA}"><input type="checkbox" id="spIndividual" style="margin-top:2px;"><span>Empresário individual (o MEI desenquadrado): sem contrato social, com o requerimento de extinção no lugar do distrato</span></label>
+        </div>
+      </fieldset>
       <p id="spResumo" role="status" style="margin:10px 0 12px; font-size:13px; color:var(--text-muted);"></p>`,
-  instrucao: 'No WhatsApp: copie a imagem 1, cole na conversa (Ctrl+V) e mande; depois a 2 e o orçamento, e a mensagem por último. As imagens 1 e 2 não têm valores: servem pra qualquer cliente e pro anúncio.',
-  legenda: i => LEGENDAS[i] || '',
-  nomeDoArquivo: (s, i) => nomeDoArquivo(s.st.p, s.st.cliente, i),
+  instrucao: 'No WhatsApp: copie as imagens na ordem, cole na conversa (Ctrl+V) e mande cada uma; o orçamento por último, e depois a mensagem. As imagens antes do orçamento não têm valores: servem pra qualquer cliente e pro anúncio.',
+  legenda: (i, n) => (n === 2 ? LEGENDAS_2 : LEGENDAS)[i] || '',
+  nomeDoArquivo: (s, i) => nomeDoArquivo(produtoAtual(s.st), s.st.cliente, i),
   ligar(j) {
     const mudou = (campo, valor) => {
       const s = j.sessao();
@@ -132,10 +146,24 @@ const janela = criarJanelaWhats({
       if (e.target.checked) s.st.fora.delete(id); else s.st.fora.add(id);
       j.redesenharDepois();
     });
+    // a extinção: só a baixa do CNPJ e o empresário individual (o título da janela acompanha o do produto)
+    const recorte = () => {
+      const s = j.sessao();
+      if (!s) return;
+      s.st.soBaixa = $('spSoBaixa').checked;
+      s.st.individual = $('spIndividual').checked;
+      $('spTitulo').textContent = `${produtoAtual(s.st).titulo} pro WhatsApp`;
+      j.redesenharDepois();
+    };
+    $('spSoBaixa').addEventListener('change', recorte);
+    $('spIndividual').addEventListener('change', recorte);
   },
   iniciar(s, { produto = 'transformacao', cliente = '', quem = '', dia = '', valores = null }) {
     const p = produtoDe(produto) || produtoDe('transformacao');
-    s.st = { p, cliente: String(cliente || ''), quem, dia: dia || hojeEmBrasilia(), valores: { ...(valores || {}) }, avisoValores: '', alt: [], fora: new Set(), cadastro: false };
+    s.st = { p, cliente: String(cliente || ''), quem, dia: dia || hojeEmBrasilia(), valores: { ...(valores || {}) }, avisoValores: '', alt: [], fora: new Set(), cadastro: false, soBaixa: false, individual: false };
+    $('spExt').hidden = p.id !== 'extincao';
+    $('spSoBaixa').checked = false;
+    $('spIndividual').checked = false;
     $('spTitulo').textContent = `${p.titulo} pro WhatsApp`;
     $('spClienteRotulo').textContent = p.cliente;
     $('spCliente').value = s.st.cliente;
@@ -169,8 +197,8 @@ const janela = criarJanelaWhats({
   async gerar(s) {
     const st = s.st;
     const sel = st.p.selecionavel ? selecaoDe(st) : null;
-    // na alteração, o passo a passo, a documentação e o que muda saem do que está marcado
-    const p = produtoDaSelecao(st.p, sel);
+    // na alteração, o passo a passo, a documentação e o que muda saem do que está marcado; na extinção, o recorte
+    const p = produtoDaSelecao(produtoAtual(st), sel);
     const d = dadosDoOrcamento({ cliente: st.cliente, dia: st.dia, valores: st.valores });
     const canvases = await imagensDoProduto(p, d, { logo: s.logo });
     const semMarca = st.p.selecionavel && !st.alt.length;

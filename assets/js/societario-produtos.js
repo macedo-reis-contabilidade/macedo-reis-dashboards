@@ -27,6 +27,11 @@
 //   o CNPJ), a SEFAZ, a prefeitura e as últimas declarações (as tarefas do processo EXTINÇÃO da ficha da empresa). A
 //   documentação é curta e não há formulário do cliente (formulario: false: o link sai da mensagem e da ficha). O que não
 //   está incluso é o do produto (naoIncluso, notaNaoIncluso): os débitos em aberto da empresa.
+//   Desde 14/12/2026 (o Samuel: "pego muitos casos de MEI desenquadrado que quer baixar pra abrir outro ... quero uma
+//   baixa mais 'simples' só com os 2 primeiros itens"; "na imagem do orçamento também não faz sentido ter receita
+//   estadual + prefeitura e últimas declarações"), dois recortes, marcados na janela (produtoDaExtincao): só a baixa do
+//   CNPJ (a Receita Federal e a Junta, a apresentação e a documentação numa imagem só, o resto no que não está incluso) e
+//   o empresário individual (o MEI desenquadrado: sem contrato social, o requerimento de extinção no lugar do distrato).
 //
 // Aqui ficam o texto de cada produto (PRODUTOS), os valores de sempre (lidos do banco), a validade e a mensagem. Puro,
 // sem DOM e sem banco: as imagens saem de societario-produtos-imagem.js, e a janela, de societario-produtos-janela.js,
@@ -208,6 +213,49 @@ export const PRODUTOS = {
 // o produto pelo id ('transformacao', 'constituicao', 'alteracao', 'extincao'); o que não existe, null
 export const produtoDe = id => (Object.prototype.hasOwnProperty.call(PRODUTOS, id) ? PRODUTOS[id] : null);
 
+// ---------- a extinção: os dois recortes (14/12/2026) ----------
+// individual: o empresário individual, quase sempre o MEI desenquadrado (o titular, sem sócios e sem contrato social; na
+// Junta, o requerimento de extinção, não o distrato, que é das sociedades). soBaixa: só a baixa do CNPJ, as duas primeiras
+// etapas (a Receita Federal e a Junta), com a apresentação e a documentação numa imagem só (umaImagem) e a SEFAZ, a
+// prefeitura e as últimas declarações no que não está incluso: o serviço não diz que a empresa fica regular, só que o
+// CNPJ é baixado. Sem nenhum dos dois, a extinção volta como é. Os outros produtos voltam como são
+export const NAO_INCLUSO_BAIXA = [
+  'A baixa da Inscrição Estadual e da inscrição municipal, se a empresa tiver',
+  'As últimas declarações (no Simples, a DEFIS de extinção) e o fim da folha, se houver',
+  'Impostos, multas e parcelamentos em aberto da empresa, se houver'
+];
+export function produtoDaExtincao(p, { soBaixa = false, individual = false } = {}) {
+  if (!p || p.id !== 'extincao' || (!soBaixa && !individual)) return p;
+  let etapas = p.etapas.map(e => ({ ...e, itens: e.itens.slice() }));
+  let documentos = p.documentos;
+  if (individual) {
+    etapas[0].itens = ['Pedido de baixa na Receita Federal (o DBE)', 'Assinatura do requerimento de extinção pelo gov.br'];
+    etapas[1].itens = ['Registro da extinção na Junta Comercial e baixa do CNPJ'];
+    documentos = [
+      { grupo: 'Da empresa', itens: [{ t: 'Número do CNPJ' }] },
+      { grupo: 'Do titular', itens: [
+        { t: 'CNH ou identidade' },
+        { t: 'Conta gov.br nível prata ou ouro, para assinar a extinção', nota: 'O nível aparece no app gov.br, em "Nível da conta". Não pedimos a sua senha.' }] }
+    ];
+  }
+  const r = { ...p, etapas, documentos, recorte: { soBaixa: !!soBaixa, individual: !!individual } };
+  if (!soBaixa) return r;
+  return {
+    ...r,
+    titulo: 'Baixa de CNPJ',
+    subtitulo: 'Como funciona, na prática, do primeiro passo até a baixa do CNPJ.',
+    obrigatorio: 'Daqui em diante, fazemos a baixa na Receita Federal e na Junta.',
+    etapas: etapas.slice(0, 2),
+    pronto: 'Pronto: o CNPJ está baixado.',
+    umaImagem: true,
+    primeiros: [{ ...PRIMEIROS[0], texto: 'Mande a documentação abaixo, por aqui mesmo, em foto ou PDF.' }, PRIMEIROS[1]],
+    docSubtitulo: '',
+    naMensagem: 'a baixa do seu CNPJ',
+    naoIncluso: NAO_INCLUSO_BAIXA,
+    notaNaoIncluso: 'Baixar o CNPJ não apaga os débitos nem as declarações que faltam: o que ficar em aberto pode ser cobrado depois, inclusive do titular ou dos sócios. Se precisar de algum desses, orçamos à parte.'
+  };
+}
+
 // ---------- a alteração: o produto da seleção ----------
 // a documentação da seleção: o que pedir, da empresa e de cada sócio; sem nada marcado (a apresentação do anúncio), tudo o
 // que a alteração pode pedir, conforme o que muda (sem os dados de hoje, que são só da empresa que não é cliente)
@@ -354,8 +402,12 @@ export function mensagemDoProduto(p, { nome, quem, validade, formulario } = {}) 
   // na alteração, o que muda (o escopo da seleção)
   if (p.escopo) linhas.push(`O que muda: ${p.escopo}.`);
   linhas.push('');
-  linhas.push(`Na 1ª imagem, o passo a passo: os primeiros passos com você e as ${p.etapas.length} etapas que fazemos nos órgãos.`);
-  linhas.push('Na 2ª, a documentação que vamos precisar.');
+  // a baixa do CNPJ (umaImagem): o passo a passo e a documentação vão na mesma imagem
+  if (p.umaImagem) linhas.push(`Na 1ª imagem, o passo a passo (os primeiros passos com você e as ${p.etapas.length} etapas que fazemos nos órgãos) e a documentação que vamos precisar.`);
+  else {
+    linhas.push(`Na 1ª imagem, o passo a passo: os primeiros passos com você e as ${p.etapas.length} etapas que fazemos nos órgãos.`);
+    linhas.push('Na 2ª, a documentação que vamos precisar.');
+  }
   linhas.push('E, em separado, o orçamento, com os prazos de cada etapa e as formas de pagamento' + (isoValida(validade) ? ` (vale até ${fmtData(validade)}).` : '.'));
   // o formulário: as informações e os documentos vão por ele, não pela conversa (só o endereço http(s) entra)
   if (/^https?:\/\/\S+$/.test(String(formulario || ''))) {
@@ -368,9 +420,10 @@ export function mensagemDoProduto(p, { nome, quem, validade, formulario } = {}) 
   return linhas.join('\n');
 }
 
-// o nome dos arquivos: as duas da apresentação e o orçamento, com o primeiro nome do cliente
+// o nome dos arquivos: as duas da apresentação (na baixa do CNPJ, uma só) e o orçamento, com o primeiro nome do cliente
 export function nomeDoArquivo(p, cliente, i) {
-  if (i < 2) return `${p.titulo} (${i + 1} de 2).png`;
+  if (p.umaImagem && i === 0) return `${p.titulo}.png`;
+  if (!p.umaImagem && i < 2) return `${p.titulo} (${i + 1} de 2).png`;
   const pn = primeiroNome(cliente);
   return `Orçamento - ${p.titulo}${pn ? ' - ' + pn : ''}.png`;
 }

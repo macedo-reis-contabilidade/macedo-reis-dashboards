@@ -17,7 +17,7 @@ import { readFileSync } from 'node:fs';
 import { PRODUTOS, produtoDe, SUBTITULO, PRIMEIROS, DOCUMENTOS, COMECO, CHAVES, DIAS_DA_PARCELA, PAGAMENTO, NOTA_PRAZOS, NAO_INCLUSO,
   NOTA_NAO_INCLUSO, totalDeDias, emPalavras, hojeEmBrasilia, validadeDoOrcamento, porExtenso, lerValor, valoresDosParametros,
   conferirValores, dadosDoOrcamento, mensagemDoProduto, nomeDoArquivo, resumoDosValores, linkDoFormulario, produtoDaSelecao, documentosDaSelecao,
-  ALTERACOES, ITENS } from '../assets/js/societario-produtos.js';
+  produtoDaExtincao, NAO_INCLUSO_BAIXA, ALTERACOES, ITENS } from '../assets/js/societario-produtos.js';
 import { tipoDe } from '../assets/js/empresa-pedido.js';
 import { LARGURA, ALTURA_MAX, ESCRITORIO, COR, FONTES } from '../assets/js/imagens-whats.js';
 import { ESCRITORIO as ESCRITORIO_PLANOS } from '../assets/js/mei-planos.js';
@@ -269,6 +269,36 @@ for (const p of Object.values(PRODUTOS).map(q => produtoDaSelecao(q, null))) {
 chk('o orçamento diz o pagamento, a nota dos prazos e o que não está incluso',
   /Pix ou dinheiro/.test(PAGAMENTO) && /24 horas/.test(C.inicio) && /24 horas/.test(T.inicio) && /órgãos públicos/.test(NOTA_PRAZOS)
   && igual(NAO_INCLUSO.map(t => t.split(' (')[0]), ['Alvará dos Bombeiros', 'Alvará Sanitário']) && /sem cobrança adicional/.test(NOTA_NAO_INCLUSO));
+
+console.log('A extinção: só a baixa do CNPJ e o empresário individual (14/12/2026)');
+chk('sem recorte, a extinção volta como é; os outros produtos não mudam', produtoDaExtincao(E) === E && produtoDaExtincao(E, {}) === E
+  && produtoDaExtincao(T, { soBaixa: true, individual: true }) === T && produtoDaExtincao(A, { soBaixa: true }) === A && produtoDaExtincao(null, { soBaixa: true }) === null);
+const BX = produtoDaExtincao(E, { soBaixa: true }), EI = produtoDaExtincao(E, { individual: true }), BXI = produtoDaExtincao(E, { soBaixa: true, individual: true });
+chk('só a baixa: as duas primeiras etapas (a Receita Federal e a Junta), 15 dias úteis, umas 3 semanas', igual(BX.etapas.map(e => [e.n, e.titulo, e.dias]), [[1, 'Receita Federal e Junta Comercial', 10], [2, 'Junta Comercial', 5]])
+  && totalDeDias(BX) === 15 && emPalavras(15) === 'umas 3 semanas' && totalDeDias(E) === 24 && E.etapas.length === 5, BX.etapas);
+chk('só a baixa: o título, o fim e uma imagem só', BX.titulo === 'Baixa de CNPJ' && BX.pronto === 'Pronto: o CNPJ está baixado.' && BX.umaImagem === true && !E.umaImagem
+  && /documentação abaixo/.test(BX.primeiros[0].texto) && BX.docSubtitulo === '' && /próxima imagem/.test(E.primeiros[0].texto) && BX.primeiros[1] === PRIMEIROS[1]);
+const apresBX = [BX.titulo, BX.subtitulo, BX.obrigatorio, BX.pronto, ...BX.etapas.flatMap(e => [e.titulo, ...e.itens])].join(' | ');
+chk('só a baixa: nada de SEFAZ, prefeitura e últimas declarações no passo a passo, e não promete a empresa regular', !/SEFAZ|Estadual|Prefeitura|municipal|declara|regular/i.test(apresBX), apresBX);
+chk('só a baixa: a SEFAZ, a prefeitura e as últimas declarações vão pro que não está incluso, com os débitos', BX.naoIncluso === NAO_INCLUSO_BAIXA
+  && /Inscrição Estadual/.test(BX.naoIncluso[0]) && /municipal/.test(BX.naoIncluso[0]) && /DEFIS de extinção/.test(BX.naoIncluso[1]) && /em aberto/.test(BX.naoIncluso[2])
+  && /não apaga os débitos nem as declarações/.test(BX.notaNaoIncluso) && /orçamos à parte/.test(BX.notaNaoIncluso));
+chk('empresário individual: sem contrato social, o titular, e o requerimento de extinção no lugar do distrato',
+  !JSON.stringify(EI.documentos).includes('Contrato social') && igual(EI.documentos.map(g => g.grupo), ['Da empresa', 'Do titular'])
+  && EI.documentos[0].itens[0].t === 'Número do CNPJ' && /assinar a extinção/.test(EI.documentos[1].itens[1].t) && /Não pedimos a sua senha/.test(EI.documentos[1].itens[1].nota)
+  && !JSON.stringify(EI.etapas).includes('distrato') && /requerimento de extinção/.test(EI.etapas[0].itens[1]) && /Registro da extinção na Junta/.test(EI.etapas[1].itens[0])
+  && EI.etapas.length === 5 && !EI.umaImagem && EI.titulo === 'Extinção de empresa', EI.documentos);
+chk('a extinção de antes segue com o distrato e o contrato social (o recorte não mexe nela)', /distrato/.test(E.etapas[0].itens[1]) && /Contrato social/.test(E.documentos[0].itens[0].t)
+  && E.etapas[0].itens.length === 2 && E.documentos[1].grupo === 'De cada sócio, ou do titular');
+chk('os dois juntos: a baixa do MEI desenquadrado', BXI.titulo === 'Baixa de CNPJ' && BXI.etapas.length === 2 && /requerimento de extinção/.test(BXI.etapas[0].itens[1])
+  && !JSON.stringify(BXI.documentos).includes('Contrato social') && BXI.umaImagem && igual(BXI.recorte, { soBaixa: true, individual: true }));
+const msgBX = mensagemDoProduto(BXI, { nome: 'Fulano de Tal', quem: 'Samuel', validade: '2027-01-29' });
+chk('a mensagem da baixa: uma imagem com o passo a passo e a documentação, as 2 etapas, e o orçamento à parte',
+  msgBX.includes('Segue como funciona, na prática, a baixa do seu CNPJ:') && msgBX.includes('Na 1ª imagem, o passo a passo (os primeiros passos com você e as 2 etapas que fazemos nos órgãos) e a documentação que vamos precisar.')
+  && !msgBX.includes('Na 2ª') && msgBX.includes('E, em separado, o orçamento') && msgBX.includes('(vale até 29/01/2027).') && !msgBX.includes('formulário'), msgBX);
+chk('os arquivos da baixa: a imagem sem a conta de páginas e o orçamento', nomeDoArquivo(BXI, 'Fulano de Tal', 0) === 'Baixa de CNPJ.png'
+  && nomeDoArquivo(BXI, 'Fulano de Tal', 1) === 'Orçamento - Baixa de CNPJ - Fulano.png' && nomeDoArquivo(EI, 'Fulana', 1) === 'Extinção de empresa (2 de 2).png');
+chk('os valores da baixa são os do grupo da extinção (digitados quando não há)', BXI.grupo === 'extincao_empresa' && BXI.formulario === false && linkDoFormulario(BXI, 'https://exemplo.github.io/') === '');
 
 console.log('A base comum das imagens');
 chk('1080 de largura e no máximo 1600 de altura, as mesmas dos planos do MEI', LARGURA === 1080 && ALTURA_MAX === 1600 && LARGURA_PLANOS === LARGURA && ALTURA_PLANOS === ALTURA_MAX);
