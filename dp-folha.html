@@ -27,6 +27,7 @@
     .fp-mes select { flex:1; min-width:0; }
 
     .fp-vazio { color:var(--text-muted); font-size:14px; }
+    .fp-volta { display:inline-block; margin:4px 0 2px; font-size:13px; color:var(--brand-light); }
     .fp-atalhos { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
     .fp-atalho { background:var(--fill-1); border:1px solid var(--line); border-radius:999px; padding:6px 14px; color:var(--text); font:inherit; font-size:13px; cursor:pointer; }
     .fp-atalho:hover, .fp-atalho:focus-visible { border-color:var(--brand-primary); outline:none; }
@@ -402,7 +403,8 @@
     import { TIPOS, EVENTOS, COM_PERIODO, competenciaPadrao, competenciaTexto, competenciaValida, mudarMes, periodoPadrao, primeiroDia, ultimoDia,
       diasDoSalario, diasDeDescanso, dsrSugerido, avos13, avosFerias, inicioAquisitivo, mesesDeFerias, jaPago, linhasIniciais, calcularRecibo,
       itensParaGravar, quantidadeTexto, lerQuantidade, lerNumero, horasTexto, fmtValor, fmtData, centavos, porExtenso, problemaDoFuncionario,
-      problemaDoRecibo, totaisDoMes, ordenarRecibos, ativoNoMes, rotuloDoEvento, GRAUS_INSALUBRIDADE, grauInsalubridade, salarioMinimo } from './assets/js/folha-recibos.js';
+      problemaDoRecibo, totaisDoMes, ordenarRecibos, ativoNoMes, rotuloDoEvento, GRAUS_INSALUBRIDADE, grauInsalubridade, salarioMinimo, tipoDoRecibo } from './assets/js/folha-recibos.js';
+    import { VOLTAS } from './assets/js/dp-anuais.js';
     import { recibosPdf, nomeDoArquivo } from './assets/js/folha-recibos-pdf.js';
     import { lerResposta, conferirCartao, horasDoCartao, acharFuncionario, chaveDoNome, comprovantesDoCartao, atestadoDosComprovantes,
       textoDoComprovante, periodoDoCartao, periodoDosCartoes, linhasDoCartao, tipoDoArquivo, entradaUtil, abaComoTexto, hhmm, NOME_DO_PAPEL, giroDaResposta } from './assets/js/cartao-ponto.js';
@@ -425,6 +427,12 @@
     let empresa = null, funcs = [], recibos = [];
     const params = new URLSearchParams(location.search);
     let comp = competenciaValida(params.get('competencia')) ? params.get('competencia') : competenciaPadrao(HOJE);
+    // o que o endereço pede pra abrir (15/12/2026, o 13º e as férias do DP chegam aqui por link): o cadastro do
+    // funcionário (?novo=funcionario), o recibo novo de um funcionário (?novo=decimo2&funcionario=) ou um recibo
+    // (?recibo=); e o "Voltar" pra tela de onde veio (?volta=, só as do 13º e das férias)
+    const pedido = { novo: params.get('novo'), funcionario: params.get('funcionario'), recibo: params.get('recibo') };
+    const volta = Object.prototype.hasOwnProperty.call(VOLTAS, params.get('volta') || '') ? params.get('volta') : null;
+    if (volta) document.querySelector('.page-header .breadcrumb').insertAdjacentHTML('afterend', '<a class="fp-volta" id="volta" href="' + esc(volta) + '">← ' + esc(VOLTAS[volta]) + '</a>');
 
     (async () => {
       const user = await getCurrentUser();
@@ -466,6 +474,7 @@
       const q = new URLSearchParams();
       if (empresa) q.set('cliente', empresa.id);
       q.set('competencia', comp);
+      if (volta) q.set('volta', volta);
       history.replaceState(null, '', location.pathname + '?' + q.toString());
     }
 
@@ -556,7 +565,7 @@
       return '<div class="fp-func" data-id="' + esc(f.id) + '">'
         + '<div class="fp-func-info"><button type="button" class="fp-nome" data-acao="func" data-id="' + esc(f.id) + '">' + esc(f.nome) + '</button><span class="fp-meta">' + esc(meta) + '</span></div>'
         + '<div class="fp-func-recibos">'
-        + (recs.length ? recs.map(r => '<button type="button" class="fp-chip" data-acao="recibo" data-id="' + esc(r.id) + '">' + esc((TIPOS[r.tipo] || {}).rotulo || r.tipo) + '<b>' + reais(centavos(r.total)) + '</b></button>').join('') : '<span class="fp-sem-recibo">sem recibo no mês</span>')
+        + (recs.length ? recs.map(r => '<button type="button" class="fp-chip" data-acao="recibo" data-id="' + esc(r.id) + '">' + esc((tipoDoRecibo(r) || {}).rotulo || r.tipo) + '<b>' + reais(centavos(r.total)) + '</b></button>').join('') : '<span class="fp-sem-recibo">sem recibo no mês</span>')
         + '<select class="input fp-novo" data-acao="novo" data-id="' + esc(f.id) + '" aria-label="Novo recibo de ' + esc(f.nome) + '"><option value="">+ Recibo</option>' + opcoesTipos + '</select>'
         + '</div></div>';
     }
@@ -625,7 +634,7 @@
       $('fErro').textContent = '';
       const hist = funcAtual ? recibos.filter(r => r.funcionario_id === funcAtual.id).sort((a, b) => String(b.competencia).localeCompare(String(a.competencia))) : [];
       $('fHistBox').hidden = !hist.length;
-      $('fHist').innerHTML = hist.map(r => '<button type="button" class="fp-hist-linha" data-id="' + esc(r.id) + '"><span>' + esc(competenciaTexto(r.competencia) + ' · ' + ((TIPOS[r.tipo] || {}).rotulo || r.tipo)) + '</span><span>' + reais(centavos(r.total)) + '</span></button>').join('');
+      $('fHist').innerHTML = hist.map(r => '<button type="button" class="fp-hist-linha" data-id="' + esc(r.id) + '"><span>' + esc(competenciaTexto(r.competencia) + ' · ' + ((tipoDoRecibo(r) || {}).rotulo || r.tipo)) + '</span><span>' + reais(centavos(r.total)) + '</span></button>').join('');
       $('fExcluir').hidden = !funcAtual || hist.length > 0;
       ovFunc.classList.add('is-open');
       $('fNome').focus();
@@ -1531,7 +1540,21 @@
     {
       const id = params.get('cliente') || ler(CHAVE_EMPRESA);
       const c = id && clientes.find(x => x.id === id);
-      if (c) abrirEmpresa(c);
+      if (c) abrirEmpresa(c).then(abrirOPedido);
+    }
+    // o que o endereço pediu, com a empresa aberta (o endereço já foi limpo pelo abrirEmpresa: recarregar não abre de novo)
+    function abrirOPedido() {
+      if (!empresa || empresa.id !== params.get('cliente')) return;
+      if (pedido.recibo) {
+        const r = recibos.find(x => x.id === pedido.recibo);
+        if (r) { if (r.competencia !== comp) trocarMes(r.competencia); abrirRecibo(r.id); }
+        return;
+      }
+      if (pedido.novo === 'funcionario') { abrirFunc(null); return; }
+      if (pedido.novo && TIPOS[pedido.novo] && pedido.funcionario) {
+        const f = funcs.find(x => x.id === pedido.funcionario);
+        if (f) novoRecibo(f.id, pedido.novo);
+      }
     }
   </script>
 </body>

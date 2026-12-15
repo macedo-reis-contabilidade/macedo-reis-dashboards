@@ -6,7 +6,7 @@ import { centavos, lerNumero, lerHoras, horasTexto, fmtValor, competenciaTexto, 
   horasMes, horasDoMes, base, EVENTOS, TIPOS, periodoPadrao, diasDoSalario, diasDeDescanso, dsrSugerido, somaMeses, avos13,
   inicioAquisitivo, avosFerias, mesesDeFerias, jaPago, linhasIniciais, calcularRecibo, itensParaGravar, referenciaTexto,
   quantidadeTexto, lerQuantidade, problemaDoFuncionario, problemaDoRecibo, numeroPorExtenso, porExtenso, totaisDoMes,
-  ordenarRecibos, ativoNoMes, SALARIO_MINIMO, salarioMinimo, GRAUS_INSALUBRIDADE, grauInsalubridade, rotuloDoEvento } from '../assets/js/folha-recibos.js';
+  ordenarRecibos, ativoNoMes, SALARIO_MINIMO, salarioMinimo, GRAUS_INSALUBRIDADE, grauInsalubridade, rotuloDoEvento, tipoDoRecibo, PARCELA_UNICA } from '../assets/js/folha-recibos.js';
 import { recibosPdf, nomeDoArquivo } from '../assets/js/folha-recibos-pdf.js';
 
 let falhas = 0;
@@ -247,6 +247,23 @@ const t3 = pdf.textos.map(x => x.t).join(' | ');
 chk('sem travessão (a fonte do PDF não tem), sem cidade e sem data: as linhas pra preencher; o 13º sem o período',
   !t3.includes('—') && t3.includes('EMPRESA - TESTE') && t3.includes('13º salário - 1ª parcela') && t3.includes('____/____/________') && !t3.includes('Período:')
   && t3.includes('referente à 1ª parcela do 13º salário de 2026'), t3);
+// o 13º pago de uma vez (15/12/2026, os recibos do 13º dos frios em dp-decimo-terceiro.html): a 2ª parcela sem a linha da
+// 1ª já paga sai como parcela única, referente ao 13º do ano; com a linha, segue a 2ª parcela
+const cUni = calcularRecibo(mensalista({ valor: 1700, competencia: '2026-12', arredondar: true, itens: [{ ev: 'decimo', q: 12 }] }));
+const reciboUnico = { tipo: 'decimo2', competencia: '2026-12', nome: 'Ana Teste', tipo_valor: 'mes', valor: 1700, horas_semana: 44, insalubridade: 0,
+  itens: itensParaGravar(cUni), arredondamento: cUni.arredondamento / 100, total: cUni.total / 100 };
+const cSeg = calcularRecibo(mensalista({ valor: 1700, competencia: '2026-12', arredondar: true, itens: [{ ev: 'decimo', q: 12 }, { ev: 'decimo_pago', q: 850 }] }));
+const reciboSegunda = { ...reciboUnico, itens: itensParaGravar(cSeg), arredondamento: cSeg.arredondamento / 100, total: cSeg.total / 100 };
+chk('o tipo do recibo: a 2ª parcela sem a 1ª descontada é a parcela única; com ela, a 2ª parcela; os outros, o de sempre',
+  tipoDoRecibo(reciboUnico) === PARCELA_UNICA && tipoDoRecibo(reciboSegunda) === TIPOS.decimo2 && tipoDoRecibo({ tipo: 'decimo1', itens: [] }) === TIPOS.decimo1
+  && tipoDoRecibo({ tipo: 'decimo2' }) === PARCELA_UNICA && tipoDoRecibo({ tipo: 'nenhum' }) === null && tipoDoRecibo(null) === null);
+pdf = recibosPdf(DocFalso, [{ empresa, funcionario: {}, recibo: reciboUnico }, { empresa, funcionario: {}, recibo: reciboSegunda }]);
+const tu = pdf.textos.map(x => x.t).join(' | ');
+chk('o PDF: "13º salário (parcela única)", referente ao 13º do ano; e a 2ª parcela com a 1ª descontada',
+  tu.includes('13º salário (parcela única)') && tu.includes('referente ao 13º salário de 2026') && tu.includes('1.700,00')
+  && tu.includes('13º salário - 2ª parcela') && tu.includes('referente à 2ª parcela do 13º salário de 2026') && tu.includes('850,00'), tu);
+chk('o nome do arquivo do recibo de um: o rótulo da parcela única', nomeDoArquivo({ funcionario: 'Ana Teste', recibo: reciboUnico }) === 'Recibo Ana Teste 13 salario parcela unica 2026-12.pdf',
+  nomeDoArquivo({ funcionario: 'Ana Teste', recibo: reciboUnico }));
 const cIns = calcularRecibo(mensalista({ valor: 1800, competencia: '2026-10', insalubridade: 20, arredondar: true, itens: [{ ev: 'salario', q: 13 }, { ev: 'insalubridade', q: 13 }, { ev: 'he50', q: 2 }] }));
 pdf = recibosPdf(DocFalso, [{ empresa, funcionario: {}, recibo: { tipo: 'mensal', competencia: '2026-10', nome: 'Teste Insalubre', tipo_valor: 'mes', valor: 1800, horas_semana: 44, insalubridade: 20,
   itens: itensParaGravar(cIns), arredondamento: cIns.arredondamento / 100, total: cIns.total / 100 } }]);

@@ -22,6 +22,8 @@
     a[href="dp-pareceres.html"] .dashboard-card-icon { background: rgba(82,180,198,.16); color:#52B4C6; }
     a[href="fator-r.html"] .dashboard-card-icon { background: rgba(82,208,165,.16); color:#52D0A5; }
     a[href="dp-folha.html"] .dashboard-card-icon { background: rgba(214,170,98,.16); color:#D6AA62; }
+    a[href="dp-decimo-terceiro.html"] .dashboard-card-icon { background: rgba(127,176,105,.16); color:#7FB069; }
+    a[href="dp-ferias.html"] .dashboard-card-icon { background: rgba(95,179,228,.16); color:#5FB3E4; }
 
     /* Selo "hoje" (urgência do dia) — canto superior direito */
     .badge-hoje { position:absolute; top:14px; right:14px; background:rgba(227,179,65,.18); border:1px solid rgba(227,179,65,.5); color:var(--warn); font-size:11px; font-weight:700; padding:3px 10px; border-radius:999px; letter-spacing:.04em; text-transform:uppercase; box-shadow:0 0 0 3px rgba(227,179,65,.06); }
@@ -60,7 +62,7 @@
         </div>
         <div class="eyebrow">Setor</div>
         <h1>Departamento Pessoal</h1>
-        <p>Módulos do setor: tarefas, admissões, rescisões, folha de pagamento, tarefas recorrentes, relatórios, sugestões de melhoria, convenções, custo do funcionário, pareceres.</p>
+        <p>Módulos do setor: tarefas, admissões, rescisões, folha de pagamento, 13º salário, férias, tarefas recorrentes, relatórios, sugestões de melhoria, convenções, custo do funcionário, pareceres.</p>
       </div>
 
       <div class="dashboard-grid">
@@ -98,6 +100,24 @@
           <h3>Folha de pagamento</h3>
           <p>Os recibos feitos fora do Domínio (os frios): o funcionário cadastrado uma vez e o recibo do mês, de adiantamento, de férias, de 13º ou de rescisão, em PDF.</p>
           <div class="dashboard-card-footer"><span>Acessar →</span><span class="badge card-status st-load" data-mod="dp-folha.html">·</span></div>
+        </a>
+
+        <a href="dp-decimo-terceiro.html" class="dashboard-card">
+          <div class="dashboard-card-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>
+          </div>
+          <h3>13º salário</h3>
+          <p>O 13º de cada empresa: a 1ª e a 2ª parcela e o INSS com o check da Agenda, o que o Domínio já calculou e os recibos do 13º dos frios, em lote.</p>
+          <div class="dashboard-card-footer"><span>Acessar →</span><span class="badge card-status st-load" data-mod="dp-decimo-terceiro.html">·</span></div>
+        </a>
+
+        <a href="dp-ferias.html" class="dashboard-card">
+          <div class="dashboard-card-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          </div>
+          <h3>Férias</h3>
+          <p>As férias de cada empresa pelo Domínio (as vencidas, as que vencem e as marcadas), as de fim de ano com o check da Agenda e, dos frios, o período aquisitivo e o recibo de férias.</p>
+          <div class="dashboard-card-footer"><span>Acessar →</span><span class="badge card-status st-load" data-mod="dp-ferias.html">·</span></div>
         </a>
 
         <a href="dp-jornada.html" class="dashboard-card">
@@ -170,6 +190,8 @@
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
     import { hojeLocal } from './assets/js/utils.js';   // dia no fuso local (toISOString é UTC)
     import { padraoDoGrupo, comOsDiasInformados } from './assets/js/jornada-6x1.js';
+    import { anoDoDecimo, prazosDoDecimo, tipoDaTarefaDecimo, anoDaTarefa, parteDaTarefa, parteOpcional, RX_SEGUNDA, RX_INSS, quandoTexto,
+      fmtDiaCurto, temporadaDoFimDeAno, ehFimDeAno, fimDeAnoDaTarefa } from './assets/js/dp-anuais.js';
     const user = await getCurrentUser();
     if (user) { const el = document.getElementById('userName'); if (el) el.textContent = user.email; const av = document.getElementById('userAvatar'); if (av) av.textContent = (user.email || '?').charAt(0).toUpperCase(); }
     const btnOut = document.getElementById('btnLogout');
@@ -237,6 +259,47 @@
             for (const j of js || []) { if (!j.cliente_id) continue; const k = String(j.cliente_id); if (!porEmpresa.has(k)) porEmpresa.set(k, []); porEmpresa.get(k).push(j); }
             const seis = [...porEmpresa].filter(([k, gs]) => comOsDiasInformados(gs, diasDe.get(k)).some(g => padraoDoGrupo(g).escala === '6x1')).length;
             setBadge('dp-jornada.html', seis + (seis === 1 ? ' empresa em 6x1' : ' empresas em 6x1'));
+          }
+        }
+        {
+          // o 13º (15/12/2026): as tarefas da 2ª parcela do ano com a 2ª parcela ou o INSS sem o check; perto do prazo, o selo dele
+          const hoje = hojeLocal(), ano = anoDoDecimo(hoje);
+          const { data: ts, error: eT } = await supabase.from('tarefas').select('id, cliente_id, titulo, descricao, status, prazo, competencia, concluida_em')
+            .eq('setor', 'dp').ilike('titulo', '%13%').gte('prazo', ano + '-01-01').lte('prazo', (ano + 1) + '-01-31');
+          if (eT) setBadge('dp-decimo-terceiro.html', '—');
+          else {
+            const do13 = (ts || []).filter(t => tipoDaTarefaDecimo(t.titulo) === 'segunda' && anoDaTarefa(t) === ano);
+            const abertas = do13.filter(t => [parteDaTarefa(t, RX_SEGUNDA), parteOpcional(t, RX_INSS)].some(p => p && !p.feito)).length;
+            setBadge('dp-decimo-terceiro.html', abertas ? abertas + ' a fazer' : do13.length ? 'Em dia' : '—');
+            const pz = prazosDoDecimo(ano).segunda;
+            if (abertas && hoje <= pz && quandoTexto(hoje, pz) && (pz.slice(0, 7) === hoje.slice(0, 7))) {
+              const card = document.querySelector('a[href="dp-decimo-terceiro.html"]');
+              const pill = document.createElement('span');
+              pill.className = 'badge-hoje'; pill.textContent = 'até ' + fmtDiaCurto(pz);
+              card.appendChild(pill);
+            }
+          }
+        }
+        {
+          // as férias (15/12/2026): as de fim de ano por fazer na temporada (o pagamento vencido no selo do alto); sem elas,
+          // as empresas com férias vencidas no Domínio
+          const hoje = hojeLocal(), temp = temporadaDoFimDeAno(hoje);
+          const [{ data: fs, error: eF }, { data: pz, error: ePz }] = await Promise.all([
+            supabase.from('tarefas').select('id, cliente_id, titulo, descricao, status, prazo, concluida_em').eq('setor', 'dp').ilike('titulo', '%rias%').gte('prazo', temp.de).lte('prazo', temp.ate),
+            supabase.from('dominio_dp_prazos').select('cliente_id, ferias_vencidas').eq('bloco', 'ferias'),
+          ]);
+          if (eF) setBadge('dp-ferias.html', '—');
+          else {
+            const fim = (fs || []).filter(t => ehFimDeAno(t.titulo)).map(t => fimDeAnoDaTarefa(t, hoje)).filter(f => f.estado !== 'feita');
+            const venc = ePz ? 0 : new Set((pz || []).filter(x => Number(x.ferias_vencidas) > 0).map(x => x.cliente_id)).size;
+            setBadge('dp-ferias.html', fim.length ? fim.length + ' a fazer' : venc ? venc + ' com vencidas' : 'Em dia');
+            const atr = fim.filter(f => f.atraso === 'atrasado' || f.atraso === 'hoje').length;
+            if (atr) {
+              const card = document.querySelector('a[href="dp-ferias.html"]');
+              const pill = document.createElement('span');
+              pill.className = 'badge-hoje'; pill.textContent = atr + ' pra pagar';
+              card.appendChild(pill);
+            }
           }
         }
         ["dp-relatorios.html", "dp-sugestoes.html", "dp-convencoes.html", "dp-custo.html", "dp-pareceres.html"].forEach(h => setBadge(h, '—'));

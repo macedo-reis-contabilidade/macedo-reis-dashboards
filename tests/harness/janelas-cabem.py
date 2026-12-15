@@ -33,7 +33,7 @@ from conferir import montar_site, servir, RAIZ, SITE
 OLHEIRO = (pathlib.Path(__file__).resolve().parent / 'janelas-cabem.js').read_text(encoding='utf-8')
 MEDIDAS = {'notebook': (1366, 620), 'celular': (390, 700)}
 # a tela com janela: uma camada fixa no próprio arquivo, ou o motor que monta as janelas dela
-TEM_JANELA = re.compile(r'position\s*:\s*fixed|fa-modal-overlay|initTarefas|initRotinasSetor|initSugestoesSetor|montarAbasTarefas', re.I)
+TEM_JANELA = re.compile(r'position\s*:\s*fixed|fa-modal-overlay|initTarefas|initRotinasSetor|initSugestoesSetor|montarAbasTarefas|initDecimo', re.I)
 ENDERECO = {'clientes/editar.html': 'clientes/editar.html?id=c1'}
 FORA = {'editar.html'}   # só o redirecionamento pro clientes/editar.html
 

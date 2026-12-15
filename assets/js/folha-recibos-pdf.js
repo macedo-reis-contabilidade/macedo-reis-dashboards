@@ -7,7 +7,7 @@
 // colunas, como um holerite. Puro: recebe o construtor do jsPDF (window.jspdf.jsPDF) e os recibos gravados (os valores
 // de cada linha já calculados — o PDF não refaz conta). Os textos vão sem travessão: a fonte padrão do jsPDF não tem.
 // ============================================================
-import { TIPOS, COM_PERIODO, EVENTOS, COD_ARREDONDAMENTO, fmtValor, fmtData, competenciaTexto, referenciaTexto, porExtenso, centavos, base, rotuloDoEvento } from './folha-recibos.js';
+import { COM_PERIODO, EVENTOS, COD_ARREDONDAMENTO, fmtValor, fmtData, competenciaTexto, referenciaTexto, porExtenso, centavos, base, rotuloDoEvento, tipoDoRecibo } from './folha-recibos.js';
 
 const X = 10, L = 190, ALTURA = 133.5;
 const DIREITA = X + L - 5;
@@ -42,7 +42,7 @@ export function recibosPdf(JsPDF, lista, { vias = 1 } = {}) {
 }
 
 export function desenharRecibo(doc, { empresa = {}, funcionario = {}, recibo = {}, via = null }, y0) {
-  const tipo = TIPOS[recibo.tipo] || { rotulo: 'Recibo', referente: () => 'ao pagamento' };
+  const tipo = tipoDoRecibo(recibo) || { rotulo: 'Recibo', referente: () => 'ao pagamento' };
   const nome = semTravessao(recibo.nome || funcionario.nome || '').toUpperCase();
   doc.setDrawColor(0); doc.setTextColor(0); doc.setLineWidth(0.3);
   doc.rect(X, y0, L, ALTURA);
@@ -138,5 +138,5 @@ export function desenharRecibo(doc, { empresa = {}, funcionario = {}, recibo = {
 export function nomeDoArquivo({ empresa, funcionario, recibo, varios }) {
   const limpo = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w .-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
   if (varios) return 'Recibos ' + limpo(empresa) + ' ' + (recibo && recibo.competencia || '') + '.pdf';
-  return 'Recibo ' + limpo(funcionario) + ' ' + limpo((TIPOS[recibo.tipo] || {}).rotulo) + ' ' + recibo.competencia + '.pdf';
+  return 'Recibo ' + limpo(funcionario) + ' ' + limpo((tipoDoRecibo(recibo) || {}).rotulo) + ' ' + recibo.competencia + '.pdf';
 }

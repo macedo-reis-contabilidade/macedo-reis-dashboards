@@ -163,6 +163,15 @@ export const TIPOS = {
 };
 // o período sai no recibo nestes (no adiantamento e no 13º, não)
 export const COM_PERIODO = ['mensal', 'extras', 'ferias', 'rescisao'];
+// o tipo como sai no recibo (o título e o "referente"): o 13º pago de uma vez em dezembro — a 2ª parcela sem a 1ª
+// descontada, sem a linha "13º - 1ª parcela já paga" — sai como "13º salário (parcela única)", referente ao 13º do ano
+// (15/12/2026, os recibos do 13º dos frios pelo módulo do 13º, dp-decimo-terceiro.html)
+export const PARCELA_UNICA = { rotulo: '13º salário (parcela única)', referente: c => 'ao 13º salário de ' + String(c).slice(0, 4) };
+export function tipoDoRecibo(r) {
+  const t = TIPOS[r && r.tipo];
+  if (t && r.tipo === 'decimo2' && !(r.itens || []).some(l => l && l.ev === 'decimo_pago')) return PARCELA_UNICA;
+  return t || null;
+}
 
 // ---------- o período, o descanso e os meses ----------
 // dentro do mês: da admissão (ou do dia 1º) até a saída (ou o último dia)
