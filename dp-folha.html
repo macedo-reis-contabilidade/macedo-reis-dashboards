@@ -476,6 +476,9 @@
       q.set('competencia', comp);
       if (volta) q.set('volta', volta);
       history.replaceState(null, '', location.pathname + '?' + q.toString());
+      // o "Voltar" leva de volta à mesma empresa na tela do 13º ou das férias
+      const v = volta && document.getElementById('volta');
+      if (v) v.setAttribute('href', volta + (empresa ? '?empresa=' + encodeURIComponent(empresa.id) : ''));
     }
 
     // ---------- o cadastro, a carteira e quem já tem funcionário aqui ----------

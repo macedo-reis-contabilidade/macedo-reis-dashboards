@@ -327,7 +327,8 @@ export async function initDecimo() {
   }
   function refazer() {
     lista = empresasDoDecimo({ ...base, ano });
-    if (!foco) foco = focoInicial(lista, TODOS, ['falta']);
+    // o link de uma empresa (?empresa=, o Voltar da Folha) mostra todas, pra ela estar na lista
+    if (!foco) foco = q.get('empresa') && lista.some(e => e.id === q.get('empresa')) ? 'todas' : focoInicial(lista, TODOS, ['falta']);
     desenhar();
   }
   function trocarFoco(id) { foco = id; desenhar(); }
@@ -632,7 +633,7 @@ export async function initFerias() {
       rodadas: (rRod && !rRod.error && rRod.data) || [], erroDominio: !!((rDom && rDom.error) || (rPz && rPz.error)), erroFrios: !!((rFun && rFun.error) || (rRec && rRec.error)),
     };
     lista = empresasDeFerias({ ...base, hoje: HOJE, meses });
-    if (!foco) foco = focoInicial(lista, TODOS, ['calcular', 'confirmar', 'vencidas', 'conceder']);
+    if (!foco) foco = q.get('empresa') && lista.some(e => e.id === q.get('empresa')) ? 'todas' : focoInicial(lista, TODOS, ['calcular', 'confirmar', 'vencidas', 'conceder']);
     const lei = textoDaLeitura(base.rodadas, HOJE, base.erroDominio ? 'Não consegui ler os prazos do Domínio: a lista sai sem eles.' : 'Os prazos são a foto do dia do Domínio: as férias programadas lá até o limite saem do aviso na leitura seguinte.');
     $('leitura').textContent = lei.texto + (base.erroFrios ? ' Não consegui ler os frios: a lista sai sem eles.' : '');
     $('leitura').classList.toggle('da-warn', !!lei.aviso || base.erroDominio || base.erroFrios);
