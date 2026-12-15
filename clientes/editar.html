@@ -2162,9 +2162,12 @@
 
     // ===================== REGISTRAR PROCESSO =====================
     const procOverlay = document.getElementById('procOverlay');
+    // o setor da tarefa é o das telas de Tarefas de cada setor: o DP é 'dp' (15/12/2026: com 'departamento_pessoal', o valor
+    // dos setores contratados, a tarefa do DP do processo não aparecia nas Tarefas do DP), e o comercial tem a opção dele
+    // (sem ela, a tarefa sugerida do comercial ia pro primeiro setor da lista, o Societário)
     const SETOR_OPTS = [
       ['societario','Societário'], ['fiscal','Fiscal'], ['clientes','Clientes'],
-      ['departamento_pessoal','Departamento Pessoal'], ['contabil','Contábil'], ['financeiro','Financeiro']
+      ['dp','Departamento Pessoal'], ['contabil','Contábil'], ['financeiro','Financeiro'], ['comercial','Comercial']
     ];
     // tarefas sugeridas por tipo de processo
     const SUGESTOES = {
@@ -2176,7 +2179,7 @@
       'TRANSFORMAÇÃO': [
         { titulo:'Solicitar ou conferir Inscrição Estadual', setor:'fiscal', responsavel:'Thalia' },
         { titulo:'Vincular obrigações mensais do novo regime (ex-MEI)', setor:'fiscal', responsavel:'Thalia' },
-        { titulo:'Revisar pró-labore e vincular obrigações de DP', setor:'departamento_pessoal', responsavel:'Vitória' },
+        { titulo:'Revisar pró-labore e vincular obrigações de DP', setor:'dp', responsavel:'Vitória' },
         { titulo:'Iniciar escrituração contábil do novo enquadramento', setor:'contabil', responsavel:'Adaini',
           descricao:'Depende da precificação do honorário do novo porte (tarefa comercial deste mesmo processo). Quando ela for concluída, o sistema anota aqui no histórico e no título que pode iniciar.' },
         { titulo:'Atualização de alvará', setor:'societario', responsavel:'Samuel' },
@@ -2186,7 +2189,7 @@
       'EXTINÇÃO': [
         { titulo:'Encerrar obrigações fiscais e entregar declarações de baixa', setor:'fiscal', responsavel:'Thalia' },
         { titulo:'Conferência da baixa de IE', setor:'fiscal', responsavel:'Thalia' },
-        { titulo:'Encerrar obrigações de DP', setor:'departamento_pessoal', responsavel:'Vitória' },
+        { titulo:'Encerrar obrigações de DP', setor:'dp', responsavel:'Vitória' },
         { titulo:'Balanço de encerramento e apuração final', setor:'contabil', responsavel:'Adaini' },
         { titulo:'Inativar cliente no Domínio e sistemas', setor:'clientes', responsavel:'Adaini' },
         { titulo:'Baixar alvará e inscrição municipal', setor:'societario', responsavel:'Samuel' },
