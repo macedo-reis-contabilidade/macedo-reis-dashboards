@@ -33,8 +33,8 @@
 // - art. 5º, § 5º: o repouso no domingo, de preferência, pelo menos 1 vez a cada 4 semanas (no comércio, 1 a cada 3);
 // - arts. 7º e 8º: o turno ininterrupto e a 12x36, como no decreto;
 // - art. 9º, § 2º: o salário variável do art. 8º da EC, pela média dos 12 meses;
-// - art. 10, §§ 4º e 5º: quem recebe por hora, dia, tarefa, peça ou comissão tem a unidade ajustada pra manter a
-//   remuneração do mês, pela média dos 12 meses antes de 16/12/2026;
+// - art. 10, §§ 4º e 5º: quem recebe por hora, dia, tarefa ou peça tem a unidade ajustada pra manter a
+//   remuneração do mês, pela média dos 12 meses antes de 16/12/2026 (a comissão saiu da lista pela 2.184, abaixo);
 // - art. 11, § 7º: o reflexo da hora extra habitual no repouso é 1/6 do valor dela na semana (§ 5º: ou o repouso
 //   embutido na hora, + 16,667%, dito no recibo);
 // - art. 13, § 5º: o banco de horas até 15/12/2026 segue o acordo que o criou; dali em diante, os limites novos;
@@ -88,6 +88,21 @@ export const PORTARIA = {
   fonte: 'https://www.in.gov.br/web/dou/-/portaria-mte-n-2.041-de-19-de-novembro-de-2026-745783275'
 };
 const textoPortaria = 'Portaria MTE ' + PORTARIA.numero;
+// A Portaria MTE 2.184, de 10/12/2026 (divulgada pelo MTE em 11/12/2026; lida pelo vigia da lei em 16/12/2026 no
+// texto da 2.041 compilado pelo MTE em 11/12/2026, no gov.br — PORTARIA_AJUSTE), muda a 2.041: tira a comissão da
+// lista do art. 10, § 4º, e do art. 11, III (o ajuste da unidade e o reflexo no repouso ficam pra quem recebe por
+// hora, dia, tarefa ou peça); e, no art. 11, § 6º, o repouso do trabalhador avulso é um acréscimo de 19,05% sobre a
+// remuneração de cada engajamento de 16/12/2026 a 15/12/2027, e de 20% a partir de 16/12/2027 (antes, 1/6).
+// A extensão da compensação dos repousos a outras categorias, que a notícia do MTE atribui à 2.184, não está no
+// texto compilado: fica a conferir no DOU.
+export const PORTARIA_AJUSTE = {
+  numero: '2.184/2026',
+  data: '2026-12-10',
+  publicacao: 'divulgada pelo MTE em 11/12/2026',
+  avulso42: 19.05,               // % sobre o engajamento, de 16/12/2026 a 15/12/2027
+  avulso40: 20,                  // % a partir de 16/12/2027
+  fonte: 'https://www.gov.br/trabalho-e-emprego/pt-br/assuntos/legislacao/portarias-1/portarias-vigentes-3/Portaria2041de19denovembrode2026compiladaem11.12.26.pdf'
+};
 // A Portaria MTE 2.141, de 03/12/2026 (DOU de 03/12/2026, edição 227-C, extra; lida pelo vigia da lei em 08/12/2026
 // no PDF do gov.br do MTE), complementa o decreto e a 2.041 pros regimes especiais: telefonista, teleatendimento,
 // mineiro de subsolo, artista e técnico de espetáculo, radialista, auxiliar de transporte aéreo e jornalista compensam,

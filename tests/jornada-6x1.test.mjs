@@ -3,7 +3,7 @@
 // simulador (contratar, hora extra, reduzir). Os números são contas à mão, no comentário de cada caso.
 // Rodar com: node tests/jornada-6x1.test.mjs
 import {
-  DATA_42, DATA_40, DECISAO_STF, DECRETO, PORTARIA, PORTARIA_ESPECIAIS, ESOCIAL, repousosDoMes, diaMaxDaEtapa, padraoDoGrupo, diagnostico, resumoDaEmpresa, limiteDaEtapa, salarioArt8, encargosDoRegime,
+  DATA_42, DATA_40, DECISAO_STF, DECRETO, PORTARIA, PORTARIA_AJUSTE, PORTARIA_ESPECIAIS, ESOCIAL, repousosDoMes, diaMaxDaEtapa, padraoDoGrupo, diagnostico, resumoDaEmpresa, limiteDaEtapa, salarioArt8, encargosDoRegime,
   custoMensal, salarioMedio, simular, fmtHoras, fmtReais, PROVISOES,
   informadoValido, precisaDosDias, informadoDe, chaveDaTurma, comOsDiasInformados, diasParaGravar
 } from '../assets/js/jornada-6x1.js';
@@ -175,6 +175,10 @@ igual('a portaria: o número, o dia e o DOU', [PORTARIA.numero, PORTARIA.data, P
 igual('a portaria dos regimes especiais: 2.141, de 03/12/2026, no gov.br do MTE, fora da base mais de 7 dias',
   [PORTARIA_ESPECIAIS.numero, PORTARIA_ESPECIAIS.data, PORTARIA_ESPECIAIS.data > PORTARIA.data, PORTARIA_ESPECIAIS.fonte.startsWith('https://www.gov.br/trabalho-e-emprego/'), PORTARIA_ESPECIAIS.foraDaBaseDias],
   ['2.141/2026', '2026-12-03', true, true, 7]);
+// a Portaria MTE 2.184 (10/12/2026) muda a 2.041: o avulso, 19,05% até 15/12/2027 e 20% depois (art. 11, § 6º); no gov.br do MTE
+igual('a portaria 2.184: o número, o dia, depois da 2.041, os percentuais do avulso e a fonte no gov.br',
+  [PORTARIA_AJUSTE.numero, PORTARIA_AJUSTE.data, PORTARIA_AJUSTE.data > PORTARIA_ESPECIAIS.data, PORTARIA_AJUSTE.avulso42, PORTARIA_AJUSTE.avulso40, PORTARIA_AJUSTE.fonte.startsWith('https://www.gov.br/trabalho-e-emprego/')],
+  ['2.184/2026', '2026-12-10', true, 19.05, 20, true]);
 igual('os repousos do mês no regime compensatório (art. 4º, § 4º): 30, 31 e 28 dias', [repousosDoMes(30), repousosDoMes(31), repousosDoMes(28)], [9, 9, 8]);
 chk('as folgas: o regime compensatório da portaria na base (1 a cada 6 dias seguidos)',
   diagnostico(seis, 'e42').itens.some(i => i.tipo === 'folgas' && i.base.includes('art. 4º, §§ 3º e 4º') && i.base.includes('6 dias seguidos')));
