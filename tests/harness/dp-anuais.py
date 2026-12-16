@@ -22,7 +22,8 @@ Confere:
      férias na folha, os frios (o período aquisitivo e o "Recibo de férias" pra Folha);
   5. a Folha pelos links: o cadastro do funcionário, o recibo novo de férias de um funcionário, o recibo aberto, o
      "Voltar" pra tela de onde veio (e o endereço limpo depois);
-  6. o hub do DP: os cards novos com os números ("4 a fazer" e "até 18/12"; "3 a fazer" e "1 pra pagar");
+  6. o hub do DP: as linhas com os números ("4 a fazer" e "até 18/12"; "3 a fazer" e "1 pra pagar"; as convenções,
+     "1 vencida"), a Folha de pagamento um card só com as quatro linhas; e as abas nas quatro telas;
   7. texto de fora entra como texto (o nome com <img onerror>); o celular (nada passa da largura; a janela cabe);
 e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
@@ -82,19 +83,24 @@ RECIBOS = [{'id': 'r5', 'cliente_id': 'e4', 'funcionario_id': 'f5', 'nome': 'EDU
             'tipo_valor': 'mes', 'valor': 1000, 'horas_semana': 44, 'insalubridade': 0, 'itens': [{'ev': 'decimo1', 'q': 12, 'desc': None, 'v': 50000}], 'arredondar': True,
             'arredondamento': 0, 'total': 500, 'pagamento': None, 'observacao': None, 'criado_em': '2026-11-20T12:00:00Z'}]
 RODADAS = [{'id': 'rod1', 'inicio': '2026-12-15T10:05:00Z', 'fim': '2026-12-15T10:20:00Z', 'dados_ate': '2026-12-15'}]
+# as convenções (dentro da Folha de pagamento desde 15/12/2026): uma vencida, uma que vence em 60 dias e uma vigente
+def CV(i, categoria, fim):
+    return {'id': i, 'categoria': categoria, 'sindicato_laboral': 'SINDICATO DE TESTE', 'sindicato_patronal': None, 'abrangencia': 'Três Coroas',
+            'vigencia_inicio': '2026-01-01', 'vigencia_fim': fim, 'reajuste_percentual': None, 'created_at': '2026-06-08T12:00:00Z', 'convencao_pisos': []}
+CONVS = [CV('cv1', 'COMÉRCIO DE TESTE', '2026-06-30'), CV('cv2', 'INDÚSTRIA DE TESTE', '2027-01-31'), CV('cv3', 'SERVIÇOS DE TESTE', '2027-12-31')]
 
 SEMEAR = """
 (() => {
-  const C = %s, K = %s, T = %s, D = %s, P = %s, F = %s, R = %s, RO = %s;
+  const C = %s, K = %s, T = %s, D = %s, P = %s, F = %s, R = %s, RO = %s, CV = %s;
   let db;
   Object.defineProperty(window, '__mockDb', { configurable: true, get() { return db; }, set(v) {
     db = v;
     v.clientes.push(...C); v.carteira_info.push(...K);
     v.tarefas = v.tarefas.filter(t => t.setor !== 'dp').concat(T);
-    v.dominio_mensal = D; v.dominio_dp_prazos = P; v.folha_funcionarios = F; v.folha_recibos = R; v.dominio_rodadas = RO;
+    v.dominio_mensal = D; v.dominio_dp_prazos = P; v.folha_funcionarios = F; v.folha_recibos = R; v.dominio_rodadas = RO; v.convencoes = CV;
   } });
 })();
-""" % tuple(json.dumps(x, ensure_ascii=False) for x in (CLIENTES, CARTEIRA, TAREFAS, DOMINIO, PRAZOS, FUNCS, RECIBOS, RODADAS))
+""" % tuple(json.dumps(x, ensure_ascii=False) for x in (CLIENTES, CARTEIRA, TAREFAS, DOMINIO, PRAZOS, FUNCS, RECIBOS, RODADAS, CONVS))
 DUBLE_PDF = r"""
 window.__pdfTextos = []; window.__pdfSalvo = null;
 (() => {
@@ -299,21 +305,29 @@ def main():
         p13 = p.locator('a[href="dp-decimo-terceiro.html"] .badge-hoje').inner_text(); pfe = p.locator('a[href="dp-ferias.html"] .badge-hoje').inner_text()
         ok(s13 == '4 a fazer' and p13.lower() == 'até 18/12', f'o card do 13º ({s13!r}, {p13!r})')
         ok(sfe == '3 a fazer' and pfe.lower() == '1 pra pagar', f'o card das férias ({sfe!r}, {pfe!r})')
-        # 15/12/2026: o 13º e as férias dentro da Folha de pagamento, um card só com as três linhas
+        # 15/12/2026: o 13º, as férias e as convenções dentro da Folha de pagamento, um card só com as quatro linhas
+        FOLHA = ['dp-folha.html', 'dp-decimo-terceiro.html', 'dp-ferias.html', 'dp-convencoes.html']
         subs = p.evaluate("() => [...document.querySelectorAll('.dp-folha-grupo a.dp-sub')].map(a => a.getAttribute('href'))")
-        soltos = p.locator('a.dashboard-card[href="dp-folha.html"], a.dashboard-card[href="dp-decimo-terceiro.html"], a.dashboard-card[href="dp-ferias.html"]').count()
-        ok(subs == ['dp-folha.html', 'dp-decimo-terceiro.html', 'dp-ferias.html'] and soltos == 0, f'a Folha de pagamento é um card só, com os três dentro ({subs}, {soltos} solto)')
+        soltos = p.locator(', '.join(f'a.dashboard-card[href="{h}"]' for h in FOLHA)).count()
+        ok(subs == FOLHA and soltos == 0, f'a Folha de pagamento é um card só, com os quatro dentro ({subs}, {soltos} solto)')
         ok(p.locator('.dp-folha-grupo').count() == 1 and p.locator('.dp-folha-grupo .badge-hoje').count() == 2, 'os selos do 13º e das férias ficam na linha de cada um')
+        p.wait_for_function("() => !document.querySelector('.card-status[data-mod=\"dp-convencoes.html\"]').classList.contains('st-load')", timeout=8000)
+        scv = p.inner_text('.card-status[data-mod="dp-convencoes.html"]')
+        ok(scv == '1 vencida', f'a linha das convenções conta a vencida, como a tela ({scv!r})')
         p.close()
 
         print('6b. As abas da Folha')
-        for url in ('dp-folha.html', 'dp-decimo-terceiro.html', 'dp-ferias.html'):
+        for url in FOLHA:
             p = nova(b, base, url, erros=erros)
             p.wait_for_selector('nav.fl-seg', timeout=8000)
             abas = p.evaluate("() => [...document.querySelectorAll('nav.fl-seg a')].map(a => [a.getAttribute('href'), a.getAttribute('aria-current')])")
-            ok([h for h, _ in abas] == ['dp-folha.html', 'dp-decimo-terceiro.html', 'dp-ferias.html'] and [h for h, c in abas if c == 'page'] == [url],
-               f'{url}: as três abas, com a de agora marcada ({abas})')
+            ok([h for h, _ in abas] == FOLHA and [h for h, c in abas if c == 'page'] == [url],
+               f'{url}: as quatro abas, com a de agora marcada ({abas})')
             ok('Folha de pagamento' in p.inner_text('.page-header .breadcrumb'), f'{url}: o caminho passa pela Folha de pagamento')
+            if url == 'dp-convencoes.html':
+                p.wait_for_selector('#lista .conv-card', timeout=8000)
+                ok(p.inner_text('#cTodas') == '3' and p.inner_text('#cVenc') == '1' and p.inner_text('#cVenc60') == '1' and p.inner_text('#cVig') == '1',
+                   'as convenções abrem com as abas e os números de sempre (3: 1 vencida, 1 vence em 60 dias, 1 vigente)')
             p.close()
 
         print('7. O celular')

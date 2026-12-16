@@ -28,9 +28,9 @@
           <span class="breadcrumb-sep">/</span>
           <a href="dp.html">Departamento Pessoal</a>
           <span class="breadcrumb-sep">/</span>
-          <span>Convenções</span>
+          <span>Folha de pagamento</span>
         </div>
-        <div class="eyebrow">Análise de convenção coletiva</div>
+        <div class="eyebrow">Folha de pagamento</div>
         <h1>Convenções Coletivas</h1>
         <p>Registre as convenções (CCT) por categoria e consulte pisos por função e vigência com agilidade. Anexe o PDF: a ferramenta lê e preenche os dados pra você conferir.</p>
       </div>
@@ -143,6 +143,11 @@
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
     import { formatDate } from './assets/js/utils.js';
+    import { montarAbasDaFolha } from './assets/js/folha-abas.js';
+
+    // as abas da Folha (15/12/2026): as convenções ficam dentro da Folha de pagamento, com os recibos dos frios, o 13º e
+    // as férias (assets/js/folha-abas.js)
+    montarAbasDaFolha('dp-convencoes.html', document.querySelector('.page-header'));
 
     const elLista = document.getElementById('lista');
     const searchInput = document.getElementById('searchInput');

@@ -16,7 +16,6 @@
     a[href="dp-admissoes.html"] .dashboard-card-icon { background: rgba(251,146,60,.16); color:#FB923C; }
     a[href="dp-rescisoes.html"] .dashboard-card-icon { background: rgba(239,112,96,.16); color:#EF7060; }
     a[href="dp-relatorios.html"] .dashboard-card-icon { background: rgba(133,151,224,.16); color:#8597E0; }
-    a[href="dp-convencoes.html"] .dashboard-card-icon { background: rgba(227,179,65,.16); color:#E3B341; }
     a[href="dp-custo.html"] .dashboard-card-icon { background: rgba(224,143,168,.16); color:#E08FA8; }
     a[href="fator-r.html"] .dashboard-card-icon { background: rgba(82,208,165,.16); color:#52D0A5; }
     .dp-folha-grupo .dashboard-card-icon { background: rgba(214,170,98,.16); color:#D6AA62; }
@@ -70,7 +69,7 @@
         </div>
         <div class="eyebrow">Setor</div>
         <h1>Departamento Pessoal</h1>
-        <p>Módulos do setor: tarefas, admissões, rescisões, folha de pagamento (com o 13º salário e as férias), escala 6x1, fator R, relatórios, convenções e custo do funcionário.</p>
+        <p>Módulos do setor: tarefas, admissões, rescisões, folha de pagamento (com o 13º salário, as férias e as convenções), escala 6x1, fator R, relatórios e custo do funcionário.</p>
       </div>
 
       <div class="dashboard-grid">
@@ -106,11 +105,12 @@
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2h16v20l-3-2-3 2-2-2-2 2-3-2-3 2z"/><line x1="8" y1="7" x2="16" y2="7"/><line x1="8" y1="11" x2="16" y2="11"/><line x1="8" y1="15" x2="12" y2="15"/></svg>
           </div>
           <h3>Folha de pagamento</h3>
-          <p>Os recibos dos frios, o 13º salário e as férias de cada empresa.</p>
+          <p>Os recibos dos frios, o 13º salário, as férias e as convenções coletivas.</p>
           <nav class="dp-subs" aria-label="Folha de pagamento">
             <a href="dp-folha.html" class="dashboard-card-footer dp-sub"><span>Recibos dos frios</span><span class="badge card-status st-load" data-mod="dp-folha.html">·</span></a>
             <a href="dp-decimo-terceiro.html" class="dashboard-card-footer dp-sub"><span>13º salário</span><span class="badge card-status st-load" data-mod="dp-decimo-terceiro.html">·</span></a>
             <a href="dp-ferias.html" class="dashboard-card-footer dp-sub"><span>Férias</span><span class="badge card-status st-load" data-mod="dp-ferias.html">·</span></a>
+            <a href="dp-convencoes.html" class="dashboard-card-footer dp-sub"><span>Convenções</span><span class="badge card-status st-load" data-mod="dp-convencoes.html">·</span></a>
           </nav>
         </div>
 
@@ -139,15 +139,6 @@
           <h3>Relatórios</h3>
           <p>Visões consolidadas do setor para acompanhamento e gestão.</p>
           <div class="dashboard-card-footer"><span>Acessar →</span><span class="badge card-status st-load" data-mod="dp-relatorios.html">·</span></div>
-        </a>
-
-        <a href="dp-convencoes.html" class="dashboard-card">
-          <div class="dashboard-card-icon">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-          </div>
-          <h3>Convenções</h3>
-          <p>Convenções coletivas por categoria: vigências, pisos e regras.</p>
-          <div class="dashboard-card-footer"><span>Acessar →</span><span class="badge card-status st-load" data-mod="dp-convencoes.html">·</span></div>
         </a>
 
         <a href="dp-custo.html" class="dashboard-card">
@@ -278,7 +269,22 @@
             }
           }
         }
-        ["dp-relatorios.html", "dp-convencoes.html", "dp-custo.html"].forEach(h => setBadge(h, '—'));
+        {
+          // as convenções (15/12/2026, dentro da Folha de pagamento): as vencidas, senão as que vencem em 60 dias, senão as
+          // vigentes (a conta da tela, pelo fim da vigência)
+          const { data: cs, error: eC } = await supabase.from('convencoes').select('vigencia_fim');
+          if (eC) setBadge('dp-convencoes.html', '—');
+          else {
+            const hoje = hojeLocal(), d = new Date(hoje + 'T12:00:00'); d.setDate(d.getDate() + 60);
+            const em60 = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+            const fins = (cs || []).map(c => c.vigencia_fim).filter(Boolean);
+            const venc = fins.filter(f => f < hoje).length, perto = fins.filter(f => f >= hoje && f <= em60).length, vig = fins.filter(f => f > em60).length;
+            setBadge('dp-convencoes.html', venc ? venc + (venc === 1 ? ' vencida' : ' vencidas')
+              : perto ? perto + (perto === 1 ? ' vence em 60 dias' : ' vencem em 60 dias')
+              : vig + (vig === 1 ? ' vigente' : ' vigentes'));
+          }
+        }
+        ["dp-relatorios.html", "dp-custo.html"].forEach(h => setBadge(h, '—'));
       } catch (e) { console.error(e); }
     }
     pintar();
