@@ -12,13 +12,13 @@
     .dashboard-card:hover { transform: translateY(-2px); border-color: rgba(138,174,200,.35); background: var(--fill-1); box-shadow: 0 8px 24px rgba(0,0,0,.25); }
 
     /* Cor de identidade por setor (no ícone) */
-    a[href="dp.html"]         .dashboard-card-icon { background: rgba(150,123,220,.15); color:#A48FE0; }
-    a[href="fiscal.html"]     .dashboard-card-icon { background: rgba(91,130,166,.18); color:#8AAEC8; }
-    a[href="contabil.html"]   .dashboard-card-icon { background: rgba(133,151,224,.15); color:#8597E0; }
-    a[href="societario.html"] .dashboard-card-icon { background: rgba(227,179,65,.15);  color:#E3B341; }
-    a[href="comercial.html"]  .dashboard-card-icon { background: rgba(224,160,95,.15);  color:#E0A05F; }
-    a[href="irpf.html"]       .dashboard-card-icon { background: rgba(224,143,168,.15); color:#E08FA8; }
-    a[href="administracao.html"] .dashboard-card-icon { background: rgba(227,179,65,.15);  color:#E3B341; }
+    [data-painel="dp.html"]         .dashboard-card-icon { background: rgba(150,123,220,.15); color:#A48FE0; }
+    [data-painel="fiscal.html"]     .dashboard-card-icon { background: rgba(91,130,166,.18); color:#8AAEC8; }
+    [data-painel="contabil.html"]   .dashboard-card-icon { background: rgba(133,151,224,.15); color:#8597E0; }
+    [data-painel="societario.html"] .dashboard-card-icon { background: rgba(227,179,65,.15);  color:#E3B341; }
+    [data-painel="comercial.html"]  .dashboard-card-icon { background: rgba(224,160,95,.15);  color:#E0A05F; }
+    [data-painel="irpf.html"]       .dashboard-card-icon { background: rgba(224,143,168,.15); color:#E08FA8; }
+    [data-painel="administracao.html"] .dashboard-card-icon { background: rgba(227,179,65,.15);  color:#E3B341; }
 
     /* Selo "hoje" (urgência do dia) — canto superior direito */
     .badge-hoje { position:absolute; top:14px; right:14px; background:rgba(227,179,65,.18); border:1px solid rgba(227,179,65,.5); color:var(--warn); font-size:11px; font-weight:700; padding:3px 10px; border-radius:999px; letter-spacing:.04em; text-transform:uppercase; box-shadow:0 0 0 3px rgba(227,179,65,.06); }
@@ -60,68 +60,75 @@
       </div>
 
       <div class="dashboard-grid">
-        <a href="dp.html" class="dashboard-card">
+        <div class="dashboard-card" data-painel="dp.html">
           <div class="dashboard-card-icon">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7h-3V5a2 2 0 0 0-2-2H9a2 2 0 0 0-2 2v2H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>
           </div>
-          <h3>Departamento pessoal</h3>
+          <h3><a class="dc-link" href="dp.html">Departamento pessoal</a></h3>
           <p>Admissões, rescisões, folha, férias e obrigações recorrentes.</p>
+          <nav class="dc-recentes" aria-label="Atalhos: Departamento pessoal"></nav>
           <div class="dashboard-card-footer"><span>Acessar →</span><span class="badge card-status st-load">·</span></div>
-        </a>
+        </div>
 
-        <a href="fiscal.html" class="dashboard-card">
+        <div class="dashboard-card" data-painel="fiscal.html">
           <div class="dashboard-card-icon">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="15" y2="17"/></svg>
           </div>
-          <h3>Fiscal</h3>
+          <h3><a class="dc-link" href="fiscal.html">Fiscal</a></h3>
           <p>Análise tributária por cliente: tributos, obrigações e pontos de revisão.</p>
+          <nav class="dc-recentes" aria-label="Atalhos: Fiscal"></nav>
           <div class="dashboard-card-footer"><span>Acessar →</span><span class="badge card-status st-load">·</span></div>
-        </a>
+        </div>
 
-        <a href="contabil.html" class="dashboard-card">
+        <div class="dashboard-card" data-painel="contabil.html">
           <div class="dashboard-card-icon">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
           </div>
-          <h3>Contábil</h3>
+          <h3><a class="dc-link" href="contabil.html">Contábil</a></h3>
           <p>Lançamentos, conciliações, balancetes e rotinas recorrentes.</p>
+          <nav class="dc-recentes" aria-label="Atalhos: Contábil"></nav>
           <div class="dashboard-card-footer"><span>Acessar →</span><span class="badge card-status st-load">·</span></div>
-        </a>
+        </div>
 
-        <a href="societario.html" class="dashboard-card">
+        <div class="dashboard-card" data-painel="societario.html">
           <div class="dashboard-card-icon">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/></svg>
           </div>
-          <h3>Societário</h3>
+          <h3><a class="dc-link" href="societario.html">Societário</a></h3>
           <p>Aberturas, alterações contratuais, baixas e processos na Junta.</p>
+          <nav class="dc-recentes" aria-label="Atalhos: Societário"></nav>
           <div class="dashboard-card-footer"><span>Acessar →</span><span class="badge card-status st-load">·</span></div>
-        </a>
+        </div>
 
-        <a href="comercial.html" class="dashboard-card">
+        <div class="dashboard-card" data-painel="comercial.html">
           <div class="dashboard-card-icon">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 16.5 8.5 11.5 1 19"/><polyline points="17 6 23 6 23 12"/></svg>
           </div>
-          <h3>Comercial</h3>
+          <h3><a class="dc-link" href="comercial.html">Comercial</a></h3>
           <p>Prospecção, propostas, contratos e relacionamento com clientes.</p>
+          <nav class="dc-recentes" aria-label="Atalhos: Comercial"></nav>
           <div class="dashboard-card-footer"><span>Acessar →</span><span class="badge card-status st-load">·</span></div>
-        </a>
+        </div>
 
-        <a href="irpf.html" class="dashboard-card">
+        <div class="dashboard-card" data-painel="irpf.html">
           <div class="dashboard-card-icon">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="5" x2="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>
           </div>
-          <h3>IRPF</h3>
+          <h3><a class="dc-link" href="irpf.html">IRPF</a></h3>
           <p>Campanha do Imposto de Renda PF: coleta, elaboração e entregas.</p>
+          <nav class="dc-recentes" aria-label="Atalhos: IRPF"></nav>
           <div class="dashboard-card-footer"><span>Acessar →</span><span class="badge card-status st-load">·</span></div>
-        </a>
+        </div>
 
-        <a href="administracao.html" class="dashboard-card" id="cardAdministracao" style="display:none">
+        <div class="dashboard-card" data-painel="administracao.html" id="cardAdministracao" style="display:none">
           <div class="dashboard-card-icon">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V8l7-5 7 5v13"/><path d="M9 21v-6h6v6"/></svg>
           </div>
-          <h3>Administração</h3>
+          <h3><a class="dc-link" href="administracao.html">Administração</a></h3>
           <p>Gestão dos sócios e Financeiro do escritório.</p>
+          <nav class="dc-recentes" aria-label="Atalhos: Administração"></nav>
           <div class="dashboard-card-footer"><span>Acessar →</span><span class="badge card-status st-load">·</span></div>
-        </a>
+        </div>
             </div>
     </main>
   </div>
@@ -187,8 +194,8 @@
         'administracao.html':['gestao','financeiro'],
       };
       const cards = {};
-      document.querySelectorAll('a.dashboard-card').forEach(c => {
-        const href = c.getAttribute('href') || '';
+      document.querySelectorAll('.dashboard-card[data-painel]').forEach(c => {
+        const href = c.getAttribute('data-painel') || '';
         if (GRUPOS[href]) cards[href] = c;
       });
       const hrefs = Object.keys(cards);

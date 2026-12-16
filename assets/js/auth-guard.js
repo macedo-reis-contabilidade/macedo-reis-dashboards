@@ -29,6 +29,10 @@ const aqui = () => window.location.pathname + window.location.search;
     window.location.replace(u.href);
   } else {
     try { iniciarCards(); } catch (e) { /* enfeite dos cards: sem ele a tela segue igual */ }
+    // os atalhos das telas abertas por último (15/12/2026: os cards de Setores, o "Recentes" do Painel), antes de a tela
+    // aparecer, e esta tela entra na lista (assets/js/recentes.js). Import dinâmico e com o erro engolido: o arquivo que
+    // não carrega nunca deixa a tela escondida
+    try { const eu = session.user && session.user.email; const r = await import('./recentes.js'); r.montarRecentes(eu); r.registrarAqui(eu); } catch (e) { /* atalho: sem ele a tela segue igual */ }
     document.documentElement.style.visibility = 'visible';
     vigiarSessao(session.user && session.user.email);
     // o assistente do escritório: o mesmo balão em todas as telas com login (sem ele, a tela segue igual)

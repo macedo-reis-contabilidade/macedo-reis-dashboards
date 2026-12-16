@@ -21,6 +21,10 @@
     .pn-chip { display:inline-flex; align-items:center; gap:9px; padding:8px 14px 8px 10px; border-radius:999px; background:var(--fill-2); border:1px solid var(--line); color:var(--text); font:500 .88rem/1.4 var(--font-body); text-decoration:none; cursor:pointer; transition:background .15s ease, border-color .15s ease, transform .15s ease; }
     .pn-chip:hover { background:var(--fill-3); border-color:var(--line-strong); color:var(--text); transform:translateY(-1px); }
     .pn-chip:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+    /* os recentes (15/12/2026): as telas dos setores e das integrações e as fichas abertas por último, um clique até elas
+       (assets/js/recentes.js, que o auth-guard.js monta antes de a tela aparecer; sem nada aberto, a linha não aparece) */
+    .pn-recentes { margin-top:16px; }
+    .pn-chips:empty:not(.is-lendo) + .pn-recentes { margin-top:20px; }
     /* o número: a cor do assunto clareada sobre 20% dela (4,8:1 ou mais, também no hover); no tema claro, escurecida */
     .pn-chip b { font-weight:700; font-size:.86rem; min-width:22px; height:22px; padding:0 6px; border-radius:999px; display:inline-grid; place-items:center; background:var(--fill-3); background:color-mix(in srgb, var(--c) 20%, transparent); color:var(--c); color:color-mix(in srgb, var(--c) 70%, #fff); font-variant-numeric:tabular-nums; }
     :root[data-theme="light"] .pn-chip { background:var(--surface); }
@@ -89,6 +93,7 @@
           <h1 id="pnOla">Painel central</h1>
           <p class="pn-frase" id="pnFrase">&nbsp;</p>
           <div class="pn-chips is-lendo" id="pnChips"></div>
+          <nav class="rec-faixa pn-recentes" id="pnRecentes" aria-label="Telas abertas por último" data-recentes="setores.html integracoes.html" data-fichas data-n="4" hidden></nav>
         </div>
         <a class="pn-anel" id="pnAnel" href="agenda.html" title="Abrir a Agenda" hidden>
           <svg width="84" height="84" viewBox="0 0 84 84" aria-hidden="true" focusable="false">

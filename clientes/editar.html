@@ -1660,6 +1660,8 @@
       document.getElementById('pageSub').textContent = `${cliente.tipo_pessoa} • ${formatDocumento(cliente.documento)}`;
       document.getElementById('deleteClienteNome').textContent = displayName;
       document.title = `${displayName} — Macedo & Reis`;
+      // a ficha aberta entra nos recentes do Painel central, com o nome da empresa (15/12/2026, assets/js/recentes.js)
+      import('../assets/js/recentes.js').then(async m => m.registrarFicha(usuarioEmail || (await getCurrentUser())?.email, clienteId, cliente.nome_fantasia || cliente.nome_principal)).catch(() => {});
 
       document.getElementById('nome_principal').value = cliente.nome_principal || '';
       document.getElementById('lblNome').innerHTML = (cliente.tipo_pessoa === 'PJ' ? 'Razão social' : 'Nome completo') + '<span class="required-mark">*</span>';
