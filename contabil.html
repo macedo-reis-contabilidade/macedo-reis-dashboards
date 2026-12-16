@@ -15,7 +15,6 @@
     a[href="contabil-tarefas.html"] .dashboard-card-icon { background: rgba(138,174,200,.16); color:#8AAEC8; }
     a[href="contabil-controle.html"] .dashboard-card-icon { background: rgba(82,180,198,.16); color:#52B4C6; }
     a[href="contabil-relatorios.html"] .dashboard-card-icon { background: rgba(133,151,224,.16); color:#8597E0; }
-    a[href="contabil-sugestoes.html"] .dashboard-card-icon { background: rgba(164,143,224,.16); color:#A48FE0; }
 
     /* Selo "hoje" (urgência do dia) — canto superior direito */
     .badge-hoje { position:absolute; top:14px; right:14px; background:rgba(227,179,65,.18); border:1px solid rgba(227,179,65,.5); color:var(--warn); font-size:11px; font-weight:700; padding:3px 10px; border-radius:999px; letter-spacing:.04em; text-transform:uppercase; box-shadow:0 0 0 3px rgba(227,179,65,.06); }
@@ -53,7 +52,7 @@
         </div>
         <div class="eyebrow">Setor</div>
         <h1>Contábil</h1>
-        <p>Módulos do setor: tarefas, relatórios, sugestões de melhoria.</p>
+        <p>Módulos do setor: tarefas, controle das contabilidades, relatórios e DRE do cliente.</p>
       </div>
 
       <div class="dashboard-grid">
@@ -93,15 +92,6 @@
           <p>Demonstrativo de resultado simplificado, preenchido na reunião com o cliente, com relatório ao final.</p>
           <div class="dashboard-card-footer"><span>Acessar →</span></div>
         </a>
-
-        <a href="contabil-sugestoes.html" class="dashboard-card">
-          <div class="dashboard-card-icon">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg>
-          </div>
-          <h3>Sugestões de melhoria</h3>
-          <p>Ideias e ajustes levantados pelo time para evoluir o setor.</p>
-          <div class="dashboard-card-footer"><span>Acessar →</span><span class="badge card-status st-load" data-mod="contabil-sugestoes.html">·</span></div>
-        </a>
             </div>
     </main>
   </div>
@@ -130,7 +120,7 @@
           pill.className = 'badge-hoje'; pill.textContent = hoje + ' hoje';
           card.appendChild(pill);
         }
-        ["contabil-relatorios.html", "contabil-sugestoes.html"].forEach(h => setBadge(h, '—'));
+        setBadge('contabil-relatorios.html', '—');
         // o controle das contabilidades: as pendências abertas (o que falta pra fechar)
         const { count: pend, error: ePend } = await supabase.from('contabil_pendencias').select('id', { count: 'exact', head: true }).is('resolvida_em', null);
         const elPend = document.querySelector('.card-status[data-mod="contabil-controle.html"]');

@@ -16,14 +16,22 @@
     a[href="dp-admissoes.html"] .dashboard-card-icon { background: rgba(251,146,60,.16); color:#FB923C; }
     a[href="dp-rescisoes.html"] .dashboard-card-icon { background: rgba(239,112,96,.16); color:#EF7060; }
     a[href="dp-relatorios.html"] .dashboard-card-icon { background: rgba(133,151,224,.16); color:#8597E0; }
-    a[href="dp-sugestoes.html"] .dashboard-card-icon { background: rgba(164,143,224,.16); color:#A48FE0; }
     a[href="dp-convencoes.html"] .dashboard-card-icon { background: rgba(227,179,65,.16); color:#E3B341; }
     a[href="dp-custo.html"] .dashboard-card-icon { background: rgba(224,143,168,.16); color:#E08FA8; }
-    a[href="dp-pareceres.html"] .dashboard-card-icon { background: rgba(82,180,198,.16); color:#52B4C6; }
     a[href="fator-r.html"] .dashboard-card-icon { background: rgba(82,208,165,.16); color:#52D0A5; }
-    a[href="dp-folha.html"] .dashboard-card-icon { background: rgba(214,170,98,.16); color:#D6AA62; }
-    a[href="dp-decimo-terceiro.html"] .dashboard-card-icon { background: rgba(127,176,105,.16); color:#7FB069; }
-    a[href="dp-ferias.html"] .dashboard-card-icon { background: rgba(95,179,228,.16); color:#5FB3E4; }
+    .dp-folha-grupo .dashboard-card-icon { background: rgba(214,170,98,.16); color:#D6AA62; }
+
+    /* A Folha de pagamento com o 13º e as férias dentro (15/12/2026, pedido do Samuel): o card não é um link só, cada
+       linha é (a tela e o número dela). O selo de cada linha o cards-painel.js pinta como nos outros cards, e o selo do
+       alto (o "até 18/12" do 13º, o "1 pra pagar" das férias) fica na própria linha. */
+    .dp-subs { display:flex; flex-direction:column; margin-top:14px; }
+    .dashboard-grid .dp-folha-grupo .dp-sub.dashboard-card-footer { margin-top:0; padding:5px 0; min-height:0; align-items:center; text-decoration:none; color:inherit; }
+    .dashboard-grid .dp-folha-grupo .dp-sub.dashboard-card-footer > span:not(.badge-hoje) { line-height:30px; }
+    .dashboard-grid .dp-folha-grupo .dp-sub.dashboard-card-footer > span:first-child:not(.card-status) { order:0; margin-left:0; opacity:1; transform:none; color:var(--text); font-weight:600; transition:color .15s ease; }
+    .dashboard-grid .dp-folha-grupo .dp-sub.dashboard-card-footer:hover > span:first-child:not(.card-status) { color:var(--cor); }
+    .dashboard-grid .dp-folha-grupo .dp-sub .badge.card-status b { font-size:1.2rem; }
+    .dp-sub:focus-visible { outline:2px solid var(--cor); outline-offset:2px; border-radius:6px; }
+    .dp-sub .badge-hoje { position:static; order:0; margin:0 auto 0 8px; }
 
     /* Selo "hoje" (urgência do dia) — canto superior direito */
     .badge-hoje { position:absolute; top:14px; right:14px; background:rgba(227,179,65,.18); border:1px solid rgba(227,179,65,.5); color:var(--warn); font-size:11px; font-weight:700; padding:3px 10px; border-radius:999px; letter-spacing:.04em; text-transform:uppercase; box-shadow:0 0 0 3px rgba(227,179,65,.06); }
@@ -62,7 +70,7 @@
         </div>
         <div class="eyebrow">Setor</div>
         <h1>Departamento Pessoal</h1>
-        <p>Módulos do setor: tarefas, admissões, rescisões, folha de pagamento, 13º salário, férias, tarefas recorrentes, relatórios, sugestões de melhoria, convenções, custo do funcionário, pareceres.</p>
+        <p>Módulos do setor: tarefas, admissões, rescisões, folha de pagamento (com o 13º salário e as férias), escala 6x1, fator R, relatórios, convenções e custo do funcionário.</p>
       </div>
 
       <div class="dashboard-grid">
@@ -93,32 +101,18 @@
           <div class="dashboard-card-footer"><span>Acessar →</span><span class="badge card-status st-load" data-mod="dp-rescisoes.html">·</span></div>
         </a>
 
-        <a href="dp-folha.html" class="dashboard-card">
+        <div class="dashboard-card dp-folha-grupo">
           <div class="dashboard-card-icon">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2h16v20l-3-2-3 2-2-2-2 2-3-2-3 2z"/><line x1="8" y1="7" x2="16" y2="7"/><line x1="8" y1="11" x2="16" y2="11"/><line x1="8" y1="15" x2="12" y2="15"/></svg>
           </div>
           <h3>Folha de pagamento</h3>
-          <p>Os recibos feitos fora do Domínio (os frios): o funcionário cadastrado uma vez e o recibo do mês, de adiantamento, de férias, de 13º ou de rescisão, em PDF.</p>
-          <div class="dashboard-card-footer"><span>Acessar →</span><span class="badge card-status st-load" data-mod="dp-folha.html">·</span></div>
-        </a>
-
-        <a href="dp-decimo-terceiro.html" class="dashboard-card">
-          <div class="dashboard-card-icon">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>
-          </div>
-          <h3>13º salário</h3>
-          <p>O 13º de cada empresa: a 1ª e a 2ª parcela e o INSS com o check da Agenda, o que o Domínio já calculou e os recibos do 13º dos frios, em lote.</p>
-          <div class="dashboard-card-footer"><span>Acessar →</span><span class="badge card-status st-load" data-mod="dp-decimo-terceiro.html">·</span></div>
-        </a>
-
-        <a href="dp-ferias.html" class="dashboard-card">
-          <div class="dashboard-card-icon">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
-          </div>
-          <h3>Férias</h3>
-          <p>As férias de cada empresa pelo Domínio (as vencidas, as que vencem e as marcadas), as de fim de ano com o check da Agenda e, dos frios, o período aquisitivo e o recibo de férias.</p>
-          <div class="dashboard-card-footer"><span>Acessar →</span><span class="badge card-status st-load" data-mod="dp-ferias.html">·</span></div>
-        </a>
+          <p>Os recibos dos frios, o 13º salário e as férias de cada empresa.</p>
+          <nav class="dp-subs" aria-label="Folha de pagamento">
+            <a href="dp-folha.html" class="dashboard-card-footer dp-sub"><span>Recibos dos frios</span><span class="badge card-status st-load" data-mod="dp-folha.html">·</span></a>
+            <a href="dp-decimo-terceiro.html" class="dashboard-card-footer dp-sub"><span>13º salário</span><span class="badge card-status st-load" data-mod="dp-decimo-terceiro.html">·</span></a>
+            <a href="dp-ferias.html" class="dashboard-card-footer dp-sub"><span>Férias</span><span class="badge card-status st-load" data-mod="dp-ferias.html">·</span></a>
+          </nav>
+        </div>
 
         <a href="dp-jornada.html" class="dashboard-card">
           <div class="dashboard-card-icon">
@@ -147,15 +141,6 @@
           <div class="dashboard-card-footer"><span>Acessar →</span><span class="badge card-status st-load" data-mod="dp-relatorios.html">·</span></div>
         </a>
 
-        <a href="dp-sugestoes.html" class="dashboard-card">
-          <div class="dashboard-card-icon">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg>
-          </div>
-          <h3>Sugestões de melhoria</h3>
-          <p>Ideias e ajustes levantados pelo time para evoluir o setor.</p>
-          <div class="dashboard-card-footer"><span>Acessar →</span><span class="badge card-status st-load" data-mod="dp-sugestoes.html">·</span></div>
-        </a>
-
         <a href="dp-convencoes.html" class="dashboard-card">
           <div class="dashboard-card-icon">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
@@ -172,15 +157,6 @@
           <h3>Custo do funcionário</h3>
           <p>Simulação de custo de funcionário e encargos para orçamentos.</p>
           <div class="dashboard-card-footer"><span>Acessar →</span><span class="badge card-status st-load" data-mod="dp-custo.html">·</span></div>
-        </a>
-
-        <a href="dp-pareceres.html" class="dashboard-card">
-          <div class="dashboard-card-icon">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M9 15l2 2 4-4"/></svg>
-          </div>
-          <h3>Pareceres</h3>
-          <p>Pareceres e orientações registradas do setor.</p>
-          <div class="dashboard-card-footer"><span>Acessar →</span><span class="badge card-status st-load" data-mod="dp-pareceres.html">·</span></div>
         </a>
             </div>
     </main>
@@ -302,7 +278,7 @@
             }
           }
         }
-        ["dp-relatorios.html", "dp-sugestoes.html", "dp-convencoes.html", "dp-custo.html", "dp-pareceres.html"].forEach(h => setBadge(h, '—'));
+        ["dp-relatorios.html", "dp-convencoes.html", "dp-custo.html"].forEach(h => setBadge(h, '—'));
       } catch (e) { console.error(e); }
     }
     pintar();

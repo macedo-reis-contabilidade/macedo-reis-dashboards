@@ -299,7 +299,22 @@ def main():
         p13 = p.locator('a[href="dp-decimo-terceiro.html"] .badge-hoje').inner_text(); pfe = p.locator('a[href="dp-ferias.html"] .badge-hoje').inner_text()
         ok(s13 == '4 a fazer' and p13.lower() == 'até 18/12', f'o card do 13º ({s13!r}, {p13!r})')
         ok(sfe == '3 a fazer' and pfe.lower() == '1 pra pagar', f'o card das férias ({sfe!r}, {pfe!r})')
+        # 15/12/2026: o 13º e as férias dentro da Folha de pagamento, um card só com as três linhas
+        subs = p.evaluate("() => [...document.querySelectorAll('.dp-folha-grupo a.dp-sub')].map(a => a.getAttribute('href'))")
+        soltos = p.locator('a.dashboard-card[href="dp-folha.html"], a.dashboard-card[href="dp-decimo-terceiro.html"], a.dashboard-card[href="dp-ferias.html"]').count()
+        ok(subs == ['dp-folha.html', 'dp-decimo-terceiro.html', 'dp-ferias.html'] and soltos == 0, f'a Folha de pagamento é um card só, com os três dentro ({subs}, {soltos} solto)')
+        ok(p.locator('.dp-folha-grupo').count() == 1 and p.locator('.dp-folha-grupo .badge-hoje').count() == 2, 'os selos do 13º e das férias ficam na linha de cada um')
         p.close()
+
+        print('6b. As abas da Folha')
+        for url in ('dp-folha.html', 'dp-decimo-terceiro.html', 'dp-ferias.html'):
+            p = nova(b, base, url, erros=erros)
+            p.wait_for_selector('nav.fl-seg', timeout=8000)
+            abas = p.evaluate("() => [...document.querySelectorAll('nav.fl-seg a')].map(a => [a.getAttribute('href'), a.getAttribute('aria-current')])")
+            ok([h for h, _ in abas] == ['dp-folha.html', 'dp-decimo-terceiro.html', 'dp-ferias.html'] and [h for h, c in abas if c == 'page'] == [url],
+               f'{url}: as três abas, com a de agora marcada ({abas})')
+            ok('Folha de pagamento' in p.inner_text('.page-header .breadcrumb'), f'{url}: o caminho passa pela Folha de pagamento')
+            p.close()
 
         print('7. O celular')
         for url in ('dp-decimo-terceiro.html', 'dp-ferias.html'):

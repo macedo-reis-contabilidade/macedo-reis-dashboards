@@ -17,6 +17,7 @@ import { fmtDia, fmtDiaCurto, diaDaSemana, quandoTexto, diaEmBrasilia, partesDaD
   DECIMO_DO_FRIO, loteDoDecimo, lerMeses, contaDoLote, linhaParaGravar, totalDoRecibo, nomeDaEmpresa,
   temporadaDoFimDeAno, empresasDeFerias, prazosDeFerias, textosDosPrazos, FOCOS_FERIAS, FOCOS_EXTRAS_FERIAS, guiaDeFerias,
   ESTADO_FIM_DE_ANO, aConceder, linkDaTarefa, linkDaFolha } from './dp-anuais.js';
+import { montarAbasDaFolha } from './folha-abas.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -148,7 +149,9 @@ const ESTILO = `
 `;
 
 // ---------- o comum das duas telas ----------
-function montarBase({ titulo, eyebrow, intro, topo }) {
+// (desde 15/12/2026 as duas telas ficam dentro da Folha de pagamento: o caminho passa por ela, e as abas da Folha
+// vêm logo depois do cabeçalho, assets/js/folha-abas.js)
+function montarBase({ titulo, eyebrow, intro, topo, aba }) {
   if (!$('daCss')) { const st = document.createElement('style'); st.id = 'daCss'; st.textContent = ESTILO; document.head.appendChild(st); }
   $('daApp').innerHTML = `
     <div class="page-header">
@@ -157,7 +160,7 @@ function montarBase({ titulo, eyebrow, intro, topo }) {
         <span class="breadcrumb-sep">/</span>
         <a href="dp.html">Departamento Pessoal</a>
         <span class="breadcrumb-sep">/</span>
-        <span>${esc(titulo)}</span>
+        <span>Folha de pagamento</span>
       </div>
       <div class="eyebrow">${esc(eyebrow)}</div>
       <h1>${esc(titulo)}</h1>
@@ -178,6 +181,7 @@ function montarBase({ titulo, eyebrow, intro, topo }) {
       <p class="da-mostrando" id="mostrando" hidden></p>
     </section>
     <div id="lista" aria-live="polite"></div>`;
+  if (aba) montarAbasDaFolha(aba, $('daApp').querySelector('.page-header'));
   (async () => {
     try {
       const u = await getCurrentUser();
@@ -284,7 +288,7 @@ export async function initDecimo() {
   const HOJE = hojeLocal();
   const q = new URLSearchParams(location.search);
   let ano = /^\d{4}$/.test(q.get('ano') || '') ? Number(q.get('ano')) : anoDoDecimo(HOJE);
-  montarBase({ titulo: '13º salário', eyebrow: 'Departamento Pessoal',
+  montarBase({ titulo: '13º salário', eyebrow: 'Folha de pagamento', aba: 'dp-decimo-terceiro.html',
     intro: 'O 13º de cada empresa: as tarefas da 1ª parcela e da 2ª parcela com o INSS, com o check da Agenda; o que o Domínio já calculou; e, de quem tem funcionário fora do Domínio (os frios), os recibos do 13º, feitos aqui em lote.',
     topo: `<div><span class="da-rot">Ano</span><div class="da-ano"><button class="btn btn-ghost btn-sm" id="anoAntes" aria-label="Ano anterior">‹</button><strong id="ano"></strong><button class="btn btn-ghost btn-sm" id="anoDepois" aria-label="Ano seguinte">›</button></div></div>` });
   let base = { clientes: [], naCarteira: new Set(), tarefas: [], dominio: new Map(), funcs: [], recibos: [], rodadas: [] };
@@ -595,7 +599,7 @@ export async function initFerias() {
   const HOJE = hojeLocal();
   const q = new URLSearchParams(location.search);
   const temp = temporadaDoFimDeAno(HOJE);
-  montarBase({ titulo: 'Férias', eyebrow: 'Departamento Pessoal',
+  montarBase({ titulo: 'Férias', eyebrow: 'Folha de pagamento', aba: 'dp-ferias.html',
     intro: 'As férias de cada empresa: o que o Domínio mostra (as vencidas, as que precisam começar nos próximos 60 dias e as já marcadas), as férias de fim de ano com o check da Agenda e, dos frios (fora do Domínio), o período aquisitivo e o recibo de férias.',
     topo: `<div><span class="da-rot">Fim de ano</span><strong class="da-temporada">${esc(temp.ano + '/' + (temp.ano + 1))}</strong></div>` });
   const mesHoje = HOJE.slice(0, 7), meses = [mesHoje, mudarMes(mesHoje, -1), mudarMes(mesHoje, -2)];

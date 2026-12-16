@@ -92,17 +92,6 @@ const DATA = {
   transicoes: [
     { id:'tx1', titulo:'CONFECÇÃO TESTE LTDA', tipo:'entrada', proposta_id:'pp3', padrinho:null, inicio:add(-15), previsao_fim:add(75), tera_funcionarios:null, contato:null, observacao:'Aberta a partir da proposta fechada.', status:'em_andamento', concluida_em:null, criado_em:add(-15)+'T12:00:00Z', transicao_empresas:[] },
   ],
-  // Sugestões de melhoria por setor (assets/js/sugestoes-setor.js; teste em tests/harness/relatorios-sugestoes.py)
-  sugestoes: [
-    { id:'s1', setor:'contabil', titulo:'CONFERÊNCIA EM DUPLICIDADE (TESTE)', autor:'Adaini', status:'nova', created_at:add(-2)+'T09:00:00Z',
-      melhoria:'Conferir o balancete uma vez só', como_atual:'Duas pessoas conferem o mesmo balancete', como_melhorar:'Dividir por competência', cenario_ideal:'Conferência automática', concluida_em:null, concluida_por:null },
-    { id:'s2', setor:'contabil', titulo:'PASTA ÚNICA DE DOCUMENTOS (TESTE)', autor:null, status:'concluida', created_at:add(-40)+'T09:00:00Z',
-      melhoria:'Uma pasta por empresa', como_atual:'Cada um guarda onde quer', como_melhorar:null, cenario_ideal:null, concluida_em:add(-5)+'T15:00:00Z', concluida_por:'financeiro@macedoereis.com.br' },
-    { id:'s3', setor:'dp', titulo:'AVISO DE FÉRIAS COM 40 DIAS (TESTE)', autor:'Vitória', status:'nova', created_at:add(-1)+'T09:00:00Z',
-      melhoria:'Avisar a empresa antes do prazo legal', como_atual:'Aviso sai junto com a folha', como_melhorar:'Tarefa recorrente 40 dias antes', cenario_ideal:null, concluida_em:null, concluida_por:null },
-    { id:'s4', setor:'fiscal', titulo:'CONFERIR XML ANTES DE FECHAR (TESTE)', autor:'Thalia', status:'nova', created_at:add(-3)+'T09:00:00Z',
-      melhoria:'Importar os XML no dia 5', como_atual:'Importação no fechamento', como_melhorar:null, cenario_ideal:'Nota conferida no mesmo dia', concluida_em:null, concluida_por:null },
-  ],
   // Tarefas recorrentes por setor (assets/js/rotinas-setor.js; teste em tests/harness/rotinas-setor.py)
   rotinas_modelo: [
     { id:'rm1', setor:'dp', nome:'FOLHA DE PAGAMENTO (TESTE)', ativo:true },

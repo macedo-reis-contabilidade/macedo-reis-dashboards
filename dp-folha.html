@@ -201,8 +201,8 @@
           <span class="breadcrumb-sep">/</span>
           <span>Folha de pagamento</span>
         </div>
-        <div class="eyebrow">Recibos fora do Domínio</div>
-        <h1>Folha de pagamento</h1>
+        <div class="eyebrow">Folha de pagamento</div>
+        <h1>Recibos dos frios</h1>
         <p>Os recibos que o escritório faz fora da folha do Domínio, os frios. Cadastre o funcionário uma vez, com o valor da hora ou o salário, e faça o recibo do mês (folha, adiantamento, horas extras, férias, 13º ou rescisão) em PDF, pronto pra assinar.</p>
       </div>
 
@@ -405,6 +405,7 @@
       itensParaGravar, quantidadeTexto, lerQuantidade, lerNumero, horasTexto, fmtValor, fmtData, centavos, porExtenso, problemaDoFuncionario,
       problemaDoRecibo, totaisDoMes, ordenarRecibos, ativoNoMes, rotuloDoEvento, GRAUS_INSALUBRIDADE, grauInsalubridade, salarioMinimo, tipoDoRecibo } from './assets/js/folha-recibos.js';
     import { VOLTAS } from './assets/js/dp-anuais.js';
+    import { montarAbasDaFolha } from './assets/js/folha-abas.js';
     import { recibosPdf, nomeDoArquivo } from './assets/js/folha-recibos-pdf.js';
     import { lerResposta, conferirCartao, horasDoCartao, acharFuncionario, chaveDoNome, comprovantesDoCartao, atestadoDosComprovantes,
       textoDoComprovante, periodoDoCartao, periodoDosCartoes, linhasDoCartao, tipoDoArquivo, entradaUtil, abaComoTexto, hhmm, NOME_DO_PAPEL, giroDaResposta } from './assets/js/cartao-ponto.js';
@@ -433,6 +434,8 @@
     const pedido = { novo: params.get('novo'), funcionario: params.get('funcionario'), recibo: params.get('recibo') };
     const volta = Object.prototype.hasOwnProperty.call(VOLTAS, params.get('volta') || '') ? params.get('volta') : null;
     if (volta) document.querySelector('.page-header .breadcrumb').insertAdjacentHTML('afterend', '<a class="fp-volta" id="volta" href="' + esc(volta) + '">← ' + esc(VOLTAS[volta]) + '</a>');
+    // as abas da Folha (15/12/2026): os recibos dos frios, o 13º e as férias, um ao lado do outro (assets/js/folha-abas.js)
+    montarAbasDaFolha('dp-folha.html', document.querySelector('.page-header'));
 
     (async () => {
       const user = await getCurrentUser();

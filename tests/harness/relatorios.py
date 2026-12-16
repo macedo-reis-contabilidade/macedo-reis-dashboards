@@ -1,7 +1,7 @@
-"""Teste dos módulos únicos de Relatórios (assets/js/relatorios-setor.js) e Sugestões de melhoria
-(assets/js/sugestoes-setor.js) — sem login e sem banco (mesmo mock do conferir.py, dados inventados).
+"""Teste do módulo único de Relatórios (assets/js/relatorios-setor.js) e dos módulos que saíram dos painéis dos setores
+— sem login e sem banco (mesmo mock do conferir.py, dados inventados).
 
-    python tests/harness/relatorios-sugestoes.py
+    python tests/harness/relatorios.py
 
 Confere, nos temas escuro e claro:
   Relatórios — as 7 telas (comercial, contábil, DP, financeiro, fiscal, IRPF, societário)
@@ -9,11 +9,9 @@ Confere, nos temas escuro e claro:
     2. a tabela traz só as tarefas do setor (nem uma linha a mais, nem título de outro setor);
     3. setor sem nada registrado mostra o texto do próprio setor ("no comercial", "no DP");
     4. filtrar por situação muda os contadores do topo.
-  Sugestões de melhoria — as 3 telas (contábil, DP, fiscal)
-    5. o nome do setor aparece no caminho e no <h1>;
-    6. a lista traz só as sugestões do setor (pendentes em cima, concluídas recolhidas embaixo);
-    7. gravar uma sugestão nova grava com o setor da tela;
-    8. sem título/melhoria não grava e avisa.
+  Os que saíram (15/12/2026, pedido do Samuel): as Sugestões de melhoria (contábil, DP, fiscal) e os Pareceres (DP)
+    5. o painel do setor não tem mais o card deles;
+    6. o endereço antigo leva pro painel do setor.
 Termina com código 1 se alguma checagem falhar. Pré-requisito: pip install playwright e python -m playwright install chromium
 """
 import sys, pathlib
@@ -33,10 +31,12 @@ RELATORIOS = [
     ('irpf',       'IRPF',                  'irpf.html',       'IRPF'),
     ('societario', 'Societário',            'societario.html', 'societário'),
 ]
-SUGESTOES = [
-    ('contabil', 'Contábil',             'contabil.html'),
-    ('dp',       'Departamento Pessoal', 'dp.html'),
-    ('fiscal',   'Fiscal',               'fiscal.html'),
+# o endereço antigo -> o painel pra onde ele leva
+SAIRAM = [
+    ('contabil-sugestoes.html', 'contabil.html'),
+    ('dp-sugestoes.html',       'dp.html'),
+    ('fiscal-sugestoes.html',   'fiscal.html'),
+    ('dp-pareceres.html',       'dp.html'),
 ]
 
 falhas = 0
@@ -88,37 +88,17 @@ def main():
                 p.screenshot(path=str(FOTOS / f'relatorios-{setor}-{tema}.png'))
                 p.close()
 
-            for setor, nome, hub in SUGESTOES:
-                print(f'[{tema}] Sugestões · {nome}')
-                p, dialogos = abrir(b, base, tema, f'{setor}-sugestoes.html', erros)
-                ok(nome in p.title(), '5. o nome do setor está no título da aba')
-                ok(p.locator(f'.breadcrumb a[href="{hub}"]').inner_text().strip() == nome, '5. caminho aponta pro hub do setor')
-                ok(p.locator('h1').inner_text().strip() == nome, '5. <h1> com o nome do setor')
-                minhas = p.evaluate(f"() => window.__mockDb.sugestoes.filter(s => s.setor === '{setor}')")
-                outras = p.evaluate(f"() => window.__mockDb.sugestoes.filter(s => s.setor !== '{setor}').map(s => s.titulo)")
-                pend = [s for s in minhas if s['status'] != 'concluida']
-                feitas = [s for s in minhas if s['status'] == 'concluida']
-                lista = p.inner_text('#lista')
-                ok(p.locator('.sg-card').count() == len(pend) and all(s['titulo'] in lista for s in pend), f'6. {len(pend)} sugestão(ões) pendente(s) do setor')
-                ok(p.locator('.sg-done').count() == len(feitas), f'6. {len(feitas)} concluída(s) recolhida(s)')
-                ok(not any(t in lista for t in outras), '6. nenhuma sugestão de outro setor')
-
-                antes = p.evaluate("() => window.__mockDb.sugestoes.length")
-                p.click('#btnNova'); p.wait_for_timeout(300)
-                p.click('#btnSalvar'); p.wait_for_timeout(400)
-                ok(p.evaluate("() => window.__mockDb.sugestoes.length") == antes, '8. sem título/melhoria: nada gravado')
-                ok(any('Preencha pelo menos o título' in d for d in dialogos), '8. e avisa o que falta')
-
-                p.fill('#fTitulo', f'IDEIA NOVA DE TESTE ({setor})')
-                p.fill('#fAutor', 'Diego')
-                p.fill('#fMelhoria', 'Testar antes de entregar')
-                p.click('#btnSalvar'); p.wait_for_timeout(600)
-                nova = p.evaluate(f"() => window.__mockDb.sugestoes.find(s => s.titulo === 'IDEIA NOVA DE TESTE ({setor})')")
-                ok(bool(nova) and nova['setor'] == setor and nova['autor'] == 'Diego' and nova['melhoria'] == 'Testar antes de entregar',
-                   f"7. sugestão nova gravada com setor '{setor}', autor e melhoria")
-                ok(p.locator('#modalOverlay.is-open').count() == 0 and f'IDEIA NOVA DE TESTE ({setor})' in p.inner_text('#lista'),
-                   '7. a janela fecha e a sugestão aparece na lista')
-                p.screenshot(path=str(FOTOS / f'sugestoes-{setor}-{tema}.png'))
+            print(f'[{tema}] Os módulos que saíram (Sugestões de melhoria e Pareceres)')
+            for hub in sorted({h for _, h in SAIRAM}):
+                p, _ = abrir(b, base, tema, hub, erros)
+                cards = p.evaluate("() => [...document.querySelectorAll('.dashboard-grid a[href]')].map(a => a.getAttribute('href'))")
+                ok(cards and not any(h.endswith('-sugestoes.html') or h == 'dp-pareceres.html' for h in cards),
+                   f'5. {hub}: sem o card das Sugestões de melhoria nem o dos Pareceres')
+                p.close()
+            for antigo, hub in SAIRAM:
+                p, _ = abrir(b, base, tema, antigo, erros)
+                p.wait_for_url(f'**/{hub}', timeout=5000)
+                ok(p.url.endswith('/' + hub), f'6. {antigo} leva pro {hub}')
                 p.close()
         b.close()
     srv.shutdown()

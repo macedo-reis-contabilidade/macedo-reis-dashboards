@@ -18,7 +18,6 @@
     a[href="fiscal-regularizacao.html"] .dashboard-card-icon { background: rgba(232,161,92,.15); color:#E8A15C; }
     a[href="fiscal-reforma.html"]    .dashboard-card-icon { background: rgba(169,143,224,.15); color:#A98FE0; }
     a[href="fiscal-relatorios.html"] .dashboard-card-icon { background: rgba(227,179,65,.15);  color:#E3B341; }
-    a[href="fiscal-sugestoes.html"]  .dashboard-card-icon { background: rgba(224,143,168,.15); color:#E08FA8; }
     a[href="fator-r.html"]           .dashboard-card-icon { background: rgba(82,208,165,.16);  color:#52D0A5; }
     a[href="fiscal-destda.html"]     .dashboard-card-icon { background: rgba(91,184,214,.15);  color:#5BB8D6; }
     a[href="fiscal-nfse-tomadas.html"] .dashboard-card-icon { background: rgba(209,127,224,.15); color:#D17FE0; }
@@ -161,15 +160,6 @@
           <p>Visões consolidadas do setor para acompanhamento e gestão.</p>
           <div class="dashboard-card-footer"><span>Acessar →</span><span class="badge card-status st-load" data-mod="fiscal-relatorios.html">·</span></div>
         </a>
-
-        <a href="fiscal-sugestoes.html" class="dashboard-card">
-          <div class="dashboard-card-icon">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg>
-          </div>
-          <h3>Sugestões de melhoria</h3>
-          <p>Ideias e ajustes levantados pelo time para evoluir o setor.</p>
-          <div class="dashboard-card-footer"><span>Acessar →</span><span class="badge card-status st-load" data-mod="fiscal-sugestoes.html">·</span></div>
-        </a>
             </div>
     </main>
   </div>
@@ -247,7 +237,7 @@
           pill.className = 'badge-hoje'; pill.textContent = hoje + ' hoje';
           card.appendChild(pill);
         }
-        ['fiscal-clientes.html','fiscal-relatorios.html','fiscal-sugestoes.html']
+        ['fiscal-clientes.html','fiscal-relatorios.html']
           .forEach(h => setBadge(h, '—'));
       } catch (e) { console.error(e); }
     }
