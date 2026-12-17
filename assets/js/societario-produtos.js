@@ -34,7 +34,8 @@
 //   o empresário individual (o MEI desenquadrado: sem contrato social, o requerimento de extinção no lugar do distrato).
 //
 // Desde 17/12/2026 (o pedido do Samuel, pro orçamento de uma mudança de endereço), são duas imagens em todos: a apresentação,
-// com o passo a passo e a documentação na mesma imagem (como já era na baixa do CNPJ), e o orçamento.
+// o mapa do caminho (o desenho de 14/12/2026) com a documentação embaixo, e o orçamento. Os textos da apresentação são
+// formais ("apesar de querer os aspectos ilustrativos eu nao quero que deixe de ser algo formal").
 //
 // Aqui ficam o texto de cada produto (PRODUTOS), os valores de sempre (lidos do banco), a validade e a mensagem. Puro,
 // sem DOM e sem banco: as imagens saem de societario-produtos-imagem.js, e a janela, de societario-produtos-janela.js,
@@ -189,7 +190,7 @@ export const PRODUTOS = {
         { t: 'CNH ou identidade' },
         { t: 'Conta gov.br nível prata ou ouro, para assinar o distrato', nota: 'O nível aparece no app gov.br, em "Nível da conta". Não pedimos a sua senha.' }] }
     ],
-    docSubtitulo: 'O que o escritório já tiver não precisa mandar de novo. O resto pode vir por aqui mesmo, em foto ou PDF.',
+    docSubtitulo: 'O que o escritório já tiver não precisa ser enviado novamente. O restante pode ser enviado por aqui mesmo, em foto ou PDF.',
     etapas: [
       // cada linha cabe numa linha da imagem: com 5 etapas e a documentação junto, a apresentação sai no jeito mais junto
       { n: 1, titulo: 'Receita Federal e Junta Comercial', dias: 10, itens: [
@@ -292,8 +293,8 @@ export function produtoDaSelecao(p, sel) {
   const viab = (p.etapas[0].itens[0].se || []).some(x => ids.includes(x));
   return {
     ...p, selecao: s, etapas, documentos: documentosDaSelecao(s),
-    docSubtitulo: s.cadastro ? 'O que precisamos para o que muda e os dados de hoje da empresa. Vai tudo pelo formulário do link.'
-      : ids.length ? 'Só o que precisamos para o que muda. Vai tudo pelo formulário do link.' : 'Conforme o que muda, pedimos só o que for preciso.',
+    docSubtitulo: s.cadastro ? 'Somente o necessário para esta alteração e os dados atuais da empresa, enviados pelo formulário do link.'
+      : ids.length ? 'Somente o necessário para esta alteração, enviado pelo formulário do link.' : 'Conforme o que muda, solicitamos somente o necessário.',
     minutos: s.cadastro ? 10 : p.minutos,
     inicio: !ids.length ? p.inicio.geral : viab ? p.inicio.viabilidade : p.inicio.dbe,
     escopo: ids.length ? oQueMuda(ids) : ''

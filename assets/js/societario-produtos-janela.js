@@ -29,7 +29,7 @@ import { ligarBuscaNoCadastro, nomeDoCadastro, saudacaoDoCadastro, rotuloDoArqui
 
 const $ = id => document.getElementById(id);
 let busca = null;       // a busca no cadastro do campo do cliente
-// as duas imagens (desde 17/12/2026, em todos os produtos): o passo a passo com a documentação, e o orçamento
+// as duas imagens (desde 17/12/2026, em todos os produtos): o mapa do caminho com a documentação, e o orçamento
 const LEGENDAS = ['o passo a passo e a documentação', 'o orçamento (vai à parte)'];
 // o produto como as imagens, a mensagem e os nomes dos arquivos o usam: na extinção, com o recorte marcado
 const produtoAtual = st => (st.p.id === 'extincao' ? produtoDaExtincao(st.p, { soBaixa: st.soBaixa, individual: st.individual }) : st.p);

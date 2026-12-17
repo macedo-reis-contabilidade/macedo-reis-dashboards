@@ -23,7 +23,7 @@ import { LARGURA, ALTURA_MAX, ESCRITORIO, COR, FONTES } from '../assets/js/image
 import { ESCRITORIO as ESCRITORIO_PLANOS } from '../assets/js/mei-planos.js';
 import { LARGURA as LARGURA_PLANOS, ALTURA_MAX as ALTURA_PLANOS } from '../assets/js/mei-planos-imagem.js';
 import { feriado } from '../assets/js/rescisao-datas.js';
-import { NIVEIS, colunasDaDocumentacao } from '../assets/js/societario-produtos-imagem.js';
+import { NIVEIS, colunasDaDocumentacao, mapaDoProduto } from '../assets/js/societario-produtos-imagem.js';
 
 let falhas = 0;
 const chk = (nome, cond, extra) => { if (!cond) falhas++; console.log((cond ? '  ✓ ' : '  ✗ ') + nome + (!cond && extra !== undefined ? ' → ' + JSON.stringify(extra) : '')); };
@@ -83,7 +83,7 @@ chk('a documentação é só o que se pede (o que o escritório já tem fica for
     'Telefone e e-mail novos']],
   ['De cada sócio', ['Estado civil e, se for casado, o regime de bens e a certidão de casamento', 'Profissão', 'Conta gov.br nível prata ou ouro']]]), V.documentos);
 chk('o começo pela viabilidade, o que muda no orçamento e os 24 dias úteis', V.inicio === A.inicio.viabilidade && totalDeDias(V) === 24
-  && V.escopo === 'o nome fantasia, a natureza jurídica, o endereço (na mesma cidade) e os contatos (e-mail e telefone)' && /Só o que precisamos/.test(V.docSubtitulo));
+  && V.escopo === 'o nome fantasia, a natureza jurídica, o endereço (na mesma cidade) e os contatos (e-mail e telefone)' && /Somente o necessário para esta alteração/.test(V.docSubtitulo));
 const SC = produtoDaSelecao(A, { alteracoes: ['contato'] });
 chk('só o e-mail e o telefone: sem a viabilidade, a assinatura da alteração e a inscrição municipal, começando pelo DBE',
   igual(SC.etapas[0].itens, ['Cadastro da alteração na Receita Federal (o DBE)', 'Assinatura da alteração pelo gov.br']) && igual(SC.etapas[3].itens, ['Atualização da inscrição municipal'])
@@ -102,7 +102,7 @@ chk('a empresa que não é cliente: a documentação leva os dados de hoje (a em
   ['De cada sócio, ou do titular', ['CNH ou identidade', 'Estado civil e, se for casado, o regime de bens e a certidão de casamento', 'Profissão', 'Endereço completo', 'Conta gov.br nível prata ou ouro']]]), F.documentos);
 chk('e o que muda não mexe: as etapas, o começo e o que vai no orçamento são os de quem marcou só as atividades', igual(itensDa(F), itensDa(SO)) && F.escopo === 'as atividades' && SO.escopo === 'as atividades'
   && F.inicio === SO.inicio && F.inicio === A.inicio.viabilidade && igual(SO.documentos, [{ grupo: 'Da empresa', itens: [{ t: 'Descrição de todas as atividades, como vão ficar' }] }]));
-chk('o formulário dela leva uns 10 minutos, e a frase da documentação fala dos dados de hoje', F.minutos === 10 && SO.minutos === 5 && /dados de hoje da empresa/.test(F.docSubtitulo) && /Só o que precisamos/.test(SO.docSubtitulo));
+chk('o formulário dela leva uns 10 minutos, e a frase da documentação fala dos dados de hoje', F.minutos === 10 && SO.minutos === 5 && /dados atuais da empresa/.test(F.docSubtitulo) && /Somente o necessário para esta alteração/.test(SO.docSubtitulo));
 chk('o que o escritório desmarca sai da documentação dela também', igual(produtoDaSelecao(A, { ...FORA, pedir: ['empresa', 'atividades', 'gov'] }).documentos.map(g => [g.grupo, g.itens.length]),
   [['Da empresa', 2], ['De cada sócio, ou do titular', 1]]));
 chk('a apresentação do anúncio (sem nada marcado) segue sem os dados de hoje', !JSON.stringify(G.documentos).includes('Razão social e CNPJ') && !JSON.stringify(G.documentos).includes('Contrato social'));
@@ -120,7 +120,7 @@ chk('o pedido de baixa (o DBE), o distrato pelo gov.br, o CNPJ baixado com o reg
 chk('a documentação curta: o contrato social e, de cada sócio, o documento e o gov.br pra assinar o distrato', igual(E.documentos.map(g => [g.grupo, g.itens.map(i => i.t)]), [
   ['Da empresa', ['Contrato social com a última alteração (ou o requerimento de empresário)']],
   ['De cada sócio, ou do titular', ['CNH ou identidade', 'Conta gov.br nível prata ou ouro, para assinar o distrato']]])
-  && /Não pedimos a sua senha/.test(E.documentos[1].itens[1].nota) && /já tiver não precisa mandar/.test(E.docSubtitulo), E.documentos);
+  && /Não pedimos a sua senha/.test(E.documentos[1].itens[1].nota) && /já tiver não precisa ser enviado novamente/.test(E.docSubtitulo), E.documentos);
 chk('o fim, o começo dos prazos e os primeiros passos de sempre', E.pronto === 'Pronto: a empresa está encerrada.' && /24 horas/.test(E.inicio) && /pedido de baixa/.test(E.inicio)
   && E.primeiros === PRIMEIROS && E.subtitulo !== SUBTITULO && E.cliente === 'Cliente');
 const BASE_E = 'https://exemplo.github.io/sistema/comercial-servicos.html';
@@ -303,14 +303,53 @@ chk('os arquivos da baixa: a imagem sem a conta de páginas e o orçamento', nom
   && nomeDoArquivo(BXI, 'Fulano de Tal', 1) === 'Orçamento - Baixa de CNPJ - Fulano.png' && nomeDoArquivo(EI, 'Fulana', 0) === 'Extinção de empresa.png');
 chk('os valores da baixa são os do grupo da extinção (digitados quando não há)', BXI.grupo === 'extincao_empresa' && BXI.formulario === false && linkDoFormulario(BXI, 'https://exemplo.github.io/') === '');
 
-console.log('A apresentação: o passo a passo e a documentação numa imagem só (17/12/2026)');
+console.log('A apresentação: o mapa do caminho e a documentação numa imagem só (17/12/2026)');
 // os três jeitos do desenho: vale o primeiro que cabe nos 1600 px (a altura de cada um, só no teste de tela, com a letra)
-chk('três jeitos: o folgado (o da baixa do CNPJ, com os primeiros passos um embaixo do outro e a documentação numa coluna) e dois mais juntos (lado a lado e em duas colunas)',
-  NIVEIS.length === 3 && !NIVEIS[0].prim.lado && !NIVEIS[0].doc.colunas && NIVEIS.slice(1).every(n => n.prim.lado && n.doc.colunas));
-const LETRAS = n => [n.tit[0], n.sub[0], n.prim.t[0], n.prim.d[0], n.et.t[0], n.et.i[0], n.doc.i[0], n.doc.nota[0]];
-chk('cada jeito com as letras menores que o anterior, e nenhuma abaixo de 19 px', NIVEIS.every((n, i) => !i || LETRAS(n).every((t, k) => t < LETRAS(NIVEIS[i - 1])[k]))
-  && NIVEIS.every(n => LETRAS(n).every(t => t >= 19)), NIVEIS.map(LETRAS));
-chk('o último item da documentação longe do rodapé: uns 20 px, como no folgado', NIVEIS.every(n => n.doc.iGap + n.doc.fim === 20), NIVEIS.map(n => n.doc.iGap + n.doc.fim));
+const LETRAS = n => [n.tit[0], n.sub[0], n.t[0], n.l[0], n.h[0], n.pronto[0], n.doc.i[0], n.doc.nota[0]];
+chk('três jeitos, cada um com as letras menores que o anterior, e nenhuma abaixo de 19 px', NIVEIS.length === 3
+  && NIVEIS.every((n, i) => !i || LETRAS(n).every((t, k) => t < LETRAS(NIVEIS[i - 1])[k])) && NIVEIS.every(n => LETRAS(n).every(t => t >= 19)), NIVEIS.map(LETRAS));
+chk('os desenhos das paradas, a estrada e os marcadores diminuem juntos, e o texto das paradas começa depois da estrada',
+  NIVEIS.every((n, i) => !i || (n.esc < NIVEIS[i - 1].esc && n.r < NIVEIS[i - 1].r && n.via[0] < NIVEIS[i - 1].via[0]))
+  && NIVEIS.every(n => n.xa < n.xb && n.xb + n.r + 20 < n.xt && 30 + 150 * n.esc + 20 < n.xa - n.via[0] / 2), NIVEIS.map(n => [n.esc, n.xa, n.xb, n.xt]));
+// o que o mapa diz de cada produto (o produto da seleção sem nada marcado, o do anúncio)
+const MT = mapaDoProduto(T), MC = mapaDoProduto(C), MA = mapaDoProduto(produtoDaSelecao(A, null)), ME = mapaDoProduto(E);
+const MARS = mapaDoProduto(produtoDaSelecao(A, { alteracoes: ['endereco'], pedir: null }));
+const MBX = mapaDoProduto(produtoDaExtincao(E, { soBaixa: true })), MBXI = mapaDoProduto(produtoDaExtincao(E, { soBaixa: true, individual: true }));
+const roteiro = m => m.paradas.map(pa => pa.tipo === 'sua' ? 'você: ' + pa.titulo : pa.n + ': ' + pa.titulo);
+chk('a transformação: do MEI (a banquinha) à loja com a placa ME; o envio e o acerto, as 4 etapas e a assinatura do Contrato Social depois da 1ª',
+  igual(roteiro(MT), ['você: Envio das informações e acerto', '1: Receita Federal e Junta Comercial', 'você: Assinatura do Contrato Social', '2: Junta Comercial e Simples Nacional', '3: Receita Estadual (SEFAZ RS)', '4: Prefeitura Municipal'])
+  && MT.inicio === 'banca' && MT.fim.placa === 'ME' && MT.fim.festa && MT.titulo === 'Transformação do MEI em ME'
+  && MT.pronto.titulo === 'Transformação concluída' && MT.pronto.frase === 'A empresa passa a ser ME.' && MT.pronto.prazo === 'Prazo total médio: cerca de 24 dias úteis.', roteiro(MT));
+chk('cada etapa com o desenho do órgão, as linhas sem a assinatura (que vira a parada do cliente) e o prazo médio',
+  igual(MT.paradas.map(pa => pa.desenho), ['formulario', 'receita', 'assinatura', 'carimbo', 'sefaz', 'prefeitura'])
+  && igual(MT.paradas[1].linhas, ['Comunicação do desenquadramento do MEI à Receita Federal.', 'Envio da viabilidade à Junta Comercial.'])
+  && igual(MT.paradas.map(pa => pa.tempo || ''), ['Início em até 24 horas.', 'cerca de 15 dias úteis', '', 'cerca de 5 dias úteis', 'cerca de 2 dias úteis', 'cerca de 2 dias úteis'])
+  && igual(MT.paradas[2].linhas, ['Pelo gov.br, com a conta nível prata ou ouro.', 'Avisamos quando for o momento.']), MT.paradas);
+chk('a abertura: da ideia (a placa no terreno) à empresa aberta', MC.inicio === 'terreno' && MC.fim.placa === 'linhas' && MC.pronto.titulo === 'Abertura concluída'
+  && MC.pronto.frase === 'A empresa está aberta.' && MC.paradas[1].desenho === 'receita' && MC.paradas[3].desenho === 'carimbo' && MC.paradas[0].linhas[0].includes('formulário do link'));
+chk('a alteração de uma coisa só tem o título dela: a mudança de endereço na mesma cidade sai do caminhão e chega na loja com o alfinete',
+  MARS.titulo === 'Alteração de endereço' && MARS.frase.startsWith('Na mesma cidade, em cerca de 24 dias úteis') && MARS.inicio === 'caminhao' && MARS.fim.placa === 'alfinete'
+  && MARS.pronto.titulo === 'Alteração concluída' && MARS.pronto.frase === 'A empresa passa a constar no novo endereço.'
+  && igual(roteiro(MARS), ['você: Envio das informações e acerto', '1: Junta Comercial e Receita Federal', 'você: Assinatura da alteração', '2: Junta Comercial', '3: Receita Estadual (SEFAZ RS)', '4: Prefeitura Municipal'])
+  && /Somente o necessário/.test(MARS.docSub), [MARS.titulo, MARS.frase, roteiro(MARS)]);
+const MVARIAS = mapaDoProduto(produtoDaSelecao(A, { alteracoes: ['fantasia', 'contato'], pedir: null }));
+chk('a alteração de várias coisas: "Alteração de empresa", com o que muda na frase; sem endereço, a loja com o lápis', MVARIAS.titulo === 'Alteração de empresa'
+  && MVARIAS.frase.startsWith('O que muda: o nome fantasia e os contatos (e-mail e telefone). Em cerca de 24 dias úteis') && MVARIAS.inicio === 'lojaAlterar' && MVARIAS.fim.placa === 'linhas', MVARIAS.frase);
+chk('a alteração do anúncio (nada marcado): o título de sempre, sem o que muda, e a assinatura da alteração', MA.titulo === 'Alteração de empresa' && MA.frase.startsWith('Em cerca de 24 dias úteis')
+  && roteiro(MA).includes('você: Assinatura da alteração') && MA.inicio === 'lojaAlterar');
+chk('a extinção: da loja aberta à loja fechada, com a assinatura do distrato e as últimas declarações; sem formulário, a documentação vem por aqui mesmo',
+  ME.inicio === 'loja' && ME.fim.fechada && !ME.fim.festa && ME.pronto.titulo === 'Extinção concluída' && ME.pronto.frase === 'A empresa está encerrada.'
+  && roteiro(ME).includes('você: Assinatura do distrato') && ME.paradas[ME.paradas.length - 1].desenho === 'declaracoes'
+  && /Por aqui mesmo, em foto ou PDF/.test(ME.paradas[0].linhas[0]), roteiro(ME));
+chk('só a baixa: as 2 etapas, "Baixa concluída" e o CNPJ baixado; o empresário individual assina o requerimento de extinção',
+  MBX.titulo === 'Baixa de CNPJ' && MBX.pronto.titulo === 'Baixa concluída' && MBX.pronto.frase === 'O CNPJ está baixado.' && MBX.pronto.prazo.includes('15 dias úteis')
+  && MBX.paradas.filter(pa => pa.tipo === 'nossa').length === 2 && roteiro(MBXI).includes('você: Assinatura do requerimento de extinção'), roteiro(MBXI));
+// o tom é formal (17/12/2026): nada de "pra", "pro", "você" nas frases das paradas, nem exclamação; e nenhum valor
+for (const m of [MT, MC, MA, MARS, MVARIAS, ME, MBX, MBXI]) {
+  const txt = [m.titulo, m.frase, m.pronto.titulo, m.pronto.frase, m.pronto.prazo, m.docSub, ...m.paradas.flatMap(pa => [pa.titulo, ...pa.linhas, pa.tempo || ''])].join(' | ');
+  const INFORMAL = /(^|[^\p{L}])(pra|pro|pras|pros|você)(?![\p{L}])|!|R\$|\d+[.,]\d{2}(?!\d)/iu;
+  chk(`o tom formal e nenhum valor: ${m.titulo}`, !INFORMAL.test(txt), txt.match(INFORMAL));
+}
 const [col1, col2] = colunasDaDocumentacao(DOCUMENTOS);
 chk('dois grupos: um em cada coluna (da empresa e de cada sócio)', col1.length === 1 && col2.length === 1 && col1[0] === DOCUMENTOS[0] && col2[0] === DOCUMENTOS[1]);
 const itens = n => Array.from({ length: n }, (_, i) => ({ t: 'Item ' + (i + 1) }));
