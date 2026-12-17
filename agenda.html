@@ -510,6 +510,7 @@
         <div id="dPropWrap" style="display:none; margin:2px 0 4px;"><a id="dPropLink" href="#" style="color:var(--brand-light); font-size:13px; text-decoration:none;">📄 Ver proposta no módulo Precificação →</a></div>
         <div id="dAdmWrap" style="display:none; margin:2px 0 4px;"><a id="dAdmLink" href="#" style="color:var(--brand-light); font-size:13px; text-decoration:none;">🧾 Abrir a admissão no módulo Admissões →</a></div>
         <div id="dResWrap" style="display:none; margin:2px 0 4px;"><a id="dResLink" href="#" style="color:var(--brand-light); font-size:13px; text-decoration:none;">📤 Abrir a rescisão no módulo Rescisões →</a></div>
+        <div id="dMeiWrap" style="display:none; margin:2px 0 4px;"><a id="dMeiLink" href="#" style="color:var(--brand-light); font-size:13px; text-decoration:none;">🧾 Abrir o pedido de abertura de MEI (as respostas e os documentos) →</a></div>
         <div id="dGestWrap" style="display:none; margin:2px 0 4px;"><a id="dGestLink" href="#" style="color:var(--brand-light); font-size:13px; text-decoration:none;">📌 Ver no módulo Gestão →</a></div>
         <div id="dProvaWrap" class="d-prova" hidden></div>
         <label class="fa-field"><span>Título</span><input type="text" id="dTituloInp" class="input"></label>
@@ -2120,6 +2121,20 @@
         document.getElementById('dResLink').href = 'dp-rescisoes.html?rescisao=' + t.rescisao_id;
         rw.style.display = 'block';
       } else { rw.style.display = 'none'; }
+      {
+        // o pedido de abertura de MEI (17/12/2026, o Samuel: "chegue a minha agenda a tarefa pra abertura, podendo acessar
+        // por ali mesmo as respostas"): a tarefa não guarda o pedido, é o pedido que guarda a tarefa (aberturas_mei.tarefa_id)
+        const mw = document.getElementById('dMeiWrap');
+        mw.style.display = 'none';
+        if (t.origem === 'mei') {
+          supabase.from('aberturas_mei').select('id').eq('tarefa_id', t.id).limit(1).then(({ data }) => {
+            const ped = data && data[0];
+            if (!ped || procAtual !== t) return;
+            document.getElementById('dMeiLink').href = 'societario-mei.html?mei=' + encodeURIComponent(ped.id);
+            mw.style.display = 'block';
+          });
+        }
+      }
       {
         // o PGDAS segundo a Receita (09/12/2026): a linha, o DAS na consulta e o perfil da empresa em Integrações › Receita
         const pw2 = document.getElementById('dProvaWrap'), pv = provaDe(t);

@@ -30,6 +30,8 @@ export const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, m => ({ '
 //   preparar(s, opc): async e opcional, lê o que falta antes do primeiro desenho; false = não deu (já avisou);
 //   gerar(s): async, devolve { canvases, mensagem, pronto? (o aviso do fim) };
 //   legenda(i, n): o texto de cada imagem; nomeDoArquivo(s, i, n): o nome do arquivo de cada uma;
+//   semImagens (opcional, 17/12/2026, a mensagem da abertura de MEI): só a mensagem, sem imagens: a grade, o "Baixar
+//     todas" e o "Compartilhar todas" não aparecem, e o gerar(s) devolve { canvases: [], mensagem, pronto? };
 //   botoes (opcional, 29/11/2026, o PDF da apresentação do Comparativo): [{ id, rotulo, titulo, acao(s, j) }], os botões
 //     do produto antes do "Baixar todas" (o id vira P + id); a ação só roda com as imagens prontas (s.canvases) }
 // A sessão (s) é a janela aberta: s.st (o estado do produto, livre), s.logo, s.canvases (as imagens desenhadas), s.ativa()
@@ -56,14 +58,14 @@ export function criarJanelaWhats(def) {
         <button id="${P}Fechar" type="button" data-janela-fechar aria-label="Fechar" style="background:none; border:0; color:var(--text-muted); font-size:24px; cursor:pointer; line-height:1;">&times;</button>
       </div>
       ${def.campos || ''}
-      <div id="${P}Imagens" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:14px;"></div>
+      <div id="${P}Imagens" style="${def.semImagens ? 'display:none;' : 'display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:14px;'}"></div>
       <p style="margin:12px 0 0; font-size:12.5px; color:var(--text-muted); line-height:1.5;">${esc(def.instrucao)}</p>
       <label style="display:block; margin-top:12px;"><span style="display:block; ${ROTULO} margin-bottom:4px;">A mensagem (dá pra mudar antes de copiar)</span><textarea id="${P}Msg" class="input" rows="8" style="width:100%;"></textarea></label>
       <div class="janela-pe" style="bottom:-18px; display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:4px -22px -18px; padding:8px 22px 18px; border-radius:0 0 16px 16px;">
         <span id="${P}Status" role="status" style="margin-right:auto; font-size:12.5px; color:var(--text-dim);"></span>
         <button class="btn btn-ghost btn-sm" type="button" id="${P}Compartilhar" style="display:none;" title="Manda todas as imagens e a mensagem de uma vez, pelo compartilhar do sistema">Compartilhar todas…</button>
         ${(def.botoes || []).map(b => `<button class="btn btn-ghost btn-sm" type="button" id="${P}${b.id}"${b.titulo ? ` title="${esc(b.titulo)}"` : ''}>${esc(b.rotulo)}</button>`).join('')}
-        <button class="btn btn-ghost btn-sm" type="button" id="${P}BaixarTodas">Baixar todas</button>
+        <button class="btn btn-ghost btn-sm" type="button" id="${P}BaixarTodas"${def.semImagens ? ' style="display:none;"' : ''}>Baixar todas</button>
         <button class="btn btn-primary btn-sm" type="button" id="${P}CopiarMsg">Copiar a mensagem</button>
       </div>
     </div>`;
@@ -105,6 +107,17 @@ export function criarJanelaWhats(def) {
     clearTimeout(espera);
     if (!s || !s.pronta) return;
     const eu = s, vez = ++s.vez;
+    if (def.semImagens) {
+      try {
+        const r = await def.gerar(eu);
+        if (s !== eu || vez !== eu.vez) return;
+        $(P + 'Msg').value = r.mensagem;
+        aviso(r.pronto || 'Mensagem pronta: copie e cole na conversa.');
+      } catch (e) {
+        if (s === eu && vez === eu.vez) aviso('Não deu pra montar a mensagem. Feche e abra de novo.', 'var(--err)');
+      }
+      return;
+    }
     aviso('Montando as imagens…');
     $(P + 'Imagens').setAttribute('aria-busy', 'true');
     try {
