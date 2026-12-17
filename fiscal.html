@@ -23,6 +23,7 @@
     a[href="fiscal-nfse-tomadas.html"] .dashboard-card-icon { background: rgba(209,127,224,.15); color:#D17FE0; }
     a[href="fiscal-nfse-prestadas.html"] .dashboard-card-icon { background: rgba(229,128,110,.15); color:#E5806E; }
     a[href="fiscal-comparativo.html"] .dashboard-card-icon { background: rgba(156,196,107,.16); color:#9CC46B; }
+    a[href="fiscal-analisador.html"] .dashboard-card-icon { background: rgba(224,127,164,.15); color:#E07FA4; }
 
     /* Selo "hoje" (urgência do dia) — canto superior direito */
     .badge-hoje { position:absolute; top:14px; right:14px; background:rgba(227,179,65,.18); border:1px solid rgba(227,179,65,.5); color:var(--warn); font-size:11px; font-weight:700; padding:3px 10px; border-radius:999px; letter-spacing:.04em; text-transform:uppercase; box-shadow:0 0 0 3px rgba(227,179,65,.06); }
@@ -97,6 +98,14 @@
           <h3>Comparativo tributário</h3>
           <p>Quanto a empresa paga no Simples, no Presumido e no Real: os últimos 12 meses e as projeções de 2027 e 2028, já com a CBS no lugar do PIS/Cofins.</p>
           <div class="dashboard-card-footer"><span>Acessar →</span><span class="badge card-status st-load" data-mod="fiscal-comparativo.html">·</span></div>
+        </a>
+        <a href="fiscal-analisador.html" class="dashboard-card">
+          <div class="dashboard-card-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h5"/><polyline points="14 2 14 8 20 8"/><circle cx="16.5" cy="15.5" r="3.5"/><line x1="19" y1="18" x2="22" y2="21"/></svg>
+          </div>
+          <h3>Analisador de notas</h3>
+          <p>As vendas com o CST e o cClassTrib sugeridos pela tabela oficial da Receita, e o crédito de CBS e IBS que as compras podem dar em 2027, com o relatório para o cliente.</p>
+          <div class="dashboard-card-footer"><span>Acessar →</span><span class="badge card-status st-load" data-mod="fiscal-analisador.html">·</span></div>
         </a>
         <a href="fiscal-regularizacao.html" class="dashboard-card">
           <div class="dashboard-card-icon">&#9878;&#65039;</div>
@@ -219,6 +228,11 @@
         const { count: rtPend } = await supabase.from('rt_casos')
           .select('id', { count: 'exact', head: true }).eq('decisao', 'pendente');
         setBadge('fiscal-reforma.html', (rtPend ?? 0) + ' sem decisão');
+
+        // o Analisador de notas (17/12/2026): a data da tabela oficial do cClassTrib que ele usa (a leitura que falha, "—")
+        const { data: rtc, error: eRtc } = await supabase.from('rt_cclasstrib').select('base_data').limit(1);
+        const baseRtc = !eRtc && rtc && rtc[0] && String(rtc[0].base_data || '');
+        setBadge('fiscal-analisador.html', baseRtc ? 'tabela de ' + baseRtc.slice(8, 10) + '/' + baseRtc.slice(5, 7) : '—');
 
         // o Comparativo tributário: quantos estudos gravados (sem a tabela ainda, "—")
         const { count: estudos, error: eEst } = await supabase.from('comparativos').select('id', { count: 'exact', head: true });

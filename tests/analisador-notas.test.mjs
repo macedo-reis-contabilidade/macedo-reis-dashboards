@@ -1,0 +1,262 @@
+// O analisador de notas (17/12/2026): as regras puras de assets/js/analisador-notas.js, com uma tabela oficial de mentira
+// (as classificações e os vínculos inventados no formato de rt_cclasstrib) e notas inventadas.
+//   node tests/analisador-notas.test.mjs
+import {
+  ALIQ_PADRAO, FRACAO_SIMPLES, aliquotasDe, prepararTabela, ncmCabe, tratamento, candidatosDoNcm, classificarNcm, itemDaLc,
+  classificarServico, naturezaDaSaida, naturezaDaCompra, classificarSaida, regimeDoFornecedor, creditoDoItem, analisar,
+  mesDaNota, mesesEntre, periodoPadrao, descricaoConfere, cabecaDoAnexo, ncmComPontos, brl
+} from '../assets/js/analisador-notas.js';
+
+let falhas = 0;
+const chk = (nome, cond, extra) => { if (cond) console.log('  ok  ' + nome); else { falhas++; console.log('  FALHOU  ' + nome + (extra !== undefined ? ' → ' + JSON.stringify(extra) : '')); } };
+const perto = (a, b) => Math.abs(a - b) < 0.011;
+
+// ---------- a tabela de mentira ----------
+const L = (codigo, cst, red, o = {}) => ({ codigo, cst, cst_descricao: '', descricao: o.descricao || 'Classificação ' + codigo,
+  reducao_cbs: red, reducao_ibs: o.ibs ?? red, credito_cbs: o.credito ?? cst !== '410', credito_ibs: o.credito ?? cst !== '410',
+  dfe: o.dfe || ['NF-e', 'NFC-e'], ncm: o.ncm || [], nbs: [], lc116: o.lc116 || [], anexo_itens: o.anexo_itens || {},
+  inicio: o.inicio || '2026-01-01', fim: o.fim || null, base_versao: 'teste', base_data: '2026-11-26' });
+const LINHAS = [
+  L('000001', '000', 0, { dfe: ['NF-e', 'NFC-e', 'NFS-e'], lc116: [{ lc: '17.01', n: 23 }, { lc: '14.01', n: 23 }, { lc: '25.01', n: 1 }] }),
+  // a cesta básica: carnes do 0201 sem o 02013000 (o vínculo genérico repetido, uma exceção em cada, como na tabela oficial),
+  // e o arroz pelo 1006; o pão francês no 19059090
+  L('200003', '200', 100, { credito: false, descricao: 'Vendas de produtos destinados à alimentação humana (Anexo I)',
+    ncm: [{ c: '0201', a: 'I-19', x: ['02013000'] }, { c: '0201', a: 'I-19', x: ['02012010'] }, { c: '1006', a: 'I-1' }, { c: '19059090', a: 'I-16' }],
+    anexo_itens: { 'I-19': 'Carnes bovinas dos seguintes códigos', 'I-1': 'Arroz', 'I-16': 'Pão comumente denominado pão francês, de formato cilíndrico' } }),
+  // um vínculo sem exceção nenhuma que cobre o 02013000 em outra classificação (de alimento, 60%)
+  L('200034', '200', 60, { descricao: 'Alimentos (Anexo VII)', ncm: [{ c: '02013000', a: 'VII-1' }, { c: '07095', a: 'VII-14' }],
+    anexo_itens: { 'VII-1': 'Carne desossada', 'VII-14': 'Produtos hortícolas, sem adição de açúcar' } }),
+  // as sementes do Anexo IX: o capítulo inteiro (2 dígitos) e um NCM de 8 que empata com o 200033
+  L('200038', '200', 60, { descricao: 'Insumos agropecuários (Anexo IX)', dfe: ['NF-e', 'NFC-e', 'NFS-e'], ncm: [{ c: '10', a: 'IX-10' }, { c: '07', a: 'IX-10' }, { c: '29152100', a: 'IX-8' }],
+    anexo_itens: { 'IX-10': 'Sementes', 'IX-8': 'Ácidos' } }),
+  L('200033', '200', 60, { descricao: 'Nutrição enteral (Anexo VI)', ncm: [{ c: '29152100', a: 'VI-7' }], anexo_itens: { 'VI-7': 'Ácido acético' } }),
+  L('200035', '200', 60, { descricao: 'Higiene e limpeza (Anexo VIII)', ncm: [{ c: '34011190', a: 'VIII-1' }], anexo_itens: { 'VIII-1': 'Sabões de toucador' } }),
+  // a da administração pública: só alternativa
+  L('200005', '200', 60, { descricao: 'Dispositivos médicos para a administração pública', ncm: [{ c: '9018', a: 'IV-9' }], anexo_itens: { 'IV-9': 'Aparelhos' } }),
+  L('200030', '200', 60, { descricao: 'Dispositivos médicos (Anexo IV)', ncm: [{ c: '9018', a: 'IV-9' }], anexo_itens: { 'IV-9': 'Aparelhos' } }),
+  L('200032', '200', 60, { descricao: 'Medicamentos registrados na Anvisa' }),
+  L('200009', '200', 100, { credito: false, descricao: 'Medicamentos (alíquota zero)' }),
+  L('200036', '200', 60, { descricao: 'Produtos agropecuários in natura' }),
+  L('200047', '200', 40, { descricao: 'Bares e Restaurantes' }),
+  L('200052', '200', 30, { descricao: 'Profissões intelectuais', dfe: ['NFS-e'], lc116: [{ lc: '17.19', n: 3 }] }),
+  L('200029', '200', 60, { descricao: 'Saúde (Anexo III)', dfe: ['NFS-e'], lc116: [{ lc: '4.01', n: 1 }, { lc: '25.01', n: 1 }] }),
+  L('200044', '200', 60, { descricao: 'Segurança cibernética', dfe: ['NFS-e'], lc116: [{ lc: '14.01', n: 2 }] }),
+  L('400001', '400', 100, { descricao: 'Transporte público', dfe: ['NFS-e'], lc116: [{ lc: '16.01', n: 3 }], credito: false }),
+  L('200021', '200', 100, { credito: false, descricao: 'Transporte coletivo', dfe: ['NFS-e'], lc116: [{ lc: '16.01', n: 2 }] }),
+  L('410001', '410', 0, { descricao: 'Bonificações' }), L('410002', '410', 0, { descricao: 'Transferências' }),
+  L('410003', '410', 0, { descricao: 'Amostras' }), L('410004', '410', 0, { descricao: 'Exportações' }), L('410999', '410', 0, { descricao: 'Outras não onerosas' }),
+  L('620001', '620', 0, { descricao: 'Combustíveis' }),
+  // a que ainda não vale em 2027 e a que deixou de valer: ficam de fora
+  L('999001', '200', 60, { ncm: [{ c: '84', a: 'X-1' }], inicio: '2028-01-01' }),
+  L('999002', '200', 60, { ncm: [{ c: '85', a: 'X-1' }], fim: '2026-12-31' }),
+];
+const tab = prepararTabela(LINHAS);
+
+console.log('A tabela e as alíquotas');
+chk('as de fora da vigência de 2027 saem', !tab.porCodigo.has('999001') && !tab.porCodigo.has('999002') && tab.porCodigo.has('000001'));
+chk('o índice dos itens da LC 116', (tab.lc.get('16.01') || []).length === 2 && tab.lc.get('17.19')[0].codigo === '200052');
+chk('as alíquotas pelo parâmetro (a CBS aplicada)', JSON.stringify(aliquotasDe({ cbs: 10.5, cbs_aplicada: 10.4, ibs: 0.1 })) === JSON.stringify({ cbs: 10.4, ibs: 0.1 }));
+chk('sem a CBS aplicada, a referência menos 0,1', aliquotasDe({ cbs: 11.3, ibs: 0.1 }).cbs === 11.2);
+chk('sem o parâmetro, o padrão', JSON.stringify(aliquotasDe(null)) === JSON.stringify(ALIQ_PADRAO));
+chk('o tratamento em palavras', tratamento(tab.porCodigo.get('200003')) === 'Alíquota zero' && tratamento(tab.porCodigo.get('200034')) === 'Redução de 60%'
+  && tratamento(tab.porCodigo.get('000001')) === 'Tributação integral' && tratamento(tab.porCodigo.get('410004')) === 'Sem incidência');
+chk('a redução diferente na CBS e no IBS', tratamento({ cst: '200', reducao_cbs: 100, reducao_ibs: 60 }) === 'Redução de 100% da CBS e 60% do IBS');
+
+console.log('A regra oficial do NCM (o vínculo, a exceção e o vínculo sem exceção nenhuma)');
+const carnes = tab.porCodigo.get('200003').ncm;
+chk('o NCM coberto pelo vínculo vale', ncmCabe('02011000', carnes)?.link.a === 'I-19');
+chk('a exceção de um vínculo tira o NCM (os outros vínculos também têm exceção)', ncmCabe('02013000', carnes) === null && ncmCabe('02012010', carnes) === null);
+chk('o vínculo mais específico é o mostrado', ncmCabe('10063021', tab.porCodigo.get('200003').ncm).tam === 4);
+chk('com um vínculo sem exceção nenhuma cobrindo, a exceção não tira',
+  ncmCabe('02013000', [{ c: '0201', a: 'A', x: ['02013000'] }, { c: '02013', a: 'B' }])?.link.a === 'B');
+chk('o NCM que não tem 8 dígitos não cabe', ncmCabe('0201', carnes) === null && ncmCabe('', carnes) === null);
+chk('o 02013000 cai no Anexo VII (o vínculo dele), não no I', classificarNcm('02013000', tab).codigo === '200034');
+
+console.log('A sugestão pelo NCM');
+let r = classificarNcm('02011000', tab);
+chk('a carne do anexo: alíquota zero, sem conferência', r.codigo === '200003' && r.situacao === 'ok' && r.anexo === 'I-19' && r.anexoTexto.startsWith('Carnes'), r);
+r = classificarNcm('10063021', tab);
+chk('o arroz: o Anexo I vence as sementes do capítulo inteiro, sem conferência', r.codigo === '200003' && r.situacao === 'ok' && r.alternativas.some(a => a.codigo === '200038'), r);
+r = classificarNcm('07095100', tab);
+chk('o hortícola: o Anexo VII, a conferir pelo "sem adição"', r.codigo === '200034' && r.situacao === 'conferir' && r.alternativas.some(a => a.codigo === '000001'), r);
+r = classificarNcm('29152100', tab);
+chk('o empate de dois anexos de 8 dígitos pede conferência', r.situacao === 'conferir' && /mesma precisão/.test(r.motivo) && r.alternativas.length >= 2, r);
+r = classificarNcm('90181000', tab);
+chk('a da administração pública é só alternativa', r.codigo === '200030' && r.alternativas.some(a => a.codigo === '200005' && /quem compra/.test(a.quando)), r);
+r = classificarNcm('84713012', tab);
+chk('fora dos anexos: tributação integral, sem conferência', r.codigo === '000001' && r.situacao === 'ok', r);
+r = classificarNcm('1905', tab);
+chk('sem o NCM de 8 dígitos: atenção', r.codigo === '000001' && r.situacao === 'atencao', r);
+r = classificarNcm('00000000', tab);
+chk('o NCM zerado também', r.situacao === 'atencao');
+r = classificarNcm('30049099', tab);
+chk('o medicamento: 60% pela Anvisa, com a alíquota zero de alternativa', r.codigo === '200032' && r.situacao === 'conferir' && r.alternativas[0].codigo === '200009', r);
+r = classificarNcm('04070011', tab);
+chk('o produto agropecuário fora dos anexos: integral, com o in natura de alternativa', r.codigo === '000001' && r.situacao === 'conferir' && r.alternativas.some(a => a.codigo === '200036'), r);
+chk('candidatos: só os do tipo de documento', candidatosDoNcm('02011000', tab, 'NFS-e').gerais.length === 0);
+
+console.log('O NCM de "outros": a descrição decide');
+chk('a cabeça do texto do anexo', cabecaDoAnexo('Pão comumente denominado pão francês, de formato cilíndrico') === 'Pão comumente denominado pão francês');
+chk('a descrição que lembra o anexo', descricaoConfere('PAO FRANCES KG', 'Pão comumente denominado pão francês, de formato'));
+chk('a que não lembra', !descricaoConfere('BISCOITO RECHEADO', 'Pão comumente denominado pão francês, de formato'));
+r = classificarNcm('19059090', tab, { descricao: 'PAO FRANCES KG' });
+chk('o pão francês: alíquota zero (a conferir pelo "comumente denominado")', r.codigo === '200003' && r.situacao === 'conferir', r);
+r = classificarNcm('19059090', tab, { descricao: 'BISCOITO RECHEADO' });
+chk('o biscoito no mesmo NCM: integral, com o anexo de alternativa', r.codigo === '000001' && r.situacao === 'conferir' && r.alternativas[0].codigo === '200003', r);
+r = classificarNcm('19059090', tab);
+chk('sem a descrição, segue o anexo', r.codigo === '200003');
+
+console.log('O regime de bares e restaurantes (CNAE 56)');
+const bares = { bares: true };
+r = classificarNcm('19059090', tab, { dfe: 'NFC-e', perfil: bares, descricao: 'PIZZA CALABRESA' });
+chk('o alimento: 200047, a conferir, com o NCM de alternativa', r.codigo === '200047' && r.situacao === 'conferir' && r.alternativas.length === 1 && r.alternativas[0].codigo === '000001', r);
+r = classificarNcm('22021000', tab, { dfe: 'NFC-e', perfil: bares });
+chk('o refrigerante: integral pelo NCM, com o 200047 de alternativa', r.codigo === '000001' && r.situacao === 'conferir' && r.alternativas[0].codigo === '200047', r);
+r = classificarNcm('22030000', tab, { dfe: 'NFC-e', perfil: bares });
+chk('a cerveja: integral, sem conferência', r.codigo === '000001' && r.situacao === 'ok', r);
+r = classificarNcm('', tab, { dfe: 'NFC-e', perfil: bares });
+chk('o item sem NCM no restaurante: 200047', r.codigo === '200047');
+
+console.log('Os serviços pelo item da LC 116');
+chk('o item da LC pelo código de tributação nacional', itemDaLc('171901') === '17.19' && itemDaLc('010301') === '1.03' && itemDaLc('990101') === '99.01.01' && itemDaLc('17') === '');
+r = classificarServico('171901', tab);
+chk('a contabilidade: 30%, sempre a conferir, com a integral de alternativa', r.codigo === '200052' && r.situacao === 'conferir' && r.alternativas.some(a => a.codigo === '000001') && /art\. 127/.test(r.motivo), r);
+r = classificarServico('040101', tab);
+chk('a medicina: 60%, sem conferência (o item tem uma classificação só)', r.codigo === '200029' && r.situacao === 'ok', r);
+r = classificarServico('140101', tab);
+chk('a que domina (3 vezes a seguinte): sem conferência, com a outra de alternativa', r.codigo === '000001' && r.situacao === 'ok' && r.alternativas.some(a => a.codigo === '200044'), r);
+r = classificarServico('160101', tab);
+chk('várias sem domínio: a de mais códigos NBS, a conferir, com a outra e a integral de alternativa', r.codigo === '400001' && r.situacao === 'conferir'
+  && r.alternativas.map(x => x.codigo).join() === '200021,000001', r);
+r = classificarServico('250101', tab);
+chk('o empate: a integral primeiro, a conferir', r.codigo === '000001' && r.situacao === 'conferir', r);
+r = classificarServico('', tab);
+chk('sem o código: atenção', r.situacao === 'atencao');
+r = classificarServico('070201', tab);
+chk('o item sem classificação na tabela: integral', r.codigo === '000001' && r.situacao === 'ok');
+
+console.log('As naturezas pelo CFOP');
+chk('as vendas', ['5102', '6102', '5405', '5101', '5551', '5656', '5933', '5124'].every(c => naturezaDaSaida(c) === 'venda'));
+chk('a exportação', naturezaDaSaida('7101') === 'exportacao' && naturezaDaSaida('7201') === 'devolucao');
+chk('bonificação, amostra, transferência e devolução', naturezaDaSaida('5910') === 'bonificacao' && naturezaDaSaida('6911') === 'amostra'
+  && naturezaDaSaida('5152') === 'transferencia' && naturezaDaSaida('5202') === 'devolucao' && naturezaDaSaida('5411') === 'devolucao');
+chk('a remessa', naturezaDaSaida('5915') === 'remessa' && naturezaDaSaida('5949') === 'remessa');
+chk('a finalidade 4 é devolução', naturezaDaSaida('5102', 4) === 'devolucao');
+chk('a compra pelo CFOP do fornecedor', naturezaDaCompra('5102') === 'compra' && naturezaDaCompra('6405') === 'compra' && naturezaDaCompra('5910') === 'bonificacao' && naturezaDaCompra('5915') === 'remessa');
+chk('a compra pela nota de entrada própria (1556 é uso e consumo; 1202 a devolução de venda)', naturezaDaCompra('1556') === 'compra' && naturezaDaCompra('1102') === 'compra'
+  && naturezaDaCompra('1202') === 'devolucao' && naturezaDaCompra('1411') === 'devolucao' && naturezaDaCompra('3102') === 'importacao');
+const nota55 = { modelo: '55', finalidade: 1 };
+chk('a saída classificada pelo CFOP', classificarSaida({ cfop: '7101', ncm: '02011000' }, nota55, tab).codigo === '410004'
+  && classificarSaida({ cfop: '5910', ncm: '02011000' }, nota55, tab).codigo === '410001'
+  && classificarSaida({ cfop: '5152', ncm: '02011000' }, nota55, tab).codigo === '410002'
+  && classificarSaida({ cfop: '5915', ncm: '02011000' }, nota55, tab).situacao === 'conferir');
+chk('a venda vai pelo NCM', classificarSaida({ cfop: '5102', ncm: '02011000' }, nota55, tab).codigo === '200003');
+chk('a NFS-e vai pelo serviço', classificarSaida({ codigo: '171901' }, { modelo: 'nfse' }, tab).codigo === '200052');
+
+console.log('O regime do fornecedor e o crédito');
+const EMP = '11222333000181';
+chk('o regime pelo CRT', regimeDoFornecedor({ emit_doc: '99888777000166', emit_crt: 3 }, EMP) === 'normal'
+  && regimeDoFornecedor({ emit_doc: '99888777000166', emit_crt: 1 }, EMP) === 'simples' && regimeDoFornecedor({ emit_doc: '99888777000166', emit_crt: 4 }, EMP) === 'mei'
+  && regimeDoFornecedor({ emit_doc: '99888777000166', emit_crt: null }, EMP) === 'desconhecido');
+chk('a nota de entrada própria do produtor pessoa física', regimeDoFornecedor({ emit_doc: EMP, dest_doc: '12345678909' }, EMP) === 'pf');
+chk('o fornecedor pessoa física que emitiu', regimeDoFornecedor({ emit_doc: '12345678909', emit_crt: 1 }, EMP) === 'pf');
+const aliq = { cbs: 10, ibs: 1 };
+const item = { valor_total: 1000, desconto: 100, icms_valor: 150, cfop: '5102', ncm: '84713012' };
+const integral = classificarNcm('84713012', tab);
+let c = creditoDoItem({ item, nota: { modelo: '55' }, classe: integral, aliq, regime: 'normal' });
+chk('a base sem o desconto e o ICMS', c.base === 750, c);
+chk('o regime normal: o crédito cheio', perto(c.cheio, 82.5) && c.estimado === c.cheio && c.maximo === c.cheio && c.aliquota === 11, c);
+c = creditoDoItem({ item, nota: { modelo: '55' }, classe: integral, aliq, regime: 'simples' });
+chk('o Simples: 15% estimado, o cheio de máximo', perto(c.estimado, 82.5 * FRACAO_SIMPLES) && perto(c.maximo, 82.5) && /Simples/.test(c.motivo), c);
+c = creditoDoItem({ item, nota: { modelo: '55' }, classe: integral, aliq, regime: 'mei' });
+chk('o MEI: nada', c.estimado === 0 && c.maximo === 0 && c.semCredito, c);
+c = creditoDoItem({ item, nota: { modelo: '55' }, classe: integral, aliq, regime: 'pf' });
+chk('a pessoa física: nada, com o aviso do crédito presumido', c.estimado === 0 && c.presumido === true && /168 a 171/.test(c.motivo), c);
+c = creditoDoItem({ item: { ...item, ncm: '34011190' }, nota: { modelo: '55' }, classe: classificarNcm('34011190', tab), aliq, regime: 'normal' });
+chk('a compra com redução de 60%: 40% da alíquota', perto(c.aliquota, 4.4) && perto(c.cheio, 33), c);
+c = creditoDoItem({ item: { ...item, ncm: '02011000' }, nota: { modelo: '55' }, classe: classificarNcm('02011000', tab), aliq, regime: 'normal' });
+chk('a compra com alíquota zero: sem crédito', c.estimado === 0 && c.semCredito && /alíquota zero/.test(c.motivo), c);
+c = creditoDoItem({ item: { ...item, cfop: '5910' }, nota: { modelo: '55' }, classe: integral, aliq, regime: 'normal' });
+chk('a bonificação: não é compra', c.estimado === 0 && /Bonificação/.test(c.motivo), c);
+c = creditoDoItem({ item: { ...item, ncm: '27101259' }, nota: { modelo: '55' }, classe: integral, aliq, regime: 'normal' });
+chk('o combustível: fora da estimativa', c.estimado === 0 && /monofásico/.test(c.motivo), c);
+c = creditoDoItem({ item: { ...item, ncm: '22030000' }, nota: { modelo: '55' }, classe: integral, aliq, regime: 'normal' });
+chk('a bebida alcoólica fora do comércio: uso pessoal', c.estimado === 0 && /art\. 57/.test(c.motivo), c);
+c = creditoDoItem({ item: { ...item, ncm: '22030000' }, nota: { modelo: '55' }, classe: integral, aliq, regime: 'normal', comercio: true });
+chk('no comércio, é revenda: dá crédito', perto(c.estimado, 82.5), c);
+c = creditoDoItem({ item: { valor_total: 500, codigo: '171901' }, nota: { modelo: 'nfse' }, classe: classificarServico('171901', tab), aliq, regime: 'normal' });
+chk('o serviço tomado: a base sem ISS, a redução de 30%', c.base === 500 && perto(c.aliquota, 7.7) && perto(c.cheio, 38.5), c);
+c = creditoDoItem({ item: { ...item, cfop: '3102' }, nota: { modelo: '55' }, classe: integral, aliq, regime: 'desconhecido' });
+chk('a importação: o crédito cheio do desembaraço', perto(c.estimado, 82.5) && /desembaraço/.test(c.motivo), c);
+
+console.log('Os meses');
+chk('o mês da nota: a venda pela emissão, a compra pela entrada, a NFS-e pela competência',
+  mesDaNota({ tipo: 'saida', data_emissao: '2026-10-31', data_entrada: '2026-11-02' }) === '2026-10'
+  && mesDaNota({ tipo: 'entrada', data_emissao: '2026-10-31', data_entrada: '2026-11-02' }) === '2026-11'
+  && mesDaNota({ tipo: 'entrada', data_emissao: '2026-10-31' }) === '2026-10'
+  && mesDaNota({ tipo: 'saida', modelo: 'nfse', data_emissao: '2026-11-03', data_competencia: '2026-10-01' }) === '2026-10');
+chk('os meses do período', JSON.stringify(mesesEntre('2026-11', '2027-01')) === '["2026-11","2026-12","2027-01"]' && mesesEntre('2026-12', '2026-11').length === 0);
+chk('o período padrão: os 3 meses fechados', JSON.stringify(periodoPadrao('2026-12-17')) === '{"de":"2026-09","ate":"2026-11"}'
+  && JSON.stringify(periodoPadrao('2027-02-03')) === '{"de":"2026-11","ate":"2027-01"}');
+
+console.log('A análise inteira');
+const notas = [
+  { id: 'v1', modelo: '55', tipo: 'saida', status: 'autorizada', data_emissao: '2026-10-05', emit_doc: EMP, dest_doc: '44555666000177', finalidade: 1 },
+  { id: 'v2', modelo: '65', tipo: 'saida', status: 'autorizada', data_emissao: '2026-10-06', emit_doc: EMP, dest_doc: null },
+  { id: 'v3', modelo: '55', tipo: 'saida', status: 'cancelada', data_emissao: '2026-10-07', emit_doc: EMP },
+  { id: 'v4', modelo: '55', tipo: 'saida', status: 'autorizada', data_emissao: '2026-08-07', emit_doc: EMP },
+  { id: 's1', modelo: 'nfse', tipo: 'saida', status: 'autorizada', data_emissao: '2026-11-03', data_competencia: '2026-10-31', emit_doc: EMP, dest_doc: '44555666000177' },
+  { id: 'c1', modelo: '55', tipo: 'entrada', status: 'autorizada', data_emissao: '2026-09-29', data_entrada: '2026-10-02', emit_doc: '99888777000166', emit_nome: 'DISTRIBUIDORA NORMAL', emit_crt: 3 },
+  { id: 'c2', modelo: '55', tipo: 'entrada', status: 'autorizada', data_emissao: '2026-10-10', emit_doc: '88777666000155', emit_nome: 'LOJA DO SIMPLES', emit_crt: 1 },
+  { id: 'c3', modelo: '55', tipo: 'entrada', status: 'autorizada', data_emissao: '2026-10-11', emit_doc: '77666555000144', emit_nome: 'MEI DA ESQUINA', emit_crt: 4 },
+  { id: 'c4', modelo: '55', tipo: 'entrada', status: 'autorizada', data_emissao: '2026-10-12', emit_doc: EMP, dest_doc: '12345678909', dest_nome: 'PRODUTOR', tp_nf: 0 },
+  { id: 'c5', modelo: 'nfse', tipo: 'entrada', status: 'autorizada', data_emissao: '2026-10-20', emit_doc: '66555444000133', emit_nome: 'CONTABILIDADE', emit_crt: 3 },
+];
+const itens = [
+  { documento_id: 'v1', codigo: 'A1', descricao: 'CARNE BOVINA KG', ncm: '02011000', cfop: '5102', valor_total: 1000, quantidade: 10 },
+  { documento_id: 'v1', codigo: 'A2', descricao: 'NOTEBOOK', ncm: '84713012', cfop: '5102', valor_total: 3000, quantidade: 1 },
+  { documento_id: 'v1', codigo: 'A3', descricao: 'BRINDE', ncm: '84713012', cfop: '5910', valor_total: 50, quantidade: 1 },
+  { documento_id: 'v2', codigo: 'A1', descricao: 'CARNE BOVINA KG', ncm: '02011000', cfop: '5102', valor_total: 500, desconto: 20, quantidade: 5 },
+  { documento_id: 'v2', codigo: 'A4', descricao: 'BISCOITO RECHEADO', ncm: '19059090', cfop: '5102', valor_total: 100, quantidade: 20 },
+  { documento_id: 'v3', codigo: 'A1', descricao: 'CARNE BOVINA KG', ncm: '02011000', cfop: '5102', valor_total: 9999 },
+  { documento_id: 'v4', codigo: 'A1', descricao: 'CARNE BOVINA KG', ncm: '02011000', cfop: '5102', valor_total: 8888 },
+  { documento_id: 's1', codigo: '171901', descricao: 'Assessoria contábil', valor_total: 2000 },
+  { documento_id: 'c1', codigo: 'X', descricao: 'NOTEBOOK', ncm: '84713012', cfop: '5102', valor_total: 2000, icms_valor: 240 },
+  { documento_id: 'c1', codigo: 'Y', descricao: 'CARNE', ncm: '02011000', cfop: '5102', valor_total: 800 },
+  { documento_id: 'c2', codigo: 'Z', descricao: 'SABONETE', ncm: '34011190', cfop: '5102', valor_total: 1000 },
+  { documento_id: 'c3', codigo: 'W', descricao: 'SERVIÇO', ncm: '84713012', cfop: '5102', valor_total: 300 },
+  { documento_id: 'c4', codigo: 'K', descricao: 'MILHO', ncm: '10059010', cfop: '1102', valor_total: 700 },
+  { documento_id: 'c5', codigo: '171901', descricao: 'Honorários', valor_total: 600 },
+];
+const a = analisar({ notas, itens, tabela: tab, aliq, empresa: { documento: EMP, cnae: '4711302', regime: 'simples' }, periodo: { de: '2026-10', ate: '2026-10' } });
+chk('a cancelada e a fora do período ficam de fora', a.fora.canceladas === 1 && a.fora.foraDoPeriodo === 1, a.fora);
+const carne = a.vendas.produtos.find(p => p.codigo === 'A1');
+chk('os produtos juntam as notas (o desconto sai do valor)', carne && carne.valor === 1480 && carne.notas === 2 && carne.dfes.length === 2 && carne.classe.codigo === '200003', carne);
+chk('o NCM de "outros" pela descrição', a.vendas.produtos.find(p => p.codigo === 'A4')?.classe.codigo === '000001');
+chk('a bonificação fica nas outras saídas', a.vendas.outras.length === 1 && a.vendas.outras[0].classe.codigo === '410001' && !a.vendas.produtos.some(p => p.codigo === 'A3'));
+chk('o serviço prestado pela competência (emitido em novembro)', a.vendas.servicos.length === 1 && a.vendas.servicos[0].lc === '17.19' && a.vendas.servicos[0].valor === 2000);
+chk('o total das vendas (sem a bonificação)', a.vendas.total === 1480 + 3000 + 100 + 2000, a.vendas.total);
+chk('a conta do que precisa conferir', a.vendas.conferir === 2, a.vendas.conferir);
+chk('para quem vendeu: a empresa (CNPJ) e o consumidor', a.vendas.para.empresas === 1000 + 3000 + 2000 && a.vendas.para.pessoas === 480 + 100, a.vendas.para);
+chk('o tratamento das vendas soma 100%', perto(a.vendas.porTratamento.reduce((s, t) => s + t.pct, 0), 100) || Math.abs(a.vendas.porTratamento.reduce((s, t) => s + t.pct, 0) - 100) < 0.05, a.vendas.porTratamento);
+const fNormal = a.compras.fornecedores.find(f => f.nome === 'DISTRIBUIDORA NORMAL');
+chk('o fornecedor normal pela entrada de outubro: o notebook dá crédito, a carne não', fNormal && perto(fNormal.estimado, (2000 - 240) * 0.11) && fNormal.semCredito === 800, fNormal);
+const fSimples = a.compras.fornecedores.find(f => f.nome === 'LOJA DO SIMPLES');
+chk('o do Simples: 15% de 40% da alíquota', fSimples && perto(fSimples.estimado, 1000 * 0.044 * FRACAO_SIMPLES) && perto(fSimples.maximo, 44), fSimples);
+chk('o MEI: nada', a.compras.fornecedores.find(f => f.nome === 'MEI DA ESQUINA').maximo === 0);
+const prod = a.compras.fornecedores.find(f => f.doc === '12345678909');
+chk('o produtor da nota de entrada própria: pessoa física, com o crédito presumido', prod && prod.regime === 'pf' && prod.presumido && prod.nome === 'PRODUTOR', prod);
+const cont = a.compras.fornecedores.find(f => f.nome === 'CONTABILIDADE');
+chk('o serviço tomado: 30% de redução', cont && perto(cont.estimado, 600 * 0.077), cont);
+chk('as somas por regime batem com o total', perto(a.compras.porRegime.reduce((s, e) => s + e.estimado, 0), a.compras.total.estimado));
+chk('a média do mês (1 mês)', a.compras.meses === 1 && a.compras.porMes.estimado === a.compras.total.estimado);
+chk('o aviso do Simples (sem crédito no regime de hoje)', a.avisos.some(t => /Simples Nacional/.test(t)));
+const vazio = analisar({ notas: [], itens: [], tabela: tab, empresa: {}, periodo: { de: '2026-10', ate: '2026-12' } });
+chk('sem notas: os avisos de importar e de compras', vazio.avisos.length === 2 && vazio.compras.meses === 3);
+
+console.log('Os textos');
+chk('o NCM com os pontos', ncmComPontos('02011000') === '0201.10.00' && ncmComPontos('1905') === '1905');
+chk('o dinheiro', brl(1234.5) === '1.234,50');
+
+console.log(falhas ? `\n${falhas} falha(s)` : '\nTudo certo.');
+process.exit(falhas ? 1 : 0);

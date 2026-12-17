@@ -20,7 +20,7 @@ export const PAINEIS = {
   ] },
   'fiscal.html': { nome: 'Fiscal', modulos: [
     ['fiscal-tarefas.html', 'Tarefas'], ['fator-r.html', 'Fator R'], ['fiscal-reforma.html', 'Reforma Tributária'],
-    ['fiscal-comparativo.html', 'Comparativo tributário'], ['fiscal-regularizacao.html', 'Regularizações'], ['fiscal-obrigacoes.html', 'Obrigações'],
+    ['fiscal-comparativo.html', 'Comparativo tributário'], ['fiscal-analisador.html', 'Analisador de notas'], ['fiscal-regularizacao.html', 'Regularizações'], ['fiscal-obrigacoes.html', 'Obrigações'],
     ['fiscal-destda.html', 'Conferência SEDIF/DeSTDA'], ['fiscal-nfse-tomadas.html', 'NFS-e tomadas'], ['fiscal-nfse-prestadas.html', 'NFS-e prestadas'],
     ['fiscal-clientes.html', 'Análise por cliente'], ['fiscal-relatorios.html', 'Relatórios'],
   ] },

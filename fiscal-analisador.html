@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fiscal — Analisador de notas — Macedo & Reis</title>
+  <link rel="icon" href="assets/favicon.ico">
+  <link rel="stylesheet" href="assets/css/style.css">
+  <script type="module" src="assets/js/auth-guard.js"></script>
+  <style>
+    .page-header { max-width:920px; }
+    .an-sec { background:var(--fill-1); border:1px solid var(--line); border-radius:14px; padding:18px 20px; margin-bottom:18px; }
+    .an-sec h2 { font-size:15px; margin:0 0 12px; color:var(--text); }
+    .an-topo { display:flex; align-items:flex-end; gap:14px; flex-wrap:wrap; }
+    .an-topo label { display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px; }
+    .an-emp { flex:1; min-width:240px; }
+    .an-emp .input { width:100%; }
+    .an-topo input[type=month] { width:170px; }
+    .an-info { font-size:12.5px; color:var(--text-muted); margin:12px 0 0; line-height:1.5; }
+    .an-info a { color:var(--brand-light); }
+    .an-info.an-warn { color:var(--warn); }
+    .an-info:empty { display:none; }
+    .an-msg { font-size:13px; margin:10px 0 0; min-height:0; }
+    .an-msg:empty { display:none; }
+    .an-ok { color:var(--ok); } .an-err { color:var(--err); } .an-warn { color:var(--warn); }
+    /* a importação dos XML */
+    .an-imp { margin-top:14px; border-top:1px dashed var(--line); padding-top:14px; }
+    .an-drop { border:2px dashed var(--line-strong); border-radius:12px; padding:14px 18px; text-align:center; color:var(--text-muted); cursor:pointer; transition:border-color .15s, background .15s; font-size:14px; }
+    .an-drop:hover, .an-drop:focus-visible, .an-drop.is-over { border-color:var(--brand-primary); background:rgba(91,130,166,.08); color:var(--brand-pale); outline:none; }
+    .an-drop b { color:var(--text); }
+    .an-drop small { display:block; font-size:12.5px; margin-top:2px; }
+    .an-acoes { display:flex; gap:10px; align-items:center; margin-top:10px; flex-wrap:wrap; }
+    .an-acoes .btn[hidden] { display:none; }   /* o display do .btn venceria o hidden */
+    .an-bar { height:8px; background:var(--fill-2); border-radius:6px; overflow:hidden; margin-top:10px; }
+    .an-fill { height:100%; width:0%; background:var(--brand-primary); border-radius:6px; transition:width .2s; }
+    /* o resumo */
+    .an-cards { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:12px; margin-bottom:14px; }
+    .an-card { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:12px 14px; display:flex; flex-direction:column; gap:3px; min-width:0; }
+    .an-card .an-num { font-size:20px; font-weight:700; color:var(--text); font-variant-numeric:tabular-nums; line-height:1.15; overflow-wrap:anywhere; }
+    .an-card .an-lbl { font-size:12px; color:var(--text-muted); }
+    .an-card .an-sub { font-size:12px; color:var(--text-muted); }
+    .an-card.an-card-warn .an-num { color:var(--warn); }
+    .an-card.an-card-ok .an-num { color:var(--ok); }
+    @media (max-width:860px){ .an-cards { grid-template-columns:1fr 1fr; } }
+    .an-mix { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 12px; }
+    .an-mix span { font-size:12px; padding:3px 10px; border-radius:999px; border:1px solid var(--line); color:var(--text-muted); background:var(--surface); }
+    .an-mix b { color:var(--text); font-weight:600; }
+    .an-avisos { margin:0 0 14px; padding:10px 14px; border:1px solid rgba(227,179,65,.35); border-radius:10px; background:rgba(227,179,65,.07); font-size:13px; color:var(--text); line-height:1.5; }
+    .an-avisos:empty { display:none; }
+    .an-avisos p { margin:0; } .an-avisos p + p { margin-top:6px; }
+    /* as abas */
+    .an-abas { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
+    .an-aba { font:inherit; font-size:13px; padding:7px 14px; border-radius:999px; border:1px solid var(--line); background:var(--surface); color:var(--text-muted); cursor:pointer; }
+    .an-aba[aria-selected="true"] { border-color:var(--brand-primary); background:rgba(91,130,166,.14); color:var(--text); }
+    .an-aba:focus-visible { outline:2px solid var(--text); outline-offset:2px; }
+    .an-aba .an-n { font-variant-numeric:tabular-nums; margin-left:4px; color:var(--brand-light); }
+    .an-filtros { display:flex; gap:14px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }
+    .an-filtros .input { width:280px; max-width:100%; }
+    .an-filtros label.an-chk { font-size:13px; color:var(--text); display:flex; gap:6px; align-items:center; cursor:pointer; }
+    .an-nota { font-size:12.5px; color:var(--text-muted); margin:8px 0 0; line-height:1.5; }
+    /* as tabelas: rolam de lado no celular (regra 2a: fora do cartão) */
+    .an-tab { overflow-x:auto; border:1px solid var(--line); border-radius:12px; background:var(--surface); }
+    table.an { border-collapse:collapse; width:100%; font-size:12.5px; min-width:900px; }
+    table.an th { text-align:left; color:var(--brand-light); font-weight:600; font-size:11px; padding:8px 10px; border-bottom:1px solid var(--line); white-space:nowrap; vertical-align:bottom; }
+    table.an td { padding:7px 10px; border-bottom:1px solid var(--line); color:var(--text); vertical-align:top; }
+    table.an th.num, table.an td.num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+    table.an td small { color:var(--text-muted); display:block; }
+    table.an tfoot td { font-weight:600; border-bottom:none; }
+    table.an tr.an-det > td { background:var(--fill-1); padding:10px 14px 12px 34px; }
+    .an-abre { all:unset; cursor:pointer; display:flex; gap:6px; align-items:baseline; color:var(--text); font-weight:600; }
+    .an-abre::before { content:'▸'; color:var(--brand-light); display:inline-block; transition:transform .15s; }
+    .an-abre[aria-expanded="true"]::before { transform:rotate(90deg); }
+    .an-abre:focus-visible { outline:2px solid var(--text); outline-offset:2px; border-radius:4px; }
+    .an-cod { font-family:inherit; font-variant-numeric:tabular-nums; white-space:nowrap; }
+    .an-sit { font-size:11px; padding:2px 8px; border-radius:999px; border:1px solid var(--line); white-space:nowrap; }
+    .an-sit-ok { color:var(--ok); border-color:rgba(63,176,122,.45); }
+    .an-sit-conferir { color:var(--warn); border-color:rgba(227,179,65,.5); }
+    .an-sit-atencao { color:var(--err); border-color:rgba(229,83,75,.5); }
+    .an-det-motivo { margin:0 0 6px; font-size:13px; line-height:1.5; }
+    .an-det-anexo { margin:0 0 6px; font-size:12.5px; color:var(--text-muted); line-height:1.5; }
+    .an-det-alts { margin:4px 0 0; padding-left:18px; font-size:12.5px; line-height:1.55; }
+    .an-det table.an { min-width:700px; }
+    .an-mais { margin-top:10px; }
+    .an-vazio { padding:18px 16px; color:var(--text-muted); font-size:13.5px; }
+    .an-rodape { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:18px; }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="topbar-brand">
+        <div class="topbar-logo"><img src="assets/logo-mr.png" alt="Macedo & Reis" width="32" height="32" style="display:block;object-fit:contain;"></div>
+        <div class="topbar-name">Macedo <span>&</span> Reis</div>
+      </div>
+      <div class="topbar-actions">
+        <div class="user-chip"><div class="user-avatar" id="userAvatar">—</div><span id="userName">Carregando…</span></div>
+        <button class="btn btn-ghost btn-sm" id="btnLogout">Sair</button>
+      </div>
+    </header>
+
+    <!-- O analisador de notas (17/12/2026, o pedido do Diego, com o "pode começar" do Samuel): as vendas com o CST e o
+         cClassTrib sugeridos pela tabela oficial da Receita (rt_cclasstrib), e as compras com o crédito de CBS e IBS de 2027
+         pelo regime de cada fornecedor. As regras são as de assets/js/analisador-notas.js (puras, testadas no node), e o
+         relatório pro cliente, o de assets/js/analisador-pdf.js. -->
+    <main class="content">
+      <div class="page-header">
+        <div class="breadcrumb">
+          <a href="index.html">Painel central</a>
+          <span class="breadcrumb-sep">/</span>
+          <a href="fiscal.html">Fiscal</a>
+          <span class="breadcrumb-sep">/</span>
+          <span>Analisador de notas</span>
+        </div>
+        <div class="eyebrow">Fiscal</div>
+        <h1>Analisador de notas</h1>
+        <p>Escolha a empresa e o período: cada venda ganha o CST e o cClassTrib que a tabela oficial da Receita sugere para 2027, e cada compra, o crédito de CBS e IBS que pode dar, pelo regime do fornecedor. As notas são as do sistema (as compras que a ponte traz e as importadas); as vendas em NF-e e NFC-e entram pelos XML.</p>
+      </div>
+
+      <section class="an-sec" aria-labelledby="tEmp">
+        <h2 id="tEmp">A empresa e o período</h2>
+        <div class="an-topo">
+          <div class="an-emp">
+            <label for="emp">Empresa</label>
+            <input class="input" id="emp" placeholder="Nome, fantasia ou CNPJ" autocomplete="off">
+          </div>
+          <div><label for="de">De</label><input class="input" type="month" id="de"></div>
+          <div><label for="ate">Até</label><input class="input" type="month" id="ate"></div>
+          <button class="btn btn-primary" id="btnAnalisar" disabled>Analisar</button>
+        </div>
+        <p class="an-info" id="empInfo"></p>
+        <p class="an-info" id="base" role="status">Carregando a tabela oficial…</p>
+        <p class="an-msg" id="msg" role="status" aria-live="polite"></p>
+        <div class="an-bar" id="bar" hidden><div class="an-fill" id="fill"></div></div>
+
+        <div class="an-imp" id="imp" hidden>
+          <div class="an-drop" id="drop" role="button" tabindex="0" aria-describedby="arqs">
+            <b>Importar os XML das vendas (ou das compras) desta empresa</b>
+            <small>Arraste os .xml ou .zip aqui, ou clique para escolher: a nota de outra empresa é ignorada</small>
+            <input type="file" id="fileInput" multiple accept=".xml,.zip,text/xml,application/xml,application/zip" hidden>
+          </div>
+          <div class="an-acoes">
+            <span class="an-info" id="arqs" style="margin:0;"></span>
+            <button class="btn btn-primary btn-sm" id="btnImportar" hidden>Importar e analisar</button>
+            <button class="btn btn-ghost btn-sm" id="btnLimpar" hidden>Limpar</button>
+          </div>
+        </div>
+      </section>
+
+      <div id="res" hidden>
+        <div class="an-cards" id="cards"></div>
+        <div class="an-mix" id="mix" aria-label="As vendas por tratamento"></div>
+        <div class="an-avisos" id="avisos"></div>
+        <div class="an-abas" role="tablist" aria-label="O que mostrar" id="abas"></div>
+        <section id="painel" role="tabpanel" aria-live="polite"></section>
+        <div class="an-rodape">
+          <button class="btn btn-primary" id="btnPdf">Relatório para o cliente (PDF)</button>
+          <span class="an-msg" id="msgPdf" role="status" style="margin:0;"></span>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script type="module">
+    import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+    import { hojeLocal, formatDocumento } from './assets/js/utils.js';
+    import { ligarBuscaNoCadastro, nomeDoCadastro, COLS_CADASTRO } from './assets/js/cliente-cadastro.js';
+    import { importarLote } from './assets/js/importar-xml.js';
+    import { ALIQ_PADRAO, aliquotasDe, prepararTabela, analisar, periodoPadrao, mesesEntre, brl, ncmComPontos, rotuloDaNatureza,
+      ROTULO_REGIME } from './assets/js/analisador-notas.js';
+    import { relatorioDoAnalisador, nomeDoArquivo, periodoPorExtenso } from './assets/js/analisador-pdf.js';
+
+    const $ = id => document.getElementById(id);
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const semAcento = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const JSPDF = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+    const COLS_TABELA = 'codigo, cst, cst_descricao, descricao, reducao_cbs, reducao_ibs, credito_cbs, credito_ibs, dfe, ncm, lc116, anexo_itens, inicio, fim, base_versao, base_data';
+    const COLS_NOTA = 'id, modelo, tipo, tp_nf, finalidade, status, chave, numero, data_emissao, data_entrada, data_competencia, emit_doc, emit_nome, emit_uf, emit_crt, dest_doc, dest_nome, dest_uf, valor_total';
+    const COLS_ITEM = 'id, documento_id, n_item, codigo, descricao, ncm, cfop, quantidade, valor_total, desconto, icms_valor';
+    const MAX_MESES = 12;
+    const POR_PAGINA = 200;
+    const SIT = { ok: 'OK', conferir: 'Conferir', atencao: 'Atenção' };
+
+    let tab = null, aliq = ALIQ_PADRAO, empresa = null, caso = null, analise = null, usuario = '';
+    let aba = 'vendas', soConferir = false, busca = '', mostrar = POR_PAGINA, arquivos = [], rodando = false;
+    const abertos = new Set();
+
+    function msg(t, tipo){ const el = $('msg'); el.textContent = t || ''; el.className = 'an-msg' + (tipo ? ' an-' + tipo : ''); }
+    function progresso(n, m){ $('bar').hidden = !m; $('fill').style.width = m ? Math.min(100, Math.round(n / m * 100)) + '%' : '0%'; }
+    const mesFim = m => { const [a, mm] = m.split('-').map(Number); return `${m}-${String(new Date(a, mm, 0).getDate()).padStart(2, '0')}`; };
+    const mesVizinho = (m, d) => { let [a, mm] = m.split('-').map(Number); mm += d; while (mm < 1) { mm += 12; a--; } while (mm > 12) { mm -= 12; a++; } return `${a}-${String(mm).padStart(2, '0')}`; };
+    const mesValido = m => /^\d{4}-(0[1-9]|1[0-2])$/.test(m || '');
+
+    // ---------- a tabela oficial e as alíquotas ----------
+    async function carregarTabela(){
+      const [rt, rp] = await Promise.all([
+        supabase.from('rt_cclasstrib').select(COLS_TABELA).order('codigo'),
+        supabase.from('rt_parametros').select('valor').eq('chave', 'aliq_ref_2027').maybeSingle()
+      ]);
+      if (rt.error || !(rt.data || []).length) {
+        $('base').textContent = 'Não consegui ler a tabela oficial do cClassTrib: a análise não sai sem ela. Recarregue a página.';
+        $('base').classList.add('an-warn');
+        return false;
+      }
+      tab = prepararTabela(rt.data);
+      aliq = rp.error ? ALIQ_PADRAO : aliquotasDe(rp.data && rp.data.valor);
+      const data = String(tab.data || '').split('-').reverse().join('/');
+      $('base').textContent = `Tabela oficial da Receita: ${tab.porCodigo.size} classificações de 2027 (${[tab.versao, data ? 'de ' + data : ''].filter(Boolean).join(', ') || 'a calculadora da Reforma'}). Alíquotas de 2027: CBS ${String(aliq.cbs).replace('.', ',')}% e IBS ${String(aliq.ibs).replace('.', ',')}%.`;
+      return true;
+    }
+
+    // ---------- a empresa ----------
+    async function escolher(c){
+      empresa = null; caso = null; analise = null; $('res').hidden = true; abertos.clear();
+      const [rc, rk] = await Promise.all([
+        supabase.from('clientes').select(COLS_CADASTRO + ', cnae_principal').eq('id', c.id).maybeSingle(),
+        supabase.from('rt_casos').select('id, decisao, status').eq('cliente_id', c.id).order('atualizado_em', { ascending: false }).limit(1)
+      ]);
+      if (rc.error || !rc.data) { msg('Não consegui ler a empresa no cadastro.', 'err'); return; }
+      empresa = rc.data;
+      caso = (!rk.error && rk.data && rk.data[0]) || null;
+      $('emp').value = nomeDoCadastro(empresa);
+      desenharEmpresa();
+      $('imp').hidden = false;
+      $('btnAnalisar').disabled = !tab;
+      msg('');
+    }
+    const simples = () => /simples|mei/i.test(String(empresa?.regime_tributario || ''));
+    const porFora = () => !!(caso && caso.decisao === 'por_fora');
+    function desenharEmpresa(){
+      if (!empresa) { $('empInfo').textContent = ''; return; }
+      const partes = [];
+      if (empresa.documento) partes.push(esc(formatDocumento(empresa.documento)));
+      if (empresa.regime_tributario) partes.push(esc(empresa.regime_tributario));
+      if (empresa.cnae_principal) partes.push('CNAE ' + esc(empresa.cnae_principal));
+      if (caso) {
+        const t = caso.decisao === 'por_fora' ? 'Reforma: regime regular (por fora) em 2027' : caso.decisao === 'por_dentro' ? 'Reforma: no Simples (por dentro) em 2027' : 'Reforma: sem decisão';
+        partes.push(`<a href="fiscal-reforma.html#caso-${esc(caso.id)}">${t}</a>`);
+      }
+      partes.push(`<a href="clientes/editar.html?id=${esc(empresa.id)}">Ficha da empresa</a>`);
+      $('empInfo').innerHTML = partes.join(' · ');
+    }
+
+    // ---------- a leitura das notas e a análise ----------
+    async function analisarAgora(){
+      if (!empresa || !tab) return;
+      const de = $('de').value, ate = $('ate').value;
+      if (!mesValido(de) || !mesValido(ate) || de > ate) { msg('Escolha o período: o mês de início e o de fim, nessa ordem.', 'err'); return; }
+      if (mesesEntre(de, ate).length > MAX_MESES) { msg(`O período vai até ${MAX_MESES} meses.`, 'err'); return; }
+      const u = new URL(location.href); u.searchParams.set('empresa', empresa.id); u.searchParams.set('de', de); u.searchParams.set('ate', ate); history.replaceState(null, '', u);
+      $('btnAnalisar').disabled = true;
+      msg('Lendo as notas…');
+      try {
+        // um mês antes e um depois: a compra conta pela entrada e a NFS-e pela competência
+        const rn = await supabase.todasLinhas(() => supabase.from('nf_documentos').select(COLS_NOTA).eq('cliente_id', empresa.id)
+          .gte('data_emissao', mesVizinho(de, -1) + '-01').lte('data_emissao', mesFim(mesVizinho(ate, 1))).order('id'));
+        if (rn.error) throw new Error('as notas');
+        const notas = rn.data || [];
+        const ids = notas.map(n => n.id);
+        const itens = [];
+        const LOTE = 150;
+        for (let i = 0; i < ids.length; i += LOTE * 4) {
+          msg(`Lendo os itens das notas: ${Math.min(i, ids.length)} de ${ids.length}…`);
+          progresso(i, ids.length);
+          const lotes = [];
+          for (let k = i; k < Math.min(ids.length, i + LOTE * 4); k += LOTE) lotes.push(ids.slice(k, k + LOTE));
+          const rs = await Promise.all(lotes.map(l => supabase.todasLinhas(() => supabase.from('nf_itens').select(COLS_ITEM).in('documento_id', l).order('id'))));
+          for (const r of rs) { if (r.error) throw new Error('os itens das notas'); itens.push(...(r.data || [])); }
+        }
+        progresso(0, 0);
+        analise = analisar({ notas, itens, tabela: tab, aliq,
+          empresa: { documento: empresa.documento, cnae: empresa.cnae_principal, regime: empresa.regime_tributario, porFora: porFora() },
+          periodo: { de, ate } });
+        analise.periodo = { de, ate };
+        mostrar = POR_PAGINA; abertos.clear();
+        if (aba === 'servicos' && !analise.vendas.servicos.length) aba = 'vendas';
+        msg('');
+        desenhar();
+      } catch (e) {
+        progresso(0, 0);
+        msg(`Não consegui ler ${e.message || 'as notas'}. Tente de novo.`, 'err');
+      } finally {
+        $('btnAnalisar').disabled = false;
+      }
+    }
+
+    // ---------- o desenho ----------
+    function desenhar(){
+      const a = analise;
+      $('res').hidden = false;
+      const nVendas = a.vendas.produtos.length + a.vendas.servicos.length;
+      const meses = a.compras.meses;
+      $('cards').innerHTML = [
+        { num: 'R$ ' + brl(a.vendas.total), lbl: 'Vendas no período', sub: `${a.vendas.notas} ${a.vendas.notas === 1 ? 'nota' : 'notas'} · ${nVendas} ${nVendas === 1 ? 'item' : 'itens'}` },
+        { num: String(a.vendas.conferir), lbl: 'Itens a conferir', sub: a.vendas.conferir ? 'a classificação depende da descrição' : 'todos pelo código fiscal', cls: a.vendas.conferir ? 'an-card-warn' : 'an-card-ok' },
+        { num: 'R$ ' + brl(a.compras.total.valor), lbl: 'Compras no período', sub: `${a.compras.fornecedores.length} ${a.compras.fornecedores.length === 1 ? 'fornecedor' : 'fornecedores'}` },
+        { num: 'R$ ' + brl(a.compras.total.estimado), lbl: 'Crédito de CBS e IBS (estimado)', sub: `${meses > 1 ? 'R$ ' + brl(a.compras.porMes.estimado) + ' por mês · ' : ''}até R$ ${brl(a.compras.total.maximo)}` }
+      ].map(c => `<div class="an-card ${c.cls || ''}"><span class="an-num">${esc(c.num)}</span><span class="an-lbl">${esc(c.lbl)}</span><span class="an-sub">${esc(c.sub)}</span></div>`).join('');
+      $('mix').innerHTML = a.vendas.porTratamento.map(t => `<span>${esc(t.rotulo)}: <b>R$ ${esc(brl(t.valor))}</b> (${esc(String(t.pct.toFixed(1)).replace('.', ','))}%)</span>`).join('')
+        + (a.vendas.total ? `<span>Para empresas: <b>${esc(String((a.vendas.para.empresas / a.vendas.total * 100).toFixed(0)))}%</b> das vendas</span>` : '');
+      const avisos = [...a.avisos];
+      if (a.fora.canceladas) avisos.push(`${a.fora.canceladas} ${a.fora.canceladas === 1 ? 'nota cancelada ou denegada ficou' : 'notas canceladas ou denegadas ficaram'} de fora.`);
+      $('avisos').innerHTML = avisos.map(t => `<p>${esc(t)}</p>`).join('');
+      const abas = [
+        { id: 'vendas', t: 'Vendas de produtos', n: a.vendas.produtos.length },
+        { id: 'servicos', t: 'Serviços prestados', n: a.vendas.servicos.length },
+        { id: 'compras', t: 'Compras e crédito', n: a.compras.fornecedores.length },
+        { id: 'outras', t: 'Outras saídas', n: a.vendas.outras.length }
+      ];
+      $('abas').innerHTML = abas.map(x => `<button type="button" class="an-aba" role="tab" id="aba-${x.id}" aria-controls="painel" aria-selected="${x.id === aba}" data-aba="${x.id}">${esc(x.t)}<span class="an-n">${x.n}</span></button>`).join('');
+      $('abas').querySelectorAll('[data-aba]').forEach(b => b.addEventListener('click', () => { aba = b.dataset.aba; mostrar = POR_PAGINA; desenhar(); }));
+      $('painel').setAttribute('aria-labelledby', 'aba-' + aba);
+      if (aba === 'vendas') painelVendas(a.vendas.produtos, 'produtos');
+      else if (aba === 'servicos') painelVendas(a.vendas.servicos, 'servicos');
+      else if (aba === 'compras') painelCompras();
+      else painelOutras();
+    }
+
+    function filtros(total, conferir){
+      return `<div class="an-filtros">
+        <input type="search" class="input" id="fBusca" placeholder="Descrição, código ou NCM" value="${esc(busca)}" aria-label="Buscar">
+        <label class="an-chk"><input type="checkbox" id="fConferir" ${soConferir ? 'checked' : ''}> Só o que precisa conferir (${conferir})</label>
+        <span class="an-info" style="margin:0;">${total} na lista</span>
+      </div>`;
+    }
+    function ligarFiltros(){
+      const b = $('fBusca'), c = $('fConferir');
+      if (b) b.addEventListener('input', () => { busca = b.value; mostrar = POR_PAGINA; desenhar(); const nb = $('fBusca'); if (nb) { nb.focus(); nb.setSelectionRange(nb.value.length, nb.value.length); } });
+      if (c) c.addEventListener('change', () => { soConferir = c.checked; mostrar = POR_PAGINA; desenhar(); $('fConferir')?.focus(); });
+    }
+    const passa = (g, campos) => {
+      if (soConferir && g.classe.situacao === 'ok') return false;
+      if (!busca.trim()) return true;
+      const alvo = semAcento(campos.join(' '));
+      return semAcento(busca).split(/\s+/).filter(Boolean).every(p => alvo.includes(p));
+    };
+    function detalhe(c){
+      const alts = (c.alternativas || []).map(x => `<li><b class="an-cod">${esc(x.codigo)}</b> ${esc(x.tratamento)}: ${esc(x.quando)}<small>${esc(x.descricao)}${x.anexo ? ' (item ' + esc(x.anexo) + ')' : ''}</small></li>`).join('');
+      return `<p class="an-det-motivo">${esc(c.motivo)}</p>
+        <p class="an-det-anexo"><b>${esc(c.codigo)}</b>: ${esc(c.descricao)}${c.anexo ? ` · item ${esc(c.anexo)} do anexo${c.anexoTexto ? ': ' + esc(c.anexoTexto) : ''}` : ''}</p>
+        ${alts ? `<p class="an-det-anexo" style="margin-bottom:0;">Outras classificações possíveis:</p><ul class="an-det-alts">${alts}</ul>` : ''}`;
+    }
+    const situacao = s => `<span class="an-sit an-sit-${esc(s)}">${esc(SIT[s] || s)}</span>`;
+
+    function painelVendas(lista, tipo){
+      const produtos = tipo === 'produtos';
+      if (!lista.length) {
+        $('painel').innerHTML = `<div class="an-tab"><div class="an-vazio">${produtos ? 'Nenhuma venda de produto no período. Importe os XML das NF-e e NFC-e de venda no quadro acima.' : 'Nenhuma NFS-e prestada no período.'}</div></div>`;
+        return;
+      }
+      const filtrada = lista.filter(g => passa(g, [g.descricao, g.codigo, g.ncm, g.lc || '', g.classe.codigo]));
+      const conferir = lista.filter(g => g.classe.situacao !== 'ok').length;
+      const vis = filtrada.slice(0, mostrar);
+      const linhas = vis.map(g => {
+        const k = tipo + '|' + g.chave, aberto = abertos.has(k);
+        const id = 'det-' + tipo + '-' + lista.indexOf(g);
+        return `<tr>
+          <td><button type="button" class="an-abre" aria-expanded="${aberto}" aria-controls="${id}" data-k="${esc(k)}">${esc(g.descricao || g.codigo || 'Sem descrição')}</button><small>${produtos ? (g.codigo ? 'Código ' + esc(g.codigo) + ' · ' : '') + esc(g.dfes.join(', ')) + ' · CFOP ' + esc(g.cfops.join(', ')) : 'Código ' + esc(g.codigo) + (g.lc ? ' · item ' + esc(g.lc) + ' da LC 116' : '')}</small></td>
+          <td class="an-cod">${produtos ? esc(ncmComPontos(g.ncm) || 'sem NCM') : esc(g.lc || '—')}</td>
+          <td class="num">${esc(brl(g.valor))}<small>${g.notas} ${g.notas === 1 ? 'nota' : 'notas'}</small></td>
+          <td class="an-cod">${esc(g.classe.cst)} · <b>${esc(g.classe.codigo)}</b></td>
+          <td>${esc(g.classe.tratamento)}</td>
+          <td>${situacao(g.classe.situacao)}</td>
+        </tr>
+        <tr class="an-det" id="${id}" ${aberto ? '' : 'hidden'}><td colspan="6">${aberto ? detalhe(g.classe) : ''}</td></tr>`;
+      }).join('');
+      $('painel').innerHTML = filtros(filtrada.length, conferir) + `<div class="an-tab"><table class="an">
+        <thead><tr><th>${produtos ? 'Produto' : 'Serviço'}</th><th>${produtos ? 'NCM' : 'Item da LC'}</th><th class="num">Vendido (R$)</th><th>CST · cClassTrib</th><th>Tratamento</th><th>Situação</th></tr></thead>
+        <tbody>${linhas || '<tr><td colspan="6" class="an-vazio">Nada com esse filtro.</td></tr>'}</tbody>
+        <tfoot><tr><td>Total da lista</td><td></td><td class="num">${esc(brl(filtrada.reduce((s, g) => s + g.valor, 0)))}</td><td colspan="3"></td></tr></tfoot>
+      </table></div>`
+        + (filtrada.length > vis.length ? `<button class="btn btn-ghost btn-sm an-mais" id="btnMais">Mostrar mais ${Math.min(POR_PAGINA, filtrada.length - vis.length)} (de ${filtrada.length - vis.length})</button>` : '')
+        + `<p class="an-nota">A sugestão sai da tabela oficial pelo ${produtos ? 'NCM do produto (e, no NCM de "outros", pela descrição)' : 'código de tributação nacional do serviço (o item da LC 116)'}. Clique no nome para ver o porquê, o texto do anexo e as outras classificações possíveis.</p>`;
+      ligarFiltros();
+      ligarAbre(lista, tipo);
+      $('btnMais')?.addEventListener('click', () => { mostrar += POR_PAGINA; desenhar(); });
+    }
+    function ligarAbre(lista, tipo){
+      $('painel').querySelectorAll('.an-abre').forEach(b => b.addEventListener('click', () => {
+        const k = b.dataset.k;
+        if (abertos.has(k)) abertos.delete(k); else abertos.add(k);
+        const linha = $(b.getAttribute('aria-controls'));
+        const aberto = abertos.has(k);
+        b.setAttribute('aria-expanded', String(aberto));
+        if (!linha) return;
+        linha.hidden = !aberto;
+        if (aberto) {
+          if (tipo === 'compras') { const f = analise.compras.fornecedores.find(x => 'compras|' + (x.doc || x.nome) === k); linha.firstElementChild.innerHTML = f ? detalheFornecedor(f) : ''; }
+          else { const g = lista.find(x => tipo + '|' + x.chave === k); linha.firstElementChild.innerHTML = g ? detalhe(g.classe) : ''; }
+        }
+      }));
+    }
+
+    function detalheFornecedor(f){
+      const itens = f.itens.slice(0, 60).map(i => `<tr>
+        <td>${esc(i.descricao || i.codigo)}<small>${i.ncm ? 'NCM ' + esc(ncmComPontos(i.ncm)) : esc(i.codigo)} · ${esc(i.classe.codigo)} ${esc(i.classe.tratamento)}</small>${i.motivo ? `<small>${esc(i.motivo)}</small>` : ''}</td>
+        <td class="num">${esc(brl(i.valor))}</td><td class="num">${esc(brl(i.base))}</td>
+        <td class="num">${esc(String(i.aliquota).replace('.', ','))}%</td><td class="num">${esc(brl(i.estimado))}</td><td class="num">${esc(brl(i.maximo))}</td></tr>`).join('');
+      const motivos = f.motivos.map(m => `<li>${esc(m.motivo)} <small>(R$ ${esc(brl(m.valor))})</small></li>`).join('');
+      return `${motivos ? `<ul class="an-det-alts" style="margin:0 0 8px;">${motivos}</ul>` : ''}<div class="an-tab"><table class="an">
+        <thead><tr><th>Item</th><th class="num">Compras (R$)</th><th class="num">Base (R$)</th><th class="num">Alíquota</th><th class="num">Crédito estimado</th><th class="num">Até</th></tr></thead>
+        <tbody>${itens}</tbody></table></div>${f.itens.length > 60 ? `<p class="an-nota">E mais ${f.itens.length - 60} itens.</p>` : ''}`;
+    }
+    function painelCompras(){
+      const c = analise.compras;
+      if (!c.fornecedores.length) { $('painel').innerHTML = '<div class="an-tab"><div class="an-vazio">Nenhuma compra no período: as notas de entrada vêm da ponte (as empresas da SEDIF/DeSTDA), das NFS-e tomadas e dos XML importados.</div></div>'; return; }
+      const regimes = c.porRegime.map(e => `<tr><td>${esc(e.rotulo)}</td><td class="num">${e.fornecedores}</td><td class="num">${esc(brl(e.valor))}</td><td class="num">${esc(brl(e.estimado))}</td><td class="num">${esc(brl(e.maximo))}</td></tr>`).join('');
+      const lista = c.fornecedores.filter(f => !busca.trim() || semAcento([f.nome, f.doc].join(' ')).includes(semAcento(busca.trim())));
+      const vis = lista.slice(0, mostrar);
+      const linhas = vis.map((f, i) => {
+        const k = 'compras|' + (f.doc || f.nome), aberto = abertos.has(k), id = 'det-compras-' + i;
+        return `<tr>
+          <td><button type="button" class="an-abre" aria-expanded="${aberto}" aria-controls="${id}" data-k="${esc(k)}">${esc(f.nome || 'Sem nome')}</button><small>${f.doc ? esc(formatDocumento(f.doc)) + ' · ' : ''}${f.notas} ${f.notas === 1 ? 'nota' : 'notas'}${f.servico ? ' · serviço' : ''}${f.uf ? ' · ' + esc(f.uf) : ''}</small></td>
+          <td>${esc(ROTULO_REGIME[f.regime] || f.regime)}${f.presumido ? '<small>crédito presumido possível</small>' : ''}</td>
+          <td class="num">${esc(brl(f.valor))}${f.semCredito ? `<small>sem crédito: ${esc(brl(f.semCredito))}</small>` : ''}</td>
+          <td class="num">${esc(brl(f.estimado))}</td><td class="num">${esc(brl(f.maximo))}</td>
+        </tr><tr class="an-det" id="${id}" ${aberto ? '' : 'hidden'}><td colspan="5">${aberto ? detalheFornecedor(f) : ''}</td></tr>`;
+      }).join('');
+      $('painel').innerHTML = `<div class="an-tab" style="margin-bottom:14px;"><table class="an" style="min-width:640px;">
+          <thead><tr><th>Regime do fornecedor</th><th class="num">Fornecedores</th><th class="num">Compras (R$)</th><th class="num">Crédito estimado (R$)</th><th class="num">Crédito até (R$)</th></tr></thead>
+          <tbody>${regimes}</tbody>
+          <tfoot><tr><td>Total</td><td class="num">${c.fornecedores.length}</td><td class="num">${esc(brl(c.total.valor))}</td><td class="num">${esc(brl(c.total.estimado))}</td><td class="num">${esc(brl(c.total.maximo))}</td></tr></tfoot>
+        </table></div>
+        <div class="an-filtros"><input type="search" class="input" id="fBusca" placeholder="Buscar o fornecedor pelo nome ou CNPJ" value="${esc(busca)}" aria-label="Buscar o fornecedor"><span class="an-info" style="margin:0;">${lista.length} ${lista.length === 1 ? 'fornecedor' : 'fornecedores'}</span></div>
+        <div class="an-tab"><table class="an">
+          <thead><tr><th>Fornecedor</th><th>Regime</th><th class="num">Compras (R$)</th><th class="num">Crédito estimado (R$)</th><th class="num">Até (R$)</th></tr></thead>
+          <tbody>${linhas || '<tr><td colspan="5" class="an-vazio">Nada com esse filtro.</td></tr>'}</tbody>
+        </table></div>
+        ${lista.length > vis.length ? `<button class="btn btn-ghost btn-sm an-mais" id="btnMais">Mostrar mais</button>` : ''}
+        <p class="an-nota">O crédito é a CBS e o IBS de 2027 sobre a compra sem o ICMS, com a redução do produto. Do fornecedor do regime normal, o crédito é cheio; do Simples, a estimativa é a parte do DAS (15% do cheio), e o "até" é o cheio, se ele optar pelo regime regular; do MEI e da pessoa física, nenhum. A compra que não é compra (bonificação, remessa, devolução), o combustível e o produto de alíquota zero não dão crédito.</p>`;
+      ligarFiltros();
+      ligarAbre(null, 'compras');
+      $('btnMais')?.addEventListener('click', () => { mostrar += POR_PAGINA; desenhar(); });
+    }
+    function painelOutras(){
+      const lista = analise.vendas.outras;
+      if (!lista.length) { $('painel').innerHTML = '<div class="an-tab"><div class="an-vazio">Nenhuma saída que não seja venda (bonificação, remessa, devolução, transferência, exportação).</div></div>'; return; }
+      $('painel').innerHTML = `<div class="an-tab"><table class="an">
+        <thead><tr><th>Produto</th><th>Operação</th><th class="num">Valor (R$)</th><th>CST · cClassTrib</th><th>Situação</th></tr></thead>
+        <tbody>${lista.map(g => `<tr><td>${esc(g.descricao || g.codigo)}<small>${g.codigo ? 'Código ' + esc(g.codigo) + ' · ' : ''}CFOP ${esc(g.cfops.join(', '))}</small></td>
+          <td>${esc(rotuloDaNatureza(g.natureza))}</td><td class="num">${esc(brl(g.valor))}</td>
+          <td class="an-cod">${esc(g.classe.cst)} · <b>${esc(g.classe.codigo)}</b><small>${esc(g.classe.motivo)}</small></td><td>${situacao(g.classe.situacao)}</td></tr>`).join('')}</tbody>
+      </table></div>`;
+    }
+
+    // ---------- o relatório pro cliente ----------
+    function carregarScript(src){
+      return new Promise((ok, falha) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => falha(new Error('script')); document.head.appendChild(s); });
+    }
+    async function gerarPdf(){
+      if (!analise || !empresa) return;
+      const el = $('msgPdf'); el.className = 'an-msg'; el.textContent = 'Montando o relatório…';
+      try {
+        if (!(window.jspdf && window.jspdf.jsPDF)) await carregarScript(JSPDF);
+        const nome = nomeDoCadastro(empresa);
+        const pdf = relatorioDoAnalisador({ jsPDF: window.jspdf.jsPDF, empresa: { nome, documento: empresa.documento, simples: simples(), porFora: porFora() },
+          periodo: analise.periodo, analise, base: { versao: tab.versao, data: tab.data }, aliq, emitidoEm: hojeLocal().split('-').reverse().join('/') });
+        pdf.save(nomeDoArquivo(empresa.nome_fantasia || nome, analise.periodo.de, analise.periodo.ate));
+        el.className = 'an-msg an-ok'; el.textContent = 'Relatório baixado: ' + periodoPorExtenso(analise.periodo.de, analise.periodo.ate) + '.';
+      } catch (e) {
+        el.className = 'an-msg an-err'; el.textContent = 'Não consegui montar o relatório agora. Tente de novo.';
+      }
+    }
+
+    // ---------- a importação dos XML ----------
+    function adicionar(lista){
+      if (rodando) return;
+      const aceitos = lista.filter(f => /\.(xml|zip)$/i.test(f.name));
+      arquivos.push(...aceitos.filter(f => !arquivos.some(a => a.name === f.name && a.size === f.size)));
+      desenharArquivos();
+      if (lista.length > aceitos.length) msg(`${lista.length - aceitos.length} arquivo(s) fora do padrão (.xml ou .zip) não entraram.`, 'warn');
+    }
+    function desenharArquivos(){
+      $('arqs').textContent = arquivos.length ? `${arquivos.length} arquivo(s) na fila.` : '';
+      $('btnImportar').hidden = !arquivos.length; $('btnLimpar').hidden = !arquivos.length;
+      $('btnImportar').disabled = rodando;
+    }
+    async function importar(){
+      if (rodando || !arquivos.length || !empresa) return;
+      rodando = true; desenharArquivos(); msg('Importando…');
+      try {
+        const r = await importarLote({ supabase, cliente: empresa, arquivos, usuario, onProgresso: (n, m, t) => { progresso(n, m); msg(t); } });
+        progresso(0, 0);
+        arquivos = []; desenharArquivos();
+        const ign = (r.ignorados || []).length;
+        msg(`${r.novas} nota(s) nova(s) (${r.saidas} de venda, ${r.entradas} de compra) e ${r.duplicadas} que já estavam no sistema${ign ? `; ${ign} arquivo(s) ignorado(s)` : ''}.`, 'ok');
+        // o período acompanha os meses das notas importadas, se elas ficaram todas fora dele
+        const ms = Object.keys(r.meses || {}).filter(mesValido).sort();
+        const per = new Set(mesesEntre($('de').value, $('ate').value));
+        if (ms.length && !ms.some(m => per.has(m))) {
+          let de = ms[0], ate = ms[ms.length - 1];
+          if (mesesEntre(de, ate).length > MAX_MESES) de = mesVizinho(ate, -(MAX_MESES - 1));
+          $('de').value = de; $('ate').value = ate;
+        }
+        await analisarAgora();
+      } catch (e) {
+        progresso(0, 0);
+        msg('Importação interrompida: ' + (e.message || e), 'err');
+      } finally {
+        rodando = false; desenharArquivos();
+      }
+    }
+
+    // ---------- o início ----------
+    try {
+      const u = await getCurrentUser();
+      if (u) {
+        usuario = u.email || '';
+        const nome = u.user_metadata?.full_name || u.email?.split('@')[0] || 'Usuário';
+        $('userName').textContent = nome; $('userAvatar').textContent = nome.charAt(0).toUpperCase();
+      }
+    } catch (e) {}
+    $('btnLogout').addEventListener('click', signOut);
+    const q = new URLSearchParams(location.search);
+    const padrao = periodoPadrao(hojeLocal());
+    $('de').value = mesValido(q.get('de')) ? q.get('de') : padrao.de;
+    $('ate').value = mesValido(q.get('ate')) ? q.get('ate') : padrao.ate;
+    ligarBuscaNoCadastro($('emp'), { supabase, aoEscolher: c => escolher(c) });
+    $('emp').addEventListener('input', () => { if (empresa && $('emp').value !== nomeDoCadastro(empresa)) { empresa = null; $('btnAnalisar').disabled = true; $('imp').hidden = true; $('empInfo').textContent = ''; } });
+    $('btnAnalisar').addEventListener('click', analisarAgora);
+    $('btnPdf').addEventListener('click', gerarPdf);
+    const drop = $('drop');
+    drop.addEventListener('click', () => $('fileInput').click());
+    drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('fileInput').click(); } });
+    $('fileInput').addEventListener('change', () => { adicionar([...$('fileInput').files]); $('fileInput').value = ''; });
+    ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('is-over'); }));
+    ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('is-over'); }));
+    drop.addEventListener('drop', e => adicionar([...(e.dataTransfer?.files || [])]));
+    $('btnImportar').addEventListener('click', importar);
+    $('btnLimpar').addEventListener('click', () => { arquivos = []; desenharArquivos(); msg(''); });
+    const okTabela = await carregarTabela();
+    const idEmp = q.get('empresa');
+    if (okTabela && idEmp) {
+      await escolher({ id: idEmp });
+      if (empresa) await analisarAgora();
+    }
+  </script>
+</body>
+</html>
