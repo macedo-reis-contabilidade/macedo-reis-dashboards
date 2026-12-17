@@ -2,7 +2,8 @@
 // (assets/js/rt-prazos.js: faseDaOpcao, textosDaFase): o que fazer em cada caso pelos três cenários do crédito das
 // compras e pelas notas de venda, a confiança, o caso conferido à mão, a leitura da triagem gravada, e a fase de cada dia.
 // Rodar com: node tests/rt-triagem.test.mjs — casos sintéticos (números inventados, sem dado de cliente).
-import { lerTriagem, recomendacao, contarAcoes, tituloDoChip, linhasDosCenarios, comOpcaoPorFora, mil, ACOES, ORDEM_ACOES, ACOES_DO_PRAZO } from '../assets/js/rt-triagem.js';
+import { lerTriagem, recomendacao, contarAcoes, tituloDoChip, linhasDosCenarios, comOpcaoPorFora, mil, ACOES, ORDEM_ACOES, ACOES_DO_PRAZO,
+  periodoDosMeses, vendasDaFicha, textoDasVendasDaFicha, linkDaApresentacao, lerApresentacoes, APRESENTACOES_CHAVE, FOLGA_DO_CREDITO } from '../assets/js/rt-triagem.js';
 import { faseDaOpcao, textosDaFase, janelasDoAno, ultimoDiaUtil, RT_PRAZO } from '../assets/js/rt-prazos.js';
 
 let falhas = 0;
@@ -119,6 +120,77 @@ console.log('O caso conferido à mão:');
   ok(r(3, semOpcao).acao === 'avaliar', 'o caso conferido como "manter", sem a opção: avaliar na próxima janela');
   ok(r(4, comOpcao).acao === 'nada', 'a empresa baixada: nada a fazer, mesmo com a opção');
   ok(ACOES_DO_PRAZO.join() === 'cancelar,conferir,portal,avisar' && Object.keys(ACOES).length === ORDEM_ACOES.length, 'as ações do prazo e a lista das ações');
+}
+
+console.log('As vendas da ficha (o relatório de saídas do Domínio no bloco B) e a folga do crédito:');
+{
+  const meses = ['2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06', '2026-07', '2026-08'];
+  ok(periodoDosMeses(meses) === 'jan a ago/2026' && periodoDosMeses(['2026-09']) === 'set/2026' && periodoDosMeses(['2026-02', '2025-11']) === 'nov/2025 a fev/2026'
+    && periodoDosMeses(['2026-13', 'x']) === null && periodoDosMeses(null) === null, 'o período dos meses em palavras (na ordem, com o ano quando muda; o mês que não existe fica de fora)');
+  const sim = o => JSON.stringify(o);
+  const vendas = { nPJ: 12, meses: meses.map(competencia => ({ competencia, total: 1000 })).concat([{ competencia: '2026-09', total: 0 }]) };
+  const comRegime = { sim_obs: sim({ dominio: { vendas, clientesRegime: { regularPct: 80, pjRegularPct: 88.4, cobertura: 97 } } }), pct_clientes_pj: 100 };
+  const f1 = vendasDaFicha(comRegime);
+  ok(f1 && f1.regime && f1.pj === 88.4 && f1.cobertura === 97 && f1.periodo === 'jan a ago/2026' && f1.clientes === 12,
+    'com o regime dos clientes conferido na Receita: a parte das vendas para empresas fora do Simples, o período (sem o mês sem venda) e quantos clientes');
+  ok(textoDasVendasDaFicha(f1) === 'Vendas pelo relatório de saídas do Domínio, na ficha (jan a ago/2026, 12 clientes empresa): 88% para empresas fora do Simples, que aproveitam o crédito cheio (o regime conferido na Receita para 97% do valor).',
+    'a linha do porquê com o regime');
+  const poucoConferido = { sim_obs: sim({ dominio: { vendas, clientesRegime: { pjRegularPct: 88.4, cobertura: 30 } }, procedencia: { pctPJ: { fonte: 'saidas', meses: ['2026-09'] } } }), pct_clientes_pj: 70 };
+  const f2 = vendasDaFicha(poucoConferido);
+  ok(f2 && !f2.regime && f2.pj === 70 && f2.periodo === 'set/2026', 'o regime conferido em menos de metade do valor não vale: fica o % de clientes empresa do relatório, sem o regime');
+  ok(textoDasVendasDaFicha(f2).endsWith('70% para empresas, sem o regime delas conferido.'), 'a linha do porquê sem o regime');
+  ok(vendasDaFicha({ sim_obs: sim({ procedencia: { pctPJ: { fonte: 'manual' } } }), pct_clientes_pj: 60 }) === null, 'o % digitado à mão na ficha não conta como medido');
+  ok(vendasDaFicha({ sim_obs: '{não é json', pct_clientes_pj: 60 }) === null && vendasDaFicha({}) === null && vendasDaFicha(null) === null, 'a simulação que não se lê, ou nenhuma: nada');
+  ok(vendasDaFicha({ sim_obs: sim({ dominio: { clientesRegime: { pjRegularPct: 140, cobertura: 120 } } }) }).pj === 100, 'o % fora da faixa vai pra 0 a 100');
+
+  // a mesma conta (por fora R$ 30 mil mais caro, compensa acima de 60% das vendas), com o que a ficha mede
+  const t = tri({ [ID(1)]: { cn: '2539', cen: cen([36000, 72, 15, 15], [30000, 60, 85, 21], [27000, 54, 99, 100]), vmin: 28000, vmax: 32000, lim: 1500 } });
+  const comFicha = (pj, cobertura) => recomendacao({ id: ID(1), ...comOpcao, sim_obs: sim({ dominio: { vendas, clientesRegime: { pjRegularPct: pj, cobertura } } }) }, t.casos.get(ID(1)));
+  const longe = comFicha(90, 99);
+  ok(longe.acao === 'conferir' && longe.lado === 'depende' && longe.conf === 'media' && longe.padrao === 'cancelar'
+    && longe.motivo.includes('cerca de R$ 45 mil de crédito a mais (90% das vendas vão para empresas fora do Simples, pelo relatório de saídas do Domínio; o limite é 60%)'),
+    'com o regime conferido e as vendas bem acima do limite (90% contra 60%): conferir, e o crédito que os clientes ganhariam (R$ 30 mil ÷ 60 × 90 = R$ 45 mil)');
+  ok(longe.falta.length === 1 && longe.falta[0].startsWith('Se os principais clientes aceitam pagar mais') && !longe.falta.some(f => f.includes('regime')),
+    'com o regime conhecido, o que falta é só se o preço sobe (nunca "o regime dos clientes")');
+  ok(longe.fatores.some(f => f.startsWith('Vendas pelo relatório de saídas do Domínio, na ficha')) && !longe.fatores.some(f => f.includes('notas de venda não estão no sistema')),
+    'o porquê mostra as vendas da ficha, e não diz que as notas de venda faltam');
+  const raspando = comFicha(62, 99);
+  ok(62 < 60 * FOLGA_DO_CREDITO && raspando.acao === 'cancelar' && raspando.conf === 'media' && raspando.motivo.includes('quase o mesmo valor')
+    && raspando.motivo.includes('cerca de R$ 31 mil'), 'as vendas medidas até 10% acima do limite (62% contra 60%): o crédito dos clientes é quase o imposto a mais, cancelar com confiança média');
+  const abaixo = comFicha(20, 99);
+  ok(abaixo.acao === 'cancelar' && abaixo.conf === 'alta' && abaixo.motivo.endsWith('pelo relatório de saídas do Domínio, são 20% para empresas fora do Simples.'),
+    'as vendas para empresas fora do Simples longe do limite (20% contra 60%): cancelar, confiança alta');
+  // as NFS-e (sem o regime) e a ficha com o regime: vale a ficha
+  const t2 = tri({ [ID(2)]: { cn: '7020', cen: cen([6000, 70, null, 15], [5000, 60, null, 15], [5000, 60, null, 100]), vmin: 4800, vmax: 5200, lim: 1000, ven: [20000, 100, 0, 0, 90] } });
+  const r2 = recomendacao({ id: ID(2), ...comOpcao, sim_obs: sim({ dominio: { vendas, clientesRegime: { pjRegularPct: 30, cobertura: 95 } } }) }, t2.casos.get(ID(2)));
+  ok(r2.acao === 'cancelar' && r2.conf === 'alta' && r2.motivo.includes('são 30% para empresas fora do Simples'),
+    'as NFS-e dão 100% pra empresas, mas a ficha mostra que só 30% das vendas são para empresas fora do Simples: vale a ficha, cancelar');
+  // sem o regime, pelas notas, as vendas pouco acima do limite: o crédito é o do melhor caso
+  const t3 = tri({ [ID(3)]: { cn: '7020', cen: cen([6000, 95, null, 15], [5000, 92, null, 15], [5000, 92, null, 100]), vmin: 4800, vmax: 5200, lim: 1000, ven: [20000, 100, 0, 0, 90] } });
+  const r3 = recomendacao({ id: ID(3), ...comOpcao }, t3.casos.get(ID(3)));
+  ok(r3.acao === 'cancelar' && r3.conf === 'media' && r3.motivo.includes('até R$ 5,4 mil de crédito a mais (100% das vendas vão para empresas, pelas notas, se todas forem do Lucro Presumido ou Real): quase o mesmo valor, no melhor caso'),
+    'pelas notas, sem o regime, 100% contra o limite de 92%: o crédito dos clientes no melhor caso é quase o imposto a mais, cancelar');
+}
+
+console.log('As apresentações pro cliente:');
+{
+  ok(APRESENTACOES_CHAVE === 'apresentacoes_reforma', 'a chave em rt_parametros');
+  ok(linkDaApresentacao('https://claude.ai/artifact/abc123') === 'https://claude.ai/artifact/abc123' && linkDaApresentacao('https://drive.google.com/file/d/x/view') !== null,
+    'o endereço https do claude.ai e do Drive vira link');
+  ok(linkDaApresentacao('http://claude.ai/artifact/abc') === null && linkDaApresentacao('https://claude.ai.exemplo.com/x') === null
+    && linkDaApresentacao('javascript:alert(1)') === null && linkDaApresentacao('https://user:pw@claude.ai/x') === null
+    && linkDaApresentacao('https://claude.ai:8443/x') === null && linkDaApresentacao('https://claude.ai/' + 'a'.repeat(300)) === null && linkDaApresentacao(7) === null,
+    'o resto não: http, outro site, javascript:, usuário e senha, porta, comprido demais, o que não é texto');
+  const m = lerApresentacoes({ v: 1, casos: {
+    [ID(1).toUpperCase()]: [{ titulo: '  Reforma 2027 · Empresa A  ', url: 'https://claude.ai/artifact/aaa', em: '2026-12-17' }, { titulo: 'Sem link', url: 'https://outro.site/x' }, null],
+    [ID(2)]: [{ titulo: '', url: 'https://claude.ai/artifact/bbb' }],
+    'nao-e-uuid': [{ titulo: 'X', url: 'https://claude.ai/artifact/ccc' }],
+    [ID(3)]: Array.from({ length: 7 }, (_, i) => ({ titulo: 'T' + i, url: 'https://claude.ai/artifact/d' + i, em: '17/12/2026' }))
+  } });
+  ok(m.size === 2 && m.get(ID(1)).length === 1 && m.get(ID(1))[0].titulo === 'Reforma 2027 · Empresa A' && m.get(ID(1))[0].em === '2026-12-17',
+    'por caso (o id em minúsculas), só as com título e link que vale; o título aparado');
+  ok(m.get(ID(3)).length === 5 && m.get(ID(3))[0].em === null, 'até 5 por caso; a data fora do formato fica vazia');
+  ok(lerApresentacoes(null).size === 0 && lerApresentacoes({ v: 2, casos: {} }).size === 0 && lerApresentacoes({ v: 1, casos: [] }).size === 0, 'fora do formato: nenhuma');
 }
 
 console.log('As janelas da opção e a fase de cada dia:');

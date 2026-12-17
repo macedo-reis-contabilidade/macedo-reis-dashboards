@@ -24,7 +24,13 @@ Confere:
   8. em massa: "Opção cancelada no portal" com dois selecionados;
   9. a janela fechada (21/12/2026): o prazo até a janela de março e o aviso de que a triagem foi do cancelamento de 2026;
  10. no celular (390 px): o bloco sem passar da tela e os sinais fora da lista;
- 11. a tela não dá erro de JavaScript.
+ 11. a tela não dá erro de JavaScript;
+ 12. as vendas da ficha (o relatório de saídas do Domínio com o regime dos clientes, 17/12/2026, à tarde): a empresa com
+     95% das vendas para empresas fora do Simples, acima do limite, fica em "Conferir" com a pergunta do preço, nunca
+     "o regime dos clientes";
+ 13. a apresentação pro cliente: o link na ficha (aba nova; o título com HTML como texto; o link que não é do claude.ai
+     nem do Drive fica de fora) e a etiqueta "apresentação" na lista;
+ 14. a coluna "Etapa": "Por fora registrada" (era "Opção registrada") e, depois de cancelar no portal, "Por fora cancelada".
 Termina com código 1 se alguma checagem falhar.
 """
 import sys, json, pathlib
@@ -40,8 +46,8 @@ PASTA_FOTOS = pathlib.Path(__file__).resolve().parents[2] / '.harness' / 'fotos'
 def uid(n): return '%08x-0000-4000-8000-%012x' % (0xabc00000 + n, n)
 NOMES = {1: 'LOJA UM DE TESTE LTDA', 2: 'LOJA DOIS DE TESTE LTDA', 3: 'SERVIÇOS TRÊS DE TESTE LTDA', 4: 'INDÚSTRIA QUATRO DE TESTE LTDA',
          5: 'MERCADO CINCO DE TESTE LTDA', 6: 'NOVA SEIS DE TESTE LTDA', 7: 'PORTAL SETE DE TESTE LTDA',
-         8: '<img src=x onerror="window.__xss=1"> SAIU OITO LTDA', 9: 'LOJA NOVE DE TESTE LTDA'}
-CNAE = {1: '4712', 2: '4712', 3: '7020', 4: '2539', 5: '4711', 6: '4729', 7: '8219', 8: '4789', 9: '4712'}
+         8: '<img src=x onerror="window.__xss=1"> SAIU OITO LTDA', 9: 'LOJA NOVE DE TESTE LTDA', 10: 'MATRIZES DEZ DE TESTE LTDA'}
+CNAE = {1: '4712', 2: '4712', 3: '7020', 4: '2539', 5: '4711', 6: '4729', 7: '8219', 8: '4789', 9: '4712', 10: '2539'}
 CLIENTES = [{'id': 'cl%d' % i, 'nome_principal': NOMES[i], 'nome_fantasia': None, 'documento': '2000000000%04d' % (400 + i),
              'cnae_principal': CNAE[i], 'cidade': 'Três Coroas', 'status': 'ativo'} for i in NOMES]
 CARTEIRA = [{'cliente_id': 'cl8', 'saida': '2026-11-30'}]
@@ -52,7 +58,11 @@ def caso(i, status='opcao_registrada', decisao='por_fora'):
             'decisao': decisao, 'status': status, 'comunicado_em': None, 'fundamento': 'Fundamento antigo (teste).',
             'sim_custo_dentro': None, 'sim_custo_fora': None, 'sim_obs': None, 'obs': 'Teste da recomendação.'}
 
-CASOS = [caso(1), caso(2), caso(3), caso(4), caso(5, 'decidido', 'por_dentro'), caso(6), caso(7, 'triado', 'pendente'), caso(8), caso(9)]
+CASOS = [caso(1), caso(2), caso(3), caso(4), caso(5, 'decidido', 'por_dentro'), caso(6), caso(7, 'triado', 'pendente'), caso(8), caso(9), caso(10)]
+# 10: a ficha tem o relatório de saídas do Domínio com o regime dos clientes conferido na Receita (95% para empresas fora
+# do Simples, 99% do valor conferido), sem a simulação gravada
+CASOS[-1]['sim_obs'] = json.dumps({'dominio': {'vendas': {'nPJ': 7, 'meses': [{'competencia': '2026-0%d' % m, 'total': 1000} for m in range(1, 9)]},
+                                               'clientesRegime': {'regularPct': 90, 'pjRegularPct': 95, 'cobertura': 99}}})
 
 TRIAGEM = {'v': 1, 'feito_em': '2026-12-17', 'notas': 'set a nov/2026', 'casos': {
     # 1: varejo, por fora custa R$ 8 mil a mais → cancelar, confiança alta
@@ -71,10 +81,15 @@ TRIAGEM = {'v': 1, 'feito_em': '2026-12-17', 'notas': 'set a nov/2026', 'casos':
     uid(8): {'cn': '4789', 'cen': {'pior': [20000, 95, 10, 15], 'real': [12000, 90, 40, 20], 'melhor': [11000, 88, 50, 100]}, 'vmin': 11500, 'vmax': 12500, 'lim': 2000, 'rec6': 600000, 'esp': {'avisar': 'Saiu da carteira em 30/11/2026: avise o cliente.'}},
     # 9: como o 1 → cancelar, confiança alta (pra a marcação em massa)
     uid(9): {'cn': '4712', 'cen': {'pior': [15000, 90, 15, 15], 'real': [8000, 85, 60, 20], 'melhor': [7000, 80, 70, 100]}, 'vmin': 7500, 'vmax': 9000, 'lim': 1500, 'rec6': 500000},
+    # 10: por fora R$ 30 mil mais caro, compensa acima de 60% das vendas; a ficha mostra 95% para empresas fora do Simples → conferir o preço
+    uid(10): {'cn': '2539', 'cen': {'pior': [36000, 72, 15, 15], 'real': [30000, 60, 85, 21], 'melhor': [27000, 54, 99, 100]}, 'vmin': 28000, 'vmax': 32000, 'lim': 1500, 'rec6': 800000},
 }}
+# as apresentações pro cliente: a da Loja Um (o título com HTML, pra conferir que entra como texto) e um link que não vale
+APRESENTACOES = {'v': 1, 'casos': {uid(1): [{'titulo': 'Reforma 2027 · <b>Loja Um</b>', 'url': 'https://claude.ai/artifact/teste123', 'em': '2026-12-17'},
+                                              {'titulo': 'Link que não vale', 'url': 'javascript:window.__xss=2'}]}}
 
 def semear(casos, triagem=True):
-    prm = [{'chave': 'triagem_cancelamento_2026', 'valor': TRIAGEM}] if triagem else []
+    prm = ([{'chave': 'triagem_cancelamento_2026', 'valor': TRIAGEM}] if triagem else []) + [{'chave': 'apresentacoes_reforma', 'valor': APRESENTACOES}]
     return """
 (() => {
   const CLIENTES = %s, CASOS = %s, PRM = %s, CART = %s;
@@ -145,7 +160,7 @@ def main():
         ok([x['a'] for x in bs] == ['cancelar', 'conferir', 'portal', 'manter', 'nada'], f'os botões na ordem do prazo, só os que têm empresa ({[x["a"] for x in bs]})')
         ok(por_a['cancelar']['n'] == '3' and por_a['cancelar']['r'] == 'Cancelar a opção por fora' and por_a['cancelar']['c'] == 'confiança 2 alta · 1 baixa',
            f'"Cancelar a opção por fora": 3, confiança 2 alta · 1 baixa ({por_a["cancelar"]})')
-        ok(por_a['conferir']['n'] == '1' and por_a['manter']['n'] == '1' and por_a['nada']['n'] == '1' and por_a['portal']['n'] == '1', 'conferir 1, no portal 1, manter 1, nada 1')
+        ok(por_a['conferir']['n'] == '2' and por_a['manter']['n'] == '1' and por_a['nada']['n'] == '1' and por_a['portal']['n'] == '1', 'conferir 2, no portal 1, manter 1, nada 1')
         ok(all(x['p'] == 'false' for x in bs), 'nenhum filtro escolhido no começo (aria-pressed="false")')
         extra = texto(p, '#rtRecExtra')
         ok('SAIU OITO LTDA' in extra and 'avisar o cliente' in extra and '1 empresa entrou' in extra, f'a linha de baixo: quem saiu da carteira com a opção e quem entrou depois da triagem ({extra[:120]}…)')
@@ -165,6 +180,16 @@ def main():
            'cada linha com o mesmo número de colunas do cabeçalho')
         sim6 = p.evaluate("[...document.querySelectorAll('#rtLista tr')].map(tr => (tr.querySelector('td:nth-child(6) .rt-chip') || {}).textContent || '')")
         ok(all(s for s in sim6), 'a sexta coluna segue a da triagem e da simulação (os outros testes leem por ela)')
+        c10 = chip_da_lista(p, 'MATRIZES DEZ')
+        ok(c10 and c10['t'] == 'Conferir' and 'pelo relatório de saídas do Domínio' in c10['titulo'] and 'cerca de R$ 47,5 mil de crédito a mais' in c10['titulo'],
+           f'12. a ficha com 95% das vendas para empresas fora do Simples: "Conferir", com o crédito que os clientes ganhariam ({c10 and c10["t"]})')
+        # 13 e 14 na lista: a etiqueta da apresentação e a etapa
+        etiq = p.evaluate("[...document.querySelectorAll('#rtLista tr')].filter(tr => tr.querySelector('.rt-tem-apres')).map(tr => tr.querySelector('td:nth-child(2) b').textContent)")
+        ok(etiq == [NOMES[1]], f'13. a etiqueta "apresentação" só na Loja Um ({etiq})')
+        ok(p.eval_on_selector('.rg-tabela thead th:last-child', 'e => e.textContent.trim()') == 'Etapa', '14. a última coluna se chama "Etapa"')
+        etapa = lambda nome: p.evaluate("n => { const tr = [...document.querySelectorAll('#rtLista tr')].find(t => t.textContent.includes(n)); return tr ? tr.lastElementChild.textContent.trim() : null; }", nome)
+        ok(etapa('LOJA UM DE TESTE') == 'Por fora registrada' and etapa('MERCADO CINCO') == 'Decidido', f'14. a etapa na lista: "Por fora registrada" ({etapa("LOJA UM DE TESTE")}), "Decidido" ({etapa("MERCADO CINCO")})')
+        ok(texto(p, '#rtFunil [data-f="opcao_registrada"] .fc-lbl') == 'Por fora registrada', '14. a etapa do funil também se chama "Por fora registrada"')
 
         # 4. o filtro
         p.click('#rtFunil [data-f="opcao_registrada"]'); p.wait_for_timeout(150)
@@ -176,7 +201,7 @@ def main():
         ok(p.evaluate('document.activeElement && document.activeElement.dataset.rec') == 'cancelar', 'o foco fica no botão (a lista se redesenha sem tirar o foco)')
         foto(p, 'reforma-recomendacao-filtro.png')
         p.click('#rtRecAcoes [data-rec="cancelar"]'); p.wait_for_timeout(200)
-        ok(len(nomes(p)) == 8 and p.get_attribute('#rtRecAcoes [data-rec="cancelar"]', 'aria-pressed') == 'false', f'clicar de novo tira o filtro: as 8 ({len(nomes(p))})')
+        ok(len(nomes(p)) == 9 and p.get_attribute('#rtRecAcoes [data-rec="cancelar"]', 'aria-pressed') == 'false', f'clicar de novo tira o filtro: as 9 ({len(nomes(p))})')
 
         # 5. a ficha
         p.click('#rtLista tr:has-text("LOJA UM DE TESTE")'); p.wait_for_selector('#ovFicha.on', timeout=3000); p.wait_for_timeout(250)
@@ -193,6 +218,14 @@ def main():
            f'os três cenários, o real em destaque ({cen})')
         ok(texto(p, '#fiPrazoRot') == 'Cancelar a opção até' and texto(p, '#fiPrazo') == '18/12/2026', f'o prazo do alto: "Cancelar a opção até: 18/12/2026" ({texto(p, "#fiPrazoRot")}: {texto(p, "#fiPrazo")})')
         ok(not p.eval_on_selector('#fiRecAcoes', 'e => e.hidden') and p.is_visible('#fiRecCancelada'), 'o botão "Cancelei a opção no portal" aparece')
+        ap = p.evaluate("""() => { const el = document.getElementById('fiApres'); const as = [...el.querySelectorAll('a')];
+            return { hidden: el.hidden, texto: el.textContent.replace(/\\s+/g, ' ').trim(), links: as.map(a => ({ t: a.textContent, href: a.getAttribute('href'), alvo: a.target, rel: a.rel })),
+                     negrito: !!el.querySelector('a b') }; }""")
+        ok(not ap['hidden'] and len(ap['links']) == 1 and ap['links'][0]['href'] == 'https://claude.ai/artifact/teste123' and ap['links'][0]['alvo'] == '_blank'
+           and 'noopener' in ap['links'][0]['rel'], f'13. a ficha mostra o link da apresentação, numa aba nova; o link que não vale fica de fora ({ap["links"]})')
+        ok(ap['links'][0]['t'] == 'Reforma 2027 · <b>Loja Um</b>' and not ap['negrito'] and p.evaluate('window.__xss') is None and '(17/12/2026)' in ap['texto'],
+           f'13. o título com HTML entra como texto, com a data ({ap["texto"]})')
+        ok(texto(p, '#fiStatus') == 'Etapa: Por fora registrada', f'14. a ficha diz "Etapa: Por fora registrada" ({texto(p, "#fiStatus")})')
 
         # 6. "Cancelei a opção no portal"
         p.once('dialog', lambda d: d.accept())
@@ -204,7 +237,9 @@ def main():
            'o histórico ganha a linha, com a data e o fundamento de antes, sem perder o que tinha')
         ok(texto(p, '#fiRecChip') == 'Por dentro: nada a fazer' and 'Opção cancelada' in texto(p, '#fiRecMsg'), f'a ficha passa a "nada a fazer", com o recado ({texto(p, "#fiRecChip")} | {texto(p, "#fiRecMsg")})')
         ok(p.is_checked('input[name="cDec"][value="por_dentro"]'), 'o bloco C mostra a decisão por dentro')
+        ok(texto(p, '#fiStatus') == 'Etapa: Por fora cancelada', f'14. cancelada no portal: "Etapa: Por fora cancelada" ({texto(p, "#fiStatus")})')
         p.click('#fiFechar'); p.wait_for_timeout(250)
+        ok(etapa('LOJA UM DE TESTE') == 'Por fora cancelada', f'14. e na lista também ({etapa("LOJA UM DE TESTE")})')
         por_a = {x['a']: x for x in botoes(p)}
         ok(por_a['cancelar']['n'] == '2' and por_a['nada']['n'] == '2', f'o bloco acompanha: cancelar 2, nada a fazer 2 ({por_a["cancelar"]["n"]}, {por_a["nada"]["n"]})')
 
@@ -218,6 +253,15 @@ def main():
         falta = p.eval_on_selector_all('#fiRecFalta li', 'ls => ls.map(l => l.textContent)')
         ok(any('regime dos maiores clientes' in f for f in falta) and not p.eval_on_selector('#fiRecFaltaBox', 'e => e.hidden'), f'o que falta: o regime dos maiores clientes ({falta})')
         ok(p.eval_on_selector('#fiRec', 'e => getComputedStyle(e).boxShadow').find('rgb') >= 0, 'o bloco tem o fio da cor da ação')
+        ok(p.eval_on_selector('#fiApres', 'e => e.hidden'), '13. sem apresentação, a linha não aparece')
+        p.click('#fiFechar'); p.wait_for_timeout(150)
+        p.click('#rtLista tr:has-text("MATRIZES DEZ")'); p.wait_for_selector('#ovFicha.on', timeout=3000); p.wait_for_timeout(200)
+        falta10 = p.eval_on_selector_all('#fiRecFalta li', 'ls => ls.map(l => l.textContent)')
+        fat10 = p.eval_on_selector_all('#fiRecFatores li', 'ls => ls.map(l => l.textContent)')
+        ok(len(falta10) == 1 and falta10[0].startswith('Se os principais clientes aceitam pagar mais') and not any('regime' in f for f in falta10),
+           f'12. o que falta é só se o preço sobe, nunca "o regime dos clientes" ({falta10})')
+        ok(any(f.startswith('Vendas pelo relatório de saídas do Domínio, na ficha (jan a ago/2026, 7 clientes empresa): 95% para empresas fora do Simples') for f in fat10),
+           '12. o porquê mostra as vendas da ficha, com o período e quantos clientes')
         p.click('#fiFechar'); p.wait_for_timeout(150)
         p.click('#rtLista tr:has-text("NOVA SEIS")'); p.wait_for_selector('#ovFicha.on', timeout=3000); p.wait_for_timeout(200)
         ok(p.eval_on_selector('#fiRec', 'e => e.hidden'), 'sem a triagem do caso, a ficha não tem o bloco')

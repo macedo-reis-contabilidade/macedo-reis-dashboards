@@ -17,9 +17,22 @@
 // A confiança: alta quando nem as variações testadas nem os cenários das compras viram a conclusão e o lado das vendas é
 // conhecido ou não importa; média quando depende de um dado plausível que o sistema não mede; baixa quando a diferença
 // é pequena ou vira com as variações.
+//
+// Quem compra (17/12/2026, à tarde): além das NFS-e de venda gravadas na triagem, a recomendação lê da ficha o relatório
+// de saídas do Domínio que alguém importou no bloco B — a parte das vendas para empresas fora do Simples, com o CNPJ de
+// cada cliente conferido na Receita (sim_obs.dominio.clientesRegime). A triagem da manhã não lia esse dado, e errou a
+// Cogumelos do Portal e a SS Matrizes ("falta saber o regime dos clientes", com o regime na ficha). E a folga: por fora
+// só "compensa" se o crédito a mais dos clientes passar o imposto a mais da empresa com alguma sobra (FOLGA_DO_CREDITO);
+// com as vendas medidas até 10% acima do limite, a empresa só ganharia repassando quase todo esse crédito ao preço.
+//
+// As apresentações pro cliente (17/12/2026): o link de cada uma fica em rt_parametros (APRESENTACOES_CHAVE), por caso,
+// e a ficha mostra. Só endereço https do claude.ai e do Drive vira link.
 // ============================================================
 
 export const TRIAGEM_CHAVE = 'triagem_cancelamento_2026';
+export const APRESENTACOES_CHAVE = 'apresentacoes_reforma';
+// o crédito a mais dos clientes tem de passar o imposto a mais da empresa em pelo menos 10% para por fora compensar
+export const FOLGA_DO_CREDITO = 1.1;
 
 export const ACOES = {
   cancelar: { rotulo: 'Cancelar a opção por fora', curto: 'Cancelar', classe: 'tr-cancelar' },
@@ -93,6 +106,83 @@ export function lerTriagem(valor) {
 // o caso tem a opção por fora (registrada, ou decidida e ainda não registrada)?
 export const comOpcaoPorFora = c => !!c && (c.status === 'opcao_registrada' || c.decisao === 'por_fora');
 
+// os meses de um relatório em palavras: ['2026-01', …, '2026-08'] → "jan a ago/2026"; um mês só → "set/2026"
+const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+const rotuloDoMes = c => { const m = /^(\d{4})-(\d{2})$/.exec(c || ''); return m && +m[2] >= 1 && +m[2] <= 12 ? MESES[+m[2] - 1] + '/' + m[1] : null; };
+export function periodoDosMeses(meses) {
+  const v = (Array.isArray(meses) ? meses : []).filter(c => rotuloDoMes(c)).sort();
+  if (!v.length) return null;
+  const a = v[0], b = v[v.length - 1];
+  if (a === b) return rotuloDoMes(a);
+  return a.slice(0, 4) === b.slice(0, 4) ? MESES[+a.slice(5) - 1] + ' a ' + rotuloDoMes(b) : rotuloDoMes(a) + ' a ' + rotuloDoMes(b);
+}
+
+// as vendas medidas na ficha: o relatório de saídas do Domínio importado no bloco B, com o regime dos clientes conferido
+// na Receita (a parte das vendas para empresas fora do Simples e quanto do valor teve o regime conferido — vale com 50%
+// ou mais). Sem ele, o % de clientes empresa que o relatório de saídas ou as notas deram (sem o regime). Null sem nada
+// medido: o % digitado à mão na ficha não conta. A simulação gravada é texto (JSON): lida uma vez por versão
+const cacheFicha = new Map();
+export function vendasDaFicha(caso) {
+  const txt = caso && typeof caso.sim_obs === 'string' ? caso.sim_obs : '';
+  if (!txt) return null;
+  if (cacheFicha.has(txt)) return cacheFicha.get(txt);
+  let j = null;
+  try { j = JSON.parse(txt); } catch (e) { j = null; }
+  const dom = j && typeof j === 'object' && j.dominio && typeof j.dominio === 'object' ? j.dominio : null;
+  const ven = dom && dom.vendas && typeof dom.vendas === 'object' ? dom.vendas : null;
+  const meses = ven && Array.isArray(ven.meses) ? ven.meses.filter(m => m && (Number(m.total) || 0) > 0).map(m => m.competencia) : [];
+  const clientes = ven && num(ven.nPJ) != null && ven.nPJ > 0 ? Math.round(ven.nPJ) : null;
+  const cr = dom && dom.clientesRegime && typeof dom.clientesRegime === 'object' ? dom.clientesRegime : null;
+  const faixa = v => Math.max(0, Math.min(100, v));
+  let r = null;
+  if (cr && num(cr.pjRegularPct) != null && num(cr.cobertura) != null && cr.cobertura >= 50) {
+    r = { pj: faixa(cr.pjRegularPct), cobertura: faixa(cr.cobertura), regime: true, periodo: periodoDosMeses(meses), clientes };
+  } else {
+    const p = j && j.procedencia && typeof j.procedencia === 'object' ? j.procedencia.pctPJ : null;
+    const v = caso.pct_clientes_pj == null || caso.pct_clientes_pj === '' ? null : num(Number(caso.pct_clientes_pj));
+    if (p && (p.fonte === 'saidas' || p.fonte === 'notas') && v != null) {
+      r = { pj: faixa(v), cobertura: null, regime: false, periodo: periodoDosMeses(Array.isArray(p.meses) && p.meses.length ? p.meses : meses), clientes };
+    }
+  }
+  if (cacheFicha.size > 500) cacheFicha.clear();
+  cacheFicha.set(txt, r);
+  return r;
+}
+
+// a linha do porquê com as vendas da ficha
+export function textoDasVendasDaFicha(f) {
+  if (!f) return null;
+  const quando = f.periodo ? ' (' + f.periodo + (f.clientes ? ', ' + f.clientes + (f.clientes === 1 ? ' cliente empresa' : ' clientes empresa') : '') + ')' : '';
+  return 'Vendas pelo relatório de saídas do Domínio, na ficha' + quando + ': '
+    + (f.regime
+      ? pct(f.pj) + ' para empresas fora do Simples, que aproveitam o crédito cheio' + (f.cobertura != null ? ' (o regime conferido na Receita para ' + pct(f.cobertura) + ' do valor)' : '')
+      : pct(f.pj) + ' para empresas, sem o regime delas conferido')
+    + '.';
+}
+
+// as apresentações pro cliente: { v: 1, casos: { <id do caso>: [{ titulo, url, em }] } } → Map(id → lista). Só endereço
+// https do claude.ai e do Drive (sem usuário, senha ou porta) vira link; até 5 por caso; o resto fica de fora
+const HOSTS_DAS_APRESENTACOES = ['claude.ai', 'drive.google.com', 'docs.google.com'];
+export function linkDaApresentacao(url) {
+  if (typeof url !== 'string' || !url || url.length > 300) return null;
+  let u;
+  try { u = new URL(url); } catch (e) { return null; }
+  if (u.protocol !== 'https:' || !HOSTS_DAS_APRESENTACOES.includes(u.hostname) || u.username || u.password || u.port) return null;
+  return u.href;
+}
+export function lerApresentacoes(valor) {
+  const m = new Map();
+  if (!valor || typeof valor !== 'object' || valor.v !== 1 || !valor.casos || typeof valor.casos !== 'object') return m;
+  for (const [id, lista] of Object.entries(valor.casos)) {
+    if (!/^[0-9a-f-]{36}$/i.test(id) || !Array.isArray(lista)) continue;
+    const itens = lista.map(a => a && typeof a === 'object'
+      ? { titulo: texto(a.titulo, 120), url: linkDaApresentacao(a.url), em: typeof a.em === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(a.em) ? a.em : null }
+      : null).filter(a => a && a.titulo && a.url).slice(0, 5);
+    if (itens.length) m.set(id.toLowerCase(), itens);
+  }
+  return m;
+}
+
 // a recomendação de um caso: { acao, lado, conf, motivo, fatores, falta, padrao?, cen, forn, ven } — null sem a triagem
 export function recomendacao(caso, d) {
   if (!caso || !d) return null;
@@ -102,6 +192,7 @@ export function recomendacao(caso, d) {
   const porFora = comOpcaoPorFora(caso);
   const cn = d.cn;
   const ven = d.ven, forn = d.forn;
+  const ficha = vendasDaFicha(caso);
 
   if (forn) fat.push('Fornecedores (notas de entrada de ' + (d.notasDe || 'set a nov/2026') + ', ' + forn.n + (forn.n === 1 ? ' nota' : ' notas') + '): '
     + pct(forn.regular) + ' do regime regular, ' + pct(forn.simples) + ' do Simples e ' + pct(forn.mei) + ' MEI, pelo valor.');
@@ -112,14 +203,19 @@ export function recomendacao(caso, d) {
     const lim = d.lim || 0;
     const vmax = d.vmax == null ? real.dif : d.vmax, vmin = d.vmin == null ? real.dif : d.vmin;
     const relevanteVenda = real.dif >= lim && real.pe != null && real.pe < 95;
+    if (ficha) fat.push(textoDasVendasDaFicha(ficha));
     if (ven && ven.cobertura >= 20) {
       fat.push('Vendas com nota de serviço (NFS-e): ' + pct(ven.pj) + ' para empresas, ' + pct(ven.pf) + ' para pessoas'
         + (ven.ex ? ', ' + pct(ven.ex) + ' para o exterior' : '') + ' (' + pct(Math.min(100, ven.cobertura)) + ' da receita do período).');
-    } else if (relevanteVenda) {
+    } else if (relevanteVenda && !ficha) {
       fat.push(ven ? 'As notas de venda de mercadoria (NF-e) não estão no sistema, só as de serviço, que são ' + pct(Math.max(1, ven.cobertura)) + ' da receita do período.'
         : 'As notas de venda não estão no sistema (as NF-e de venda ficam na Domínio).');
     }
-    const medida = ven && ven.cobertura >= 50 ? ven : null;
+    // a parte das vendas medida: a da ficha com o regime conferido vale mais que as NFS-e (que contam toda empresa, até
+    // a do Simples); sem ela, as NFS-e que cobrem metade da receita; sem elas, a da ficha sem o regime
+    const daFicha = ficha ? { pj: ficha.pj, regime: ficha.regime, deOnde: 'pelo relatório de saídas do Domínio' } : null;
+    const dasNotas = ven && ven.cobertura >= 50 ? { pj: ven.pj, regime: false, deOnde: 'pelas notas' } : null;
+    const medida = daFicha && daFicha.regime ? daFicha : (dasNotas || daFicha);
 
     if (real.dif <= -lim && vmax > 0) {
       // por fora mais barato, mas a vantagem some nas variações: o mais seguro é ficar por dentro e reavaliar em março
@@ -140,21 +236,37 @@ export function recomendacao(caso, d) {
       lado = 'dentro';
       const pe = real.pe;
       const custa = 'Por fora a empresa pagaria ' + mil(real.dif) + ' a mais no semestre';
+      const paraQuem = m => pct(m.pj) + ' das vendas vão para empresas' + (m.regime ? ' fora do Simples' : '') + ', ' + m.deOnde;
       if (pe == null) {
         conf = 'alta';
         motivo = custa + ', e o cliente não ganha crédito com a mudança' + (restaurante(cn) ? ': a refeição não dá crédito a quem compra (LC 214, art. 276).' : '.');
+      } else if (medida && medida.pj >= pe) {
+        // o crédito a mais dos clientes, com a parte das vendas medida, passa o imposto a mais da empresa
+        const credito = real.dif / pe * medida.pj;
+        if (pe < 95 && medida.pj >= pe * FOLGA_DO_CREDITO) {
+          conf = 'media'; lado = 'depende';
+          if (medida.regime) {
+            motivo = custa + ' e os clientes empresa ganhariam cerca de ' + mil(credito) + ' de crédito a mais (' + paraQuem(medida) + '; o limite é ' + pct(pe) + '): por fora compensa se esse crédito virar preço.';
+            falta.push('Se os principais clientes aceitam pagar mais (o imposto a mais no preço) ou preferem comprar de quem dá o crédito cheio: sem isso, cancelar.');
+          } else {
+            motivo = custa + '; compensa só se os clientes empresa (' + pct(medida.pj) + ' das vendas, ' + medida.deOnde + ') forem do Lucro Presumido ou Real e o crédito deles virar preço: o limite é ' + pct(pe) + ' das vendas.';
+            falta.push('O regime dos maiores clientes empresa: o Simples por dentro não aproveita o crédito cheio.');
+          }
+        } else {
+          // quase o mesmo valor: por fora, o imposto só muda de mão (do cliente para a empresa). Sem o regime dos clientes,
+          // o crédito é o do melhor caso (todos do Lucro Presumido ou Real)
+          conf = pe >= 95 ? 'alta' : 'media';
+          motivo = custa + ' e os clientes empresa ganhariam ' + (medida.regime ? 'cerca de ' : 'até ') + mil(credito) + ' de crédito a mais ('
+            + paraQuem(medida) + (medida.regime ? '' : ', se todas forem do Lucro Presumido ou Real') + '): quase o mesmo valor'
+            + (medida.regime ? '' : ', no melhor caso') + '. Por fora, a empresa só ganharia repassando quase todo esse crédito ao preço.';
+        }
       } else if (pe >= 95) {
         conf = 'alta';
         motivo = custa + '; nem com todos os clientes empresa aproveitando o crédito compensaria.';
       } else if (medida) {
-        if (medida.pj < pe) {
-          conf = medida.pj < pe - 10 ? 'alta' : 'media';
-          motivo = custa + ' e só compensaria com mais de ' + pct(pe) + ' das vendas para empresas que aproveitam o crédito; pelas notas, são ' + pct(medida.pj) + '.';
-        } else {
-          conf = 'media'; lado = 'depende';
-          motivo = custa + '; compensa só se os clientes empresa (' + pct(medida.pj) + ' das vendas pelas notas) forem do Lucro Presumido ou Real e o crédito deles virar preço: o limite é ' + pct(pe) + ' das vendas.';
-          falta.push('O regime dos maiores clientes empresa: o Simples por dentro não aproveita o crédito cheio.');
-        }
+        conf = medida.pj < pe - 10 ? 'alta' : 'media';
+        motivo = custa + ' e só compensaria com mais de ' + pct(pe) + ' das vendas para empresas que aproveitam o crédito; ' + medida.deOnde + ', são ' + pct(medida.pj)
+          + (medida.regime ? ' para empresas fora do Simples' : ' para empresas') + '.';
       } else if ((consumidor(cn) || agro(cn)) && !(ven && ven.pj >= 80)) {
         conf = pe < 30 ? 'media' : 'alta';
         motivo = custa + '; só compensaria com mais de ' + pct(pe) + ' das vendas para empresas que aproveitam o crédito, e quem compra é, na maior parte, '
