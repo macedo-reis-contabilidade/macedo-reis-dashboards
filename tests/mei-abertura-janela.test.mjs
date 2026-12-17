@@ -27,10 +27,12 @@ chk('o link numa linha só, pro WhatsApp fazer o link', sem.split('\n').includes
 chk('a lista do que ter em mãos, com as caixas', (sem.match(/^☐ /gm) || []).length === 6);
 const cobre = ['gov.br nível prata ou ouro', 'RG ou CNH', 'frente e verso', 'Comprovante de endereço', 'CPF, telefone e e-mail',
   'endereço residencial', 'endereço do negócio', 'o que a empresa vai fazer', 'como você vai trabalhar',
-  'empresa no seu nome', 'seguro-desemprego', 'Imposto de Renda nos últimos 2 anos', 'Nome fantasia', 'capital social'];
+  'empresa no seu nome', 'seguro-desemprego', 'Imposto de Renda nos últimos 2 anos', 'capital social'];
 chk('cobre as perguntas do formulário', cobre.every(t => sem.includes(t)), cobre.filter(t => !sem.includes(t)));
 chk('o formulário segue com essas perguntas (se mudar, mude a mensagem)', ['nome', 'cpf', 'telefone', 'email', 'empresa', 'seguro', 'irpf', 'atividade', 'formas',
-  'fantasia', 'capital', 'residencial', 'mesmoEndereco', 'comercial', 'arquivos', 'obs'].every(k => PERGUNTAS[k]));
+  'capital', 'residencial', 'mesmoEndereco', 'comercial', 'arquivos', 'obs'].every(k => PERGUNTAS[k]));
+// 17/12/2026, o Samuel: o MEI não tem nome fantasia, e o formulário não pergunta mais
+chk('não fala em nome fantasia', !/fantasia/i.test(sem));
 chk('não pede a senha do gov.br', !/senha/i.test(sem));
 chk('fala "para", não "pra" (mensagem pro cliente)', !/\bpra\b/i.test(sem) && !/\bpro\b/i.test(sem));
 

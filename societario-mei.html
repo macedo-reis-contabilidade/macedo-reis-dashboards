@@ -203,7 +203,8 @@
       $('fAlertas').innerHTML = al.length ? '<div class="mm-banner mm-banner-warn"><b>Antes de abrir</b><ul>' + al.map(a => '<li>' + esc(a) + '</li>').join('') + '</ul></div>' : '';
       pintarSugestao(p.cnaes_sugeridos);
       $('btnCopiarCnae').hidden = !textoDosCnaes(p.cnaes_sugeridos);
-      $('fRespostas').innerHTML = respostasDoPedido(p.pedido || {}).map(r => '<dt>' + esc(r.rotulo) + '</dt><dd>' + esc(r.valor) + '</dd>').join('');
+      // o nome fantasia saiu do formulário em 17/12/2026: a linha só aparece no pedido de antes que o trouxe
+      $('fRespostas').innerHTML = respostasDoPedido(p.pedido || {}).filter(r => r.rotulo !== 'Nome fantasia' || (p.pedido && p.pedido.fantasia)).map(r => '<dt>' + esc(r.rotulo) + '</dt><dd>' + esc(r.valor) + '</dd>').join('');
       const arqs = Array.isArray(p.arquivos) ? p.arquivos.filter(Boolean) : [];
       const pasta = pastaSegura(p.drive_pasta_url);
       $('fDocs').innerHTML = (arqs.length ? '<ul class="mm-docs">' + arqs.map(a => {

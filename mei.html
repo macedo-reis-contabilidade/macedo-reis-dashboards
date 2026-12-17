@@ -153,7 +153,6 @@
       + `<div class="campo" data-id="formas"><div class="lbl"><span class="obr">${esc(PERGUNTAS.formas.rotulo)}</span>${ajuda(PERGUNTAS.formas.ajuda)}</div><div class="ops">`
       + FORMAS.map(([v, t]) => `<label class="op"><input type="checkbox" name="formas" value="${esc(v)}"><span>${esc(t)}</span></label>`).join('')
       + '</div><div class="falta-msg"></div></div>'
-      + caixa('fantasia', PERGUNTAS.fantasia.rotulo, { obrig: false, dica: PERGUNTAS.fantasia.ajuda })
       + caixa('capital', PERGUNTAS.capital.rotulo, { obrig: false, dica: PERGUNTAS.capital.ajuda, modo: 'decimal' })
       + '</div>';
     html += '<div class="card"><h3 class="bloco">Endereço</h3>' + endereco('residencial', PERGUNTAS.residencial.rotulo)
@@ -204,7 +203,7 @@
   function coletar() {
     return { nome: valor('nome'), cpf: valor('cpf'), telefone: valor('telefone'), email: valor('email'), empresa: marcado('empresa'), empresaQual: valor('empresaQual'),
       seguro: marcado('seguro'), irpf: marcado('irpf'), atividade: ($('id_atividade').value || '').trim(),
-      formas: [...app.querySelectorAll('input[name="formas"]:checked')].map(x => x.value), fantasia: valor('fantasia'), capital: valor('capital'),
+      formas: [...app.querySelectorAll('input[name="formas"]:checked')].map(x => x.value), capital: valor('capital'),
       residencial: endereco_('residencial'), mesmoEndereco: marcado('mesmoEndereco'), comercial: endereco_('comercial'), obs: ($('id_obs').value || '').trim() };
   }
 

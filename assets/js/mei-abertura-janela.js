@@ -34,7 +34,7 @@ export function mensagemDaAberturaMei({ nome, link } = {}) {
     '☐ Uma descrição do que a empresa vai fazer e de como você vai trabalhar',
     '',
     'O formulário também pergunta se você tem ou já teve empresa no seu nome, se está recebendo seguro-desemprego e se '
-      + 'declarou Imposto de Renda nos últimos 2 anos. Nome fantasia e capital social são opcionais.',
+      + 'declarou Imposto de Renda nos últimos 2 anos. O capital social é opcional.',
     '',
     'Assim que você enviar, conferimos tudo e retornamos com o próximo passo.'
   ].join('\n');
