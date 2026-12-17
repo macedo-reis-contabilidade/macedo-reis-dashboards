@@ -1,7 +1,9 @@
 """Teste do topo da tela da Reforma Tributária (fiscal-reforma.html, 15/10/2026): o painel da campanha (prazo, decisões e
 simulações) e a faixa das etapas, no lugar do resumo de cinco números e das sete caixas, que repetiam números.
-Sem login e sem banco: mesmo mock do conferir.py. Os casos e clientes (inventados) entram no banco falso por uma
-armadilha em window.__mockDb, só nesta página — o supabase.mock.js compartilhado não muda.
+Sem login e sem banco: mesmo mock do conferir.py, com o relógio parado na opção de 2026 (o prazo do painel segue a fase
+das janelas da opção, rt-prazos.js; o cancelamento e a janela fechada ficam no reforma-recomendacao.py). Os casos e
+clientes (inventados) entram no banco falso por uma armadilha em window.__mockDb, só nesta página — o supabase.mock.js
+compartilhado não muda.
 
     python tests/harness/reforma-painel.py
 
@@ -57,8 +59,11 @@ def caso(i, status, decisao='pendente', sim=None, conclusao=None, custos=True, c
         if custos: c['sim_custo_dentro'], c['sim_custo_fora'] = (50000, 42000) if sim == 'OPTE' else (42000, 50000)
     return c
 
-HOJE = datetime.date.today()
+# o relógio da página fica parado (17/12/2026): o prazo do painel segue a fase das janelas da opção (rt-prazos.js), e a
+# opção de 2026 foi de 01/09 a 30/10. Cada cenário põe "hoje" tantos dias antes de 30/10/2026
+PRAZO = datetime.date(2026, 10, 30)
 def casos(prazo_dias=15, sem_conclusao=True):
+    HOJE = PRAZO - datetime.timedelta(days=prazo_dias)
     sc = 'sem_conclusao' if sem_conclusao else 'firme'
     lista = [
         caso(1, 'triado'),
@@ -74,7 +79,7 @@ def casos(prazo_dias=15, sem_conclusao=True):
         caso(11, 'decidido', decisao='por_dentro'),
         caso(12, 'comunicado', decisao='por_dentro', sim='MANTENHA', conclusao='a_confirmar', comunicado=HOJE.isoformat()),
     ]
-    prazo = (HOJE + datetime.timedelta(days=prazo_dias)).isoformat()
+    prazo = PRAZO.isoformat()
     for c in lista: c['prazo_opcao'] = prazo
     return lista, prazo
 
@@ -111,8 +116,9 @@ def main():
     erros = []
     with sync_playwright() as pw:
         b = pw.chromium.launch()
-        def abrir(lista, viewport={'width': 1280, 'height': 600}):
+        def abrir(lista, viewport={'width': 1280, 'height': 600}, prazo_dias=15):
             p = b.new_page(viewport=viewport)
+            p.clock.set_fixed_time((PRAZO - datetime.timedelta(days=prazo_dias)).isoformat() + 'T10:00:00')
             p.on('pageerror', lambda e: erros.append(str(e)))
             p.add_init_script("(() => { const g = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return String(k).startsWith('mr_tour_') ? 'ok' : g.call(this, k); }; })()")
             p.add_init_script(semear(lista))
@@ -205,13 +211,13 @@ def main():
         p.close()
 
         # 6. a cor do prazo e o botão sem nada sem conclusão
-        p = abrir(casos(prazo_dias=5)[0])
+        p = abrir(casos(prazo_dias=5)[0], prazo_dias=5)
         ok(texto(p, '#pnDias') == '5 dias' and cor_de(p, '#pnDias') == cor(p, '--err'), f'com 5 dias, o prazo fica vermelho (var(--err)) ({texto(p, "#pnDias")})')
         p.close()
-        p = abrir(casos(prazo_dias=1)[0])
+        p = abrir(casos(prazo_dias=1)[0], prazo_dias=1)
         ok(texto(p, '#pnDias') == '1 dia' and cor_de(p, '#pnDias') == cor(p, '--err'), f'com 1 dia, "1 dia" no singular e vermelho ({texto(p, "#pnDias")})')
         p.close()
-        p = abrir(casos(prazo_dias=31, sem_conclusao=False)[0])
+        p = abrir(casos(prazo_dias=31, sem_conclusao=False)[0], prazo_dias=31)
         ok(texto(p, '#pnDias') == '31 dias' and cor_de(p, '#pnDias') == cor(p, '--text'), f'com mais de 30 dias, o prazo fica na cor do texto ({texto(p, "#pnDias")})')
         ok(texto(p, '#pnSemConc') == '0 sem conclusão' and p.eval_on_selector('#pnSemConc', 'e => e.disabled'), 'sem nenhuma sem conclusão, "0 sem conclusão" fica desligado')
         ok(texto(p, '#pnFirmes') == '5 firmes', f'e as que eram sem conclusão contam como firmes ({texto(p, "#pnFirmes")})')
