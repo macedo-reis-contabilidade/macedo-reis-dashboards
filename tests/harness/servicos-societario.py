@@ -1,8 +1,8 @@
 """Os produtos do societário pro WhatsApp (24/11/2026): a "Transformação do MEI em ME", a "Constituição de CNPJ" (a
 abertura de empresa), desde 26/11/2026, a "Alteração de empresa" e, desde 02/12/2026, a "Extinção de empresa" da Vitrine de
 serviços (comercial-servicos.html) abrem a mesma janela
-(assets/js/societario-produtos-janela.js), com o título e o rótulo do produto, as três imagens (o passo a passo e a
-documentação, sem valores, e o orçamento à parte) e a mensagem pronta. A janela é a mesma base da dos planos do MEI
+(assets/js/societario-produtos-janela.js), com o título e o rótulo do produto, as duas imagens (o passo a passo com a
+documentação, sem valores, e o orçamento à parte; desde 17/12/2026, em todos os produtos) e a mensagem pronta. A janela é a mesma base da dos planos do MEI
 (assets/js/janela-whats.js). Os valores de sempre do orçamento vêm do banco (a aba Parâmetros da Precificação,
 precificacao_parametros, cada produto no grupo dele), nunca do código. Sem login e sem banco: o mock do conferir.py, com a
 vitrine e os valores inventados semeados em window.__mockDb.
@@ -11,12 +11,12 @@ vitrine e os valores inventados semeados em window.__mockDb.
 
 Confere:
   1. o botão no cartão do produto abre a janela, não a ficha, com o título do produto;
-  2. as três imagens com 1080 px de largura e no máximo 1600 de altura, os valores de sempre (do banco) e a data de hoje
-     nos campos;
+  2. as duas imagens com 1080 px de largura e no máximo 1600 de altura, as legendas, os valores de sempre (do banco) e a
+     data de hoje nos campos;
   3. a data do orçamento: 24/11/2026 vale até 31/12/2026, no resumo e na mensagem;
   4. o nome do cliente muda a mensagem e o nome do arquivo do orçamento, e as imagens se refazem;
   5. o à vista acima do a prazo avisa em vermelho e no aviso de baixo;
-  6. copiar a mensagem e a imagem, baixar o orçamento e todas, e compartilhar as três com a mensagem;
+  6. copiar a mensagem e a imagem, baixar o orçamento e todas, e compartilhar as duas com a mensagem;
   7. na ficha do produto, o "Material pro cliente" abre a janela por cima da ficha; Esc fecha a janela e a ficha fica;
   8. os planos do MEI seguem com a janela deles, e nada é gravado;
   9. a leitura dos valores de sempre que falha: os campos vazios, o porquê no resumo, as imagens saem e digitar os valores
@@ -33,8 +33,8 @@ Confere:
      vazios, o porquê no resumo), a mensagem do encerramento sem formulário do cliente, o preço digitado, o nome dos
      arquivos e a ficha sem o formulário;
  14. a extinção com o recorte (14/12/2026): as caixas "Só a baixa do CNPJ" e "Empresário individual" só na extinção; a
-     baixa sai em duas imagens (o passo a passo com a documentação, e o orçamento), com o título, as legendas, a mensagem
-     e os nomes dos arquivos dela; desmarcar volta às três; abrir de novo limpa;
+     baixa sai com o título, as 2 etapas, a mensagem e os nomes dos arquivos dela; desmarcar volta às 5 etapas; abrir de
+     novo limpa;
  15. o cliente pelo cadastro (14/12/2026): digitar abre a lista das empresas do cadastro (a da carteira primeiro, a
      inativa por último, com o fantasia, o CNPJ, a cidade e a situação); as setas e o Enter escolhem, e o clique também;
      o campo fica com o nome do cadastro e a marca "do cadastro"; a sociedade não tem primeiro nome ("Oi! Tudo bem?") e o
@@ -127,7 +127,7 @@ def espera(p, js, ms=8000):
 
 ABERTA = "() => { const o = document.getElementById('ovProdutoSocietario'); return !!o && getComputedStyle(o).display === 'flex'; }"
 FECHADA = "() => { const o = document.getElementById('ovProdutoSocietario'); return !o || getComputedStyle(o).display === 'none'; }"
-PRONTAS = "() => { const i = [...document.querySelectorAll('#spImagens img')]; return i.length === 3 && i.every(x => x.complete && x.naturalWidth > 0) && /^(Pronto|As imagens)/.test(document.getElementById('spStatus').textContent); }"
+PRONTAS = "() => { const i = [...document.querySelectorAll('#spImagens img')]; return i.length === 2 && i.every(x => x.complete && x.naturalWidth > 0) && /^(Pronto|As imagens)/.test(document.getElementById('spStatus').textContent); }"
 TAMANHOS = "() => [...document.querySelectorAll('#spImagens img')].map(i => [i.naturalWidth, i.naturalHeight])"
 FICHA_ABERTA = "() => document.getElementById('ovServico').classList.contains('is-open')"
 
@@ -158,14 +158,14 @@ def main():
         ok(not p.evaluate(FICHA_ABERTA), 'e não a ficha')
         ok(txt('#spTitulo') == 'Transformação do MEI em ME pro WhatsApp' and txt('#spClienteRotulo') == 'Cliente (o titular do MEI)', 'o título e o rótulo do produto')
 
-        print('2. As três imagens e os campos')
-        ok(espera(p, PRONTAS, 12000), 'as três imagens ficam prontas')
+        print('2. As duas imagens e os campos')
+        ok(espera(p, PRONTAS, 12000), 'as duas imagens ficam prontas')
         tam = p.evaluate(TAMANHOS)
-        # com a letra do sistema (Google Fonts) as três cabem em 1080 x 1600; sem ela, a de reserva quebra mais linhas e a que
+        # com a letra do sistema (Google Fonts) as duas cabem em 1080 x 1600; sem ela, a de reserva quebra mais linhas e a que
         # passa de 1600 é reduzida por inteiro até caber (um pouco mais estreita, nunca cortada)
-        ok(len(tam) == 3 and all(1000 <= w <= 1080 and 900 < h <= 1600 for w, h in tam), 'todas com até 1080 px de largura e no máximo 1600 de altura → ' + str(tam))
+        ok(len(tam) == 2 and all(900 <= w <= 1080 and 900 < h <= 1600 for w, h in tam), 'as duas com até 1080 px de largura e no máximo 1600 de altura → ' + str(tam))
         ok(p.evaluate("() => [...document.querySelectorAll('#spImagens figcaption span')].map(s => s.textContent).join(' | ')")
-           == '1 · o passo a passo | 2 · a documentação | 3 · o orçamento (vai à parte)', 'a legenda de cada imagem')
+           == '1 · o passo a passo e a documentação | 2 · o orçamento (vai à parte)', 'a legenda de cada imagem')
         ok(val('#spAVista') == '1.000,00' and val('#spEntrada') == '700,00' and val('#spParcela') == '500,00', 'os valores de sempre, do banco, nos campos')
         ok(p.input_value('#spData') == hoje, 'a data de hoje (Brasília) → ' + p.input_value('#spData'))
         ok(txt('#spResumo').startswith('A prazo: R$ 1.200,00 (entrada de R$ 700,00 + R$ 500,00 em 30 dias). À vista: R$ 1.000,00, R$ 200,00 a menos.'),
@@ -184,8 +184,8 @@ def main():
            'o primeiro nome na mensagem, com quem manda')
         ok(espera(p, PRONTAS), 'e as imagens se refazem')
         msg = p.input_value('#spMsg')
-        ok('Na 1ª imagem, o passo a passo' in msg and 'Na 2ª, a documentação que vamos precisar.' in msg and 'E, em separado, o orçamento' in msg,
-           'a mensagem diz o que vai em cada imagem')
+        ok('Na 1ª imagem, o passo a passo (os primeiros passos com você e as 4 etapas que fazemos nos órgãos) e a documentação que vamos precisar.' in msg
+           and 'Na 2ª' not in msg and 'E, em separado, o orçamento' in msg, 'a mensagem diz o que vai em cada imagem')
         linhas = msg.split('\n')
         ok(base + 'empresa.html?t=transformacao' in linhas and 'Quando quiser seguir, é só preencher este formulário' in msg
            and linhas.index(base + 'empresa.html?t=transformacao') < linhas.index('Qualquer dúvida, me chama por aqui!'),
@@ -212,21 +212,21 @@ def main():
         if 'Imagem 1 copiada' in txt('#spStatus'):
             ok(txt('[data-sp-copiar="0"]') == '✓ Copiada' and 'Depois, a 2.' in txt('#spStatus'), 'a imagem copiada fica marcada, e o aviso diz a próxima')
         with p.expect_download() as d:
-            p.click('[data-sp-baixar="2"]')
+            p.click('[data-sp-baixar="1"]')
         ok(d.value.suggested_filename == 'Orçamento - Transformação do MEI em ME - Fulano.png', 'baixar o orçamento: o nome com o cliente → ' + d.value.suggested_filename)
         baixados = []
         p.on('download', lambda x: baixados.append(x.suggested_filename))
         p.click('#spBaixarTodas')
         espera(p, "() => document.getElementById('spStatus').textContent.includes('baixadas')", 5000)
         p.wait_for_timeout(800)
-        ok(baixados == ['Transformação do MEI em ME (1 de 2).png', 'Transformação do MEI em ME (2 de 2).png', 'Orçamento - Transformação do MEI em ME - Fulano.png'],
-           'baixar todas: as três, na ordem → ' + str(baixados))
+        ok(baixados == ['Transformação do MEI em ME.png', 'Orçamento - Transformação do MEI em ME - Fulano.png'],
+           'baixar todas: as duas, na ordem → ' + str(baixados))
         ok(p.evaluate("() => getComputedStyle(document.getElementById('spCompartilhar')).display") != 'none', 'com o compartilhar do sistema, o botão aparece')
         p.click('#spCompartilhar')
         ok(espera(p, '() => !!window.__compartilhado'), 'compartilhar manda')
         c = p.evaluate('() => window.__compartilhado')
-        ok(c['n'] == 3 and c['nomes'][2] == 'Orçamento - Transformação do MEI em ME - Fulano.png' and set(c['tipos']) == {'image/png'} and c['texto'].startswith('Oi, Fulano!'),
-           'as três imagens, na ordem, com a mensagem → ' + str(c['nomes']))
+        ok(c['n'] == 2 and c['nomes'][1] == 'Orçamento - Transformação do MEI em ME - Fulano.png' and set(c['tipos']) == {'image/png'} and c['texto'].startswith('Oi, Fulano!'),
+           'as duas imagens, na ordem, com a mensagem → ' + str(c['nomes']))
         p.click('#spFechar')
         ok(espera(p, FECHADA), 'fechar pelo ×')
 
@@ -265,7 +265,7 @@ def main():
         print('9. A leitura dos valores de sempre que falha')
         p.evaluate("() => { window.__mockErroTabela = { precificacao_parametros: 'permission denied for table precificacao_parametros' }; }")
         p.click('[data-material="transformacao-mei"]')
-        ok(espera(p, ABERTA) and espera(p, PRONTAS, 12000), 'a janela abre e as três imagens saem do mesmo jeito')
+        ok(espera(p, ABERTA) and espera(p, PRONTAS, 12000), 'a janela abre e as duas imagens saem do mesmo jeito')
         ok(val('#spAVista') == '' and val('#spEntrada') == '' and val('#spParcela') == '', 'os campos dos valores vazios')
         ok(txt('#spResumo').startswith('Não deu pra ler os valores de sempre agora: digite os do orçamento. Falta o valor à vista.')
            and p.evaluate("() => document.getElementById('spResumo').style.color") == 'var(--err)', 'o resumo diz o porquê, em vermelho → ' + txt('#spResumo'))
@@ -281,12 +281,12 @@ def main():
         print('10. A constituição de CNPJ')
         ok(txt('[data-material="constituicao-cnpj"]') == '📲 Constituição pro WhatsApp', 'o botão: "Constituição pro WhatsApp"')
         p.click('[data-material="constituicao-cnpj"]')
-        ok(espera(p, ABERTA) and espera(p, PRONTAS, 12000), 'abre a mesma janela, com as três imagens')
+        ok(espera(p, ABERTA) and espera(p, PRONTAS, 12000), 'abre a mesma janela, com as duas imagens')
         ok(txt('#spTitulo') == 'Abertura de empresa pro WhatsApp' and txt('#spClienteRotulo') == 'Cliente', 'o título e o rótulo da abertura')
         ok(val('#spAVista') == '1.100,00' and val('#spEntrada') == '800,00' and val('#spParcela') == '400,00', 'os valores de sempre do grupo dela, não os da transformação')
         ok(txt('#spResumo').startswith('A prazo: R$ 1.200,00 (entrada de R$ 800,00 + R$ 400,00 em 30 dias). À vista: R$ 1.100,00, R$ 100,00 a menos.'), 'o resumo → ' + txt('#spResumo'))
         tam = p.evaluate(TAMANHOS)
-        ok(len(tam) == 3 and all(1000 <= w <= 1080 and 900 < h <= 1600 for w, h in tam), 'as três com até 1080 px de largura e no máximo 1600 de altura → ' + str(tam))
+        ok(len(tam) == 2 and all(900 <= w <= 1080 and 900 < h <= 1600 for w, h in tam), 'as duas com até 1080 px de largura e no máximo 1600 de altura → ' + str(tam))
         p.fill('#spCliente', 'Beltrana Fulana')
         ok(espera(p, "() => document.getElementById('spMsg').value.startsWith('Oi, Beltrana!')"), 'o cliente muda a mensagem')
         ok(espera(p, PRONTAS), 'e as imagens se refazem')
@@ -298,7 +298,7 @@ def main():
         p.click('#spBaixarTodas')
         espera(p, "() => document.getElementById('spStatus').textContent.includes('baixadas')", 5000)
         p.wait_for_timeout(800)
-        ok(baixados == ['Abertura de empresa (1 de 2).png', 'Abertura de empresa (2 de 2).png', 'Orçamento - Abertura de empresa - Beltrana.png'],
+        ok(baixados == ['Abertura de empresa.png', 'Orçamento - Abertura de empresa - Beltrana.png'],
            'os nomes dos arquivos da abertura → ' + str(baixados))
         p.keyboard.press('Escape')
         ok(espera(p, FECHADA), 'Esc fecha')
@@ -310,12 +310,12 @@ def main():
         ok(espera(p, FECHADA), 'Esc fecha')
 
         print('11. A alteração de empresa: o que muda e o que pedir')
-        PRONTAS_ALT = "() => { const i = [...document.querySelectorAll('#spImagens img')]; return i.length === 3 && i.every(x => x.complete && x.naturalWidth > 0) && /^(Pronto|As imagens|Marque o que muda)/.test(document.getElementById('spStatus').textContent); }"
+        PRONTAS_ALT = "() => { const i = [...document.querySelectorAll('#spImagens img')]; return i.length === 2 && i.every(x => x.complete && x.naturalWidth > 0) && /^(Pronto|As imagens|Marque o que muda)/.test(document.getElementById('spStatus').textContent); }"
         MARCADAS = "() => [...document.querySelectorAll('#spMuda [data-sp-alt]:checked')].map(c => c.dataset.spAlt).join(',')"
         ITENS = "() => [...document.querySelectorAll('#spPedir [data-sp-item]')].map(c => c.dataset.spItem + (c.checked ? '' : '-')).join(',')"
         ok(txt('[data-material="alteracao-empresa"]') == '📲 Alteração pro WhatsApp', 'o botão: "Alteração pro WhatsApp"')
         p.click('[data-material="alteracao-empresa"]')
-        ok(espera(p, ABERTA) and espera(p, PRONTAS_ALT, 12000), 'abre a mesma janela, com as três imagens')
+        ok(espera(p, ABERTA) and espera(p, PRONTAS_ALT, 12000), 'abre a mesma janela, com as duas imagens')
         ok(txt('#spTitulo') == 'Alteração de empresa pro WhatsApp' and txt('#spClienteRotulo') == 'Cliente', 'o título e o rótulo da alteração')
         ok(p.is_visible('#spAlt') and p.evaluate("() => document.querySelectorAll('#spMuda [data-sp-alt]').length") == 9 and p.evaluate(MARCADAS) == '',
            'as 9 coisas que podem mudar, nenhuma marcada')
@@ -345,12 +345,12 @@ def main():
         ok(espera(p, "() => document.getElementById('spResumo').textContent.replace(/\\u00a0/g, ' ').startsWith('A prazo: R$ 1.000,00 (entrada de R$ 500,00 + R$ 500,00 em 30 dias). À vista: R$ 900,00')")
            and espera(p, "() => /^Pronto/.test(document.getElementById('spStatus').textContent)", 12000), 'com o preço digitado, o resumo e o pronto → ' + txt('#spStatus'))
         tam = p.evaluate(TAMANHOS)
-        ok(len(tam) == 3 and all(850 <= w <= 1080 and 400 < h <= 1600 for w, h in tam), 'as três com até 1080 px de largura e no máximo 1600 de altura → ' + str(tam))
+        ok(len(tam) == 2 and all(850 <= w <= 1080 and 400 < h <= 1600 for w, h in tam), 'as duas com até 1080 px de largura e no máximo 1600 de altura → ' + str(tam))
         del baixados[:]
         p.click('#spBaixarTodas')
         espera(p, "() => document.getElementById('spStatus').textContent.includes('baixadas')", 5000)
         p.wait_for_timeout(800)
-        ok(baixados == ['Alteração de empresa (1 de 2).png', 'Alteração de empresa (2 de 2).png', 'Orçamento - Alteração de empresa - Beltrano.png'],
+        ok(baixados == ['Alteração de empresa.png', 'Orçamento - Alteração de empresa - Beltrano.png'],
            'os nomes dos arquivos da alteração → ' + str(baixados))
         p.uncheck('#spMuda [data-sp-alt="natureza"]')
         ok(p.evaluate(ITENS) == 'fantasia,endereco,area,horario,contato', 'sem a natureza jurídica, saem os itens dos sócios')
@@ -387,7 +387,7 @@ def main():
         ok('O que muda: as atividades.' in msg and '(leva uns 10 minutos)' in msg, 'a mensagem segue dizendo só as atividades, e que leva uns 10 minutos')
         ok(espera(p, PRONTAS_ALT, 12000), 'as imagens se refazem')
         tam = p.evaluate(TAMANHOS)
-        ok(len(tam) == 3 and all(850 <= w <= 1080 and 400 < h <= 1600 for w, h in tam), 'as três seguem no tamanho → ' + str(tam))
+        ok(len(tam) == 2 and all(850 <= w <= 1080 and 400 < h <= 1600 for w, h in tam), 'as duas seguem no tamanho → ' + str(tam))
         p.uncheck('#spPedir [data-sp-item="contrato"]')
         link_n = base + 'empresa.html?t=alteracao&m=atividades&n=contrato&c=1'
         ok(espera(p, "() => document.getElementById('spMsg').value.split('\\n').includes(%s)" % json.dumps(link_n)), 'desmarcar o contrato (o escritório já tem) vai pro link')
@@ -404,7 +404,7 @@ def main():
         print('13. A extinção de empresa')
         ok(txt('[data-material="extincao-empresa"]') == '📲 Extinção pro WhatsApp', 'o botão: "Extinção pro WhatsApp"')
         p.click('[data-material="extincao-empresa"]')
-        ok(espera(p, ABERTA) and espera(p, PRONTAS, 12000), 'abre a mesma janela, com as três imagens')
+        ok(espera(p, ABERTA) and espera(p, PRONTAS, 12000), 'abre a mesma janela, com as duas imagens')
         ok(txt('#spTitulo') == 'Extinção de empresa pro WhatsApp' and txt('#spClienteRotulo') == 'Cliente' and not p.is_visible('#spAlt'),
            'o título e o rótulo da extinção, sem as listas da alteração')
         ok(val('#spAVista') == '' and val('#spEntrada') == '' and val('#spParcela') == '', 'o preço de sempre zerado nos Parâmetros: os campos vazios')
@@ -417,12 +417,12 @@ def main():
            and espera(p, "() => /^Pronto/.test(document.getElementById('spStatus').textContent)", 12000), 'com o preço digitado, o resumo e o pronto → ' + txt('#spStatus'))
         ok(espera(p, PRONTAS, 12000), 'as imagens se refazem')
         tam = p.evaluate(TAMANHOS)
-        ok(len(tam) == 3 and all(850 <= w <= 1080 and 400 < h <= 1600 for w, h in tam), 'as três com até 1080 px de largura e no máximo 1600 de altura → ' + str(tam))
+        ok(len(tam) == 2 and all(850 <= w <= 1080 and 400 < h <= 1600 for w, h in tam), 'as duas com até 1080 px de largura e no máximo 1600 de altura → ' + str(tam))
         del baixados[:]
         p.click('#spBaixarTodas')
         espera(p, "() => document.getElementById('spStatus').textContent.includes('baixadas')", 5000)
         p.wait_for_timeout(800)
-        ok(baixados == ['Extinção de empresa (1 de 2).png', 'Extinção de empresa (2 de 2).png', 'Orçamento - Extinção de empresa - Fulana.png'],
+        ok(baixados == ['Extinção de empresa.png', 'Orçamento - Extinção de empresa - Fulana.png'],
            'os nomes dos arquivos da extinção → ' + str(baixados))
         p.keyboard.press('Escape')
         ok(espera(p, FECHADA), 'Esc fecha')
@@ -433,14 +433,13 @@ def main():
         ok(espera(p, "() => !document.getElementById('ovServico').classList.contains('is-open')"), 'Esc fecha a ficha')
 
         print('14. A extinção: só a baixa do CNPJ e o empresário individual')
-        PRONTAS_2 = PRONTAS.replace('i.length === 3', 'i.length === 2')
         LEGENDAS = "() => [...document.querySelectorAll('#spImagens img')].map(i => i.alt)"
         p.click('[data-material="extincao-empresa"]')
         ok(espera(p, ABERTA) and espera(p, PRONTAS, 12000) and p.is_visible('#spExt') and not p.is_checked('#spSoBaixa') and not p.is_checked('#spIndividual'),
-           'as duas caixas aparecem na extinção, desmarcadas, com as três imagens de sempre')
+           'as duas caixas aparecem na extinção, desmarcadas, com as duas imagens de sempre')
         p.check('#spSoBaixa')
-        ok(espera(p, PRONTAS_2, 12000), 'só a baixa: duas imagens')
-        ok(txt('#spTitulo') == 'Baixa de CNPJ pro WhatsApp', 'o título vira "Baixa de CNPJ" → ' + txt('#spTitulo'))
+        ok(espera(p, "() => document.getElementById('spTitulo').textContent === 'Baixa de CNPJ pro WhatsApp'") and espera(p, "() => document.getElementById('spMsg').value.includes('as 2 etapas')")
+           and espera(p, PRONTAS, 12000), 'só a baixa: o título vira "Baixa de CNPJ", com as 2 etapas e as duas imagens → ' + txt('#spTitulo'))
         alts = p.evaluate(LEGENDAS)
         ok(alts == ['Imagem 1 de 2: o passo a passo e a documentação', 'Imagem 2 de 2: o orçamento (vai à parte)'], 'as legendas das duas → ' + str(alts))
         msg = p.input_value('#spMsg')
@@ -448,10 +447,10 @@ def main():
            'a mensagem: a baixa do CNPJ, as 2 etapas e uma imagem com a documentação')
         p.check('#spIndividual')
         p.wait_for_timeout(400)
-        ok(espera(p, PRONTAS_2, 12000), 'com o empresário individual, seguem duas')
+        ok(espera(p, PRONTAS, 12000), 'com o empresário individual, seguem duas')
         p.fill('#spCliente', 'Fulana de Tal'); p.fill('#spAVista', '600,00'); p.fill('#spEntrada', '400'); p.fill('#spParcela', '300,00')
         ok(espera(p, "() => document.getElementById('spResumo').textContent.replace(/\\u00a0/g, ' ').startsWith('A prazo: R$ 700,00 (entrada de R$ 400,00 + R$ 300,00 em 30 dias). À vista: R$ 600,00')")
-           and espera(p, "() => /^Pronto/.test(document.getElementById('spStatus').textContent)", 12000) and espera(p, PRONTAS_2, 12000), 'o preço digitado e o pronto → ' + txt('#spStatus'))
+           and espera(p, "() => /^Pronto/.test(document.getElementById('spStatus').textContent)", 12000) and espera(p, PRONTAS, 12000), 'o preço digitado e o pronto → ' + txt('#spStatus'))
         tam = p.evaluate(TAMANHOS)
         ok(len(tam) == 2 and all(850 <= w <= 1080 and 400 < h <= 1600 for w, h in tam), 'as duas com até 1080 px de largura e no máximo 1600 de altura → ' + str(tam))
         del baixados[:]
@@ -463,8 +462,8 @@ def main():
         ok(espera(p, "() => document.getElementById('spStatus').textContent.includes('Mensagem copiada')") and 'a baixa do seu CNPJ' in p.evaluate('navigator.clipboard.readText()'),
            'copia a mensagem da baixa')
         p.uncheck('#spSoBaixa')
-        ok(espera(p, PRONTAS, 12000) and txt('#spTitulo') == 'Extinção de empresa pro WhatsApp' and 'as 5 etapas' in p.input_value('#spMsg'),
-           'desmarcar a baixa volta às três imagens e às 5 etapas, com o empresário individual')
+        ok(espera(p, "() => document.getElementById('spMsg').value.includes('as 5 etapas')") and espera(p, PRONTAS, 12000) and txt('#spTitulo') == 'Extinção de empresa pro WhatsApp',
+           'desmarcar a baixa volta às 5 etapas, com o empresário individual')
         p.keyboard.press('Escape')
         ok(espera(p, FECHADA), 'Esc fecha')
         p.click('[data-material="extincao-empresa"]')
@@ -512,7 +511,7 @@ def main():
         p.click('#spBaixarTodas')
         espera(p, "() => document.getElementById('spStatus').textContent.includes('baixadas')", 5000)
         p.wait_for_timeout(800)
-        ok(baixados == ['Extinção de empresa (1 de 2).png', 'Extinção de empresa (2 de 2).png', 'Orçamento - Extinção de empresa - BOM GRÃO.png'],
+        ok(baixados == ['Extinção de empresa.png', 'Orçamento - Extinção de empresa - BOM GRÃO.png'],
            'o arquivo do orçamento leva o fantasia da sociedade → ' + str(baixados))
         p.fill('#spCliente', 'malh')
         ok(aberta_lista('spCliente') and lista('spCliente') == ['A.B. INDÚSTRIA DE MALHAS LTDA'], 'o começo da palavra acha (malh → MALHAS)')
@@ -531,7 +530,7 @@ def main():
            'o MEI: a mensagem fala com a pessoa pelo primeiro nome')
         ok(espera(p, PRONTAS, 12000), 'e as imagens se refazem')
         with p.expect_download() as d:
-            p.click('[data-sp-baixar="2"]')
+            p.click('[data-sp-baixar="1"]')
         ok(d.value.suggested_filename == 'Orçamento - Extinção de empresa - Cicrana.png', 'o arquivo do orçamento, com o primeiro nome → ' + d.value.suggested_filename)
         p.fill('#spCliente', 'Beltrano Souza')
         ok(espera(p, "() => document.getElementById('spMsg').value.startsWith('Oi, Beltrano! Tudo bem?')") and lista('spCliente') is None and marca('spCliente') is None,

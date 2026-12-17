@@ -30,8 +30,11 @@
 //   Desde 14/12/2026 (o Samuel: "pego muitos casos de MEI desenquadrado que quer baixar pra abrir outro ... quero uma
 //   baixa mais 'simples' só com os 2 primeiros itens"; "na imagem do orçamento também não faz sentido ter receita
 //   estadual + prefeitura e últimas declarações"), dois recortes, marcados na janela (produtoDaExtincao): só a baixa do
-//   CNPJ (a Receita Federal e a Junta, a apresentação e a documentação numa imagem só, o resto no que não está incluso) e
+//   CNPJ (a Receita Federal e a Junta, e o resto no que não está incluso) e
 //   o empresário individual (o MEI desenquadrado: sem contrato social, o requerimento de extinção no lugar do distrato).
+//
+// Desde 17/12/2026 (o pedido do Samuel, pro orçamento de uma mudança de endereço), são duas imagens em todos: a apresentação,
+// com o passo a passo e a documentação na mesma imagem (como já era na baixa do CNPJ), e o orçamento.
 //
 // Aqui ficam o texto de cada produto (PRODUTOS), os valores de sempre (lidos do banco), a validade e a mensagem. Puro,
 // sem DOM e sem banco: as imagens saem de societario-produtos-imagem.js, e a janela, de societario-produtos-janela.js,
@@ -44,10 +47,10 @@ import { primeiroNome, reais, artigo } from './mei-planos.js';
 import { ALTERACOES, ITENS, CIVIL, selecao, paramsDaSelecao, oQueMuda, itensDe } from './empresa-pedido.js';
 
 // ---------- o que os produtos têm em comum ----------
-// a apresentação (as duas primeiras imagens: servem pra qualquer cliente e não têm valor nenhum)
+// a apresentação (a primeira imagem, com o passo a passo e a documentação: serve pra qualquer cliente e não tem valor nenhum)
 export const SUBTITULO = 'Como funciona, na prática, do primeiro passo até a inscrição na prefeitura.';
 export const PRIMEIROS = [
-  { icone: 'doc', titulo: 'Envio das informações', texto: 'A documentação necessária está na próxima imagem.' },
+  { icone: 'doc', titulo: 'Envio das informações', texto: 'A documentação necessária está logo abaixo.' },
   { icone: 'reais', titulo: 'Acerto financeiro', texto: 'O investimento e o pagamento estão no orçamento, que vai à parte.' }
 ];
 // a lista do Samuel (24/11/2026, 13h48); o estado civil com a certidão de casamento desde 26/11/2026 (o CIVIL do formulário)
@@ -68,8 +71,7 @@ export const DOCUMENTOS = [
     { t: 'Endereço completo' },
     { t: 'Conta gov.br nível prata ou ouro', nota: 'O nível aparece no app gov.br, em "Nível da conta". Não pedimos a sua senha.' }] }
 ];
-export const COMECO = 'Com tudo em mãos e o acerto feito, começamos em até 24 horas.';
-// o orçamento (a terceira imagem, à parte)
+// o orçamento (a segunda imagem, à parte)
 export const DIAS_DA_PARCELA = 30;
 export const PAGAMENTO = 'Aceitamos Pix ou dinheiro. Para o cartão de crédito, consultamos as taxas.';
 export const NOTA_PRAZOS = 'O prazo depende do retorno dos órgãos públicos. Por isso, trazemos a média dos últimos processos que fizemos: o seu pode demorar um pouco mais ou um pouco menos.';
@@ -81,7 +83,7 @@ export const NOTA_NAO_INCLUSO = 'Mesmo assim, podemos ajudar a obter esses alvar
 // mostrar valores, por isso orçamento é separado"). Ficam na Precificação, aba Parâmetros, cada produto no grupo dele
 // (precificacao_parametros, o grupo do produto, uma linha por chave de CHAVES); a janela lê de lá
 export const CHAVES = { aVista: 'Valor à vista', entrada: 'Entrada do a prazo', parcela: 'Parcela do a prazo, em 30 dias' };
-const COMUM = { subtitulo: SUBTITULO, primeiros: PRIMEIROS, documentos: DOCUMENTOS, comeco: COMECO };
+const COMUM = { subtitulo: SUBTITULO, primeiros: PRIMEIROS, documentos: DOCUMENTOS };
 
 // ---------- cada produto ----------
 // etapas: na ordem, com a média de dias úteis dos últimos processos (o orçamento mostra os prazos); pronto: o fim da
@@ -189,7 +191,7 @@ export const PRODUTOS = {
     ],
     docSubtitulo: 'O que o escritório já tiver não precisa mandar de novo. O resto pode vir por aqui mesmo, em foto ou PDF.',
     etapas: [
-      // cada linha cabe numa linha da imagem: com 5 etapas, o passo a passo fica no limite dos 1600 px
+      // cada linha cabe numa linha da imagem: com 5 etapas e a documentação junto, a apresentação sai no jeito mais junto
       { n: 1, titulo: 'Receita Federal e Junta Comercial', dias: 10, itens: [
         'Pedido de baixa na Receita Federal (o DBE)',
         'Assinatura do distrato pelo gov.br, que encerra a empresa'] },
@@ -216,8 +218,7 @@ export const produtoDe = id => (Object.prototype.hasOwnProperty.call(PRODUTOS, i
 // ---------- a extinção: os dois recortes (14/12/2026) ----------
 // individual: o empresário individual, quase sempre o MEI desenquadrado (o titular, sem sócios e sem contrato social; na
 // Junta, o requerimento de extinção, não o distrato, que é das sociedades). soBaixa: só a baixa do CNPJ, as duas primeiras
-// etapas (a Receita Federal e a Junta), com a apresentação e a documentação numa imagem só (umaImagem) e a SEFAZ, a
-// prefeitura e as últimas declarações no que não está incluso: o serviço não diz que a empresa fica regular, só que o
+// etapas (a Receita Federal e a Junta), com a SEFAZ, a prefeitura e as últimas declarações no que não está incluso: o serviço não diz que a empresa fica regular, só que o
 // CNPJ é baixado. Sem nenhum dos dois, a extinção volta como é. Os outros produtos voltam como são
 export const NAO_INCLUSO_BAIXA = [
   'A baixa da Inscrição Estadual e da inscrição municipal, se a empresa tiver',
@@ -247,7 +248,6 @@ export function produtoDaExtincao(p, { soBaixa = false, individual = false } = {
     obrigatorio: 'Daqui em diante, fazemos a baixa na Receita Federal e na Junta.',
     etapas: etapas.slice(0, 2),
     pronto: 'Pronto: o CNPJ está baixado.',
-    umaImagem: true,
     primeiros: [{ ...PRIMEIROS[0], texto: 'Mande a documentação abaixo, por aqui mesmo, em foto ou PDF.' }, PRIMEIROS[1]],
     docSubtitulo: '',
     naMensagem: 'a baixa do seu CNPJ',
@@ -402,12 +402,8 @@ export function mensagemDoProduto(p, { nome, quem, validade, formulario } = {}) 
   // na alteração, o que muda (o escopo da seleção)
   if (p.escopo) linhas.push(`O que muda: ${p.escopo}.`);
   linhas.push('');
-  // a baixa do CNPJ (umaImagem): o passo a passo e a documentação vão na mesma imagem
-  if (p.umaImagem) linhas.push(`Na 1ª imagem, o passo a passo (os primeiros passos com você e as ${p.etapas.length} etapas que fazemos nos órgãos) e a documentação que vamos precisar.`);
-  else {
-    linhas.push(`Na 1ª imagem, o passo a passo: os primeiros passos com você e as ${p.etapas.length} etapas que fazemos nos órgãos.`);
-    linhas.push('Na 2ª, a documentação que vamos precisar.');
-  }
+  // o passo a passo e a documentação vão na mesma imagem (desde 17/12/2026; antes, só na baixa do CNPJ)
+  linhas.push(`Na 1ª imagem, o passo a passo (os primeiros passos com você e as ${p.etapas.length} etapas que fazemos nos órgãos) e a documentação que vamos precisar.`);
   linhas.push('E, em separado, o orçamento, com os prazos de cada etapa e as formas de pagamento' + (isoValida(validade) ? ` (vale até ${fmtData(validade)}).` : '.'));
   // o formulário: as informações e os documentos vão por ele, não pela conversa (só o endereço http(s) entra)
   if (/^https?:\/\/\S+$/.test(String(formulario || ''))) {
@@ -420,11 +416,10 @@ export function mensagemDoProduto(p, { nome, quem, validade, formulario } = {}) 
   return linhas.join('\n');
 }
 
-// o nome dos arquivos: as duas da apresentação (na baixa do CNPJ, uma só) e o orçamento, com o primeiro nome do cliente
+// o nome dos arquivos: a apresentação (o passo a passo e a documentação) e o orçamento, com o primeiro nome do cliente
 // ou, na empresa escolhida no cadastro (14/12/2026), o nome dela (rotulo: o fantasia, de rotuloDoArquivo)
 export function nomeDoArquivo(p, cliente, i, rotulo = '') {
-  if (p.umaImagem && i === 0) return `${p.titulo}.png`;
-  if (!p.umaImagem && i < 2) return `${p.titulo} (${i + 1} de 2).png`;
+  if (i === 0) return `${p.titulo}.png`;
   const quem = String(rotulo || '').trim() || primeiroNome(cliente);
   return `Orçamento - ${p.titulo}${quem ? ' - ' + quem : ''}.png`;
 }

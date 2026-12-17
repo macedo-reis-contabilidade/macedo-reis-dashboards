@@ -14,7 +14,7 @@
 // Desde 30/11/2026, a caixa "Não é cliente do escritório": o que pedir ganha os dados de hoje (a empresa, o contrato
 // social e cada sócio, todos marcados), mude o que mudar; o que muda segue o que foi marcado.
 // Na extinção de empresa, desde 14/12/2026, duas caixas (produtoDaExtincao): "Só a baixa do CNPJ" (a Receita Federal e a
-// Junta, a apresentação e a documentação numa imagem só, e o resto no que não está incluso) e "Empresário individual"
+// Junta, e o resto no que não está incluso) e "Empresário individual"
 // (o MEI desenquadrado: sem contrato social, com o requerimento de extinção).
 // Desde 14/12/2026, o campo do cliente busca no cadastro (cliente-cadastro.js): a empresa escolhida vai pro orçamento com o
 // nome do cadastro; a mensagem fala com a pessoa pelo primeiro nome e, com a sociedade, sai "Oi! Tudo bem?"; o arquivo do
@@ -29,9 +29,8 @@ import { ligarBuscaNoCadastro, nomeDoCadastro, saudacaoDoCadastro, rotuloDoArqui
 
 const $ = id => document.getElementById(id);
 let busca = null;       // a busca no cadastro do campo do cliente
-const LEGENDAS = ['o passo a passo', 'a documentação', 'o orçamento (vai à parte)'];
-// a baixa do CNPJ: duas imagens (o passo a passo com a documentação, e o orçamento)
-const LEGENDAS_2 = ['o passo a passo e a documentação', 'o orçamento (vai à parte)'];
+// as duas imagens (desde 17/12/2026, em todos os produtos): o passo a passo com a documentação, e o orçamento
+const LEGENDAS = ['o passo a passo e a documentação', 'o orçamento (vai à parte)'];
 // o produto como as imagens, a mensagem e os nomes dos arquivos o usam: na extinção, com o recorte marcado
 const produtoAtual = st => (st.p.id === 'extincao' ? produtoDaExtincao(st.p, { soBaixa: st.soBaixa, individual: st.individual }) : st.p);
 // o valor no campo: "1.234,50" (sem valor, vazio)
@@ -102,13 +101,13 @@ const janela = criarJanelaWhats({
       <fieldset id="spExt" hidden style="margin:12px 0 0; padding:12px 14px; border:1px solid var(--line); border-radius:12px;">
         <legend style="${ROTULO} padding:0 4px;">O que entra</legend>
         <div style="display:flex; flex-direction:column; gap:7px;">
-          <label style="${MARCA}"><input type="checkbox" id="spSoBaixa" style="margin-top:2px;"><span>Só a baixa do CNPJ (Receita Federal e Junta): sem a SEFAZ, a prefeitura e as últimas declarações, que vão pro "não está incluso" do orçamento. O passo a passo e a documentação saem numa imagem só</span></label>
+          <label style="${MARCA}"><input type="checkbox" id="spSoBaixa" style="margin-top:2px;"><span>Só a baixa do CNPJ (Receita Federal e Junta): sem a SEFAZ, a prefeitura e as últimas declarações, que vão pro "não está incluso" do orçamento</span></label>
           <label style="${MARCA}"><input type="checkbox" id="spIndividual" style="margin-top:2px;"><span>Empresário individual (o MEI desenquadrado): sem contrato social, com o requerimento de extinção no lugar do distrato</span></label>
         </div>
       </fieldset>
       <p id="spResumo" role="status" style="margin:10px 0 12px; font-size:13px; color:var(--text-muted);"></p>`,
-  instrucao: 'No WhatsApp: copie as imagens na ordem, cole na conversa (Ctrl+V) e mande cada uma; o orçamento por último, e depois a mensagem. As imagens antes do orçamento não têm valores: servem pra qualquer cliente e pro anúncio.',
-  legenda: (i, n) => (n === 2 ? LEGENDAS_2 : LEGENDAS)[i] || '',
+  instrucao: 'No WhatsApp: copie as imagens na ordem, cole na conversa (Ctrl+V) e mande cada uma; o orçamento por último, e depois a mensagem. A primeira imagem não tem valores: serve pra qualquer cliente e pro anúncio.',
+  legenda: i => LEGENDAS[i] || '',
   nomeDoArquivo: (s, i) => nomeDoArquivo(produtoAtual(s.st), s.st.saudacao, i, s.st.arquivo),
   ligar(j) {
     const mudou = (campo, valor) => {

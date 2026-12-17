@@ -14,7 +14,7 @@
 // Os valores daqui são inventados.
 // Rodar com: node tests/societario-produtos.test.mjs
 import { readFileSync } from 'node:fs';
-import { PRODUTOS, produtoDe, SUBTITULO, PRIMEIROS, DOCUMENTOS, COMECO, CHAVES, DIAS_DA_PARCELA, PAGAMENTO, NOTA_PRAZOS, NAO_INCLUSO,
+import { PRODUTOS, produtoDe, SUBTITULO, PRIMEIROS, DOCUMENTOS, CHAVES, DIAS_DA_PARCELA, PAGAMENTO, NOTA_PRAZOS, NAO_INCLUSO,
   NOTA_NAO_INCLUSO, totalDeDias, emPalavras, hojeEmBrasilia, validadeDoOrcamento, porExtenso, lerValor, valoresDosParametros,
   conferirValores, dadosDoOrcamento, mensagemDoProduto, nomeDoArquivo, resumoDosValores, linkDoFormulario, produtoDaSelecao, documentosDaSelecao,
   produtoDaExtincao, NAO_INCLUSO_BAIXA, ALTERACOES, ITENS } from '../assets/js/societario-produtos.js';
@@ -23,6 +23,7 @@ import { LARGURA, ALTURA_MAX, ESCRITORIO, COR, FONTES } from '../assets/js/image
 import { ESCRITORIO as ESCRITORIO_PLANOS } from '../assets/js/mei-planos.js';
 import { LARGURA as LARGURA_PLANOS, ALTURA_MAX as ALTURA_PLANOS } from '../assets/js/mei-planos-imagem.js';
 import { feriado } from '../assets/js/rescisao-datas.js';
+import { NIVEIS, colunasDaDocumentacao } from '../assets/js/societario-produtos-imagem.js';
 
 let falhas = 0;
 const chk = (nome, cond, extra) => { if (!cond) falhas++; console.log((cond ? '  ✓ ' : '  ✗ ') + nome + (!cond && extra !== undefined ? ' → ' + JSON.stringify(extra) : '')); };
@@ -40,8 +41,11 @@ chk('cada um com o grupo dele nos Parâmetros, com as 3 primeiras letras diferen
   && A.grupo === 'alteracao_empresa' && E.grupo === 'extincao_empresa' && new Set(Object.values(PRODUTOS).map(p => p.grupo.slice(0, 3))).size === 4);
 
 console.log('A abertura: os moldes da transformação, sem o desenquadramento');
-chk('a mesma documentação, os mesmos primeiros passos, o mesmo começo e o mesmo subtítulo',
-  C.documentos === DOCUMENTOS && T.documentos === DOCUMENTOS && C.primeiros === PRIMEIROS && C.comeco === COMECO && C.subtitulo === SUBTITULO && T.subtitulo === SUBTITULO);
+chk('a mesma documentação, os mesmos primeiros passos e o mesmo subtítulo',
+  C.documentos === DOCUMENTOS && T.documentos === DOCUMENTOS && C.primeiros === PRIMEIROS && T.primeiros === PRIMEIROS && C.subtitulo === SUBTITULO && T.subtitulo === SUBTITULO);
+// desde 17/12/2026, a documentação vai na mesma imagem do passo a passo, em todos: o primeiro passo diz que ela está logo abaixo
+chk('o envio das informações aponta pra documentação logo abaixo, não pra outra imagem', PRIMEIROS[0].texto === 'A documentação necessária está logo abaixo.'
+  && !JSON.stringify(PRODUTOS).includes('próxima imagem'));
 chk('as mesmas 4 etapas, com os mesmos prazos e os mesmos títulos', igual(C.etapas.map(e => [e.n, e.titulo, e.dias]), T.etapas.map(e => [e.n, e.titulo, e.dias])));
 const textoC = JSON.stringify(C);
 chk('nada de desenquadramento nem de MEI na abertura', !/desenquadr/i.test(textoC) && !/\bMEI\b/.test(textoC), textoC.match(/.{0,30}(desenquadr|\bMEI\b).{0,30}/i));
@@ -118,7 +122,7 @@ chk('a documentação curta: o contrato social e, de cada sócio, o documento e 
   ['De cada sócio, ou do titular', ['CNH ou identidade', 'Conta gov.br nível prata ou ouro, para assinar o distrato']]])
   && /Não pedimos a sua senha/.test(E.documentos[1].itens[1].nota) && /já tiver não precisa mandar/.test(E.docSubtitulo), E.documentos);
 chk('o fim, o começo dos prazos e os primeiros passos de sempre', E.pronto === 'Pronto: a empresa está encerrada.' && /24 horas/.test(E.inicio) && /pedido de baixa/.test(E.inicio)
-  && E.primeiros === PRIMEIROS && E.comeco === COMECO && E.subtitulo !== SUBTITULO && E.cliente === 'Cliente');
+  && E.primeiros === PRIMEIROS && E.subtitulo !== SUBTITULO && E.cliente === 'Cliente');
 const BASE_E = 'https://exemplo.github.io/sistema/comercial-servicos.html';
 chk('sem formulário do cliente: o link é vazio, e a mensagem sai sem ele', E.formulario === false && linkDoFormulario(E, BASE_E) === ''
   && !mensagemDoProduto(E, { nome: 'Fulana', quem: 'Samuel', formulario: linkDoFormulario(E, BASE_E) }).includes('formulário'));
@@ -206,8 +210,8 @@ chk('sem os valores, nenhum vem do código: os três faltam', igual(semValores.p
 console.log('A mensagem do WhatsApp');
 const msg = mensagemDoProduto(T, { nome: 'Fulano Beltrano da Silva', quem: 'Samuel', validade: '2026-12-31' });
 chk('o primeiro nome e quem fala', msg.startsWith('Oi, Fulano! Tudo bem? Aqui é o Samuel, da Macedo & Reis Contabilidade.'), msg.split('\n')[0]);
-chk('o que vai em cada imagem e a validade', msg.includes('Segue como funciona, na prática, a transformação do seu MEI em ME:') && msg.includes('Na 1ª imagem, o passo a passo')
-  && msg.includes('as 4 etapas') && msg.includes('Na 2ª, a documentação que vamos precisar.')
+chk('o que vai em cada imagem e a validade: o passo a passo e a documentação na 1ª, o orçamento à parte', msg.includes('Segue como funciona, na prática, a transformação do seu MEI em ME:')
+  && msg.includes('Na 1ª imagem, o passo a passo (os primeiros passos com você e as 4 etapas que fazemos nos órgãos) e a documentação que vamos precisar.') && !msg.includes('Na 2ª')
   && msg.includes('E, em separado, o orçamento, com os prazos de cada etapa e as formas de pagamento (vale até 31/12/2026).') && msg.endsWith('Qualquer dúvida, me chama por aqui!'), msg);
 const msgC = mensagemDoProduto(C, { nome: 'Fulano', quem: 'Samuel', validade: '2026-12-31' });
 chk('a da abertura fala da abertura da empresa, sem MEI', msgC.includes('Segue como funciona, na prática, a abertura da empresa:') && !/\bMEI\b/.test(msgC), msgC);
@@ -246,12 +250,11 @@ chk('sem link (ou com um que não é http), a mensagem fica como era', mensagemD
   && !mensagemDoProduto(C, { nome: 'Fulano' }).includes('formulário'));
 
 console.log('O nome dos arquivos');
-chk('as duas da apresentação, sem o cliente', nomeDoArquivo(T, 'Fulano Beltrano da Silva', 0) === 'Transformação do MEI em ME (1 de 2).png'
-  && nomeDoArquivo(T, 'Fulano Beltrano da Silva', 1) === 'Transformação do MEI em ME (2 de 2).png' && nomeDoArquivo(C, 'Fulano', 0) === 'Abertura de empresa (1 de 2).png');
-chk('o orçamento, com o primeiro nome', nomeDoArquivo(T, 'Fulano Beltrano da Silva', 2) === 'Orçamento - Transformação do MEI em ME - Fulano.png'
-  && nomeDoArquivo(T, '', 2) === 'Orçamento - Transformação do MEI em ME.png' && nomeDoArquivo(C, 'Fulano Beltrano', 2) === 'Orçamento - Abertura de empresa - Fulano.png'
-  && nomeDoArquivo(A, 'Fulano', 2) === 'Orçamento - Alteração de empresa - Fulano.png' && nomeDoArquivo(A, 'Fulano', 1) === 'Alteração de empresa (2 de 2).png'
-  && nomeDoArquivo(E, 'Fulana', 0) === 'Extinção de empresa (1 de 2).png' && nomeDoArquivo(E, 'Fulana de Tal', 2) === 'Orçamento - Extinção de empresa - Fulana.png');
+chk('a apresentação (o passo a passo e a documentação), sem o cliente e sem a conta de páginas', nomeDoArquivo(T, 'Fulano Beltrano da Silva', 0) === 'Transformação do MEI em ME.png'
+  && nomeDoArquivo(C, 'Fulano', 0) === 'Abertura de empresa.png' && nomeDoArquivo(A, 'Fulano', 0) === 'Alteração de empresa.png' && nomeDoArquivo(E, 'Fulana', 0) === 'Extinção de empresa.png');
+chk('o orçamento, com o primeiro nome', nomeDoArquivo(T, 'Fulano Beltrano da Silva', 1) === 'Orçamento - Transformação do MEI em ME - Fulano.png'
+  && nomeDoArquivo(T, '', 1) === 'Orçamento - Transformação do MEI em ME.png' && nomeDoArquivo(C, 'Fulano Beltrano', 1) === 'Orçamento - Abertura de empresa - Fulano.png'
+  && nomeDoArquivo(A, 'Fulano', 1) === 'Orçamento - Alteração de empresa - Fulano.png' && nomeDoArquivo(E, 'Fulana de Tal', 1) === 'Orçamento - Extinção de empresa - Fulana.png');
 
 console.log('A apresentação: as etapas, a documentação e nenhum valor');
 chk('as 4 etapas, na ordem, com os prazos de 15, 5, 2 e 2 dias úteis', igual(T.etapas.map(e => [e.n, e.dias]), [[1, 15], [2, 5], [3, 2], [4, 2]]) && T.etapas.every(e => e.itens.length));
@@ -262,9 +265,9 @@ chk('a documentação do Samuel: 8 itens da empresa e 5 de cada sócio, com o go
   && DOCUMENTOS[1].itens.some(i => /gov\.br nível prata ou ouro/.test(i.t) && /Não pedimos a sua senha/.test(i.nota || '')));
 // a alteração vai pra imagem pelo produto da seleção (sem nada marcado, o do anúncio)
 for (const p of Object.values(PRODUTOS).map(q => produtoDaSelecao(q, null))) {
-  const apresentacao = [p.titulo, p.subtitulo, p.obrigatorio, p.pronto, p.comeco, ...p.primeiros.flatMap(x => [x.titulo, x.texto]), ...p.etapas.flatMap(e => [e.titulo, ...e.itens]),
+  const apresentacao = [p.titulo, p.subtitulo, p.obrigatorio, p.pronto, p.docSubtitulo || '', ...p.primeiros.flatMap(x => [x.titulo, x.texto]), ...p.etapas.flatMap(e => [e.titulo, ...e.itens]),
     ...p.documentos.flatMap(g => [g.grupo, ...g.itens.flatMap(i => [i.t, i.nota || ''])])].join(' | ');
-  chk(`nada de valor nas duas primeiras imagens (vão pro anúncio): ${p.titulo}`, !/R\$|\d+[.,]\d{2}\b/.test(apresentacao), apresentacao.match(/R\$.{0,20}/));
+  chk(`nada de valor na apresentação (vai pro anúncio): ${p.titulo}`, !/R\$|\d+[.,]\d{2}\b/.test(apresentacao), apresentacao.match(/R\$.{0,20}/));
 }
 chk('o orçamento diz o pagamento, a nota dos prazos e o que não está incluso',
   /Pix ou dinheiro/.test(PAGAMENTO) && /24 horas/.test(C.inicio) && /24 horas/.test(T.inicio) && /órgãos públicos/.test(NOTA_PRAZOS)
@@ -276,8 +279,8 @@ chk('sem recorte, a extinção volta como é; os outros produtos não mudam', pr
 const BX = produtoDaExtincao(E, { soBaixa: true }), EI = produtoDaExtincao(E, { individual: true }), BXI = produtoDaExtincao(E, { soBaixa: true, individual: true });
 chk('só a baixa: as duas primeiras etapas (a Receita Federal e a Junta), 15 dias úteis, umas 3 semanas', igual(BX.etapas.map(e => [e.n, e.titulo, e.dias]), [[1, 'Receita Federal e Junta Comercial', 10], [2, 'Junta Comercial', 5]])
   && totalDeDias(BX) === 15 && emPalavras(15) === 'umas 3 semanas' && totalDeDias(E) === 24 && E.etapas.length === 5, BX.etapas);
-chk('só a baixa: o título, o fim e uma imagem só', BX.titulo === 'Baixa de CNPJ' && BX.pronto === 'Pronto: o CNPJ está baixado.' && BX.umaImagem === true && !E.umaImagem
-  && /documentação abaixo/.test(BX.primeiros[0].texto) && BX.docSubtitulo === '' && /próxima imagem/.test(E.primeiros[0].texto) && BX.primeiros[1] === PRIMEIROS[1]);
+chk('só a baixa: o título, o fim e o envio da documentação por aqui mesmo', BX.titulo === 'Baixa de CNPJ' && BX.pronto === 'Pronto: o CNPJ está baixado.' && !('umaImagem' in BX)
+  && /documentação abaixo/.test(BX.primeiros[0].texto) && BX.docSubtitulo === '' && E.primeiros[0] === PRIMEIROS[0] && BX.primeiros[1] === PRIMEIROS[1]);
 const apresBX = [BX.titulo, BX.subtitulo, BX.obrigatorio, BX.pronto, ...BX.etapas.flatMap(e => [e.titulo, ...e.itens])].join(' | ');
 chk('só a baixa: nada de SEFAZ, prefeitura e últimas declarações no passo a passo, e não promete a empresa regular', !/SEFAZ|Estadual|Prefeitura|municipal|declara|regular/i.test(apresBX), apresBX);
 chk('só a baixa: a SEFAZ, a prefeitura e as últimas declarações vão pro que não está incluso, com os débitos', BX.naoIncluso === NAO_INCLUSO_BAIXA
@@ -287,18 +290,37 @@ chk('empresário individual: sem contrato social, o titular, e o requerimento de
   !JSON.stringify(EI.documentos).includes('Contrato social') && igual(EI.documentos.map(g => g.grupo), ['Da empresa', 'Do titular'])
   && EI.documentos[0].itens[0].t === 'Número do CNPJ' && /assinar a extinção/.test(EI.documentos[1].itens[1].t) && /Não pedimos a sua senha/.test(EI.documentos[1].itens[1].nota)
   && !JSON.stringify(EI.etapas).includes('distrato') && /requerimento de extinção/.test(EI.etapas[0].itens[1]) && /Registro da extinção na Junta/.test(EI.etapas[1].itens[0])
-  && EI.etapas.length === 5 && !EI.umaImagem && EI.titulo === 'Extinção de empresa', EI.documentos);
+  && EI.etapas.length === 5 && EI.titulo === 'Extinção de empresa', EI.documentos);
 chk('a extinção de antes segue com o distrato e o contrato social (o recorte não mexe nela)', /distrato/.test(E.etapas[0].itens[1]) && /Contrato social/.test(E.documentos[0].itens[0].t)
   && E.etapas[0].itens.length === 2 && E.documentos[1].grupo === 'De cada sócio, ou do titular');
 chk('os dois juntos: a baixa do MEI desenquadrado', BXI.titulo === 'Baixa de CNPJ' && BXI.etapas.length === 2 && /requerimento de extinção/.test(BXI.etapas[0].itens[1])
-  && !JSON.stringify(BXI.documentos).includes('Contrato social') && BXI.umaImagem && igual(BXI.recorte, { soBaixa: true, individual: true }));
+  && !JSON.stringify(BXI.documentos).includes('Contrato social') && igual(BXI.recorte, { soBaixa: true, individual: true }));
 const msgBX = mensagemDoProduto(BXI, { nome: 'Fulano de Tal', quem: 'Samuel', validade: '2027-01-29' });
 chk('a mensagem da baixa: uma imagem com o passo a passo e a documentação, as 2 etapas, e o orçamento à parte',
   msgBX.includes('Segue como funciona, na prática, a baixa do seu CNPJ:') && msgBX.includes('Na 1ª imagem, o passo a passo (os primeiros passos com você e as 2 etapas que fazemos nos órgãos) e a documentação que vamos precisar.')
   && !msgBX.includes('Na 2ª') && msgBX.includes('E, em separado, o orçamento') && msgBX.includes('(vale até 29/01/2027).') && !msgBX.includes('formulário'), msgBX);
 chk('os arquivos da baixa: a imagem sem a conta de páginas e o orçamento', nomeDoArquivo(BXI, 'Fulano de Tal', 0) === 'Baixa de CNPJ.png'
-  && nomeDoArquivo(BXI, 'Fulano de Tal', 1) === 'Orçamento - Baixa de CNPJ - Fulano.png' && nomeDoArquivo(EI, 'Fulana', 1) === 'Extinção de empresa (2 de 2).png');
+  && nomeDoArquivo(BXI, 'Fulano de Tal', 1) === 'Orçamento - Baixa de CNPJ - Fulano.png' && nomeDoArquivo(EI, 'Fulana', 0) === 'Extinção de empresa.png');
 chk('os valores da baixa são os do grupo da extinção (digitados quando não há)', BXI.grupo === 'extincao_empresa' && BXI.formulario === false && linkDoFormulario(BXI, 'https://exemplo.github.io/') === '');
+
+console.log('A apresentação: o passo a passo e a documentação numa imagem só (17/12/2026)');
+// os três jeitos do desenho: vale o primeiro que cabe nos 1600 px (a altura de cada um, só no teste de tela, com a letra)
+chk('três jeitos: o folgado (o da baixa do CNPJ, com os primeiros passos um embaixo do outro e a documentação numa coluna) e dois mais juntos (lado a lado e em duas colunas)',
+  NIVEIS.length === 3 && !NIVEIS[0].prim.lado && !NIVEIS[0].doc.colunas && NIVEIS.slice(1).every(n => n.prim.lado && n.doc.colunas));
+const LETRAS = n => [n.tit[0], n.sub[0], n.prim.t[0], n.prim.d[0], n.et.t[0], n.et.i[0], n.doc.i[0], n.doc.nota[0]];
+chk('cada jeito com as letras menores que o anterior, e nenhuma abaixo de 19 px', NIVEIS.every((n, i) => !i || LETRAS(n).every((t, k) => t < LETRAS(NIVEIS[i - 1])[k]))
+  && NIVEIS.every(n => LETRAS(n).every(t => t >= 19)), NIVEIS.map(LETRAS));
+chk('o último item da documentação longe do rodapé: uns 20 px, como no folgado', NIVEIS.every(n => n.doc.iGap + n.doc.fim === 20), NIVEIS.map(n => n.doc.iGap + n.doc.fim));
+const [col1, col2] = colunasDaDocumentacao(DOCUMENTOS);
+chk('dois grupos: um em cada coluna (da empresa e de cada sócio)', col1.length === 1 && col2.length === 1 && col1[0] === DOCUMENTOS[0] && col2[0] === DOCUMENTOS[1]);
+const itens = n => Array.from({ length: n }, (_, i) => ({ t: 'Item ' + (i + 1) }));
+const [u1, u2] = colunasDaDocumentacao([{ grupo: 'Da empresa', itens: itens(5) }]);
+chk('um grupo com 5 itens: 3 na primeira coluna, com o nome do grupo, e 2 na segunda, sem o nome e alinhados com os da primeira',
+  u1[0].grupo === 'Da empresa' && u1[0].itens.length === 3 && u2[0].grupo === '' && u2[0].alinhar === 'Da empresa' && u2[0].itens.map(i => i.t).join() === 'Item 4,Item 5');
+chk('um grupo com 3 itens (a mudança de endereço na mesma cidade) fica numa coluna só', colunasDaDocumentacao(documentosDaSelecao({ alteracoes: ['endereco'], pedir: ['endereco', 'area', 'horario'] }))[1].length === 0);
+const tres = [{ grupo: 'A', itens: itens(1) }, { grupo: 'B', itens: itens(1) }, { grupo: 'C', itens: itens(1) }];
+chk('três grupos: dois na primeira coluna e um na segunda; nenhum, nada', igual(colunasDaDocumentacao(tres).map(c => c.map(g => g.grupo)), [['A', 'B'], ['C']])
+  && igual(colunasDaDocumentacao([]), [[], []]) && igual(colunasDaDocumentacao(null), [[], []]));
 
 console.log('A base comum das imagens');
 chk('1080 de largura e no máximo 1600 de altura, as mesmas dos planos do MEI', LARGURA === 1080 && ALTURA_MAX === 1600 && LARGURA_PLANOS === LARGURA && ALTURA_PLANOS === ALTURA_MAX);

@@ -95,9 +95,10 @@ chk('a sociedade: a mensagem sem nome ("Oi! Tudo bem?")', msgLtda.startsWith('Oi
 const msgMei = mensagemDoProduto(E, { nome: saudacaoDoCadastro(MEI), quem: 'Samuel', validade: '2027-01-29' });
 chk('a pessoa: pelo primeiro nome, sem o número e sem gritar', msgMei.startsWith('Oi, Fulana! Tudo bem?'), msgMei.split('\n')[0]);
 chk('o orçamento com o nome do cadastro', dadosDoOrcamento({ cliente: nomeDoCadastro(LTDA2), dia: '2026-12-14', valores: {} }).cliente === 'A.B. INDÚSTRIA DE MALHAS LTDA');
-chk('o arquivo do orçamento: o fantasia da sociedade, o primeiro nome da pessoa', nomeDoArquivo(E, saudacaoDoCadastro(LTDA2), 2, rotuloDoArquivo(LTDA2)) === 'Orçamento - Extinção de empresa - AB MALHAS.png'
-  && nomeDoArquivo(E, saudacaoDoCadastro(MEI), 2, rotuloDoArquivo(MEI)) === 'Orçamento - Extinção de empresa - Fulana.png'
-  && nomeDoArquivo(E, 'Fulano de Tal', 2) === 'Orçamento - Extinção de empresa - Fulano.png' && nomeDoArquivo(E, '', 0, 'AB MALHAS') === 'Extinção de empresa (1 de 2).png');
+// (desde 17/12/2026, duas imagens: a apresentação, que não leva o cliente, e o orçamento, a segunda)
+chk('o arquivo do orçamento: o fantasia da sociedade, o primeiro nome da pessoa', nomeDoArquivo(E, saudacaoDoCadastro(LTDA2), 1, rotuloDoArquivo(LTDA2)) === 'Orçamento - Extinção de empresa - AB MALHAS.png'
+  && nomeDoArquivo(E, saudacaoDoCadastro(MEI), 1, rotuloDoArquivo(MEI)) === 'Orçamento - Extinção de empresa - Fulana.png'
+  && nomeDoArquivo(E, 'Fulano de Tal', 1) === 'Orçamento - Extinção de empresa - Fulano.png' && nomeDoArquivo(E, '', 0, 'AB MALHAS') === 'Extinção de empresa.png');
 const msgHc = mensagemDosHonorarios({ nome: saudacaoDoCadastro(LTDA), quem: 'Samuel', perfil: 'constituida', link: linkDaProposta('constituida', 'https://exemplo.github.io/') });
 chk('os honorários: a sociedade sem nome, a pessoa pelo primeiro nome', msgHc.startsWith('Oi! Tudo bem?')
   && mensagemDosHonorarios({ nome: saudacaoDoCadastro(PF), quem: 'Samuel', perfil: 'constituida', link: '' }).startsWith('Oi, Beltrana!'), msgHc.split('\n')[0]);
