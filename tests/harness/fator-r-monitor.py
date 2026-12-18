@@ -9,6 +9,8 @@ Confere:
   1. a agência de publicidade do Simples entra, com o fator de 25% (Anexo V) e o aviso do apurado no Anexo III;
   2. o supermercado do Simples e a agência do Presumido ficam de fora;
   3. o nome que veio do banco não vira HTML;
+  4. embaixo da agência (no Anexo V pelo fator), a estimativa do pró-labore que leva a 28% (18/12/2026): o do primeiro
+     mês, o de todo mês, o DAS (que não muda: ela apura no III) e o INSS, com as contas num <details>;
 e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar.
 """
 import sys, json, pathlib, datetime
@@ -66,13 +68,26 @@ def main():
         p.goto(base + 'fator-r.html')
         p.wait_for_selector('#frMonitor table, #frMonitor .fr-erro, #frMonitor p:not(:first-child)', timeout=8000)
         txt = p.inner_text('#frMonitor')
-        linhas = p.eval_on_selector_all('#frMonitor tbody tr', 'rs => rs.map(r => r.innerText)')
+        linhas = p.eval_on_selector_all('#frMonitor tbody tr:not(.fr-pl28-tr)', 'rs => rs.map(r => r.innerText)')
         ok(len(linhas) == 1, f'1. uma empresa acompanhada ({len(linhas)}): {txt[:200]!r}')
         ok(linhas and '25,00%' in linhas[0], '1. o fator de 25%')
         ok(linhas and 'Anexo V' in linhas[0], '1. no Anexo V')
         ok(linhas and 'Apurado no Anexo III' in linhas[0], '1. com o aviso do apurado no Anexo III')
         ok('SUPERMERCADO' not in txt and 'PRESUMIDA' not in txt, '2. o supermercado e o Presumido ficam de fora')
         ok(p.eval_on_selector_all('#frMonitor b', 'bs => bs.length') == 0 and 'AGENCIA <b>TESTE</b> LTDA' in txt, '3. o nome sai escapado')
+        pl = p.eval_on_selector_all('#frMonitor tr.fr-pl28-tr', 'rs => rs.map(r => r.innerText)')
+        ok(len(pl) == 1, f'4. um bloco do pró-labore ({len(pl)})')
+        t = pl[0] if pl else ''
+        # a folha de 2.500 (2.000 + 300 + 200), a receita de 10 mil: 28% de 120 mil − 11 × 2.500 − 2.200 dos funcionários
+        ok('R$ 3.900,00' in t, f'4. o primeiro mês: R$ 3.900,00 ({t[:160]!r})')
+        ok('todo mês: R$ 600,00 (hoje, R$ 300,00)' in t, '4. todo mês: 2.800 − 2.200 dos funcionários')
+        ok('o DAS não muda' in t and 'O IR do sócio não entra' in t, '4. o DAS (apurado no III) e o IR fora')
+        ok('o INSS do sócio sobe R$ 396,00' in t, '4. o INSS: 12 × 11% × (600 − 300)')
+        aberto = p.eval_on_selector('#frMonitor tr.fr-pl28-tr details', 'd => d.open')
+        ok(aberto is False, '4. as contas começam fechadas')
+        p.click('#frMonitor tr.fr-pl28-tr summary')
+        det = p.inner_text('#frMonitor tr.fr-pl28-tr details')
+        ok('Estimativa: quem decide o pró-labore é quem cuida da empresa.' in det, '4. abertas, dizem que é estimativa')
         p.close(); b.close()
     srv.shutdown()
     for e in erros: print('  ✗ erro de JavaScript:', e)

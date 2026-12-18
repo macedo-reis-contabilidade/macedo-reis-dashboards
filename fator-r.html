@@ -59,6 +59,14 @@
     .fr-vira { animation: frPulse 1.6s ease-in-out infinite; }
     @keyframes frPulse { 0%,100% { box-shadow: 0 0 0 0 rgba(244,114,182,0); } 50% { box-shadow: 0 0 0 4px rgba(244,114,182,.18); } }
     .fr-erro { color: var(--err); font-size: 12px; }
+    .fr-tab tr.fr-com-pl td { border-bottom: none; }
+    .fr-tab tr.fr-pl28-tr td { padding-top: 0; }
+    #frMonitor { overflow-x: auto; }
+    .fr-pl28 { position: sticky; left: 0; padding: 8px 14px; border-left: 3px solid rgba(91,130,166,.5); background: rgba(91,130,166,.06); border-radius: 0 10px 10px 0; font-size: 12.5px; line-height: 1.6; color: var(--brand-pale); max-width: min(980px, calc(100vw - 48px)); }
+    .fr-pl28-tit { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--brand-light); font-weight: 700; margin-bottom: 2px; }
+    .fr-pl28 details { margin-top: 4px; }
+    .fr-pl28 summary { cursor: pointer; color: var(--brand-light); font-size: 12px; }
+    .fr-pl28 details p { margin: 4px 0 0; }
     .fr-avisos { display: none; margin: 0 0 16px; padding: 10px 14px; border: 1px solid rgba(250,204,21,.4); background: rgba(250,204,21,.07); border-radius: 10px; font-size: 13px; color: var(--warn); line-height: 1.7; }
     .fr-avisos a { color: var(--warn); font-weight: 600; }
     .fr-avisos .fr-chip-emp { display: inline-block; margin: 2px 6px 2px 0; padding: 2px 10px; border-radius: 999px; background: rgba(250,204,21,.12); border: 1px solid rgba(250,204,21,.35); white-space: nowrap; }
@@ -174,7 +182,7 @@
 
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
-    import { linhaDaEmpresa, ordenarLinhas, proximoPA } from './assets/js/fator-r-monitor.js';
+    import { linhaDaEmpresa, ordenarLinhas, proximoPA, textoDoProLabore } from './assets/js/fator-r-monitor.js';
     const escHtml = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));   // texto do banco nunca vira HTML (o nome que veio do formulário público, por exemplo)
 
     const el = (id) => document.getElementById(id);
@@ -893,7 +901,7 @@
     ['btnVoltarPainel', 'btnVoltarPainel2', 'btnVoltarPainel3'].forEach(b => el(b).addEventListener('click', () => { location.hash = ''; }));
 
     // ---------------- acompanhadas pelo sistema (08/11/2026) ----------------
-    const COLS_DOM = 'cliente_id, competencia, receita_simples, receita_bruta, receita_anexo_3, receita_anexo_5, receita_servicos, rbt12, meses_rbt12, salarios, decimo_terceiro, pro_labore_valor, fgts, inss_empresa, inss_rat, inss_terceiros';
+    const COLS_DOM = 'cliente_id, competencia, receita_simples, receita_bruta, receita_anexo_3, receita_anexo_5, receita_servicos, rbt12, meses_rbt12, salarios, decimo_terceiro, pro_labore_valor, pro_labore, fgts, inss_empresa, inss_rat, inss_terceiros';
     async function lerTudo(montar) {
       const todas = [];
       for (let de = 0; de < 20000; de += 1000) {
@@ -932,12 +940,16 @@
             const u = l.ultimo, f = FAIXA_MON[l.faixa] || FAIXA_MON.nd;
             const nome = l.cliente.nome_fantasia || l.cliente.nome_principal || '';
             const pas = l.pas.map(p => '<span class="fr-mini ' + (p.anexo === 'III' ? 'fr-ok' : 'fr-longe') + '" title="' + escHtml(mesCurto(p.competencia) + ': ' + pct(p.fator) + ' · FS12 ' + brl(p.fs12) + ' ÷ RBT12 ' + brl(p.rbt12) + (p.declarado ? ' · apurado no ' + p.declarado : '')) + '">' + escHtml(mesCurto(p.competencia)) + ' ' + escHtml(p.anexo) + '</span>').join('');
-            return '<tr><td><a href="clientes/editar.html?id=' + encodeURIComponent(l.cliente.id) + '">' + escHtml(nome) + '</a></td>'
+            const pl = textoDoProLabore(l.pl28);
+            return '<tr' + (pl ? ' class="fr-com-pl"' : '') + '><td><a href="clientes/editar.html?id=' + encodeURIComponent(l.cliente.id) + '">' + escHtml(nome) + '</a></td>'
               + '<td class="fr-dim" style="font-size:12.5px;">' + l.motivos.map(m => escHtml(m.texto)).join('<br>') + '</td>'
               + '<td class="fr-num">' + (u ? escHtml(pct(u.fator)) : '—') + (u ? '<br><span class="fr-dim" style="font-size:11px;">' + escHtml(mesCurto(u.competencia)) + (u.fonteRbt === 'ponte' ? ' · RBT12 pela ponte' : u.fonteRbt === 'pgdas' ? ' · RBT12 do PGDAS' : ' · RBT12 do Domínio') + '</span>' : '') + '</td>'
               + '<td><span class="fr-badge ' + f[0] + '">' + escHtml(f[1]) + '</span></td>'
               + '<td>' + (pas || '<span class="fr-dim">—</span>') + '</td>'
-              + '<td class="fr-alerta">' + l.avisos.map(a => escHtml(a)).join('<br>') + '</td></tr>';
+              + '<td class="fr-alerta">' + l.avisos.map(a => escHtml(a)).join('<br>') + '</td></tr>'
+              + (pl ? '<tr class="fr-pl28-tr"><td colspan="6"><div class="fr-pl28"><div class="fr-pl28-tit">Pra chegar a 28% · estimativa pra quem cuida da empresa</div>'
+                + pl.linhas.map(x => '<div>' + escHtml(x) + '</div>').join('')
+                + '<details><summary>As contas</summary><p>' + escHtml(pl.detalhe) + '</p></details></div></td></tr>' : '');
           }).join('') + '</tbody></table>';
       } catch (e) {
         caixa.innerHTML = '<p class="fr-erro">Não deu pra ler as empresas acompanhadas: ' + escHtml(e.message || e) + '</p>';

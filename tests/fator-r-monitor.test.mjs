@@ -1,7 +1,8 @@
 // O Fator R que o sistema acompanha sozinho (assets/js/fator-r-monitor.js, 08/11/2026): quem entra na lista (o CNAE
 // e o Anexo V na apuração do Domínio), o FS12 ÷ RBT12 pela ponte e o aviso do anexo apurado diferente do fator.
 // Rodar com: node tests/fator-r-monitor.test.mjs
-import { cnaeDoFatorR, digitosDoCnae, fatorDoPA, juntarPorMes, motivosDaEmpresa, linhaDaEmpresa, ultimoMesFechado, proximoPA, faixaDoFator, mesAntes } from '../assets/js/fator-r-monitor.js';
+import { cnaeDoFatorR, digitosDoCnae, fatorDoPA, juntarPorMes, motivosDaEmpresa, linhaDaEmpresa, ultimoMesFechado, proximoPA, faixaDoFator, mesAntes, proLaboreDos28, textoDoProLabore, TETO_INSS, tetoDoInss } from '../assets/js/fator-r-monitor.js';
+import { TETO_RGPS } from '../assets/js/jornada-6x1.js';
 
 let falhas = 0;
 const chk = (nome, cond, extra) => { if (!cond) falhas++; console.log((cond ? '  ✓ ' : '  ✗ ') + nome + (!cond && extra !== undefined ? ' → ' + extra : '')); };
@@ -61,6 +62,56 @@ const l = linhaDaEmpresa({ cliente: { cnae_principal: '7319-0/03 - Marketing dir
 igual('o PA mostrado é o 10/2026', l.ultimo.competencia, '2026-10');
 chk('apurado no III com o fator no V: avisa', l.avisos.some(a => a.includes('Apurado no Anexo III')), l.avisos.join(' / '));
 igual('nada da empresa sem o fator r', linhaDaEmpresa({ cliente: { cnae_principal: '4711-3/02 - Supermercado' }, linhas: [], pgdas: [], hoje: '2026-11-08' }), null);
+
+console.log('O pró-labore que leva a 28% (18/12/2026):');
+// 12 meses (12/2025 a 11/2026) de 10 mil de receita no Anexo V, um sócio com 1.621 de pró-labore e sem funcionários
+const soSocio = [];
+for (let k = 1; k <= 12; k++) soSocio.push({ competencia: mesAntes('2026-12', k), receita_simples: 10000, receita_anexo_5: 10000, pro_labore_valor: 1621, pro_labore: 1, salarios: 0, fgts: 0, rbt12: 120000 });
+const a = linhaDaEmpresa({ cliente: { cnae_principal: '6201-5/01 - Desenvolvimento de programas' }, linhas: soSocio, pgdas: [], hoje: '2026-12-18' }).pl28;
+igual('o primeiro mês é o de hoje', a && a.primeiro, '2026-12');
+igual('e leva o PA seguinte', a && a.alvo, '2027-01');
+perto('os outros 11 meses: 11 × 1.621', a.folhaOnze, 17831);
+perto('o primeiro mês: 28% de 120 mil − 17.831', a.plPrimeiro, 15769);
+perto('todo mês: 28% de 10 mil', a.plMes, 2800);
+perto('o DAS cai 120 mil × (15,5% − 6%) por ano', a.dasCai, 11400);
+perto('o INSS sobe 12 × 11% × (2.800 − 1.621)', a.inssSobe, 1556.28);
+const ta = textoDoProLabore(a);
+chk('o texto do primeiro mês', ta.linhas[0].startsWith('Pró-labore de 12/26: R$ 15.769,00.'), ta.linhas[0]);
+chk('o de todo mês, com o de hoje', ta.linhas[1].includes('R$ 2.800,00 (hoje, R$ 1.621,00)'), ta.linhas[1]);
+chk('o IR do sócio fica de fora, dito', ta.linhas[2].includes('O IR do sócio não entra na conta'), ta.linhas[2]);
+chk('é estimativa, e quem decide é quem cuida da empresa', ta.detalhe.startsWith('Estimativa: quem decide o pró-labore é quem cuida da empresa.'));
+// novembro ainda sem a folha no Domínio: estimado pela de outubro
+const semNov = linhaDaEmpresa({ cliente: { cnae_principal: '6201-5/01 - TI' }, linhas: soSocio.map(x => x.competencia === '2026-11' ? { ...x, salarios: null, fgts: null, pro_labore_valor: null } : x), pgdas: [], hoje: '2026-12-18' }).pl28;
+igual('o mês sem a folha lida entra estimado', semNov && semNov.estimados.map(e => e.competencia + ':' + e.como).join(), '2026-11:ultimo');
+perto('pela folha do último mês lido', semNov.folhaOnze, 17831);
+// o Domínio já tem a folha de dezembro: o primeiro mês é janeiro
+const comDez = linhaDaEmpresa({ cliente: { cnae_principal: '6201-5/01 - TI' }, linhas: [...soSocio, { competencia: '2026-12', receita_simples: 10000, receita_anexo_5: 10000, pro_labore_valor: 1621, pro_labore: 1 }], pgdas: [], hoje: '2026-12-28' }).pl28;
+igual('com a folha deste mês no Domínio, o primeiro é o seguinte', comDez && comDez.primeiro, '2027-01');
+// com funcionários: a folha deles (a média dos 12 meses, sem o pró-labore) sai do que o pró-labore precisa
+const comFunc = linhaDaEmpresa({ cliente: { cnae_principal: '6201-5/01 - TI' }, linhas: soSocio.map(x => ({ ...x, salarios: 500, fgts: 40 })), pgdas: [], hoje: '2026-12-18' }).pl28;
+perto('a folha dos funcionários por mês', comFunc.outraFolha, 540);
+perto('todo mês: 2.800 − 540', comFunc.plMes, 2260);
+perto('o primeiro mês: 33.600 − 11 × 2.161 − 540', comFunc.plPrimeiro, 9289);
+// dois sócios: o teto do INSS é de cada um
+const dois = soSocio.map(x => ({ ...x, receita_simples: 50000, receita_anexo_5: 50000, rbt12: 600000, pro_labore: 2, pro_labore_valor: 3000 }));
+const d2 = linhaDaEmpresa({ cliente: { cnae_principal: '6201-5/01 - TI' }, linhas: dois, pgdas: [], hoje: '2026-12-18' }).pl28;
+perto('todo mês: 28% de 50 mil', d2.plMes, 14000);
+perto('o INSS de dois sócios, 7 mil cada, abaixo do teto', d2.inssNovo, 18480);
+const d1 = linhaDaEmpresa({ cliente: { cnae_principal: '6201-5/01 - TI' }, linhas: dois.map(x => ({ ...x, pro_labore: 1 })), pgdas: [], hoje: '2026-12-18' }).pl28;
+perto('o de um sócio só, no teto', d1.inssNovo, 12 * 932.31);
+chk('o texto diz os sócios', textoDoProLabore(d2).linhas[1].includes('somando os 2 sócios') && textoDoProLabore(d2).linhas[2].includes('o INSS dos 2 sócios'));
+// apurado no III com o fator no V: o DAS não cai (já sai pelo III)
+const noIII = linhaDaEmpresa({ cliente: { cnae_principal: '7319-0/03 - Marketing direto' }, linhas: soSocio.map(x => ({ ...x, receita_anexo_5: 0, receita_anexo_3: 10000 })), pgdas: [], hoje: '2026-12-18' }).pl28;
+igual('apurado no III: o DAS não muda', noIII && noIII.dasMotivo, 'sem_v');
+chk('e o texto diz', textoDoProLabore(noIII).linhas[2].includes('o DAS não muda'));
+// com o fator em 28% ou mais, nada
+const folgado = linhaDaEmpresa({ cliente: { cnae_principal: '6201-5/01 - TI' }, linhas: soSocio.map(x => ({ ...x, pro_labore_valor: 3000 })), pgdas: [], hoje: '2026-12-18' });
+igual('no Anexo III pelo fator, sem a conta', folgado.pl28, null);
+igual('sem o último PA, nada', proLaboreDos28({ meses: new Map(), ultimo: null, hoje: '2026-12-18' }), null);
+// o teto: o mesmo da Escala 6x1, e o ano novo usa o último que o sistema tem
+for (const [ano, v] of Object.entries(TETO_RGPS)) igual('o teto de ' + ano + ' igual ao de jornada-6x1.js', TETO_INSS[ano], v);
+igual('os anos do teto iguais', Object.keys(TETO_INSS).join(), Object.keys(TETO_RGPS).join());
+igual('2027 usa o de 2026 até entrar o novo', tetoDoInss(2027).ano, 2026);
 
 console.log(falhas ? '\n' + falhas + ' falha(s)' : '\nTudo certo.');
 process.exit(falhas ? 1 : 0);
