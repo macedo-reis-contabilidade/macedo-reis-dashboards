@@ -174,7 +174,7 @@ def main():
            and obs['procedencia'].get('receita', {}).get('meses') == M12, 'e a procedência de cada campo também')
         ok(p.input_value('#cFund') == '', 'o fundamento não recebe a frase da conta provisória')
 
-        # 4) análise técnica e relatório do cliente
+        # 4) análise técnica e a apresentação pro cliente
         with p.expect_popup() as pop:
             p.click('#dAnalise')
         an = pop.value; an.wait_for_load_state(); an.wait_for_timeout(300)
@@ -184,13 +184,21 @@ def main():
         ok('7. De onde vem cada número — e quanto dá pra confiar' in t and 'por que não é verdade absoluta' in t.lower() and 'set/25–ago/26, 12 meses' in t, 'análise: a seção 7 com fonte, período, confiança e por quê')
         ok('Deduzido pelo tipo de atividade' in t and 'deduzido' in t, 'análise: o % de PJ aparece como deduzido')
         an.close()
-        with p.expect_popup() as pop:
-            p.click('#dCliente')
-        cl = pop.value; cl.wait_for_load_state(); cl.wait_for_timeout(300)
-        t = br(cl.inner_text('body'))
-        ok('SEM CONCLUSÃO — FALTAM DADOS' in t and 'Ainda não dá pra recomendar um dos lados' in t, 'relatório do cliente: sem conclusão')
-        ok('Pra concluir a análise, precisamos de' in t and 'Com que segurança:' in t, 'relatório do cliente: o pedido dos dados e a segurança de cada número')
-        cl.close()
+        # o relatório do cliente saiu (18/12/2026): no lugar dele, a apresentação, no alto da ficha de toda empresa; sem
+        # conclusão, ela sai sem os números, com o aviso antes de mandar
+        ok(p.query_selector('#dCliente') is None and p.is_visible('#fiApresentar'), 'o relatório do cliente saiu; a apresentação fica no alto da ficha')
+        p.click('#fiApresentar')
+        p.wait_for_function("() => { const o = document.getElementById('ovRtApresentacao'); return !!o && getComputedStyle(o).display === 'flex'; }", timeout=8000)
+        p.wait_for_function("() => document.querySelectorAll('#rtaImagens img').length === 3", timeout=20000)
+        av = br(p.inner_text('#rtaAvisos'))
+        ok('não tem conclusão' in av and 'sem os números da empresa' in av, f'apresentação: a simulação sem conclusão vira aviso antes de mandar ({av[:90]}…)')
+        leg = p.evaluate("() => [...document.querySelectorAll('#rtaImagens figcaption > span')].map(s => s.textContent.toLowerCase())")
+        ok(len(leg) == 3 and 'como funciona a escolha' in leg[1] and 'o que muda em 2027' in leg[2], f'apresentação: sem conclusão, as três imagens sem os números ({leg})')
+        msg = p.input_value('#rtaMsg')
+        ok('Reforma Tributária em 2027' in msg and 'R$' not in msg, 'apresentação: a mensagem sem valores')
+        p.keyboard.press('Escape')
+        p.wait_for_function("() => getComputedStyle(document.getElementById('ovRtApresentacao')).display === 'none'", timeout=5000)
+        ok(p.evaluate("() => document.getElementById('ovFicha').classList.contains('on')"), 'Esc fecha a apresentação e a ficha fica aberta')
 
         # 5a) sem conclusão e sem decisão: o comunicado sai na versão "faltam dados", sem pedir por dentro ou por fora
         dlg = []

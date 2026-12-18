@@ -11,44 +11,17 @@
 // ============================================================================
 import { TITULO, IMAGENS, apresentacaoDoEstudo, faltasDoEstudo, mensagemDaApresentacao, nomeDoArquivo, nomeDoPdf } from './comparativo-apresentacao.js';
 import { imagensDaApresentacao } from './comparativo-apresentacao-imagem.js';
-import { criarJanelaWhats, ROTULO, esc } from './janela-whats.js';
+import { criarJanelaWhats, ROTULO, esc, carregarJsPdf, pdfDeImagens } from './janela-whats.js';
 
 const $ = id => document.getElementById(id);
 const CAMPO = 'display:flex; flex-direction:column; gap:4px;';
-// o jsPDF das outras telas (a mesma versão), carregado só no clique do "Baixar em PDF"
-export const JSPDF_URL = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
-// a página do PDF: a largura do A4, em pontos, e a altura na proporção da imagem (as cinco têm a mesma)
-export const LARGURA_PDF = 595.28;
+export { JSPDF_URL, LARGURA_PDF } from './janela-whats.js';
 
 const juntar = l => (l.length <= 1 ? (l[0] || '') : l.slice(0, -1).join(', ') + ' e ' + l[l.length - 1]);
 
-let carregando = null;
-function carregarJsPdf() {
-  if (window.jspdf && window.jspdf.jsPDF) return Promise.resolve(window.jspdf.jsPDF);
-  if (!carregando) {
-    carregando = new Promise((ok, falhou) => {
-      const sc = document.createElement('script');
-      sc.src = JSPDF_URL; sc.async = true;
-      sc.onload = () => (window.jspdf && window.jspdf.jsPDF ? ok(window.jspdf.jsPDF) : falhou(new Error('jsPDF')));
-      sc.onerror = () => falhou(new Error('jsPDF'));
-      document.head.appendChild(sc);
-    }).catch(e => { carregando = null; throw e; });
-  }
-  return carregando;
-}
-
-// o PDF: uma página por imagem, do tamanho dela. JsPDF: o construtor (window.jspdf.jsPDF)
+// o PDF: uma página por imagem, do tamanho dela (a regra é a do janela-whats.js, com o título do estudo)
 export function pdfDasImagens(JsPDF, canvases, { empresa = '' } = {}) {
-  let doc = null;
-  canvases.forEach(cv => {
-    const alt = Math.round(LARGURA_PDF * cv.height / cv.width * 100) / 100;
-    const fmt = [LARGURA_PDF, alt], ori = alt >= LARGURA_PDF ? 'portrait' : 'landscape';
-    if (!doc) doc = new JsPDF({ unit: 'pt', format: fmt, orientation: ori, compress: true });
-    else doc.addPage(fmt, ori);
-    doc.addImage(cv, 'PNG', 0, 0, LARGURA_PDF, alt, undefined, 'FAST');
-  });
-  if (doc && doc.setProperties) doc.setProperties({ title: [TITULO, String(empresa || '').trim()].filter(Boolean).join(' - '), author: 'Macedo & Reis Contabilidade' });
-  return doc;
+  return pdfDeImagens(JsPDF, canvases, { titulo: TITULO, empresa });
 }
 
 function mensagem(s) {

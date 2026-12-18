@@ -184,7 +184,7 @@ def main():
         p.click('#pnSemConc'); p.wait_for_timeout(300)
         ok(p.input_value('#rtFtri') == 'sim_sem_conclusao', f'o filtro da triagem vira "Simulado: sem conclusão" ({p.input_value("#rtFtri")})')
         ok(nomes_na_lista(p) == sorted(nome(i) for i in (5, 6, 10)), f'a lista fica só com os 3 sem conclusão, inclusive o já decidido ({nomes_na_lista(p)})')
-        chips = p.eval_on_selector_all('#rtLista tr td:nth-child(6) .rt-chip', 'cs => cs.map(c => c.textContent.trim())')
+        chips = p.eval_on_selector_all('#rtLista tr td.col-sit .rt-chip', 'cs => cs.map(c => c.textContent.trim())')
         ok(chips and all(c == 'Simulado: sem conclusão' for c in chips), f'todos com o chip "Simulado: sem conclusão" ({chips})')
         est = p.eval_on_selector_all('#rtFunil .fa-focus-card', 'bs => Object.fromEntries(bs.map(b => [b.dataset.f, [b.classList.contains("is-active"), b.getAttribute("aria-pressed")]]))')
         ok(est['todos'] == [True, 'true'] and est['simulado'] == [False, 'false'], f'a etapa volta a "Todos" ({est["todos"]}, simulado {est["simulado"]})')

@@ -63,7 +63,6 @@
     .tr-chip { display:inline-block; padding:2px 9px; border-radius:999px; font-size:11px; font-weight:600; white-space:nowrap; color:var(--tr); background:color-mix(in srgb, var(--tr) 15%, transparent); }
     .tr-chip.tr-nada { background:var(--fill-2); }
     .tr-conf { display:block; margin-top:3px; font-size:10.5px; color:var(--text-dim); white-space:nowrap; }
-    @media (max-width:820px){ .rg-tabela.com-rec .col-sinais { display:none; } }
     @media (max-width:640px){ .rt-rec { padding:12px 14px 14px; } .rt-rec-b { flex:1 1 100%; } }
     /* o bloco da recomendação na ficha */
     .rt-recf { box-shadow:inset 3px 0 0 var(--tr); }
@@ -130,10 +129,6 @@
     .rg-tabela tbody tr:hover td { background:var(--fill-2); }
     .rg-tabela .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
     @media (max-width:820px){ .rg-tabela .oculta-m { display:none; } }
-    .rt-pill { display:inline-block; padding:1px 7px; border-radius:999px; font-size:10.5px; font-weight:600; margin-right:3px; white-space:nowrap; }
-    .rt-pill.p0 { background:rgba(127,191,142,.06); color:var(--text-dim); }
-    .rt-pill.p1 { background:rgba(127,191,142,.16); color:var(--ok); }
-    .rt-pill.p2 { background:rgba(63,176,122,.30); color:var(--text); }
     .rt-chip { display:inline-block; padding:2px 9px; border-radius:999px; font-size:11px; font-weight:600; white-space:nowrap; }
     .rt-chip.t-fora { background:rgba(63,176,122,.15); color:var(--ok); }
     .rt-chip.t-sim { background:rgba(232,161,92,.15); color:var(--warn); }
@@ -151,6 +146,9 @@
     .rg-card h2 { margin:0 0 2px; font-size:1.25rem; color:var(--text); }
     .rg-meta { display:flex; gap:16px; flex-wrap:wrap; align-items:center; margin:10px 0 16px; font-size:13px; color:var(--text-muted); }
     /* a apresentação pro cliente (17/12/2026): o link na ficha, embaixo do CNPJ, e a etiqueta na lista */
+    .rt-apres-linha { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin:-6px 0 14px; }
+    .rt-apres-erro { font-size:12.5px; color:var(--err); }
+    .rt-apres-erro[hidden] { display:none; }
     .rt-apres { margin:-6px 0 16px; font-size:13px; line-height:1.5; color:var(--text-muted); }
     .rt-apres b { color:var(--text); font-weight:600; }
     .rt-apres a { color:var(--accent); font-weight:600; }
@@ -169,6 +167,13 @@
     .rt-bloco { background:var(--fill-1); border-radius:12px; padding:14px 16px 16px; margin-bottom:14px; }
     .rt-bloco > h3 { margin:0 0 12px; font-size:13px; color:var(--text); }
     .rt-bloco > h3 small { color:var(--text-dim); font-weight:400; }
+    /* o perfil (os quatro sinais do começo da campanha) fica recolhido: 18/12/2026, a revisão do módulo */
+    .rt-perfil > summary { cursor:pointer; list-style:none; font-size:13px; font-weight:600; color:var(--text); }
+    .rt-perfil > summary::-webkit-details-marker { display:none; }
+    .rt-perfil > summary::before { content:'▸'; display:inline-block; width:14px; color:var(--text-dim); }
+    .rt-perfil[open] > summary::before { content:'▾'; }
+    .rt-perfil > summary small { color:var(--text-dim); font-weight:400; }
+    .rt-perfil[open] > summary { margin-bottom:12px; }
     .rt-sinais { display:flex; flex-direction:column; gap:10px; }
     .rt-sinal { display:flex; gap:14px; align-items:center; flex-wrap:wrap; }
     .rt-sinal .lbl { font-size:12.5px; color:var(--text-muted); min-width:290px; }
@@ -475,8 +480,6 @@
           <th style="width:30px"><input type="checkbox" id="rtCkAll" title="Selecionar visíveis"></th>
           <th>Cliente</th>
           <th class="oculta-m">CNAE · segmento</th>
-          <th class="col-sinais">Sinais</th>
-          <th class="num oculta-m">Score</th>
           <th>Triagem · simulação</th>
           <th id="thRec" hidden>Sistema recomenda</th>
           <th>Decisão</th>
@@ -508,7 +511,13 @@
         <span id="fiStatus"></span>
         <span><span id="fiPrazoRot">Prazo da opção</span>: <b id="fiPrazo" style="color:var(--warn)"></b></span>
       </div>
-      <!-- a apresentação pro cliente (17/12/2026): o link, de rt_parametros (APRESENTACOES_CHAVE) — preenchido por mostrarApresentacoes() -->
+      <!-- a apresentação pro cliente (18/12/2026, no lugar do relatório do cliente): as imagens da empresa, da simulação
+           gravada, com a mensagem pro WhatsApp e o PDF (assets/js/rt-apresentacao-janela.js, carregada no clique); embaixo, as
+           feitas à mão (17/12/2026), pelo link de rt_parametros (APRESENTACOES_CHAVE) — preenchido por mostrarApresentacoes() -->
+      <div class="rt-apres-linha">
+        <button type="button" class="btn btn-primary btn-sm" id="fiApresentar" title="As imagens pro cliente, com a mensagem pro WhatsApp e o PDF">📊 Apresentação pro cliente</button>
+        <span class="rt-apres-erro" id="fiApresErro" role="alert" hidden></span>
+      </div>
       <p class="rt-apres" id="fiApres" hidden></p>
 
       <!-- a recomendação do sistema (17/12/2026): o que fazer, a confiança, o porquê, o crédito das compras nos três
@@ -534,8 +543,8 @@
         </div>
       </div>
 
-      <div class="rt-bloco">
-        <h3>A · Perfil <small>— confirme os quatro sinais e valide</small></h3>
+      <details class="rt-bloco rt-perfil" id="aBloco">
+        <summary>A · Perfil <small>— os quatro sinais da triagem do começo da campanha</small></summary>
         <div class="rt-sinais">
           <div class="rt-sinal"><span class="lbl">Vende para:</span>
             <div class="rt-seg" data-s="sinal_b2b"><button data-v="0">consumidor final</button><button data-v="1">misto</button><button data-v="2">empresas/PJ</button></div></div>
@@ -551,7 +560,7 @@
           <span class="rt-st" id="aScore" style="align-self:center"></span>
           <button class="btn btn-primary" id="aValidar">Perfil validado</button>
         </div>
-      </div>
+      </details>
 
       <div class="rt-bloco">
         <h3>B · Simulador <small>— dois regimes, semestre jan–jun/2027</small></h3>
@@ -686,7 +695,6 @@
       <div class="rt-bloco">
         <h3>D · Comunicado</h3>
         <div class="rg-acoes" style="justify-content:flex-start; margin-top:0">
-          <button class="btn btn-primary" id="dCliente" title="Para mandar ao cliente: a recomendação em linguagem simples, os números essenciais e as perguntas pra conversa">Relatório do cliente</button>
           <button class="btn btn-ghost" id="dAnalise" title="Versão completa: fontes, evidências, sensibilidade e o que ainda falta levantar">Análise técnica completa</button>
           <button class="btn btn-ghost" id="dGerar">Gerar comunicado</button>
           <button class="btn btn-ghost" id="dMarcar">Marcar como comunicado</button>
@@ -964,11 +972,11 @@
       const fase = faseDaOpcao(hojeISO()), tx = textosDaFase(fase);
       $('rtRecTit').textContent = tx ? tx.titulo : 'A recomendação do sistema';
       const fim2026 = '2026-12-20';   // a triagem gravada é a do cancelamento de 2026
-      $('rtRecSub').textContent = 'O motor da Reforma refeito' + (triagem.feitoEm ? ' em ' + fmtData(triagem.feitoEm) : '') + ' com as notas de ' + (triagem.notasDe || 'set a nov/2026')
-        + ': o crédito das compras em três cenários (todos os fornecedores no Simples por dentro, o regime de cada um pelas notas de entrada e todos com crédito cheio) e, para saber quem compra, as notas de venda de serviço e o relatório de saídas do Domínio importado na ficha, com o regime de cada cliente conferido na Receita. '
-        + 'Na lista, Decisão e Etapa mostram o que está registrado hoje ("Por fora registrada" é a opção feita no portal do Simples); Sistema recomenda diz o que fazer agora. '
-        + (hojeISO() > fim2026 ? 'Foi feita para o cancelamento de 2026: com a janela fechada, quem segue por fora pode renunciar em ' + RT_PRAZO.proxima + ', com efeito em ' + RT_PRAZO.proximaEfeito + '. ' : '')
-        + 'Clique para filtrar a lista; a ficha de cada empresa mostra o porquê e o que falta para ter certeza.';
+      // (18/12/2026, a revisão do módulo: o método — os três cenários das compras, quem compra — fica na ficha de cada empresa)
+      const pelas = 'pelas notas de ' + (triagem.notasDe || 'set a nov/2026') + (triagem.feitoEm ? ' (o motor refeito em ' + fmtData(triagem.feitoEm) + ')' : '');
+      $('rtRecSub').textContent = hojeISO() > fim2026
+        ? 'Foi feita para o cancelamento de 2026, ' + pelas + ': quem segue por fora pode renunciar em ' + RT_PRAZO.proxima + ', com efeito em ' + RT_PRAZO.proximaEfeito + '. Clique numa ação para filtrar a lista; a ficha de cada empresa mostra o porquê.'
+        : 'Feita ' + pelas + '. Decisão e Etapa mostram o que está registrado hoje; Sistema recomenda, o que fazer agora. Clique numa ação para filtrar a lista; a ficha de cada empresa mostra o porquê e o que falta para ter certeza.';
       const lista = recs.filter(Boolean);
       const cont = contarAcoes(lista);
       const conf = {};
@@ -1034,7 +1042,7 @@
         return true;
       });
 
-      // a coluna da recomendação só existe com a triagem gravada; no celular, ela fica no lugar dos sinais
+      // a coluna da recomendação só existe com a triagem gravada
       $('thRec').hidden = !triagem;
       document.querySelector('.rg-tabela').classList.toggle('com-rec', !!triagem);
       const celRec = c => {
@@ -1046,15 +1054,12 @@
       };
       $('rtLista').innerHTML = vis.map(c => {
         const cli = clientesMap[c.cliente_id] || {};
-        const pills =SINAIS.map(s => '<span class="rt-pill p' + (+c[s] || 0) + '" title="' + SINAL_TIT[s] + ': ' + (+c[s] || 0) + '">' + SINAL_TAG[s] + ' ' + (+c[s] || 0) + '</span>').join('');
         return '<tr data-id="' + c.id + '">' +
           '<td><input type="checkbox" class="rt-ck" data-id="' + c.id + '"' + (sel.has(c.id) ? ' checked' : '') + '></td>' +
           '<td><b style="color:var(--text)">' + escapeHtml(cli.nome_principal || '?') + '</b><br><span style="font-size:11.5px;color:var(--text-dim)">' + escapeHtml(fmtCnpj(cli.documento)) + '</span>'
-            + (apresentacoes.has(String(c.id).toLowerCase()) ? '<span class="rt-tem-apres" title="Tem apresentação para o cliente: o link está na ficha">apresentação</span>' : '') + '</td>' +
+            + (apresentacoes.has(String(c.id).toLowerCase()) ? '<span class="rt-tem-apres" title="Tem uma apresentação feita à mão: o link está na ficha">apresentação à mão</span>' : '') + '</td>' +
           '<td class="oculta-m"><span style="font-size:12px">' + escapeHtml(c.cnae_base || cli.cnae_principal || '—') + '</span><br><span style="font-size:11px;color:var(--text-dim)">' + escapeHtml(SEG_LBL[c.segmento] || c.segmento || '') + '</span></td>' +
-          '<td class="col-sinais">' + pills + '</td>' +
-          '<td class="num oculta-m"><b>' + scoreDe(c) + '</b></td>' +
-          '<td>' + chipSituacao(c) + '</td>' + celRec(c) +
+          '<td class="col-sit">' + chipSituacao(c) + '</td>' + celRec(c) +
           '<td><select class="rg-status rt-dec-sel" data-id="' + c.id + '">' +
             '<option value="pendente"' + ((c.decisao || 'pendente') === 'pendente' ? ' selected' : '') + '>Pendente</option>' +
             '<option value="por_dentro"' + (c.decisao === 'por_dentro' ? ' selected' : '') + '>Por dentro</option>' +
@@ -1314,7 +1319,7 @@
       const el = $('fiApres');
       const lista = apresentacoes.get(String(c.id).toLowerCase()) || [];
       el.hidden = !lista.length;
-      el.innerHTML = !lista.length ? '' : '<b>' + (lista.length === 1 ? 'Apresentação para o cliente' : 'Apresentações para o cliente') + ':</b> '
+      el.innerHTML = !lista.length ? '' : '<b>' + (lista.length === 1 ? 'Feita à mão' : 'Feitas à mão') + ':</b> '
         + lista.map(a => '<a href="' + escapeHtml(a.url) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(a.titulo) + '</a>'
           + (a.em ? ' <span class="rt-apres-em">(' + escapeHtml(fmtData(a.em)) + ')</span>' : '')).join(' · ');
     }
@@ -2473,7 +2478,7 @@
       // o que foi importado nesta sessão, nesta ficha, vale mais que o que está gravado
       if (domEstado.resumo && domEstado.casoId === c.id) domRes = domEstado.resumo;
       if (!ent) { alert('Grave a simulação antes de gerar a análise — é dela que saem os números do documento.'); return; }
-      const btn = versao === 'cliente' ? $('dCliente') : $('dAnalise'); const rotBtn = btn.textContent; btn.disabled = true; btn.textContent = 'Montando…';
+      const btn = $('dAnalise'); const rotBtn = btn.textContent; btn.disabled = true; btn.textContent = 'Montando…';
       try {
         const sim = simular(ent);
         // o que o escritório sabe do cliente: cadastro, carteira e reuniões
@@ -2537,7 +2542,35 @@
       } finally { btn.disabled = false; btn.textContent = rotBtn; }
     };
     $('dAnalise').onclick = () => gerarRelatorio('completa');
-    $('dCliente').onclick = () => gerarRelatorio('cliente');
+
+    // ---------- a apresentação pro cliente (18/12/2026, no lugar do relatório do cliente) ----------
+    // a simulação gravada rodada de novo com o motor de hoje — a mesma conta do "Refazer simulações", com a confiança de
+    // quando foi gravada (a procedência dela); sem conclusão, as imagens saem sem os números (rt-apresentacao.js)
+    function simDoCaso(c) {
+      let j = null; try { j = JSON.parse(c.sim_obs || 'null'); } catch (e) {}
+      if (!j || !j.input) return null;
+      try {
+        const ent = entradaAtual(j.input);
+        if (ent.pctReceitaMonofasica == null) { const mono = monofasicoDoPgdas(ent, j.dominio); if (mono != null) ent.pctReceitaMonofasica = mono; }
+        const r = simular(ent);
+        const conf = avaliarConfianca(ent, j.procedencia || inferirProcedencia(ent, j.dominio), { ...contextoConfianca(ent, c), sim: r });
+        return { ent, r, conclusao: conf ? conf.conclusao : null };
+      } catch (e) { return null; }
+    }
+    // a janela é carregada só no clique; a conta da tela que não foi gravada vira aviso (a apresentação usa a gravada)
+    $('fiApresentar').onclick = async () => {
+      const c = casoAtual(); if (!c) return;
+      const cli = clientesMap[c.cliente_id] || {};
+      $('fiApresErro').hidden = true;
+      const avisos = simAtual && !simAtual.gravada ? ['A conta da tela ainda não foi gravada: a apresentação usa a simulação gravada. Se a conta nova é a que vale, grave antes.'] : [];
+      try {
+        const { abrirApresentacaoDoCaso } = await import('./assets/js/rt-apresentacao-janela.js');
+        await abrirApresentacaoDoCaso({ caso: c, sim: simDoCaso(c), empresa: cli.nome_fantasia || cli.nome_principal || '', quem: nomePorEmail(usuarioEmail) || '', hoje: hojeISO(), avisos });
+      } catch (e) {
+        $('fiApresErro').textContent = 'Não deu pra abrir a apresentação agora: recarregue a página e tente de novo.';
+        $('fiApresErro').hidden = false;
+      }
+    };
 
     // sensibilidade, fontes, recomendação e pendências: tudo derivado do caso
     // proc: a procedência de cada campo gravada com a simulação (13/10/2026); null nas gravadas antes — aí é deduzida

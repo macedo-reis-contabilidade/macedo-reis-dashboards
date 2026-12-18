@@ -18,6 +18,38 @@
 import { paraBlob } from './imagens-whats.js';
 
 export const ROTULO = 'font-size:12.5px; color:var(--text-muted);';
+
+// o PDF das imagens (18/12/2026, saído da apresentação do Comparativo pra valer também na da Reforma): uma página por imagem,
+// da largura do A4 e na altura dela. O jsPDF das outras telas (a mesma versão), carregado só no clique
+export const JSPDF_URL = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+export const LARGURA_PDF = 595.28;
+let carregandoPdf = null;
+export function carregarJsPdf() {
+  if (window.jspdf && window.jspdf.jsPDF) return Promise.resolve(window.jspdf.jsPDF);
+  if (!carregandoPdf) {
+    carregandoPdf = new Promise((ok, falhou) => {
+      const sc = document.createElement('script');
+      sc.src = JSPDF_URL; sc.async = true;
+      sc.onload = () => (window.jspdf && window.jspdf.jsPDF ? ok(window.jspdf.jsPDF) : falhou(new Error('jsPDF')));
+      sc.onerror = () => falhou(new Error('jsPDF'));
+      document.head.appendChild(sc);
+    }).catch(e => { carregandoPdf = null; throw e; });
+  }
+  return carregandoPdf;
+}
+// JsPDF: o construtor (window.jspdf.jsPDF); titulo: o do PDF, com a empresa depois
+export function pdfDeImagens(JsPDF, canvases, { titulo = '', empresa = '' } = {}) {
+  let doc = null;
+  canvases.forEach(cv => {
+    const alt = Math.round(LARGURA_PDF * cv.height / cv.width * 100) / 100;
+    const fmt = [LARGURA_PDF, alt], ori = alt >= LARGURA_PDF ? 'portrait' : 'landscape';
+    if (!doc) doc = new JsPDF({ unit: 'pt', format: fmt, orientation: ori, compress: true });
+    else doc.addPage(fmt, ori);
+    doc.addImage(cv, 'PNG', 0, 0, LARGURA_PDF, alt, undefined, 'FAST');
+  });
+  if (doc && doc.setProperties) doc.setProperties({ title: [titulo, String(empresa || '').trim()].filter(Boolean).join(' - '), author: 'Macedo & Reis Contabilidade' });
+  return doc;
+}
 export const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 
 // def: {

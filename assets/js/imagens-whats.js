@@ -57,6 +57,18 @@ export function quebrar(ctx, t, larg) {
   if (atual) linhas.push(atual);
   return linhas;
 }
+// as linhas de um texto sem a palavra sozinha na última linha (o "abaixo." de "conforme a documentação abaixo."): a
+// última palavra da penúltima linha desce, se couber (desde 18/12/2026 aqui, pros produtos do societário e a apresentação
+// da Reforma)
+export function semViuva(ctx, t, larg) {
+  const l = quebrar(ctx, t, larg);
+  if (l.length < 2 || ctx.measureText(l[l.length - 1]).width >= larg * 0.3) return l;
+  const pen = l[l.length - 2].split(' ');
+  // (a palavra quebrada na barra, "a/b", fica como está: descer o pedaço poria um espaço no meio dela)
+  if (pen.length < 3 || pen[pen.length - 1].endsWith('/')) return l;
+  const nova = pen.pop() + ' ' + l[l.length - 1];
+  return ctx.measureText(nova).width > larg ? l : [...l.slice(0, -2), pen.join(' '), nova];
+}
 // escreve as linhas a partir do topo (y) e devolve onde terminou
 export function escrever(ctx, linhas, x, y, tam, alt) {
   linhas.forEach((l, i) => ctx.fillText(l, x, y + Math.round(tam * 0.8) + i * alt));

@@ -20,8 +20,8 @@
 //
 // Quem compra (17/12/2026, à tarde): além das NFS-e de venda gravadas na triagem, a recomendação lê da ficha o relatório
 // de saídas do Domínio que alguém importou no bloco B — a parte das vendas para empresas fora do Simples, com o CNPJ de
-// cada cliente conferido na Receita (sim_obs.dominio.clientesRegime). A triagem da manhã não lia esse dado, e errou a
-// Cogumelos do Portal e a SS Matrizes ("falta saber o regime dos clientes", com o regime na ficha). E a folga: por fora
+// cada cliente conferido na Receita (sim_obs.dominio.clientesRegime). A triagem da manhã não lia esse dado, e errou duas
+// empresas ("falta saber o regime dos clientes", com o regime na ficha). E a folga: por fora
 // só "compensa" se o crédito a mais dos clientes passar o imposto a mais da empresa com alguma sobra (FOLGA_DO_CREDITO);
 // com as vendas medidas até 10% acima do limite, a empresa só ganharia repassando quase todo esse crédito ao preço.
 //

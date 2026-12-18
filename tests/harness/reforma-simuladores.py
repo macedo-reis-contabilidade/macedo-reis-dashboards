@@ -88,7 +88,7 @@ def ok(cond, msg):
 
 def linhas(p):
     return p.eval_on_selector_all('#rtLista tr', """trs => trs.map(tr => {
-      const chip = tr.querySelector('td:nth-child(6) .rt-chip');
+      const chip = tr.querySelector('td.col-sit .rt-chip');
       return { nome: tr.querySelector('td:nth-child(2) b').textContent.trim(), chip: chip ? chip.textContent.trim() : '', classe: chip ? chip.className : '', titulo: chip ? chip.title : '' };
     })""")
 br = lambda t: t.replace('\xa0', ' ')

@@ -23,13 +23,14 @@ Confere:
      "Cancelar"); "já cancelei" marca a opção cancelada;
   8. em massa: "Opção cancelada no portal" com dois selecionados;
   9. a janela fechada (21/12/2026): o prazo até a janela de março e o aviso de que a triagem foi do cancelamento de 2026;
- 10. no celular (390 px): o bloco sem passar da tela e os sinais fora da lista;
+ 10. no celular (390 px): o bloco sem passar da tela; a lista sem os sinais e o score (fora desde 18/12/2026);
  11. a tela não dá erro de JavaScript;
  12. as vendas da ficha (o relatório de saídas do Domínio com o regime dos clientes, 17/12/2026, à tarde): a empresa com
      95% das vendas para empresas fora do Simples, acima do limite, fica em "Conferir" com a pergunta do preço, nunca
      "o regime dos clientes";
- 13. a apresentação pro cliente: o link na ficha (aba nova; o título com HTML como texto; o link que não é do claude.ai
-     nem do Drive fica de fora) e a etiqueta "apresentação" na lista;
+ 13. a apresentação feita à mão: o link na ficha (aba nova; o título com HTML como texto; o link que não é do claude.ai
+     nem do Drive fica de fora) e a etiqueta "apresentação à mão" na lista (a gerada pelo sistema, desde 18/12/2026, está
+     em tests/harness/reforma-apresentacao.py);
  14. a coluna "Etapa": "Por fora registrada" (era "Opção registrada") e, depois de cancelar no portal, "Por fora cancelada".
 Termina com código 1 se alguma checagem falhar.
 """
@@ -178,8 +179,8 @@ def main():
         ok(c6 and c6['t'] == '—', f'Nova Seis, sem a triagem: o traço ({c6})')
         ok(p.evaluate("[...document.querySelectorAll('#rtLista tr')].every(tr => tr.children.length === document.querySelectorAll('.rg-tabela thead th:not([hidden])').length)"),
            'cada linha com o mesmo número de colunas do cabeçalho')
-        sim6 = p.evaluate("[...document.querySelectorAll('#rtLista tr')].map(tr => (tr.querySelector('td:nth-child(6) .rt-chip') || {}).textContent || '')")
-        ok(all(s for s in sim6), 'a sexta coluna segue a da triagem e da simulação (os outros testes leem por ela)')
+        sim6 = p.evaluate("[...document.querySelectorAll('#rtLista tr')].map(tr => (tr.querySelector('td.col-sit .rt-chip') || {}).textContent || '')")
+        ok(all(s for s in sim6), 'a coluna da triagem e da simulação tem o chip em toda linha (os outros testes leem pela classe col-sit)')
         c10 = chip_da_lista(p, 'MATRIZES DEZ')
         ok(c10 and c10['t'] == 'Conferir' and 'pelo relatório de saídas do Domínio' in c10['titulo'] and 'cerca de R$ 47,5 mil de crédito a mais' in c10['titulo'],
            f'12. a ficha com 95% das vendas para empresas fora do Simples: "Conferir", com o crédito que os clientes ganhariam ({c10 and c10["t"]})')
@@ -307,10 +308,10 @@ def main():
         p = abrir(viewport={'width': 390, 'height': 844})
         foto(p, 'reforma-recomendacao-celular.png')
         cel = p.evaluate("""() => ({ passa: [...document.querySelectorAll('#rtRec, #rtRec *')].filter(e => e.getBoundingClientRect().right > 390.5).length,
-            sinais: [...document.querySelectorAll('.col-sinais')].every(e => getComputedStyle(e).display === 'none'),
+            sinais: !document.querySelector('.col-sinais') && ![...document.querySelectorAll('.rg-tabela thead th')].some(th => /Sinais|Score/.test(th.textContent)),
             rec: getComputedStyle(document.querySelector('#rtLista .col-rec')).display !== 'none' })""")
         ok(cel['passa'] == 0, f'no celular, nada do bloco passa dos 390 px ({cel["passa"]})')
-        ok(cel['sinais'] and cel['rec'], 'os sinais saem da lista e a recomendação fica')
+        ok(cel['sinais'] and cel['rec'], 'a lista não tem mais os sinais nem o score (18/12/2026), e a recomendação fica')
         p.close()
 
         ok(not erros, 'sem erro de JavaScript' + (f': {erros}' if erros else ''))

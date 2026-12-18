@@ -21,23 +21,10 @@
 // passar, mesmo no jeito mais junto (com a letra de reserva, sem o Google Fonts, ou a alteração com tudo marcado), é
 // reduzida até caber (caber, da base).
 // ============================================================================
-import { LARGURA, ALTURA_MAX, M, W, COR, FONTES, carregarFontes, fonte, quebrar, escrever, caixa, cabecalho, rodape, desenhar, caber,
+import { LARGURA, ALTURA_MAX, M, W, COR, FONTES, carregarFontes, fonte, quebrar, semViuva, escrever, caixa, cabecalho, rodape, desenhar, caber,
   numero, bolinha, titulo } from './imagens-whats.js';
 import { PAGAMENTO, NOTA_PRAZOS, NAO_INCLUSO, NOTA_NAO_INCLUSO, totalDeDias, emPalavras } from './societario-produtos.js';
 import { reais } from './mei-planos.js';
-
-// ---------- o texto ----------
-// as linhas de um texto sem a palavra sozinha na última linha (o "abaixo." de "conforme a documentação abaixo."): a
-// última palavra da penúltima linha desce, se couber
-function semViuva(ctx, t, larg) {
-  const l = quebrar(ctx, t, larg);
-  if (l.length < 2 || ctx.measureText(l[l.length - 1]).width >= larg * 0.3) return l;
-  const pen = l[l.length - 2].split(' ');
-  // (a palavra quebrada na barra, "a/b", fica como está: descer o pedaço poria um espaço no meio dela)
-  if (pen.length < 3 || pen[pen.length - 1].endsWith('/')) return l;
-  const nova = pen.pop() + ' ' + l[l.length - 1];
-  return ctx.measureText(nova).width > larg ? l : [...l.slice(0, -2), pen.join(' '), nova];
-}
 
 // ---------- 1. a apresentação: o mapa e a documentação ----------
 // as cores do mapa (as do desenho de 14/12/2026): o fundo do mapa e os pontinhos, o azul-marinho do título e dos
