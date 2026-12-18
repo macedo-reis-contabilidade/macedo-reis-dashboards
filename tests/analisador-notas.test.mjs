@@ -4,7 +4,8 @@
 import {
   ALIQ_PADRAO, FRACAO_SIMPLES, aliquotasDe, prepararTabela, ncmCabe, tratamento, candidatosDoNcm, classificarNcm, itemDaLc,
   classificarServico, naturezaDaSaida, naturezaDaCompra, classificarSaida, regimeDoFornecedor, creditoDoItem, analisar,
-  mesDaNota, mesesEntre, periodoPadrao, descricaoConfere, cabecaDoAnexo, ncmComPontos, brl
+  mesDaNota, mesesEntre, periodoPadrao, descricaoConfere, cabecaDoAnexo, ncmComPontos, brl,
+  empresasDasNotas, notasDaEmpresa, periodoDasNotas, regimeDoCrt, REGIMES_DA_EMPRESA, vendeUsoPessoal
 } from '../assets/js/analisador-notas.js';
 
 let falhas = 0;
@@ -253,6 +254,51 @@ chk('a média do mês (1 mês)', a.compras.meses === 1 && a.compras.porMes.estim
 chk('o aviso do Simples (sem crédito no regime de hoje)', a.avisos.some(t => /Simples Nacional/.test(t)));
 const vazio = analisar({ notas: [], itens: [], tabela: tab, empresa: {}, periodo: { de: '2026-10', ate: '2026-12' } });
 chk('sem notas: os avisos de importar e de compras', vazio.avisos.length === 2 && vazio.compras.meses === 3);
+
+console.log('A empresa que não é cliente: as notas lidas dos XML, sem gravar');
+{
+  // a empresa (a matriz e uma filial), dois fornecedores e uma nota entre outras duas empresas, que fica de fora
+  const MAT = '11222333000181', FIL = '11222333000262', NORMAL = '99888777000166', SIMPLES = '88777666000155';
+  const nf = (chave, o, its) => ({ doc: { chave, modelo: '55', tp_nf: 1, finalidade: 1, status: 'autorizada', data_emissao: '2026-10-05', ...o }, itens: its });
+  const it = (ncm, cfop, v) => ({ n_item: 1, codigo: 'C' + ncm, descricao: 'ITEM ' + ncm, ncm, cfop, valor_total: v, quantidade: 1 });
+  const lidas = [
+    nf('K1', { emit_doc: MAT, emit_nome: 'EMPRESA DE FORA LTDA', emit_crt: 1, dest_doc: '12345678909' }, [it('22030000', '5102', 100)]),
+    nf('K2', { emit_doc: FIL, emit_nome: 'EMPRESA DE FORA LTDA', emit_crt: 1, dest_doc: '44555666000177', data_emissao: '2026-11-10' }, [it('02011000', '5102', 200)]),
+    nf('K3', { emit_doc: NORMAL, emit_nome: 'DISTRIBUIDORA', emit_crt: 3, dest_doc: MAT, dest_nome: 'EMPRESA DE FORA' }, [it('22030000', '6102', 1000)]),
+    nf('K4', { emit_doc: SIMPLES, emit_nome: 'LOJINHA', emit_crt: 1, dest_doc: MAT }, [it('34011190', '5102', 300)]),
+    nf('K5', { emit_doc: MAT, emit_crt: 1, tp_nf: 0, dest_doc: '98765432100', dest_nome: 'PRODUTOR' }, [it('10059010', '1102', 50)]),
+    nf('K6', { emit_doc: '55444333000122', emit_nome: 'OUTRA', dest_doc: '66555444000133' }, [it('84', '5102', 999)]),
+    nf('K1', { emit_doc: MAT, emit_nome: 'EMPRESA DE FORA LTDA', emit_crt: 1 }, [it('22030000', '5102', 100)]),
+  ];
+  const cands = empresasDasNotas(lidas);
+  chk('a empresa das notas é a que está em mais notas (a matriz e a filial juntas, pela raiz)', cands[0].doc === MAT && cands[0].notas === 6 && cands[0].emitidas === 4 && cands[0].recebidas === 2, cands[0]);
+  chk('o nome que mais aparece e o CRT das notas que ela emitiu', cands[0].nome === 'EMPRESA DE FORA LTDA' && cands[0].crt === 1, cands[0]);
+  chk('as outras vêm depois, cada uma com as notas dela', cands.find(c => c.doc === NORMAL).notas === 1 && cands.find(c => c.doc === NORMAL).crt === 3);
+  const { notas, itens, fora } = notasDaEmpresa(lidas, MAT, new Set(['K4']));
+  const tipo = k => (notas.find(n => n.chave === k) || {}).tipo;
+  chk('a que ela emitiu é venda, também a da filial', tipo('K1') === 'saida' && tipo('K2') === 'saida');
+  chk('a que ela recebeu é compra, e a de entrada que ela mesma emitiu (tpNF 0) também', tipo('K3') === 'entrada' && tipo('K4') === 'entrada' && tipo('K5') === 'entrada');
+  chk('a de outra empresa fica de fora e a repetida entra uma vez', fora.deOutra === 1 && fora.repetidas === 1 && notas.length === 5, fora);
+  chk('o cancelamento lido junto vale', notas.find(n => n.chave === 'K4').status === 'cancelada');
+  chk('os ids são da tela e os itens apontam pra nota', notas.every(n => /^x\d+$/.test(n.id)) && itens.length === 5 && itens.every(i => notas.some(n => n.id === i.documento_id)));
+  chk('o período: dos meses das notas', JSON.stringify(periodoDasNotas(notas)) === JSON.stringify({ de: '2026-10', ate: '2026-11' }));
+  const muitas = Array.from({ length: 15 }, (_, i) => ({ tipo: 'saida', data_emissao: `${2025 + Math.floor((i + 9) / 12)}-${String((i + 9) % 12 + 1).padStart(2, '0')}-05` }));
+  // de 10/2025 a 12/2026 são 15 meses: ficam os 12 mais recentes
+  chk('com mais de 12 meses, os 12 mais recentes', JSON.stringify(periodoDasNotas(muitas, 12)) === JSON.stringify({ de: '2026-01', ate: '2026-12' }), periodoDasNotas(muitas, 12));
+  chk('sem nota com data, sem período', periodoDasNotas([]) === null);
+  chk('o regime pelo CRT', regimeDoCrt(1) === 'Simples Nacional' && regimeDoCrt(2) === 'Simples Nacional' && regimeDoCrt(4) === 'MEI'
+    && regimeDoCrt(3) === 'Presumido ou Real' && regimeDoCrt(null) === '' && regimeDoCrt('') === '' && REGIMES_DA_EMPRESA.includes(regimeDoCrt(3)));
+  chk('ela revende a bebida (uso pessoal), a compra dela é revenda', vendeUsoPessoal(notas, itens) === true);
+  chk('sem a venda da bebida, não', vendeUsoPessoal(notas.filter(n => n.chave !== 'K1'), itens) === false);
+  const bonif = [{ id: 'b1', tipo: 'saida', modelo: '55' }], bonifIt = [{ documento_id: 'b1', ncm: '22030000', cfop: '5910' }];
+  chk('a bonificação da bebida não conta como revenda', vendeUsoPessoal(bonif, bonifIt) === false);
+  // a compra da bebida do fornecedor normal: sem o CNAE, a revenda vista nas vendas dá o crédito; o CNAE digitado manda
+  const per = { de: '2026-10', ate: '2026-11' };
+  const credBebida = emp => (analisar({ notas, itens, tabela: tab, empresa: emp, periodo: per }).compras.fornecedores.find(f => f.doc === NORMAL) || {}).estimado;
+  chk('sem o CNAE e sem revenda vista, a bebida não dá crédito (uso pessoal)', credBebida({ documento: MAT, comercio: false }) === 0);
+  chk('sem o CNAE, com a revenda vista nas vendas, dá', credBebida({ documento: MAT, comercio: true }) > 0);
+  chk('com o CNAE digitado, vale o ramo dele', credBebida({ documento: MAT, cnae: '4723700', comercio: false }) > 0 && credBebida({ documento: MAT, cnae: '6920601', comercio: true }) === 0);
+}
 
 console.log('Os textos');
 chk('o NCM com os pontos', ncmComPontos('02011000') === '0201.10.00' && ncmComPontos('1905') === '1905');

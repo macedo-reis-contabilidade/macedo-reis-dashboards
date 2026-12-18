@@ -99,7 +99,7 @@ import { validarPacoteNotas, empresasAutorizadas, autorizacaoAtiva, corpoDoDesti
 import { validarRelatorio, nomeDoRelatorio, pastaFiscal, pastaSituacao, idDaPasta, linkDoArquivo, PASTA_FISCAL, PASTA_SITUACAO,
   SEM_PASTA, SEM_CADASTRO, SEM_DRIVE, DRIVE_FORA } from './relatorio.js';
 import { criarDrive, ErroDrive } from './drive.js';
-import { validarPacoteEntradas, janelaDasEntradas, empresasDasEntradas, notasParaGravar, clientesParaVarrer, clientesDaSedif, LIMITES_ENTRADAS, SEM_SEDIF } from './entradas.js';
+import { validarPacoteEntradas, janelaDasEntradas, empresasDasEntradas, notasParaGravar, clientesParaVarrer, clientesDasEntradas, LIMITES_ENTRADAS, SEM_SEDIF } from './entradas.js';
 import { validarPacoteSedif, notasDaEmpresa, LIMITES_SEDIF } from './sedif.js';
 import { validarPedido } from './pedido.js';
 import { validarPacoteNfse, empresasDaNfse, notasDasEmpresas, DESDE_NFSE, LIMITES_NFSE, LIMITES_XML, PASTA_CANCELADAS,
@@ -142,8 +142,9 @@ async function autorizadasHoje(db, hoje) {
   return empresasAutorizadas(ativas, emp, cli, hoje, await destinosConfigurados(db));
 }
 
-// as empresas da Conferência SEDIF/DeSTDA (a mesma lista da tela: o vínculo ativo de uma obrigação com "destda" no nome
-// e, desde 27/11/2026, as do Simples da carteira de hoje — clientesDaSedif), pelo código do Domínio: [{ codigo, cliente_id }]
+// as empresas das notas de entrada: as da Conferência SEDIF/DeSTDA (a mesma lista da tela: o vínculo ativo de uma obrigação
+// com "destda" no nome e, desde 27/11/2026, as do Simples da carteira de hoje) e, desde 18/12/2026, as do Presumido e do
+// Real da carteira de hoje (clientesDasEntradas: o Analisador de notas), pelo código do Domínio: [{ codigo, cliente_id }]
 async function empresasDaSedif(db, agora) {
   const { data: ob, error: e1 } = await db.from('obrigacoes_fiscais').select('id, nome').ilike('nome', '%destda%');
   if (e1) throw e1;
@@ -154,7 +155,7 @@ async function empresasDaSedif(db, agora) {
     if (e2) throw e2;
     vinculadas = (vs || []).map(x => x.cliente_id).filter(Boolean);
   }
-  // a carteira inteira (umas centenas de linhas): a de hoje e o Simples, a regra separa
+  // a carteira inteira (umas centenas de linhas): a de hoje, o Simples e o regime geral, a regra separa
   const { data: k, error: e3 } = await db.from('carteira_info').select('cliente_id, entrada, saida');
   if (e3) throw e3;
   const naCarteira = [...new Set((k || []).filter(x => x && x.entrada).map(x => x.cliente_id).filter(Boolean))];
@@ -164,7 +165,7 @@ async function empresasDaSedif(db, agora) {
     if (error) throw error;
     clientes.push(...(data || []));
   }
-  const ids = clientesDaSedif(vinculadas, k, clientes, hojeEmBrasilia(agora()));
+  const ids = clientesDasEntradas(vinculadas, k, clientes, hojeEmBrasilia(agora()));
   const out = [];
   for (let i = 0; i < ids.length; i += 100) {
     const { data, error } = await db.from('dominio_empresas').select('codigo, cliente_id').in('cliente_id', ids.slice(i, i + 100));

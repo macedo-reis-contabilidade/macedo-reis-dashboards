@@ -11,7 +11,7 @@ import { validarPacote, empresasDaCarteira, documento, hojeEmBrasilia, sha256Hex
 import { criarServidor } from '../supabase/functions/ponte/servidor.js';
 import { validarPacoteDominio, LIMITES_DOMINIO, BLOCOS_DA_VERSAO, BLOCOS_DOMINIO, BLOCOS_DA_5, BLOCOS_DP, CAMPOS_DP } from '../supabase/functions/ponte/dominio.js';
 import { validarPacoteNotas, empresasAutorizadas, destinosDaConfig, dvDaChave, pareceCpf, semCpf, LIMITES_NOTAS, SEM_DESTINO, SEM_AUTORIZACAO, DESTINO_FORA } from '../supabase/functions/ponte/notas.js';
-import { validarPacoteEntradas, janelaDasEntradas, empresasDasEntradas, notasParaGravar, clientesParaVarrer, clientesDaSedif, LIMITES_ENTRADAS, SEM_SEDIF } from '../supabase/functions/ponte/entradas.js';
+import { validarPacoteEntradas, janelaDasEntradas, empresasDasEntradas, notasParaGravar, clientesParaVarrer, clientesDaSedif, clientesDasEntradas, REGIMES_DO_GERAL, LIMITES_ENTRADAS, SEM_SEDIF } from '../supabase/functions/ponte/entradas.js';
 import { validarPacoteSedif, notasDaEmpresa, docNorm, avulsa, LIMITES_SEDIF, NAO_E_DA_EMPRESA } from '../supabase/functions/ponte/sedif.js';
 import { validarPedido, textoLimpo, ACOES_DO_PEDIDO } from '../supabase/functions/ponte/pedido.js';
 import { mesAntes, mesesEntre, ateDoPedido, naCarteira, abertosDaEmpresa, grupoDaEmpresa, contabilidadesDaPonte } from '../supabase/functions/ponte/contabil.js';
@@ -1377,15 +1377,21 @@ console.log('A data de entrada das notas de compra de fora do RS (26/11/2026):')
   const SIMPLES = (id, o = {}) => ({ id, regime_tributario: 'Simples Nacional', tipo_pessoa: 'PJ', ...o });
   const CLIENTES_E = [SIMPLES('a'), SIMPLES('s1'), SIMPLES('s2'), SIMPLES('m1', { regime_tributario: 'MEI' }), SIMPLES('p1', { tipo_pessoa: 'PF' }),
     SIMPLES('s3'), SIMPLES('s4'), SIMPLES('s5')];
-  function dbEntradas({ rpcErro = null, semDestda = false, listaErro = null, comCarteira = false } = {}) {
+  // o Presumido e o Real (18/12/2026, a Fase 2 do Analisador de notas): g1 e g2 entram; g3 é pessoa física, g4 saiu hoje
+  const GERAL_E = [...CLIENTES_E, SIMPLES('g1', { regime_tributario: 'Lucro Presumido' }), SIMPLES('g2', { regime_tributario: 'Lucro Real' }),
+    SIMPLES('g3', { regime_tributario: 'Lucro Presumido', tipo_pessoa: 'PF' }), SIMPLES('g4', { regime_tributario: 'Lucro Real' })];
+  const CARTEIRA_G = [...CARTEIRA_E, { cliente_id: 'g1', entrada: '2025-01-01', saida: null }, { cliente_id: 'g2', entrada: '2025-01-01', saida: '2026-12-31' },
+    { cliente_id: 'g3', entrada: '2025-01-01', saida: null }, { cliente_id: 'g4', entrada: '2025-01-01', saida: '2026-11-26' }];
+  function dbEntradas({ rpcErro = null, semDestda = false, listaErro = null, comCarteira = false, comGeral = false } = {}) {
     const t = {
       configuracoes_escritorio: [{ chave: 'ponte_chave_sha256', valor: h }],
       obrigacoes_fiscais: semDestda ? [{ id: 'o2', nome: 'PGDAS' }] : [{ id: 'o1', nome: 'SEDIF/DESTDA - SIMPLES NACIONAL' }, { id: 'o2', nome: 'PGDAS' }],
       cliente_obrigacoes: [{ cliente_id: 'a', obrigacao_id: 'o1', ativo: true }, { cliente_id: 'b', obrigacao_id: 'o1', ativo: false }, { cliente_id: 'c', obrigacao_id: 'o2', ativo: true }],
       dominio_empresas: [{ codigo: 901, cliente_id: 'a' }, { codigo: 902, cliente_id: 'b' }, { codigo: 903, cliente_id: 'c' }, { codigo: 904, cliente_id: 'a' }]
-        .concat(comCarteira ? [{ codigo: 905, cliente_id: 's1' }, { codigo: 906, cliente_id: 's2' }, { codigo: 907, cliente_id: 'm1' }, { codigo: 908, cliente_id: 'p1' },
-          { codigo: 909, cliente_id: 's3' }, { codigo: 910, cliente_id: 's4' }] : []),
-      ...(comCarteira ? { carteira_info: CARTEIRA_E, clientes: CLIENTES_E } : {})
+        .concat(comCarteira || comGeral ? [{ codigo: 905, cliente_id: 's1' }, { codigo: 906, cliente_id: 's2' }, { codigo: 907, cliente_id: 'm1' }, { codigo: 908, cliente_id: 'p1' },
+          { codigo: 909, cliente_id: 's3' }, { codigo: 910, cliente_id: 's4' }] : [])
+        .concat(comGeral ? [{ codigo: 911, cliente_id: 'g1' }, { codigo: 912, cliente_id: 'g2' }, { codigo: 913, cliente_id: 'g3' }, { codigo: 914, cliente_id: 'g4' }] : []),
+      ...(comGeral ? { carteira_info: CARTEIRA_G, clientes: GERAL_E } : comCarteira ? { carteira_info: CARTEIRA_E, clientes: CLIENTES_E } : {})
     };
     const chamadas = [];
     return {
@@ -1440,6 +1446,23 @@ console.log('A data de entrada das notas de compra de fora do RS (26/11/2026):')
   re = await pedirE(dbEntradas({ comCarteira: true, semDestda: true }), { versao: 1, tipo: 'entradas', pedir: 'empresas' });
   chk('sem a obrigação no catálogo, ficam as do Simples da carteira',
     re.status === 200 && JSON.stringify(re.corpo.empresas) === JSON.stringify([{ codigo: 901 }, { codigo: 904 }, { codigo: 905 }, { codigo: 910 }]), re);
+  console.log('E as do Presumido e do Real da carteira de hoje (18/12/2026, a Fase 2 do Analisador de notas):');
+  chk('a regra: a lista da SEDIF/DeSTDA e o Presumido e o Real (PJ) da carteira de hoje, sem repetir, em ordem',
+    JSON.stringify(clientesDasEntradas(['a'], CARTEIRA_G, GERAL_E, HOJE)) === JSON.stringify(['a', 'g1', 'g2', 's1', 's4', 's5']), clientesDasEntradas(['a'], CARTEIRA_G, GERAL_E, HOJE));
+  chk('os regimes do geral', JSON.stringify(REGIMES_DO_GERAL) === JSON.stringify(['Lucro Presumido', 'Lucro Real']));
+  chk('a lista da conferência não muda (a tela da SEDIF/DeSTDA segue só com as dela)',
+    JSON.stringify(clientesDaSedif(['a'], CARTEIRA_G, GERAL_E, HOJE)) === JSON.stringify(['a', 's1', 's4', 's5']));
+  chk('sem carteira nem cadastro, só as vinculadas', JSON.stringify(clientesDasEntradas(['b', 'a'], null, null, HOJE)) === JSON.stringify(['a', 'b']));
+  re = await pedirE(dbEntradas({ comGeral: true }), { versao: 1, tipo: 'entradas', pedir: 'empresas' });
+  chk('a lista vai com as do Presumido e do Real, pelo código do Domínio (sem a pessoa física e sem a que saiu hoje)',
+    re.status === 200 && JSON.stringify(re.corpo.empresas) === JSON.stringify([{ codigo: 901 }, { codigo: 904 }, { codigo: 905 }, { codigo: 910 }, { codigo: 911 }, { codigo: 912 }]), re);
+  {
+    const dbg = dbEntradas({ comGeral: true });
+    const rg = await pedirE(dbg, PAC(p => { p.empresas.push({ codigo: 911, notas: [{ chave: chaveDe(21), entrada: '2026-10-05' }] }, { codigo: 913, notas: [{ chave: chaveDe(22), entrada: '2026-10-05' }] }); }));
+    chk('as datas da do Presumido são gravadas; a da pessoa física volta em recusadas',
+      rg.status === 200 && dbg.chamadas[0].args.p.notas.some(n => n.cliente_id === 'g1') && !dbg.chamadas[0].args.p.notas.some(n => n.cliente_id === 'g3')
+        && rg.corpo.recusadas.some(x => x.codigo === 913 && x.erro === SEM_SEDIF), rg);
+  }
   {
     const dbc = dbEntradas({ comCarteira: true });
     const rc = await pedirE(dbc, PAC(p => { p.empresas.push({ codigo: 905, notas: [{ chave: chaveDe(11), entrada: '2026-10-05' }] }, { codigo: 906, notas: [{ chave: chaveDe(12), entrada: '2026-10-05' }] }); }));
@@ -1587,13 +1610,16 @@ console.log('As notas de entrada das empresas da SEDIF/DeSTDA, do XML que a Dom�
 
   // a porta de entrada, com um banco de mentira
   const AGORA_S = () => Date.parse('2026-11-26T07:30:00-03:00');
-  function dbSedif({ rpcErro = null, semCadastro = false } = {}) {
+  function dbSedif({ rpcErro = null, semCadastro = false, doGeral = false } = {}) {
+    // doGeral (18/12/2026): a empresa a sem o vínculo da SEDIF/DeSTDA, mas do Presumido na carteira de hoje
     const t = {
       configuracoes_escritorio: [{ chave: 'ponte_chave_sha256', valor: h }],
       obrigacoes_fiscais: [{ id: 'o1', nome: 'SEDIF/DESTDA - SIMPLES NACIONAL' }],
-      cliente_obrigacoes: [{ cliente_id: 'a', obrigacao_id: 'o1', ativo: true }, { cliente_id: 'b', obrigacao_id: 'o1', ativo: false }],
+      cliente_obrigacoes: [{ cliente_id: 'a', obrigacao_id: 'o1', ativo: !doGeral }, { cliente_id: 'b', obrigacao_id: 'o1', ativo: false }],
       dominio_empresas: [{ codigo: 901, cliente_id: 'a' }, { codigo: 902, cliente_id: 'b' }],
-      clientes: semCadastro ? [] : [{ id: 'a', documento: '22.333.444/0001-00' }, { id: 'b', documento: '99888777000100' }]
+      clientes: semCadastro ? [] : [{ id: 'a', documento: '22.333.444/0001-00', ...(doGeral ? { regime_tributario: 'Lucro Presumido', tipo_pessoa: 'PJ' } : {}) },
+        { id: 'b', documento: '99888777000100' }],
+      ...(doGeral ? { carteira_info: [{ cliente_id: 'a', entrada: '2025-01-01', saida: null }] } : {})
     };
     const chamadas = [];
     return {
@@ -1636,6 +1662,10 @@ console.log('As notas de entrada das empresas da SEDIF/DeSTDA, do XML que a Dom�
       && rs.corpo.recusadas.some(x => x.erro === NAO_E_DA_EMPRESA) && rs.corpo.recusadas.some(x => x.campo === 'notas[3].chave'), rs);
   rs = await pedirS(dbSedif(), PAC(p => { p.empresa.codigo = 902; }));
   chk('a empresa fora da lista da SEDIF/DeSTDA (o vínculo desligado): 422, nada gravado', rs.status === 422 && rs.corpo.erro === SEM_SEDIF, rs);
+  dbs = dbSedif({ doGeral: true });
+  rs = await pedirS(dbs, PAC());
+  chk('a do Presumido da carteira, sem o vínculo da SEDIF/DeSTDA: as notas com os itens são gravadas (o Analisador de notas)',
+    rs.status === 200 && rs.corpo.gravado && dbs.chamadas.length === 1 && dbs.chamadas[0].nome === 'nf_gravar_notas_entrada' && dbs.chamadas[0].args.p.cliente_id === 'a', rs);
   dbs = dbSedif({ semCadastro: true });
   rs = await pedirS(dbs, PAC());
   chk('sem o documento no cadastro: nada vai pro banco, e as notas voltam em recusadas', rs.status === 200 && dbs.chamadas.length === 0 && rs.corpo.notas === 0 && rs.corpo.total_recusadas === 2, rs);

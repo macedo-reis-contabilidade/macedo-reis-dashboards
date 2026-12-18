@@ -11,8 +11,10 @@
 // O contrato: docs/FILA-CODE-2026-11-26-ENTRADAS.md.
 //   { versao: 1, tipo: 'entradas', pedir: 'empresas' } → { empresas: [{ codigo }], desde, ate }: os códigos do Domínio
 //       das empresas da conferência (o vínculo ativo da SEDIF/DeSTDA e, desde 27/11/2026, as do Simples da carteira de
-//       hoje: clientesDaSedif) e a janela das datas de entrada a ler (o mês de hoje e os dois antes: a conferência é do
-//       mês passado, e a nota que entrou nele pode ter sido emitida no fim do mês de antes)
+//       hoje: clientesDaSedif) e, desde 18/12/2026, as do Presumido e do Real da carteira de hoje (clientesDasEntradas: as
+//       compras delas, com os itens, servem ao crédito de CBS e IBS do Analisador de notas), e a janela das datas de
+//       entrada a ler (o mês de hoje e os dois antes: a conferência é do mês passado, e a nota que entrou nele pode ter
+//       sido emitida no fim do mês de antes). A Conferência SEDIF/DeSTDA segue só com as dela: a tela lê as empresas dela.
 //   { versao: 1, tipo: 'entradas', rodada: { id, inicio, maquina?, ponte? }, empresas: [{ codigo, notas: [{ chave, entrada }] }] }
 // Recusa o pacote inteiro (422) só o que é do pacote (a rodada, a lista); a empresa fora da lista e a nota fora do
 // contrato ficam de fora sozinhas e voltam em `recusadas` ({ codigo, chave, campo, erro }), pra ponte anotar no log.
@@ -24,7 +26,7 @@ export const LIMITES_ENTRADAS = { empresas: 500, notas: 20000, porVez: 2000, rec
 // as datas de entrada que a função aceita: a janela que ela dá à ponte (MESES_DA_JANELA) e um mês de folga, pra ponte que
 // pediu a lista antes da virada do mês e mandou depois
 export const MESES_DA_JANELA = 2;
-export const SEM_SEDIF = 'Empresa fora da conferência SEDIF/DeSTDA (ou sem a ligação com o cadastro).';
+export const SEM_SEDIF = 'Empresa fora da lista das notas de entrada (a SEDIF/DeSTDA e o Presumido e o Real da carteira), ou sem a ligação com o cadastro.';
 const UF_RS = '43';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -74,6 +76,20 @@ export function clientesDaSedif(vinculadas, carteira, clientes, hoje) {
   const doSimples = (clientes || []).filter(c => c && naCarteira.has(c.id) && c.regime_tributario === 'Simples Nacional' && c.tipo_pessoa === 'PJ')
     .map(c => c.id);
   return [...new Set([...(vinculadas || []).filter(Boolean), ...doSimples])].sort();
+}
+
+/** As empresas das notas de entrada que a ponte lê (18/12/2026, a Fase 2 do Analisador de notas): as da SEDIF/DeSTDA
+ *  (clientesDaSedif) e as do Presumido e do Real da carteira de hoje (PJ), sem repetir, em ordem. As compras do regime geral,
+ *  com os itens, dão ao Analisador o crédito de CBS e IBS sem importar os XML; a Conferência SEDIF/DeSTDA segue com as
+ *  dela (clientesDaSedif, a mesma lista da tela, que o tests/destda.test.mjs confere). */
+export const REGIMES_DO_GERAL = ['Lucro Presumido', 'Lucro Real'];
+export function clientesDasEntradas(vinculadas, carteira, clientes, hoje) {
+  const dia = s => String(s == null ? '' : s).slice(0, 10);
+  const naCarteira = new Set((carteira || []).filter(k => k && k.cliente_id && k.entrada && (!k.saida || dia(k.saida) > dia(hoje)))
+    .map(k => k.cliente_id));
+  const doGeral = (clientes || []).filter(c => c && naCarteira.has(c.id) && REGIMES_DO_GERAL.includes(c.regime_tributario) && c.tipo_pessoa === 'PJ')
+    .map(c => c.id);
+  return [...new Set([...clientesDaSedif(vinculadas, carteira, clientes, hoje), ...doGeral])].sort();
 }
 
 /** As empresas que a ponte lê: os códigos do Domínio ligados ao cadastro, sem repetir, em ordem.

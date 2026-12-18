@@ -31,6 +31,15 @@
     .an-drop small { display:block; font-size:12.5px; margin-top:2px; }
     .an-acoes { display:flex; gap:10px; align-items:center; margin-top:10px; flex-wrap:wrap; }
     .an-acoes .btn[hidden] { display:none; }   /* o display do .btn venceria o hidden */
+    /* de quem são as notas: o cliente do escritório ou a empresa que não é cliente (os XML lidos só na tela) */
+    .an-modo { display:flex; gap:6px; flex-wrap:wrap; margin:0 0 14px; }
+    .an-modo .an-aba[aria-pressed="true"] { border-color:var(--brand-primary); background:rgba(91,130,166,.14); color:var(--text); }
+    .an-fora { margin-top:14px; border-top:1px dashed var(--line); padding-top:14px; }
+    .an-fora-campos { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr); gap:12px; align-items:end; }
+    .an-fora-campos label { display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px; }
+    .an-fora-campos .select, .an-fora-campos .input { width:100%; }
+    .an-fora label.an-chk { display:flex; gap:6px; align-items:center; font-size:13px; color:var(--text); cursor:pointer; margin-top:10px; }
+    @media (max-width:760px){ .an-fora-campos { grid-template-columns:1fr; } }
     .an-bar { height:8px; background:var(--fill-2); border-radius:6px; overflow:hidden; margin-top:10px; }
     .an-fill { height:100%; width:0%; background:var(--brand-primary); border-radius:6px; transition:width .2s; }
     /* o resumo */
@@ -113,13 +122,17 @@
         </div>
         <div class="eyebrow">Fiscal</div>
         <h1>Analisador de notas</h1>
-        <p>Escolha a empresa e o período: cada venda ganha o CST e o cClassTrib que a tabela oficial da Receita sugere para 2027, e cada compra, o crédito de CBS e IBS que pode dar, pelo regime do fornecedor. As notas são as do sistema (as compras que a ponte traz e as importadas); as vendas em NF-e e NFC-e entram pelos XML.</p>
+        <p>Escolha a empresa e o período: cada venda ganha o CST e o cClassTrib que a tabela oficial da Receita sugere para 2027, e cada compra, o crédito de CBS e IBS que pode dar, pelo regime do fornecedor. As notas são as do sistema (as compras que a ponte traz e as importadas); as vendas em NF-e e NFC-e entram pelos XML. A empresa que não é cliente é analisada só pelos XML dela, sem gravar nada.</p>
       </div>
 
       <section class="an-sec" aria-labelledby="tEmp">
         <h2 id="tEmp">A empresa e o período</h2>
+        <div class="an-modo" role="group" aria-label="De quem são as notas">
+          <button type="button" class="an-aba" data-modo="cliente" aria-pressed="true">Cliente do escritório</button>
+          <button type="button" class="an-aba" data-modo="fora" aria-pressed="false">Empresa que não é cliente</button>
+        </div>
         <div class="an-topo">
-          <div class="an-emp">
+          <div class="an-emp" id="empBox">
             <label for="emp">Empresa</label>
             <input class="input" id="emp" placeholder="Nome, fantasia ou CNPJ" autocomplete="off">
           </div>
@@ -134,8 +147,8 @@
 
         <div class="an-imp" id="imp" hidden>
           <div class="an-drop" id="drop" role="button" tabindex="0" aria-describedby="arqs">
-            <b>Importar os XML das vendas (ou das compras) desta empresa</b>
-            <small>Arraste os .xml ou .zip aqui, ou clique para escolher: a nota de outra empresa é ignorada</small>
+            <b id="dropTitulo">Importar os XML das vendas (ou das compras) desta empresa</b>
+            <small id="dropNota">Arraste os .xml ou .zip aqui, ou clique para escolher: a nota de outra empresa é ignorada</small>
             <input type="file" id="fileInput" multiple accept=".xml,.zip,text/xml,application/xml,application/zip" hidden>
           </div>
           <div class="an-acoes">
@@ -143,6 +156,17 @@
             <button class="btn btn-primary btn-sm" id="btnImportar" hidden>Importar e analisar</button>
             <button class="btn btn-ghost btn-sm" id="btnLimpar" hidden>Limpar</button>
           </div>
+        </div>
+
+        <!-- a empresa que não é cliente (18/12/2026): as notas lidas dos XML, só nesta tela -->
+        <div class="an-fora" id="fora" hidden>
+          <div class="an-fora-campos">
+            <div><label for="foraEmp">A empresa das notas</label><select class="select" id="foraEmp"></select></div>
+            <div><label for="foraRegime">Regime</label><select class="select" id="foraRegime"></select></div>
+            <div><label for="foraCnae">CNAE (opcional)</label><input class="input" id="foraCnae" inputmode="numeric" autocomplete="off" placeholder="Ex.: 4711-3/02"></div>
+          </div>
+          <div id="foraPorForaBox" hidden><label class="an-chk"><input type="checkbox" id="foraPorFora"> A empresa optou pelo regime regular do IBS e da CBS (por fora) em 2027</label></div>
+          <p class="an-info" id="foraInfo"></p>
         </div>
       </section>
 
@@ -164,15 +188,18 @@
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
     import { hojeLocal, formatDocumento } from './assets/js/utils.js';
     import { ligarBuscaNoCadastro, nomeDoCadastro, COLS_CADASTRO } from './assets/js/cliente-cadastro.js';
-    import { importarLote } from './assets/js/importar-xml.js';
+    import { importarLote, parseXml, expandirArquivos } from './assets/js/importar-xml.js';
     import { ALIQ_PADRAO, aliquotasDe, prepararTabela, analisar, periodoPadrao, mesesEntre, brl, ncmComPontos, rotuloDaNatureza,
-      ROTULO_REGIME } from './assets/js/analisador-notas.js';
+      ROTULO_REGIME, empresasDasNotas, notasDaEmpresa, periodoDasNotas, regimeDoCrt, REGIMES_DA_EMPRESA, vendeUsoPessoal } from './assets/js/analisador-notas.js';
     import { relatorioDoAnalisador, nomeDoArquivo, periodoPorExtenso } from './assets/js/analisador-pdf.js';
 
     const $ = id => document.getElementById(id);
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const semAcento = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const dig = s => String(s ?? '').replace(/\D/g, '');
     const JSPDF = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+    // o leitor de ZIP, só quando a fila tem um .zip (o expandirArquivos usa o window.JSZip; sem ele, o ZIP não abria aqui)
+    const JSZIP = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
     const COLS_TABELA = 'codigo, cst, cst_descricao, descricao, reducao_cbs, reducao_ibs, credito_cbs, credito_ibs, dfe, ncm, lc116, anexo_itens, inicio, fim, base_versao, base_data';
     const COLS_NOTA = 'id, modelo, tipo, tp_nf, finalidade, status, chave, numero, data_emissao, data_entrada, data_competencia, emit_doc, emit_nome, emit_uf, emit_crt, dest_doc, dest_nome, dest_uf, valor_total';
     const COLS_ITEM = 'id, documento_id, n_item, codigo, descricao, ncm, cfop, quantidade, valor_total, desconto, icms_valor';
@@ -182,6 +209,9 @@
 
     let tab = null, aliq = ALIQ_PADRAO, empresa = null, caso = null, analise = null, usuario = '';
     let aba = 'vendas', soConferir = false, busca = '', mostrar = POR_PAGINA, arquivos = [], rodando = false;
+    // o modo: o cliente do escritório (as notas do sistema) ou a empresa que não é cliente (os XML lidos só nesta tela, em
+    // `fora`: { lidas, cancel, candidatas, doc, notas, itens, resto, ignorados, erros, arquivos })
+    let modo = 'cliente', fora = null;
     const abertos = new Set();
 
     function msg(t, tipo){ const el = $('msg'); el.textContent = t || ''; el.className = 'an-msg' + (tipo ? ' an-' + tipo : ''); }
@@ -225,7 +255,7 @@
       msg('');
     }
     const simples = () => /simples|mei/i.test(String(empresa?.regime_tributario || ''));
-    const porFora = () => !!(caso && caso.decisao === 'por_fora');
+    const porFora = () => modo === 'fora' ? simples() && $('foraPorFora').checked : !!(caso && caso.decisao === 'por_fora');
     function desenharEmpresa(){
       if (!empresa) { $('empInfo').textContent = ''; return; }
       const partes = [];
@@ -242,6 +272,7 @@
 
     // ---------- a leitura das notas e a análise ----------
     async function analisarAgora(){
+      if (modo === 'fora') return analisarFora();
       if (!empresa || !tab) return;
       const de = $('de').value, ate = $('ate').value;
       if (!mesValido(de) || !mesValido(ate) || de > ate) { msg('Escolha o período: o mês de início e o de fim, nessa ordem.', 'err'); return; }
@@ -281,6 +312,117 @@
       } finally {
         $('btnAnalisar').disabled = false;
       }
+    }
+
+    // ---------- a empresa que não é cliente: os XML lidos só nesta tela (18/12/2026) ----------
+    function mudarModo(m){
+      if (m === modo || rodando) return;
+      modo = m;
+      empresa = null; caso = null; analise = null; fora = null; arquivos = []; abertos.clear();
+      $('res').hidden = true; $('emp').value = ''; msg(''); progresso(0, 0);
+      if (modo === 'cliente') { const p = periodoPadrao(hojeLocal()); $('de').value = p.de; $('ate').value = p.ate; }
+      const u = new URL(location.href);
+      ['empresa', 'de', 'ate', 'modo'].forEach(k => u.searchParams.delete(k));
+      if (modo === 'fora') u.searchParams.set('modo', 'fora');
+      history.replaceState(null, '', u);
+      desenharModo(); desenharArquivos();
+    }
+    function desenharModo(){
+      const f = modo === 'fora';
+      document.querySelectorAll('[data-modo]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.modo === modo)));
+      $('empBox').hidden = f;
+      $('imp').hidden = f ? false : !empresa;
+      $('dropTitulo').textContent = f ? 'Solte os XML de venda e de compra da empresa' : 'Importar os XML das vendas (ou das compras) desta empresa';
+      $('dropNota').textContent = f ? 'Arraste os .xml ou .zip aqui, ou clique para escolher. Nada é gravado: as notas ficam só nesta tela.'
+        : 'Arraste os .xml ou .zip aqui, ou clique para escolher: a nota de outra empresa é ignorada';
+      $('fora').hidden = !(f && fora);
+      if (f) $('empInfo').textContent = ''; else desenharEmpresa();
+      $('btnAnalisar').disabled = !tab || (f ? !fora : !empresa);
+    }
+    async function garantirZip(lista){
+      if (window.JSZip || !lista.some(f => /\.zip$/i.test(f.name))) return;
+      try { await carregarScript(JSZIP); } catch (e) { throw new Error('não consegui abrir o leitor de ZIP agora. Solte os .xml fora do ZIP, ou tente de novo'); }
+    }
+    async function lerFora(){
+      if (rodando || !arquivos.length) return;
+      rodando = true; desenharArquivos(); msg('Lendo os XML…');
+      try {
+        await garantirZip(arquivos);
+        const erros = [];
+        const xmls = await expandirArquivos(arquivos, erros);
+        const lidas = [], cancel = new Set();
+        let ignorados = 0;
+        for (let i = 0; i < xmls.length; i++) {
+          try {
+            const r = parseXml(xmls[i].texto, xmls[i].nome);
+            if (r.kind === 'nfe') lidas.push({ doc: r.doc, itens: r.itens });
+            else if (r.kind === 'nfse') lidas.push(...r.lista);
+            else if (r.kind === 'evento' && r.cancel && r.homologado && r.chave) cancel.add(r.chave);
+            else ignorados++;
+          } catch (e) { erros.push({ arquivo: xmls[i].nome, motivo: e.message || String(e) }); }
+          if (i % 50 === 49) { progresso(i + 1, xmls.length); msg(`Lendo os XML: ${i + 1} de ${xmls.length}…`); await new Promise(r => setTimeout(r, 0)); }
+        }
+        progresso(0, 0);
+        if (!lidas.length) throw new Error(xmls.length ? 'nenhuma nota nos arquivos (só eventos, ou XML que não são de nota)' : 'nenhum .xml nos arquivos escolhidos');
+        const candidatas = empresasDasNotas(lidas);
+        if (!candidatas.length) throw new Error('nenhuma nota com o CNPJ ou o CPF de quem emitiu ou recebeu');
+        // lido de novo (com arquivos a mais), a empresa escolhida, o regime e o CNAE ficam
+        const mesma = fora && candidatas.some(c => c.doc === fora.doc) ? fora.doc : null;
+        fora = { lidas, cancel, candidatas, doc: mesma || candidatas[0].doc, ignorados, erros: erros.length, arquivos: arquivos.length };
+        if (!mesma) { $('foraRegime').value = regimeDoCrt(candidatas[0].crt) || ''; $('foraCnae').value = ''; $('foraPorFora').checked = false; }
+        montarFora(true);
+        desenharModo();
+        analisarFora();
+      } catch (e) {
+        progresso(0, 0);
+        msg('Não consegui ler os XML: ' + (e.message || e) + '.', 'err');
+      } finally {
+        rodando = false; desenharArquivos();
+      }
+    }
+    function montarFora(novoPeriodo){
+      const r = notasDaEmpresa(fora.lidas, fora.doc, fora.cancel);
+      fora.notas = r.notas; fora.itens = r.itens; fora.resto = r.fora;
+      if (novoPeriodo) { const p = periodoDasNotas(r.notas, MAX_MESES); if (p) { $('de').value = p.de; $('ate').value = p.ate; } }
+      desenharFora();
+    }
+    function desenharFora(){
+      $('foraPorForaBox').hidden = !/simples|mei/i.test($('foraRegime').value);
+      if (!fora) return;
+      $('foraEmp').innerHTML = fora.candidatas.slice(0, 8).map(c => `<option value="${esc(c.doc)}"${c.doc === fora.doc ? ' selected' : ''}>${esc(c.nome || 'Sem nome')} · ${esc(formatDocumento(c.doc))} · ${c.notas} ${c.notas === 1 ? 'nota' : 'notas'}</option>`).join('');
+      $('foraEmp').disabled = fora.candidatas.length < 2;
+      const vendas = fora.notas.filter(n => n.tipo === 'saida').length, compras = fora.notas.length - vendas;
+      const partes = [`${fora.notas.length} ${fora.notas.length === 1 ? 'nota' : 'notas'} da empresa: ${vendas} de venda e ${compras} de compra.`];
+      const outra = fora.resto.deOutra, rep = fora.resto.repetidas;
+      if (outra) partes.push(`${outra} de outra empresa ${outra === 1 ? 'ficou' : 'ficaram'} de fora.`);
+      if (rep) partes.push(`${rep} ${rep === 1 ? 'nota repetida contou' : 'notas repetidas contaram'} uma vez.`);
+      if (fora.ignorados) partes.push(`${fora.ignorados} ${fora.ignorados === 1 ? 'arquivo que não é nota' : 'arquivos que não são nota'} (evento, CT-e, MDF-e) de fora.`);
+      if (fora.erros) partes.push(`${fora.erros} ${fora.erros === 1 ? 'arquivo não abriu' : 'arquivos não abriram'}.`);
+      const c = fora.candidatas.find(x => x.doc === fora.doc);
+      partes.push(c && c.crt != null ? 'O regime veio das notas que ela emitiu: confira.' : 'As notas que ela recebeu não dizem o regime dela: escolha acima.');
+      partes.push('A compra conta pelo mês da emissão (o XML não traz a data de entrada). Nada foi gravado no sistema.');
+      $('foraInfo').textContent = partes.join(' ');
+    }
+    function empresaFora(){
+      const c = fora.candidatas.find(x => x.doc === fora.doc) || fora.candidatas[0];
+      return { id: null, nome_principal: c.nome || formatDocumento(c.doc), nome_fantasia: '', documento: c.doc,
+        regime_tributario: $('foraRegime').value, cnae_principal: dig($('foraCnae').value) };
+    }
+    function analisarFora(){
+      if (!fora || !tab) return;
+      const de = $('de').value, ate = $('ate').value;
+      if (!mesValido(de) || !mesValido(ate) || de > ate) { msg('Escolha o período: o mês de início e o de fim, nessa ordem.', 'err'); return; }
+      if (mesesEntre(de, ate).length > MAX_MESES) { msg(`O período vai até ${MAX_MESES} meses.`, 'err'); return; }
+      empresa = empresaFora();
+      analise = analisar({ notas: fora.notas, itens: fora.itens, tabela: tab, aliq,
+        empresa: { documento: empresa.documento, cnae: empresa.cnae_principal, regime: empresa.regime_tributario, porFora: porFora(),
+          comercio: vendeUsoPessoal(fora.notas, fora.itens) },
+        periodo: { de, ate } });
+      analise.periodo = { de, ate };
+      mostrar = POR_PAGINA; abertos.clear();
+      if (aba === 'servicos' && !analise.vendas.servicos.length) aba = 'vendas';
+      msg('');
+      desenhar();
     }
 
     // ---------- o desenho ----------
@@ -344,7 +486,7 @@
     function painelVendas(lista, tipo){
       const produtos = tipo === 'produtos';
       if (!lista.length) {
-        $('painel').innerHTML = `<div class="an-tab"><div class="an-vazio">${produtos ? 'Nenhuma venda de produto no período. Importe os XML das NF-e e NFC-e de venda no quadro acima.' : 'Nenhuma NFS-e prestada no período.'}</div></div>`;
+        $('painel').innerHTML = `<div class="an-tab"><div class="an-vazio">${produtos ? (modo === 'fora' ? 'Nenhuma venda de produto nos XML lidos, no período.' : 'Nenhuma venda de produto no período. Importe os XML das NF-e e NFC-e de venda no quadro acima.') : 'Nenhuma NFS-e prestada no período.'}</div></div>`;
         return;
       }
       const filtrada = lista.filter(g => passa(g, [g.descricao, g.codigo, g.ncm, g.lc || '', g.classe.codigo]));
@@ -402,7 +544,7 @@
     }
     function painelCompras(){
       const c = analise.compras;
-      if (!c.fornecedores.length) { $('painel').innerHTML = '<div class="an-tab"><div class="an-vazio">Nenhuma compra no período: as notas de entrada vêm da ponte (as empresas da SEDIF/DeSTDA), das NFS-e tomadas e dos XML importados.</div></div>'; return; }
+      if (!c.fornecedores.length) { $('painel').innerHTML = `<div class="an-tab"><div class="an-vazio">${modo === 'fora' ? 'Nenhuma compra nos XML lidos, no período.' : 'Nenhuma compra no período: as notas de entrada vêm da ponte (as empresas da SEDIF/DeSTDA), das NFS-e tomadas e dos XML importados.'}</div></div>`; return; }
       const regimes = c.porRegime.map(e => `<tr><td>${esc(e.rotulo)}</td><td class="num">${e.fornecedores}</td><td class="num">${esc(brl(e.valor))}</td><td class="num">${esc(brl(e.estimado))}</td><td class="num">${esc(brl(e.maximo))}</td></tr>`).join('');
       const lista = c.fornecedores.filter(f => !busca.trim() || semAcento([f.nome, f.doc].join(' ')).includes(semAcento(busca.trim())));
       const vis = lista.slice(0, mostrar);
@@ -470,14 +612,17 @@
       if (lista.length > aceitos.length) msg(`${lista.length - aceitos.length} arquivo(s) fora do padrão (.xml ou .zip) não entraram.`, 'warn');
     }
     function desenharArquivos(){
-      $('arqs').textContent = arquivos.length ? `${arquivos.length} arquivo(s) na fila.` : '';
-      $('btnImportar').hidden = !arquivos.length; $('btnLimpar').hidden = !arquivos.length;
+      const f = modo === 'fora', lidos = f && fora && fora.arquivos === arquivos.length;
+      $('arqs').textContent = arquivos.length ? `${arquivos.length} arquivo(s) ${lidos ? 'lido(s)' : 'na fila'}.` : '';
+      $('btnImportar').textContent = f ? 'Ler os XML' : 'Importar e analisar';
+      $('btnImportar').hidden = !arquivos.length || lidos; $('btnLimpar').hidden = !arquivos.length;
       $('btnImportar').disabled = rodando;
     }
     async function importar(){
       if (rodando || !arquivos.length || !empresa) return;
       rodando = true; desenharArquivos(); msg('Importando…');
       try {
+        await garantirZip(arquivos);
         const r = await importarLote({ supabase, cliente: empresa, arquivos, usuario, onProgresso: (n, m, t) => { progresso(n, m); msg(t); } });
         progresso(0, 0);
         arquivos = []; desenharArquivos();
@@ -525,11 +670,33 @@
     ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('is-over'); }));
     ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('is-over'); }));
     drop.addEventListener('drop', e => adicionar([...(e.dataTransfer?.files || [])]));
-    $('btnImportar').addEventListener('click', importar);
-    $('btnLimpar').addEventListener('click', () => { arquivos = []; desenharArquivos(); msg(''); });
+    $('btnImportar').addEventListener('click', () => (modo === 'fora' ? lerFora() : importar()));
+    $('btnLimpar').addEventListener('click', () => {
+      if (rodando) return;
+      arquivos = [];
+      if (modo === 'fora') { fora = null; analise = null; empresa = null; $('res').hidden = true; desenharModo(); }
+      desenharArquivos(); msg('');
+    });
+    // a empresa que não é cliente
+    $('foraRegime').innerHTML = '<option value="">Escolha o regime</option>' + REGIMES_DA_EMPRESA.map(r => `<option>${esc(r)}</option>`).join('');
+    document.querySelectorAll('[data-modo]').forEach(b => b.addEventListener('click', () => mudarModo(b.dataset.modo)));
+    $('foraEmp').addEventListener('change', () => {
+      if (!fora) return;
+      fora.doc = $('foraEmp').value;
+      const c = fora.candidatas.find(x => x.doc === fora.doc);
+      $('foraRegime').value = regimeDoCrt(c && c.crt) || '';
+      montarFora(true); analisarFora();
+    });
+    $('foraRegime').addEventListener('change', () => { desenharFora(); analisarFora(); });
+    $('foraPorFora').addEventListener('change', analisarFora);
+    let esperaCnae = null;
+    $('foraCnae').addEventListener('input', () => { clearTimeout(esperaCnae); esperaCnae = setTimeout(analisarFora, 500); });
+    if (q.get('modo') === 'fora') modo = 'fora';
+    desenharModo(); desenharArquivos();
     const okTabela = await carregarTabela();
+    desenharModo();
     const idEmp = q.get('empresa');
-    if (okTabela && idEmp) {
+    if (okTabela && idEmp && modo === 'cliente') {
       await escolher({ id: idEmp });
       if (empresa) await analisarAgora();
     }

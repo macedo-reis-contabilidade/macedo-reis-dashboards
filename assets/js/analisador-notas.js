@@ -479,12 +479,105 @@ export function periodoPadrao(hoje) {
   return { de: mes(a, m - 3), ate: mes(a, m - 1) };
 }
 
+// ---------- a empresa que não é cliente (18/12/2026, a Fase 2): as notas lidas dos XML na tela, sem gravar nada ----------
+
+const raizOuDoc = d => (d.length === 14 ? d.slice(0, 8) : d);
+const mesmaEmpresa = (a, b) => { const x = dig(a), y = dig(b); return !!x && !!y && (x === y || (x.length === 14 && y.length === 14 && x.slice(0, 8) === y.slice(0, 8))); };
+const maisVisto = mapa => [...mapa.entries()].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])))[0]?.[0];
+
+/**
+ * De quem são as notas lidas dos XML: cada empresa que aparece, como emitente ou como destinatária, com em quantas notas.
+ * Num lote de XML de uma empresa, ela está em todas (vende ou compra), então a primeira da lista é a empresa das notas. O
+ * CNPJ conta pela raiz (a matriz e as filiais juntas), com o documento e o nome que mais aparecem; o CPF, inteiro. O crt é
+ * o das notas que ela emitiu (o regime dela). lidas: [{ doc, itens }], como o parseXml devolve (da NFS-e, cada nota).
+ */
+export function empresasDasNotas(lidas = []) {
+  const porChave = new Map();
+  const contar = (documento, nome, emitiu, crt) => {
+    const d = dig(documento);
+    if (d.length !== 14 && d.length !== 11) return;
+    const k = raizOuDoc(d);
+    const e = porChave.get(k) || { notas: 0, emitidas: 0, recebidas: 0, docs: new Map(), nomes: new Map(), crts: new Map() };
+    e.notas++;
+    if (emitiu) {
+      e.emitidas++;
+      if (crt != null && crt !== '' && Number.isFinite(Number(crt))) e.crts.set(Number(crt), (e.crts.get(Number(crt)) || 0) + 1);
+    } else e.recebidas++;
+    e.docs.set(d, (e.docs.get(d) || 0) + 1);
+    const n = String(nome || '').trim();
+    if (n) e.nomes.set(n, (e.nomes.get(n) || 0) + 1);
+    porChave.set(k, e);
+  };
+  for (const l of lidas) {
+    const n = (l && l.doc) || {};
+    contar(n.emit_doc, n.emit_nome, true, n.emit_crt);
+    if (!mesmaEmpresa(n.dest_doc, n.emit_doc)) contar(n.dest_doc, n.dest_nome, false, null);
+  }
+  return [...porChave.values()].map(e => ({ doc: maisVisto(e.docs), nome: maisVisto(e.nomes) || '', notas: e.notas, emitidas: e.emitidas,
+    recebidas: e.recebidas, crt: e.crts.size ? maisVisto(e.crts) : null }))
+    .sort((a, b) => b.notas - a.notas || b.emitidas - a.emitidas || String(a.doc).localeCompare(String(b.doc)));
+}
+
+/**
+ * As notas lidas que são da empresa, no formato que a análise lê, como a importação gravaria: a que ela emitiu é venda (a de
+ * entrada que ela mesma emitiu, tpNF 0, é compra) e a que ela recebeu é compra; a matriz e as filiais contam juntas (a raiz
+ * do CNPJ). Os ids são da tela (nada é gravado), a nota repetida entra uma vez e o cancelamento lido junto vale.
+ */
+export function notasDaEmpresa(lidas = [], documento, cancelamentos = new Set()) {
+  const notas = [], itens = [], vistas = new Set();
+  let deOutra = 0, repetidas = 0;
+  for (const l of lidas) {
+    const doc = (l && l.doc) || {};
+    const tipo = mesmaEmpresa(doc.emit_doc, documento) ? (doc.tp_nf === 0 ? 'entrada' : 'saida') : mesmaEmpresa(doc.dest_doc, documento) ? 'entrada' : null;
+    if (!tipo) { deOutra++; continue; }
+    const chave = String(doc.chave || '');
+    if (chave && vistas.has(chave)) { repetidas++; continue; }
+    if (chave) vistas.add(chave);
+    const id = 'x' + (notas.length + 1);
+    notas.push({ ...doc, id, tipo, status: chave && cancelamentos.has(chave) ? 'cancelada' : (doc.status || 'autorizada') });
+    ((l && l.itens) || []).forEach((it, i) => itens.push({ ...it, id: id + '-' + (i + 1), documento_id: id }));
+  }
+  return { notas, itens, fora: { deOutra, repetidas } };
+}
+
+/** Os meses das notas, do primeiro ao último, até `max` meses (os mais recentes). Sem nota com data, null. */
+export function periodoDasNotas(notas = [], max = 12) {
+  const ms = [...new Set(notas.map(mesDaNota).filter(m => /^\d{4}-(0[1-9]|1[0-2])$/.test(m)))].sort();
+  if (!ms.length) return null;
+  const ate = ms[ms.length - 1];
+  let de = ms[0];
+  if (mesesEntre(de, ate).length > max) {
+    let [a, m] = ate.split('-').map(Number);
+    m -= max - 1;
+    while (m < 1) { m += 12; a--; }
+    de = `${a}-${String(m).padStart(2, '0')}`;
+  }
+  return { de, ate };
+}
+
+/** Os regimes que a tela oferece pra empresa que não é cliente, e o dela pelo CRT das notas que ela emitiu: 1 e 2, o Simples
+ *  Nacional; 4, o MEI; 3, o regime normal (o Presumido ou o Real, que a nota não separa). Sem nota emitida, vazio. */
+export const REGIMES_DA_EMPRESA = ['Simples Nacional', 'MEI', 'Presumido ou Real'];
+export function regimeDoCrt(crt) {
+  if (crt == null || crt === '') return '';
+  const c = Number(crt);
+  return c === 1 || c === 2 ? 'Simples Nacional' : c === 4 ? 'MEI' : c === 3 ? 'Presumido ou Real' : '';
+}
+
+/** A empresa vende bens dos capítulos de uso pessoal (as bebidas, o fumo, as joias): a compra deles é revenda e dá crédito.
+ *  Serve à empresa sem o CNAE (a que não é cliente), no lugar do ramo. */
+export function vendeUsoPessoal(notas = [], itens = []) {
+  const vendas = new Set(notas.filter(n => n.tipo === 'saida' && String(n.modelo) !== 'nfse').map(n => n.id));
+  return itens.some(it => vendas.has(it.documento_id) && naturezaDaSaida(it.cfop) === 'venda' && CAP_USO_PESSOAL.test(dig(it.ncm)));
+}
+
 /** A análise das notas de uma empresa num período.
- *  notas: as de nf_documentos; itens: os de nf_itens; tabela: prepararTabela(...); empresa: { documento, cnae, regime }. */
+ *  notas: as de nf_documentos; itens: os de nf_itens; tabela: prepararTabela(...); empresa: { documento, cnae, regime }
+ *  (e, na empresa sem o CNAE, comercio: se ela revende os bens de uso pessoal, vendeUsoPessoal). */
 export function analisar({ notas = [], itens = [], tabela, aliq = ALIQ_PADRAO, empresa = {}, periodo = {} }) {
   const tab = tabela;
   const perfil = { bares: /^56/.test(dig(empresa.cnae)) };
-  const comercio = ehComercio(empresa.cnae);
+  const comercio = typeof empresa.comercio === 'boolean' && !dig(empresa.cnae) ? empresa.comercio : ehComercio(empresa.cnae);
   const meses = new Set(mesesEntre(periodo.de, periodo.ate));
   const porDoc = new Map();
   const fora = { canceladas: 0, foraDoPeriodo: 0, semItens: 0 };

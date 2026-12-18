@@ -22,6 +22,9 @@ Confere:
  10. texto de fora entra como texto (a descrição do produto com <img onerror>);
  11. no celular (390 px), a página não rola de lado;
  12. o card no Fiscal: "tabela de 26/11";
+ 13. a empresa que não é cliente (18/12/2026): os XML lidos só na tela (um deles num ZIP, com o leitor de ZIP carregado na
+     hora), a empresa das notas, o regime pelo CRT, a nota de outra empresa de fora, a análise, a opção por fora e o regime
+     trocado, o relatório com o nome do XML, nada gravado no banco, o celular e a volta pro cliente; e o ?modo=fora;
 e nenhum erro de JavaScript.
 Termina com código 1 se alguma checagem falhar. Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -109,6 +112,33 @@ XML = f'''<?xml version="1.0"?><nfeProc xmlns="http://www.portalfiscal.inf.br/nf
 </infNFe></NFe>
 <protNFe><infProt><chNFe>{CHAVE}</chNFe><cStat>100</cStat></infProt></protNFe></nfeProc>'''
 
+# a empresa que não é cliente (o CNPJ não está no cadastro do teste), um fornecedor e duas empresas de fora da análise
+FORA = '12345678000195'
+FORN = '99888777000166'
+def nfe(chave, mod, dh, emit, crt, dest, itens, vnf, nome_emit='EMPRESA DE FORA LTDA', nome_dest=''):
+    dets = ''.join(f'<det nItem="{i+1}"><prod><cProd>P{i+1}</cProd><xProd>{d}</xProd><NCM>{n}</NCM><CFOP>{c}</CFOP><uCom>UN</uCom>'
+                   f'<qCom>1</qCom><vUnCom>{v:.2f}</vUnCom><vProd>{v:.2f}</vProd></prod><imposto><ICMS><ICMS00><orig>0</orig><CST>00</CST>'
+                   f'<vBC>{v:.2f}</vBC><pICMS>12</pICMS><vICMS>{ic:.2f}</vICMS></ICMS00></ICMS></imposto></det>' for i, (d, n, c, v, ic) in enumerate(itens))
+    dest_xml = f'<dest><CNPJ>{dest}</CNPJ><xNome>{nome_dest}</xNome><enderDest><UF>RS</UF></enderDest></dest>' if dest else ''
+    return f'''<?xml version="1.0"?><nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00"><NFe><infNFe Id="NFe{chave}" versao="4.00">
+<ide><cUF>43</cUF><mod>{mod}</mod><nNF>{chave[25:34]}</nNF><serie>1</serie><dhEmi>{dh}T10:00:00-03:00</dhEmi><tpNF>1</tpNF><finNFe>1</finNFe></ide>
+<emit><CNPJ>{emit}</CNPJ><xNome>{nome_emit}</xNome><enderEmit><UF>RS</UF></enderEmit><CRT>{crt}</CRT></emit>{dest_xml}{dets}
+<total><ICMSTot><vProd>{vnf:.2f}</vProd><vNF>{vnf:.2f}</vNF></ICMSTot></total></infNFe></NFe>
+<protNFe><infProt><cStat>100</cStat></infProt></protNFe></nfeProc>'''
+def chave(aamm, cnpj, mod, n):
+    return '43' + aamm + cnpj + mod + '001' + str(n).zfill(9) + '1' + str(n).zfill(8) + '0'
+XML_V1 = nfe(chave('2610', FORA, '65', 11), '65', '2026-10-15', FORA, 1, None, [('CARNE MOIDA KG', '02011000', '5102', 300, 0), ('CERVEJA LATA', '22030000', '5102', 120, 0)], 420)
+XML_V2 = nfe(chave('2611', FORA, '55', 12), '55', '2026-11-03', FORA, 1, '44555666000177', [('SABONETE', '34011190', '5102', 500, 0)], 500, nome_dest='CLIENTE PJ')
+XML_C1 = nfe(chave('2611', FORN, '55', 13), '55', '2026-11-01', FORN, 3, FORA, [('CERVEJA CAIXA', '22030000', '6102', 1000, 120)], 1000, nome_emit='DISTRIBUIDORA DE BEBIDAS', nome_dest='EMPRESA DE FORA')
+XML_X1 = nfe(chave('2611', '55444333000122', '55', 14), '55', '2026-11-05', '55444333000122', 3, '66555444000133', [('MAQUINA', '84', '5102', 999, 0)], 999, nome_emit='OUTRA EMPRESA', nome_dest='MAIS UMA')
+def zip_de(arquivos):
+    import io, zipfile
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, 'w', zipfile.ZIP_DEFLATED) as z:
+        for nome, texto in arquivos: z.writestr(nome, texto)
+    return b.getvalue()
+VENDOR = pathlib.Path(__file__).resolve().parent / 'vendor'      # jszip.min.js 3.10.1, o mesmo do CDN da página
+
 falhas = 0
 def ok(cond, msg):
     global falhas
@@ -128,6 +158,8 @@ def main():
         cx = b.new_context(viewport={'width': 1400, 'height': 900})
         p = cx.new_page()
         p.on('pageerror', lambda e: erros.append(str(e)))
+        zips = []
+        p.route('**/cdnjs.cloudflare.com/ajax/libs/jszip/**', lambda r: (zips.append(r.request.url), r.fulfill(path=str(VENDOR / 'jszip.min.js'), content_type='application/javascript')))
         p.add_init_script(TOUR); p.add_init_script(SEMEAR); p.add_init_script(JSPDF)
         p.clock.set_fixed_time('2026-12-17T12:00:00')
 
@@ -248,6 +280,62 @@ def main():
         p.goto(base + 'fiscal.html')
         p.wait_for_function("() => { const e = document.querySelector('.card-status[data-mod=\"fiscal-analisador.html\"]'); return e && !e.classList.contains('st-load'); }", timeout=8000)
         ok(p.inner_text('.card-status[data-mod="fiscal-analisador.html"]') == 'tabela de 26/11', 'o card diz a data da tabela')
+
+        print('13. A empresa que não é cliente')
+        p.goto(base + 'fiscal-analisador.html')
+        p.wait_for_function("() => /classificações/.test(document.getElementById('base').textContent)", timeout=8000)
+        notas_antes = p.evaluate('() => window.__mockDb.nf_documentos.length')
+        lotes_antes = p.evaluate('() => (window.__mockDb.nf_importacoes || []).length')
+        p.click('[data-modo="fora"]')
+        ok(p.get_attribute('[data-modo="fora"]', 'aria-pressed') == 'true' and p.get_attribute('[data-modo="cliente"]', 'aria-pressed') == 'false', 'o botão do modo')
+        ok(p.is_hidden('#empBox') and p.is_visible('#imp') and 'venda e de compra' in p.inner_text('#dropTitulo') and 'Nada é gravado' in p.inner_text('#dropNota'), 'sem a busca do cadastro, com o quadro dos XML')
+        ok(p.is_disabled('#btnAnalisar') and p.is_hidden('#fora') and 'modo=fora' in p.url, f'antes dos XML: sem análise, e o endereço ({p.url})')
+        lote = zip_de([('vendas/v2.xml', XML_V2)])
+        p.set_input_files('#fileInput', files=[
+            {'name': 'v1.xml', 'mimeType': 'text/xml', 'buffer': XML_V1.encode('utf-8')},
+            {'name': 'c1.xml', 'mimeType': 'text/xml', 'buffer': XML_C1.encode('utf-8')},
+            {'name': 'x1.xml', 'mimeType': 'text/xml', 'buffer': XML_X1.encode('utf-8')},
+            {'name': 'lote.zip', 'mimeType': 'application/zip', 'buffer': lote}])
+        ok(p.inner_text('#btnImportar') == 'Ler os XML' and '4 arquivo(s) na fila' in p.inner_text('#arqs'), 'os arquivos na fila, com o Ler os XML')
+        p.click('#btnImportar')
+        p.wait_for_selector('#res:not([hidden]) .an-card', timeout=8000)
+        ok(len(zips) == 1, f'o leitor de ZIP carregado na hora ({len(zips)})')
+        opc = p.eval_on_selector_all('#foraEmp option', 'os => os.map(o => o.textContent)')
+        ok(opc and 'EMPRESA DE FORA LTDA' in opc[0] and '12.345.678/0001-95' in opc[0] and '3 notas' in opc[0], f'a empresa das notas é a primeira ({opc[:2]})')
+        ok(p.input_value('#foraRegime') == 'Simples Nacional' and p.is_visible('#foraPorForaBox'), 'o regime pelo CRT das notas que ela emitiu, e a opção por fora à mão')
+        info = p.inner_text('#foraInfo')
+        ok('3 notas da empresa: 2 de venda e 1 de compra' in info and '1 de outra empresa ficou de fora' in info and 'Nada foi gravado' in info, f'o que foi lido ({info!r})')
+        ok(p.input_value('#de') == '2026-10' and p.input_value('#ate') == '2026-11', 'o período: os meses das notas')
+        cards = p.eval_on_selector_all('#cards .an-card', 'els => els.map(e => e.innerText.replace(/\\n/g, " | "))')
+        ok('R$ 920,00' in cards[0] and '2 notas' in cards[0], f'as vendas, com a do ZIP ({cards[0]!r})')
+        # a cerveja comprada do regime normal: a empresa revende cerveja, então é revenda: (1000 - 120) x 10,5% = 92,40
+        ok('R$ 1.000,00' in cards[2] and 'R$ 92,40' in cards[3], f'as compras e o crédito da revenda ({cards[2]!r} {cards[3]!r})')
+        ok('No Simples Nacional sem a opção' in p.inner_text('#avisos'), 'o aviso do Simples sem a opção')
+        p.click('#aba-vendas')
+        ok(any('CARNE MOIDA' in l and '200003' in l for l in linhas(p)), 'a carne com alíquota zero nas vendas')
+        p.check('#foraPorFora')
+        p.wait_for_function("() => /fez a opção pelo regime regular/.test(document.getElementById('avisos').textContent)", timeout=4000)
+        ok(True, 'a opção por fora muda o aviso')
+        p.select_option('#foraRegime', 'Presumido ou Real')
+        p.wait_for_function("() => !/Simples Nacional/.test(document.getElementById('avisos').textContent)", timeout=4000)
+        ok(p.is_hidden('#foraPorForaBox'), 'no Presumido ou Real, sem a opção e sem o aviso do Simples')
+        p.click('#btnPdf')
+        p.wait_for_function('() => window.__pdf && /EMPRESA DE FORA/.test(window.__pdf.nome)', timeout=4000)
+        nome = p.evaluate('() => window.__pdf.nome')
+        ok(nome == 'Análise das notas - EMPRESA DE FORA LTDA - 2026-10 a 2026-11.pdf', f'o relatório com o nome do XML ({nome!r})')
+        ok(p.evaluate('() => window.__mockDb.nf_documentos.length') == notas_antes and p.evaluate('() => (window.__mockDb.nf_importacoes || []).length') == lotes_antes,
+           'nada gravado no banco (nem nota, nem lote)')
+        p.set_viewport_size({'width': 390, 'height': 800})
+        p.wait_for_timeout(200)
+        larg = p.evaluate('() => document.documentElement.scrollWidth')
+        ok(larg <= 392, f'no celular, a página não rola de lado ({larg})')
+        p.set_viewport_size({'width': 1400, 'height': 900})
+        p.click('[data-modo="cliente"]')
+        ok(p.is_visible('#empBox') and p.is_hidden('#fora') and p.is_hidden('#res') and p.is_hidden('#imp'), 'de volta ao cliente: a busca, sem a análise de fora')
+        ok(p.input_value('#de') == '2026-09' and p.input_value('#ate') == '2026-11' and 'modo=' not in p.url, f'o período padrão e o endereço limpo ({p.url})')
+        p.goto(base + 'fiscal-analisador.html?modo=fora')
+        p.wait_for_function("() => /classificações/.test(document.getElementById('base').textContent)", timeout=8000)
+        ok(p.get_attribute('[data-modo="fora"]', 'aria-pressed') == 'true' and p.is_hidden('#empBox') and p.is_visible('#imp'), 'o ?modo=fora abre no modo da empresa que não é cliente')
 
         ok(not erros, 'nenhum erro de JavaScript' + (f': {erros}' if erros else ''))
         b.close()
