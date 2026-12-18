@@ -42,7 +42,7 @@ console.log('As opções de cada pergunta:');
 chk('sim ou não: as duas; lista: as dela; número e texto: nenhuma', opcoesDaPergunta(Q('D1', 'sim_nao')).join() === 'Sim,Não'
   && opcoesDaPergunta(Q('E2', 'select', ['Ótima', 'Boa'])).join() === 'Ótima,Boa' && opcoesDaPergunta(Q('A2M', 'numero')).length === 0
   && opcoesDaPergunta(Q('A1', 'texto')).length === 0 && opcoesDaPergunta(Q('X', 'select')).length === 0 && opcoesDaPergunta(null).length === 0);
-chk('o tipo societário e o regime ficam de fora (são do cadastro)', FORA_DO_PESO.join() === 'A4,A10' && !temPeso(Q('A10', 'select', ['Simples Nacional', 'Lucro Presumido']))
+chk('o tipo societário e o regime ficam de fora (são do cadastro), e o plano de contabilidade (E3, a escolha do serviço)', FORA_DO_PESO.join() === 'A4,A10,E3' && !temPeso(Q('A10', 'select', ['Simples Nacional', 'Lucro Presumido']))
   && temPeso(Q('E2', 'select', ['Ótima', 'Boa'])) && !temPeso(Q('E2', 'select', ['Ótima'])));
 chk('o faturamento e as quantidades que o motor lê têm peso; o honorário de hoje (A12B) e o texto, não', temPeso(Q('A2M', 'numero')) && temPeso(Q('A2N', 'numero'))
   && temPeso(Q('C1', 'numero')) && temPeso(Q('A5', 'numero')) && temPeso(Q('D21', 'numero')) && !temPeso(Q('A12B', 'numero')) && !temPeso(Q('A1', 'texto'))

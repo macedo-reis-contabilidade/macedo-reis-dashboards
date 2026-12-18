@@ -81,6 +81,15 @@
     .pr-total .num { font-size:28px; font-weight:700; color:var(--accent); }
     .pr-total .lbl { font-size:11.5px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.06em; }
     .pr-taxa { text-align:center; margin-top:8px; font-size:13px; color:var(--warn); }
+    .pr-planos { margin-top:12px; padding-top:10px; border-top:1px solid var(--fill-3); }
+    .pr-planos h4 { margin:0 0 2px; font-family:inherit; font-size:11.5px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.06em; font-weight:600; }
+    .pr-plano { display:grid; grid-template-columns:1fr auto; gap:2px 10px; align-items:baseline; width:100%; text-align:left; background:var(--surface-2); border:1px solid var(--fill-3); border-radius:10px; padding:7px 10px; margin-top:6px; color:var(--text-2); font:inherit; font-size:12.5px; cursor:pointer; }
+    .pr-plano:hover { border-color:var(--accent); }
+    .pr-plano[aria-pressed="true"] { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); color:var(--text); }
+    .pr-plano .nome { font-weight:600; }
+    .pr-plano b { color:var(--accent); font-weight:700; white-space:nowrap; }
+    .pr-plano .adic { grid-column:1 / -1; font-size:11.5px; color:var(--text-muted); }
+    .pr-planos-nota { margin-top:6px; font-size:11.5px; color:var(--text-muted); }
     .pr-ref { margin-top:12px; display:flex; gap:8px; align-items:center; font-size:12.5px; color:var(--text-muted); }
     .pr-ref input { width:110px; }
     .pr-acao { margin-top:14px; display:flex; gap:8px; flex-wrap:wrap; }
@@ -218,6 +227,7 @@
             <div id="prLinhas"></div>
             <div class="pr-total"><div class="num" id="prTotal">R$ 0</div><div class="lbl">honorário mensal sugerido</div></div>
             <div class="pr-taxa" id="prTaxa" style="display:none;"></div>
+            <div class="pr-planos" id="prPlanos" hidden></div>
             <div class="pr-ref"><span>Ref. Sescon (opcional)</span><input type="number" id="prRef" class="input" min="0"><span id="prRefDiff"></span></div>
             <label class="pr-obs-orc"><span>Ajuste no honorário <i>(R$ — aceita negativo; entra no total desta proposta, sem mexer nos parâmetros)</i></span><input id="prAjusteHon" class="input" type="number" step="0.01" placeholder="ex.: -200 ou 150"></label>
             <label class="pr-obs-orc"><span>Vencimento do boleto <i>(dia, ou data do 1º pgto. — sai na forma de pagamento)</i></span><input id="prVencOrc" class="input" maxlength="10" placeholder="25 ou 25/08/2026"></label>
@@ -338,7 +348,7 @@
     import { hojeLocal, dataLocal, normalizarDocumento, cnpjValido, formatDocumento } from './assets/js/utils.js';   // dia no fuso local (toISOString é UTC)
     import { tarefasDoKit, teraFuncionariosDaProposta } from './assets/js/transicao-kit.js';
     // o motor (o mesmo da aba Carteira) e a Carteira: o que o sistema já sabe de cada cliente da casa
-    import { indexarParams as indexarParametros, calcularMotor, faturamentoAnual } from './assets/js/precificacao-motor.js';
+    import { indexarParams as indexarParametros, calcularMotor, faturamentoAnual, planoEscolhido, precosDosPlanos, adicionalDoPlano, PLANO_QUESTAO } from './assets/js/precificacao-motor.js';
     // o que mais pesa no preço (14/11/2026): o motor refeito com cada opção, com a faixa de baixo e a de cima do
     // faturamento e sem cada quantidade
     import { pesoDasPerguntas, cruciais, temPeso, tituloDoPeso } from './assets/js/precificacao-peso.js';
@@ -355,7 +365,7 @@
     if (btnOut) btnOut.addEventListener('click', signOut);
 
     const fmt = v => 'R$ ' + (Math.round(v * 100) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-    const TITULOS = {"p01": "P1 · Faturamento anual → valor base", "p02": "P2 · Regime tributário → multiplicador", "p03": "P3 · Sócios e filiais", "p04": "P4 · Notas fiscais → adicional", "p05": "P5 · Estoque", "p06": "P6 · Lançamentos bancários", "p07": "P7 · Sistema ERP", "p08": "P8 · Folha de pagamento", "p09": "P9 · Rotatividade", "p10": "P10 · Risco trabalhista → multiplicador", "p11": "P11 · Obrigações acessórias", "p12": "P12 · Setor de risco fiscal → multiplicador", "p13": "P13 · Qualidade dos documentos → ajuste %", "p14": "P14 · Nível de serviço → multiplicador", "p15": "P15 · Seguro / taxa inicial", "p16": "P16 · Arredondamento", "tra": "Transformação do MEI em ME · os valores de sempre do orçamento (Vitrine de serviços)", "con": "Constituição de CNPJ · os valores de sempre do orçamento (Vitrine de serviços)", "alt": "Alteração de empresa · os valores de sempre do orçamento (Vitrine de serviços; o preço depende do que muda)", "ext": "Extinção de empresa · os valores de sempre do orçamento (Vitrine de serviços; com zero, digita-se na janela)"};
+    const TITULOS = {"p01": "P1 · Faturamento anual → valor base", "p02": "P2 · Regime tributário → multiplicador", "p03": "P3 · Sócios e filiais", "p04": "P4 · Notas fiscais → adicional", "p05": "P5 · Estoque", "p06": "P6 · Lançamentos bancários", "p07": "P7 · Sistema ERP", "p08": "P8 · Folha de pagamento", "p09": "P9 · Rotatividade", "p10": "P10 · Risco trabalhista → multiplicador", "p11": "P11 · Obrigações acessórias", "p12": "P12 · Setor de risco fiscal → multiplicador", "p13": "P13 · Qualidade dos documentos → ajuste %", "p14": "P14 · Plano de contabilidade → peso sobre o trabalho do escritório", "p17": "P17 · Plano de contabilidade → honorário adicional anual (% da mensalidade)", "p15": "P15 · Seguro / taxa inicial", "p16": "P16 · Arredondamento", "tra": "Transformação do MEI em ME · os valores de sempre do orçamento (Vitrine de serviços)", "con": "Constituição de CNPJ · os valores de sempre do orçamento (Vitrine de serviços)", "alt": "Alteração de empresa · os valores de sempre do orçamento (Vitrine de serviços; o preço depende do que muda)", "ext": "Extinção de empresa · os valores de sempre do orçamento (Vitrine de serviços; com zero, digita-se na janela)"};
 
     let questoes = [], params = [], P = {}, respostas = {}, editandoId = null, calcAtual = null;
 
@@ -436,7 +446,7 @@
     function questaoVisivel(qd){
       if (respostas['A4'] === 'MEI') {
         if (qd.id.startsWith('D')) return false;
-        const SOME_MEI = ['A8','A9','A10','A11B','A13','B4','B5','B7','C4','C5','C6','C7','C8','C9','E2','E4'];
+        const SOME_MEI = ['A8','A9','A10','A11B','A13','B4','B5','B7','C4','C5','C6','C7','C8','C9','E2','E3','E4'];
         if (SOME_MEI.includes(qd.id)) return false;
       }
       const regimeAtual = String(respostas['A10'] || '').trim();
@@ -502,6 +512,9 @@
       const tx = document.getElementById('prTaxa');
       tx.style.display = c.taxaUnica ? 'block' : 'none';
       tx.textContent = c.taxaUnica ? '+ taxa única de organização inicial: ' + fmt(c.taxaUnica) : '';
+      const lblTotal = document.querySelector('#prPainel .pr-total .lbl');
+      if (lblTotal) lblTotal.textContent = c.plano ? 'honorário mensal · plano ' + c.plano : 'honorário mensal sugerido';
+      renderPlanos(c);
       renderRef();
       const a3 = document.getElementById('auto_A3');
       if (a3) a3.textContent = fmt(fatAnual()) + ' / ano';
@@ -518,6 +531,40 @@
       atualizarMarcasCarteira();
       atualizarPesos();
     }
+    // os planos de contabilidade de 2027 (18/12/2026, a Fase 1 dos planos do Diego): o preço desta empresa em cada plano,
+    // com o honorário adicional anual de cada um (a parte da mensalidade nos Parâmetros, P17). O plano é a pergunta E3:
+    // clicar num plano escolhe (o total acima passa a ser o dele) e clicar no escolhido volta ao honorário do motor.
+    // Só com a pergunta ativa no questionário e fora do MEI, que tem a aba dele.
+    function renderPlanos(c){
+      const el = document.getElementById('prPlanos');
+      if (!el) return;
+      const temPergunta = questoes.some(q => q.id === PLANO_QUESTAO);
+      const lista = temPergunta && respostas['A4'] !== 'MEI' ? precosDosPlanos(respostas, P) : [];
+      if (!lista.length) { el.hidden = true; el.innerHTML = ''; return; }
+      const atual = (c && c.plano) || '';
+      const pct = v => String(v).replace('.', ',') + '%';
+      el.hidden = false;
+      el.innerHTML = '<h4>Nos planos de contabilidade</h4>' + lista.map(p => `<button type="button" class="pr-plano" data-plano="${escHtml(p.nome)}" aria-pressed="${p.nome === atual}">`
+        + `<span class="nome">${escHtml(p.nome)}</span><b>${fmt(p.honorario)}/mês</b>`
+        + (p.adicional != null ? `<span class="adic">adicional anual ${fmtCentavos(p.adicional)} (${p.pct === 100 ? 'uma mensalidade' : pct(p.pct) + ' da mensalidade'})</span>` : '')
+        + '</button>').join('')
+        + `<div class="pr-planos-nota">${atual ? 'O honorário acima é o do plano ' + escHtml(atual) + '. Clique nele de novo para voltar ao honorário do motor.' : 'Sem plano, o honorário é o do motor. Clique num plano para escolher.'}</div>`;
+    }
+    document.getElementById('prPlanos').addEventListener('click', e => {
+      const b = e.target.closest('[data-plano]');
+      if (!b) return;
+      const nome = b.dataset.plano;
+      respostas[PLANO_QUESTAO] = respostas[PLANO_QUESTAO] === nome ? '' : nome;
+      const sel = document.querySelector('#prQuestionario [data-q="' + PLANO_QUESTAO + '"]');
+      if (sel) sel.value = respostas[PLANO_QUESTAO];
+      renderPainel();
+      aposMudanca();
+      const volta = [...document.querySelectorAll('#prPlanos [data-plano]')].find(x => x.dataset.plano === nome);
+      if (volta) volta.focus();
+    });
+    // o dinheiro com os centavos só quando há centavos (o adicional anual é uma parte da mensalidade)
+    const fmtCentavos = v => 'R$ ' + Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: Number.isInteger(Number(v)) ? 0 : 2, maximumFractionDigits: 2 });
+
     // as perguntas que mais pesam no preço desta empresa (14/11/2026, pedido do Samuel: "algum tipo de destaque em questões
     // que sejam cruciais para o valor calculado"; o faturamento e as quantidades desde a mesma tarde: "pq funcionarios e
     // faturamento de fora?"): a linha em destaque, com o quanto a resposta mexe no honorário, e o de quanto a quanto ele
@@ -738,7 +785,8 @@
       y += 15;
       doc.setFillColor(...FUNDO).rect(MX, y - 9, MR - MX, 13, 'F');
       doc.setFont('helvetica', 'normal').setFontSize(9).setTextColor(...ESCURO);
-      doc.text('Honorário mensal — serviços contábeis', MX + 8, y);
+      const planoOrc = planoEscolhido(respostas, P);
+      doc.text(planoOrc ? 'Honorário mensal — Plano ' + planoOrc.nome : 'Honorário mensal — serviços contábeis', MX + 8, y);
       doc.text(fmt(c.honorario) + ' / mês', MR - 8, y, { align: 'right' });
       y += 13;
       if (c.taxaUnica) {
@@ -768,7 +816,9 @@
       doc.setFont('helvetica', 'bold').setFontSize(9).setTextColor(...AZUL);
       doc.text('SERVIÇOS COBRADOS SEPARADAMENTE', MX, y); y += 12;
       doc.setFont('helvetica', 'normal').setFontSize(8.5).setTextColor(...ESCURO);
-      ORC_SERVICOS_SEPARADOS.forEach(s => {
+      // com o plano, o adicional anual dele (a parte da mensalidade nos Parâmetros, P17) entra com o valor
+      const adicOrc = planoOrc ? adicionalDoPlano(c.honorario, planoOrc.adicional) : null;
+      ORC_SERVICOS_SEPARADOS.map((s, i) => i === 0 && adicOrc != null ? s.replace('Honorário adicional anual (', 'Honorário adicional anual de ' + fmtCentavos(adicOrc) + ' (') : s).forEach(s => {
         const t = doc.splitTextToSize('\u2022 ' + s, MR - MX);
         quebra(t.length * 10 + 2); doc.text(t, MX, y); y += t.length * 10 + 2;
       });

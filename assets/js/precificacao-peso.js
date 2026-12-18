@@ -11,11 +11,13 @@
 //   terceirização: o honorário sem elas (zero; o sócio e o banco, um, porque o primeiro não soma); o peso é o que elas
 //   põem no preço, e o título diz quanto soma cada um a mais.
 // Ficam de fora o tipo societário e o regime (A4 e A10): são do cadastro, e trocar um deles muda o questionário inteiro.
+// E o plano de contabilidade (E3, 18/12/2026): é a escolha do serviço, não um dado da empresa, e o painel já mostra o
+// preço dela em cada plano.
 // Puro: tests/precificacao-peso.test.mjs.
 // ============================================================
 import { calcularMotor, faturamentoAnual } from './precificacao-motor.js';
 
-export const FORA_DO_PESO = ['A4', 'A10'];
+export const FORA_DO_PESO = ['A4', 'A10', 'E3'];
 export const FATURAMENTO = ['A2M', 'A2N'];
 // as quantidades que o motor lê, com o valor que não soma nada no preço
 export const QUANTIDADES = { A5: 1, A8: 0, B6: 1, C1: 0, C2: 0, C3: 0, C6: 0, C7: 0, D12: 0, D21: 0 };

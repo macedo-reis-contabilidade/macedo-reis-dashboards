@@ -4,7 +4,8 @@
 // (precificacao_parametros, calibráveis na aba Parâmetros): a base pelo faturamento anual × o regime, sócios e filiais,
 // o volume (notas, estoque, lançamentos, contas, ERP), a folha × o risco trabalhista, as obrigações × o setor de risco,
 // o ajuste pela qualidade dos documentos e os adicionais — arredondado. Um lugar só pra Simulação e pra aba Carteira
-// (19/10/2026: o piso de cada cliente da casa com o que o sistema já sabe). Puro: testes em tests/precificacao-carteira.test.mjs.
+// (19/10/2026: o piso de cada cliente da casa com o que o sistema já sabe) e, desde 18/12/2026, o peso do plano de
+// contabilidade de 2027 (abaixo). Puro: testes em tests/precificacao-carteira.test.mjs e tests/precificacao-planos.test.mjs.
 // ============================================================
 
 // os parâmetros por grupo (os 3 primeiros caracteres: p01, p02…), na ordem
@@ -16,6 +17,52 @@ export function indexarParams(params) {
   });
   for (const g in P) P[g].sort((a, b) => (a.ordem || 0) - (b.ordem || 0));
   return P;
+}
+
+// ---------- os planos de contabilidade de 2027 (18/12/2026) ----------
+// Os planos do Diego (Essencial +, Gestão 2.0 e Insight 360) dizem o que o escritório entrega e com que frequência; o
+// motor segue dizendo quanto custa entregar naquela empresa. A pergunta E3 (o "Nível de serviço", desligada de 08/2026 a
+// 12/2026) é o plano; o peso de cada plano fica nos Parâmetros (p14, um por plano: o nome é a chave) e multiplica o
+// trabalho do escritório (o subtotal já com o ajuste da qualidade), como era o nível de serviço — o seguro, a terceirização
+// informada, a emissão das notas e o adicional do cliente sem responsável financeiro ficam de fora. Sem plano, ou com um
+// nome que não está nos Parâmetros (o "Básico" das propostas de antes), o honorário é o do motor, como sempre.
+// O honorário adicional anual de cada plano é uma parte da mensalidade (p17, em %, com o nome do plano na chave): na
+// proposta do Diego, a mensalidade inteira no Essencial + e 70% nos dois maiores, pra não cobrar cheio nos planos caros.
+export const PLANO_QUESTAO = 'E3';
+
+// planosDoMotor(P) → [{ nome, peso, adicional }] na ordem dos Parâmetros (adicional: o % da mensalidade, ou null)
+export function planosDoMotor(P) {
+  const pct = nome => {
+    const it = ((P && P.p17) || []).find(x => x.chave === nome);
+    const v = it == null ? NaN : Number(it.valor);
+    return Number.isFinite(v) && v >= 0 ? v : null;
+  };
+  return ((P && P.p14) || [])
+    .map(it => ({ nome: String(it.chave || '').trim(), peso: Number(it.valor) }))
+    .filter(p => p.nome && Number.isFinite(p.peso) && p.peso > 0)
+    .map(p => ({ ...p, adicional: pct(p.nome) }));
+}
+
+// o plano da resposta E3, se ele está nos Parâmetros
+export function planoEscolhido(respostas, P) {
+  const nome = String((respostas || {})[PLANO_QUESTAO] ?? '').trim();
+  if (!nome) return null;
+  return planosDoMotor(P).find(p => p.nome === nome) || null;
+}
+
+// o adicional anual: a parte da mensalidade, em centavos inteiros
+export function adicionalDoPlano(honorario, pct) {
+  if (pct == null || !Number.isFinite(Number(pct))) return null;
+  return Math.round(Number(honorario || 0) * Number(pct)) / 100;
+}
+
+// precosDosPlanos(respostas, P) → [{ nome, peso, honorario, adicional, pct }]: o honorário desta empresa em cada plano
+// (o motor com a resposta E3 trocada; o ajuste comercial desta proposta entra em todos, como entraria no escolhido)
+export function precosDosPlanos(respostas, P) {
+  return planosDoMotor(P).map(p => {
+    const { honorario } = calcularMotor({ ...(respostas || {}), [PLANO_QUESTAO]: p.nome }, P);
+    return { nome: p.nome, peso: p.peso, honorario, adicional: adicionalDoPlano(honorario, p.adicional), pct: p.adicional };
+  });
 }
 
 // faturamento anual: desde 25/09/2026 o formulário pergunta a média MENSAL (A2M); A2 (anual) só nas precificações antigas;
@@ -98,6 +145,10 @@ export function calcularMotor(respostas, P) {
   const aposQual = subGeral * (1 + ajQual);
   const seguro = sim('E4') ? pv('p15', 'Adicional - seguro de responsabilidade civil profissional') : 0;
   if (ajQual) L('Ajuste qualidade docs (' + (ajQual > 0 ? '+' : '') + (ajQual * 100) + '%)', aposQual - subGeral);
+  // o plano de contabilidade (a pergunta E3): o peso dele sobre o trabalho do escritório
+  const plano = planoEscolhido(r, P);
+  const aposPlano = plano ? aposQual * plano.peso : aposQual;
+  if (plano && plano.peso !== 1) L('Plano ' + plano.nome + ' (peso ' + plano.peso + '×)', aposPlano - aposQual);
   if (seguro) L('Seguro RC profissional', seguro);
   const terce = R('D20') === 'Sim' ? num('D21') : 0;
   if (terce) L('Terceirização de serviço (informado)', terce);
@@ -106,7 +157,7 @@ export function calcularMotor(respostas, P) {
   const semFin = R('E1') === 'Não possui' ? pv('p15', 'Adicional - cliente sem responsável financeiro') : 0;
   if (semFin) L('Cliente sem responsável financeiro', semFin);
 
-  const bruto = aposQual + seguro + terce + emiteNF + semFin;
+  const bruto = aposPlano + seguro + terce + emiteNF + semFin;
   const passo = pv('p16', 'Arredondar honorário final para múltiplo de (R$)') || 10;
   let honorario = Math.round(bruto / passo) * passo;
   const ajusteHon = Number(r['ajuste_honorario'] || 0);
@@ -114,5 +165,5 @@ export function calcularMotor(respostas, P) {
   const taxaUnica = (R('A12') === 'Sim' && R('A13') === 'Desorganizada/inexistente')
     ? pv('p15', 'Taxa única de organização inicial (migração desorganizada)') : 0;
 
-  return { linhas, honorario, bruto, taxaUnica };
+  return { linhas, honorario, bruto, taxaUnica, plano: plano ? plano.nome : null };
 }
