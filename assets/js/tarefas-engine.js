@@ -19,6 +19,7 @@ import { montarChecklist, rotuloDoProgresso } from './checklist.js';
 import { EQUIPE as EQUIPE_ATUAL, saiuDaEquipe } from './equipe.js';
 import { corDaPessoa, inicialDaPessoa } from './cores-pessoas.js';   // cada pessoa com a sua cor (13/11/2026)
 import { linkDaRotina, linkDeFora, linkParaGravar } from './rotina-link.js';   // a tela da rotina (01/12/2026)
+import { andamentoHtml } from './andamento.js';   // o link do Drive no andamento: a guia do parcelamento (19/12/2026)
 
 const CSS = `
   /* o visual da Agenda nova (24/11/2026): as listas em pílulas, os grupos em cartão, o progresso em champanhe e as
@@ -1142,7 +1143,7 @@ export function initTarefas(userCfg) {
     tl.innerHTML = '<div class="tl-empty">Carregando…</div>';
     const { data } = await supabase.from('tarefa_historico').select('*').eq('tarefa_id', id).order('created_at', { ascending: false });
     if (!data || !data.length){ tl.innerHTML = '<div class="tl-empty">Nenhum andamento ainda.</div>'; return; }
-    tl.innerHTML = data.map(h => `<div class="tl-item"><div class="tl-when">${fmtDataHora(h.created_at)}</div><div class="tl-desc">${esc(h.descricao)}</div>${h.autor ? `<div class="tl-autor">${esc(h.autor)}</div>` : ''}</div>`).join('');
+    tl.innerHTML = data.map(h => `<div class="tl-item"><div class="tl-when">${fmtDataHora(h.created_at)}</div><div class="tl-desc">${andamentoHtml(h.descricao)}</div>${h.autor ? `<div class="tl-autor">${esc(h.autor)}</div>` : ''}</div>`).join('');
   }
 
   async function addAndamento(){

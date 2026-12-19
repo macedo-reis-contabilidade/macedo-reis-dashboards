@@ -89,6 +89,17 @@
 //                                                              documento nem descrição): o PC lança a provisão e o
 //                                                              pagamento dos honorários no dia e no valor de verdade
 //                                                              (07/12/2026, honorarios.js); só lê
+//   { versao: 1, tipo: 'parcelamentos', pedir: 'empresas' } → o mês e as empresas da guia de parcelamento do Simples e
+//                                                              do MEI (o vínculo ativo da obrigação, de hoje na carteira,
+//                                                              com a tarefa do mês aberta ou sem tarefa), [{ documento,
+//                                                              familia }] (19/12/2026, parcelas.js)
+//   { versao: 1, tipo: 'parcelamentos', documento, familia, mes, ambiente, guias: [{ modalidade, parcela, valor, pdf }],
+//     avisos: [{ tipo, modalidade?, parcelas? }] }        → a guia do mês de cada parcelamento de uma empresa, emitida
+//                                                              pela ponte da Receita: o PDF na pasta dela no Drive
+//                                                              (FISCAL › PARCELAMENTOS), o registro em guias_arquivadas
+//                                                              (a lista da tela Obrigações fiscais) e, no andamento da
+//                                                              tarefa do mês, o link e o que a Receita avisou; com teste:
+//                                                              true, só diz o que faria (19/12/2026)
 // Respostas que a ponte entende (ponte/envio.py): 2xx foi · 4xx recusado (não repete) · 5xx tenta de novo.
 // Puro: env, banco, relógio, o envio ao destino e o Google injetados (index.ts monta). Testes: tests/ponte-funcao.test.mjs.
 // ============================================================
@@ -106,6 +117,8 @@ import { validarPacoteNfse, empresasDaNfse, notasDasEmpresas, DESDE_NFSE, LIMITE
   SEM_PASTA_XML, pastaDoTipo, pastaDoMes, pastaCanceladas, mesDoXml, nomeDoXml, validarXmlNfse, xmlDrive } from './nfse.js';
 import { ateDoPedido, contabilidadesDaPonte } from './contabil.js';
 import { honorariosDaPonte, janelaDosHonorarios, resumoDosHonorarios, ESPELHO_DESDE } from './honorarios.js';
+import { validarGuias, empresasDosParcelamentos, familiaDaObrigacao, nomeDaGuia, pastaParcelamentos, competenciaDaGuia,
+  textoDaGuia, textoDoAviso, textoSemPasta, mesDe, PASTA_PARCELAMENTOS, AUTOR, SEM_OBRIGACAO, SEM_PASTA_GUIA } from './parcelas.js';
 
 const CABECALHOS = { 'Content-Type': 'application/json' };
 const resposta = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: CABECALHOS });
@@ -577,6 +590,137 @@ async function encaminharNotas(db, v, hoje, agora, enviar) {
     recusadas: recusadas.slice(0, LIMITES_NOTAS.recusadas), total_recusadas: recusadas.length });
 }
 
+// As guias dos parcelamentos (19/12/2026): as obrigações de guia de parcelamento do Simples e do MEI, pelo nome
+async function obrigacoesDosParcelamentos(db) {
+  const { data, error } = await db.from('obrigacoes_fiscais').select('id, nome').ilike('nome', '%parcelamento%');
+  if (error) throw error;
+  return (data || []).filter(o => o && o.id && familiaDaObrigacao(o.nome));
+}
+
+// a lista que a ponte pede: as empresas com o vínculo ativo dessas obrigações, de hoje na carteira, com a tarefa do mês
+// aberta ou sem tarefa (a concluída já teve a guia mandada à mão), lidas de 100 em 100
+async function empresasDosParcelamentosHoje(db, agora) {
+  const hoje = hojeEmBrasilia(agora());
+  const mes = mesDe(hoje);
+  const obrigacoes = await obrigacoesDosParcelamentos(db);
+  if (!obrigacoes.length) return { mes, empresas: [] };
+  const ids = obrigacoes.map(o => o.id);
+  const { data: vinculos, error: e1 } = await db.from('cliente_obrigacoes').select('cliente_id, obrigacao_id, ativo').in('obrigacao_id', ids).eq('ativo', true);
+  if (e1) throw e1;
+  const doCliente = [...new Set((vinculos || []).map(v => v && v.cliente_id).filter(Boolean))];
+  const clientes = [], carteira = [], tarefas = [];
+  for (let i = 0; i < doCliente.length; i += 100) {
+    const parte = doCliente.slice(i, i + 100);
+    const lidas = await Promise.all([
+      db.from('clientes').select('id, documento').in('id', parte),
+      db.from('carteira_info').select('cliente_id, entrada, saida').in('cliente_id', parte),
+      db.from('tarefas').select('cliente_id, obrigacao_id, status').in('cliente_id', parte).in('obrigacao_id', ids).eq('competencia', mes)
+    ]);
+    for (const r of lidas) if (r.error) throw r.error;
+    clientes.push(...(lidas[0].data || []));
+    carteira.push(...(lidas[1].data || []));
+    tarefas.push(...(lidas[2].data || []));
+  }
+  return { mes, empresas: empresasDosParcelamentos({ obrigacoes, vinculos, clientes, carteira, tarefas, hoje }) };
+}
+
+// As guias de uma empresa (19/12/2026): a empresa é a do CNPJ que tem o vínculo ativo da obrigação da família (o mesmo
+// CNPJ duas vezes no cadastro: a do vínculo; sem vínculo, a de menor id), e a tarefa é a do mês daquela obrigação (a
+// aberta primeiro). O PDF vai pra pasta que o cadastro aponta, em FISCAL › PARCELAMENTOS (criadas se faltarem); o mesmo
+// arquivo (o nome leva a modalidade e o mês) não sobe duas vezes, o registro da guia não entra duas vezes (pelo arquivo do
+// Drive) e a mesma linha não entra duas vezes no andamento. Sem a tarefa do mês, a guia fica no Drive e registrada, e a
+// resposta diz tarefa: false (a ponte manda de novo na rodada seguinte, pro andamento). Sem a pasta no cadastro, nada
+// sobe (200, gravado: false: a ponte manda de novo), mas o andamento da tarefa já diz que a guia espera a pasta, e o que
+// a Receita avisou. Com teste: true, só lê e diz o que faria.
+async function guardarGuias(db, drive, g, agora) {
+  if (g.ambiente !== 'producao') return resposta({ ok: true, gravado: false, motivo: 'Guia do ambiente de demonstração: nada foi gravado.' });
+  const obrigacoes = (await obrigacoesDosParcelamentos(db)).filter(o => familiaDaObrigacao(o.nome) === g.familia);
+  if (!obrigacoes.length) return resposta({ erro: SEM_OBRIGACAO }, 422);
+  const { data: cli, error: e1 } = await db.from('clientes').select('id, drive_folder_id, drive_folder_url').ilike('documento', g.documento).order('id');
+  if (e1) throw e1;
+  if (!cli || !cli.length) return resposta({ erro: SEM_CADASTRO }, 422);
+  const ids = obrigacoes.map(o => o.id);
+  const { data: vs, error: e2 } = await db.from('cliente_obrigacoes').select('cliente_id, obrigacao_id').in('cliente_id', cli.map(c => c.id))
+    .in('obrigacao_id', ids).eq('ativo', true);
+  if (e2) throw e2;
+  const vinculo = (vs || []).filter(v => v && cli.some(c => c.id === v.cliente_id)).sort((a, b) => String(a.cliente_id).localeCompare(String(b.cliente_id)))[0];
+  const c = vinculo ? cli.find(x => x.id === vinculo.cliente_id) : cli[0];
+  const obrigacao = vinculo ? vinculo.obrigacao_id : ids[0];
+  const { data: ts, error: e3 } = await db.from('tarefas').select('id, status, created_at').eq('cliente_id', c.id).eq('obrigacao_id', obrigacao)
+    .eq('competencia', g.mes).order('created_at', { ascending: false }).limit(5);
+  if (e3) throw e3;
+  const tarefa = (ts || []).find(t => t.status !== 'concluida') || (ts || [])[0] || null;
+  const subidas = [];
+  if (g.guias.length) {
+    if (!drive.configurado()) return resposta({ erro: SEM_DRIVE }, 503);
+    try {
+      const raiz = idDaPasta(c);
+      if (!raiz || !(await drive.pastaAbre(raiz))) {
+        if (g.teste) return resposta({ ok: true, gravado: false, motivo: SEM_PASTA_GUIA, teste: true });
+        // a guia não sobe; o andamento da tarefa diz o que falta (e o que a Receita avisou), uma vez só
+        const linhas = [...g.guias.map(textoSemPasta), ...g.avisos.map(a => textoDoAviso(a, g.familia, g.mes))];
+        const historico = tarefa ? await escreverAndamento(db, tarefa.id, linhas) : 0;
+        return resposta({ ok: true, gravado: false, motivo: SEM_PASTA_GUIA, tarefa: !!tarefa, historico });
+      }
+      const fiscal = pastaFiscal(await drive.filhas(raiz));
+      const parc = fiscal ? pastaParcelamentos(await drive.filhas(fiscal.id)) : null;
+      const existentes = parc ? await drive.arquivos(parc.id) : [];
+      if (g.teste) {
+        return resposta({ ok: true, teste: true, gravado: false, pasta: true, fiscal: fiscal ? fiscal.name : null, parcelamentos: parc ? parc.name : null,
+          cria: [!fiscal && PASTA_FISCAL, !parc && PASTA_PARCELAMENTOS].filter(Boolean), tarefa: !!tarefa,
+          guias: g.guias.map(x => { const nome = nomeDaGuia(x.modalidade, x.parcela); return { nome, arquivo: existentes.some(a => a.name === nome) ? 'já está no Drive' : 'subiria' }; }) });
+      }
+      const idFiscal = fiscal ? fiscal.id : await drive.criarPasta(PASTA_FISCAL, raiz);
+      const idParc = parc ? parc.id : await drive.criarPasta(PASTA_PARCELAMENTOS, idFiscal);
+      for (const x of g.guias) {
+        const nome = nomeDaGuia(x.modalidade, x.parcela);
+        const ja = existentes.find(a => a.name === nome);
+        const id = ja ? ja.id : await drive.subir(idParc, nome, x.bytes);
+        subidas.push({ modalidade: x.modalidade, parcela: x.parcela, valor: x.valor, nome, id, link: linkDoArquivo(id), novo: !ja });
+      }
+    } catch (e) {
+      if (!(e instanceof ErroDrive)) throw e;
+      console.error('ponte: o Drive das guias de parcelamento', e.message);
+      return resposta({ erro: DRIVE_FORA }, 502);
+    }
+  } else if (g.teste) {
+    return resposta({ ok: true, teste: true, gravado: false, tarefa: !!tarefa, avisos: g.avisos.map(a => textoDoAviso(a, g.familia, g.mes)) });
+  }
+  // o registro da guia: o mesmo da tela Obrigações fiscais (a lista das guias da empresa, com o Enviar pelo WhatsApp)
+  if (subidas.length) {
+    const { data: jaReg, error: e4 } = await db.from('guias_arquivadas').select('drive_file_id').eq('cliente_id', c.id).eq('obrigacao_id', obrigacao)
+      .in('drive_file_id', subidas.map(s => s.id));
+    if (e4) throw e4;
+    const tem = new Set((jaReg || []).map(r => r.drive_file_id));
+    const novas = subidas.filter(s => !tem.has(s.id)).map(s => ({ cliente_id: c.id, obrigacao_id: obrigacao, competencia: competenciaDaGuia(g.mes),
+      nome_arquivo: s.nome, drive_file_id: s.id, drive_file_url: s.link, subido_por: AUTOR }));
+    if (novas.length) {
+      const { error } = await db.from('guias_arquivadas').insert(novas);
+      if (error) throw error;
+    }
+  }
+  // o andamento da tarefa do mês: o link de cada guia e o que a Receita avisou (a mesma linha não entra duas vezes)
+  const linhas = [...subidas.map(s => textoDaGuia(s, s.link)), ...g.avisos.map(a => textoDoAviso(a, g.familia, g.mes))];
+  const historico = tarefa ? await escreverAndamento(db, tarefa.id, linhas) : 0;
+  return resposta({ ok: true, gravado: true, tarefa: !!tarefa, historico,
+    guias: subidas.map(s => ({ modalidade: s.modalidade, parcela: s.parcela, link: s.link, novo: s.novo })) });
+}
+
+// As linhas da ponte no andamento de uma tarefa: só as que ainda não estão lá (escritas pela ponte). Devolve quantas entraram.
+async function escreverAndamento(db, tarefaId, linhas) {
+  const unicas = [...new Set(linhas)];
+  if (!unicas.length) return 0;
+  const { data: hs, error: e1 } = await db.from('tarefa_historico').select('descricao').eq('tarefa_id', tarefaId).eq('autor', AUTOR);
+  if (e1) throw e1;
+  const ja = new Set((hs || []).map(h => h.descricao));
+  const novas = unicas.filter(t => !ja.has(t)).map(descricao => ({ tarefa_id: tarefaId, descricao, autor: AUTOR }));
+  if (novas.length) {
+    const { error } = await db.from('tarefa_historico').insert(novas);
+    if (error) throw error;
+  }
+  return novas.length;
+}
+
 // O relatório de situação fiscal de uma empresa (09/11/2026): a empresa é a que o receita_gravar liga pelo documento (a
 // de menor id), a pasta é a que o cadastro dela aponta, e dentro dela, FISCAL › SITUAÇÃO FISCAL (as duas criadas se
 // faltarem). O mesmo arquivo (o nome leva o dia) não sobe duas vezes: a ponte que manda de novo depois de uma falha no
@@ -707,6 +851,14 @@ export function criarServidor({ criarDb, agora = () => Date.now(), enviar = (url
       if (corpo.ping === true) return resposta({ ok: true, ponte: 'ok' });
       if (corpo.tipo === 'receita' && corpo.pedir === 'empresas') {
         return resposta({ empresas: await empresasParaConsultar(db, agora) });
+      }
+      if (corpo.tipo === 'parcelamentos' && corpo.pedir === 'empresas') {
+        return resposta(await empresasDosParcelamentosHoje(db, agora));
+      }
+      if (corpo.tipo === 'parcelamentos') {
+        const v = validarGuias(corpo, hojeEmBrasilia(agora()));
+        if (!v.ok) return resposta({ erro: 'Guias de parcelamento recusadas: ' + v.erro + ' (' + v.campo + ').' }, 422);
+        return await guardarGuias(db, drive, v.pacote, agora);
       }
       if (corpo.tipo === 'receita' && corpo.relatorio != null) {
         const v = validarRelatorio(corpo, hojeEmBrasilia(agora()));

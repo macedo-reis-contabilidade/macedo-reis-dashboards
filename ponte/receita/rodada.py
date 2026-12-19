@@ -33,6 +33,11 @@ marcado: as consultas que ficaram de fora por isso entram na mesma rodada (no ca
 De quem é a procuração (19/11/2026, a 0.4.4): todo pacote leva a lista `vias` — de cada empresa da lista que o estado
 conhece com procuração, se ela é a do CNPJ do escritório ou a do CPF do procurador. Sai do estado.json, sem chamada ao
 Serpro; com nada mais a mandar, a lista espera a rodada seguinte.
+
+As guias dos parcelamentos (19/12/2026, a 0.5.0): no fim da rodada de produção do calendário (sem o --so e sem o
+--empresas), depois dos relatórios, a guia da parcela do mês das empresas com a obrigação da guia de parcelamento do
+Simples ou do MEI (parcelas.py, com a lista que o sistema dá); o que der errado ali fica pra próxima e não muda o código
+de saída.
 """
 import datetime
 import json
@@ -43,7 +48,8 @@ import traceback
 
 from .. import config, envio
 from ..log import Registro
-from . import VERSAO, calendario, demonstracao as demo_mod, estado as est_mod, pacote, relatorios, serpro, servicos, sistema
+from . import (VERSAO, calendario, demonstracao as demo_mod, estado as est_mod, pacote, parcelas, relatorios, serpro,
+               servicos, sistema)
 
 OK, TENTAR_DE_NOVO, NAO_ADIANTA = 0, 1, 2
 
@@ -339,13 +345,14 @@ def mandar_com_pendentes(env, pac, corpo, base, reg):
     return TENTAR_DE_NOVO, True
 
 
-def rodar(demonstracao=False, falso=False, sem_enviar=False, saida=None, so=None, empresas_max=None):
+def preparar(demonstracao=False, falso=False, sem_enviar=False):
+    """A configuração conferida, a mesma pro receita rodar e pro receita parcelas: (base, cfg, reg, hoje, ambiente) —
+    ou o código de saída, com o porquê no log."""
     base = config.pasta()
     cfg = config.carregar()
     reg = Registro(base / 'logs', segredos=cfg.segredos())
     reg.limpar_antigos()
     hoje = hoje_local()
-    inicio = agora()
 
     if demonstracao and falso:
         reg('receita: use --demonstracao ou --falso, não os dois', 'erro')
@@ -379,6 +386,31 @@ def rodar(demonstracao=False, falso=False, sem_enviar=False, saida=None, so=None
     if ambiente != 'producao' and not sem_enviar and not config.endereco_local(cfg.valor('sistema', 'url')):
         reg('receita: --demonstracao e --falso só mandam pra um sistema de mentira (endereço local); use --sem-enviar', 'erro')
         return NAO_ADIANTA
+    return base, cfg, reg, hoje, ambiente
+
+
+def montar_cliente(cfg, ambiente, reg, cont, pasta, hoje, srv_falso=None):
+    """O cliente do Serpro da rodada (em produção, com o procurador do config.ini, quando ele está lá)."""
+    procurador = None
+    if ambiente == 'producao':
+        procurador, problema_proc = cfg.procurador()
+        if problema_proc:
+            reg(f'receita: {problema_proc} — a rodada segue sem ele (a empresa com a procuração só pro CPF dele '
+                f'fica sem autorização)', 'erro')
+    return serpro.Cliente(
+        ambiente, cfg.valor('integra', 'cnpj_escritorio'), reg, cont, pasta / 'tmp',
+        consumer_key=cfg.valor('integra', 'consumer_key'), consumer_secret=cfg.valor('integra', 'consumer_secret'),
+        certificado=cfg.valor('integra', 'certificado'), senha_certificado=cfg.valor('integra', 'senha_certificado'),
+        url_token=srv_falso.url_token if srv_falso else None, url_gateway=srv_falso.url_gateway if srv_falso else None,
+        procurador=procurador, hoje=hoje)
+
+
+def rodar(demonstracao=False, falso=False, sem_enviar=False, saida=None, so=None, empresas_max=None):
+    pronto = preparar(demonstracao, falso, sem_enviar)
+    if isinstance(pronto, int):
+        return pronto
+    base, cfg, reg, hoje, ambiente = pronto
+    inicio = agora()
     if so is None and not calendario.dia_util(hoje):
         reg('receita: fim de semana — nenhuma consulta marcada pra hoje')
         return OK
@@ -411,18 +443,7 @@ def rodar(demonstracao=False, falso=False, sem_enviar=False, saida=None, so=None
         if empresas_max:
             empresas = empresas[:empresas_max]
         reg(f'receita: {len(empresas)} empresa(s) na lista')
-        procurador = None
-        if ambiente == 'producao':
-            procurador, problema_proc = cfg.procurador()
-            if problema_proc:
-                reg(f'receita: {problema_proc} — a rodada segue sem ele (a empresa com a procuração só pro CPF dele '
-                    f'fica sem autorização)', 'erro')
-        cli = serpro.Cliente(
-            ambiente, cfg.valor('integra', 'cnpj_escritorio'), reg, cont, pasta / 'tmp',
-            consumer_key=cfg.valor('integra', 'consumer_key'), consumer_secret=cfg.valor('integra', 'consumer_secret'),
-            certificado=cfg.valor('integra', 'certificado'), senha_certificado=cfg.valor('integra', 'senha_certificado'),
-            url_token=srv_falso.url_token if srv_falso else None, url_gateway=srv_falso.url_gateway if srv_falso else None,
-            procurador=procurador, hoje=hoje)
+        cli = montar_cliente(cfg, ambiente, reg, cont, pasta, hoje, srv_falso)
         est.com_procurador = cli.tem_procurador()
         if cli.tem_procurador():
             reg('receita: com o procurador — a procuração pro CPF dele é conferida quando falta a do escritório, e '
@@ -487,4 +508,12 @@ def rodar(demonstracao=False, falso=False, sem_enviar=False, saida=None, so=None
             relatorios.mandar(cfg, pasta, empresas, reg)
         except Exception as e:
             reg(f'receita: os relatórios de situação fiscal pararam: {type(e).__name__}: {e} — vão na próxima rodada', 'erro')
+        # as guias dos parcelamentos do Simples e do MEI (19/12/2026): a parcela do mês das empresas da obrigação, pro
+        # Drive e pro andamento da tarefa — só na rodada do calendário (sem o --so e sem o --empresas); o que der errado
+        # aqui fica pra próxima e não muda o código de saída
+        if so is None and not empresas_max:
+            try:
+                parcelas.rodada(cfg, cli, est, hoje, pasta, reg)
+            except Exception as e:
+                reg(f'receita: as guias dos parcelamentos pararam: {type(e).__name__}: {e} — voltam na próxima rodada', 'erro')
     return codigo

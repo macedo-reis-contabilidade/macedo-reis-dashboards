@@ -2,6 +2,10 @@
    py -3 -m ponte receita conferir | rodar [--demonstracao | --falso] [--sem-enviar] [--saida arquivo.json]
                                            [--so servico,servico] [--empresas N]   (a ponte da Receita)
    py -3 -m ponte receita relatorios        (os PDFs do relatório de situação fiscal que faltam, pro Drive — sem o Serpro)
+   py -3 -m ponte receita parcelas [--demonstracao | --falso] [--sem-enviar] [--empresas N]
+                                            (a guia da parcela do mês dos parcelamentos do Simples e do MEI, pro Drive e
+                                             pro andamento da tarefa — ponte/receita/parcelas.py; cada emissão é uma
+                                             chamada paga)
    py -3 -m ponte notas rodar [--sem-enviar] [--saida arquivo.json] [--falso] [--tudo] [--empresa CODIGO]
                                             (as notas de compra das empresas autorizadas — ponte/notas/)
    py -3 -m ponte entradas rodar [--sem-enviar] [--falso]
@@ -116,6 +120,13 @@ def main(argv=None):
                     help='roda só estes, agora, fora do calendário: autorizacao,pgdas,faturamento,caixa_postal,situacao_fiscal')
     rr.add_argument('--empresas', type=_empresas, metavar='N', help='só as N primeiras empresas da lista')
     rsub.add_parser('relatorios', help='manda pro Drive os PDFs do relatório de situação fiscal que faltam (sem consultar o Serpro)')
+    rp = rsub.add_parser('parcelas', help='a guia da parcela do mês dos parcelamentos do Simples e do MEI (cada emissão é paga)')
+    modo_p = rp.add_mutually_exclusive_group()
+    modo_p.add_argument('--demonstracao', action='store_true',
+                        help='usa o ambiente de demonstração do Serpro (sem custo; nada vai pro sistema)')
+    modo_p.add_argument('--falso', action='store_true', help='usa o Serpro de mentira dos testes (só manda pra endereço local)')
+    rp.add_argument('--sem-enviar', action='store_true', help='consulta e emite (na produção, as chamadas contam), sem mandar e sem lembrar')
+    rp.add_argument('--empresas', type=_empresas, metavar='N', help='só as N primeiras empresas da lista')
     nt = sub.add_parser('notas', help='as notas de compra das empresas autorizadas (ponte/notas/) — o LEIA-ME explica')
     nsub = nt.add_subparsers(dest='acao', required=True)
     nr = nsub.add_parser('rodar', help='pede a lista ao sistema, lê as notas da Domínio, manda, registra')
@@ -206,6 +217,10 @@ def main(argv=None):
         if args.acao == 'relatorios':
             from .receita.relatorios import rodar as rodar_relatorios
             return rodar_relatorios()
+        if args.acao == 'parcelas':
+            from .receita.parcelas import rodar as rodar_parcelas
+            return rodar_parcelas(demonstracao=args.demonstracao, falso=args.falso, sem_enviar=args.sem_enviar,
+                                  empresas_max=args.empresas)
         from .receita.rodada import rodar as rodar_receita
         return rodar_receita(demonstracao=args.demonstracao, falso=args.falso, sem_enviar=args.sem_enviar,
                              saida=args.saida, so=args.so, empresas_max=args.empresas)

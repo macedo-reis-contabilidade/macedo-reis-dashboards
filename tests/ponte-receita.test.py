@@ -299,7 +299,7 @@ class Serpro:
 
     def __init__(self):
         self.trava = threading.Lock()
-        self.fixtures = {p.stem.split('-', 1)[1]: json.loads(p.read_text(encoding='utf-8'))
+        self.fixtures = {p.stem.rsplit('-', 1)[1]: json.loads(p.read_text(encoding='utf-8'))
                          for p in FIXTURES.glob('*.json')}
         self.zerar()
         dono = self
@@ -606,7 +606,11 @@ class Sistema:
                     corpo = None
                 with dono.trava:
                     fila_rel = None
-                    if isinstance(corpo, dict) and corpo.get('relatorio') is not None:
+                    if isinstance(corpo, dict) and corpo.get('tipo') == 'parcelamentos':
+                        # as guias dos parcelamentos (19/12/2026): o teste delas é o tests/ponte-parcelas.test.py — aqui,
+                        # a lista vazia (a rodada de produção pede, e nada é consultado)
+                        dono.parcelamentos.append(corpo)
+                    elif isinstance(corpo, dict) and corpo.get('relatorio') is not None:
                         dono.relatorios.append({'cabecalhos': cab, 'corpo': corpo})
                         fila_rel = dono.respostas_relatorio.pop(0) if dono.respostas_relatorio else None
                         if isinstance(fila_rel, int):
@@ -634,6 +638,10 @@ class Sistema:
                     with dono.trava:
                         dono.pings += 1
                     return self._enviar(200, {'ok': True, 'ponte': 'ok'})
+                if corpo.get('tipo') == 'parcelamentos':
+                    if corpo.get('pedir') == 'empresas':
+                        return self._enviar(200, {'mes': None, 'empresas': []})
+                    return self._enviar(422, {'erro': 'Guias de parcelamento recusadas: nenhuma lista foi dada (teste).'})
                 if corpo.get('tipo') == 'receita' and corpo.get('pedir') == 'empresas':
                     return self._enviar(200, {'empresas': empresas})
                 if corpo.get('tipo') != 'receita':
@@ -675,6 +683,7 @@ class Sistema:
             self.respostas = list(respostas)
             self.relatorios, self.respostas_relatorio = [], list(respostas_relatorio)
             self.pacotes, self.pedidos_empresas, self.validacoes = [], [], []
+            self.parcelamentos = []
             self.pings = 0
             self.empresas = copy.deepcopy(EMPRESAS if empresas is None else empresas)
             self.empresas_status = empresas_status
@@ -1099,8 +1108,8 @@ def caso_servicos(srp, sis):
     ok(versoes == {'SOLICITARPROTOCOLO91': '2.0', 'RELATORIOSITFIS92': '2.0'},
        f'situacao_fiscal: a versão 2.0 do SITFIS (a 1.0 a Receita desligou em 11/2026) — {versoes}')
     ok(faltou(pac) == [], 'nada no faltou')
-    ok(pac and pac['tipo'] == 'receita' and pac['versao'] == 1 and pac['rodada']['ponte'] == '0.4.4'
-       and pac['rodada']['ambiente'] == 'producao', 'o pacote: tipo receita, versão 1, ponte 0.4.4, produção')
+    ok(pac and pac['tipo'] == 'receita' and pac['versao'] == 1 and pac['rodada']['ponte'] == '0.5.0'
+       and pac['rodada']['ambiente'] == 'producao', 'o pacote: tipo receita, versão 1, ponte 0.5.0, produção')
     ok(pac and pac['rodada']['chamadas_mes'] == len(srp.pedidos), f'chamadas_mes = as chamadas do mês ({len(srp.pedidos)})')
 
     # a autorização vencida (a da demonstração, de 2023)
@@ -1726,7 +1735,7 @@ def caso_envio(srp, sis):
     ok(all(cli.corpo(s.split('-')[0], s.split('-')[1], A, {}) == demonstracao.corpo(s.split('-')[1])
            for s in ('PGDASD-CONSDECLARACAO13', 'CAIXAPOSTAL-MSGCONTRIBUINTE61', 'SITFIS-RELATORIOSITFIS92')),
        'demonstração: cada pedido vai com o corpo do cenário do Serpro')
-    ok(all(demonstracao.corpo(nome.split('-', 1)[1]) is not None for nome in (p.stem for p in FIXTURES.glob('*.json'))),
+    ok(all(demonstracao.corpo(nome.rsplit('-', 1)[1]) is not None for nome in (p.stem for p in FIXTURES.glob('*.json'))),
        'demonstração: há cenário pra cada serviço das fixtures')
     p5 = pasta_nova()
     escrever_config(p5, sis, ambiente='demonstracao', consumer_key=None, consumer_secret=None, certificado=None,

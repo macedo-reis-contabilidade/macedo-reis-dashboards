@@ -5,6 +5,8 @@ isso o --falso só roda da pasta do repositório. A lista de empresas também é
 O pedido de eventos devolve, pra os CNPJs pedidos, a novidade de hoje no primeiro e nenhuma nos outros — pra a Caixa
 Postal ter o que ler. As mensagens da demonstração são de 2022: a primeira leitura de uma empresa só manda as dos
 últimos 90 dias, então aqui elas vêm com datas recentes (a mais nova hoje, uma por dia pra trás, na mesma ordem).
+A lista das parcelas pra emitir dos parcelamentos (19/12/2026) vem com o mês passado e o deste mês, no valor da primeira
+parcela da resposta guardada: a guia do mês sai, e a do mês passado vira o aviso de atraso.
 """
 import datetime
 import http.server
@@ -26,6 +28,22 @@ def _hoje():
         return datetime.date.fromisoformat(os.environ.get('PONTE_HOJE') or '')
     except ValueError:
         return datetime.date.today()
+
+
+def parcelas_recentes(resposta, hoje):
+    """A resposta do PARCELASPARAGERAR com a lista trocada pelo mês passado e o deste mês (a resposta sem a lista, como
+    a do "não há parcelamento ativo", fica como está)."""
+    try:
+        d = json.loads(resposta.get('dados') or '')
+    except (ValueError, TypeError):
+        return resposta
+    lista = d.get('listaParcelas') if isinstance(d, dict) else None
+    if not lista:
+        return resposta
+    valor = lista[0].get('valor')
+    passado = (hoje.replace(day=1) - datetime.timedelta(days=1))
+    d['listaParcelas'] = [{'parcela': int(f'{passado:%Y%m}'), 'valor': valor}, {'parcela': int(f'{hoje:%Y%m}'), 'valor': valor}]
+    return dict(resposta, dados=json.dumps(d, ensure_ascii=False))
 
 
 def mensagens_recentes(resposta, ate):
@@ -82,6 +100,8 @@ class ServidorFalso:
                     return self._json(404, {'status': 404, 'mensagens': [{'codigo': 'ERRO', 'texto': 'serviço sem resposta guardada'}]})
                 if servico == 'MSGCONTRIBUINTE61':
                     return self._json(200, mensagens_recentes(json.loads(arq.read_text(encoding='utf-8')), _hoje()))
+                if str(servico).startswith('PARCELASPARAGERAR'):
+                    return self._json(200, parcelas_recentes(json.loads(arq.read_text(encoding='utf-8')), _hoje()))
                 corpo = arq.read_bytes()
                 self.send_response(200)
                 self.send_header('Content-Type', 'application/json')

@@ -608,6 +608,7 @@
     import { feriado } from './assets/js/rescisao-datas.js';
     import { linkDaRotina, linkDeFora, linkParaGravar } from './assets/js/rotina-link.js';   // a tela da rotina (01/12/2026)
     import { carregarProvas, textoDoChip, tituloDaProva, textoDaProva, textoDoDas } from './assets/js/receita-prova.js';   // o PGDAS segundo a Receita (09/12/2026)
+    import { andamentoHtml } from './assets/js/andamento.js';   // o link do Drive no andamento: a guia do parcelamento (19/12/2026)
 
     // ---- identidade visual por setor ----
     const SETOR_INFO = {
@@ -2198,7 +2199,7 @@
       tl.innerHTML = '<div class="tl-empty">Carregando…</div>';
       const { data } = await supabase.from('tarefa_historico').select('*').eq('tarefa_id', id).order('created_at', { ascending: false });
       if (!data || !data.length){ tl.innerHTML = '<div class="tl-empty">Nenhum andamento ainda.</div>'; return; }
-      tl.innerHTML = data.map(h => `<div class="tl-item"><div class="tl-when">${fmtDataHora(h.created_at)}</div><div class="tl-desc">${escHtml(h.descricao)}</div>${h.autor ? `<div class="tl-autor">${escHtml(nomePorEmail(h.autor))}</div>` : ''}</div>`).join('');
+      tl.innerHTML = data.map(h => `<div class="tl-item"><div class="tl-when">${fmtDataHora(h.created_at)}</div><div class="tl-desc">${andamentoHtml(h.descricao)}</div>${h.autor ? `<div class="tl-autor">${escHtml(nomePorEmail(h.autor))}</div>` : ''}</div>`).join('');
     }
 
     async function addAndamento(){

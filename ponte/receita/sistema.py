@@ -3,6 +3,9 @@ que a função responde.
 
     {"versao": 1, "ping": true}                           → 200 {"ok": true, "ponte": "ok"}
     {"versao": 1, "tipo": "receita", "pedir": "empresas"} → 200 {"empresas": [{"documento", "regime"}]}
+    {"versao": 1, "tipo": "parcelamentos", "pedir": "empresas"}
+                                                          → 200 {"mes", "empresas": [{"documento", "familia"}]}
+                                                            (19/12/2026: as guias de parcelamento, parcelas.py)
     o pacote                                              → 200 {"ok": true, "gravado": true|false, "empresas": N,
                                                                  "sem_cadastro": N, "recusadas": [{documento, campo, erro}]}
     a chave da ponte não cadastrada no sistema            → 503 {"erro": "A chave da ponte ainda não foi cadastrada no sistema."}
@@ -202,3 +205,55 @@ def pedir_empresas(cfg, reg):
     if fora:
         reg(f'receita: {fora} empresa(s) da lista sem documento válido ou repetida(s) ficaram de fora', 'aviso')
     return lista, None
+
+
+FAMILIAS = ('simples', 'mei')
+NAO_PUBLICADA = (404, 422)       # a função de antes de 19/12/2026 não conhece o pedido das guias de parcelamento
+
+
+def pedir_parcelamentos(cfg, reg):
+    """A lista das guias de parcelamento (19/12/2026): ({'mes': 'AAAA-MM' ou None, 'empresas': [{documento, familia}]},
+    None) — ou (None, status HTTP ou None), com o porquê no log. A função publicada antes não conhece o pedido (404 ou
+    422): o log diz que falta publicar a nova, sem chamar de erro."""
+    url = cfg.valor('sistema', 'url')
+    chave = cfg.valor('sistema', 'chave_publica')
+    cab = {'apikey': chave, 'Authorization': f'Bearer {chave}', 'x-chave': cfg.valor('sistema', 'chave_ponte'),
+           'Content-Type': 'application/json'}
+    corpo = json.dumps({'versao': 1, 'tipo': 'parcelamentos', 'pedir': 'empresas'}).encode('utf-8')
+    try:
+        req = urllib.request.Request(url, data=corpo, method='POST', headers=cab)
+        with _ABRIR.open(req, timeout=float(os.environ.get('PONTE_TIMEOUT') or 60)) as r:
+            resposta = json.loads(r.read().decode('utf-8'))
+    except urllib.error.HTTPError as e:
+        try:
+            detalhe = erro_da_resposta(e.read(2000))
+        except Exception:
+            detalhe = ''
+        if e.code in NAO_PUBLICADA:
+            reg('receita: parcelamentos — a função do sistema ainda não conhece as guias de parcelamento (falta publicar '
+                f'a nova; HTTP {e.code}): nada foi consultado', 'aviso')
+        else:
+            extra = ' — confira a [sistema] chave_ponte' if e.code in (401, 403) else ''
+            reg(f'receita: parcelamentos — o sistema não deu a lista (HTTP {e.code}' + (f' — {detalhe}' if detalhe else '')
+                + f'){extra}', 'erro')
+        return None, e.code
+    except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as e:
+        reg(f'receita: parcelamentos — o sistema não deu a lista ({type(getattr(e, "reason", e)).__name__})', 'erro')
+        return None, None
+    if not isinstance(resposta, dict) or not isinstance(resposta.get('empresas'), list):
+        reg('receita: parcelamentos — a resposta do sistema veio sem a lista', 'erro')
+        return None, None
+    mes = str(resposta.get('mes') or '')
+    lista, vistos, fora = [], set(), 0
+    for e in resposta['empresas']:
+        doc = re.sub(r'[./\s-]', '', str(e.get('documento') if isinstance(e, dict) else '')).upper()
+        familia = str(e.get('familia') or '') if isinstance(e, dict) else ''
+        if not re.fullmatch(r'[0-9A-Z]{12}[0-9]{2}', doc) or familia not in FAMILIAS or (doc, familia) in vistos:
+            fora += 1
+            continue
+        vistos.add((doc, familia))
+        lista.append({'documento': doc, 'familia': familia})
+    if fora:
+        reg(f'receita: parcelamentos — {fora} item(ns) da lista sem CNPJ válido, sem a família ou repetido(s) ficaram de '
+            f'fora', 'aviso')
+    return {'mes': mes if re.fullmatch(r'\d{4}-(0[1-9]|1[0-2])', mes) else None, 'empresas': lista}, None

@@ -473,7 +473,8 @@ caiu (o PC desligou no meio) e vale de novo. Teste: `tests/ponte-nfse.test.py` (
 
 Módulo da mesma ponte (`ponte\receita\`), no mesmo PC, com a mesma pasta, o mesmo `config.ini` (seção `[integra]`),
 o mesmo log, os mesmos pendentes e o mesmo envio pro sistema. Fala com o **Integra Contador do Serpro**, a API da
-Receita: o que hoje se olha logado no e-CAC, sem tela. **Só consulta** — nada é transmitido à Receita.
+Receita: o que hoje se olha logado no e-CAC, sem tela. **Só consulta** (e, desde 19/12/2026, emite a guia da parcela
+do mês dos parcelamentos do Simples e do MEI: abaixo) — nada é transmitido nem declarado à Receita.
 
 A lista de empresas vem do sistema (`{"versao": 1, "tipo": "receita", "pedir": "empresas"}` → documento e regime de
 cada uma). Sem ela, a rodada não consulta nada e sai com 1 (com a chave recusada, 2).
@@ -564,6 +565,55 @@ empresa da lista que o `estado.json` conhece com procuração (ativa ou vencida)
 já disse: **nenhuma consulta a mais ao Serpro**. O sistema grava só isso (a tela Integrações › Receita mostra qual das
 duas vale) e só de quem ele tem com a procuração; a empresa sem procuração não entra na lista. Vai a palavra, nunca o
 CPF. Com nada mais a mandar na rodada, a lista espera a seguinte.
+
+## As guias dos parcelamentos do Simples e do MEI (19/12/2026, a 0.5.0)
+
+O "pode escrever" do Samuel de 19/12/2026, pro pedido da Thalia: ela emitia à mão, todo mês, a guia de cada
+parcelamento. A lista vem do sistema (`{"versao": 1, "tipo": "parcelamentos", "pedir": "empresas"}` → o mês e as
+empresas, cada uma com a família `simples` ou `mei`): as que têm a obrigação **EMISSÃO DA GUIA DE PARCELAMENTO** do
+Simples Nacional ou do MEI ligada em Obrigações fiscais, de hoje na carteira, com a tarefa do mês aberta (ou ainda sem
+ela). De cada uma, a ponte pergunta à Receita as parcelas que há pra emitir em cada modalidade (o parcelamento
+ordinário, o especial, o Pert e o Relp: o `PARCELASPARAGERAR` de cada uma) e emite a guia da **parcela do mês** (o
+`GERARDAS`, com o `parcelaParaEmitir` = AAAAMM). O PDF vai pra função do sistema, um pacote por empresa e família
+(`ponte\receita\parcelas.py`), e ela o põe na pasta da empresa no Drive (**FISCAL › PARCELAMENTOS**), registra a guia
+(a lista das guias da empresa em Obrigações fiscais, com o Enviar pelo WhatsApp) e escreve no andamento da tarefa do
+mês o link da guia e o que a Receita avisou. As guias do ICMS, do e-CAC e da PGFN seguem à mão.
+
+**A resposta da Receita é lida pelo texto da mensagem, não pelo número do código**: o mesmo número quer dizer coisas
+diferentes de uma modalidade pra outra (o `ER_N009` do RELPSN é "não existe parcelamento"; o do RELPMEI, "não será
+possível utilizar o IC"). O que vira aviso no andamento: as parcelas **em atraso** que a lista mostra (a ponte emite só
+a do mês), **sem parcelamento** ativo (pra desligar a obrigação), a parcela do mês que a Receita **não mostra** (pode já
+estar paga), o parcelamento **encerrando** (sem saldo devedor), a **primeira parcela** (sai no portal), a guia que **só
+sai no portal** (a reconsolidação, o limite de parcelas do Integra) e a procuração que **não deixa** (a empresa sem
+procuração no `estado.json` nem é consultada: o aviso vai sem chamar a Receita).
+
+**Cada consulta e cada emissão é uma chamada paga** (o `teto_mes` vale). Pra gastar pouco: a empresa resolvida no mês
+(a guia de cada modalidade ativa emitida, ou o aviso dela) não é consultada de novo; as modalidades ativas de cada
+empresa ficam lembradas — as quatro são consultadas na primeira vez, em janeiro, abril, julho e outubro, e quando
+nenhuma das conhecidas responde ativa; nos outros meses, só as conhecidas e a ordinária; a parcela do mês que a Receita
+ainda não mostra é procurada de novo nos dias seguintes (3 dias ao todo) e depois vira o aviso; "o DAS da parcela do
+mês corrente só pode ser emitido a partir do dia X": nada até o dia X; o erro do Serpro em 3 dias do mês deixa a
+guia daquela empresa pra mão (o log diz). Umas 100 a 150 chamadas por mês com as empresas de hoje.
+
+**Quando:** no fim da rodada de produção de todo dia útil (`py -3 -m ponte receita rodar`, a tarefa "Ponte Receita",
+sem o `--so` e sem o `--empresas`), depois dos relatórios de situação fiscal; um erro nas guias não muda o código de
+saída da rodada. A função publicada antes de 19/12 não conhece o pedido (404 ou 422): o log diz "falta publicar a nova"
+e nada é consultado.
+
+**O pacote que não chegou à tarefa vai de novo**, na rodada seguinte, sem chamar a Receita: a empresa sem a pasta do
+Drive no cadastro (o andamento da tarefa já diz que a guia espera a pasta), a tarefa do mês que ainda não existe, o
+sistema fora. O do mês anterior vai até o mês acabar; o da empresa que saiu da lista (a tarefa do mês concluída à mão,
+a obrigação desligada) fica pra trás; o recusado pela função (o 4xx com o JSON dela) não vai de novo.
+
+```
+py -3 -m ponte receita parcelas --demonstracao --sem-enviar   # o ambiente de demonstração do Serpro: sem custo, nada mandado
+py -3 -m ponte receita parcelas --falso --sem-enviar          # o Serpro de mentira dos testes (da pasta do repositório)
+py -3 -m ponte receita parcelas                                # o mesmo da rodada do dia, à parte (fora da hora)
+py -3 -m ponte receita parcelas --empresas 1                   # só a primeira empresa da lista
+```
+
+Na demonstração, a "parcela do mês" é a mais nova da lista (as do trial são de anos atrás) e nada vai pro sistema. O
+`--sem-enviar` consulta e emite (em produção, as chamadas contam) sem mandar e sem lembrar nada.
 
 ## O procurador (as procurações pro CPF do contador)
 
@@ -687,6 +737,10 @@ prévia de 5 empresas no e-CAC; o e-CAC, só onde o cruzamento do sistema não b
   pro Drive (o que está lá não vai de novo).
 - `C:\ponte-dominio\receita\pagamentos\<CNPJ>.json` — as guias pagas de cada empresa, juntadas pelo número a cada
   consulta (a cópia no PC, pro arquivo de importação da contabilidade; tem dado dos clientes: nunca no repositório).
+- `C:\ponte-dominio\receita\parcelas.json` — as guias dos parcelamentos: por empresa e família, as modalidades
+  ativas, o que já foi resolvido no mês e a fila dos pacotes que ainda não chegaram à tarefa.
+- `C:\ponte-dominio\receita\parcelas\` — os PDFs das guias, até irem pro sistema e 45 dias depois (nunca no
+  repositório).
 - Os logs e os pendentes são os mesmos da ponte do Domínio.
 
 ## O certificado do Serpro

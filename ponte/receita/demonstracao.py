@@ -112,6 +112,30 @@ CENARIOS = {'OBTERPROCURACAO41': {'contratante': {'numero': '99999999999999', 't
                                                   '"dataFinal": "2019-11-30"}}'}}}
 
 
+# 19/12/2026: os parcelamentos do Simples e do MEI (a consulta das parcelas pra emitir e a emissão do DAS de cada
+# modalidade), com os corpos do "Cenários" de cada página da documentação: o CNPJ de exemplo nos três, o dados
+# vazio na consulta e a parcela de exemplo na emissão
+def _parcelamento(sistema, servico, dados):
+    return {'contratante': {'numero': '00000000000000', 'tipo': 2},
+            'autorPedidoDados': {'numero': '00000000000000', 'tipo': 2},
+            'contribuinte': {'numero': '00000000000000', 'tipo': 2},
+            'pedidoDados': {'idSistema': sistema, 'idServico': servico, 'versaoSistema': '1.0', 'dados': dados}}
+
+
+for _sistema, (_lista, _emissao, _parcela) in {
+        'PARCSN': ('PARCELASPARAGERAR162', 'GERARDAS161', '202306'),
+        'PARCSN-ESP': ('PARCELASPARAGERAR172', 'GERARDAS171', '202306'),
+        'PERTSN': ('PARCELASPARAGERAR182', 'GERARDAS181', '202301'),
+        'RELPSN': ('PARCELASPARAGERAR192', 'GERARDAS191', '202308'),
+        'PARCMEI': ('PARCELASPARAGERAR202', 'GERARDAS201', '202107'),
+        'PARCMEI-ESP': ('PARCELASPARAGERAR212', 'GERARDAS211', '202107'),
+        'PERTMEI': ('PARCELASPARAGERAR222', 'GERARDAS221', '202306'),
+        'RELPMEI': ('PARCELASPARAGERAR232', 'GERARDAS231', '202304'),
+}.items():
+    CENARIOS[_lista] = _parcelamento(_sistema, _lista, '')
+    CENARIOS[_emissao] = _parcelamento(_sistema, _emissao, '{ "parcelaParaEmitir": ' + _parcela + ' }')
+
+
 def corpo(id_servico):
     """O pedido do cenário do serviço, ou None se o trial não tem cenário pra ele."""
     import copy
