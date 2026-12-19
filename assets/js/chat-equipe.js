@@ -1311,6 +1311,20 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
     const alvo = todos[Math.min(todos.length - 1, Math.max(0, i + d))];
     if (alvo) alvo.focus({ preventScroll: false });
   });
+  // a miniatura que não carregou (19/12/2026): o "lazy" só busca a imagem quando ela aparece na tela, e o link assinado
+  // vale 1 hora, então a imagem de uma conversa aberta há mais tempo voltava 400 do Storage e ficava quebrada.
+  // Pede outro link, uma vez por imagem; não deu de novo, fica o nome do arquivo (o clique abre com um link novo).
+  msgsEl.addEventListener('error', ev => {
+    const img = ev.target;
+    const caixa = img && img.tagName === 'IMG' ? img.parentElement : null;
+    if (!caixa || !caixa.classList.contains('ch-img')) return;
+    const caminho = caixa.dataset.caminho;
+    if (img.dataset.tentou || !caminho) { caixa.classList.add('ch-img-sem'); return; }
+    img.dataset.tentou = '1';
+    urls.delete(caminho);
+    img.removeAttribute('src');
+    preencherImagens();
+  }, true);
   // a barra do "Reagir": as setas andam pelos emojis
   msgsEl.addEventListener('keydown', ev => {
     const b = ev.target.closest('.ch-reagir-e');

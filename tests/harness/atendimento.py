@@ -264,8 +264,11 @@ def main():
         png = bytes.fromhex('89504e470d0a1a0a0000000d4948445200000001000000010806000000') + b'\x00' * 40
         p.set_input_files('#simArquivo', files=[{'name': 'foto <b>nota</b>.png', 'mimeType': 'image/png', 'buffer': png}])
         ok('foto <b>nota</b>.png' in p.inner_text('#simEscolhidos'), 'o arquivo escolhido aparece no simulador, o nome como texto')
+        p.evaluate('window.__mockLinkVencido = 1; window.__mockAssinaturas = []')   # o primeiro link da miniatura vem vencido
         p.click('#simEnviar')
         p.wait_for_function("() => document.querySelectorAll('#cTempo .at-anexo').length === 1")
+        p.wait_for_selector('#cTempo img.at-anexo-img[src^="data:image/svg"]', timeout=3000)
+        ok(len(p.evaluate('() => window.__mockAssinaturas')) >= 2, 'a miniatura com o link vencido pede outro link e aparece')
         arqs = p.evaluate('() => Object.keys(window.__mockDb.__arquivos || {})')
         chamada = [x[1] for x in p.evaluate('() => window.__log') if x[0] == 'whatsapp' and x[1].get('acao') == 'simular'][-1]
         an = (chamada.get('anexos') or [{}])[0]

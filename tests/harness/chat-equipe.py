@@ -395,6 +395,8 @@ def main(fotos=False):
            'na conversa silenciada: conta na linha, mas sem bipe nem aviso')
 
         # 9) arquivos: um PDF e uma imagem; o arquivo baixa pelo link assinado, a imagem aparece em miniatura
+        #    (o primeiro link da miniatura vem vencido: a tela pede outro, uma vez)
+        p.evaluate('window.__mockLinkVencido = 1; window.__mockAssinaturas = []')
         p.set_input_files('.ch-clipe input', files=[{'name': 'Guia DAS março.pdf', 'mimeType': 'application/pdf', 'buffer': b'%PDF-1.4 teste'},
                                                     {'name': 'print.png', 'mimeType': 'image/png', 'buffer': PNG}])
         ok(p.eval_on_selector_all('.ch-pend span', 'ss => ss.map(s => s.textContent)') == ['Guia DAS março.pdf', 'print.png'], 'os arquivos esperam embaixo, com o nome')
@@ -404,7 +406,20 @@ def main(fotos=False):
         cams = [a['caminho'] for a in msg['anexos']]
         ok(cams[0] == 'c-th/' + msg['id'] + '/Guia DAS marco.pdf' and msg['anexos'][0]['nome'] == 'Guia DAS março.pdf' and 'chat/' + cams[0] in db('window.__mockDb.__arquivos'),
            f'os arquivos na pasta da conversa (o nome sem acento na pasta, o de verdade na mensagem) ({cams})')
-        p.wait_for_selector('.ch-img img[src^="data:image"]', timeout=3000)
+        p.wait_for_selector('.ch-img img[src^="data:image/svg"]', timeout=3000)
+        img_cam = cams[1]
+        pedidos = [l for l in db('window.__mockAssinaturas') if img_cam in l]
+        ok(len(pedidos) >= 2 and not p.eval_on_selector('.ch-img', 'b => b.classList.contains("ch-img-sem")'),
+           f'a miniatura com o link vencido pede outro link e aparece ({len(pedidos)} pedidos)')
+        antes = len(pedidos)
+        p.evaluate('window.__mockLinkVencido = 5')
+        p.evaluate('() => { document.querySelector(".ch-img img").src = "data:image/png;base64,AAAA" }')
+        p.wait_for_selector('.ch-img.ch-img-sem', timeout=3000)
+        p.wait_for_timeout(400)
+        depois = len([l for l in db('window.__mockAssinaturas') if img_cam in l])
+        ok(depois - antes <= 1 and p.eval_on_selector('.ch-img.ch-img-sem img', 'i => getComputedStyle(i).display') == 'none',
+           f'a que não carrega de novo fica com o nome do arquivo, sem ficar pedindo link ({depois - antes} pedido a mais)')
+        p.evaluate('window.__mockLinkVencido = 0')
         p.click('.ch-arq[data-caminho]')
         p.wait_for_function('() => window.__links.length > 0', timeout=3000)
         link = db('window.__links.slice(-1)[0]')

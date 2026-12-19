@@ -280,7 +280,7 @@
     let modo = 'resposta';       // a caixa que a pessoa escolheu: 'resposta' (pro cliente) ou 'nota' (a nota interna, pra equipe)
     let modoAgora = 'resposta';  // a que vale: sem poder responder, é sempre a nota
     let escolhidos = [], simEscolhidos = [];   // os arquivos escolhidos pra mandar (na conversa e no simulador)
-    const links = new Map();                    // o link assinado das miniaturas, por caminho (vale 1 hora)
+    const links = new Map();                    // o link assinado das miniaturas, por caminho: { url, vale } (o link vale 1 hora)
     let pendente = null;          // a resposta que não foi: { id, texto } (o "Tentar de novo" manda o mesmo id)
     let aoVivo = false;
 
@@ -619,14 +619,22 @@
     }
     async function miniaturas(el) {
       const imgs = [...el.querySelectorAll('img[data-mini]')];
-      const faltam = [...new Set(imgs.map(i => i.dataset.mini).filter(c => !links.has(c)))];
+      const agora = Date.now();
+      const faltam = [...new Set(imgs.map(i => i.dataset.mini).filter(c => !(links.get(c) && links.get(c).vale > agora)))];
       if (faltam.length) {
         try {
           const { data } = await supabase.storage.from('atendimento').createSignedUrls(faltam, 3600);
-          (data || []).forEach(d => { if (d && d.signedUrl) links.set(d.path, d.signedUrl); });
+          (data || []).forEach(d => { if (d && d.signedUrl) links.set(d.path, { url: d.signedUrl, vale: Date.now() + 3300e3 }); });
         } catch (e) { /* fica o nome */ }
       }
-      imgs.forEach(i => { const u = links.get(i.dataset.mini); if (u && /^(https:|data:image\/)/.test(u)) i.src = u; });
+      imgs.forEach(i => {
+        const u = links.get(i.dataset.mini);
+        if (!u || !/^(https:|data:image\/)/.test(u.url)) return;
+        // o link que venceu com a tela aberta (19/12/2026: até aqui ele ficava guardado pra sempre, e a miniatura
+        // desenhada depois de uma hora vinha quebrada): pede outro, uma vez por imagem
+        i.onerror = () => { if (i.dataset.tentou) return; i.dataset.tentou = '1'; links.delete(i.dataset.mini); i.removeAttribute('src'); miniaturas(el); };
+        if (i.getAttribute('src') !== u.url) i.src = u.url;
+      });
     }
     async function abrirAnexo(caminho, nome) {
       const janela = window.open('', '_blank');

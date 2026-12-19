@@ -230,7 +230,13 @@ const storageFalso = { from: pasta => ({
   async upload(caminho, arquivo, op = {}) { if (ARQUIVOS()[pasta + '/' + caminho]) return { data: null, error: { message: 'The resource already exists' } };
     ARQUIVOS()[pasta + '/' + caminho] = { tamanho: arquivo && arquivo.size, tipo: op.contentType || null }; console.log('MOCK UPLOAD', pasta, caminho); return { data: { path: caminho }, error: null }; },
   async createSignedUrl(caminho, s, op = {}) { return { data: { signedUrl: 'https://arquivos.teste/' + pasta + '/' + encodeURI(caminho) + (op && op.download ? '?download=' + encodeURIComponent(op.download) : '') }, error: null }; },
-  async createSignedUrls(caminhos) { return { data: caminhos.map(c => ({ path: c, signedUrl: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"><rect width="120" height="80" fill="#5B82A6"/></svg>'), error: null })), error: null }; },
+  // window.__mockLinkVencido = N: os próximos N lotes voltam com um link que não carrega (o link vencido do Storage);
+  // window.__mockAssinaturas guarda os caminhos de cada lote pedido
+  async createSignedUrls(caminhos) {
+    (window.__mockAssinaturas ||= []).push([...caminhos]);
+    const vencido = window.__mockLinkVencido > 0 ? (window.__mockLinkVencido--, true) : false;
+    return { data: caminhos.map(c => ({ path: c, signedUrl: vencido ? 'data:image/png;base64,AAAA' : 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"><rect width="120" height="80" fill="#5B82A6"/></svg>'), error: null })), error: null };
+  },
   async remove(caminhos) { caminhos.forEach(c => delete ARQUIVOS()[pasta + '/' + c]); console.log('MOCK REMOVE', pasta, caminhos.length); return { data: [], error: null }; }
 }) };
 // rpc: quem responde é o teste, por window.__mockRpc(nome, args) (o admissoes.py usa pro link público); sem ele, lista vazia
