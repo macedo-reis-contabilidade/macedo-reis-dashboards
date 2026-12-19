@@ -45,7 +45,8 @@
     .rcv-fill { height:100%; width:0%; background:var(--brand-primary); border-radius:6px; transition:width .25s; }
     .rcv-stats { display:flex; gap:14px; margin-top:10px; font-size:13px; flex-wrap:wrap; }
     .rcv-stats b { color:var(--text); }
-    .rcv-ok { color:var(--ok); } .rcv-skip { color:var(--text-muted); } .rcv-err { color:var(--err); }
+    .rcv-ok { color:var(--ok); } .rcv-skip { color:var(--text-muted); } .rcv-err { color:var(--err); } .rcv-warn { color:var(--warn); }
+    .rcv-nota { font-size:13px; color:var(--text-muted); margin-top:8px; }
     .rcv-log { margin-top:12px; max-height:180px; overflow:auto; background:var(--fill-1); border:1px solid var(--line); border-radius:10px; padding:10px 14px; font-size:12.5px; line-height:1.7; display:none; }
     .rcv-log.is-on { display:block; }
     .rcv-atual { margin-top:8px; font-size:12.5px; color:var(--text-muted); min-height:18px; }
@@ -195,13 +196,15 @@
     <div class="imp-modal">
       <div class="imp-head"><h3>Puxar dados da Receita</h3><button class="imp-close" id="rcvClose" type="button">&times;</button></div>
       <div class="imp-body">
-        <p>Consulta os dados públicos da Receita Federal (via BrasilAPI) de todos os clientes <b>PJ</b> e preenche <b>somente os campos vazios</b>: CNAE principal, CNAEs secundários, natureza jurídica, capital social e porte. Nada que já está preenchido é alterado.</p>
+        <p>Consulta os dados públicos da Receita Federal (via BrasilAPI) das empresas <b>PJ da carteira de hoje</b> e preenche <b>somente os campos vazios</b>: CNAE principal, CNAEs secundários, natureza jurídica, capital social, porte, nome fantasia, data de abertura e endereço. Nada que já está preenchido é alterado.</p>
+        <p class="rcv-nota">O endereço só entra quando o que o cadastro já tem dele (cidade, CEP, rua, número) confere com o da Receita. A razão social, o regime, o e-mail, o telefone e os sócios não mudam: o que a Receita mostra diferente aparece como aviso no relatório, pra conferir na ficha (em "Atualizar pela Receita").</p>
         <div class="rcv-prog" id="rcvProg" hidden>
           <div class="rcv-bar"><div class="rcv-fill" id="rcvFill"></div></div>
           <div class="rcv-stats">
-            <span>Processados: <b id="rcvCont">0/0</b></span>
-            <span class="rcv-ok">Atualizados: <b id="rcvOk">0</b></span>
-            <span class="rcv-skip">Sem pendência: <b id="rcvSkip">0</b></span>
+            <span>Processadas: <b id="rcvCont">0/0</b></span>
+            <span class="rcv-ok">Atualizadas: <b id="rcvOk">0</b></span>
+            <span class="rcv-skip">Sem nada a preencher: <b id="rcvSkip">0</b></span>
+            <span class="rcv-warn">Com aviso: <b id="rcvAviso">0</b></span>
             <span class="rcv-err">Falhas: <b id="rcvErr">0</b></span>
           </div>
           <div class="rcv-atual" id="rcvAtual"></div>
@@ -547,18 +550,11 @@
     function fecharRcv(){ if (rcvRodando) return; rcvOverlay.classList.remove('is-open'); }
 
     const limpaDoc = s => String(s || '').replace(/[^0-9A-Za-z]/g, '').toUpperCase();
-    // A BrasilAPI manda o CNAE como número: a subclasse 0121-1/01 chega 121101, sem o zero da frente — 6 dígitos ganham o zero antes de formatar
-    const fmtCnaeCod = c => { let d = String(c ?? '').replace(/\D/g,''); if (d.length === 6) d = '0' + d; return d.length === 7 ? `${d.slice(0,4)}-${d.slice(4,5)}/${d.slice(5)}` : String(c ?? ''); };
-    const vazio = v => v == null || (typeof v === 'string' && v.trim() === '') || (Array.isArray(v) && v.length === 0);
     const espera = ms => new Promise(r => setTimeout(r, ms));
-
-    function mapPorte(p){
-      const s = String(p || '').toUpperCase();
-      if (s.includes('MICRO')) return 'ME';
-      if (s.includes('PEQUENO')) return 'EPP';
-      if (s.includes('DEMAIS')) return 'Demais';
-      return null;
-    }
+    // o que o lote preenche e o que vira aviso: a regra fica em assets/js/receita-cadastro.js (tests/receita-cadastro.test.mjs)
+    let rcvRegra = null;
+    const regraDaReceita = async () => rcvRegra || (rcvRegra = await import('../assets/js/receita-cadastro.js'));
+    const hojeLocal = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 
     async function consultaBrasilAPI(cnpj){
       for (let tent = 1; tent <= 2; tent++){
@@ -583,66 +579,77 @@
       rcvRodando = true; btn.disabled = true; btn.textContent = 'Consultando…';
       rcvProg.hidden = false; rcvLog.innerHTML = ''; rcvLog.classList.remove('is-on');
 
-      const { data: pjs, error } = await supabase.todosClientes('id, nome_principal, documento, cnae_principal, cnaes_secundarios, natureza_juridica, capital_social, porte_empresa', q => q.eq('tipo_pessoa', 'PJ'));
+      const parar = msg => { logLinha(`<span class="rcv-err">${esc(msg)}</span>`); rcvRodando = false; btn.disabled = false; btn.textContent = 'Iniciar'; };
+      let regra;
+      try { regra = await regraDaReceita(); } catch (e) { parar('Não consegui carregar a regra do lote. Recarregue a página e tente de novo.'); return; }
 
-      if (error) { logLinha(`<span class="rcv-err">Erro ao listar clientes: ${error.message}</span>`); rcvRodando = false; btn.disabled = false; btn.textContent = 'Iniciar'; return; }
-
-      const alvo = (pjs || []).filter(c => vazio(c.cnae_principal) || vazio(c.cnaes_secundarios) || vazio(c.natureza_juridica) || c.capital_social == null || vazio(c.porte_empresa));
+      // só as empresas PJ de hoje da carteira (as de fora ficam como estão)
+      const [{ data: pjs, error }, { data: cart, error: eCart }] = await Promise.all([
+        supabase.todosClientes(regra.COLUNAS_DO_LOTE, q => q.eq('tipo_pessoa', 'PJ')),
+        supabase.todasLinhas(() => supabase.from('carteira_info').select('cliente_id, entrada, saida').order('cliente_id'))
+      ]);
+      if (error || eCart) { parar('Erro ao listar as empresas: ' + ((error || eCart).message || 'sem detalhe')); return; }
+      const hoje = hojeLocal();
+      const daCarteira = new Set((cart || []).filter(ci => regra.naCarteiraHoje(ci, hoje)).map(ci => ci.cliente_id));
+      const alvo = (pjs || []).filter(c => daCarteira.has(c.id));
       const total = alvo.length;
-      let feitos = 0, ok = 0, semNada = (pjs || []).length - total, falhas = 0;
-      atualizaPainel(feitos, total, ok, semNada, falhas);
-      if (semNada) logLinha(`<span class="rcv-skip">${semNada} cliente(s) PJ já estavam completos — pulados sem consulta.</span>`);
-      if (!total) { encerra(btn, ok, semNada, falhas); return; }
+      const n = { feitos: 0, ok: 0, semNada: 0, avisos: 0, falhas: 0 };
+      atualizaPainel(n, total);
+      if (!total) { logLinha('<span class="rcv-skip">Nenhuma empresa PJ na carteira de hoje.</span>'); encerra(btn, n); return; }
 
       for (const c of alvo){
         document.getElementById('rcvAtual').textContent = `Consultando: ${c.nome_principal}`;
         const cnpj = limpaDoc(c.documento);
         if (cnpj.length !== 14){
-          falhas++; logLinha(`<span class="rcv-err">✗ ${esc(c.nome_principal)}: documento inválido (${esc(c.documento || 'vazio')})</span>`);
+          n.falhas++; logLinha(`<span class="rcv-err">✗ ${esc(c.nome_principal)}: documento inválido (${esc(c.documento || 'vazio')})</span>`);
         } else {
           const r = await consultaBrasilAPI(cnpj);
           if (r.erro){
-            falhas++; logLinha(`<span class="rcv-err">✗ ${esc(c.nome_principal)}: ${esc(r.erro)}</span>`);
+            n.falhas++; logLinha(`<span class="rcv-err">✗ ${esc(c.nome_principal)}: ${esc(r.erro)}</span>`);
           } else {
-            const d = r.dados; const upd = {};
-            if (vazio(c.cnae_principal) && d.cnae_fiscal) upd.cnae_principal = `${fmtCnaeCod(d.cnae_fiscal)}${d.cnae_fiscal_descricao ? ' - ' + d.cnae_fiscal_descricao : ''}`;
-            if (vazio(c.cnaes_secundarios) && Array.isArray(d.cnaes_secundarios)){
-              const lista = d.cnaes_secundarios.filter(x => x && x.codigo).map(x => `${fmtCnaeCod(x.codigo)}${x.descricao ? ' - ' + x.descricao : ''}`);
-              if (lista.length) upd.cnaes_secundarios = lista;
-            }
-            if (vazio(c.natureza_juridica) && d.natureza_juridica) upd.natureza_juridica = d.natureza_juridica;
-            if (c.capital_social == null && d.capital_social != null && Number(d.capital_social) > 0) upd.capital_social = d.capital_social;
-            if (vazio(c.porte_empresa)){ const p = mapPorte(d.porte); if (p) upd.porte_empresa = p; }
-
-            if (Object.keys(upd).length){
-              const { error: eUp } = await supabase.from('clientes').update(upd).eq('id', c.id);
-              if (eUp){ falhas++; logLinha(`<span class="rcv-err">✗ ${esc(c.nome_principal)}: erro ao salvar (${esc(eUp.message)})</span>`); }
-              else { ok++; logLinha(`<span class="rcv-ok">✓ ${esc(c.nome_principal)}: ${Object.keys(upd).length} campo(s) preenchido(s)</span>`); }
+            // lê a empresa de novo antes de gravar: o que alguém preencheu durante o lote não é sobrescrito
+            const { data: atual, error: eLer } = await supabase.from('clientes').select(regra.COLUNAS_DO_LOTE).eq('id', c.id).maybeSingle();
+            if (eLer || !atual){
+              n.falhas++; logLinha(`<span class="rcv-err">✗ ${esc(c.nome_principal)}: não consegui ler o cadastro de novo${eLer ? ' (' + esc(eLer.message) + ')' : ''}</span>`);
             } else {
-              semNada++; logLinha(`<span class="rcv-skip">– ${esc(c.nome_principal)}: Receita não trouxe nada além do que já tem</span>`);
+              const res = regra.preenchimentoPelaReceita(atual, r.dados);
+              const extras = [];
+              if (res.endereco === 'diferente') extras.push(`o endereço da Receita não entrou: ${esc(res.motivo)}`);
+              res.avisos.forEach(a => extras.push(esc(a)));
+              if (extras.length) n.avisos++;
+              const avisoHtml = extras.length ? `<div class="rcv-warn">⚠ ${esc(c.nome_principal)}: ${extras.join(' · ')}</div>` : '';
+              if (Object.keys(res.upd).length){
+                const { error: eUp } = await supabase.from('clientes').update(res.upd).eq('id', c.id);
+                if (eUp){ n.falhas++; logLinha(`<span class="rcv-err">✗ ${esc(c.nome_principal)}: erro ao salvar (${esc(eUp.message)})</span>`); }
+                else { n.ok++; logLinha(`<span class="rcv-ok">✓ ${esc(c.nome_principal)}: ${esc(res.campos.join(', '))}</span>`); }
+              } else {
+                n.semNada++;
+              }
+              if (avisoHtml) logLinha(avisoHtml);
             }
           }
         }
-        feitos++;
-        atualizaPainel(feitos, total, ok, semNada, falhas);
-        if (feitos < total) await espera(1100);
+        n.feitos++;
+        atualizaPainel(n, total);
+        if (n.feitos < total) await espera(window.__rcvEsperaMs ?? 1100);
       }
-      encerra(btn, ok, semNada, falhas);
+      encerra(btn, n);
       loadClientes();
     });
 
-    function atualizaPainel(f, t, ok, s, e){
-      document.getElementById('rcvCont').textContent = `${f}/${t}`;
-      document.getElementById('rcvOk').textContent = ok;
-      document.getElementById('rcvSkip').textContent = s;
-      document.getElementById('rcvErr').textContent = e;
-      document.getElementById('rcvFill').style.width = t ? `${Math.round(f/t*100)}%` : '100%';
+    function atualizaPainel(n, t){
+      document.getElementById('rcvCont').textContent = `${n.feitos}/${t}`;
+      document.getElementById('rcvOk').textContent = n.ok;
+      document.getElementById('rcvSkip').textContent = n.semNada;
+      document.getElementById('rcvAviso').textContent = n.avisos;
+      document.getElementById('rcvErr').textContent = n.falhas;
+      document.getElementById('rcvFill').style.width = t ? `${Math.round(n.feitos/t*100)}%` : '100%';
     }
     function logLinha(html){ rcvLog.classList.add('is-on'); rcvLog.insertAdjacentHTML('beforeend', `<div>${html}</div>`); rcvLog.scrollTop = rcvLog.scrollHeight; }
-    function encerra(btn, ok, s, e){
+    function encerra(btn, n){
       rcvRodando = false; btn.disabled = false; btn.textContent = 'Rodar de novo';
       document.getElementById('rcvAtual').textContent = '';
-      logLinha(`<b>Concluído:</b> <span class="rcv-ok">${ok} atualizados</span> · <span class="rcv-skip">${s} sem pendência</span> · <span class="rcv-err">${e} falhas</span>${e ? ' — quem falhou continua com campos vazios: é só rodar de novo que ele tenta só esses.' : ''}`);
+      logLinha(`<b>Concluído:</b> <span class="rcv-ok">${n.ok} atualizadas</span> · <span class="rcv-skip">${n.semNada} sem nada a preencher</span> · <span class="rcv-warn">${n.avisos} com aviso</span> · <span class="rcv-err">${n.falhas} falhas</span>${n.falhas ? ' — quem falhou continua com os campos vazios: é só rodar de novo.' : ''}`);
     }
 
     loadClientes();
