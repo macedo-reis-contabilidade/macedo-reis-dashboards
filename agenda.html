@@ -371,7 +371,23 @@
     .ag-anotar-in::placeholder { color:var(--text-muted); font-weight:500; opacity:1; }
     .ag .ag-anotar-in:focus-visible { outline:none; }   /* o foco é a borda da linha inteira (o :focus-within) */
     .ag-anotar .ag-anotar-ok { flex:none; height:36px; padding:0 16px; font-size:13.5px; border-radius:var(--ag-r); }
-    .ag-anotar-in:placeholder-shown + .ag-anotar-ok { display:none; }
+    .ag-anotar-in:placeholder-shown ~ .ag-anotar-ok { display:none; }
+    /* a data lida no fim do texto: o dia pra onde a tarefa vai, com o × pra não usar */
+    .ag-anotar-data { flex:none; display:inline-flex; align-items:center; gap:6px; max-width:45%; height:30px; padding:0 3px 0 10px; border-radius:999px; background:var(--fill-2); color:var(--text); font-size:12.5px; font-weight:700; white-space:nowrap; }
+    .ag-anotar-data[hidden] { display:none; }
+    .ag-anotar-data svg { flex:none; width:14px; height:14px; color:var(--brand-light); }
+    #agAnotarDataTxt { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+    .ag-anotar-sem { flex:none; width:24px; height:24px; display:grid; place-items:center; padding:0; border:0; border-radius:50%; background:transparent; color:var(--text-muted); font:inherit; font-size:16px; line-height:1; cursor:pointer; }
+    .ag-anotar-sem:hover { background:var(--fill-3); color:var(--text); }
+    .ag-anotar-sem:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+    .ag-anotar-quebra { display:none; }
+    /* no celular, a data vai pra uma linha dela, embaixo do texto */
+    @media (max-width:560px){
+      .ag-anotar { flex-wrap:wrap; row-gap:8px; }
+      .ag-anotar-in { flex-basis:0; }
+      .ag-anotar-quebra { display:block; order:2; flex-basis:100%; height:0; }
+      .ag-anotar-data { order:3; max-width:calc(100% - 36px); margin-left:36px; }
+    }
     .ag-anotar.gravando { opacity:.65; }
     .ag-anotar-tecla { flex:none; min-width:24px; height:24px; padding:0 7px; display:grid; place-items:center; border:1px solid var(--line-strong); border-bottom-width:2px; border-radius:7px; color:var(--text-muted); font-family:inherit; font-size:12px; font-weight:600; line-height:1; }
     .ag-anotar:focus-within .ag-anotar-tecla, .ag-anotar-in:not(:placeholder-shown) ~ .ag-anotar-tecla { display:none; }
@@ -576,7 +592,11 @@
       <div class="ag-anotar-linha" id="agAnotarLinha" hidden>
         <form class="ag-anotar" id="agAnotar" novalidate>
           <span class="ag-anotar-mais" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></span>
-          <input type="text" id="agAnotarTxt" class="ag-anotar-in" maxlength="300" autocomplete="off" enterkeyhint="done" placeholder="Anotar uma tarefa pra hoje" aria-label="Anotar uma tarefa pra hoje" aria-keyshortcuts="N">
+          <input type="text" id="agAnotarTxt" class="ag-anotar-in" maxlength="300" autocomplete="off" enterkeyhint="done" placeholder="Anotar uma tarefa pra hoje" aria-label="Anotar uma tarefa pra hoje" aria-keyshortcuts="N" aria-describedby="agAnotarVivo" title="Pra anotar noutro dia, escreva a data no fim: amanhã, sexta, dia 28, 15/01">
+          <!-- a data escrita no fim do texto (20/12/2026, data-no-texto.js): "Ligar pro contador sexta" vai pra sexta -->
+          <span class="ag-anotar-quebra" aria-hidden="true"></span>
+          <span class="ag-anotar-data" id="agAnotarData" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17"/></svg><span id="agAnotarDataTxt"></span><button type="button" class="ag-anotar-sem" id="agAnotarSemData" aria-label="Não usar a data" title="Não usar a data">×</button></span>
+          <span class="ag-sr" id="agAnotarVivo" aria-live="polite"></span>
           <button type="submit" class="btn btn-primary ag-anotar-ok" id="agAnotarOk">Anotar</button>
           <kbd class="ag-anotar-tecla" title="A tecla N leva pra cá" aria-hidden="true">N</kbd>
         </form>
@@ -697,6 +717,7 @@
     import { textoDoCriado } from './assets/js/busca-geral.js';   // o aviso da tarefa nova criada (20/12/2026)
     import { janelaDeCima } from './assets/js/janelas.js';   // os atalhos do teclado não valem com uma janela aberta (20/12/2026)
     import { feriado } from './assets/js/rescisao-datas.js';
+    import { dataNoFim } from './assets/js/data-no-texto.js';   // a data escrita no fim do que se anota (20/12/2026)
     import { linkDaRotina, linkDeFora, linkParaGravar } from './assets/js/rotina-link.js';   // a tela da rotina (01/12/2026)
     import { carregarProvas, idsDoPgdas, textoDoChip, tituloDaProva, textoDaProva, textoDoDas } from './assets/js/receita-prova.js';   // o PGDAS segundo a Receita (09/12/2026)
     import { andamentoHtml } from './assets/js/andamento.js';   // o link do Drive no andamento: a guia do parcelamento (19/12/2026)
@@ -2146,8 +2167,32 @@
     }
     anotarIn.addEventListener('keydown', e => {
       if (e.key !== 'Escape') return;
-      if (anotarIn.value) { e.preventDefault(); anotarIn.value = ''; } else anotarIn.blur();
+      if (anotarIn.value) { e.preventDefault(); anotarIn.value = ''; pintarDataDoAnotar(); } else anotarIn.blur();
     });
+    // a data escrita no fim (20/12/2026, data-no-texto.js): "Ligar pro contador sexta" vai pra sexta, com o título sem a
+    // data. Enquanto se escreve, o dia aparece na linha (com o "· feriado"), e o × diz pra não usar a data naquele texto
+    // (mudou o texto, vale de novo). O leitor de tela ouve pra onde vai.
+    const anotarData = document.getElementById('agAnotarData'), anotarDataTxt = document.getElementById('agAnotarDataTxt');
+    const anotarVivo = document.getElementById('agAnotarVivo'), anotarSemData = document.getElementById('agAnotarSemData');
+    let semDataPara = null;
+    function dataDoAnotar(){
+      if (semDataPara !== null && anotarIn.value === semDataPara) return null;
+      return dataNoFim(anotarIn.value, HOJE_STR);
+    }
+    function pintarDataDoAnotar(){
+      if (semDataPara !== null && anotarIn.value !== semDataPara) semDataPara = null;
+      const d = dataDoAnotar();
+      const vivo = d ? 'Vai pra ' + quandoDoAnotar(d.data) + (feriado(d.data) ? ', que é feriado' : '') + '.' : '';
+      if (anotarVivo.textContent !== vivo) anotarVivo.textContent = vivo;
+      anotarData.hidden = !d;
+      if (!d) return;
+      anotarDataTxt.textContent = quandoDoAnotar(d.data) + (feriado(d.data) ? ' · feriado' : '');
+      anotarData.title = '"' + d.trecho + '" vira o prazo: a tarefa vai pra ' + quandoDoAnotar(d.data) + '.';
+      const r = 'Não usar a data: anotar "' + anotarIn.value.replace(/\s+/g, ' ').trim() + '" pra ' + quandoDoAnotar(diaDoAnotar());
+      anotarSemData.setAttribute('aria-label', r);
+    }
+    anotarIn.addEventListener('input', pintarDataDoAnotar);
+    anotarSemData.addEventListener('click', () => { semDataPara = anotarIn.value; pintarDataDoAnotar(); anotarIn.focus(); });
 
     // ===================== OS ATALHOS DO TECLADO (20/12/2026) =====================
     // N anota (fora da visão Dia de hoje em diante, abre a Nova tarefa), H volta pra hoje, as setas andam pro dia (a semana, o
@@ -2182,9 +2227,11 @@
     });
     anotarForm.addEventListener('submit', async e => {
       e.preventDefault();
-      const titulo = anotarIn.value.replace(/\s+/g, ' ').trim();
-      if (!titulo || anotando || !usuarioEmail) return;
-      const prazo = diaDoAnotar(), quando = quandoDoAnotar(prazo), responsavel = pessoaDoAnotar();
+      const valor = anotarIn.value.replace(/\s+/g, ' ').trim();
+      if (!valor || anotando || !usuarioEmail) return;
+      const lida = dataDoAnotar();   // a data escrita no fim: o título sem ela, e o prazo dela
+      const titulo = lida ? lida.titulo : valor;
+      const prazo = lida ? lida.data : diaDoAnotar(), quando = quandoDoAnotar(prazo), responsavel = pessoaDoAnotar();
       anotando = true; anotarForm.classList.add('gravando'); anotarIn.readOnly = true; anotarOk.disabled = true;
       let r;
       try {
@@ -2196,11 +2243,11 @@
         avisar('Não consegui anotar: ' + erroEmPortugues(r.erro) + '. O texto ficou no campo pra tentar de novo.');
         return;
       }
-      if (anotarIn.value.replace(/\s+/g, ' ').trim() === titulo) anotarIn.value = '';   // o que foi digitado durante a gravação fica
+      if (anotarIn.value.replace(/\s+/g, ' ').trim() === valor) { anotarIn.value = ''; pintarDataDoAnotar(); }   // o que foi digitado durante a gravação fica
       recemAnotada = r.ids[0];
       await recarregarSilencioso();
       const ids = r.ids;
-      avisar('Anotada pra ' + quando + (responsavel && outraPessoa() ? ', na agenda ' + doDa(responsavel) : '') + '.', { desfazer: async () => {
+      avisar('Anotada pra ' + quando + (lida && feriado(prazo) ? ', que é feriado' : '') + (responsavel && outraPessoa() ? ', na agenda ' + doDa(responsavel) : '') + '.', { desfazer: async () => {
         const d = await excluirTarefasCriadas(supabase, ids);
         if (d.erro) throw d.erro;
         await recarregarSilencioso();

@@ -20,6 +20,8 @@ Confere:
   9. o celular: nada passa da largura;
  10. os atalhos do teclado: o N (a linha de anotar, sem a letra no campo), as setas, o H, o S e o D, a /; a letra dentro
      de um campo é só letra; com uma janela aberta, nada; os botões dizem a tecla;
+ 11. a data no fim do texto: "… sexta" mostra o dia (com o feriado) e grava pra ele, com o título sem a data; o × não usa
+     a data (e ela volta quando o texto muda); "as notas de sexta" não muda nada; "até o dia 28"; o Esc limpa;
 e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -235,6 +237,39 @@ def main():
         p.keyboard.press('Escape')
         p.wait_for_function("() => !document.querySelector('#ntOverlay.is-open')", timeout=6000)
         ok(p.get_attribute('#agHoje', 'aria-keyshortcuts') == 'H' and 'tecla H' in (p.get_attribute('#agHoje', 'title') or ''), '10. os botões dizem a tecla (title e aria-keyshortcuts)')
+
+        print('11. A data no fim do texto')
+        chip = lambda: (p.text_content('#agAnotarDataTxt') or '').strip() if p.is_visible('#agAnotarData') else None
+        vivo = lambda: (p.text_content('#agAnotarVivo') or '').strip()
+        p.click('#agAnotarTxt')
+        p.keyboard.type('Ligar pro contador de teste sexta')
+        ok(chip() == 'sexta-feira, 25/12 · feriado' and vivo() == 'Vai pra sexta-feira, 25/12, que é feriado.',
+           f'11. "sexta": a linha diz pra onde vai, com o feriado ({chip()!r}, {vivo()!r})')
+        p.keyboard.press('Enter')
+        t = esperar_toast('Anotada')
+        a = anotadas('Ligar pro contador de teste')
+        ok(t == 'Anotada pra sexta-feira, 25/12, que é feriado.' and len(a) == 1 and a[0]['prazo'] == '2026-12-25',
+           f'11. o Enter grava pra sexta, com o título sem a data ("{t}", {a})')
+        ok(p.input_value('#agAnotarTxt') == '' and chip() is None and vivo() == '', '11. o campo e a data limpos')
+        p.keyboard.type('Revisar o extrato de teste amanhã')
+        ok(chip() == 'amanhã', f'11. "amanhã" ({chip()!r})')
+        p.click('#agAnotarSemData')
+        ok(chip() is None and focado(), '11. o × tira a data, e o foco volta pro campo')
+        p.keyboard.type('x')
+        p.keyboard.press('Backspace')
+        ok(chip() == 'amanhã', '11. mudou o texto, a data vale de novo')
+        p.click('#agAnotarSemData')
+        p.keyboard.press('Enter')
+        t = esperar_toast('Anotada')
+        a = anotadas('Revisar o extrato de teste amanhã')
+        ok(t == 'Anotada pra hoje.' and len(a) == 1 and a[0]['prazo'] == '2026-12-22', f'11. sem a data, vai pra hoje com o texto inteiro ("{t}", {a})')
+        p.keyboard.type('Conferir as notas de sexta')
+        ok(chip() is None, '11. "as notas de sexta" é o assunto: nada muda')
+        p.fill('#agAnotarTxt', '')
+        p.keyboard.type('Pagar a guia de teste até o dia 28')
+        ok(chip() == 'segunda-feira, 28/12', f'11. "até o dia 28" ({chip()!r})')
+        p.keyboard.press('Escape')
+        ok(p.input_value('#agAnotarTxt') == '' and chip() is None, '11. o Esc limpa o texto e a data')
 
         print('9. O celular')
         for larg in (390, 360):
