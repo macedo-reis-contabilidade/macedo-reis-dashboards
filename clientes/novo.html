@@ -411,13 +411,15 @@
 
   <script type="module">
     import { supabase, getCurrentUser, signOut } from '../assets/js/supabase.js';
-    import { erroEmPortugues } from '../assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026)
+    import { erroEmPortugues, erroDaFuncao } from '../assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026)
     import {
       bindMask, maskCNPJ, maskCPF, maskTelefone, maskCEP,
       onlyDigits, normalizarDocumento, cnpjValido, buscarCEP, ESTADOS_BR
     } from '../assets/js/utils.js';
     import { retirantesDe, sociosQueFicam, avisoDaSoma, textoDosRetirantes } from '../assets/js/leitura-socios.js';
     import { saiuDaEquipe } from '../assets/js/equipe.js';
+    // texto do banco e nome de arquivo entram no HTML escapados (a regra 2b): o nome da obrigação, o do documento escolhido
+    const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
     (async () => {
       const user = await getCurrentUser();
@@ -698,14 +700,14 @@
           'Sugestões pro regime ' + regime + ' — as mais comuns já vêm marcadas.';
         document.getElementById('voLista').innerHTML = aplicaveis.map(a => `
           <label class="vo-item">
-            <input type="checkbox" data-oid="${a.r.id}" ${a.marcada ? 'checked' : ''}>
-            <span>${a.r.nome}</span>
-            <span class="vv-dia">dia ${a.r.dia_prazo}</span>
+            <input type="checkbox" data-oid="${esc(a.r.id)}" ${a.marcada ? 'checked' : ''}>
+            <span>${esc(a.r.nome)}</span>
+            <span class="vv-dia">dia ${esc(a.r.dia_prazo)}</span>
             <span class="vv-freq">${a.n ? a.n + ' cliente(s) do regime usam' : 'nenhum ainda'}</span>
           </label>`).join('');
         document.getElementById('voRespList').innerHTML =
           [...new Set((vincs || []).map(v => v.responsavel).filter(r => r && !saiuDaEquipe(r)))].sort()
-            .map(x => '<option value="' + x.replace(/"/g, '&quot;') + '">').join('');
+            .map(x => '<option value="' + esc(x) + '">').join('');
 
         document.getElementById('voPular').onclick = irParaEdicao;
         document.getElementById('voVincular').onclick = async () => {
@@ -788,7 +790,7 @@
     extraiDrop.addEventListener('drop', e => { e.preventDefault(); extraiDrop.classList.remove('is-over'); arquivosDoc = Array.from(e.dataTransfer.files); renderDocs(); });
 
     function renderDocs(){
-      docsLista.innerHTML = arquivosDoc.map(f => '📄 ' + f.name).join('<br>');
+      docsLista.innerHTML = arquivosDoc.map(f => '📄 ' + esc(f.name)).join('<br>');
       btnExtrair.disabled = arquivosDoc.length === 0;
     }
 
@@ -815,7 +817,7 @@
           filename: f.name
         })));
         const { data: resp, error } = await supabase.functions.invoke('extract-document', { body: { documents } });
-        if (error) throw new Error(error.message || 'Erro ao chamar a extração.');
+        if (error) throw new Error(await erroDaFuncao(error, resp));
         if (resp && resp.error) throw new Error(resp.error);
         const d = resp && resp.data ? resp.data : null;
         if (!d) throw new Error('A extração não retornou dados.');
@@ -828,7 +830,7 @@
         extraiStatus.textContent = 'Campos preenchidos abaixo — confira antes de cadastrar.' + conf + nSoc + (fora ? ' ' + fora : '') + (soma ? ' ⚠ ' + soma : '') + obs;
         extraiStatus.style.color = soma ? 'var(--warning)' : 'var(--success)';
       } catch (e) {
-        extraiStatus.textContent = 'Não consegui extrair: ' + (e.message || e);
+        extraiStatus.textContent = 'Não consegui ler os documentos: ' + String((e && e.message) || e || 'a leitura não voltou').replace(/[.\s]+$/, '') + '. Tente de novo, ou preencha à mão.';
         extraiStatus.style.color = 'var(--warning)';
       } finally {
         btnExtrair.disabled = false;

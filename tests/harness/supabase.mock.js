@@ -262,8 +262,11 @@ const AUTH_LIGADO = () => { try { return !!sessionStorage.getItem('mock_auth'); 
 const lerAuth = () => JSON.parse(sessionStorage.getItem('mock_auth'));
 const gravarAuth = a => sessionStorage.setItem('mock_auth', JSON.stringify(a));
 const quemAuth = a => ({ email: a.email, user_metadata: { ...(a.meta || {}) } });
+// o getUser do Supabase pergunta ao servidor (demora o mesmo que uma consulta, com o window.__mockDelay); o getCurrentUser
+// do sistema lê a sessão guardada no navegador (20/12/2026), sem esperar nada
+const quemAgora = () => { if (!AUTH_LIGADO()) return { data: { user: { email: EMAIL() } } }; const a = lerAuth(); return { data: { user: a.logado ? quemAuth(a) : null } }; };
 const authFalso = {
-  getUser: async () => { if (!AUTH_LIGADO()) return { data: { user: { email: EMAIL() } } }; const a = lerAuth(); return { data: { user: a.logado ? quemAuth(a) : null } }; },
+  getUser: async () => { if (window.__mockDelay) await new Promise(r => setTimeout(r, window.__mockDelay)); return quemAgora(); },
   getSession: async () => { if (!AUTH_LIGADO()) return { data: { session: { user: { email: EMAIL() } } } }; const a = lerAuth(); return { data: { session: a.logado ? { user: quemAuth(a) } : null } }; },
   signInWithPassword: async ({ email, password }) => {
     const a = lerAuth(), e = String(email || '').toLowerCase();
@@ -320,7 +323,7 @@ supabase.functions = { invoke: async (nome, opts) => (typeof window.__mockInvoke
   : { data: null, error: { message: 'função ' + nome + ' fora do harness' } }) };
 // igual ao helper de verdade (assets/js/supabase.js): busca em lotes de mil até o fim
 supabase.todasLinhas = async function (montar) { const tudo = []; for (let i = 0; ; i += 1000) { const { data, error } = await montar().range(i, i + 999); if (error) return { data: tudo, error }; tudo.push(...(data || [])); if (!data || data.length < 1000) return { data: tudo, error: null }; } };
-export async function getCurrentUser(){ return AUTH_LIGADO() ? (await authFalso.getUser()).data.user : { email: EMAIL() }; }
+export async function getCurrentUser(){ return AUTH_LIGADO() ? quemAgora().data.user : { email: EMAIL() }; }
 export async function signOut(){}
 // o assistente do escritório (assets/js/assistente-escritorio.js) mostra um recado do dia na primeira tela: nos testes de
 // tela ele ficaria por cima dos cliques — aqui fica quieto, salvo no teste dele (window.__assistenteRecados = true)

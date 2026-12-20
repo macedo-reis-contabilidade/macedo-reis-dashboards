@@ -317,7 +317,7 @@
     import { PESO_DA_PRECISAO, NIVEL_DA_PRECISAO } from './assets/js/comparativo-roteiro.js';
     import { textoDoInss } from './assets/js/comparativo-folha.js';
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (20/12/2026, a regra 2f)
-    import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
+    import { erroEmPortugues, erroDaFuncao } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
     import { assistenteDaTela } from './assets/js/assistente-escritorio.js';
     import { lerRelatorio, consolidar, lerPlanilha, perfilAtividade } from './assets/js/dominio-relatorios.js';
     import { paginasDoPdf, abasDaPlanilha, rotuloRel } from './assets/js/relatorios-arquivos.js';
@@ -1252,7 +1252,7 @@
       } catch (e) { resp = { data: null, error: e }; }
       $('msgRel').textContent = '';
       const { data, error } = resp || {};
-      if (error || !data || data.error || !data.data) { chip(nomes + ' · a leitura da folha não deu certo — tente de novo ou digite a folha', true, (error && error.message) || (data && data.error) || ''); return false; }
+      if (error || !data || data.error || !data.data) { chip(nomes + ' · a leitura da folha não deu certo — tente de novo ou digite a folha', true, error ? await erroDaFuncao(error, data) : ((data && data.error) || '')); return false; }
       const d = data.data;
       const avisos = [].concat(d.avisos || []).filter(Boolean).join(' · ');
       const juntos = juntarFolha(st.folhaRel, d);

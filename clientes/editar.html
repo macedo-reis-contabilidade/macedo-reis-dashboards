@@ -809,7 +809,7 @@
     import { carregarReceita, htmlDaReceita } from '../assets/js/receita-ficha.js';
     import { carregarDominio, htmlDoDominio } from '../assets/js/dominio-ficha.js';
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from '../assets/js/leitura-falha.js';   // a leitura que falha (20/12/2026, a regra 2f)
-    import { erroEmPortugues } from '../assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026)
+    import { erroEmPortugues, erroDaFuncao } from '../assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026)
     import {
       bindMask, maskCNPJ, maskCPF, maskTelefone, maskCEP,
       formatCNPJ, formatCPF, formatDocumento, formatTelefone,
@@ -1804,7 +1804,7 @@
       const { data: resp, error } = await supabase.functions.invoke('registrar-processo-drive', {
         body: { acao: 'criar_pasta_cliente', cliente_id: clienteId, nome_cliente: nome }
       });
-      if (error) throw new Error(erroEmPortugues(error));
+      if (error) throw new Error(await erroDaFuncao(error, resp));
       if (resp?.error) throw new Error(msgDrive(resp.error));
       if (!resp?.folder_url) throw new Error('A função do Drive não devolveu a pasta.');
       cliente.drive_folder_id = resp.folder_id || null;
@@ -2449,7 +2449,7 @@
         const { data, error } = await supabase.functions.invoke(FN_PROC, {
           body: { acao: 'listar_processos', drive_folder_url: cliente?.drive_folder_url || null, nome_cliente: cliente?.nome_principal }
         });
-        if (error) throw error;
+        if (error) throw new Error(await erroDaFuncao(error, data));
         if (data?.error === 'NAO_ACHEI_PASTA') { selP.innerHTML = '<option value="">Pasta do cliente não encontrada</option>'; return; }
         const subs = data?.subpastas || [];
         if (!subs.length) { selP.innerHTML = '<option value="">Nenhum processo anterior em PROCESSOS</option>'; return; }
@@ -2468,7 +2468,7 @@
       selA.innerHTML = '<option value="">Carregando arquivos…</option>';
       try {
         const { data, error } = await supabase.functions.invoke(FN_PROC, { body: { acao: 'listar_pdfs', pasta_id: pastaId } });
-        if (error) throw error;
+        if (error) throw new Error(await erroDaFuncao(error, data));
         const pdfs = data?.pdfs || [];
         if (!pdfs.length) { selA.innerHTML = '<option value="">Nenhum PDF nessa pasta</option>'; return; }
         selA.innerHTML = '<option value="">Selecione o contrato…</option>' + pdfs.map(p => `<option value="${escH(p.id)}">${escH(p.name)}</option>`).join('');
@@ -2492,14 +2492,14 @@
       try {
         // baixa o PDF antigo (base64) via Edge Function
         const { data: dl, error: edl } = await supabase.functions.invoke(FN_PROC, { body: { acao: 'baixar_pdf', file_id: fileId } });
-        if (edl) throw edl; if (dl?.error) throw new Error(dl.error);
+        if (edl) throw new Error(await erroDaFuncao(edl, dl)); if (dl?.error) throw new Error(dl.error);
         const base64Antigo = dl.base64;
         const base64Novo = await fileToBase64(fNovo);
 
         // extrai os dois em paralelo
         const ext = (b64) => supabase.functions.invoke('extract-document', { body: { modo: 'cadastro', documents: [{ media_type: 'application/pdf', data: b64 }] } });
         const [rA, rN] = await Promise.all([ext(base64Antigo), ext(base64Novo)]);
-        if (rA.error) throw rA.error; if (rN.error) throw rN.error;
+        if (rA.error) throw new Error(await erroDaFuncao(rA.error, rA.data)); if (rN.error) throw new Error(await erroDaFuncao(rN.error, rN.data));
         const A = rA.data?.data, N = rN.data?.data;
         if (!A || !N) throw new Error('Não consegui extrair um dos contratos.');
 
@@ -2658,7 +2658,7 @@
           body: { modo: 'cadastro', documents: [{ media_type: f.type || 'application/pdf', data: base64, filename: f.name }] }
         });
         if (gen !== atzGen) return; // modal fechado (ou nova leitura) — descarta
-        if (error) throw error;
+        if (error) throw new Error(await erroDaFuncao(error, resp));
         if (resp?.error) throw new Error(resp.error);
         const d = resp?.data;
         if (!d) throw new Error('A extração não retornou dados.');

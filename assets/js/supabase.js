@@ -30,9 +30,12 @@ const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
+// quem entrou, pela sessão guardada neste navegador (20/12/2026): o getUser perguntava ao servidor de novo a cada tela, e
+// 51 telas esperavam essa ida antes de começar a ler o banco. A sessão é a que o servidor deu no login (o auth-guard.js
+// já a confere antes de a tela aparecer) e se renova sozinha; quem garante o acesso é o banco, pela regra de cada tabela
 export async function getCurrentUser() {
-  const { data: { user } } = await supabase.auth.getUser();
-  return user;
+  const { data: { session } } = await supabase.auth.getSession();
+  return session ? session.user : null;
 }
 
 export async function signOut() {

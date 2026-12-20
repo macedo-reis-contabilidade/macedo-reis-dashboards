@@ -70,11 +70,13 @@
   const PERFIL = new URLSearchParams(location.search).get('perfil') === 'nova' ? 'nova' : 'constituida';
   let questoes = [];
   const respostas = {};
+  // o texto das perguntas entra no HTML escapado (a regra 2b), como na Precificação
+  const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   function campoDe(qd){
     if (qd.tipo === 'sim_nao') return `<select data-q="${qd.id}"><option value="">—</option><option>Sim</option><option>Não</option></select>`;
     if (qd.tipo === 'select') {
-      const ops = (qd.opcoes || []).map(o => `<option>${o}</option>`).join('');
+      const ops = (qd.opcoes || []).map(o => `<option>${esc(o)}</option>`).join('');
       return `<select data-q="${qd.id}"><option value="">—</option>${ops}</select>`;
     }
     if (qd.tipo === 'numero') return `<input type="number" inputmode="numeric" min="0" data-q="${qd.id}">`;
@@ -96,12 +98,12 @@
       if (qd.bloco !== bloco) {
         if (bloco) html += '</div>';
         bloco = qd.bloco;
-        html += `<div class="card"><h3 class="bloco">${bloco.replace(/^[A-E]\.\s*/, '')}</h3>`;
+        html += `<div class="card"><h3 class="bloco">${esc(bloco.replace(/^[A-E]\.\s*/, ''))}</h3>`;
       }
       const obr = qd.id === 'A1' ? ' class="obr"' : '';
       const perg = (PERFIL === 'nova' && qd.pergunta_nova) ? qd.pergunta_nova : qd.pergunta;
       const ajuda = (PERFIL === 'nova' && qd.pergunta_nova) ? (qd.ajuda_nova || '') : (qd.ajuda || '');
-      html += `<div class="campo"><label${obr}>${perg}${ajuda ? `<small>${ajuda}</small>` : ''}</label>${campoDe(qd)}</div>`;
+      html += `<div class="campo"><label${obr}>${esc(perg)}${ajuda ? `<small>${esc(ajuda)}</small>` : ''}</label>${campoDe(qd)}</div>`;
     });
     html += '</div>';
     el.innerHTML = (PERFIL === 'nova' ? '<div class="card"><p style="margin:0;font-size:13.5px;">Questionário para <b>empresa em constituição</b>: responda com a previsão do início da operação — não precisa ter nada definido em detalhe.</p></div>' : '') + html;

@@ -45,5 +45,16 @@ chk('o Sair das telas e o do primeiro acesso encerram só neste navegador', ['as
 chk('a tela que perde o login com ela aberta volta pro entrar (o auth-guard ouve a sessão)', /onAuthStateChange/.test(fonte('assets/js/auth-guard.js')) && /'saiu', '1'/.test(fonte('assets/js/auth-guard.js'))
   && /params\.get\('saiu'\)/.test(fonte('login.html')));
 
+// quem entrou, pela sessão guardada (20/12/2026): o getUser perguntava ao servidor a cada tela, e 51 telas esperavam
+// essa ida antes de ler o banco. A Agenda e o DRE chamavam o getUser direto (o Reuniões, congelado, fica como está)
+console.log('Quem entrou:');
+const corpoDoGet = (fonte('assets/js/supabase.js').match(/export async function getCurrentUser\(\) \{[\s\S]*?\n\}/) || [''])[0];
+chk('o getCurrentUser lê a sessão deste navegador, sem perguntar ao servidor', /auth\.getSession\(\)/.test(corpoDoGet) && !/auth\.getUser\(/.test(corpoDoGet), corpoDoGet);
+const { readdirSync } = await import('node:fs');
+const telas = readdirSync(new URL('../', import.meta.url)).filter(f => f.endsWith('.html') && f !== 'comercial-reunioes.html')
+  .concat(readdirSync(new URL('../clientes/', import.meta.url)).filter(f => f.endsWith('.html')).map(f => 'clientes/' + f));
+const perguntam = telas.filter(f => /auth\.getUser\(/.test(fonte(f)));
+chk('nenhuma tela pergunta ao servidor quem entrou (usa o getCurrentUser)', perguntam.length === 0, perguntam.join(', '));
+
 console.log(falhas ? '\n' + falhas + ' falha(s).' : '\nTudo certo.');
 process.exit(falhas ? 1 : 0);

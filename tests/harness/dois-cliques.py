@@ -14,6 +14,7 @@ Confere, com um duplo clique no botão de gravar:
   6. a regra nova de ICMS-ST da Conferência SEDIF/DeSTDA entra uma vez;
   7. o andamento da tarefa do mês em Obrigações fiscais entra uma vez;
   8. o "+ tarefa" da sala de guerra da Transição cria uma tarefa só;
+  9. o DRE novo do cliente entra uma vez (o botão desligava só depois de ler quem entrou);
 e nenhum erro de JavaScript.
 Termina com código 1 se alguma checagem falhar. Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -177,6 +178,18 @@ def main():
         p.wait_for_timeout(500); lento(p, False)
         n = conta(p, 'tarefas', "x.transicao_id === 'tx1' && x.titulo === 'Nova tarefa'") - antes
         ok(n == 1, f'8. dois cliques no "+ tarefa": nasce uma tarefa só ({n})')
+        p.close()
+
+        print('9. O DRE novo do cliente')
+        p = pagina(b, base, 'contabil-dre.html', erros)
+        p.wait_for_selector('#selCliente option[value="c1"]', state='attached', timeout=8000)
+        p.select_option('#selCliente', 'c1'); p.wait_for_timeout(300)
+        p.fill('#inPeriodo', 'Novembro/2026 (clique duplo)')
+        lento(p); p.dblclick('#btnSalvar')
+        p.wait_for_function("() => !document.getElementById('btnSalvar').disabled", timeout=8000)
+        p.wait_for_timeout(400); lento(p, False)
+        n = conta(p, 'dre_simples', "x.periodo === 'Novembro/2026 (clique duplo)'")
+        ok(n == 1, f'9. dois cliques no Salvar do DRE novo: entra um só ({n})')
         p.close()
 
         b.close()

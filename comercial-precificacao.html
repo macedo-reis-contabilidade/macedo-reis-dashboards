@@ -481,7 +481,7 @@
         const cel = (o.st === 'aplicavel' && o.multa_tipo === 'municipal')
           ? `<input type="number" min="0" step="0.01" class="input pr-ob-inp" data-multa="${o.id}" placeholder="informar R$" value="${o.manual > 0 ? o.manual : ''}">`
           : (o.st === 'nao' ? '' : fmtMulta(o));
-        return `<div class="pr-ob ${o.st === 'pendente' ? 'pend' : o.st === 'nao' ? 'na' : ''}"><span class="nome">${o.nome}${o.st === 'pendente' ? ` <small>(responda ${o.questao_id})</small>` : ''}</span><span class="multa">${cel}</span></div>`;
+        return `<div class="pr-ob ${o.st === 'pendente' ? 'pend' : o.st === 'nao' ? 'na' : ''}"><span class="nome">${escHtml(o.nome)}${o.st === 'pendente' ? ` <small>(responda ${escHtml(o.questao_id)})</small>` : ''}</span><span class="multa">${cel}</span></div>`;
       };
       const mensais = r.lista.filter(o => o.periodicidade === 'mensal');
       const anuais = r.lista.filter(o => o.periodicidade === 'anual');
@@ -493,8 +493,8 @@
         <div class="pr-ob-grupo">Anuais · ${nA} aplicáve${nA === 1 ? 'l' : 'is'}</div>${anuais.map(linha).join('')}
         <div class="pr-ob-soma"><span>Multas fixas mensais</span><span id="obSomaM">${fmt(r.somaMensal)}</span></div>
         <div class="pr-ob-soma pr-ob-soma2"><span>Multas fixas anuais</span><span id="obSomaA">${fmt(r.somaAnual)}</span></div>
-        ${r.variaveis.length ? `<div class="pr-ob-nota">+ ${r.variaveis.length} multa(s) de valor variável fora das somas: ${r.variaveis.map(o => o.nome).join(', ')}.</div>` : ''}
-        ${r.pendentes.length ? `<div class="pr-ob-aviso">⚠ Falta responder: ${r.pendentes.map(o => `${o.questao_id} (${o.nome})`).join(' · ')}</div>` : ''}
+        ${r.variaveis.length ? `<div class="pr-ob-nota">+ ${r.variaveis.length} multa(s) de valor variável fora das somas: ${r.variaveis.map(o => escHtml(o.nome)).join(', ')}.</div>` : ''}
+        ${r.pendentes.length ? `<div class="pr-ob-aviso">⚠ Falta responder: ${r.pendentes.map(o => `${escHtml(o.questao_id)} (${escHtml(o.nome)})`).join(' · ')}</div>` : ''}
       </div>`;
       el.querySelectorAll('[data-multa]').forEach(inp => {
         inp.addEventListener('input', () => {
@@ -510,7 +510,7 @@
       atualizarBadgeObsInterna();
       const c = calcular();
       document.getElementById('prLinhas').innerHTML = c.linhas.map(l =>
-        `<div class="${l.sub ? 'pr-sub' : 'pr-linha'}"><span>${l.label}</span><b>${fmt(l.valor)}</b></div>`).join('');
+        `<div class="${l.sub ? 'pr-sub' : 'pr-linha'}"><span>${escHtml(l.label)}</span><b>${fmt(l.valor)}</b></div>`).join('');
       document.getElementById('prTotal').textContent = fmt(c.honorario);
       const tx = document.getElementById('prTaxa');
       tx.style.display = c.taxaUnica ? 'block' : 'none';
@@ -604,7 +604,7 @@
       if (qd.tipo === 'auto') return `<span class="auto" id="auto_${qd.id}">—</span>`;
       if (qd.tipo === 'sim_nao') return `<select data-q="${qd.id}"><option></option><option>Sim</option><option>Não</option></select>`;
       if (qd.tipo === 'select') {
-        const ops = (qd.opcoes || []).map(o => `<option>${o}</option>`).join('');
+        const ops = (qd.opcoes || []).map(o => `<option>${escHtml(o)}</option>`).join('');
         return `<select data-q="${qd.id}"><option></option>${ops}</select>`;
       }
       if (qd.tipo === 'numero') {
@@ -621,11 +621,11 @@
       let html = rev ? bannerRevisao() : '', bloco = '';
       questoes.forEach(qd => {
         if (!questaoVisivel(qd)) return;
-        if (qd.bloco !== bloco) { bloco = qd.bloco; html += `<div class="pr-bloco"><h2>${bloco}</h2></div>`; }
+        if (qd.bloco !== bloco) { bloco = qd.bloco; html += `<div class="pr-bloco"><h2>${escHtml(bloco)}</h2></div>`; }
         const fonte = rev && rev.linha.pre.origem[qd.id];
         const sis = fonte ? `<span class="pr-chip-sis" title="Veio do sistema (${escHtml(FONTES[fonte] || fonte)}) — confira">${escHtml(FONTES[fonte] || fonte)}</span>` : '';
         const peso = temPeso(qd) ? '<span class="pr-chip-peso" hidden></span>' : '';
-        html += `<div class="pr-q" data-qid="${qd.id}"><label>${qd.id} · ${qd.pergunta}${peso}${qd.externa ? '<span class="pr-chip-cli">cliente</span>' : ''}${sis}${qd.ajuda ? `<small>${qd.ajuda}</small>` : ''}</label>${campoDe(qd)}</div>`;
+        html += `<div class="pr-q" data-qid="${escHtml(qd.id)}"><label>${escHtml(qd.id)} · ${escHtml(qd.pergunta)}${peso}${qd.externa ? '<span class="pr-chip-cli">cliente</span>' : ''}${sis}${qd.ajuda ? `<small>${escHtml(qd.ajuda)}</small>` : ''}</label>${campoDe(qd)}</div>`;
       });
       el.innerHTML = html;
       el.querySelectorAll('[data-q]').forEach(inp => {
@@ -1273,15 +1273,15 @@
       el.innerHTML = Object.keys(grupos).sort().map(g => `
         <div class="par-grupo"><h3>${TITULOS[g] || g}</h3>
           ${grupos[g].sort((a,b)=>(a.ordem||0)-(b.ordem||0)).map(p => `
-            <div class="par-item"><span>${p.chave}</span><span class="pv" data-par="${p.id}">${p.valor}</span></div>`).join('')}
+            <div class="par-item"><span>${escHtml(p.chave)}</span><span class="pv" data-par="${escHtml(p.id)}">${escHtml(p.valor)}</span></div>`).join('')}
         </div>`).join('');
       el.querySelectorAll('.pv').forEach(sp => sp.addEventListener('click', () => editarParam(sp)));
       const mpEl = document.getElementById('meiParams');
       if (mpEl) {
         mpEl.innerHTML = `<div class="par-grupo"><h3>MEI — Mensalidade dos planos</h3>` +
-          meiPlanos.map(p => `<div class="par-item"><span>${p.nome}</span><span class="pv-mei" data-tab="mei_planos" data-campo="valor_mensal" data-id="${p.id}">${p.valor_mensal}</span></div>`).join('') +
+          meiPlanos.map(p => `<div class="par-item"><span>${escHtml(p.nome)}</span><span class="pv-mei" data-tab="mei_planos" data-campo="valor_mensal" data-id="${escHtml(p.id)}">${escHtml(p.valor_mensal)}</span></div>`).join('') +
           `</div><div class="par-grupo"><h3>MEI — Valor avulso dos serviços (fusão / à la carte)</h3>` +
-          meiServicos.map(s => `<div class="par-item"><span>${s.nome}</span><span class="pv-mei" data-tab="mei_servicos" data-campo="valor_avulso" data-id="${s.id}">${s.valor_avulso == null ? 0 : s.valor_avulso}</span></div>`).join('') + `</div>`;
+          meiServicos.map(s => `<div class="par-item"><span>${escHtml(s.nome)}</span><span class="pv-mei" data-tab="mei_servicos" data-campo="valor_avulso" data-id="${escHtml(s.id)}">${s.valor_avulso == null ? 0 : escHtml(s.valor_avulso)}</span></div>`).join('') + `</div>`;
         mpEl.querySelectorAll('.pv-mei').forEach(sp => sp.addEventListener('click', () => editarMeiValor(sp)));
       }
     }
@@ -1355,7 +1355,7 @@
         const sel = mei.bases.has(p.id);
         return `
         <div class="mei-card ${sel ? 'is-base' : ''}">
-          <h4>${p.nome}</h4><em>${p.slogan || ''}</em>
+          <h4>${escHtml(p.nome)}</h4><em>${escHtml(p.slogan || '')}</em>
           <div class="mei-preco">${fmt(Number(p.valor_mensal || 0))}<small>/mês</small></div>
           <button class="btn ${sel ? '' : 'btn-ghost'}" data-base="${p.id}" ${sel ? 'title="Clique de novo pra tirar este plano"' : ''}>${sel ? 'Plano marcado ✓ (clique tira)' : 'Marcar plano'}</button>
         </div>`;
@@ -1368,7 +1368,7 @@
         const on = mei.marcados.has(s.id);
         const extraTag = on && !preset.has(s.id) ? ` <i class="mei-extra">adicional · ${fmt(Number(s.valor_avulso || 0))}</i>` : '';
         const xNfs = s.id === 'nfs_plano' && on ? ` — até <input type="number" min="0" class="input mei-x" id="meiX" value="${escHtml(mei.nfsInclusas)}" placeholder="X"> NFs/mês` : '';
-        return `<label class="mei-serv ${on ? 'on' : ''}"><input type="checkbox" data-serv="${s.id}" ${on ? 'checked' : ''}> <span>${s.nome.replace(' (até X/mês)','')}${xNfs}${extraTag}</span></label>`;
+        return `<label class="mei-serv ${on ? 'on' : ''}"><input type="checkbox" data-serv="${s.id}" ${on ? 'checked' : ''}> <span>${escHtml(s.nome.replace(' (até X/mês)',''))}${xNfs}${extraTag}</span></label>`;
       };
       const linhaSep = s => {
         const on = mei.marcados.has(s.id);
@@ -1376,7 +1376,7 @@
         const cauda = s.tipo === 'quantidade'
           ? ` <input type="number" min="0" class="input mei-x" data-qtd="${s.id}" value="${escHtml(mei.qtd[s.id] || '')}" placeholder="qtd"> × ${fmt(un)}`
           : ` <i class="mei-extra">${fmt(un)}</i>`;
-        return `<label class="mei-serv ${on ? 'on' : ''}"><input type="checkbox" data-serv="${s.id}" ${on ? 'checked' : ''}> <span>${s.nome}${cauda}</span></label>`;
+        return `<label class="mei-serv ${on ? 'on' : ''}"><input type="checkbox" data-serv="${s.id}" ${on ? 'checked' : ''}> <span>${escHtml(s.nome)}${cauda}</span></label>`;
       };
       box.innerHTML = GRUPOS_MEI.map(([g, rot]) => {
         const ss = meiServicos.filter(s => s.grupo === g);
@@ -1398,7 +1398,7 @@
     function atualizarMeiPainel(){
       const { linhas, total } = calcMei();
       const r = document.getElementById('meiResumo');
-      if (r) r.innerHTML = linhas.map(([n, v]) => `<div class="pr-ob"><span class="nome">${n}</span><span class="multa">${fmt(v)}</span></div>`).join('') || '<div class="pr-ob-nota">Escolha um plano base ou marque serviços avulsos.</div>';
+      if (r) r.innerHTML = linhas.map(([n, v]) => `<div class="pr-ob"><span class="nome">${escHtml(n)}</span><span class="multa">${fmt(v)}</span></div>`).join('') || '<div class="pr-ob-nota">Escolha um plano base ou marque serviços avulsos.</div>';
       const t = document.getElementById('meiTotal');
       if (t) t.textContent = fmt(total);
       atualizarComparacaoMei(total);
@@ -1662,7 +1662,7 @@
       corpo.innerHTML = regimes.map(rg => {
         const doRegime = obrigacoes.filter(o => (o.regimes || []).includes(rg));
         const grupo = per => doRegime.filter(o => o.periodicidade === per)
-          .map(o => `<div class="pr-ob"><span class="nome">${o.nome}${o.questao_id ? ' <small style="color:var(--warn);">°</small>' : ''}</span><span class="multa">${fmtMulta(o)}</span></div>`).join('');
+          .map(o => `<div class="pr-ob"><span class="nome">${escHtml(o.nome)}${o.questao_id ? ' <small style="color:var(--warn);">°</small>' : ''}</span><span class="multa">${fmtMulta(o)}</span></div>`).join('');
         return `<div class="pr-ob-card"><h3>${rg}</h3>
           <div class="pr-ob-grupo">Mensais · ${doRegime.filter(o => o.periodicidade === 'mensal').length}</div>${grupo('mensal')}
           <div class="pr-ob-grupo">Anuais · ${doRegime.filter(o => o.periodicidade === 'anual').length}</div>${grupo('anual')}

@@ -146,7 +146,7 @@
     import { formatDate } from './assets/js/utils.js';
     import { montarAbasDaFolha } from './assets/js/folha-abas.js';
     import { avisoDaLeitura, ouvirTentar } from './assets/js/leitura-falha.js';
-    import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
+    import { erroEmPortugues, erroDaFuncao } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
 
     // as abas da Folha (15/12/2026): as convenções ficam dentro da Folha de pagamento, com os recibos dos frios, o 13º e
     // as férias (assets/js/folha-abas.js)
@@ -350,7 +350,7 @@
         const b64 = await toBase64(arquivoFile);
         const documents = [{ media_type: arquivoFile.type || 'application/pdf', data: b64, filename: arquivoFile.name }];
         const { data: resp, error } = await supabase.functions.invoke('extract-document', { body: { documents, modo: 'convencao' } });
-        if (error) throw new Error(erroEmPortugues(error));
+        if (error) throw new Error(await erroDaFuncao(error, resp));
         const d = resp && resp.data ? resp.data : null;
         if (!d) throw new Error('a leitura não trouxe os dados');
         preencher(d);
@@ -568,7 +568,7 @@
       try {
         const convencao = { categoria: detAtual.categoria, vigencia_fim: detAtual.vigencia_fim, data_base: detAtual.data_base, reajuste_percentual: detAtual.reajuste_percentual };
         const { data: resp, error } = await supabase.functions.invoke('extract-document', { body: { modo: 'consulta', pergunta, salario, convencao, pisos } });
-        if (error) throw new Error(erroEmPortugues(error));
+        if (error) throw new Error(await erroDaFuncao(error, resp));
         const d = resp && resp.data ? resp.data : null;
         if (!d) throw new Error('a consulta não trouxe resposta');
         renderConsulta(d);

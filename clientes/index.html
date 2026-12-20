@@ -223,7 +223,7 @@
     import { supabase, getCurrentUser, signOut } from '../assets/js/supabase.js';
     import { formatDocumento, normalizarDocumento, formatDate, STATUS_LABELS } from '../assets/js/utils.js';
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from '../assets/js/leitura-falha.js';   // a leitura que falha (a regra 2f)
-    import { erroEmPortugues } from '../assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026)
+    import { erroEmPortugues, erroDaFuncao } from '../assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026)
 
     const tbody = document.getElementById('tbody');
     const searchInput = document.getElementById('searchInput');
@@ -410,7 +410,7 @@
           const { data: resp, error } = await supabase.functions.invoke('registrar-processo-drive', {
             body: { acao: 'criar_pasta_cliente', cliente_id: c.id, nome_cliente: c.nome_principal }
           });
-          if (error) throw new Error(erroEmPortugues(error));
+          if (error) throw new Error(await erroDaFuncao(error, resp));
           if (resp?.error) throw new Error(msgDrive(resp.error));
           if (!resp?.folder_url) throw new Error('resposta sem pasta');
           c.drive_folder_id = resp.folder_id || null;

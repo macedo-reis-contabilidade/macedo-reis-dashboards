@@ -77,7 +77,7 @@
     import { formatDocumento, formatDate, hojeLocal } from './assets/js/utils.js';
     import { EQUIPE } from './assets/js/equipe.js';
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (20/12/2026, a regra 2f)
-    import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
+    import { erroEmPortugues, erroDaFuncao } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
 
     const params = new URLSearchParams(window.location.search);
     const clienteId = params.get('id');
@@ -225,7 +225,7 @@
       try {
         const { data, error } = await supabase.functions.invoke('analise-fiscal', { body });
 
-        if (error) throw new Error(erroEmPortugues(error));
+        if (error) throw new Error(await erroDaFuncao(error, data));
         if (!data || data.ok === false) {
           throw new Error((data && data.erro) || 'A análise não retornou um resultado válido.');
         }

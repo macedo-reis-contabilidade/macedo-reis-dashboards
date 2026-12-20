@@ -33,3 +33,50 @@ export function erroEmPortugues(erro) {
   if (code === 'PGRST204' || /could not find the .* column/i.test(msg)) return 'o sistema mudou: recarregue a página';
   return 'o sistema recusou' + (code ? ' (código ' + code + ')' : '');
 }
+
+// O erro de uma Edge Function (o supabase.functions.invoke), 20/12/2026: quando a função responde com erro (o status que
+// não é 2xx), o supabase-js devolve só "Edge Function returned a non-2xx status code", e o porquê — quase sempre em
+// português, no { error } ou no { erro } do corpo — fica na resposta (o error.context). Ler o corpo é assíncrono.
+const doCorpo = c => {
+  if (!c || typeof c !== 'object') return null;
+  for (const k of ['error', 'erro', 'mensagem', 'message', 'msg']) {
+    const v = c[k];
+    if (typeof v === 'string' && v.trim()) return v.trim();
+    if (v && typeof v === 'object' && typeof v.message === 'string' && v.message.trim()) return v.message.trim();
+  }
+  return null;
+};
+const POR_STATUS = {
+  401: 'a sessão terminou: entre de novo',
+  403: 'este login não tem permissão pra isso',
+  413: 'o arquivo é grande demais pro sistema',
+  429: 'muitos pedidos seguidos: espere um pouco e tente de novo',
+};
+
+/** O erro de uma Edge Function em português: o porquê que a função escreveu no corpo da resposta (ou no `data`, quando
+ *  ela respondeu 200 com o erro dentro), senão o do status, senão o do erroEmPortugues. Sem ponto final, como ele. */
+export async function erroDaFuncao(erro, data) {
+  const noData = doCorpo(data);
+  if (noData) return erroEmPortugues(noData);
+  if (!erro) return erroEmPortugues(null);
+  const resp = typeof erro === 'object' ? erro.context : null;
+  if (resp && typeof resp === 'object' && 'status' in resp) {
+    let texto = null;
+    try {
+      const r = typeof resp.clone === 'function' ? resp.clone() : resp;
+      if (typeof r.text === 'function') {
+        const bruto = await r.text();
+        try { texto = doCorpo(JSON.parse(bruto)); } catch (e) { texto = null; }
+      }
+    } catch (e) { texto = null; }   // o corpo já lido, ou que não se lê
+    if (texto) {
+      const pt = erroEmPortugues(texto);
+      if (!/^o sistema recusou/.test(pt)) return pt;   // em português, ou um erro que a regra conhece
+    }
+    const st = Number(resp.status);
+    if (POR_STATUS[st]) return POR_STATUS[st];
+    if (st >= 500) return 'o sistema não conseguiu responder agora: tente de novo em instantes';
+    if (texto) return erroEmPortugues(texto);
+  }
+  return erroEmPortugues(erro);
+}

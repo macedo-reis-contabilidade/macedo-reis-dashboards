@@ -2523,14 +2523,14 @@
     document.getElementById('btnLogout').addEventListener('click', signOut);
       // ---------- nova tarefa: formulário único (assets/js/nova-tarefa.js), o mesmo das telas de Tarefas ----------
     document.getElementById('btnNovaAv').addEventListener('click', async () => {
-      const au = await supabase.auth.getUser();
-      abrirNovaTarefa({ setor: 'geral', responsaveis: EQUIPE, usuarioEmail: au?.data?.user?.email || null, historico: 'Tarefa criada pela Agenda.',
+      const au = await getCurrentUser();
+      abrirNovaTarefa({ setor: 'geral', responsaveis: EQUIPE, usuarioEmail: au?.email || null, historico: 'Tarefa criada pela Agenda.',
         aoSalvar: async () => { location.reload(); } });
     });
       // ---------- filtros que lembram de você ----------
     {
-      const auF = await supabase.auth.getUser();
-      const emailF = auF?.data?.user?.email || '';
+      const auF = await getCurrentUser();
+      const emailF = auF?.email || '';
       const chaveF = 'ag_filtros::' + emailF;
       const normF = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
       const selS = document.getElementById('fSetor');
@@ -2585,7 +2585,7 @@
         }, 200);
       });
       await espera('.ag-dia-col');
-      const au2 = await supabase.auth.getUser();
+      const au2 = await getCurrentUser();
       // a Agenda nova (24/11/2026): o tour mudou de chave, pra cada um ver uma vez como ela funciona agora
       MRTour.iniciar([
         { el: '#agSemana', titulo: 'A semana num olhar', texto: 'Cada dia diz quantas tarefas estão abertas. Os que já passaram dizem se foram zerados ou se ficou alguma atrasada. Clique num dia pra abrir.' },
@@ -2594,7 +2594,7 @@
         { el: '#agSeuDia', titulo: 'Seu dia', texto: 'Quanto do dia já foi feito, os dias zerados da semana, as rotinas, as suas atrasadas (o assistente revisa com você) e as notícias do seu setor.' },
         { el: '#agFoco', titulo: 'As listas de todas as datas', texto: 'Atrasadas, as que vencem hoje, as dos próximos 7 dias e as do mês: marque várias pra concluir, registrar andamento ou mudar o prazo de uma vez.' },
         { el: '#btnNovaAv', titulo: 'Nova tarefa', texto: 'Só o título é obrigatório: setor, empresa, prazo e responsável são opcionais.' }
-      ], 'agenda_v2', new URLSearchParams(location.search).has('tour'), au2?.data?.user?.email || '');
+      ], 'agenda_v2', new URLSearchParams(location.search).has('tour'), au2?.email || '');
     }
   </script>
 </body>

@@ -20,6 +20,9 @@ Confere, com um nome e um contato que são HTML de propósito (e as aspas que fe
   6. a Agenda: a tarefa da proposta (atrasada e "aguardando") conta nas atrasadas do Samuel na coluna "Seu dia" — as
      abertas, inclusive as "aguardando" (20/10/2026: o Radar do escritório, que fazia essa conta, saiu) — e, na lista das
      atrasadas, o título e a empresa saem como texto;
+  7. (20/12/2026) Precificação: a pergunta do questionário, a ajuda e a opção, o plano do MEI e o slogan, e os parâmetros;
+  8. (20/12/2026) Obrigações fiscais, a janela das guias: a obrigação, a pasta, o nome do arquivo e quem subiu como texto, e
+     o endereço que não é http(s) sem link;
 e, em todas, que nenhum código rodou (window.__xss) e nenhum erro de JavaScript.
 Termina com código 1 se alguma checagem falhar. Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -62,6 +65,17 @@ SEMEAR = """
       inadimplente_desde: '2026-09-10', clientes: { ...CLI } });
     v.carteira_info.push({ cliente_id: 'cx2', entrada: '2025-01-05', saida: '2026-08-31', motivo_saida: CONTATO, segmento: 'SERVIÇO', sistemas: null, contato: null, ramo: null,
       inadimplente_desde: null, clientes: { ...CLI, id: 'cx2', nome_principal: 'SAIU DE TESTE LTDA', nome_fantasia: null } });
+    // o que só o escritório grava, mas que entra na tela do mesmo jeito (20/12/2026): a pergunta do questionário da
+    // Precificação, o plano do MEI, a obrigação e a guia arquivada (o nome do arquivo vem de quem subiu, ou da ponte)
+    (v.precificacao_questoes || (v.precificacao_questoes = [])).push({ id: 'Z9', bloco: 'Z. ' + NOME, ordem: 999, pergunta: NOME, ajuda: CONTATO,
+      tipo: 'select', opcoes: [NOME, 'Outra'], ativo: true, externa: false });
+    v.mei_planos.push({ id: 'mpx', nome: NOME, slogan: CONTATO, valor_mensal: 99, ordem: 9, ativo: true });
+    v.obrigacoes_fiscais.push({ id: 'obx', nome: NOME, periodicidade: 'mensal', meses_vencimento: [], dia_prazo: 20, gatilho_dias_antes: 0, ativo: true,
+      regimes_aplicaveis: ['Simples Nacional'], pasta_drive: CONTATO });
+    (v.cliente_obrigacoes || (v.cliente_obrigacoes = [])).push({ id: 'vx', cliente_id: 'cx1', obrigacao_id: 'obx', responsavel: 'Thalia', ativo: true,
+      dia_prazo_override: null, clientes: { ...CLI } });
+    (v.guias_arquivadas || (v.guias_arquivadas = [])).push({ id: 'gx', cliente_id: 'cx1', obrigacao_id: 'obx', competencia: '11-2026', nome_arquivo: NOME + '.pdf',
+      drive_file_url: 'javascript:window.__xss=1', drive_file_id: 'f1', subido_por: QUEM, criado_em: d(-1) + 'T10:00:00Z', enviado_em: d(-1) + 'T11:00:00Z', enviado_para: CONTATO });
   } });
 })();
 """ % (json.dumps(NOME), json.dumps(CONTATO), json.dumps(QUEM), json.dumps(CLI, ensure_ascii=False))
@@ -161,6 +175,33 @@ def main():
         cartao = p.text_content('[data-bstask="tx9"]')
         ok(('Proposta externa recebida — ' + NOME) in cartao and NOME in cartao.replace('Proposta externa recebida — ' + NOME, ''), '6. na lista das atrasadas, o título e a empresa como texto')
         sem_codigo(p, '6'); p.close()
+
+        print('7. Precificação: o questionário, os planos do MEI e os parâmetros')
+        p = abrir(b, base, 'comercial-precificacao.html', erros)
+        p.wait_for_selector('#prQuestionario .pr-q[data-qid="Z9"]', timeout=5000)
+        q = p.inner_text('#prQuestionario .pr-q[data-qid="Z9"]')
+        ok(NOME in q and '51900000009' in q, '7. a pergunta e a ajuda como texto')
+        ops = p.evaluate("() => [...document.querySelectorAll('#prQuestionario .pr-q[data-qid=\"Z9\"] option')].map(o => o.value)")
+        ok(NOME in ops, '7. a opção da pergunta guarda o texto inteiro')
+        sem_codigo(p, '7. questionário')
+        p.click('#prSeg button[data-v="mei"]'); p.wait_for_timeout(700)
+        ok(NOME in p.inner_text('#meiCards'), '7. o plano do MEI e o slogan como texto')
+        sem_codigo(p, '7. planos do MEI')
+        p.click('#prSeg button[data-v="params"]'); p.wait_for_timeout(700)
+        ok(NOME in p.inner_text('#meiParams'), '7. o plano nos parâmetros como texto')
+        sem_codigo(p, '7. parâmetros'); p.close()
+
+        print('8. Obrigações fiscais: a janela das guias')
+        p = abrir(b, base, 'fiscal-obrigacoes.html', erros)
+        p.click('#segFiltro button[data-f="todos"]'); p.wait_for_timeout(500)
+        p.click('.obr-head[data-rid="obx"]'); p.wait_for_timeout(500)
+        p.evaluate("() => document.querySelector('.obr-cli[data-vid=\"vx\"] .nm').click()")
+        p.wait_for_selector('#gdLista .gd-item', timeout=5000)
+        ok(NOME in p.inner_text('#gdInfo') and '51900000009' in p.inner_text('#gdInfo'), '8. a obrigação e a pasta como texto')
+        g = p.inner_text('#gdLista')
+        ok(NOME + '.pdf' in g and 'Fulano' in g, '8. o nome do arquivo e quem subiu como texto')
+        ok(p.locator('#gdLista a').count() == 0, '8. o endereço que não é http(s) não vira link')
+        sem_codigo(p, '8'); p.close()
 
         b.close()
     srv.shutdown()

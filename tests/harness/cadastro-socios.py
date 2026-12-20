@@ -142,6 +142,27 @@ def main():
         ok(docs == ['12ABC34501DE35'], f'cadastro aceito e gravado sem pontuação, com as letras ({docs})')
         ok(not erros, 'sem erro de JavaScript no cadastro com CNPJ alfanumérico' + (f': {erros}' if erros else ''))
         p.close()
+
+        # 6. a leitura que a função recusa (20/12/2026): o supabase-js diz só "Edge Function returned a non-2xx status
+        #    code", e o porquê que a função escreveu fica na resposta. A tela mostra o porquê, em português, e o nome do
+        #    arquivo escolhido entra como texto (um nome com HTML não vira elemento)
+        p = b.new_page(viewport={'width': 1400, 'height': 1000})
+        p.on('pageerror', lambda e: erros.append(str(e)))
+        p.add_init_script("(() => { const g = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return String(k).startsWith('mr_tour_') ? 'ok' : g.call(this, k); }; })()")
+        p.add_init_script("""window.__mockInvoke = async (nome) => nome === 'extract-document'
+          ? { data: null, error: Object.assign(new Error('Edge Function returned a non-2xx status code'), { name: 'FunctionsHttpError',
+              context: new Response(JSON.stringify({ error: 'O PDF está protegido por senha.' }), { status: 400 }) }) }
+          : { data: null, error: { message: 'função ' + nome + ' fora do teste' } };""")
+        p.goto(base + 'clientes/novo.html'); p.wait_for_timeout(1200)
+        p.set_input_files('#docFiles', files=[{'name': '<b>contrato</b>.pdf', 'mimeType': 'application/pdf', 'buffer': b'%PDF-1.4\n% inventado\n'}])
+        ok(p.locator('#docsLista b').count() == 0 and '<b>contrato</b>.pdf' in p.inner_text('#docsLista'), 'o nome do arquivo entra como texto')
+        p.click('#btnExtrair')
+        p.wait_for_function("document.getElementById('extraiStatus').textContent.includes('Não consegui')", timeout=5000)
+        st = p.inner_text('#extraiStatus')
+        ok('O PDF está protegido por senha' in st and 'non-2xx' not in st, f'a recusa da função diz o porquê, em português ({st})')
+        ok(not p.is_disabled('#btnExtrair'), 'o botão volta, pra tentar de novo')
+        ok(not erros, 'sem erro de JavaScript na leitura recusada' + (f': {erros}' if erros else ''))
+        p.close()
         b.close()
     srv.shutdown()
     print(f'\n{"Tudo certo." if not falhas else f"{falhas} checagem(ns) falharam."}')

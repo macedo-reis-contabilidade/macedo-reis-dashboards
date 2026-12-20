@@ -193,7 +193,7 @@
     // e o primeiro alvará encaminhado (ainda não emitido) na aba Encaminhados (1ª vez)
     import { ehDosBombeiros, STATUS, naAba, contarAbas, etiquetasDaLinha, encaminhado as ehEncaminhado, vencido as estaVencido } from './assets/js/alvaras-abas.js';
     import { avisoDaLeitura, ouvirTentar } from './assets/js/leitura-falha.js';
-    import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
+    import { erroEmPortugues, erroDaFuncao } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
 
     const TIPOS = [
       'Alvará de Funcionamento',
@@ -546,7 +546,7 @@
           filename: f.name
         })));
         const { data: resp, error } = await supabase.functions.invoke('extract-document', { body: { documents, modo: 'alvara' } });
-        if (error) throw new Error(erroEmPortugues(error));
+        if (error) throw new Error(await erroDaFuncao(error, resp));
         if (resp && resp.error) throw new Error(resp.error);
         const d = resp && resp.data ? resp.data : null;
         if (!d) throw new Error('A extração não retornou dados.');

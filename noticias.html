@@ -99,6 +99,7 @@
       quando, plural, dataCurta, linkSeguro, ROTULO_TIPO_FONTE } from './assets/js/noticias.js';
     import { SOCIOS } from './assets/js/equipe.js';
     import { avisoDaLeitura, ouvirTentar } from './assets/js/leitura-falha.js';
+    import { erroDaFuncao } from './assets/js/erro-banco.js';   // o porquê da função, em português (20/12/2026)
 
     const $ = id => document.getElementById(id);
     const POR_PAGINA = 60;
@@ -242,7 +243,7 @@
       b.disabled = true; msg.textContent = 'Coletando e lendo as notícias… leva até dois minutos.';
       try {
         const { data, error } = await supabase.functions.invoke('noticias', { body: { coletar: true } });
-        if (error || !data || data.erro) throw new Error((data && data.erro) || 'erro');
+        if (error || !data || data.erro) throw new Error(error ? await erroDaFuncao(error, data) : ((data && data.erro) || 'a coleta não voltou'));
         if (data.pulou) msg.textContent = 'A última coleta foi ' + dataCurta(data.ultima) + '. Dá pra pedir de novo dez minutos depois dela.';
         else {
           const t = data.triagem || {};
@@ -251,7 +252,7 @@
         }
         await carregar();
       } catch (e) {
-        msg.textContent = 'Não consegui coletar agora. Tente de novo em alguns minutos.';
+        msg.textContent = 'Não consegui coletar agora: ' + String((e && e.message) || e || 'a coleta não voltou').replace(/[.\s]+$/, '') + '. Tente de novo em alguns minutos.';
       } finally { b.disabled = false; }
     });
 

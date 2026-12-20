@@ -331,7 +331,7 @@
     import { vincularObrigacoes, pessoaDaEquipe, alterarTarefas, desfazerAlteracao, tarefaDaObrigacao } from './assets/js/tarefas-acoes.js';
     import { saiuDaEquipe } from './assets/js/equipe.js';
     import { avisoDaLeitura, ouvirTentar } from './assets/js/leitura-falha.js';
-    import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026)
+    import { erroEmPortugues, erroDaFuncao } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026)
 
     const user = await getCurrentUser();
     if (user) { const nome = user.user_metadata?.full_name || user.email?.split('@')[0] || 'Usuário'; const el = document.getElementById('userName'); if (el) el.textContent = nome; const av = document.getElementById('userAvatar'); if (av) av.textContent = nome.charAt(0).toUpperCase(); }
@@ -928,7 +928,7 @@
       const r = regras.find(x => x.id === v.obrigacao_id);
       guiaCtx = { v, r };
       document.getElementById('gdTitulo').textContent = (r ? r.nome + ' — ' : '') + (v.clientes?.nome_principal || 'cliente');
-      document.getElementById('gdInfo').innerHTML = 'Obrigação: <b>' + (r ? r.nome : '?') + '</b> · destino: SETOR FISCAL / ' + (r?.pasta_drive || r?.nome || '?') + ' / competência';
+      document.getElementById('gdInfo').innerHTML = 'Obrigação: <b>' + escR(r ? r.nome : '?') + '</b> · destino: SETOR FISCAL / ' + escR(r?.pasta_drive || r?.nome || '?') + ' / competência';
       document.getElementById('gdComp').value = mesRefMMAAAA();
       document.getElementById('gdStatus').textContent = '';
       document.getElementById('gdDrop').classList.remove('is-off');
@@ -955,13 +955,17 @@
     function renderGuias(){
       const el = document.getElementById('gdLista');
       if (!guiasCache.length) { el.innerHTML = '<span style="color:var(--text-muted);font-size:12.5px;">Nenhuma guia arquivada ainda pra esse cliente/obrigação.</span>'; return; }
+      // o nome do arquivo e quem subiu entram escapados (a regra 2b: a ponte da Receita também arquiva guias), e o link só
+      // com http(s) — o resto fica só o nome (20/12/2026)
+      const linkDaGuia = g => /^https?:\/\//i.test(String(g.drive_file_url || ''))
+        ? `<a href="${escR(g.drive_file_url)}" target="_blank" rel="noopener">${escR(g.nome_arquivo)}</a>` : `<span>${escR(g.nome_arquivo)}</span>`;
       el.innerHTML = guiasCache.map(g => `
         <div class="gd-item">
-          <span class="chip c-cinza">${g.competencia}</span>
-          <a href="${g.drive_file_url}" target="_blank" rel="noopener">${g.nome_arquivo}</a>
-          ${g.enviado_em ? `<span class="chip c-verde" title="para ${(g.enviado_para || '').replace(/"/g, '&quot;')}">✓ ${new Date(g.enviado_em).toLocaleDateString('pt-BR')}</span>` : ''}
-          <button class="btn-mini" data-env="${g.id}">${g.enviado_em ? 'Reenviar' : 'Enviar'}</button>
-          <span class="gd-meta">${new Date(g.criado_em).toLocaleDateString('pt-BR')}${g.subido_por ? ' · ' + g.subido_por.split('@')[0] : ''}</span>
+          <span class="chip c-cinza">${escR(g.competencia)}</span>
+          ${linkDaGuia(g)}
+          ${g.enviado_em ? `<span class="chip c-verde" title="para ${escR(g.enviado_para || '')}">✓ ${new Date(g.enviado_em).toLocaleDateString('pt-BR')}</span>` : ''}
+          <button class="btn-mini" data-env="${escR(g.id)}">${g.enviado_em ? 'Reenviar' : 'Enviar'}</button>
+          <span class="gd-meta">${new Date(g.criado_em).toLocaleDateString('pt-BR')}${g.subido_por ? ' · ' + escR(String(g.subido_por).split('@')[0]) : ''}</span>
         </div>`).join('');
       el.querySelectorAll('[data-env]').forEach(b => b.addEventListener('click', () => abrirEnvio(b.dataset.env)));
     }
@@ -1166,7 +1170,7 @@
         const { data, error } = await supabase.functions.invoke('arquivar-guia', {
           body: { acao: 'baixar', drive_file_id: envCtx.g.drive_file_id }
         });
-        if (error) throw new Error(erroEmPortugues(error));
+        if (error) throw new Error(await erroDaFuncao(error, data));
         if (data?.error) throw new Error(data.error);
         const bytes = Uint8Array.from(atob(data.base64), c => c.charCodeAt(0));
         const blob = new Blob([bytes], { type: data.mime || 'application/pdf' });
@@ -1260,7 +1264,7 @@
             subido_por: user ? user.email : null
           }
         });
-        if (error) throw new Error(erroEmPortugues(error));
+        if (error) throw new Error(await erroDaFuncao(error, data));
         if (data?.error) throw new Error(data.error);
         st.innerHTML = '<span class="gen-ok">✓ Arquivada no Drive:</span> <a href="' + data.file_url + '" target="_blank" rel="noopener" style="color:var(--brand-light);">abrir arquivo</a>' +
           (data.registro_ok ? '' : ' <span class="gen-err">(salvou no Drive, mas o registro no sistema falhou: ' + (data.registro_erro || '?') + ')</span>');

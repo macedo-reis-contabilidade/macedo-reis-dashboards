@@ -240,7 +240,7 @@
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
     import { hojeLocal, dataLocal, formatDocumento } from './assets/js/utils.js';   // dia no fuso local (toISOString é UTC)
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (19/12/2026, a regra 2f)
-    import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
+    import { erroEmPortugues, erroDaFuncao } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
     // pôr na carteira: a empresa que já está (a chave é a empresa) diz isso, e o resto em português
     const erroAoPor = e => e && e.code === '23505' ? 'Essa empresa já está na carteira.' : 'Não consegui pôr a empresa na carteira: ' + erroEmPortugues(e) + '. Tente de novo.';
     const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));   // texto do banco nunca vira HTML (o nome que veio do formulário público, por exemplo)
@@ -544,7 +544,7 @@
         const { data: drv, error } = await supabase.functions.invoke('registrar-processo-drive', {
           body: { acao: 'criar_pasta_cliente', cliente_id: clienteId, nome_cliente: nome }
         });
-        if (error) throw new Error(erroEmPortugues(error));
+        if (error) throw new Error(await erroDaFuncao(error, drv));
         // 'nome_processo é obrigatório' = edge implantada ainda é a v12, sem a ação nova
         if (drv?.error) throw new Error(drv.error === 'nome_processo é obrigatório' ? 'a função do Drive ainda não foi atualizada (deploy pendente)' : drv.error);
         const r = rows.find(x => x.cliente_id === clienteId);
