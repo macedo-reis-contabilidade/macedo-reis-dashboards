@@ -142,6 +142,8 @@
 
       <div id="caResumo" role="status" aria-live="polite" style="display:none;margin:0 0 14px;padding:9px 12px;border-radius:10px;font-size:13px;line-height:1.55;border:1px solid var(--line);"></div>
 
+      <div id="boFalha"></div>
+
       <div class="fa-focus" id="cards"></div>
 
       <div class="bo-tablewrap">
@@ -197,6 +199,7 @@ import { reajustesDoMes, marcarAplicados } from './assets/js/precificacao-cartei
 import { vencimentoDaCompetencia, diaDoContrato, COMPETENCIA_ISO } from './assets/js/tarefas-acoes.js';
 import { SOCIOS } from './assets/js/equipe.js';
 import { somaExtras as somaDosExtras, extrasAtivos, totalDoBoleto, valorParaTotal, conferirMes, resumoDaConferencia, mesBR } from './assets/js/boletos-conta-azul.js';
+import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';
 
 const $ = id => document.getElementById(id);
 const BRL = n => 'R$ ' + (Number(n)||0).toLocaleString('pt-BR',{minimumFractionDigits:2, maximumFractionDigits:2});
@@ -212,6 +215,11 @@ let clientesList=[];     // [{id,nome,doc}]
 let configMap={};        // cliente_id -> config
 let saidaMap=new Map();  // cliente_id -> 'AAAA-MM-DD', a saída registrada na Carteira (pra geração do mês e pra marca da linha)
 let rows=[];             // linhas da competência (objetos editáveis)
+// A leitura que falha não vira lista vazia (19/12/2026, a regra 2f): as linhas da tela são sempre as do mês em mesNaTela
+// (null = nenhum mês na tela), e sem o cadastro e a base (cadastroLido) a grade não abre — os nomes, a base de quem
+// entra no "Gerar mês" e o "Adicionar empresa" dependem deles
+let cadastroLido=false;
+let mesNaTela=null;
 
 // Quem saiu da carteira não entra no boleto — a partir do mês seguinte ao da saída (30/11/2026, pedido do Samuel: com a
 // saída marcada pra frente, o cliente sumia antes da hora; até ali, qualquer data de saída pulava, e por isso a saída só
@@ -241,14 +249,8 @@ let emailUsuario='';     // quem gera (marca o reajuste aplicado)
 const STATUS=[['a_emitir','A emitir'],['emitido','Emitido'],['enviado','Enviado'],['pago','Pago'],['cancelado','Cancelado']];
 
 async function init(){
-  try{
-    const u=await getCurrentUser();
-    emailUsuario = (u && u.email) || '';
-    if(u){ const n=u.user_metadata?.full_name || u.email?.split('@')[0] || 'Usuário';
-      $('userName').textContent=n; $('userAvatar').textContent=n.charAt(0).toUpperCase(); }
-  }catch(e){}
-  $('btnLogout').addEventListener('click', signOut);
-  await carregarClientesEConfig();
+  // o mês da tela vem primeiro (do endereço ou de hoje): o cadastro, a base, as saídas e os boletos do mês começam a vir junto
+  // com a leitura de quem entrou (19/12/2026, nas melhorias gerais: eram cinco idas ao banco em fila até a grade aparecer)
   const hj = new Date();
   $('comp').value = hj.getFullYear() + '-' + String(hj.getMonth() + 1).padStart(2, '0');
   // o "Abrir Boletos" do cartão do assistente abre no mês em que ele pôs a empresa (financeiro-boletos.html?competencia=AAAA-MM)
@@ -260,9 +262,22 @@ async function init(){
     const p = new Date(hj.getFullYear(), hj.getMonth() - 1, 1);
     $('comp').value = p.getFullYear() + '-' + String(p.getMonth() + 1).padStart(2, '0');
   }
-  await carregarMes();
-  conferirAoAbrir();
-  $('comp').addEventListener('change', async () => { await carregarMes(); conferirAoAbrir(); });
+  const dados = carregarClientesEConfig();
+  const doMes = lerMes($('comp').value);
+  try{
+    const u=await getCurrentUser();
+    emailUsuario = (u && u.email) || '';
+    if(u){ const n=u.user_metadata?.full_name || u.email?.split('@')[0] || 'Usuário';
+      $('userName').textContent=n; $('userAvatar').textContent=n.charAt(0).toUpperCase(); }
+  }catch(e){}
+  $('btnLogout').addEventListener('click', signOut);
+  // o "Tentar de novo" do aviso, e a internet que volta: o que falta (o cadastro e a base, depois o mês)
+  const tentarDeNovo = async () => { if(!cadastroLido) await carregarClientesEConfig(); if(await carregarMes()) conferirAoAbrir(); };
+  ouvirTentar($('boFalha'), tentarDeNovo);
+  window.addEventListener('online', () => { if($('boFalha').innerHTML) tentarDeNovo(); });
+  await dados;   // os nomes das empresas ordenam a grade
+  if(await carregarMes(doMes)) conferirAoAbrir();
+  $('comp').addEventListener('change', async () => { if(await carregarMes()) conferirAoAbrir(); });
   $('btnGerar').addEventListener('click', gerarMes);
   $('btnAdd').addEventListener('click', abrirAdd);
   $('ovClose').addEventListener('click', ()=>$('ov').classList.remove('open'));
@@ -294,33 +309,69 @@ async function init(){
 }
 
 async function carregarClientesEConfig(){
-  let from=0, lote=1000, all=[];
-  while(true){
-    const { data, error } = await supabase.from('clientes').select('id,nome_principal,documento,regime_tributario').order('nome_principal').range(from, from+lote-1);
-    if(error){ console.error(error); break; }
-    all=all.concat(data||[]);
-    if(!data || data.length<lote) break;
-    from+=lote;
-  }
-  clientesList = all.map(c=>({id:c.id, nome:c.nome_principal, doc:c.documento, regime:c.regime_tributario||''}));
+  // o cadastro, a base de cobrança e as saídas da carteira ao mesmo tempo (eram uma depois da outra)
+  const lerClientes = async () => {
+    let from=0, lote=1000, all=[];
+    while(true){
+      const { data, error } = await semRejeitar(supabase.from('clientes').select('id,nome_principal,documento,regime_tributario').order('nome_principal').range(from, from+lote-1));
+      if(error) return { erro: error };
+      all=all.concat(data||[]);
+      if(!data || data.length<lote) break;
+      from+=lote;
+    }
+    return { all };
+  };
+  const [cli, { data: cfg, error: eCfg }] = await Promise.all([
+    lerClientes(),
+    semRejeitar(supabase.from('cobrancas_config').select('*')),
+    carregarSaidas().catch(e => { console.warn('Saídas da carteira indisponíveis: ' + (e.message||e)); })   // sem elas, a grade abre sem a marca
+  ]);
+  // sem o cadastro ou a base, fica o que já estava (na abertura, nada: a grade mostra o aviso, nunca "(cliente removido)")
+  if(cli.erro || eCfg){ console.error(cli.erro || eCfg); return false; }
+  clientesList = cli.all.map(c=>({id:c.id, nome:c.nome_principal, doc:c.documento, regime:c.regime_tributario||''}));
   clientesMap = Object.fromEntries(clientesList.map(c=>[c.id,{nome:c.nome,doc:c.doc,regime:c.regime}]));
-  const { data: cfg } = await supabase.from('cobrancas_config').select('*');
   configMap = Object.fromEntries((cfg||[]).map(c=>[c.cliente_id,c]));
-  try { await carregarSaidas(); } catch(e) { console.warn('Saídas da carteira indisponíveis: ' + (e.message||e)); }   // sem elas, a grade abre sem a marca
+  cadastroLido = true;
+  return true;
 }
 
-async function carregarMes(){
+// a leitura começa na hora (a consulta do Supabase só sai no then), e nunca rejeita
+const lerMes = comp => semRejeitar(supabase.from('cobrancas_mensais').select('*').eq('competencia',comp));
+// doMes: a leitura do mês da tela, já começada (a abertura da tela); sem ela, lê agora. Devolve se o mês está na tela.
+async function carregarMes(doMes){
   const comp=$('comp').value;
   msg('Carregando…');
-  const { data, error } = await supabase.from('cobrancas_mensais').select('*').eq('competencia',comp);
-  if(error){ msg('Erro ao carregar: '+error.message); return; }
+  const { data, error } = await (doMes || lerMes(comp));
+  if(comp !== $('comp').value) return false;   // o mês mudou enquanto lia: quem trocou lê o dele
+  msg('');
+  if(error || !cadastroLido){
+    if(error) console.error(error);
+    // o mesmo mês já na tela: as linhas ficam, com o aviso de que podem estar desatualizadas
+    if(cadastroLido && mesNaTela === comp){ $('boFalha').innerHTML = avisoDaLeitura('os boletos', false); return true; }
+    // nada deste mês na tela: nem as linhas de outro mês nem o "Nenhuma cobrança nessa competência" — o aviso
+    rows=[]; mesNaTela=null;
+    $('tbody').innerHTML=''; $('empty').style.display='none';
+    updateCards(); atualizarResumo();
+    $('boFalha').innerHTML = avisoDaLeitura(cadastroLido ? 'os boletos de ' + mesBR(comp) : 'o cadastro e a base de cobrança', true);
+    return false;
+  }
+  $('boFalha').innerHTML='';
+  mesNaTela = comp;
   rows=(data||[]).map(r=>({...r, _dirty:false}));
   rows.sort((a,b)=> (clientesMap[a.cliente_id]?.nome||'').localeCompare(clientesMap[b.cliente_id]?.nome||''));
-  render(); msg('');
+  render();
+  return true;
+}
+// gerar, adicionar e o arquivo do Inter mexem no mês aberto: só com ele lido (as linhas são as dele)
+function mesAberto(oque){
+  if(cadastroLido && mesNaTela === $('comp').value) return true;
+  msg(`A lista do mês não abriu: clique em “Tentar de novo”, em cima, antes de ${oque}.`);
+  return false;
 }
 
 async function gerarMes(){
   const comp=$('comp').value;
+  if(!mesAberto('gerar o mês')) return;
   const btn=$('btnGerar'); btn.disabled=true; btn.innerHTML='<span class="spin"></span>Gerando…';
   try{
     const { data: cfg, error } = await supabase.from('cobrancas_config').select('*').eq('ativo',true);
@@ -331,15 +382,24 @@ async function gerarMes(){
     await carregarSaidas();
     // fonte viva: a última competência anterior à selecionada
     let fonte = {}, fonteComp = null;
-    const { data: ant } = await supabase.from('cobrancas_mensais')
+    // a leitura do mês de antes que falha para a geração (19/12/2026): sem ela, todo boleto nasceria com o valor da base,
+    // e não com o vivo do mês anterior, sem ninguém saber
+    const { data: ant, error: eAnt } = await supabase.from('cobrancas_mensais')
       .select('competencia').lt('competencia', comp)
       .order('competencia', {ascending:false}).limit(1);
+    if (eAnt) throw eAnt;
     if (ant && ant.length) {
       fonteComp = ant[0].competencia;
-      const { data: linhasAnt } = await supabase.from('cobrancas_mensais').select('*').eq('competencia', fonteComp);
+      const { data: linhasAnt, error: eLinhas } = await supabase.from('cobrancas_mensais').select('*').eq('competencia', fonteComp);
+      if (eLinhas) throw eLinhas;
       (linhasAnt||[]).forEach(l => { fonte[l.cliente_id] = l; });
     }
-    const existentes=new Set(rows.map(r=>r.cliente_id));
+    // quem já tem boleto no mês, pelo banco (19/12/2026): a tela pode estar atrás — outra pessoa gerou o mês com esta aberta
+    // —, e a empresa que já tinha boleto, contada como nova, levava o reajuste da Carteira marcado como aplicado sem ele
+    // entrar (o upsert não troca o que já existe) e o Conta Azul aplicado sozinho num boleto que podia ter ajuste à mão
+    const { data: jaTem, error: eJa } = await supabase.from('cobrancas_mensais').select('cliente_id').eq('competencia', comp);
+    if(eJa) throw eJa;
+    const existentes=new Set([...rows.map(r=>r.cliente_id), ...(jaTem||[]).map(x=>x.cliente_id)]);
     const novos=[];
     let copiados=0, daBase=0;
     let puladasSaida=0;
@@ -433,7 +493,7 @@ function render(){
     if(fs && r.status!==fs) return false;
     return true;
   });
-  $('empty').style.display = rows.length? 'none':'block';
+  $('empty').style.display = (rows.length || !mesNaTela) ? 'none' : 'block';   // o mês que não abriu não é "Nenhuma cobrança"
   let i=0;
   for(const r of vis){
     i++;
@@ -512,6 +572,8 @@ const somaExtras = r => somaDosExtras(r.itens_extras);
 const totalLinha = r => totalDoBoleto(r);
 
 function updateCards(){
+  // sem o mês lido, nada de zero: o traço no total e os cards fora (o aviso diz o porquê)
+  if(!mesNaTela){ $('cards').innerHTML=''; $('total').textContent='—'; return; }
   const honor=rows.reduce((s,r)=>s+(Number(r.valor)||0),0);
   const extras=rows.reduce((s,r)=>s+somaExtras(r),0);
   const total=honor+extras;
@@ -656,6 +718,7 @@ const ehMeiDe = id => String(clientesMap[id]?.regime || '').toUpperCase() === 'M
 // op.dados: o que a conferência ao abrir já leu (a janela não lê de novo se tem menos de 10 minutos); op.aplicarEm: os
 // cliente_id dos boletos que a geração acabou de criar (a janela aplica sozinha neles)
 async function abrirContaAzul(op = {}){
+  if(!mesAberto('conferir com o Conta Azul')) return;
   const pendentes = rows.filter(r => r._dirty || r._saving);
   for (const r of pendentes) await salvarLinha(r);
   if (rows.some(r => r._dirty)) { msg('Há valores que ainda não foram gravados: espere o "Salvo ✓" e confira de novo.'); return; }
@@ -729,7 +792,7 @@ function atualizarResumo(){
   el.querySelector('#caResumoVer').addEventListener('click', () => abrirContaAzul({ dados: c.dados }));
 }
 
-function abrirAdd(){ $('ovBusca').value=''; renderAddList(); $('ov').classList.add('open'); $('ovBusca').focus(); }
+function abrirAdd(){ if(!mesAberto('pôr uma empresa no mês')) return; $('ovBusca').value=''; renderAddList(); $('ov').classList.add('open'); $('ovBusca').focus(); }
 function renderAddList(){
   const q=($('ovBusca').value||'').toLowerCase().trim();
   const usados=new Set(rows.map(r=>r.cliente_id));
@@ -792,6 +855,7 @@ function cfgInter(v){
 function inMsg(t, tipo){ const el=$('inMsg'); if(!el) return; el.textContent=t||''; el.style.color = tipo==='err' ? 'var(--err)' : tipo==='ok' ? 'var(--ok)' : ''; }
 
 async function abrirInter(){
+  if(!mesAberto('montar o arquivo do Inter')) return;
   inter.gerado=null; inter.marcados=new Set(); inter.retorno=null; inter.formato='planilha';
   $('ovInter').classList.add('open');
   $('inBody').innerHTML='<div class="bo-msg"><span class="spin"></span>Carregando o cadastro…</div>';

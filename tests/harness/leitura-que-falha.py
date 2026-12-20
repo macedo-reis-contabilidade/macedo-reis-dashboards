@@ -62,6 +62,25 @@ SEMEAR = """
 })();
 """
 
+# os Boletos (o 20): duas empresas inventadas na base, uma com o boleto deste mês e do mês passado; a outra sem boleto (o
+# "Gerar mês" que rodasse a poria no mês)
+BOLETOS = """(() => {
+  const h = new Date(), mes = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  const comp = mes(h), antes = mes(new Date(h.getFullYear(), h.getMonth() - 1, 1));
+  const cob = (id, c) => ({ id, cliente_id: 'b1', competencia: c, valor: 400, vencimento: c + '-28', canal: 'whatsapp', contato_envio: '',
+    destino: '', responsavel: '', observacao: null, status: 'a_emitir', itens_extras: [] });
+  let db;
+  Object.defineProperty(window, '__mockDb', { configurable: true, get() { return db; }, set(v) {
+    db = v;
+    v.clientes = [{ id: 'b1', nome_principal: 'EMPRESA DO BOLETO LTDA', documento: '11.222.333/0001-81', regime_tributario: 'SIMPLES NACIONAL' },
+                  { id: 'b2', nome_principal: 'OUTRA EMPRESA LTDA', documento: '22.333.444/0001-90', regime_tributario: 'SIMPLES NACIONAL' }];
+    v.cobrancas_config = ['b1', 'b2'].map(k => ({ id: 'g' + k, cliente_id: k, valor_base: 400, dia_vencimento: 10, canal: 'whatsapp', contato_envio: '', destino: '', responsavel: '', ativo: true }));
+    v.cobrancas_mensais = [cob('m1', comp), cob('m0', antes)];
+    v.carteira_info = []; v.revisoes_honorario = []; v.ca_vendas_lancadas = [];
+  } });
+  window.__mockInvoke = async () => ({ data: null, error: { message: 'fora do teste' } });
+})();"""
+
 falhas = 0
 def ok(cond, msg):
     global falhas
@@ -397,6 +416,49 @@ def main():
         p.click('#grupos [data-tentar-leitura]')
         p.wait_for_function("() => !document.querySelector('#grupos .leitura-falha') && document.getElementById('grupos').textContent.trim().length > 0", timeout=8000)
         ok(True, '19. com o banco de volta, a lista das rotinas')
+        p.close()
+
+        print('20. Os Boletos')
+        def pagina_boletos(erro):
+            q = b.new_page(viewport={'width': 1500, 'height': 1000})
+            q.on('pageerror', lambda e: ERROS.append(str(e)))
+            q.add_init_script("(() => { const g = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return String(k).startsWith('mr_tour_') ? 'ok' : g.call(this, k); }; })()")
+            q.add_init_script(BOLETOS)
+            if erro: q.add_init_script('window.__mockErroTabela = ' + erro + ';')
+            return q
+        p = pagina_boletos("{ cobrancas_mensais: 'sem rede (teste)' }")
+        p.goto(base + 'financeiro-boletos.html')
+        p.wait_for_selector('#boFalha .leitura-falha', timeout=8000)
+        comp = p.input_value('#comp')
+        t = texto(p, '#boFalha')
+        ok(f'Não consegui ler os boletos de {comp[5:7]}/{comp[:4]} agora.' in t, f'20. o aviso, com o mês ({t[:70]})')
+        ok(p.locator('#tbody tr').count() == 0 and not p.is_visible('#empty'), '20. sem linhas e sem o "Nenhuma cobrança nessa competência"')
+        ok(texto(p, '#total') == '—' and not p.query_selector('#cards .fa-focus-card'), f'20. o total com o traço e sem os cards com zero ({texto(p, "#total")})')
+        p.click('#btnGerar')
+        p.wait_for_function("() => (document.getElementById('msg').textContent || '').includes('A lista do mês não abriu')", timeout=5000)
+        ok(p.evaluate('() => window.__mockDb.cobrancas_mensais.length') == 2, '20. o "Gerar mês" não gera com a lista que não abriu')
+        p.evaluate('() => { window.__mockErroTabela = null; }')
+        p.click('#boFalha [data-tentar-leitura]')
+        p.wait_for_function("() => document.querySelectorAll('#tbody tr').length > 0", timeout=8000)
+        ok(not p.query_selector('#boFalha .leitura-falha') and texto(p, '#total') != '—', f'20. com o banco de volta, a grade ({p.locator("#tbody tr").count()} linha), e o aviso some')
+        p.evaluate("() => { window.__mockErroTabela = { cobrancas_mensais: 'sem rede (teste)' }; }")
+        p.click('#btnGerar')
+        p.wait_for_function("() => (document.getElementById('msg').textContent || '').includes('Erro ao gerar')", timeout=5000)
+        ok(p.evaluate('() => window.__mockDb.cobrancas_mensais.length') == 2, '20. sem ler os boletos do banco, o "Gerar mês" para, e não gera com os valores da base')
+        p.evaluate("() => { window.__mockErroTabela = { cobrancas_mensais: 'sem rede (teste)' }; const c = document.getElementById('comp'); const [a, m] = c.value.split('-').map(Number); const d = new Date(a, m - 2, 1); c.value = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); c.dispatchEvent(new Event('change')); }")
+        p.wait_for_selector('#boFalha .leitura-falha', timeout=8000)
+        ok(p.locator('#tbody tr').count() == 0 and texto(p, '#total') == '—', '20. trocando pro mês que não abre, as linhas do mês de antes saem (não ficam como se fossem dele)')
+        p.close()
+        p = pagina_boletos("{ clientes: 'sem rede (teste)' }")
+        p.goto(base + 'financeiro-boletos.html')
+        p.wait_for_selector('#boFalha .leitura-falha', timeout=8000)
+        t = texto(p, '#boFalha')
+        ok('Não consegui ler o cadastro e a base de cobrança agora.' in t, f'20. sem o cadastro, o aviso ({t[:70]})')
+        ok('cliente removido' not in texto(p, '#tbody') and p.locator('#tbody tr').count() == 0, '20. e nunca "(cliente removido)" nas linhas')
+        p.evaluate('() => { window.__mockErroTabela = null; }')
+        p.click('#boFalha [data-tentar-leitura]')
+        p.wait_for_function("() => (document.getElementById('tbody').textContent || '').includes('EMPRESA DO BOLETO')", timeout=8000)
+        ok(not p.query_selector('#boFalha .leitura-falha'), '20. com o banco de volta, o cadastro e a grade com o nome')
         p.close()
         b.close()
     srv.shutdown()
