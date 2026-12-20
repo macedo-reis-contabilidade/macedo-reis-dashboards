@@ -41,6 +41,8 @@
     .pn-anel-t { font-size:.78rem; color:var(--text-muted); }
     .pn-anel-n { font-weight:700; font-size:1.3rem; letter-spacing:-.02em; line-height:1.15; margin:2px 0 4px; }
     .pn-anel-s { font-size:.84rem; color:var(--sol); font-weight:600; }
+    /* o placar da semana (20/12/2026, assets/js/placar.js): quantas quem entrou concluiu nesta semana, e na passada */
+    .pn-anel-w { font-size:.78rem; color:var(--text-muted); margin-top:6px; font-variant-numeric:tabular-nums; }
     .dashboard-grid { grid-template-columns:repeat(3, minmax(0, 1fr)); }
     @media (max-width: 980px) { .pn-hero { grid-template-columns:1fr; } .dashboard-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
     @media (max-width: 640px) { .pn-hero h1 { font-size:2rem; } .dashboard-grid { grid-template-columns:1fr; } }
@@ -102,7 +104,7 @@
             <circle id="pnAnelArco" cx="42" cy="42" r="30" fill="none" stroke="url(#pnAnelCor)" stroke-width="9" stroke-linecap="round" stroke-dasharray="0 189" transform="rotate(-90 42 42)"/>
             <text class="pn-anel-pct" id="pnAnelPct" x="42" y="48" text-anchor="middle">0%</text>
           </svg>
-          <div><div class="pn-anel-t">Seu dia</div><div class="pn-anel-n" id="pnAnelN"></div><div class="pn-anel-s" id="pnAnelS"></div></div>
+          <div><div class="pn-anel-t">Seu dia</div><div class="pn-anel-n" id="pnAnelN"></div><div class="pn-anel-s" id="pnAnelS"></div><div class="pn-anel-w" id="pnAnelW" hidden></div></div>
         </a>
       </section>
 
@@ -216,6 +218,7 @@
     import { nomePorEmail, SOCIOS } from './assets/js/equipe.js';
     import { dataPorExtenso, saudacaoDaHora, fraseDoDia, textoDoAnel, lerDia } from './assets/js/painel-dia.js';
     import { lerSequencia, sequenciaDeDias, chipDaSequencia } from './assets/js/sequencia.js';   // os dias zerados seguidos (20/12/2026)
+    import { lerPlacar, linhaDoPainel } from './assets/js/placar.js';   // o placar da semana (20/12/2026)
 
     const HOJE = new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD local
 
@@ -224,7 +227,7 @@
     // "meus" do cartão do vigia; as mensagens, o número da aba Equipe do balão (evento "mr:aba-contador").
     const $ = id => document.getElementById(id);
     // pessoa: o nome de quem entrou como está nas tarefas (o da equipe); nome: o da saudação; dia: undefined = lendo, null = não leu
-    const abertura = { email: '', pessoa: null, nome: '', socio: false, dia: undefined, vigia: 0, equipe: 0, seq: null, lidoEm: 0, vez: 0 };
+    const abertura = { email: '', pessoa: null, nome: '', socio: false, dia: undefined, vigia: 0, equipe: 0, seq: null, placar: null, lidoEm: 0, vez: 0 };
     const VOLTA_DO_ANEL = 2 * Math.PI * 30;
 
     function saudar() {
@@ -276,11 +279,13 @@
       // o anel do dia
       const anel = $('pnAnel');
       if (c) {
-        const t = textoDoAnel(c), arco = $('pnAnelArco');
+        const t = textoDoAnel(c), arco = $('pnAnelArco'), semana = linhaDoPainel(abertura.placar);
         $('pnAnelN').textContent = t.titulo;
         $('pnAnelS').textContent = t.detalhe;
+        $('pnAnelW').textContent = semana || '';
+        $('pnAnelW').hidden = !semana;
         $('pnAnelPct').textContent = c.total ? c.pct + '%' : '—';
-        anel.setAttribute('aria-label', 'Seu dia: ' + t.titulo + (c.total ? ' (' + c.pct + '%), ' : ' ') + t.detalhe + '. Abrir a Agenda');
+        anel.setAttribute('aria-label', 'Seu dia: ' + t.titulo + (c.total ? ' (' + c.pct + '%), ' : ' ') + t.detalhe + '.' + (semana ? ' ' + semana + '.' : '') + ' Abrir a Agenda');
         arco.style.visibility = c.feitas ? 'visible' : 'hidden';
         const novo = anel.hidden;
         anel.hidden = false;
@@ -307,15 +312,19 @@
     async function lerAbertura() {
       const vez = ++abertura.vez;
       abertura.lidoEm = Date.now();
-      // a sequência vem por conta própria (lê os últimos 4 meses): a abertura não espera por ela
+      // a sequência (lê os últimos 4 meses) e o placar da semana vêm por conta própria: a abertura não espera por eles
       const seqP = abertura.pessoa ? lerSequencia(supabase, { pessoa: abertura.pessoa, hoje: HOJE }) : Promise.resolve(null);
+      const placarP = abertura.pessoa && abertura.email ? lerPlacar(supabase, { email: abertura.email, hoje: HOJE }) : Promise.resolve(null);
       const [dia, vigia] = abertura.pessoa ? await Promise.all([lerDia(supabase, { pessoa: abertura.pessoa, socio: abertura.socio }), contarVigia()]) : [null, 0];
       if (vez !== abertura.vez) return;   // outra leitura saiu depois desta: vale a mais nova
       abertura.dia = dia; abertura.vigia = vigia;
       desenharAbertura();
-      const seq = await seqP;
+      const [seq, placar] = await Promise.all([seqP, placarP]);
       if (vez !== abertura.vez) return;
-      if (seq) { abertura.seq = seq; desenharAbertura(); }   // a que falha fica com a de antes (ou sem o número)
+      // a que falha fica com a de antes (ou sem o número)
+      if (seq) abertura.seq = seq;
+      if (placar) abertura.placar = placar;
+      if (seq || placar) desenharAbertura();
     }
     // o número das mensagens vem do balão (a aba Equipe); o que muda nas tarefas pelo assistente refaz a conta; e a tela
     // que ficou aberta em segundo plano confere de novo quando volta pra frente (a saudação e a data também)

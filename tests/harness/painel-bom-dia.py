@@ -141,7 +141,11 @@ def main():
         an = a['anel']
         ok(an is not None and an['pct'] == '40%' and an['n'] == '2 de 5 feitas' and an['s'] == 'rotinas 1 de 2', f'o anel: {an and (an["pct"], an["n"], an["s"])}')
         ok(an is not None and an['arcoVisivel'] and abs(an['arco'][0] - 75.4) < 0.2 and abs(an['arco'][1] - 188.5) < 0.2, f'o arco do anel em 40% da volta ({an and an["arco"]})')
-        ok(an is not None and an['href'] == 'agenda.html' and an['rotulo'] == 'Seu dia: 2 de 5 feitas (40%), rotinas 1 de 2. Abrir a Agenda', f'o anel leva à Agenda e diz o que mostra ("{an and an["rotulo"]}")')
+        # o placar da semana (20/12/2026, assets/js/placar.js) chega por conta própria, embaixo do anel e no rótulo dele
+        p.wait_for_function("() => !document.getElementById('pnAnelW').hidden", timeout=6000)
+        rot = p.get_attribute('#pnAnel', 'aria-label')
+        ok(an is not None and an['href'] == 'agenda.html' and rot == 'Seu dia: 2 de 5 feitas (40%), rotinas 1 de 2. 1 concluída nesta semana. Abrir a Agenda', f'o anel leva à Agenda e diz o que mostra, com o placar da semana ("{rot}")')
+        ok(p.text_content('#pnAnelW') == '1 concluída nesta semana', f'o placar embaixo do anel ("{p.text_content("#pnAnelW")}")')
         ok(a['agenda'] == {'texto': '3 pra hoje', 'classe': 'badge card-status st-open', 'b': '3'}, f'o card da Agenda: {a["agenda"]}')
         ok(p.evaluate("() => document.querySelector('.pn-hero').getBoundingClientRect().bottom < document.querySelector('.dashboard-grid').getBoundingClientRect().top") , 'a abertura fica acima dos cards')
         ok(p.evaluate("() => getComputedStyle(document.querySelector('.dashboard-grid')).gridTemplateColumns.split(' ').length") == 3, 'os cards em três colunas')
