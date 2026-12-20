@@ -3,7 +3,7 @@
 // teste dele (tests/cliente-cadastro.test.mjs); a tela, no tests/harness/busca-geral.py.
 // Rodar com: node tests/busca-geral.test.mjs
 import { readFileSync, existsSync } from 'node:fs';
-import { catalogoDeTelas, acharTelas, recentesDaBusca, normalizar, TELAS_DO_PAINEL, PALAVRAS } from '../assets/js/busca-geral.js';
+import { catalogoDeTelas, acharTelas, recentesDaBusca, normalizar, TELAS_DO_PAINEL, PALAVRAS, ACOES, acharAcoes, setorDaPagina, textoDoCriado } from '../assets/js/busca-geral.js';
 import { PAINEIS } from '../assets/js/modulos.js';
 
 const RAIZ = new URL('../', import.meta.url);
@@ -74,6 +74,36 @@ chk('sem a tela de agora', recentesDaBusca(lista, cat, { aqui: 'financeiro-bolet
 chk('sem a ficha de agora, com as outras fichas', (() => { const r = recentesDaBusca(lista, cat, { aqui: 'clientes/editar.html', aquiId: ID }); return !r.some(x => x.href.endsWith(ID)) && r.some(x => x.href.endsWith(ID2)); })());
 chk('no máximo n', recentesDaBusca(lista, cat, { n: 2 }).length === 2);
 chk('lista vazia ou nula', recentesDaBusca([], cat).length === 0 && recentesDaBusca(null, cat).length === 0);
+
+console.log('as ações (20/12/2026)');
+const ids = l => l.map(a => a.id).join('|');
+chk('"nova": a tarefa nova', ids(acharAcoes('nova')) === 'nova-tarefa', acharAcoes('nova'));
+chk('"criar" e "lembrete" também', ids(acharAcoes('criar')) === 'nova-tarefa' && ids(acharAcoes('lembrete')) === 'nova-tarefa');
+chk('"tarefas" (o plural é das telas) não', !acharAcoes('tarefas').length, acharAcoes('tarefas'));
+chk('"atrasadas": a revisão', ids(acharAcoes('atrasadas')) === 'atrasadas');
+chk('"vigia", "chat", "senha"', ids(acharAcoes('vigia')) === 'vigia' && ids(acharAcoes('chat')) === 'chat' && ids(acharAcoes('senha')) === 'senha');
+chk('"Trocar  a SENHA" (maiúscula, espaço a mais)', ids(acharAcoes('Trocar  a SENHA')) === 'senha');
+chk('o tema diz o outro: no escuro, "Tema claro"', acharAcoes('tema')[0].nome === 'Tema claro' && acharAcoes('tema', { tema: 'claro' })[0].nome === 'Tema escuro');
+chk('"escuro" acha o tema', ids(acharAcoes('escuro')) === 'tema');
+chk('uma letra só, nada (a, t)', !acharAcoes('a').length && !acharAcoes(' t ').length);
+chk('o que não existe, nada', !acharAcoes('xyzzy').length && !acharAcoes('').length && !acharAcoes(null).length);
+chk('cada ação com o nome e o que faz', ACOES.every(a => a.id && a.det && (a.nome || a.id === 'tema')));
+chk('o endereço de outra aba é um arquivo do site', ACOES.filter(a => a.href).every(a => existsSync(new URL(a.href.split('?')[0], RAIZ))), ACOES.map(a => a.href));
+console.log('o setor da tarefa nova pela tela');
+chk('os Boletos: financeiro', setorDaPagina('financeiro-boletos.html') === 'financeiro');
+chk('o hub do DP e as telas dele: dp', setorDaPagina('dp.html') === 'dp' && setorDaPagina('dp-folha.html') === 'dp');
+chk('a ficha da empresa: clientes', setorDaPagina('clientes/editar.html') === 'clientes');
+chk('o Fator R: contábil', setorDaPagina('fator-r.html') === 'contabil');
+chk('a Agenda, o Painel e o resto: geral', setorDaPagina('agenda.html') === 'geral' && setorDaPagina('index.html') === 'geral' && setorDaPagina('relatorios-vivos.html') === 'geral' && setorDaPagina('') === 'geral');
+// os setores do formulário, lidos do arquivo (o nova-tarefa.js importa o Supabase, que não roda aqui)
+const blocoSetores = readFileSync(new URL('assets/js/nova-tarefa.js', RAIZ), 'utf8').match(/export const SETORES = \[([\s\S]*?)\];/)[1];
+const validos = new Set([...blocoSetores.matchAll(/\['([a-z]+)',/g)].map(m => m[1]));
+chk('todo setor que sai é um do formulário', ['financeiro-boletos.html', 'dp.html', 'clientes/index.html', 'fator-r.html', 'fiscal-reforma.html', 'comercial-carteira.html', 'societario-alvaras.html', 'irpf-declaracoes.html', 'gestao.html', 'agenda.html'].every(p => validos.has(setorDaPagina(p))));
+console.log('o aviso de criada');
+chk('uma tarefa', textoDoCriado('tarefa', 1) === 'Tarefa criada.');
+chk('uma por empresa', textoDoCriado('tarefa', 3) === '3 tarefas criadas, uma por empresa.');
+chk('a rotina e a recorrente', textoDoCriado('rotina', 1) === 'Rotina criada.' && textoDoCriado('recorrente', 1) === 'Tarefa recorrente criada.' && textoDoCriado('recorrente', 2) === '2 tarefas recorrentes criadas, uma por empresa.');
+chk('sem o número, uma', textoDoCriado('tarefa') === 'Tarefa criada.');
 
 console.log(falhas ? `\n${falhas} FALHA(S)` : '\nTudo certo.');
 process.exit(falhas ? 1 : 0);

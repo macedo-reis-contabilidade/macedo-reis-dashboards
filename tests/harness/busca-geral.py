@@ -17,6 +17,9 @@ Confere:
   7. a última linha procura o que foi digitado na Ajuda (ajuda.html?q=): a Ajuda abre com a busca feita, cada palavra em
      qualquer ordem; até 6 achadas, as respostas abertas, mais que isso a lista e o número;
   8. o celular (390 px): o botão só com a lupa, a janela cabe na tela e nada passa da largura, nos dois temas;
+  9. as ações (20/12/2026): "nova" acha a tarefa nova, o Enter abre o formulário com o setor da tela (o DP), criada a
+     tarefa, o aviso embaixo e o "mr:tarefas-mudaram"; "tema" troca o tema e volta; "senha" leva à troca, com a volta
+     pra esta tela; "chat" pede a aba Equipe do balão;
 e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -97,7 +100,9 @@ def main():
         ok(p.evaluate("() => document.activeElement && document.activeElement.id") == 'buBusca', 'com o foco no campo')
         ok(p.evaluate("() => document.documentElement.classList.contains('com-busca')"), 'a tela atrás não rola')
         nota = p.inner_text('.bu-nota')
-        ok('Digite o nome de uma tela' in nota and not opcoes(p), f'sem nada aberto antes, o convite ({nota[:50]!r})')
+        o = opcoes(p)
+        ok('Digite o nome de uma tela' in nota and 'ou uma ação' in nota and [x[0] for x in o] == ['Nova tarefa'] and grupos(p) == ['Ações'],
+           f'sem nada aberto antes, o convite e a tarefa nova ({nota[:50]!r}, {[x[0] for x in o]})')
 
         print('2. Digitar, as setas e o Enter')
         digitar(p, 'bol')
@@ -124,7 +129,7 @@ def main():
         p.click('.tb-busca')
         p.wait_for_timeout(150)
         o = opcoes(p)
-        ok(grupos(p) == ['Abertas por último'], f'sem nada digitado, as abertas por último ({grupos(p)})')
+        ok(grupos(p) == ['Abertas por último', 'Ações'] and o[-1][0] == 'Nova tarefa', f'sem nada digitado, as abertas por último e, depois, a tarefa nova ({grupos(p)})')
         ok(o and o[0][0] == 'Painel central' and o[0][1].startswith('hoje, às'), f'o Painel central, com a hora ({o[:1]})')
         ok(not any(x[0] == 'Boletos' for x in o), 'sem a tela de agora')
 
@@ -229,6 +234,61 @@ def main():
             larg = p.evaluate('() => [document.documentElement.scrollWidth, innerWidth]')
             ok(larg[0] <= larg[1], f'{tema}: nada passa da largura com a busca aberta ({larg})')
             p.close(); cx.close()
+
+        print('9. As ações')
+        cx = contexto(b, erros=erros, antes="window.__eventosBusca = []; ['mr:tarefas-mudaram', 'mr:abrir-aba'].forEach(n => window.addEventListener(n, e => window.__eventosBusca.push({ n, d: e.detail || null })));")
+        p = abrir(cx, base, 'dp.html')
+        p.keyboard.press('Control+k'); p.wait_for_timeout(150)
+        digitar(p, 'nova')
+        o = opcoes(p)
+        ok('Ações' in grupos(p) and any(x[0] == 'Nova tarefa' and x[1] == 'criar uma tarefa sem sair desta tela' for x in o), f'"nova": a tarefa nova, nas ações ({o})')
+        idx = [x[0] for x in o].index('Nova tarefa')
+        for _ in range(idx): p.keyboard.press('ArrowDown')
+        p.keyboard.press('Enter')
+        p.wait_for_selector('#ntOverlay.is-open', timeout=6000)
+        ok(not aberta(p) and p.input_value('#ntSetor') == 'dp', f'o Enter abre o formulário da tarefa nova, com o setor da tela ({p.input_value("#ntSetor")})')
+        p.wait_for_timeout(120)
+        ok(p.evaluate("() => document.activeElement && document.activeElement.id") == 'ntTitulo', 'com o foco no título')
+        p.fill('#ntTitulo', 'Ligar pro cliente sobre a folha (teste da busca)')
+        p.click('#ntSalvar')
+        p.wait_for_selector('.bu-feito:not([hidden])', timeout=6000)
+        ok(p.inner_text('.bu-feito').strip() == 'Tarefa criada.' and p.get_attribute('.bu-feito', 'role') == 'status', f'criada: o aviso embaixo ({p.inner_text(".bu-feito")!r})')
+        t = p.evaluate("() => window.__mockDb.tarefas.filter(x => x.titulo === 'Ligar pro cliente sobre a folha (teste da busca)').map(x => ({ setor: x.setor, prazo: x.prazo, status: x.status }))")
+        ok(len(t) == 1 and t[0]['setor'] == 'dp', f'a tarefa no banco, do DP ({t})')
+        ok(any(e['n'] == 'mr:tarefas-mudaram' for e in p.evaluate('() => window.__eventosBusca')), 'e as telas abertas ficam sabendo (mr:tarefas-mudaram)')
+        cor = p.evaluate("() => { const e = document.querySelector('.bu-feito'), r = e.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), innerWidth / 2, Math.round(r.bottom), innerHeight]; }")
+        ok(abs(cor[0] - cor[1]) <= 2 and cor[2] <= cor[3], f'o aviso no meio, embaixo ({cor})')
+
+        p.keyboard.press('Control+k'); p.wait_for_timeout(150)
+        digitar(p, 'tema')
+        o = opcoes(p)
+        ok(o and o[0][0] == 'Tema claro', f'"tema" no escuro: "Tema claro" ({o[:1]})')
+        p.keyboard.press('Enter'); p.wait_for_timeout(150)
+        ok(p.evaluate("() => document.documentElement.getAttribute('data-theme') === 'light' && localStorage.getItem('mr_tema') === 'claro'") and not aberta(p), 'o Enter troca pro claro e fecha a busca')
+        p.keyboard.press('Control+k'); p.wait_for_timeout(150)
+        digitar(p, 'tema')
+        ok(opcoes(p)[0][0] == 'Tema escuro', 'no claro, "Tema escuro"')
+        p.keyboard.press('Enter'); p.wait_for_timeout(150)
+        ok(p.evaluate("() => !document.documentElement.hasAttribute('data-theme') && localStorage.getItem('mr_tema') === 'escuro'"), 'e volta pro escuro')
+        np = len(cx.pages)
+        p.keyboard.press('Control+k'); p.wait_for_timeout(150)
+        digitar(p, 'tema')
+        p.keyboard.press('Control+Enter'); p.wait_for_timeout(300)
+        ok(len(cx.pages) == np and p.evaluate("() => document.documentElement.getAttribute('data-theme') === 'light'"), 'o Ctrl+Enter no tema troca aqui mesmo, sem abrir a mesma tela noutra aba')
+        p.keyboard.press('Control+k'); p.wait_for_timeout(150)
+        digitar(p, 'tema')
+        p.keyboard.press('Enter'); p.wait_for_timeout(150)
+
+        p.keyboard.press('Control+k'); p.wait_for_timeout(150)
+        digitar(p, 'senha')
+        o = opcoes(p)
+        s0 = [x for x in o if x[0] == 'Trocar a minha senha']
+        ok(s0 and 'login.html?trocar=1&redirect=' in s0[0][3] and 'dp.html' in s0[0][3], f'"senha": a troca da senha, que volta pra esta tela ({s0[:1]})')
+        digitar(p, 'chat')
+        p.keyboard.press('Enter'); p.wait_for_timeout(300)
+        ev = [e for e in p.evaluate('() => window.__eventosBusca') if e['n'] == 'mr:abrir-aba']
+        ok(ev and ev[0]['d'] and ev[0]['d'].get('aba') == 'equipe' and not aberta(p), f'"chat": pede a aba Equipe do balão ({ev[:1]})')
+        p.close(); cx.close()
 
         b.close()
     srv.shutdown()

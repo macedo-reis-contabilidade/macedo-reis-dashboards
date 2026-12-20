@@ -306,6 +306,10 @@ html.com-busca { overflow: hidden; }
 .bu-nota[hidden] { display: none; }
 .bu-pe { flex: none; display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 8px 16px; border-top: 1px solid var(--border-soft); font-size: 0.75rem; color: var(--text-dim); }
 @media (max-width: 640px) { .bu-ov { padding-top: 8px; } .bu-pe { display: none; } }
+/* o aviso das ações da busca (20/12/2026: "Tarefa criada."), embaixo, no meio — o canto direito é do assistente */
+.bu-feito { position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 8700; max-width: min(440px, calc(100vw - 32px)); padding: 11px 16px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--ok) 60%, transparent); background: var(--surface); color: var(--text); font-size: 13.5px; line-height: 1.45; box-shadow: 0 12px 32px rgba(0, 0, 0, .28); }
+.bu-feito[hidden] { display: none; }
+@media print { .bu-feito { display: none !important; } }
 /* a barra do alto no celular (19/12/2026): a marca, o tema, o nome de quem entrou e o Sair numa linha só, sem a tela
    inteira rolar de lado. Até 560 px o nome encurta com reticências e, até 480 px, fica só a inicial (o clique segue
    trocando a senha) */

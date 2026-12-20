@@ -11,9 +11,13 @@
 //     primeiro), e a empresa abre na ficha;
 //   - sem nada digitado, as telas e as fichas abertas por último neste navegador (assets/js/recentes.js);
 //   - com algo digitado, a última linha é sempre "Procurar … na Ajuda" (ajuda.html?q=…, linkDaAjuda), que abre a Ajuda
-//     com a busca dela feita: o "como troco a senha" que não é tela nem empresa tem onde ir.
+//     com a busca dela feita: o "como troco a senha" que não é tela nem empresa tem onde ir;
+//   - as ações (20/12/2026, ACOES): a tarefa nova sem sair da tela (o formulário de sempre, nova-tarefa.js, com o setor
+//     da tela; criada, o aviso embaixo e o "mr:tarefas-mudaram"), as atrasadas e os avisos do vigia (o assistente), o chat
+//     da equipe, o tema e a senha. A tarefa nova também aparece sem nada digitado, depois das abertas por último.
 // As setas andam, o Enter abre (com o Ctrl, em outra aba), o Esc fecha; o clique é um link de verdade (o botão do meio e
-// o Ctrl+clique abrem em outra aba). Só lê; nada é gravado. O que vem do banco (o nome da empresa) entra como texto.
+// o Ctrl+clique abrem em outra aba). A busca só lê: quem grava é o formulário da tarefa nova. O que vem do banco (o nome da
+// empresa) entra como texto.
 // A janela nasce no primeiro clique: a tela que nunca abre a busca não tem nada além do botão.
 // Testes: tests/busca-geral.test.mjs e tests/harness/busca-geral.py.
 // =====================================================================
@@ -115,6 +119,44 @@ export function acharTelas(catalogo, digitado, limite = 6) {
   return achadas.sort((a, b) => (b.ponto - a.ponto) || (a.i - b.i)).slice(0, limite).map(x => x.t);
 }
 
+// as ações (20/12/2026, nas melhorias que o Samuel pediu): o que se faz de qualquer tela, sem ir até a tela certa — a
+// tarefa nova (o formulário de sempre, nova-tarefa.js), as atrasadas e os avisos do vigia (o assistente), o chat da equipe,
+// o tema e a senha. Achadas como as telas (cada palavra digitada é o começo de uma palavra do nome ou das palavras a mais),
+// com duas letras ou mais. O href é o caminho de quem abre em outra aba (o Ctrl+clique); sem ele, a própria tela
+export const ACOES = [
+  { id: 'nova-tarefa', nome: 'Nova tarefa', det: 'criar uma tarefa sem sair desta tela', palavras: 'criar adicionar incluir lembrete afazer pendencia', href: 'agenda.html' },
+  { id: 'atrasadas', nome: 'Revisar as minhas atrasadas', det: 'com o assistente, uma por uma', palavras: 'atrasos vencidas pendentes', href: 'agenda.html' },
+  { id: 'vigia', nome: 'Os meus avisos do vigia', det: 'o que o sistema achou pra você conferir', palavras: 'alertas achados pendencias', href: 'index.html?vigia=meus' },
+  { id: 'chat', nome: 'Chat da equipe', det: 'as conversas do escritório', palavras: 'mensagens conversas recado beep', href: '' },
+  { id: 'tema', nome: '', det: 'as cores do sistema, neste navegador', palavras: 'tema cores claro escuro modo noturno', href: '' },
+  { id: 'senha', nome: 'Trocar a minha senha', det: 'a senha de entrar no sistema', palavras: 'mudar alterar', href: '' },
+];
+const nomeDaAcao = (a, tema) => a.id === 'tema' ? (tema === 'claro' ? 'Tema escuro' : 'Tema claro') : a.nome;
+export function acharAcoes(digitado, { tema = 'escuro' } = {}) {
+  const q = normalizar(digitado);
+  if (q.replace(/ /g, '').length < 2) return [];
+  const qs = q.split(' ');
+  return ACOES.map(a => ({ a, nome: nomeDaAcao(a, tema) }))
+    .filter(({ a, nome }) => { const ws = normalizar(nome + ' ' + a.palavras).split(' '); return qs.every(p => ws.some(w => w.startsWith(p))); })
+    .map(({ a, nome }) => ({ id: a.id, nome, det: a.det, href: a.href }));
+}
+// o setor da tarefa nova pela tela de onde ela é criada (a regra do assistente, setorDaTela): os Boletos dão "financeiro";
+// a Agenda e o Painel, "geral"
+export function setorDaPagina(p) {
+  const c = String(p || '');
+  if (c.startsWith('clientes/')) return 'clientes';
+  if (c === 'fator-r.html') return 'contabil';
+  const m = /^(dp|fiscal|contabil|financeiro|comercial|societario|irpf|gestao)[-.]/.exec(c);
+  return m ? m[1] : 'geral';
+}
+// o aviso de quando a tarefa nova foi criada
+export function textoDoCriado(tipo, n) {
+  const k = Math.max(1, Math.round(Number(n) || 1));
+  if (tipo === 'rotina') return 'Rotina criada.';
+  if (tipo === 'recorrente') return k === 1 ? 'Tarefa recorrente criada.' : k + ' tarefas recorrentes criadas, uma por empresa.';
+  return k === 1 ? 'Tarefa criada.' : k + ' tarefas criadas, uma por empresa.';
+}
+
 // sem nada digitado: as telas da busca e as fichas abertas por último, sem a tela de agora (nem a ficha de agora)
 export function recentesDaBusca(lista, catalogo, { aqui = null, aquiId = null, n = 6 } = {}) {
   const porHref = new Map(catalogo.map(t => [t.href, t]));
@@ -157,8 +199,8 @@ export function iniciarBusca({ supabase = null, email = '' } = {}) {
   const atalho = ehMac() ? '⌘K' : 'Ctrl K';
   const b = criar('button', 'tb-busca');
   b.type = 'button';
-  b.title = 'Buscar uma tela ou uma empresa (' + (ehMac() ? '⌘K' : 'Ctrl+K') + ')';
-  b.setAttribute('aria-label', 'Buscar uma tela ou uma empresa');
+  b.title = 'Buscar uma tela, uma empresa ou uma ação (' + (ehMac() ? '⌘K' : 'Ctrl+K') + ')';
+  b.setAttribute('aria-label', 'Buscar uma tela, uma empresa ou uma ação');
   b.setAttribute('aria-keyshortcuts', 'Control+K Meta+K');
   b.setAttribute('aria-haspopup', 'dialog');
   b.innerHTML = LUPA;
@@ -182,21 +224,21 @@ function montar(ctx) {
   const caixa = criar('div', 'bu-caixa');
   caixa.setAttribute('role', 'dialog');
   caixa.setAttribute('aria-modal', 'true');
-  caixa.setAttribute('aria-label', 'Buscar uma tela ou uma empresa');
+  caixa.setAttribute('aria-label', 'Buscar uma tela, uma empresa ou uma ação');
   const topo = criar('div', 'bu-topo');
   const lupa = criar('span', 'bu-lupa');
   lupa.innerHTML = LUPA;
   const input = criar('input');
   input.type = 'search';
   input.id = 'buBusca';
-  input.placeholder = 'Uma tela ou uma empresa (o nome, o fantasia ou o CNPJ)';
+  input.placeholder = 'Uma tela, uma empresa ou uma ação (nova tarefa, tema, senha…)';
   input.autocomplete = 'off';
   input.spellcheck = false;
   input.setAttribute('role', 'combobox');
   input.setAttribute('aria-autocomplete', 'list');
   input.setAttribute('aria-expanded', 'true');
   input.setAttribute('aria-controls', 'buLista');
-  input.setAttribute('aria-label', 'Buscar uma tela ou uma empresa');
+  input.setAttribute('aria-label', 'Buscar uma tela, uma empresa ou uma ação');
   const fecharB = criar('button', 'bu-fechar', 'Fechar');
   fecharB.type = 'button';
   fecharB.setAttribute('data-janela-fechar', '');
@@ -225,7 +267,7 @@ function montar(ctx) {
     } else if (e.key === 'Enter') {
       e.preventDefault();
       const i = u.ativo >= 0 ? u.ativo : 0;
-      if (u.itens[i]) ir(u.itens[i], e.ctrlKey || e.metaKey);
+      if (u.itens[i]) ir(u.itens[i], e.ctrlKey || e.metaKey, ctx);
     } else if (e.key === 'Escape') {
       e.preventDefault();   // o janelas.js respeita: fecha só a busca
       fechar();
@@ -241,10 +283,63 @@ function montar(ctx) {
   });
   lista.addEventListener('click', e => {
     const a = e.target.closest && e.target.closest('.bu-op');
-    if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;   // outra aba: o navegador cuida
+    if (!a) return;
+    const outraAba = e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0;
+    // a ação sem tela própria (o tema, o chat) acontece aqui mesmo, com ou sem o Ctrl
+    if (a.dataset.acao && (!outraAba || a.dataset.semLink === '1')) { e.preventDefault(); fazer(a.dataset.acao, ctx); return; }
+    if (outraAba) return;   // outra aba: o navegador cuida
     fechar(false);
   });
   return u;
+}
+
+// ---------- as ações ----------
+const temaAgora = () => document.documentElement.getAttribute('data-theme') === 'light' ? 'claro' : 'escuro';
+function hrefDaAcao(a) {
+  if (a.id === 'senha') {
+    const u = new URL('login.html', RAIZ);
+    u.searchParams.set('trocar', '1');
+    u.searchParams.set('redirect', location.pathname + location.search);
+    return u.href;
+  }
+  return a.href ? new URL(a.href, RAIZ).href : location.href;
+}
+// pede ao assistente (o balão de toda tela com login); sem ele, o endereço de sempre
+function pedir(evento, detail, senao) {
+  const d = { ...detail };
+  try { window.dispatchEvent(new CustomEvent(evento, { detail: d })); } catch (e) { /* segue */ }
+  if (!d.atendido && senao) window.location.href = new URL(senao, RAIZ).href;
+}
+let avisoEl = null, avisoTimer = null;
+function avisarFeito(texto) {
+  if (!avisoEl) {
+    avisoEl = criar('div', 'bu-feito');
+    avisoEl.setAttribute('role', 'status');
+    avisoEl.hidden = true;
+    document.body.append(avisoEl);
+  }
+  avisoEl.textContent = texto;
+  avisoEl.hidden = false;
+  clearTimeout(avisoTimer);
+  avisoTimer = setTimeout(() => { avisoEl.hidden = true; }, 5000);
+}
+async function fazer(id, ctx) {
+  fechar(id === 'tema');   // o tema devolve o foco pra onde estava; as outras levam o foco pra onde abrem
+  if (id === 'tema') { try { (await import('./theme.js')).alternarTema(); } catch (e) { /* sem o tema */ } return; }
+  if (id === 'senha') { window.location.href = hrefDaAcao({ id }); return; }
+  if (id === 'atrasadas') return pedir('mr:revisar-atrasadas', {}, 'agenda.html');
+  if (id === 'vigia') return pedir('mr:ver-vigia', {}, 'index.html?vigia=meus');
+  if (id === 'chat') return pedir('mr:abrir-aba', { aba: 'equipe' }, null);
+  if (id === 'nova-tarefa') {
+    try {
+      const { abrirNovaTarefa } = await import('./nova-tarefa.js');
+      abrirNovaTarefa({ setor: setorDaPagina(onde().aqui), usuarioEmail: ctx.email || null, historico: 'Tarefa criada pela busca geral.',
+        aoSalvar: async (tipo, n) => {
+          avisarFeito(textoDoCriado(tipo, n));
+          try { window.dispatchEvent(new CustomEvent('mr:tarefas-mudaram')); } catch (e) { /* segue */ }
+        } });
+    } catch (e) { window.location.href = new URL('agenda.html', RAIZ).href; }
+  }
 }
 
 function abrir(ctx) {
@@ -294,12 +389,19 @@ function desenhar(ctx) {
   const q = ui.input.value;
   const temTexto = !!normalizar(q);
   const grupos = [];
+  const daAcao = a => ({ acao: a.id, href: hrefDaAcao(a), nome: a.nome, det: a.det, semLink: !a.href && a.id !== 'senha' });
+  let recentes = 0;
   if (!temTexto) {
     const rec = recentesDaBusca(lerRecentes(ctx.email), ctx.catalogo, { ...onde(), n: 7 });
+    recentes = rec.length;
     if (rec.length) grupos.push({ titulo: 'Abertas por último', itens: rec.map(r => ({ href: r.href, nome: r.nome, det: [r.onde, textoDoQuando(r.quando)].filter(Boolean).join(' · ') })) });
+    // a tarefa nova, depois das abertas por último: o Enter sem nada digitado segue abrindo a última tela
+    grupos.push({ titulo: 'Ações', itens: [daAcao(ACOES[0])] });
   } else {
     const telas = acharTelas(ctx.catalogo, q, 8);
     if (telas.length) grupos.push({ titulo: 'Telas', itens: telas.map(t => ({ href: t.href, nome: t.nome, det: t.onde })) });
+    const acoes = acharAcoes(q, { tema: temaAgora() });
+    if (acoes.length) grupos.push({ titulo: 'Ações', itens: acoes.map(daAcao) });
     if (ctx.dados) {
       const emp = acharNoCadastro(ctx.dados.lista, q, { naCarteira: ctx.dados.naCarteira, limite: 6 });
       if (emp.length) grupos.push({ titulo: 'Empresas', itens: emp.map(c => ({ href: FICHA + '?id=' + c.id, nome: nomeDoCadastro(c), det: detalheDoCadastro(c, ctx.dados.naCarteira) || 'Ficha da empresa' })) });
@@ -326,6 +428,8 @@ function desenhar(ctx) {
       a.tabIndex = -1;
       a.setAttribute('role', 'option');
       a.setAttribute('aria-selected', 'false');
+      if (it.acao) a.dataset.acao = it.acao;
+      if (it.semLink) a.dataset.semLink = '1';
       a.append(criar('span', 'bu-n', it.nome));
       if (it.det) a.append(criar('span', 'bu-d', it.det));
       grupo.append(a);
@@ -341,7 +445,7 @@ function desenhar(ctx) {
   // o que dizer embaixo: como usar, o que ainda está lendo ou por que não achou
   let texto = '';
   if (!temTexto) {
-    if (!grupos.length) texto = 'Digite o nome de uma tela (Boletos, 13º, Fator R…) ou de uma empresa (o nome, o fantasia ou o CNPJ).';
+    if (!recentes) texto = 'Digite o nome de uma tela (Boletos, 13º, Fator R…), de uma empresa (o nome, o fantasia ou o CNPJ) ou uma ação (nova tarefa, tema, senha…).';
   } else if (ctx.lendo) {
     texto = achou ? 'Ainda lendo o cadastro das empresas…' : 'Procurando…';
   } else if (ctx.erro || !ctx.supabase) {
@@ -365,7 +469,8 @@ function marcar(i, rolar) {
   }
 }
 
-function ir(item, outraAba) {
+function ir(item, outraAba, ctx) {
+  if (item.acao && (!outraAba || item.semLink)) { fazer(item.acao, ctx); return; }
   if (outraAba) {
     window.open(item.url, '_blank', 'noopener');
     return;
