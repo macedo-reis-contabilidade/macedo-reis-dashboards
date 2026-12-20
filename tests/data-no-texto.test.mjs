@@ -1,6 +1,6 @@
 // A data no fim do texto (assets/js/data-no-texto.js): a linha de anotar da Agenda manda a tarefa pro dia escrito no fim.
 //   node tests/data-no-texto.test.mjs
-import { dataNoFim, DIAS_SEM_ANO } from '../assets/js/data-no-texto.js';
+import { dataNoFim, DIAS_SEM_ANO, comMaiuscula } from '../assets/js/data-no-texto.js';
 
 let falhas = 0;
 const ok = (cond, msg) => { console.log((cond ? '  ✓ ' : '  ✗ ') + msg); if (!cond) falhas++; };
@@ -79,6 +79,17 @@ igual(dataNoFim('Revisar amanhã', '2026-12-31')?.data, '2027-01-01', 'amanhã n
 igual(dataNoFim('Revisar segunda', '2026-12-31')?.data, '2027-01-04', 'a segunda depois do dia 31');
 igual(dataNoFim('Revisar dia 2', '2026-12-31')?.data, '2027-01-02', 'dia 2 no dia 31');
 igual(dataNoFim('Revisar 02/01', '2026-12-31')?.data, '2027-01-02', '02/01 no dia 31');
+
+console.log('a primeira letra maiúscula (20/12/2026)');
+igual(comMaiuscula('ligar pro contador'), 'Ligar pro contador', 'a primeira letra');
+igual(comMaiuscula('ética no trabalho'), 'Ética no trabalho', 'com acento');
+igual(comMaiuscula('Já estava'), 'Já estava', 'a que já é maiúscula');
+igual(comMaiuscula('eSocial do Fulano'), 'eSocial do Fulano', 'o nome com maiúscula no meio fica');
+igual(comMaiuscula('iPhone novo'), 'iPhone novo', 'iPhone');
+igual(comMaiuscula('13º salário'), '13º salário', 'começa com número: fica');
+igual(comMaiuscula('"aspas"'), '"aspas"', 'começa com aspas: fica');
+igual(comMaiuscula(''), '', 'vazio');
+igual(comMaiuscula(null), '', 'nulo');
 
 console.log(falhas ? `\n${falhas} FALHA(S)` : '\nTudo certo.');
 process.exit(falhas ? 1 : 0);

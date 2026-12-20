@@ -309,6 +309,13 @@ html.com-busca { overflow: hidden; }
 @media (max-width: 640px) { .bu-ov { padding-top: 8px; } .bu-pe { display: none; } }
 /* o aviso das ações da busca (20/12/2026: "Tarefa criada."), embaixo, no meio — o canto direito é do assistente */
 .bu-feito { position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 8700; max-width: min(440px, calc(100vw - 32px)); padding: 11px 16px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--ok) 60%, transparent); background: var(--surface); color: var(--text); font-size: 13.5px; line-height: 1.45; box-shadow: 0 12px 32px rgba(0, 0, 0, .28); }
+/* o aviso da tarefa anotada pela busca (20/12/2026): o texto, o Abrir e o Desfazer numa linha (quebra no celular) */
+.bu-feito { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; width: max-content; }   /* a largura do texto, até o max-width: com o left 50%, sem ela, o aviso ficava com metade da tela */
+.bu-feito-t { min-width: 0; }
+.bu-feito-a { border: 0; background: none; padding: 2px 0; font: inherit; font-weight: 600; color: var(--brand-light); cursor: pointer; text-decoration: none; }
+.bu-feito-a:hover { text-decoration: underline; }
+.bu-feito-a:focus-visible { outline: 2px solid var(--brand-light); outline-offset: 2px; border-radius: 4px; }
+.bu-feito-a:disabled { opacity: .5; cursor: default; text-decoration: none; }
 .bu-feito[hidden] { display: none; }
 @media print { .bu-feito { display: none !important; } }
 /* a barra do alto no celular (19/12/2026): a marca, o tema, o nome de quem entrou e o Sair numa linha só, sem a tela

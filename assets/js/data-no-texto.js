@@ -95,3 +95,14 @@ export function dataNoFim(texto, hojeStr){
   if (titulo.replace(/[^\p{L}\p{N}]/gu, '').length < 2) return null;
   return { titulo, data: ymd(achou.data), trecho: t.slice(toks[ini].ini) };
 }
+
+// a primeira letra em maiúscula (20/12/2026): a anotação rápida é digitada às pressas, e "ligar pro contador" vira
+// "Ligar pro contador". O resto fica como veio (a sigla, o nome da empresa); o que começa com número, aspas ou símbolo
+// fica, e a primeira palavra com maiúscula no meio também ("eSocial", "iPhone": é o nome assim)
+export function comMaiuscula(t){
+  const s = String(t == null ? '' : t);
+  if (!/^\p{Ll}/u.test(s)) return s;
+  const primeira = s.split(/\s/)[0];
+  if (/\p{Lu}/u.test(primeira.slice(1))) return s;
+  return s.charAt(0).toLocaleUpperCase('pt-BR') + s.slice(1);
+}

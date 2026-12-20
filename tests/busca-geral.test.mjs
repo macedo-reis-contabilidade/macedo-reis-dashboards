@@ -4,7 +4,7 @@
 // Rodar com: node tests/busca-geral.test.mjs
 import { readFileSync, existsSync } from 'node:fs';
 import { catalogoDeTelas, acharTelas, recentesDaBusca, normalizar, TELAS_DO_PAINEL, PALAVRAS, ACOES, acharAcoes, setorDaPagina, textoDoCriado, acaoDeFixar, fixasDaBusca,
-  acharTarefas, linhaDaTarefa, textoDoPrazo, hojeEmBrasilia, MIN_TAREFA } from '../assets/js/busca-geral.js';
+  acharTarefas, linhaDaTarefa, textoDoPrazo, hojeEmBrasilia, MIN_TAREFA, anotarDaBusca, textoDoDia, linhaDoAnotar, textoDoAnotado, MIN_PALAVRAS_ANOTAR } from '../assets/js/busca-geral.js';
 import { PAINEIS } from '../assets/js/modulos.js';
 
 const RAIZ = new URL('../', import.meta.url);
@@ -148,6 +148,22 @@ chk('a empresa sem o CNPJ do MEI na frente; sem prazo', ln4.det === 'sem prazo �
 chk('a atrasada leva o prazo no alerta (o vermelho da tela); a de hoje, não', linhaDaTarefa({ id: 'x', titulo: 'T', prazo: '2026-12-01' }, H).alerta === 'atrasada desde 01/12' && ln.alerta === '' && ln4.alerta === '');
 chk('sem responsável, diz', linhaDaTarefa({ id: 'x', titulo: 'T', prazo: null, responsavel: null }, H).det === 'sem prazo · sem responsável');
 chk('o id vai no endereço sem quebrar', linhaDaTarefa({ id: 'a b&c', titulo: 'T' }, H).href === 'agenda.html?tarefa=a%20b%26c');
+
+console.log('anotar daqui (20/12/2026)');
+// 22/12/2026 é uma terça; 25/12, a sexta, é feriado
+const fer = d => d === '2026-12-25';
+const an = anotarDaBusca('ligar pro contador sexta', H);
+chk('a data do fim vira o prazo, e o título fica sem ela, com a primeira letra maiúscula', an && an.titulo === 'Ligar pro contador' && an.prazo === '2026-12-25' && an.trecho === 'sexta', an);
+chk('sem data, pra hoje e o texto inteiro', JSON.stringify(anotarDaBusca('  conferir   o caixa ', H)) === JSON.stringify({ titulo: 'Conferir o caixa', prazo: H, trecho: null }));
+chk(`menos de ${MIN_PALAVRAS_ANOTAR} palavras: nada (a busca de uma palavra só não vira tarefa)`, anotarDaBusca('boletos', H) === null && anotarDaBusca('boletos -', H) === null && anotarDaBusca('', H) === null && anotarDaBusca(null, H) === null);
+chk('o "eSocial" fica como é', anotarDaBusca('eSocial do Fulano', H).titulo === 'eSocial do Fulano');
+chk('"de sexta" é o assunto, não o prazo', anotarDaBusca('as notas de sexta', H).prazo === H && anotarDaBusca('as notas de sexta', H).titulo === 'As notas de sexta');
+chk('o dia em palavras: hoje, amanhã, o dia da semana, o ano quando é outro', textoDoDia(H, H) === 'hoje' && textoDoDia('2026-12-23', H) === 'amanhã'
+  && textoDoDia('2026-12-25', H) === 'sexta-feira, 25/12' && textoDoDia('2027-01-04', H) === 'segunda-feira, 04/01/2027' && textoDoDia('2027-01-01', '2026-12-31') === 'amanhã');
+const la = linhaDoAnotar(an, { hoje: H, setor: 'dp', feriado: fer });
+chk('a linha: o título e pra quando, com o feriado e o setor', la.acao === 'anotar' && la.nome === 'Anotar: Ligar pro contador' && la.det === 'uma tarefa sua pra sexta-feira, 25/12, que é feriado, no DP', la);
+chk('no Geral (a Agenda, o Painel), sem o setor; sem a conta dos feriados, sem o feriado', linhaDoAnotar(an, { hoje: H, setor: 'geral' }).det === 'uma tarefa sua pra sexta-feira, 25/12');
+chk('o aviso', textoDoAnotado(an, { hoje: H, feriado: fer }) === 'Anotada pra sexta-feira, 25/12, que é feriado.' && textoDoAnotado({ prazo: H }, { hoje: H }) === 'Anotada pra hoje.');
 
 console.log(falhas ? `\n${falhas} FALHA(S)` : '\nTudo certo.');
 process.exit(falhas ? 1 : 0);

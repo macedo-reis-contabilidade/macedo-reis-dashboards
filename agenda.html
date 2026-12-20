@@ -721,7 +721,7 @@
     import { textoDoCriado } from './assets/js/busca-geral.js';   // o aviso da tarefa nova criada (20/12/2026)
     import { janelaDeCima } from './assets/js/janelas.js';   // os atalhos do teclado não valem com uma janela aberta (20/12/2026)
     import { feriado } from './assets/js/rescisao-datas.js';
-    import { dataNoFim } from './assets/js/data-no-texto.js';   // a data escrita no fim do que se anota (20/12/2026)
+    import { dataNoFim, comMaiuscula } from './assets/js/data-no-texto.js';   // a data escrita no fim do que se anota (20/12/2026)
     import { linkDaRotina, linkDeFora, linkParaGravar } from './assets/js/rotina-link.js';   // a tela da rotina (01/12/2026)
     import { carregarProvas, idsDoPgdas, textoDoChip, tituloDaProva, textoDaProva, textoDoDas } from './assets/js/receita-prova.js';   // o PGDAS segundo a Receita (09/12/2026)
     import { andamentoHtml } from './assets/js/andamento.js';   // o link do Drive no andamento: a guia do parcelamento (19/12/2026)
@@ -2234,7 +2234,7 @@
       const valor = anotarIn.value.replace(/\s+/g, ' ').trim();
       if (!valor || anotando || !usuarioEmail) return;
       const lida = dataDoAnotar();   // a data escrita no fim: o título sem ela, e o prazo dela
-      const titulo = lida ? lida.titulo : valor;
+      const titulo = comMaiuscula(lida ? lida.titulo : valor);   // "ligar pro contador" vira "Ligar pro contador"
       const prazo = lida ? lida.data : diaDoAnotar(), quando = quandoDoAnotar(prazo), responsavel = pessoaDoAnotar();
       anotando = true; anotarForm.classList.add('gravando'); anotarIn.readOnly = true; anotarOk.disabled = true;
       let r;

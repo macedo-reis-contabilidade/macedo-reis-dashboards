@@ -20,6 +20,12 @@ Confere:
   9. as ações (20/12/2026): "nova" acha a tarefa nova, o Enter abre o formulário com o setor da tela (o DP), criada a
      tarefa, o aviso embaixo e o "mr:tarefas-mudaram"; "tema" troca o tema e volta; "senha" leva à troca, com a volta
      pra esta tela; "chat" pede a aba Equipe do balão;
+ 10. anotar daqui (20/12/2026, com o relógio na terça, 22/12/2026): enquanto o cadastro e as tarefas leem, a linha não
+     aparece; "ligar pro contador sexta" vira a linha "Anotar: Ligar pro contador", pra sexta (feriado), no DP, antes da
+     Ajuda e marcada (nada mais foi achado, e a nota diz que o Enter anota); o Enter grava a tarefa (de quem entrou, do
+     DP, média, com a linha no histórico), fecha a busca, avisa as telas e mostra o aviso com o Abrir (a tarefa na
+     Agenda) e o Desfazer, que tira a tarefa; uma palavra só, sem a linha; a gravação que falha abre a busca de novo, com
+     o texto e o porquê;
 e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -328,6 +334,62 @@ def main():
         p.keyboard.press('Enter'); p.wait_for_timeout(300)
         ev = [e for e in p.evaluate('() => window.__eventosBusca') if e['n'] == 'mr:abrir-aba']
         ok(ev and ev[0]['d'] and ev[0]['d'].get('aba') == 'equipe' and not aberta(p), f'"chat": pede a aba Equipe do balão ({ev[:1]})')
+        p.close(); cx.close()
+
+        print('10. Anotar daqui')
+        cx = contexto(b, erros=erros, antes="window.__eventosBusca = []; window.addEventListener('mr:tarefas-mudaram', () => window.__eventosBusca.push(1));")
+        p = cx.new_page(); p.clock.set_fixed_time('2026-12-22T10:00:00')
+        p.goto(base + 'dp.html'); p.wait_for_selector('.topbar-actions .tb-busca', timeout=8000); p.wait_for_timeout(300)
+        p.evaluate('() => { window.__mockDelay = 1200; }')
+        p.keyboard.press('Control+k'); p.wait_for_timeout(150)
+        digitar(p, 'ligar pro contador sexta')
+        ok('Anotar' not in grupos(p), f'enquanto o cadastro e as tarefas leem, a linha não aparece ({grupos(p)})')
+        p.wait_for_timeout(1800)
+        p.evaluate('() => { window.__mockDelay = 0; }')
+        digitar(p, 'ligar pro contador sexta'); p.wait_for_timeout(200)
+        g = grupos(p); o = opcoes(p)
+        ok(g[-2:] == ['Anotar', 'Ajuda'] and o and o[0][0] == 'Anotar: Ligar pro contador' and o[0][2] == 'true',
+           f'a linha de anotar, antes da Ajuda e marcada ({g}, {o[:1]})')
+        ok(o and o[0][1] == 'uma tarefa sua pra sexta-feira, 25/12, que é feriado, no DP', f'pra sexta, feriado, no DP ({o[:1]})')
+        nota = p.inner_text('.bu-nota') if p.is_visible('.bu-nota') else ''
+        ok(nota.endswith('O Enter anota como tarefa sua.'), f'a nota diz que o Enter anota ({nota!r})')
+        dica = p.eval_on_selector_all('.bu-pe span', 'els => els.map(e => e.textContent)')
+        ok('Enter anota' in dica, f'e a dica de baixo também ({dica})')
+        p.keyboard.press('Enter')
+        p.wait_for_selector('.bu-feito .bu-feito-a', timeout=6000)
+        txt = p.inner_text('.bu-feito .bu-feito-t')
+        ok(not aberta(p) and txt == 'Anotada pra sexta-feira, 25/12, que é feriado.', f'o Enter anota, fecha a busca e avisa ({txt!r})')
+        t = p.evaluate("() => window.__mockDb.tarefas.filter(x => x.titulo === 'Ligar pro contador').map(x => ({ id: x.id, setor: x.setor, prazo: x.prazo, responsavel: x.responsavel, prioridade: x.prioridade, status: x.status }))")
+        ok(len(t) == 1 and t[0]['setor'] == 'dp' and t[0]['prazo'] == '2026-12-25' and t[0]['responsavel'] == 'Samuel' and t[0]['prioridade'] == 'media' and t[0]['status'] == 'pendente',
+           f'a tarefa no banco: de quem entrou, do DP, pra sexta, média ({t})')
+        h = p.evaluate("(id) => window.__mockDb.tarefa_historico.filter(x => String(x.tarefa_id) === String(id)).map(x => x.descricao)", t[0]['id'] if t else '')
+        ok(h == ['Tarefa anotada pela busca geral.'], f'com a linha no histórico ({h})')
+        ok(p.evaluate('() => window.__eventosBusca.length') >= 1, 'e as telas abertas ficam sabendo (mr:tarefas-mudaram)')
+        links = p.eval_on_selector_all('.bu-feito .bu-feito-a', 'els => els.map(e => [e.tagName, e.textContent, e.getAttribute("href") ? new URL(e.href).pathname.split("/").pop() + new URL(e.href).search : null])')
+        ok(len(links) == 2 and links[0][1] == 'Abrir' and t and links[0][2] == 'agenda.html?tarefa=' + str(t[0]['id']) and links[1][:2] == ['BUTTON', 'Desfazer'],
+           f'o aviso com o Abrir (a tarefa na Agenda) e o Desfazer ({links})')
+        larg = p.evaluate("() => { const r = document.querySelector('.bu-feito').getBoundingClientRect(); return [Math.round(r.width), innerWidth]; }")
+        ok(larg[0] > 300, f'o aviso com a largura do texto, não com metade da tela ({larg})')
+        p.click('.bu-feito button.bu-feito-a')
+        p.wait_for_function("() => document.querySelector('.bu-feito .bu-feito-t') && document.querySelector('.bu-feito .bu-feito-t').textContent.startsWith('Tirei')", timeout=6000)
+        n = p.evaluate("() => window.__mockDb.tarefas.filter(x => x.titulo === 'Ligar pro contador').length")
+        ok(n == 0, f'o Desfazer tira a tarefa ({n})')
+        p.keyboard.press('Control+k'); p.wait_for_timeout(150)
+        digitar(p, 'contador'); p.wait_for_timeout(150)
+        ok('Anotar' not in grupos(p), f'uma palavra só: sem a linha de anotar ({grupos(p)})')
+        p.keyboard.press('Escape')
+        p.close(); cx.close()
+        cx = contexto(b, erros=erros, antes="window.__mockErroTabela = { tarefas: 'Failed to fetch' };")
+        p = cx.new_page(); p.clock.set_fixed_time('2026-12-22T10:00:00')
+        p.goto(base + 'index.html'); p.wait_for_selector('.topbar-actions .tb-busca', timeout=8000); p.wait_for_timeout(300)
+        p.keyboard.press('Control+k'); p.wait_for_timeout(300)
+        digitar(p, 'mandar o informe amanhã'); p.wait_for_timeout(200)
+        o = opcoes(p)
+        ok(o and o[0][0] == 'Anotar: Mandar o informe' and o[0][1] == 'uma tarefa sua pra amanhã', f'no Painel: pra amanhã, sem setor ({o[:1]})')
+        p.keyboard.press('Enter')
+        p.wait_for_function("() => { const o = document.querySelector('.bu-ov'); const n = document.querySelector('.bu-nota'); return o && !o.hidden && n && !n.hidden && n.textContent.startsWith('Não consegui anotar'); }", timeout=6000)
+        nota = p.inner_text('.bu-nota')
+        ok(p.input_value('#buBusca') == 'mandar o informe amanhã' and 'O texto ficou aqui' in nota, f'a gravação que falha abre a busca de novo, com o texto e o porquê ({nota!r})')
         p.close(); cx.close()
 
         b.close()

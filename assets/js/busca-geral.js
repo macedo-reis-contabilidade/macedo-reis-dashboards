@@ -18,10 +18,15 @@
 //   - as fixadas (20/12/2026, recentes.js): sem nada digitado, as telas e as fichas fixadas no Painel vêm primeiro; e a
 //     ação "Fixar esta tela no Painel" (ou "Tirar", ou "esta empresa", na ficha), achada por "fixar", "atalho", "painel";
 //   - as tarefas abertas (20/12/2026, acharTarefas): pelo título, pela empresa e por quem cuida, sem acento, com 3 letras
-//     ou mais; as de quem entrou primeiro, depois pelo prazo; o clique abre a tarefa na Agenda (agenda.html?tarefa=).
+//     ou mais; as de quem entrou primeiro, depois pelo prazo; o clique abre a tarefa na Agenda (agenda.html?tarefa=);
+//   - anotar (20/12/2026, anotarDaBusca): o texto de duas palavras ou mais vira a linha "Anotar: …", uma tarefa de quem
+//     entrou, no setor da tela, pra hoje ou pro dia escrito no fim (data-no-texto.js: "Ligar pro contador sexta" vai pra
+//     sexta). Vem depois de tudo o que a busca achou e antes da Ajuda: sem nada achado, é a primeira, e o Enter anota.
+//     Enquanto o cadastro e as tarefas estão lendo, ela não aparece (o Enter não anota o nome da empresa que ia aparecer).
+//     Anotada, o aviso embaixo tem o "Abrir" (a tarefa na Agenda) e o "Desfazer" (tira a tarefa que segue pendente).
 // As setas andam, o Enter abre (com o Ctrl, em outra aba), o Esc fecha; o clique é um link de verdade (o botão do meio e
-// o Ctrl+clique abrem em outra aba). A busca só lê: quem grava é o formulário da tarefa nova. O que vem do banco (o nome da
-// empresa) entra como texto.
+// o Ctrl+clique abrem em outra aba). A busca só lê, fora a tarefa que ela anota; o resto, quem grava é o formulário da
+// tarefa nova. O que vem do banco (o nome da empresa) entra como texto.
 // A janela nasce no primeiro clique: a tela que nunca abre a busca não tem nada além do botão.
 // Testes: tests/busca-geral.test.mjs e tests/harness/busca-geral.py.
 // =====================================================================
@@ -30,6 +35,7 @@ import { PAINEIS } from './modulos.js';
 import { lerRecentes, FICHA, textoDoQuando, paginaDe, lerFixas, alternarFixa, telaDaFaixa, chaveDoItem, MAX_FIXAS } from './recentes.js';
 import { acharNoCadastro, detalheDoCadastro, nomeDoCadastro, carregarCadastro } from './cliente-cadastro.js';
 import { nomePorEmail, SOCIOS } from './equipe.js';
+import { dataNoFim, comMaiuscula } from './data-no-texto.js';
 
 const RAIZ = new URL('../../', import.meta.url);   // a raiz do site (este arquivo mora em assets/js/)
 
@@ -228,6 +234,40 @@ export function linhaDaTarefa(t, hoje) {
 
 // sem nada digitado: as telas da busca e as fichas abertas por último, sem a tela de agora (nem a ficha de agora) e sem
 // as fixadas (`sem`, as chaves do chaveDoItem), que vêm antes
+// ---------- anotar uma tarefa daqui (20/12/2026) ----------
+// o texto que tem cara de tarefa (duas palavras ou mais) vira uma tarefa de quem entrou: o título é o texto sem a data do
+// fim, com a primeira letra maiúscula, e o prazo é a data escrita no fim (data-no-texto.js) ou hoje. { titulo, prazo,
+// trecho } ou null
+export const MIN_PALAVRAS_ANOTAR = 2;
+export function anotarDaBusca(digitado, hoje) {
+  const texto = String(digitado == null ? '' : digitado).replace(/\s+/g, ' ').trim();
+  if (texto.split(' ').filter(w => /[\p{L}\p{N}]/u.test(w)).length < MIN_PALAVRAS_ANOTAR) return null;
+  const lida = dataNoFim(texto, hoje);
+  return { titulo: comMaiuscula(lida ? lida.titulo : texto), prazo: lida ? lida.data : hoje, trecho: lida ? lida.trecho : null };
+}
+const DIA_DA_SEMANA = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
+// "hoje", "amanhã", "sexta-feira, 25/12" (com o ano, quando é outro)
+export function textoDoDia(ymd, hoje) {
+  if (ymd === hoje) return 'hoje';
+  if (ymd === maisUmDia(hoje)) return 'amanhã';
+  const d = new Date(ymd + 'T12:00:00Z');
+  const dia = DIA_DA_SEMANA[d.getUTCDay()] + ', ' + ymd.slice(8, 10) + '/' + ymd.slice(5, 7);
+  return ymd.slice(0, 4) === String(hoje).slice(0, 4) ? dia : dia + '/' + ymd.slice(0, 4);
+}
+export const NOME_DO_SETOR = { clientes: 'Clientes', dp: 'DP', fiscal: 'Fiscal', contabil: 'Contábil', societario: 'Societário',
+  financeiro: 'Financeiro', comercial: 'Comercial', irpf: 'IRPF', gestao: 'Gestão' };
+// a linha da busca: "Anotar: Ligar pro contador" e, embaixo, "uma tarefa sua pra sexta-feira, 25/12, que é feriado, no Fiscal"
+export function linhaDoAnotar(a, { hoje, setor = 'geral', feriado = null } = {}) {
+  const fer = typeof feriado === 'function' && feriado(a.prazo);
+  const no = NOME_DO_SETOR[setor] ? ', no ' + NOME_DO_SETOR[setor] : '';
+  return { acao: 'anotar', nome: 'Anotar: ' + a.titulo, det: 'uma tarefa sua pra ' + textoDoDia(a.prazo, hoje) + (fer ? ', que é feriado' : '') + no };
+}
+// o aviso de quando foi anotada
+export function textoDoAnotado(a, { hoje, feriado = null } = {}) {
+  const fer = typeof feriado === 'function' && feriado(a.prazo);
+  return 'Anotada pra ' + textoDoDia(a.prazo, hoje) + (fer ? ', que é feriado' : '') + '.';
+}
+
 export function recentesDaBusca(lista, catalogo, { aqui = null, aquiId = null, n = 6, sem = null } = {}) {
   const porHref = new Map(catalogo.map(t => [t.href, t]));
   const saida = [];
@@ -341,12 +381,14 @@ function montar(ctx) {
   const nota = criar('div', 'bu-nota');
   nota.setAttribute('aria-live', 'polite');
   const pe = criar('div', 'bu-pe');
-  for (const t of ['↑ ↓ escolhe', 'Enter abre', (ehMac() ? '⌘' : 'Ctrl') + '+Enter abre em outra aba', 'Esc fecha']) pe.append(criar('span', null, t));
+  const dicas = ['↑ ↓ escolhe', 'Enter abre', (ehMac() ? '⌘' : 'Ctrl') + '+Enter abre em outra aba', 'Esc fecha'].map(t => criar('span', null, t));
+  pe.append(...dicas);
   caixa.append(topo, lista, nota, pe);
   ov.append(caixa);
   document.body.append(ov);
 
-  const u = { ov, input, lista, nota, itens: [], ativo: -1, antes: null };
+  // o "Enter abre" diz "Enter anota" com a linha de anotar marcada (marcar)
+  const u = { ov, input, lista, nota, itens: [], ativo: -1, antes: null, dicaEnter: dicas[1] };
   input.addEventListener('input', () => desenhar(ctx));
   input.addEventListener('keydown', e => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -401,20 +443,84 @@ function pedir(evento, detail, senao) {
   if (!d.atendido && senao) window.location.href = new URL(senao, RAIZ).href;
 }
 let avisoEl = null, avisoTimer = null;
-function avisarFeito(texto) {
+// o aviso embaixo, por 5 segundos (com o Abrir e o Desfazer, por 10, e parado enquanto o mouse ou o foco está nele)
+function avisarFeito(texto, { abrir = null, desfazer = null } = {}) {
   if (!avisoEl) {
     avisoEl = criar('div', 'bu-feito');
     avisoEl.setAttribute('role', 'status');
     avisoEl.hidden = true;
     document.body.append(avisoEl);
+    const parar = () => clearTimeout(avisoTimer);
+    const seguir = () => { if (!avisoEl.hidden && avisoEl.dataset.ms) { clearTimeout(avisoTimer); avisoTimer = setTimeout(() => { avisoEl.hidden = true; }, 4000); } };
+    avisoEl.addEventListener('mouseenter', parar);
+    avisoEl.addEventListener('focusin', parar);
+    avisoEl.addEventListener('mouseleave', seguir);
+    avisoEl.addEventListener('focusout', e => { if (!avisoEl.contains(e.relatedTarget)) seguir(); });
   }
-  avisoEl.textContent = texto;
+  const partes = [criar('span', 'bu-feito-t', texto)];
+  if (abrir) {
+    const a = criar('a', 'bu-feito-a', 'Abrir');
+    a.href = new URL(abrir, RAIZ).href;
+    partes.push(a);
+  }
+  if (desfazer) {
+    const b = criar('button', 'bu-feito-a', 'Desfazer');
+    b.type = 'button';
+    b.addEventListener('click', async () => {
+      b.disabled = true;
+      try { await desfazer(); } catch (e) { b.disabled = false; }
+    });
+    partes.push(b);
+  }
+  avisoEl.replaceChildren(...partes);
   avisoEl.hidden = false;
+  const ms = abrir || desfazer ? 10000 : 5000;
+  avisoEl.dataset.ms = abrir || desfazer ? '1' : '';
   clearTimeout(avisoTimer);
-  avisoTimer = setTimeout(() => { avisoEl.hidden = true; }, 5000);
+  avisoTimer = setTimeout(() => { avisoEl.hidden = true; }, ms);
+}
+
+// anota a tarefa da linha "Anotar: …" (20/12/2026): de quem entrou, no setor da tela, pela regra da Nova tarefa
+// (criarTarefasAvulsas de tarefas-acoes.js), com a linha no histórico. O que não grava abre a busca de novo, com o texto
+let anotandoAgora = false;
+async function anotarAgora(ctx, a, digitado) {
+  if (!a || anotandoAgora) return;
+  if (!ctx.supabase || !ctx.email) { reabrirComErro(ctx, digitado, 'Não consegui anotar: falta o login.'); return; }
+  anotandoAgora = true;
+  avisarFeito('Anotando…');
+  const hoje = hojeEmBrasilia();
+  let r, erroEmPortugues = e => (e && e.message) || 'o sistema não respondeu';
+  try {
+    const [acoes, erros] = await Promise.all([import('./tarefas-acoes.js'), import('./erro-banco.js')]);
+    erroEmPortugues = erros.erroEmPortugues;
+    r = await acoes.criarTarefasAvulsas(ctx.supabase, { setor: setorDaPagina(onde().aqui), titulo: a.titulo, responsavel: nomePorEmail(ctx.email) || null,
+      prazo: a.prazo, prioridade: 'media', autor: ctx.email, historico: 'Tarefa anotada pela busca geral.' });
+    r.excluir = acoes.excluirTarefasCriadas;
+  } catch (e) { r = { ids: [], erro: e }; }
+  anotandoAgora = false;
+  if (r.erro || !r.ids.length) { if (avisoEl) avisoEl.hidden = true; reabrirComErro(ctx, digitado, 'Não consegui anotar: ' + erroEmPortugues(r.erro) + '. O texto ficou aqui pra tentar de novo.'); return; }
+  const ids = r.ids, excluir = r.excluir;
+  const mudou = () => { try { window.dispatchEvent(new CustomEvent('mr:tarefas-mudaram')); } catch (e) { /* segue */ } };
+  mudou();   // a Agenda e as Tarefas leem de novo; a busca também, na próxima vez que abrir
+  avisarFeito(textoDoAnotado(a, { hoje, feriado: ctx.feriado }), { abrir: 'agenda.html?tarefa=' + encodeURIComponent(ids[0]), desfazer: async () => {
+    const d = await excluir(ctx.supabase, ids);
+    if (d.erro) { avisarFeito('Não consegui desfazer: ' + erroEmPortugues(d.erro) + '.'); return; }
+    mudou();
+    avisarFeito(d.excluidas.length ? 'Tirei a tarefa anotada.' : 'Ela já tinha mudado: ficou como está.');
+  } });
+}
+// a busca de novo, com o texto e o porquê embaixo (até mudar o texto: a leitura que termina depois não apaga o porquê)
+function reabrirComErro(ctx, digitado, texto) {
+  abrir(ctx);
+  ui.input.value = digitado || '';
+  ui.erroAnotar = { q: ui.input.value, texto };
+  desenhar(ctx);
 }
 async function fazer(id, ctx) {
-  fechar(id === 'tema');   // o tema devolve o foco pra onde estava; as outras levam o foco pra onde abrem
+  // o tema e o anotar devolvem o foco pra onde estava; as outras levam o foco pra onde abrem
+  const anotar = id === 'anotar' && ui ? { a: ui.anotar, digitado: ui.input.value } : null;
+  fechar(id === 'tema' || id === 'anotar');
+  if (anotar) { anotarAgora(ctx, anotar.a, anotar.digitado); return; }
   if (id === 'tema') { try { (await import('./theme.js')).alternarTema(); } catch (e) { /* sem o tema */ } return; }
   if (id === 'senha') { window.location.href = hrefDaAcao({ id }); return; }
   if (id === 'atrasadas') return pedir('mr:revisar-atrasadas', {}, 'agenda.html');
@@ -444,6 +550,10 @@ async function fazer(id, ctx) {
 
 function abrir(ctx) {
   if (!ui) ui = montar(ctx);
+  if (!ctx.feriado && !ctx.lendoFeriado) {
+    ctx.lendoFeriado = true;
+    import('./rescisao-datas.js').then(m => { ctx.feriado = m.feriado; if (ui && !ui.ov.hidden) desenhar(ctx); }).catch(() => { /* sem o feriado */ });
+  }
   if (!ui.ov.hidden) { ui.input.focus(); return; }
   ui.antes = document.activeElement;
   ui.input.value = '';
@@ -552,6 +662,14 @@ function desenhar(ctx) {
     }
   }
   const achou = grupos.reduce((n, g) => n + g.itens.length, 0);
+  // anotar (20/12/2026): o texto de duas palavras ou mais vira uma tarefa, depois de tudo o que foi achado; enquanto o
+  // cadastro e as tarefas estão lendo, não (o Enter não anota o nome da empresa que ia aparecer)
+  ui.anotar = null;
+  if (temTexto && ctx.email && ctx.supabase && !ctx.lendo && !ctx.lendoTarefas) {
+    const hoje = hojeEmBrasilia();
+    ui.anotar = anotarDaBusca(q, hoje);
+    if (ui.anotar) grupos.push({ titulo: 'Anotar', itens: [{ ...linhaDoAnotar(ui.anotar, { hoje, setor: setorDaPagina(onde().aqui), feriado: ctx.feriado }), href: 'agenda.html', semLink: true }] });
+  }
   // por último, sempre: o que foi digitado na busca da Ajuda (ajuda.html?q=), pra "como troco a senha" ter onde ir
   if (temTexto) grupos.push({ titulo: 'Ajuda', itens: [linkDaAjuda(q)] });
   ui.itens = [];
@@ -591,7 +709,7 @@ function desenhar(ctx) {
   ui.lista.hidden = !partes.length;
   ui.input.setAttribute('aria-expanded', partes.length ? 'true' : 'false');
   ui.ativo = -1;
-  if (ui.itens.length) marcar(0, false); else ui.input.removeAttribute('aria-activedescendant');
+  if (ui.itens.length) marcar(0, false); else { ui.input.removeAttribute('aria-activedescendant'); if (ui.dicaEnter) ui.dicaEnter.textContent = 'Enter abre'; }
   // o que dizer embaixo: como usar, o que ainda está lendo ou por que não achou
   let texto = '';
   if (!temTexto) {
@@ -604,8 +722,9 @@ function desenhar(ctx) {
     texto = 'Não consegui ler ' + (semEmp && semTar ? 'o cadastro das empresas nem as tarefas' : semEmp ? 'o cadastro das empresas' : 'as tarefas')
       + ' agora: só ' + (semEmp && semTar ? 'as telas' : semEmp ? 'as telas e as tarefas' : 'as telas e as empresas') + '.' + (achou ? '' : ' Nada com esse nome no resto.');
   } else if (!achou) {
-    texto = 'Nenhuma tela, empresa ou tarefa aberta com "' + q.trim().slice(0, 60) + '".';
+    texto = 'Nenhuma tela, empresa ou tarefa aberta com "' + q.trim().slice(0, 60) + '".' + (ui.anotar ? ' O Enter anota como tarefa sua.' : '');
   }
+  if (ui.erroAnotar) { if (ui.erroAnotar.q === q) texto = ui.erroAnotar.texto; else ui.erroAnotar = null; }
   ui.nota.textContent = texto;
   ui.nota.hidden = !texto;
 }
@@ -615,6 +734,7 @@ function marcar(i, rolar) {
   const ops = ui.lista.querySelectorAll('.bu-op');
   ops.forEach((a, k) => a.setAttribute('aria-selected', k === i ? 'true' : 'false'));
   ui.ativo = i;
+  if (ui.dicaEnter) { const t = ui.itens[i] && ui.itens[i].acao === 'anotar' ? 'Enter anota' : 'Enter abre'; if (ui.dicaEnter.textContent !== t) ui.dicaEnter.textContent = t; }
   const a = ops[i];
   if (a) {
     ui.input.setAttribute('aria-activedescendant', a.id);
