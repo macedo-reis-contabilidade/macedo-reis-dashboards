@@ -209,6 +209,11 @@
     .ag-lote-itens > .ag-card .ag-card-titulo { font-size:14px; }
     .ag-mais { display:block; width:100%; margin:0; padding:10px 16px 10px 58px; border:none; background:var(--surface-2); color:var(--brand-light); font:inherit; font-size:13px; font-weight:700; text-align:left; cursor:pointer; }
     .ag-mais:hover { color:var(--text); }
+    /* o grupo com a prova de fora em parte das que faltam (20/12/2026): quantas e o concluir só essas */
+    .ag-lote-prova { display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; padding:8px 16px 8px 58px; background:var(--surface-2); font-size:13px; font-weight:600; color:var(--ok); }
+    .ag-lote-prova > span { flex:1 1 220px; min-width:0; }
+    .ag-lote-prova .btn { flex:none; }
+    @media (max-width:640px){ .ag-lote-prova { padding-left:44px; } }
     .ag-subgrade .ag-mais { background:transparent; padding:8px; border-radius:10px; }
 
     /* o dia zerado, só as rotinas, o dia vazio */
@@ -728,6 +733,8 @@
     import { dataNoFim, comMaiuscula } from './assets/js/data-no-texto.js';   // a data escrita no fim do que se anota (20/12/2026)
     import { linkDaRotina, linkDeFora, linkParaGravar } from './assets/js/rotina-link.js';   // a tela da rotina (01/12/2026)
     import { carregarProvas, idsDoPgdas, textoDoChip, tituloDaProva, textoDaProva, textoDoDas } from './assets/js/receita-prova.js';   // o PGDAS segundo a Receita (09/12/2026)
+    import { carregarProvasDominio, textoDoChip as chipDoDominio, textoDaProva as linhaDoDominio, tituloDaProva as tituloDoDominio,
+      NOTA_DA_PROVA as NOTA_DO_DOMINIO, textoDoGrupo as grupoDoDominio, obsDoLote as obsDoDominio } from './assets/js/dominio-prova.js';   // o pró-labore segundo o Domínio (20/12/2026)
     import { andamentoHtml } from './assets/js/andamento.js';   // o link do Drive no andamento: a guia do parcelamento (19/12/2026)
     import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026)
     import { lerSequencia, sequenciaDeDias, textoDaSequencia } from './assets/js/sequencia.js';   // os dias zerados seguidos (20/12/2026)
@@ -767,12 +774,40 @@
     function hojeMeiaNoite(){ const d=new Date(); d.setHours(0,0,0,0); return d; }
     // a lista da descrição (☐/☑, assets/js/checklist.js): o chip "☑ 3/13" no cartão
     const chipLista = t => { const r = rotuloDoProgresso(t.descricao); return r ? `<span class="t-hora" title="Itens da lista feitos">${r}</span>` : ''; };
-    // a tarefa do PGDAS com a prova da Receita (assets/js/receita-prova.js, 09/12/2026): "Receita: transmitido dd/mm".
-    // As provas são lidas junto com as tarefas (recarregarCaches, a busca, o link direto); sem elas, nada aparece
-    let provas = new Map();
-    const provaDe = t => (t ? provas.get(String(t.id)) || null : null);
-    const juntarProvas = m => m.forEach((v, k) => provas.set(k, v));
-    const chipProva = t => { const p = provaDe(t); return p ? `<span class="t-hora t-prova" title="${escA(tituloDaProva(p))}">✓ ${esc(textoDoChip(p))}</span>` : ''; };
+    // a tarefa com a prova de fora: o PGDAS segundo a Receita (assets/js/receita-prova.js, 09/12/2026: "Receita:
+    // transmitido dd/mm") e o pró-labore segundo o Domínio (assets/js/dominio-prova.js, 20/12/2026: "Domínio: pró-labore
+    // calculado"). As provas são lidas junto com as tarefas (recarregarCaches, a busca, o link direto); sem elas, nada
+    // aparece. A tela mostra as duas do mesmo jeito, pela etiqueta (etiquetaDe)
+    let provas = new Map(), provasDom = new Map();
+    const lerProvas = ts => Promise.all([carregarProvas(supabase, ts), carregarProvasDominio(supabase, ts)]);
+    const juntarProvas = ([r, d]) => { r.forEach((v, k) => provas.set(k, v)); d.forEach((v, k) => provasDom.set(k, v)); };
+    function etiquetaDe(t){
+      if (!t) return null;
+      const k = String(t.id), r = provas.get(k), d = provasDom.get(k);
+      const link = (pagina, texto) => (t.cliente_id ? { href: pagina + '?empresa=' + encodeURIComponent(t.cliente_id), texto } : null);
+      if (r) {
+        const das = textoDoDas(r);
+        return { tipo: 'receita', chip: textoDoChip(r), titulo: tituloDaProva(r), linha: textoDaProva(r),
+          nota: (das ? das + ' ' : '') + 'A Receita diz que a declaração foi entregue, não que os números estão certos.', link: link('integracao-receita.html', 'Ver na Receita →') };
+      }
+      if (d) return { tipo: 'dominio', prova: d, chip: chipDoDominio(d), titulo: tituloDoDominio(d), linha: linhaDoDominio(d), nota: NOTA_DO_DOMINIO, link: link('integracao-dominio.html', 'Ver no Domínio →') };
+      return null;
+    }
+    const chipProva = t => { const e = etiquetaDe(t); return e ? `<span class="t-hora t-prova" title="${escA(e.titulo)}">✓ ${esc(e.chip)}</span>` : ''; };
+    // o grupo em que parte das que faltam tem a prova (20/12/2026: as do pró-labore de um mês, umas 40 empresas, com o
+    // cálculo no Domínio em umas 30): quantas, o que o grupo diz e a linha do histórico de quem conclui só essas
+    function provasDoLote(u){
+      const com = (u.abertas || []).map(t => [t, etiquetaDe(t)]).filter(([, e]) => e);
+      if (!com.length) return null;
+      const tipo = com[0][1].tipo, so = com.filter(([, e]) => e.tipo === tipo).map(([t]) => t), m = so.length, n = u.abertas.length;
+      const dom = tipo === 'dominio';
+      const texto = dom ? grupoDoDominio(m) : m + (m === 1 ? ' transmitida' : ' transmitidas') + ' segundo a Receita';
+      return { tarefas: so, m, todas: m === n, texto,
+        acao: 'Concluir ' + (m === 1 ? 'a ' + texto.replace(/^1 /, '') : 'as ' + texto),
+        deTotal: m + ' de ' + n + (dom ? ' com o pró-labore calculado no Domínio' : ' transmitidas segundo a Receita'),
+        obs: dom ? obsDoDominio(so.map(t => provasDom.get(String(t.id)))) : 'A Receita mostrava a declaração transmitida.' };
+    }
+    const chipDoLote = (pv, n) => (pv ? `<span class="ag-chip st-ok" title="${escA('Das ' + n + ' que faltam, ' + pv.texto + '.')}">✓ ${esc(pv.texto)}</span>` : '');
     function ymd(d){ const y=d.getFullYear(), m=String(d.getMonth()+1).padStart(2,'0'), dd=String(d.getDate()).padStart(2,'0'); return `${y}-${m}-${dd}`; }
     function diaSemanaISO(d){ const x=d.getDay(); return x===0?7:x; }
     function diasNoMes(ano, mes0){ return new Date(ano, mes0+1, 0).getDate(); }
@@ -1016,7 +1051,7 @@
       [...(porTexto.data || []), ...(porCliente.data || [])].forEach(x => mapa.set(x.id, x));
       cacheBusca = ordenarLista([...mapa.values()]);
       termoBusca = termo; modoBusca = true;
-      juntarProvas(await carregarProvas(supabase, cacheBusca));
+      juntarProvas(await lerProvas(cacheBusca));
       render();
     }
 
@@ -1069,14 +1104,15 @@
     }
     // modal do lote: uma observação pra todas (opcional ao concluir, obrigatória no andamento)
     let loteModo = 'concluir', loteIds = [];
-    function abrirLote(modo, ids){
+    // obs: o porquê que já vem escrito (o grupo concluído pela prova de fora, 20/12/2026), que a pessoa muda ou apaga
+    function abrirLote(modo, ids, { obs = '' } = {}){
       if (!ids.length) return;
       loteModo = modo; loteIds = ids;
       const n = ids.length;
       document.getElementById('loTitulo').textContent = modo === 'concluir' ? `Concluir ${n} tarefa${n > 1 ? 's' : ''}` : `Registrar andamento em ${n} tarefa${n > 1 ? 's' : ''}`;
       document.getElementById('loLabel').textContent = modo === 'concluir' ? 'Observação (opcional) — vai pro histórico de cada uma' : 'O que aconteceu — vai pro histórico de cada uma';
       document.getElementById('loConfirmar').textContent = modo === 'concluir' ? `Concluir ${n}` : `Registrar em ${n}`;
-      document.getElementById('loObs').value = '';
+      document.getElementById('loObs').value = modo === 'concluir' ? obs : '';
       const ov = document.getElementById('loOverlay'); ov.style.display = 'flex';
       setTimeout(() => document.getElementById('loObs').focus(), 50);
     }
@@ -1590,7 +1626,7 @@
       return (h ? `<span class="ag-chip">${IC.hora}${esc(h)}</span>` : '')
         + (lista ? `<span class="ag-chip" title="Itens da lista feitos">${esc(lista)}</span>` : '')
         + (t.competencia_fiscal ? `<span class="ag-chip" title="Competência">comp. ${esc(t.competencia_fiscal)}</span>` : '')
-        + (provaDe(t) ? `<span class="ag-chip st-ok" title="${escA(tituloDaProva(provaDe(t)))}">✓ ${esc(textoDoChip(provaDe(t)))}</span>` : '')
+        + (etiquetaDe(t) ? `<span class="ag-chip st-ok" title="${escA(etiquetaDe(t).titulo)}">✓ ${esc(etiquetaDe(t).chip)}</span>` : '')
         + (t.transicao_id ? '<span class="ag-chip" title="Tarefa de transição">🔁</span>' : '')
         + (t.faturavel ? '<span class="ag-chip" title="Faturável: ao concluir, gera a cobrança">💰</span>' : '')
         + (st ? `<span class="ag-chip ${st[0]}">${st[1]}</span>` : '');
@@ -1641,16 +1677,19 @@
     function blocoLote(u){
       const id = registrarLote(u), p = prioDe(u.rep), n = u.abertas.length, total = u.todas.length, feitos = u.feitas.length;
       const aberto = lotesAbertos.has(chaveDeAbrir(u)) ? lotesAbertos.get(chaveDeAbrir(u)) : n <= 5;
-      const tit = tituloDoLote(u);
+      const tit = tituloDoLote(u), pv = provasDoLote(u);
       const vis = lotesInteiros.has(u.chave) ? u.abertas : u.abertas.slice(0, LOTE_VISIVEIS);
+      // com a prova em parte das que faltam (o pró-labore calculado no Domínio, o PGDAS transmitido), o concluir só essas
+      const barra = pv && !pv.todas ? `<div class="ag-lote-prova"><span>✓ ${esc(pv.deTotal)}</span>`
+        + `<button type="button" class="btn btn-ghost btn-sm" data-lote-provadas="${id}" aria-label="${escA(pv.acao + ': ' + tit)}">${IC.check}Concluir ${pv.m === 1 ? 'essa' : 'essas ' + pv.m}</button></div>` : '';
       return `<div class="ag-lote prio-${p}${aberto ? ' aberto' : ''}" data-lote="${id}">`
         + `<div class="ag-card ag-lote-cab">`
         + `<button type="button" class="ag-ck prio-${p}" data-lote-concluir="${id}" aria-label="${escA((n === 1 ? 'Concluir a que falta: ' : 'Concluir as ' + n + ' que faltam: ') + tit)}">${IC.check}</button>`
         + `<button type="button" class="ag-lote-t" data-lote-alternar="${id}" aria-expanded="${aberto}" aria-controls="${id}-itens">`
-        + `<span class="ag-card-titulo">${esc(tit)}</span><span class="ag-tag">${esc(quantasDoLote(u, total))}</span>${u.atras ? `<span class="ag-chip st-atras">${esc(u.venceram)}</span>` : ''}<span class="ag-lote-fim">${u.atras ? '' : `${segmentos(feitos, total)}<span class="ag-lote-prog">${feitos} de ${total}</span>`}${IC.chev}</span></button>`
+        + `<span class="ag-card-titulo">${esc(tit)}</span><span class="ag-tag">${esc(quantasDoLote(u, total))}</span>${u.atras ? `<span class="ag-chip st-atras">${esc(u.venceram)}</span>` : ''}${chipDoLote(pv, n)}<span class="ag-lote-fim">${u.atras ? '' : `${segmentos(feitos, total)}<span class="ag-lote-prog">${feitos} de ${total}</span>`}${IC.chev}</span></button>`
         + `<div class="ag-acoes"><button type="button" class="ag-ico" data-lote-adiar="${id}" aria-label="${escA(rotuloAdiar() + ': ' + (n === 1 ? 'a que falta' : 'as ' + n + ' que faltam') + ' de ' + tit)}" title="${escA(rotuloAdiar())}">${IC.adiar}</button></div>`
         + `<div class="ag-card-meta">${chip(u.rep.setor)}${pessoasDoLote(u.abertas)}</div></div>`
-        + `<div class="ag-lote-itens" id="${id}-itens"${aberto ? '' : ' hidden'}>${vis.map(t => itemDoLote(u, t)).join('')}`
+        + `<div class="ag-lote-itens" id="${id}-itens"${aberto ? '' : ' hidden'}>${barra}${vis.map(t => itemDoLote(u, t)).join('')}`
         + (n > vis.length ? `<button type="button" class="ag-mais" data-lote-mais="${id}">Mostrar as outras ${n - vis.length}</button>` : '') + '</div></div>';
     }
 
@@ -1673,7 +1712,7 @@
         const tags = `<span class="ag-tag t-prio">${PRIO_NOME[p]}</span>${chip(t.setor)}`
           + (h ? `<span class="ag-tag">${IC.hora}${esc(h)}</span>` : '')
           + (t.competencia_fiscal ? `<span class="ag-tag">comp. ${esc(t.competencia_fiscal)}</span>` : '')
-          + (provaDe(t) ? `<span class="ag-tag t-prova" title="${escA(tituloDaProva(provaDe(t)))}">✓ ${esc(textoDoChip(provaDe(t)))}</span>` : '')
+          + (etiquetaDe(t) ? `<span class="ag-tag t-prova" title="${escA(etiquetaDe(t).titulo)}">✓ ${esc(etiquetaDe(t).chip)}</span>` : '')
           + (t.transicao_id ? '<span class="ag-tag">🔁 Transição</span>' : '')
           + (t.faturavel ? '<span class="ag-tag t-fat">💰 Faturável</span>' : '')
           + (st ? `<span class="ag-tag ag-chip ${st[0]}">${st[1]}</span>` : '')
@@ -1688,8 +1727,10 @@
           + `<button type="button" class="btn ag-btn-q" data-abrir="${escA(t.id)}">${IC.abrir}Abrir</button></div></div></article></section>`;
       }
       const id = registrarLote(u), n = u.abertas.length, total = u.todas.length, feitos = u.feitas.length, tit = tituloDoLote(u);
-      const vis = lotesInteiros.has(u.chave) ? u.abertas : u.abertas.slice(0, FOCO_VISIVEIS);
-      const tags = `<span class="ag-tag t-prio">${PRIO_NOME[p]}</span>${chip(u.rep.setor)}${u.faturar ? '<span class="ag-tag t-fat">💰 Faturar</span>' : ''}<span class="ag-flex"></span>${pessoasDoLote(u.abertas)}`;
+      const vis = lotesInteiros.has(u.chave) ? u.abertas : u.abertas.slice(0, FOCO_VISIVEIS), pv = provasDoLote(u);
+      const tags = `<span class="ag-tag t-prio">${PRIO_NOME[p]}</span>${chip(u.rep.setor)}${u.faturar ? '<span class="ag-tag t-fat">💰 Faturar</span>' : ''}`
+        + (pv ? `<span class="ag-tag t-prova" title="${escA('Das ' + n + ' que faltam, ' + pv.texto + '.')}">✓ ${esc(pv.texto)}</span>` : '')
+        + `<span class="ag-flex"></span>${pessoasDoLote(u.abertas)}`;
       return `<section class="ag-sec ag-sec-foco" aria-labelledby="agTitFoco">${cab}`
         + `<article class="ag-card ag-foco-card ag-foco-lote prio-${p}" data-lote="${id}">`
         + `<button type="button" class="ag-ck ag-ck-g prio-${p}" data-lote-concluir="${id}" aria-label="${escA((n === 1 ? 'Concluir a que falta: ' : 'Concluir as ' + n + ': ') + tit)}">${IC.check}</button>`
@@ -1699,6 +1740,7 @@
         + `<div class="ag-subgrade">${vis.map(t => itemDoLote(u, t, { compacta: true })).join('')}`
         + (n > vis.length ? `<button type="button" class="ag-mais" data-lote-mais="${id}">Mostrar as outras ${n - vis.length}</button>` : '') + '</div></div>'
         + `<div class="ag-foco-acoes"><button type="button" class="btn btn-primary" data-lote-concluir="${id}">${IC.check}${n === 1 ? 'Concluir a que falta' : 'Concluir as ' + n}</button>`
+        + (pv && !pv.todas ? `<button type="button" class="btn btn-ghost" data-lote-provadas="${id}">${IC.check}${esc(pv.acao)}</button>` : '')
         + `<button type="button" class="btn btn-ghost" data-lote-adiar="${id}">${IC.adiar}${esc(rotuloAdiar())}</button></div></div></article></section>`;
     }
 
@@ -2479,7 +2521,8 @@
         if (ds.concluir) concluirDaTela([ds.concluir]);
         else if (ds.adiar) adiarDaTela([ds.adiar]);
         else if (ds.abrir) abrirDetalhe(ds.abrir);
-        else if (ds.loteConcluir) { const u = lote(ds.loteConcluir); if (u) abrirLote('concluir', u.abertas.map(t => String(t.id))); }
+        else if (ds.loteConcluir) { const u = lote(ds.loteConcluir), pv = u && provasDoLote(u); if (u) abrirLote('concluir', u.abertas.map(t => String(t.id)), { obs: pv && pv.todas ? pv.obs : '' }); }
+        else if (ds.loteProvadas) { const u = lote(ds.loteProvadas), pv = u && provasDoLote(u); if (pv) abrirLote('concluir', pv.tarefas.map(t => String(t.id)), { obs: pv.obs }); }
         else if (ds.loteAdiar) { const u = lote(ds.loteAdiar); if (u) abrirPrazoLote(u.abertas, { data: ymd(alvoDoAdiar()) }); }
         else if (ds.loteAlternar) alternarLote(b);
         else if (ds.loteMais) { const u = lote(ds.loteMais); if (u) { lotesInteiros.add(u.chave); render(); } }
@@ -2826,14 +2869,11 @@
         }
       }
       {
-        // o PGDAS segundo a Receita (09/12/2026): a linha, o DAS na consulta e o perfil da empresa em Integrações › Receita
-        const pw2 = document.getElementById('dProvaWrap'), pv = provaDe(t);
-        pw2.hidden = !pv;
-        if (pv) {
-          const das = textoDoDas(pv);
-          pw2.innerHTML = `✓ ${esc(textoDaProva(pv))}<small>${esc((das ? das + ' ' : '') + 'A Receita diz que a declaração foi entregue, não que os números estão certos.')}`
-            + (t.cliente_id ? ` <a href="integracao-receita.html?empresa=${encodeURIComponent(t.cliente_id)}">Ver na Receita →</a>` : '') + '</small>';
-        }
+        // a prova de fora: o PGDAS segundo a Receita (09/12/2026), com o DAS na consulta, e o pró-labore segundo o Domínio
+        // (20/12/2026): a linha, a nota e o perfil da empresa em Integrações
+        const pw2 = document.getElementById('dProvaWrap'), e = etiquetaDe(t);
+        pw2.hidden = !e;
+        if (e) pw2.innerHTML = `✓ ${esc(e.linha)}<small>${esc(e.nota)}` + (e.link ? ` <a href="${escA(e.link.href)}">${esc(e.link.texto)}</a>` : '') + '</small>';
       }
       const gw = document.getElementById('dGestWrap');
       if (t.setor === 'gestao' && SOCIOS.includes(usuarioEmail)) {
@@ -3103,7 +3143,7 @@
         // junto com as tarefas, as obrigações do PGDAS (a etiqueta da Receita precisa delas, e eram lidas só depois)
         await Promise.all([carregarDados(ini, fim), estado.view === 'dia' ? carregarProxDias().catch(() => {}) : null, carregarFoco(), idsDoPgdas(supabase).catch(() => {})]);
         // a etiqueta do PGDAS segundo a Receita: sem ela, a Agenda segue igual
-        try { provas = await carregarProvas(supabase, [...cacheTarefas, ...cacheSemPrazo, ...cacheFoco, ...(proxDias.tarefas || []), ...cacheLink, ...cacheBusca]); } catch (e) { /* segue sem as etiquetas novas */ }
+        try { [provas, provasDom] = await lerProvas([...cacheTarefas, ...cacheSemPrazo, ...cacheFoco, ...(proxDias.tarefas || []), ...cacheLink, ...cacheBusca]); } catch (e) { /* segue sem as etiquetas novas */ }
       } finally { lendo = false; }
     }
     // o assistente do escritório concluiu, criou ou desfez tarefas: a agenda se atualiza
@@ -3211,7 +3251,7 @@
         const { data: tl } = await supabase.from('tarefas')
           .select(CAMPOS_TAREFA)
           .eq('id', tidLink).maybeSingle();
-        if (tl) { cacheLink = [tl]; juntarProvas(await carregarProvas(supabase, cacheLink)); abrirDetalhe(tl.id); }
+        if (tl) { cacheLink = [tl]; juntarProvas(await lerProvas(cacheLink)); abrirDetalhe(tl.id); }
       }
     }
 
