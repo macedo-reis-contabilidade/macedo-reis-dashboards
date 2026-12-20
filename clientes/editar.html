@@ -808,6 +808,7 @@
     import { retirantesDe, sociosQueFicam, retiranteQueE, mesmaPessoa, avisoDaSoma, linhaDoRetirante } from '../assets/js/leitura-socios.js';
     import { carregarReceita, htmlDaReceita } from '../assets/js/receita-ficha.js';
     import { carregarDominio, htmlDoDominio } from '../assets/js/dominio-ficha.js';
+    import { avisoDaLeitura, ouvirTentar, semRejeitar } from '../assets/js/leitura-falha.js';   // a leitura que falha (20/12/2026, a regra 2f)
     import {
       bindMask, maskCNPJ, maskCPF, maskTelefone, maskCEP,
       formatCNPJ, formatCPF, formatDocumento, formatTelefone,
@@ -1625,21 +1626,35 @@
       }
     });
 
+    // a leitura que falha (20/12/2026, a regra 2f): sem a empresa, os sócios, os contatos ou os setores contratados, a ficha
+    // não abre pela metade. Antes, a falha da empresa dizia "Cliente não encontrado", e a dos setores deixava as caixas
+    // desmarcadas: o Salvar seguinte, por qualquer outra mudança, apagava os setores contratados da empresa
+    let fichaFalhou = false;
     async function loadCliente() {
+      const loader = document.getElementById('loader');
       const [clienteRes, sociosRes, contatosRes, servicosRes] = await Promise.all([
-        supabase.from('clientes').select('*').eq('id', clienteId).single(),
-        supabase.from('socios').select('*').eq('cliente_id', clienteId).order('nome'),
-        supabase.from('contatos').select('*').eq('cliente_id', clienteId).order('eh_principal', { ascending: false }),
-        supabase.from('servicos_contratados').select('*').eq('cliente_id', clienteId)
+        semRejeitar(supabase.from('clientes').select('*').eq('id', clienteId).single()),
+        semRejeitar(supabase.from('socios').select('*').eq('cliente_id', clienteId).order('nome')),
+        semRejeitar(supabase.from('contatos').select('*').eq('cliente_id', clienteId).order('eh_principal', { ascending: false })),
+        semRejeitar(supabase.from('servicos_contratados').select('*').eq('cliente_id', clienteId))
       ]);
 
-      if (clienteRes.error || !clienteRes.data) {
-        document.getElementById('loader').innerHTML = `
+      // não encontrado: a leitura deu certo e não veio a empresa (o .single() sem linha é o PGRST116; o id que não é um id, o 22P02)
+      const codigo = clienteRes.error && clienteRes.error.code;
+      if (!clienteId || (!clienteRes.error && !clienteRes.data) || codigo === 'PGRST116' || codigo === '22P02') {
+        fichaFalhou = false;
+        loader.innerHTML = `
           <p style="color: var(--danger);">Cliente não encontrado.</p>
           <a href="index.html" class="btn btn-ghost" style="margin-top: 16px;">Voltar para a lista</a>
         `;
         return;
       }
+      if (clienteRes.error || sociosRes.error || contatosRes.error || servicosRes.error) {
+        fichaFalhou = true;
+        loader.innerHTML = avisoDaLeitura('a ficha da empresa', true);
+        return;
+      }
+      fichaFalhou = false;
 
       cliente = clienteRes.data;
       socios = sociosRes.data || [];
@@ -3147,6 +3162,12 @@
     }
 
     loadCliente();
+    const lerFichaDeNovo = async () => {
+      document.getElementById('loader').innerHTML = '<span class="spinner spinner-lg"></span> Carregando dados do cliente...';
+      await loadCliente();
+    };
+    ouvirTentar(document.getElementById('loader'), lerFichaDeNovo);
+    window.addEventListener('online', () => { if (fichaFalhou) lerFichaDeNovo(); });
   </script>
 </body>
 </html>

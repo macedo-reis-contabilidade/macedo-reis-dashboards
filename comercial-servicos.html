@@ -244,6 +244,7 @@
     import { abrirHonorarios } from './assets/js/honorarios-contabeis-janela.js';
     import { abrirAberturaMei, linkDoFormularioMei } from './assets/js/mei-abertura-janela.js';
     import { linkDaProposta } from './assets/js/honorarios-contabeis.js';
+    import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (20/12/2026, a regra 2f)
 
     const $ = id => document.getElementById(id);
     const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
@@ -313,14 +314,20 @@
       return padrao;
     }
 
+    // a leitura que falha (20/12/2026, a regra 2f): o aviso do sistema, com o Tentar de novo, em "Por onde começar" (era
+    // "Recarregue a página" em cada parte); o que já tinha sido lido fica
+    let lidos = false;
     async function carregar() {
       const [s, v] = await Promise.all([
-        supabase.from('servicos_digitais').select(COLS_S).order('ordem').order('nome'),
-        supabase.todasLinhas(() => supabase.from('servicos_vendas').select(COLS_V).order('numero', { ascending: false }))
+        semRejeitar(supabase.from('servicos_digitais').select(COLS_S).order('ordem').order('nome')),
+        semRejeitar(supabase.todasLinhas(() => supabase.from('servicos_vendas').select(COLS_V).order('numero', { ascending: false })))
       ]);
       erroLeitura = !!(s.error || v.error);
-      servicos = s.error ? [] : (s.data || []);
-      vendas = v.error ? [] : (v.data || []).sort((a, b) => Number(b.numero) - Number(a.numero));   // a mais nova em cima
+      if (erroLeitura) return false;
+      lidos = true;
+      servicos = s.data || [];
+      vendas = (v.data || []).sort((a, b) => Number(b.numero) - Number(a.numero));   // a mais nova em cima
+      return true;
     }
     const servicoDe = id => servicos.find(s => s.id === id) || null;
     const trocarServico = linha => { const i = servicos.findIndex(s => s.id === linha.id); if (i >= 0) servicos[i] = linha; else servicos.push(linha); };
@@ -369,7 +376,7 @@
     // ---------- por onde começar ----------
     function desenharGuia() {
       const corpo = $('guiaCorpo');
-      if (erroLeitura) { corpo.innerHTML = '<span class="sv-alerta">Não deu pra ler os serviços agora. Recarregue a página.</span>'; return; }
+      if (erroLeitura) { corpo.innerHTML = avisoDaLeitura('os serviços e as vendas', !lidos); return; }
       const passos = guiaDoComeco(servicos, vendas, hojeBR());
       const item = p => p.servico ? '<button class="sv-guia-item" data-servico="' + esc(p.servico) + '">' + esc(p.texto) + '</button>'
         : p.aba ? '<button class="sv-guia-item" data-aba="' + esc(p.aba) + '">' + esc(p.texto) + '</button>'
@@ -412,7 +419,7 @@
     }
     function desenharVitrine() {
       const el = $('vitrine');
-      if (erroLeitura) { el.innerHTML = '<div class="empty-state">Não deu pra ler os serviços agora. Recarregue a página.</div>'; return; }
+      if (erroLeitura && !lidos) { el.innerHTML = ''; return; }   // (o aviso está em "Por onde começar")
       const termo = semAcento(busca.trim()), hoje = hojeBR(), contas = contasPorServico(vendas);
       const bate = s => !termo || [s.nome, s.resumo, s.publico, s.slug, s.responsavel].some(x => semAcento(x).includes(termo));
       const secoes = secoesDaVitrine(servicos.filter(bate));
@@ -475,7 +482,7 @@
       $('fServico').innerHTML = '<option value="">Todos os serviços</option>' + opcoes.map(s => '<option value="' + esc(s.id) + '">' + esc(s.nome) + '</option>').join('');
       if (filtro.servico && !opcoes.some(s => s.id === filtro.servico)) filtro.servico = '';
       $('fServico').value = filtro.servico; $('fPagamento').value = filtro.pagamento; $('fPendencia').checked = filtro.pendencia;
-      if (erroLeitura) { el.innerHTML = '<div class="empty-state">Não deu pra ler as vendas agora. Recarregue a página.</div>'; return; }
+      if (erroLeitura && !lidos) { el.innerHTML = ''; return; }
       const lista = vendas.filter(v => (!filtro.servico || v.servico_id === filtro.servico) && (!filtro.pagamento || v.pagamento === filtro.pagamento) && (!filtro.pendencia || pendenciasDaVenda(v).length));
       if (!vendas.length) { el.innerHTML = '<div class="empty-state"><h3>Nenhuma venda ainda</h3><p>A venda entra aqui pelo "+ Registrar venda", de um serviço pago que está no ar.</p></div>'; return; }
       if (!lista.length) { el.innerHTML = '<div class="empty-state">Nenhuma venda neste filtro.</div>'; return; }
@@ -485,7 +492,7 @@
     // ---------- os números ----------
     function desenharNumeros() {
       const el = $('numeros'), hoje = hojeBR();
-      if (erroLeitura) { el.innerHTML = '<div class="empty-state">Não deu pra ler os números agora. Recarregue a página.</div>'; return; }
+      if (erroLeitura && !lidos) { el.innerHTML = ''; return; }
       const n = numerosPorMes(servicos, vendas, { hoje });
       const cel = c => c.vendas || c.devolvidas ? '<b>' + c.vendas + '</b> · R$ ' + fmtDinheiro(c.receita) + (c.devolvidas ? '<span class="sv-dev"> · ' + plural(c.devolvidas, 'devolvida', 'devolvidas') + '</span>' : '') : '<span class="sv-zero">—</span>';
       const noAr = servicos.filter(s => s.situacao === 'no_ar' && testeDeParar(s, vendas, hoje).estado !== 'fora');
@@ -1012,6 +1019,7 @@
 
     // ---------- a abertura ----------
     (async () => {
+      const leitura = carregar();   // começa junto com a leitura de quem entrou (20/12/2026: era depois dela)
       const user = await getCurrentUser();
       if (user) {
         quem = nomePorEmail(user.email) || user.user_metadata?.full_name || user.email || null;
@@ -1020,9 +1028,12 @@
       }
       const p = new URLSearchParams(location.search);
       mostrarAba(p.get('aba'), { guardar: false });
-      await carregar();
+      await leitura;
       desenhar();
       if (p.get('s')) abrirPeloSlug(p.get('s'));
+      const deNovo = async () => { await carregar(); desenhar(); };
+      ouvirTentar($('guiaCorpo'), deNovo);
+      window.addEventListener('online', () => { if (erroLeitura) deNovo(); });
     })();
   </script>
 

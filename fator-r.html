@@ -187,6 +187,7 @@
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
     import { linhaDaEmpresa, ordenarLinhas, proximoPA, textoDoProLabore } from './assets/js/fator-r-monitor.js';
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (19/12/2026, a regra 2f)
+    import { hojeLocal } from './assets/js/utils.js';
     const escHtml = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));   // texto do banco nunca vira HTML (o nome que veio do formulário público, por exemplo)
 
     const el = (id) => document.getElementById(id);
@@ -617,7 +618,7 @@
             const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result.split(',')[1]); r.onerror = () => rej(new Error('leitura do arquivo falhou')); r.readAsDataURL(f); });
             docs.push({ media_type: f.type || 'application/pdf', data: b64, filename: f.name });
           }
-        } catch (ex) { box.innerHTML = '<span class="fr-erro">Falha ao ler arquivo: ' + ex.message + '</span>'; return; }
+        } catch (ex) { box.innerHTML = '<span class="fr-erro">Falha ao ler arquivo: ' + escHtml(ex && ex.message || ex) + '</span>'; return; }
         const { data, error } = await supabase.functions.invoke('extract-document', {
           body: { modo: 'fator_r', documents: docs }
         });
@@ -919,6 +920,7 @@
 
     // ---------------- acompanhadas pelo sistema (08/11/2026) ----------------
     const COLS_DOM = 'cliente_id, competencia, receita_simples, receita_bruta, receita_anexo_3, receita_anexo_5, receita_servicos, rbt12, meses_rbt12, salarios, decimo_terceiro, pro_labore_valor, pro_labore, fgts, inss_empresa, inss_rat, inss_terceiros';
+    let monitorLido = false, monitorFalhou = false;
     async function lerTudo(montar) {
       const todas = [];
       for (let de = 0; de < 20000; de += 1000) {
@@ -939,17 +941,20 @@
           .eq('regime_tributario', 'Simples Nacional').eq('tipo_pessoa', 'PJ').neq('status', 'inativo');
         if (error) throw error;
         const ids = (cli || []).map(c => c.id);
-        const desde = (() => { const d = new Date(); d.setUTCMonth(d.getUTCMonth() - 16); return d.toISOString().slice(0, 7); })();
-        const dom = [], pg = [];
-        for (let i = 0; i < ids.length; i += 50) {
-          const lote = ids.slice(i, i + 50);
-          // a ordem única (20/12/2026): o mês se repete entre as empresas, e o lote de mil podia pular ou repetir uma linha
-          dom.push(...await lerTudo(() => supabase.from('dominio_mensal').select(COLS_DOM).in('cliente_id', lote).gte('competencia', desde).order('competencia').order('codigo')));
-          pg.push(...await lerTudo(() => supabase.from('receita_pgdas').select('cliente_id, competencia, receita_12_meses').in('cliente_id', lote).gte('competencia', desde).order('competencia').order('cliente_id')));
-        }
+        // o dia daqui (20/12/2026): o toISOString é o de Londres, e depois das 21h já era amanhã (no último dia do mês, o mês seguinte)
+        const hojeIso = hojeLocal();
+        const desde = addMeses(hojeIso.slice(0, 7) + '-01', -16).slice(0, 7);
+        const lotes = [];
+        for (let i = 0; i < ids.length; i += 50) lotes.push(ids.slice(i, i + 50));
+        // os lotes ao mesmo tempo (20/12/2026: eram um depois do outro, seis idas ao banco em fila com as empresas de hoje); a ordem
+        // única: o mês se repete entre as empresas, e o lote de mil podia pular ou repetir uma linha
+        const partes = await Promise.all(lotes.map(lote => Promise.all([
+          lerTudo(() => supabase.from('dominio_mensal').select(COLS_DOM).in('cliente_id', lote).gte('competencia', desde).order('competencia').order('codigo')),
+          lerTudo(() => supabase.from('receita_pgdas').select('cliente_id, competencia, receita_12_meses').in('cliente_id', lote).gte('competencia', desde).order('competencia').order('cliente_id')),
+        ])));
+        const dom = partes.flatMap(p => p[0]), pg = partes.flatMap(p => p[1]);
         const porCli = (lista) => { const m = new Map(); lista.forEach(x => { if (!m.has(x.cliente_id)) m.set(x.cliente_id, []); m.get(x.cliente_id).push(x); }); return m; };
         const D = porCli(dom), P = porCli(pg);
-        const hojeIso = new Date().toISOString().slice(0, 10);
         const linhas = ordenarLinhas((cli || []).map(c => linhaDaEmpresa({ cliente: c, linhas: D.get(c.id), pgdas: P.get(c.id), hoje: hojeIso })).filter(Boolean));
         el('monTitulo').textContent = 'Acompanhadas pelo sistema · ' + linhas.length + ' empresas · PA de ' + mesCurto(proximoPA(hojeIso));
         if (!linhas.length) { caixa.innerHTML = '<p class="fr-dim">Nenhuma empresa do Simples com atividade do fator r encontrada.</p>'; return; }
@@ -969,15 +974,25 @@
                 + pl.linhas.map(x => '<div>' + escHtml(x) + '</div>').join('')
                 + '<details><summary>As contas</summary><p>' + escHtml(pl.detalhe) + '</p></details></div></td></tr>' : '');
           }).join('') + '</tbody></table>';
+        monitorLido = true; monitorFalhou = false;
       } catch (e) {
-        caixa.innerHTML = '<p class="fr-erro">Não deu pra ler as empresas acompanhadas: ' + escHtml(e.message || e) + '</p>';
+        // a leitura que falha (20/12/2026, a regra 2f): o aviso com o Tentar de novo, no lugar da mensagem do banco; a lista
+        // que já estava fica, com o aviso em cima
+        monitorFalhou = true;
+        const velho = caixa.querySelector('.leitura-falha');
+        if (velho) velho.remove();
+        if (monitorLido) caixa.insertAdjacentHTML('afterbegin', avisoDaLeitura('as empresas acompanhadas pelo sistema', false));
+        else caixa.innerHTML = avisoDaLeitura('as empresas acompanhadas pelo sistema', true);
       }
     }
+    ouvirTentar(el('frMonitor'), carregarMonitor);
+    window.addEventListener('online', () => { if (monitorFalhou) carregarMonitor(); });
 
+    // o monitor não depende das empresas digitadas: começa junto com elas (20/12/2026; era depois delas)
+    carregarMonitor();
     await carregarTudo();
     rotear();
     gerarAlertasFatorR();
-    carregarMonitor();
   </script>
 </body>
 </html>

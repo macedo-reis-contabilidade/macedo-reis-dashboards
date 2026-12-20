@@ -43,6 +43,12 @@ Confere:
  29 a 34. a Base mestre, os clientes da Análise fiscal, a Gestão, as declarações do IRPF, os Faturáveis e o DRE do cliente:
      o aviso com o "Tentar de novo", e não a mensagem do banco, a janela de alerta, "Nenhum cliente cadastrado", "Não
      analisado" pra todo mundo, "Sem pautas" ou os números do funil com zero; no IRPF, o "Gerar ano" espera a lista;
+ 35. as empresas que o Fator R acompanha sozinho: o aviso com o "Tentar de novo", e não a mensagem do banco;
+ 36. a ficha da empresa: sem os setores contratados (ou os sócios, os contatos, a empresa), o aviso no lugar da ficha, e
+     não a ficha pela metade (os setores desmarcados, que o Salvar seguinte apagava) nem "Cliente não encontrado";
+ 37. os Recibos dos frios: sem o cadastro ou a carteira, o aviso embaixo da busca (antes, a busca não achava nada, calada);
+ 38. o Comparativo tributário: o mesmo aviso embaixo da busca;
+ 39. a Análise fiscal de uma empresa: a análise que não vem não é "ainda não tem análise", e o Gerar espera a leitura;
 e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -655,6 +661,34 @@ def main():
         print('34. O DRE do cliente')
         avisa(34, 'DRE do cliente', 'contabil-dre.html', "{ clientes: 'sem rede (teste)' }", '#drFalha', 'Não consegui ler os clientes agora.', None,
               lambda q: q.locator('#selCliente option').count() > 1)
+
+        print('35. As empresas que o Fator R acompanha')
+        avisa(35, 'Fator R, as acompanhadas', 'fator-r.html', "{ clientes: 'sem rede (teste)' }", '#frMonitor',
+              'Não consegui ler as empresas acompanhadas pelo sistema agora.', None,
+              lambda q: 'Não consegui' not in texto(q, '#frMonitor') and 'Carregando' not in texto(q, '#frMonitor'))
+
+        print('36. A ficha da empresa')
+        def ficha_antes(q):
+            ok(not q.is_visible('#formArea'), '36. a ficha não abre pela metade (os setores desmarcados)')
+            ok('não encontrado' not in texto(q, '#loader'), '36. e não diz "Cliente não encontrado"')
+        avisa(36, 'ficha da empresa', 'clientes/editar.html?id=c1', "{ servicos_contratados: 'sem rede (teste)' }", '#loader',
+              'Não consegui ler a ficha da empresa agora.', ficha_antes, lambda q: q.is_visible('#formArea'))
+
+        print('37. Os Recibos dos frios')
+        avisa(37, 'Recibos dos frios', 'dp-folha.html', "{ carteira_info: 'sem rede (teste)' }", '#fpFalha',
+              'Não consegui ler as empresas agora.', None, lambda q: texto(q, '#fpFalha') == '')
+
+        print('38. O Comparativo tributário')
+        avisa(38, 'Comparativo tributário', 'fiscal-comparativo.html', "{ carteira_info: 'sem rede (teste)' }", '#ctFalha',
+              'Não consegui ler as empresas agora.', None, lambda q: texto(q, '#ctFalha') == '')
+
+        print('39. A Análise fiscal de uma empresa')
+        def analise_antes(q):
+            ok('ainda não tem análise' not in texto(q, '#resultado'), '39. não diz que a empresa ainda não tem análise')
+            ok(q.is_disabled('#btnGerar'), '39. e o Gerar espera a leitura (não chama a IA sem saber)')
+        avisa(39, 'Análise fiscal', 'fiscal-analise.html?id=c1', "{ fiscal_analises: 'sem rede (teste)' }", '#resultado',
+              'Não consegui ler a análise desta empresa agora.', analise_antes,
+              lambda q: 'Não consegui' not in texto(q, '#resultado') and not q.is_disabled('#btnGerar'))
         b.close()
     srv.shutdown()
 

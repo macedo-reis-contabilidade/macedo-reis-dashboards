@@ -76,6 +76,7 @@
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
     import { formatDocumento, formatDate, hojeLocal } from './assets/js/utils.js';
     import { EQUIPE } from './assets/js/equipe.js';
+    import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (20/12/2026, a regra 2f)
 
     const params = new URLSearchParams(window.location.search);
     const clienteId = params.get('id');
@@ -97,9 +98,13 @@
         document.getElementById('userName').textContent = displayName;
         document.getElementById('userAvatar').textContent = displayName.charAt(0).toUpperCase();
       }
-      await carregarCliente();
-      await carregarAnaliseMaisRecente();
     })();
+    // a empresa e a análise começam junto com a leitura de quem entrou (20/12/2026: eram depois dela)
+    let leituraFalhou = false;
+    const lerTudo = async () => { if (await carregarCliente()) await carregarAnaliseMaisRecente(); };
+    lerTudo();
+    ouvirTentar(resultado, lerTudo);
+    window.addEventListener('online', () => { if (leituraFalhou) lerTudo(); });
 
     document.getElementById('btnLogout').addEventListener('click', signOut);
     btnGerar.addEventListener('click', gerarAnalise);
@@ -114,16 +119,24 @@
         return;
       }
       // só o cadastro da empresa (28/10/2026): o cliente inteiro ia pra IA, com as credenciais e os documentos pessoais
-      const { data, error } = await supabase
+      const { data, error } = await semRejeitar(supabase
         .from('clientes')
         .select('id, tipo_pessoa, nome_principal, nome_fantasia, documento, cidade, uf, regime_tributario, cnae_principal, cnaes_secundarios, porte_empresa, natureza_juridica, data_abertura, capital_social, inscricao_estadual, inscricao_municipal, observacoes')
         .eq('id', clienteId)
-        .single();
+        .single());
 
-      if (error || !data) {
-        resultado.innerHTML = `<div class="fa-empty" style="color:var(--danger)">Erro ao carregar cliente: ${esc(error?.message || 'não encontrado')}</div>`;
+      // a leitura que falha (20/12/2026, a regra 2f): o aviso com o Tentar de novo; "não encontrado" só quando a leitura deu certo
+      const codigo = error && error.code;
+      if (error && codigo !== 'PGRST116' && codigo !== '22P02') {
+        leituraFalhou = true;
+        resultado.innerHTML = avisoDaLeitura('a empresa', true);
+        return false;
+      }
+      if (!data) {
+        leituraFalhou = false;
+        resultado.innerHTML = `<div class="fa-empty" style="color:var(--danger)">Cliente não encontrado.</div>`;
         document.getElementById('clienteNome').textContent = 'Análise fiscal';
-        return;
+        return false;
       }
       cliente = data;
       document.getElementById('clienteNome').textContent = cliente.nome_principal || 'Cliente';
@@ -132,19 +145,34 @@
       if (cliente.documento) partes.push(formatDocumento(cliente.documento));
       if (cliente.cidade) partes.push(`${cliente.cidade}${cliente.uf ? '/' + cliente.uf : ''}`);
       document.getElementById('clienteSub').textContent = partes.join(' · ') || '—';
+      return true;
     }
 
+    // a análise que não vem não é "ainda não tem análise" (20/12/2026, a regra 2f): o aviso, e o Gerar espera a leitura
+    // (gerar sem saber chamava a IA de novo, pra uma empresa que talvez já tivesse a análise)
+    let analiseLida = false;
     async function carregarAnaliseMaisRecente() {
-      const { data } = await supabase
+      const { data, error } = await semRejeitar(supabase
         .from('fiscal_analises')
         .select('*')
         .eq('cliente_id', clienteId)
         .order('created_at', { ascending: false })
-        .limit(1);
-
-      analiseAtual = (data && data[0]) || null;
+        .limit(1));
       const btnExcluir = document.getElementById('btnExcluir');
       const btnsPdf = [document.getElementById('btnPdfInterno'), document.getElementById('btnPdfCliente')];
+      if (error) {
+        leituraFalhou = true; analiseLida = false;
+        btnGerar.disabled = true;
+        btnExcluir.style.display = 'none';
+        btnsPdf.forEach(b => b.style.display = 'none');
+        metaArea.innerHTML = '';
+        resultado.innerHTML = avisoDaLeitura('a análise desta empresa', true);
+        return;
+      }
+      leituraFalhou = false; analiseLida = true;
+      btnGerar.disabled = false;
+
+      analiseAtual = (data && data[0]) || null;
       if (analiseAtual) {
         btnGerarLabel.textContent = 'Gerar nova análise';
         btnExcluir.style.display = '';
@@ -171,7 +199,7 @@
     }
 
     async function gerarAnalise() {
-      if (!cliente) return;
+      if (!cliente || !analiseLida) return;
       btnGerar.disabled = true;
       btnGerarLabel.textContent = 'Analisando…';
       resultado.innerHTML = `<div class="fa-loading"><span class="spinner"></span> O agente fiscal está analisando este cliente. Isso pode levar de 10 a 40 segundos…</div>`;
@@ -206,7 +234,7 @@
       } catch (e) {
         resultado.innerHTML = `<div class="fa-empty" style="color:var(--danger)">Não foi possível gerar a análise: ${esc(e.message)}</div>`;
       } finally {
-        btnGerar.disabled = false;
+        btnGerar.disabled = !analiseLida;   // (a releitura que falhou deixa o Gerar esperando o Tentar de novo)
         btnGerarLabel.textContent = analiseAtual ? 'Gerar nova análise' : 'Gerar análise';
       }
     }

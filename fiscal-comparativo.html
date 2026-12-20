@@ -263,6 +263,7 @@
               <input id="busca" class="input" type="search" placeholder="Nome, fantasia ou CNPJ da empresa" autocomplete="off" aria-controls="sugestoes" aria-expanded="false">
               <ul class="ct-sug" id="sugestoes" role="listbox" aria-label="Empresas" hidden></ul>
             </div>
+            <div id="ctFalha"></div>
             <div class="ct-linha-acoes"><button type="button" class="btn btn-ghost btn-sm" id="semCadastro">Simular uma empresa sem cadastro</button></div>
             <div class="ct-escolhida" id="escolhida" hidden></div>
           </div>
@@ -315,6 +316,7 @@
     import { oQueConferiu } from './assets/js/simples-vedacoes.js';
     import { PESO_DA_PRECISAO, NIVEL_DA_PRECISAO } from './assets/js/comparativo-roteiro.js';
     import { textoDoInss } from './assets/js/comparativo-folha.js';
+    import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (20/12/2026, a regra 2f)
     import { assistenteDaTela } from './assets/js/assistente-escritorio.js';
     import { lerRelatorio, consolidar, lerPlanilha, perfilAtividade } from './assets/js/dominio-relatorios.js';
     import { paginasDoPdf, abasDaPlanilha, rotuloRel } from './assets/js/relatorios-arquivos.js';
@@ -335,23 +337,35 @@
       return Number.isFinite(n) ? n : null;
     }
 
+    // ---------- o cadastro, a carteira e a CBS de 2027 ----------
+    // (começam junto com a leitura de quem entrou, 20/12/2026: eram depois dela; e a leitura que falha diz, com o Tentar de
+    // novo, embaixo da busca — antes, a busca não achava empresa nenhuma e não dizia por quê, a regra 2f)
+    let clientes = [], naCarteira = new Set(), aliq2027 = null, cadastroLido = false;
+    async function lerCadastro() {
+      const [rCli, rCart, rPar] = await Promise.all([
+        // (a data da abertura: os meses de antes de a empresa vir pro escritório só entram pelo RBT12 depois dela)
+        semRejeitar(supabase.todosClientes('id, nome_principal, nome_fantasia, documento, regime_tributario, cnae_principal, cnaes_secundarios, natureza_juridica, cidade, uf, status, data_abertura')),
+        semRejeitar(supabase.from('carteira_info').select('cliente_id, saida')),
+        semRejeitar(supabase.from('rt_parametros').select('chave, valor').eq('chave', 'aliq_ref_2027').maybeSingle())
+      ]);
+      if (rCli.error || rCart.error) { $('ctFalha').innerHTML = avisoDaLeitura('as empresas', !cadastroLido); return false; }
+      $('ctFalha').innerHTML = '';
+      cadastroLido = true;
+      clientes = rCli.data || [];
+      // (na carteira: sem a saída, ou com a saída marcada pra frente — até o dia, segue cliente)
+      naCarteira = new Set((rCart.data || []).filter(c => !c.saida || String(c.saida).slice(0, 10) > hojeLocal()).map(c => c.cliente_id));
+      // (a CBS de 2027 que não vem fica com a da conta, a mesma do Senado)
+      if (!rPar.error) aliq2027 = rPar.data && rPar.data.valor ? rPar.data.valor : null;
+      return true;
+    }
+    const cadastroPronto = lerCadastro();
+
     // ---------- quem entrou ----------
     const user = await getCurrentUser();
     const usuario = user ? user.email : null;
     if (user) { const nome = user.user_metadata?.full_name || user.email?.split('@')[0] || 'Usuário'; $('userName').textContent = nome; $('userAvatar').textContent = nome.charAt(0).toUpperCase(); }
     $('btnLogout').addEventListener('click', signOut);
-
-    // ---------- o cadastro, a carteira e a CBS de 2027 ----------
-    const [rCli, rCart, rPar] = await Promise.all([
-      // (a data da abertura: os meses de antes de a empresa vir pro escritório só entram pelo RBT12 depois dela)
-      supabase.todosClientes('id, nome_principal, nome_fantasia, documento, regime_tributario, cnae_principal, cnaes_secundarios, natureza_juridica, cidade, uf, status, data_abertura'),
-      supabase.from('carteira_info').select('cliente_id, saida'),
-      supabase.from('rt_parametros').select('chave, valor').eq('chave', 'aliq_ref_2027').maybeSingle()
-    ]);
-    const clientes = (rCli && rCli.data) || [];
-    // (na carteira: sem a saída, ou com a saída marcada pra frente — até o dia, segue cliente)
-    const naCarteira = new Set(((rCart && rCart.data) || []).filter(c => !c.saida || String(c.saida).slice(0, 10) > hojeLocal()).map(c => c.cliente_id));
-    const aliq2027 = rPar && rPar.data && rPar.data.valor ? rPar.data.valor : null;
+    await cadastroPronto;
 
     // o estudo aberto
     // serie: a receita datada da empresa (o sistema) · grupoSeries: a das outras empresas dos sócios ([{ nome, serie }])
@@ -1291,7 +1305,12 @@
 
     // ---------- o link direto: ?cliente=<id> ----------
     const pedido = new URLSearchParams(location.search).get('cliente');
-    if (pedido) { const c = clientes.find(x => x.id === pedido); if (c) abrirCliente(c); }
+    const abrirDoPedido = () => { if (pedido && !st.cliente && !st.entrada) { const c = clientes.find(x => x.id === pedido); if (c) abrirCliente(c); } };
+    abrirDoPedido();
+    // o Tentar de novo das empresas, e a internet que volta
+    const lerCadastroDeNovo = async () => { if (await lerCadastro()) abrirDoPedido(); };
+    ouvirTentar($('ctFalha'), lerCadastroDeNovo);
+    window.addEventListener('online', () => { if (!cadastroLido) lerCadastroDeNovo(); });
   </script>
 </body>
 </html>

@@ -222,6 +222,7 @@
         </div>
       </section>
 
+      <div id="fpFalha"></div>
       <div id="semEmpresa" class="fp-vazio">
         <p>Escolha a empresa pra ver os funcionários e os recibos do mês.</p>
         <div id="atalhosEmp" class="fp-atalhos"></div>
@@ -405,6 +406,7 @@
       itensParaGravar, quantidadeTexto, lerQuantidade, lerNumero, horasTexto, fmtValor, fmtData, centavos, porExtenso, problemaDoFuncionario,
       problemaDoRecibo, totaisDoMes, ordenarRecibos, ativoNoMes, rotuloDoEvento, GRAUS_INSALUBRIDADE, grauInsalubridade, salarioMinimo, tipoDoRecibo } from './assets/js/folha-recibos.js';
     import { VOLTAS } from './assets/js/dp-anuais.js';
+    import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (20/12/2026, a regra 2f)
     import { montarAbasDaFolha } from './assets/js/folha-abas.js';
     import { recibosPdf, nomeDoArquivo } from './assets/js/folha-recibos-pdf.js';
     import { lerResposta, conferirCartao, horasDoCartao, acharFuncionario, chaveDoNome, comprovantesDoCartao, atestadoDosComprovantes,
@@ -485,15 +487,29 @@
     }
 
     // ---------- o cadastro, a carteira e quem já tem funcionário aqui ----------
-    const [rCli, rCart, rFun] = await Promise.all([
-      supabase.todosClientes('id, nome_principal, nome_fantasia, documento, cidade, uf, status'),
-      supabase.from('carteira_info').select('cliente_id, saida'),
-      supabase.from('folha_funcionarios').select('id, cliente_id, saida')
-    ]);
-    clientes = (rCli && rCli.data) || [];
-    // (na carteira: sem a saída, ou com a saída marcada pra frente — até o dia, segue cliente)
-    naCarteira = new Set(((rCart && rCart.data) || []).filter(c => !c.saida || String(c.saida).slice(0, 10) > HOJE).map(c => c.cliente_id));
-    ((rFun && rFun.data) || []).forEach(f => { if (!f.saida || f.saida >= primeiroDia(HOJE.slice(0, 7))) comFuncionarios.set(f.cliente_id, (comFuncionarios.get(f.cliente_id) || 0) + 1); });
+    // a leitura que falha (20/12/2026, a regra 2f): sem o cadastro, a busca não achava empresa nenhuma e não dizia por quê;
+    // sem a carteira, todas saíam "fora da carteira". O aviso fica embaixo da busca, com o Tentar de novo
+    let empresasLidas = false;
+    async function lerEmpresas() {
+      const [rCli, rCart, rFun] = await Promise.all([
+        semRejeitar(supabase.todosClientes('id, nome_principal, nome_fantasia, documento, cidade, uf, status')),
+        semRejeitar(supabase.from('carteira_info').select('cliente_id, saida')),
+        semRejeitar(supabase.from('folha_funcionarios').select('id, cliente_id, saida'))
+      ]);
+      if (rCli.error || rCart.error || rFun.error) {
+        $('fpFalha').innerHTML = avisoDaLeitura('as empresas', !empresasLidas);
+        return false;
+      }
+      $('fpFalha').innerHTML = '';
+      empresasLidas = true;
+      clientes = rCli.data || [];
+      // (na carteira: sem a saída, ou com a saída marcada pra frente — até o dia, segue cliente)
+      naCarteira = new Set((rCart.data || []).filter(c => !c.saida || String(c.saida).slice(0, 10) > HOJE).map(c => c.cliente_id));
+      comFuncionarios.clear();
+      (rFun.data || []).forEach(f => { if (!f.saida || f.saida >= primeiroDia(HOJE.slice(0, 7))) comFuncionarios.set(f.cliente_id, (comFuncionarios.get(f.cliente_id) || 0) + 1); });
+      return true;
+    }
+    await lerEmpresas();
     function atalhos() {
       const lista = [...comFuncionarios.entries()].map(([id, n]) => ({ c: clientes.find(x => x.id === id), n })).filter(x => x.c)
         .sort((a, b) => String(a.c.nome_principal).localeCompare(String(b.c.nome_principal), 'pt-BR'));
@@ -557,7 +573,8 @@
       ]);
       if (empresa !== c) return;   // trocou de empresa no meio
       const erro = rf.error || rr.error;
-      if (erro) { $('lista').innerHTML = '<p class="fp-erro">Não consegui carregar os funcionários: ' + esc(erro.message) + '</p>'; return; }
+      // a leitura que falha (20/12/2026, a regra 2f): o aviso com o Tentar de novo, no lugar da mensagem do banco
+      if (erro) { $('lista').innerHTML = avisoDaLeitura('os funcionários e os recibos desta empresa', true); return; }
       funcs = (rf.data || []).sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
       recibos = rr.data || [];
       render();
@@ -1543,11 +1560,20 @@
     });
 
     // ---------- a empresa do endereço (?cliente=) ou a última aberta neste navegador ----------
-    {
+    function abrirDoEndereco() {
       const id = params.get('cliente') || ler(CHAVE_EMPRESA);
       const c = id && clientes.find(x => x.id === id);
       if (c) abrirEmpresa(c).then(abrirOPedido);
     }
+    abrirDoEndereco();
+    // o Tentar de novo das empresas e o dos funcionários da empresa aberta; e a internet que volta
+    const lerEmpresasDeNovo = async () => { if (await lerEmpresas()) { atalhos(); if (!empresa) abrirDoEndereco(); } };
+    ouvirTentar($('fpFalha'), lerEmpresasDeNovo);
+    ouvirTentar($('lista'), () => (empresa ? abrirEmpresa(empresa) : null));
+    window.addEventListener('online', () => {
+      if (!empresasLidas) lerEmpresasDeNovo();
+      else if (empresa && $('lista').querySelector('.leitura-falha')) abrirEmpresa(empresa);
+    });
     // o que o endereço pediu, com a empresa aberta (o endereço já foi limpo pelo abrirEmpresa: recarregar não abre de novo)
     function abrirOPedido() {
       if (!empresa || empresa.id !== params.get('cliente')) return;
