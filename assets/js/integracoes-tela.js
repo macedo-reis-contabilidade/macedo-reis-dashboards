@@ -115,7 +115,7 @@ const ESTILO = `
   .ig-erro-geral { color:var(--err); padding:24px 0; }
 
   .ig-no-perfil .page-header { margin-bottom:22px; }
-  .ig-no-perfil .page-header .eyebrow, .ig-no-perfil .page-header h1, .ig-no-perfil .page-header p { display:none; }
+  .ig-no-perfil .page-header .eyebrow, .ig-no-perfil .page-header h1, .ig-no-perfil .page-header p, .ig-no-perfil .page-header .ph-sobre { display:none; }
   .ig-perfil-topo { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin:0 0 20px; }
   .ig-nav { display:flex; align-items:center; gap:10px; font-size:13px; color:var(--text-muted); }
   .ig-perfil-cab { display:flex; align-items:flex-end; justify-content:space-between; gap:16px 24px; flex-wrap:wrap; margin-bottom:20px; }

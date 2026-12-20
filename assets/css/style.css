@@ -368,6 +368,18 @@ html.com-busca { overflow: hidden; }
 .page-header .eyebrow { margin-bottom: 10px; }
 .page-header h1 { margin-bottom: 8px; }
 .page-header p { color: var(--text-muted); font-size: 0.95rem; max-width: 600px; }
+/* o cabeçalho mais baixo (20/12/2026, assets/js/cabecalho.js): depois dos primeiros dias em que a pessoa abre a tela,
+   a descrição recolhe e o título ganha o "Sobre esta tela" (o "i" redondo), que a abre e a fecha */
+.page-header.ph-recolhido h1 { display: inline-block; vertical-align: middle; max-width: calc(100% - 44px); margin: 0 10px 0 0; }
+.ph-sobre { display: inline-grid; place-items: center; vertical-align: middle; width: 28px; height: 28px; padding: 0;
+  border: 1px solid var(--line-strong); border-radius: 50%; background: var(--fill-1); color: var(--text-muted);
+  cursor: pointer; transition: color .15s, border-color .15s, background-color .15s; }
+.ph-sobre svg { width: 18px; height: 18px; }
+.ph-sobre:hover, .ph-sobre[aria-expanded="true"] { color: var(--text); border-color: var(--brand-light);
+  background: color-mix(in srgb, var(--brand-primary) 14%, transparent); }
+.ph-sobre:focus-visible { outline: 2px solid var(--brand-light); outline-offset: 2px; }
+.page-header .ph-desc { margin-top: 10px; }
+.page-header .ph-desc[hidden] { display: none; }
 
 .page-header-row {
   display: flex;

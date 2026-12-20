@@ -32,7 +32,12 @@ const aqui = () => window.location.pathname + window.location.search;
     // os atalhos das telas abertas por último (15/12/2026: os cards de Setores, o "Recentes" do Painel), antes de a tela
     // aparecer, e esta tela entra na lista (assets/js/recentes.js). Import dinâmico e com o erro engolido: o arquivo que
     // não carrega nunca deixa a tela escondida
-    try { const eu = session.user && session.user.email; const r = await import('./recentes.js'); r.montarRecentes(eu); r.registrarAqui(eu); } catch (e) { /* atalho: sem ele a tela segue igual */ }
+    // e o cabeçalho mais baixo (20/12/2026): depois dos primeiros dias, a descrição da tela recolhe no "Sobre esta tela"
+    // (assets/js/cabecalho.js). Os dois arquivos vêm juntos, cada um com o erro engolido: nenhum deixa a tela escondida
+    const eu = session.user && session.user.email;
+    const [rec, cab] = await Promise.allSettled([import('./recentes.js'), import('./cabecalho.js')]);
+    try { if (rec.status === 'fulfilled') { rec.value.montarRecentes(eu); rec.value.registrarAqui(eu); } } catch (e) { /* atalho: sem ele a tela segue igual */ }
+    try { if (cab.status === 'fulfilled') cab.value.recolherDescricao(eu); } catch (e) { /* o cabeçalho fica como está */ }
     document.documentElement.style.visibility = 'visible';
     vigiarSessao(session.user && session.user.email);
     // a conexão que cai (20/12/2026): o aviso embaixo à esquerda enquanto o computador está sem internet (assets/js/sem-internet.js)
