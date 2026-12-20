@@ -40,6 +40,8 @@ def montar_site(sem_sessao=False):
     if SITE.exists(): shutil.rmtree(SITE)
     SITE.mkdir(parents=True)
     for f in RAIZ.glob('*.html'): shutil.copy2(f, SITE / f.name)
+    # o manifesto do sistema como aplicativo (20/12/2026, manifest.webmanifest na raiz: o theme.js põe o link dele em toda tela)
+    for f in RAIZ.glob('*.webmanifest'): shutil.copy2(f, SITE / f.name)
     for pasta in ('clientes', 'assets'):
         if (RAIZ / pasta).exists(): shutil.copytree(RAIZ / pasta, SITE / pasta)
     # sempre por último: o mock substitui o supabase.js real

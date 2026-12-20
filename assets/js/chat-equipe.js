@@ -39,6 +39,7 @@ import { dataNoFim, comMaiuscula } from './data-no-texto.js';   // a data escrit
 import { SETORES_POR_EMAIL } from './noticias.js';              // o setor de quem cuida dela (o DP da Vitória, o fiscal da Thalia…)
 import { corDaPessoa } from './cores-pessoas.js';   // cada pessoa com a sua cor (13/11/2026)
 import { escapeHtml } from './assistente.js';
+import { marcarNoIcone, estadoAgora, textoDoApp, navegadorDoApp, pedirInstalacao } from './aplicativo.js';   // o sistema como aplicativo (20/12/2026)
 
 // ---------- auxiliares puros ----------
 export const LIMITE_ARQUIVO = 25 * 1024 * 1024;   // o mesmo limite da pasta "chat" no Supabase
@@ -255,7 +256,9 @@ export const esperaParaReligar = n => [2000, 5000, 15000, 30000, 60000][Math.max
 // os avisos deste computador (o sininho do rodapé, 26/10/2026): o que está certo e o que falta, em palavras.
 // permissao: a do navegador pro aviso do Windows ('granted', 'denied', 'default'; 'sem' = o navegador não tem), bipe: ligado
 // neste computador, caiu: a ligação ao vivo caiu (o chat confere a cada minuto até ela voltar)
-export function diagnosticoDosAvisos({ permissao = 'sem', bipe = true, caiu = false } = {}) {
+// app (20/12/2026, assets/js/aplicativo.js): o item do sistema como aplicativo ({ ok, opcional, texto, botao }, de textoDoApp);
+// sem ele, os três de sempre
+export function diagnosticoDosAvisos({ permissao = 'sem', bipe = true, caiu = false, app = null } = {}) {
   const windows = permissao === 'granted' ? { ok: true, texto: 'Ligado neste navegador.' }
     : permissao === 'denied' ? { ok: false, texto: 'Bloqueado neste navegador: clique no cadeado ao lado do endereço, em Notificações escolha Permitir e recarregue a tela.' }
       : permissao === 'default' ? { ok: false, texto: 'Ainda não ligado neste computador.', ligar: true }
@@ -263,7 +266,8 @@ export function diagnosticoDosAvisos({ permissao = 'sem', bipe = true, caiu = fa
   return [
     { id: 'windows', titulo: 'Aviso do Windows', ...windows },
     { id: 'bipe', titulo: 'Bipe', ok: !!bipe, texto: bipe ? 'Ligado.' : 'Desligado: a mensagem nova não toca.' },
-    { id: 'ligacao', titulo: 'Ligação com o chat', ok: !caiu, texto: caiu ? 'Caiu; está voltando sozinha. Enquanto isso, o chat confere a cada minuto.' : 'Ao vivo.' }
+    { id: 'ligacao', titulo: 'Ligação com o chat', ok: !caiu, texto: caiu ? 'Caiu; está voltando sozinha. Enquanto isso, o chat confere a cada minuto.' : 'Ao vivo.' },
+    ...(app && app.texto ? [{ id: 'app', titulo: 'O sistema como aplicativo', ok: !!app.ok, opcional: !!app.opcional, texto: app.texto, ...(app.botao ? { botao: app.botao } : {}) }] : [])
   ];
 }
 // o que o sininho do rodapé diz
@@ -619,7 +623,9 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
   function contar() {
     const n = naoLidasTotal(st.convs.values(), marcadas());
     try { ctl.contador(n); } catch (e) { /* sem balão */ }
-    // o número no título da aba do navegador, como o Beep piscando
+    // o número no título da aba do navegador, como o Beep piscando, e no ícone do sistema instalado como aplicativo
+    // (20/12/2026, aplicativo.js: sem o aplicativo, o navegador não mostra)
+    marcarNoIcone(n);
     const base = document.title.replace(/^\(\d+\+?\)\s/, '');
     const novo = (n ? '(' + (n > 99 ? '99+' : n) + ') ' : '') + base;
     if (document.title !== novo) document.title = novo;
@@ -828,10 +834,13 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
     painelEl.hidden = !st.painelAvisos || celular;
     if (painelEl.hidden) { painelHtml = ''; return; }
     const extra = i => i.id === 'windows' && i.ligar ? '<button type="button" class="as-botao as-botao-link" data-ch="ativar-pa">Ligar o aviso do Windows</button>'
-      : i.id === 'bipe' ? '<button type="button" class="as-botao as-botao-link" data-ch="bipe-alternar">' + (somLigado() ? 'Desligar o bipe' : 'Ligar o bipe') + '</button>' : '';
-    const itens = diagnosticoDosAvisos({ permissao: permissaoAgora(), bipe: somLigado(), caiu: st.caiu });
+      : i.id === 'bipe' ? '<button type="button" class="as-botao as-botao-link" data-ch="bipe-alternar">' + (somLigado() ? 'Desligar o bipe' : 'Ligar o bipe') + '</button>'
+        : i.id === 'app' && i.botao ? '<button type="button" class="as-botao as-botao-link" data-ch="app-instalar">' + escapeHtml(i.botao) + '</button>' : '';
+    let app = null;
+    try { app = textoDoApp(estadoAgora(), navegadorDoApp(navigator.userAgent)); } catch (e) { app = null; }
+    const itens = diagnosticoDosAvisos({ permissao: permissaoAgora(), bipe: somLigado(), caiu: st.caiu, app });
     const html = '<div class="ch-pa-topo"><b>Avisos deste computador</b><button type="button" class="ch-icone" data-ch="avisos-fechar" aria-label="Fechar os avisos" title="Fechar">' + ICONE.x + '</button></div>'
-      + '<ul class="ch-pa-itens">' + itens.map(i => '<li class="ch-pa-item ' + (i.ok ? 'ch-pa-ok' : 'ch-pa-falta') + '" data-item="' + i.id + '"><span class="ch-pa-marca" aria-hidden="true"></span>'
+      + '<ul class="ch-pa-itens">' + itens.map(i => '<li class="ch-pa-item ' + (i.ok ? 'ch-pa-ok' : i.opcional ? 'ch-pa-opc' : 'ch-pa-falta') + '" data-item="' + i.id + '"><span class="ch-pa-marca" aria-hidden="true"></span>'
         + '<div class="ch-pa-txt"><b>' + escapeHtml(i.titulo) + '</b><span>' + escapeHtml(i.texto) + '</span>' + extra(i) + '</div></li>').join('') + '</ul>'
       + '<div class="ch-pa-teste">' + htmlDoTeste() + '</div>';
     // só troca o que mudou: a lista redesenha toda hora, e o foco de quem está no painel não pode sumir
@@ -1707,6 +1716,13 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
     else if (k === 'avisos-fechar') { abrirPainelAvisos(false); if (avisosBtn) avisosBtn.focus({ preventScroll: true }); }
     else if (k === 'avisos-testar') { await testarAviso(); focarNoPainel('.ch-pa-teste .as-botao'); rolarProTeste(); }
     else if (k === 'ativar-pa') { await pedirAvisos(); focarNoPainel('[data-ch="avisos-testar"]'); }
+    // o sistema como aplicativo (20/12/2026): a janela do navegador pergunta; o painel diz como ficou
+    else if (k === 'app-instalar') {
+      const r = await pedirInstalacao();
+      desenharAvisos();
+      try { ctl.anunciar(r === 'aceito' ? 'Aplicativo instalado.' : r === 'recusado' ? 'O aplicativo não foi instalado.' : 'O navegador não ofereceu instalar agora: o painel diz onde fica o Instalar no menu.'); } catch (e) { /* sem leitor */ }
+      focarNoPainel('[data-ch="app-instalar"]'); focarNoPainel('[data-ch="avisos-testar"]');
+    }
     else if (k === 'bipe-alternar') {
       gravarLocal(CHAVE_BIPE, somLigado() ? 'nao' : 'sim'); st.teste = null; desenharAvisos();
       try { ctl.anunciar(somLigado() ? 'Bipe ligado.' : 'Bipe desligado.'); } catch (e) { /* sem leitor */ }
@@ -1912,6 +1928,9 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
   window.addEventListener('focus', aoVoltar);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') aoVoltar(); });
   window.addEventListener('online', () => { sincronizar({ avisar: true }); if (st.caiu) agendarReligar(1000); });
+  // o navegador passou a oferecer instalar, ou instalou: o painel dos avisos acompanha
+  window.addEventListener('mr:app-instalavel', () => desenharAvisos());
+  window.addEventListener('mr:app-instalado', () => desenharAvisos());
   // a conferência de garantia: a cada 5 minutos (a cada 1 com o tempo real fora)
   setInterval(() => { if (document.visibilityState === 'visible' || st.caiu) sincronizar({ avisar: true }); }, 60e3 * 5);
   // a cada minuto: com a ligação fora, confere as mensagens; e o canal que parou sem avisar (fechado ou com erro, sem

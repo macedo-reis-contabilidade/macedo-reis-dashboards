@@ -1,0 +1,24 @@
+{
+  "id": "/macedo-reis-dashboards/",
+  "name": "Macedo & Reis",
+  "short_name": "Macedo & Reis",
+  "description": "O sistema do escritório Macedo & Reis Contabilidade: a agenda, os setores, os clientes e o chat da equipe.",
+  "lang": "pt-BR",
+  "dir": "ltr",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0B111E",
+  "theme_color": "#0B111E",
+  "icons": [
+    { "src": "assets/app/icone-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/app/icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/app/icone-mascara-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Agenda", "url": "./agenda.html", "icons": [{ "src": "assets/app/icone-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Chat da equipe", "url": "./index.html?chat=1", "icons": [{ "src": "assets/app/icone-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Setores", "url": "./setores.html", "icons": [{ "src": "assets/app/icone-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Cadastro de clientes", "url": "./clientes/index.html", "icons": [{ "src": "assets/app/icone-192.png", "sizes": "192x192", "type": "image/png" }] }
+  ]
+}

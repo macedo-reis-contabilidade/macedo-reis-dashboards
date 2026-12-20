@@ -319,6 +319,7 @@ export function iniciarAssistente({ email: e } = {}) {
   else if (caminho === 'clientes/editar.html') contextoDaEmpresa();
   vigiaDoEndereco();
   lembretesDoEndereco();
+  chatDoEndereco();
   setTimeout(recadoDoDia, 1600);
   semanaAsQuinze();
   ligarVida();
@@ -344,6 +345,16 @@ function lembretesDoEndereco() {
   if (v !== '1') return;
   try { const u = new URL(location.href); u.searchParams.delete('lembretes'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); } catch (e) { /* fica no endereço */ }
   setTimeout(() => { if (api && !api.mostrarAcao({ texto: 'Os seus lembretes:', acao: { tipo: 'lembretes' } })) api.abrir(); }, 300);
+}
+
+// o atalho "Chat da equipe" do sistema instalado como aplicativo (20/12/2026, o botão direito no ícone, manifest.webmanifest):
+// ?chat=1 abre a aba Equipe do painel; lido, sai do endereço
+function chatDoEndereco() {
+  let v = null;
+  try { v = new URLSearchParams(location.search).get('chat'); } catch (e) { v = null; }
+  if (v !== '1') return;
+  try { const u = new URL(location.href); u.searchParams.delete('chat'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); } catch (e) { /* fica no endereço */ }
+  setTimeout(() => { try { window.dispatchEvent(new CustomEvent('mr:abrir-aba', { detail: { aba: 'equipe' } })); } catch (e) { /* sem o chat */ } }, 300);
 }
 
 function montar() {

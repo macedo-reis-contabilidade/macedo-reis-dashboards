@@ -545,8 +545,9 @@ def main(fotos=False):
            and w.get_attribute('[data-ch="avisos"]', 'aria-expanded') == 'false',
            f'a chave velha do bipe (desligado por um clique no sininho) sai: o bipe volta ligado ({w.inner_text(".ch-avisos-txt")!r})')
         w.click('[data-ch="avisos"]'); w.wait_for_selector('.ch-pa:not([hidden]) .ch-pa-item', timeout=2000)
-        itens = w.eval_on_selector_all('.ch-pa-item', 'ls => ls.map(l => l.dataset.item + ":" + (l.classList.contains("ch-pa-ok") ? "ok" : "falta"))')
-        ok(itens == ['windows:ok', 'bipe:ok', 'ligacao:ok'] and w.get_attribute('[data-ch="avisos"]', 'aria-expanded') == 'true' and 'Avisos deste computador' in w.inner_text('.ch-pa'),
+        # (o sistema como aplicativo, 20/12/2026: o quarto item, a escolha de cada um — no Chrome sem o pedido de instalar, o menu)
+        itens = w.eval_on_selector_all('.ch-pa-item', 'ls => ls.map(l => l.dataset.item + ":" + (l.classList.contains("ch-pa-ok") ? "ok" : l.classList.contains("ch-pa-opc") ? "opc" : "falta"))')
+        ok(itens == ['windows:ok', 'bipe:ok', 'ligacao:ok', 'app:opc'] and w.get_attribute('[data-ch="avisos"]', 'aria-expanded') == 'true' and 'Avisos deste computador' in w.inner_text('.ch-pa'),
            f'o sininho abre "Avisos deste computador": tudo ligado e ao vivo ({itens})')
         av0, no0 = len(w.evaluate('window.__avisos')), len(w.evaluate('window.__notificacoes'))
         w.click('[data-ch="avisos-testar"]'); w.wait_for_selector('[data-ch="teste-sem-aviso"]', timeout=2000)

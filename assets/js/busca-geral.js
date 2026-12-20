@@ -36,6 +36,7 @@ import { lerRecentes, FICHA, textoDoQuando, paginaDe, lerFixas, alternarFixa, te
 import { acharNoCadastro, detalheDoCadastro, nomeDoCadastro, carregarCadastro } from './cliente-cadastro.js';
 import { nomePorEmail, SOCIOS } from './equipe.js';
 import { dataNoFim, comMaiuscula } from './data-no-texto.js';
+import { noAplicativo, pedirInstalacao, comoInstalar, navegadorDoApp } from './aplicativo.js';   // o sistema como aplicativo (20/12/2026)
 
 const RAIZ = new URL('../../', import.meta.url);   // a raiz do site (este arquivo mora em assets/js/)
 
@@ -143,6 +144,9 @@ export const ACOES = [
   { id: 'senha', nome: 'Trocar a minha senha', det: 'a senha de entrar no sistema', palavras: 'mudar alterar', href: '' },
   // a lista dos atalhos do teclado (20/12/2026, atalhos-teclado.js; a tecla ? também abre)
   { id: 'teclado', nome: 'Atalhos do teclado', det: 'as teclas de qualquer tela e as desta (a tecla ? também abre)', palavras: 'teclas tecla atalho atalhos ajuda', href: '' },
+  // o sistema como aplicativo (20/12/2026, aplicativo.js): a janela do navegador pergunta; sem o pedido dele, o aviso diz onde
+  // fica o Instalar no menu. Já no aplicativo, não aparece
+  { id: 'aplicativo', nome: 'Instalar o sistema como aplicativo', det: 'uma janela própria, com o número das mensagens novas no ícone da barra de tarefas', palavras: 'app aplicativo programa instalar janela icone desktop', href: '' },
   // só na tela que pode ser fixada (fixarAqui): o nome e o que acontece vêm de acaoDeFixar
   { id: 'fixar', nome: '', det: '', palavras: 'fixar fixa atalho atalhos painel favorito favoritos tirar desafixar soltar', href: '' },
 ];
@@ -156,11 +160,12 @@ export function acaoDeFixar(fixar) {
   return { nome: 'Fixar ' + o + ' no Painel', det: 'fica no alto do Painel central, até você tirar' };
 }
 const nomeDaAcao = (a, tema, fixar) => a.id === 'tema' ? (tema === 'claro' ? 'Tema escuro' : 'Tema claro') : a.id === 'fixar' ? acaoDeFixar(fixar).nome : a.nome;
-export function acharAcoes(digitado, { tema = 'escuro', fixar = null } = {}) {
+// app: o Instalar o sistema como aplicativo aparece (false = a tela já está no aplicativo)
+export function acharAcoes(digitado, { tema = 'escuro', fixar = null, app = true } = {}) {
   const q = normalizar(digitado);
   if (q.replace(/ /g, '').length < 2) return [];
   const qs = q.split(' ');
-  return ACOES.filter(a => a.id !== 'fixar' || fixar).map(a => ({ a, nome: nomeDaAcao(a, tema, fixar) }))
+  return ACOES.filter(a => (a.id !== 'fixar' || fixar) && (a.id !== 'aplicativo' || app)).map(a => ({ a, nome: nomeDaAcao(a, tema, fixar) }))
     .filter(({ a, nome }) => { const ws = normalizar(nome + ' ' + a.palavras).split(' '); return qs.every(p => ws.some(w => w.startsWith(p))); })
     .map(({ a, nome }) => ({ id: a.id, nome, det: a.id === 'fixar' ? acaoDeFixar(fixar).det : a.det, href: a.href }));
 }
@@ -446,7 +451,7 @@ function pedir(evento, detail, senao) {
 }
 let avisoEl = null, avisoTimer = null;
 // o aviso embaixo, por 5 segundos (com o Abrir e o Desfazer, por 10, e parado enquanto o mouse ou o foco está nele)
-function avisarFeito(texto, { abrir = null, desfazer = null } = {}) {
+function avisarFeito(texto, { abrir = null, rotuloAbrir = 'Abrir', desfazer = null, ms: msPedido = 0 } = {}) {
   if (!avisoEl) {
     avisoEl = criar('div', 'bu-feito');
     avisoEl.setAttribute('role', 'status');
@@ -461,7 +466,7 @@ function avisarFeito(texto, { abrir = null, desfazer = null } = {}) {
   }
   const partes = [criar('span', 'bu-feito-t', texto)];
   if (abrir) {
-    const a = criar('a', 'bu-feito-a', 'Abrir');
+    const a = criar('a', 'bu-feito-a', rotuloAbrir);
     a.href = new URL(abrir, RAIZ).href;
     partes.push(a);
   }
@@ -476,7 +481,7 @@ function avisarFeito(texto, { abrir = null, desfazer = null } = {}) {
   }
   avisoEl.replaceChildren(...partes);
   avisoEl.hidden = false;
-  const ms = abrir || desfazer ? 10000 : 5000;
+  const ms = msPedido || (abrir || desfazer ? 10000 : 5000);
   avisoEl.dataset.ms = abrir || desfazer ? '1' : '';
   clearTimeout(avisoTimer);
   avisoTimer = setTimeout(() => { avisoEl.hidden = true; }, ms);
@@ -521,7 +526,7 @@ function reabrirComErro(ctx, digitado, texto) {
 async function fazer(id, ctx) {
   // o tema e o anotar devolvem o foco pra onde estava; as outras levam o foco pra onde abrem
   const anotar = id === 'anotar' && ui ? { a: ui.anotar, digitado: ui.input.value } : null;
-  fechar(id === 'tema' || id === 'anotar');
+  fechar(id === 'tema' || id === 'anotar' || id === 'aplicativo');
   if (anotar) { anotarAgora(ctx, anotar.a, anotar.digitado); return; }
   if (id === 'tema') { try { (await import('./theme.js')).alternarTema(); } catch (e) { /* sem o tema */ } return; }
   if (id === 'senha') { window.location.href = hrefDaAcao({ id }); return; }
@@ -529,6 +534,12 @@ async function fazer(id, ctx) {
   if (id === 'vigia') return pedir('mr:ver-vigia', {}, 'index.html?vigia=meus');
   if (id === 'chat') return pedir('mr:abrir-aba', { aba: 'equipe' }, null);
   if (id === 'teclado') { try { (await import('./atalhos-teclado.js')).abrirAtalhos(); } catch (e) { /* sem a lista */ } return; }
+  if (id === 'aplicativo') {
+    const r = await pedirInstalacao();
+    if (r === 'aceito') avisarFeito('Aplicativo instalado: ele abre numa janela própria, com o número das mensagens novas no ícone.');
+    else if (r === 'sem') avisarFeito(comoInstalar(navegadorDoApp(navigator.userAgent)), { abrir: 'ajuda.html?q=' + encodeURIComponent('sistema como aplicativo'), rotuloAbrir: 'Ver na Ajuda', ms: 15000 });
+    return;
+  }
   if (id === 'fixar') {
     const f = fixarAqui(ctx);
     if (!f) return;
@@ -652,7 +663,7 @@ function desenhar(ctx) {
   } else {
     const telas = acharTelas(ctx.catalogo, q, 8);
     if (telas.length) grupos.push({ titulo: 'Telas', itens: telas.map(t => ({ href: t.href, nome: t.nome, det: t.onde })) });
-    const acoes = acharAcoes(q, { tema: temaAgora(), fixar: fixarAqui(ctx) });
+    const acoes = acharAcoes(q, { tema: temaAgora(), fixar: fixarAqui(ctx), app: !noAplicativo() });
     if (acoes.length) grupos.push({ titulo: 'Ações', itens: acoes.map(daAcao) });
     if (ctx.dados) {
       const emp = acharNoCadastro(ctx.dados.lista, q, { naCarteira: ctx.dados.naCarteira, limite: 6 });
