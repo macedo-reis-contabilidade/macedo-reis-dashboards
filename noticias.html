@@ -224,10 +224,13 @@
     }
     // a primeira leitura que dá certo (na abertura ou num Tentar de novo) marca as novas e o visto e abre a notícia do link
     let primeiraFeita = false;
+    // o visto de quem entrou vem junto com as notícias (20/12/2026: era lido antes delas, uma ida a mais ao banco)
+    let vistoP = null;
     async function lerAPrimeira() {
       await carregar();
       if (primeiraFeita || !est.dados) return;
       primeiraFeita = true;
+      if (vistoP) { est.visto = await vistoP; vistoP = null; }
       est.novas = new Set(novasPraMim(est.dados.noticias.filter(n => n.situacao === 'triada'), est.email, est.visto || vistoPadrao()).map(n => n.id));
       desenharDesde(); desenhar();
       // o que está na tela já foi visto (a aba do balão zera junto)
@@ -268,7 +271,7 @@
       // o setor de quem entrou já vem marcado (os sócios: todos)
       const meus = setoresDe(est.email);
       if (meus && meus.length === 1 && !alvo) { est.setor = meus[0]; marcarChips(); }
-      est.visto = await lerVisto(supabase, est.email).catch(() => null);
+      vistoP = lerVisto(supabase, est.email).catch(() => null);
       await lerAPrimeira();
     })();
 

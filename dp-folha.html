@@ -407,7 +407,7 @@
       problemaDoRecibo, totaisDoMes, ordenarRecibos, ativoNoMes, rotuloDoEvento, GRAUS_INSALUBRIDADE, grauInsalubridade, salarioMinimo, tipoDoRecibo } from './assets/js/folha-recibos.js';
     import { VOLTAS } from './assets/js/dp-anuais.js';
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (20/12/2026, a regra 2f)
-    import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
+    import { erroEmPortugues, erroDaFuncao } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
     import { montarAbasDaFolha } from './assets/js/folha-abas.js';
     import { recibosPdf, nomeDoArquivo } from './assets/js/folha-recibos-pdf.js';
     import { lerResposta, conferirCartao, horasDoCartao, acharFuncionario, chaveDoNome, comprovantesDoCartao, atestadoDosComprovantes,
@@ -1150,11 +1150,13 @@
       desenharFila();
       lerFila();
     }
-    function textoDoErro(error, data) {
-      const m = (data && data.error) || (error && error.message) || '';
-      if (/non-2xx|FunctionsHttpError/i.test(m)) return 'a leitura com IA não respondeu: tente de novo em instantes';
-      if (error && !(data && data.error)) return erroEmPortugues(error);
-      return m ? String(m).slice(0, 160) : 'a leitura com IA não respondeu';
+    // o porquê que a função escreveu (a foto grande demais, o arquivo que não abre), 20/12/2026: o erro dela vinha só
+    // como "não respondeu"; sem o porquê no corpo, segue o "não respondeu"
+    async function textoDoErro(error, data) {
+      if (data && data.error) return String(data.error).slice(0, 160);
+      if (!error) return 'a leitura com IA não respondeu';
+      const t = await erroDaFuncao(error, data);
+      return /^o sistema recusou/.test(t) ? 'a leitura com IA não respondeu: tente de novo em instantes' : String(t).slice(0, 160);
     }
     async function lerPedaco(p) {
       p.estado = 'lendo'; desenharFila();
@@ -1165,7 +1167,7 @@
       if (error || !data || data.error) {
         // a leitura que falha (a resposta fora do formato, a função ocupada) tenta de novo uma vez, sozinha
         if (!p.tentou) { p.tentou = true; await new Promise(r => setTimeout(r, ESPERA_DE_NOVO)); return lerPedaco(p); }
-        p.estado = 'erro'; p.erro = textoDoErro(error, data); return;
+        p.estado = 'erro'; p.erro = await textoDoErro(error, data); return;
       }
       if (data.modo !== 'cartao_ponto') {
         // a função publicada ainda é a de antes: leria o cartão como contrato social. Para tudo.

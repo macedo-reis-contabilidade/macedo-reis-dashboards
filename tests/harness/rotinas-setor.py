@@ -28,6 +28,8 @@ Confere, nos temas escuro e claro:
   Fiscal (fiscal-regras.html, com regras sem rotina semeadas só aqui)
    10. grupo em que todas as regras vieram da Análise fiscal (origem 'analise') sai "· da Análise fiscal"; o grupo
        misturado (Análise + Nova tarefa) continua "· criada pela Nova tarefa".
+  A próxima tarefa (só no tema escuro)
+   12. a regra com tarefa pendente mostra a data dela; sem ler as tarefas, o traço (não "nasce até 31 dias antes").
 Termina com código 1 se alguma checagem falhar. Pré-requisito: pip install playwright e python -m playwright install chromium
 """
 import sys, json, pathlib
@@ -173,6 +175,23 @@ def main():
             ok('da Análise fiscal' in so and 'Nova tarefa' not in so, f'10. grupo só da Análise: "· da Análise fiscal" ({so!r})')
             ok('criada pela Nova tarefa' in mista and 'Análise' not in mista, f'10. grupo misturado: continua "· criada pela Nova tarefa" ({mista!r})')
             p.close()
+
+            if tema == 'escuro':
+                # 12. a próxima tarefa de cada regra (20/12/2026: lida de 150 em 150 regras, ao mesmo tempo); a que não se
+                # lê sai como traço — antes, "nasce até 31 dias antes", como se a tarefa não existisse
+                print(f'[{tema}] A próxima tarefa de cada regra')
+                p, _ = abrir(b, base, tema, 'contabil-regras.html', erros)
+                p.locator('.rv-item', has_text='CONCILIAÇÃO BANCÁRIA (TESTE)').click(); p.wait_for_timeout(400)
+                esperado = p.evaluate("""() => { const t = window.__mockDb.tarefas.find(x => x.regra_id === 'tr2' && x.status === 'pendente');
+                  return t.prazo.slice(0, 10).split('-').reverse().join('/'); }""")
+                ok(esperado in p.inner_text('#rvPainel'), f'12. a próxima tarefa da regra aparece ({esperado})')
+                p.close()
+                p, _ = abrir(b, base, tema, 'contabil-regras.html', erros, semear="window.__mockErroTabela = { tarefas: 'TypeError: Failed to fetch' };")
+                p.locator('.rv-item', has_text='CONCILIAÇÃO BANCÁRIA (TESTE)').click(); p.wait_for_timeout(400)
+                celulas = [c.strip() for c in p.locator('#rvPainel td.dim').all_inner_texts()]
+                ok('nasce até 31 dias antes' not in p.inner_text('#rvPainel') and '—' in celulas,
+                   f'12. sem ler as tarefas: o traço, não "nasce até 31 dias antes" ({celulas})')
+                p.close()
         b.close()
     srv.shutdown()
     ok(not erros, 'nenhum erro de JavaScript' + (': ' + '; '.join(erros[:3]) if erros else ''))

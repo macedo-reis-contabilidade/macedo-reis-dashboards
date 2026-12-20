@@ -156,9 +156,16 @@ export function initRotinasSetor(cfg) {
 
   // a leitura que falha (19/12/2026): fica o que já estava na tela, com o aviso e o "Tentar de novo" — antes a lista
   // vazia dizia "Nenhuma rotina ainda.", e quem lia podia criar de novo uma rotina que já existe
-  let falhou = false;
+  let falhou = false, proximasLidas = true;
   async function carregar() {
-    const { data: rs, error: e1 } = await supabase.from('rotinas_modelo').select('*').eq('setor', SETOR).eq('ativo', true).order('nome');
+    // as rotinas e as regras soltas do setor vão juntas (20/12/2026: eram uma depois da outra); os vínculos das rotinas
+    // esperam a lista delas
+    // regras do setor sem rotina (criadas pela Nova tarefa ou pela Análise fiscal): agrupadas pelo título, como rotinas
+    // "avulsas"; o rótulo diz de onde vieram (origem 'analise' em todas = da Análise fiscal)
+    const [{ data: rs, error: e1 }, { data: soltas, error: e3 }] = await Promise.all([
+      supabase.from('rotinas_modelo').select('*').eq('setor', SETOR).eq('ativo', true).order('nome'),
+      supabase.from('tarefas_recorrentes').select('*, clientes(nome_principal)').eq('setor', SETOR).is('modelo_id', null).eq('ativo', true),
+    ]);
     if (e1) { falhou = true; renderLista(); renderPainel(); return; }
     const novas = (rs || []).map(r => ({ ...r, avulsa: false }));
     const ids = novas.map(r => r.id);
@@ -168,9 +175,6 @@ export function initRotinasSetor(cfg) {
       if (e2) { falhou = true; renderLista(); renderPainel(); return; }
       novosV = vs || [];
     }
-    // regras do setor sem rotina (criadas pela Nova tarefa ou pela Análise fiscal): agrupadas pelo título, como rotinas
-    // "avulsas"; o rótulo diz de onde vieram (origem 'analise' em todas = da Análise fiscal)
-    const { data: soltas, error: e3 } = await supabase.from('tarefas_recorrentes').select('*, clientes(nome_principal)').eq('setor', SETOR).is('modelo_id', null).eq('ativo', true);
     if (e3) { falhou = true; renderLista(); renderPainel(); return; }
     falhou = false;
     rotinas = novas; vinculos = novosV;
@@ -182,11 +186,15 @@ export function initRotinasSetor(cfg) {
       vs.forEach(v => vinculos.push({ ...v, modelo_id: id }));
     });
     proximas = {};
-    const regras = vinculos.map(v => v.id);
-    if (regras.length) {
-      const { data: ts } = await supabase.from('tarefas').select('regra_id, prazo').in('regra_id', regras).eq('status', 'pendente').order('prazo');
-      (ts || []).forEach(t => { if (!proximas[t.regra_id]) proximas[t.regra_id] = t.prazo; });
-    }
+    // a próxima tarefa de cada regra, de 150 em 150 regras ao mesmo tempo (20/12/2026: com as 207 do DP numa consulta só, o
+    // endereço chegava perto do tamanho que o servidor aceita) e inteira (a regra 2g); sem a leitura, o traço — antes, cada
+    // linha dizia "nasce até 31 dias antes", como se a tarefa não existisse
+    const regras = vinculos.map(v => v.id), lotes = [];
+    for (let i = 0; i < regras.length; i += 150) lotes.push(regras.slice(i, i + 150));
+    const lidas = await Promise.all(lotes.map(ids => supabase.todasLinhas(() => supabase.from('tarefas').select('regra_id, prazo')
+      .in('regra_id', ids).eq('status', 'pendente').order('prazo').order('id'))));
+    proximasLidas = lidas.every(r => !r.error);
+    lidas.forEach(r => (r.data || []).forEach(t => { if (!proximas[t.regra_id]) proximas[t.regra_id] = t.prazo; }));
     if (sel && !rotinas.some(r => r.id === sel)) sel = null;
     renderLista(); renderPainel();
   }
@@ -229,7 +237,7 @@ export function initRotinasSetor(cfg) {
           <td>${dataTxt(v)}${v.dia_util || (v.periodicidade === 'mensal' && v.dia_util_n) ? '' : ' <span class="dim">(dia exato)</span>'}</td>
           <td>${esc(v.responsavel || '—')}</td>
           <td class="dim">${esc(v.observacao || '')}</td>
-          <td class="dim">${proximas[v.id] ? fdata(proximas[v.id]) : 'nasce até 31 dias antes'}</td>
+          <td class="dim">${proximas[v.id] ? fdata(proximas[v.id]) : (proximasLidas ? 'nasce até 31 dias antes' : '—')}</td>
           <td><button class="btn-link" data-ed="${v.id}">editar</button></td></tr>`).join('')}
         </tbody></table>` : '<div class="rv-vazio">Nenhuma empresa vinculada. Clique em "+ Vincular empresas".</div>'}
       <div class="rv-msg" id="rvMsg"></div>`;

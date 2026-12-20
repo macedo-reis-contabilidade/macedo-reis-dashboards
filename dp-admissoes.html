@@ -813,7 +813,7 @@
     };
     $('edPrevia').onclick = () => {
       try { localStorage.setItem('mr_admissao_previa', JSON.stringify({ modelo: rascunho })); }
-      catch (e) { alert('O navegador não deixou guardar a prévia: ' + e.message); return; }
+      catch (e) { alert('O navegador não deixou guardar a prévia: o espaço dele pra guardar dados está cheio ou bloqueado (numa janela anônima, por exemplo). Abra a prévia numa janela comum.'); return; }
       window.open('admissao.html?previa=1', '_blank');
     };
     window.addEventListener('beforeunload', e => { if (edSujo) { e.preventDefault(); e.returnValue = ''; } });

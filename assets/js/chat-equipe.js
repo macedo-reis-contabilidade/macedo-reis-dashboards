@@ -39,6 +39,9 @@ export const LIMITE_ARQUIVO = 25 * 1024 * 1024;   // o mesmo limite da pasta "ch
 export const MAX_ARQUIVOS = 10;                    // por mensagem (a regra do banco)
 export const MAX_TEXTO = 4000;
 const pad = n => String(n).padStart(2, '0');
+// o dia de hoje pelo relógio daqui (20/12/2026): o toISOString é o dia de Londres, e o "Agora não" dos avisos dado
+// depois das 21h valia o dia seguinte inteiro
+const diaDeHoje = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
 const semAcento = s => String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '');
 export const normal = s => semAcento(s).toLowerCase().replace(/\s+/g, ' ').trim();
 
@@ -673,7 +676,7 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
     const permissao = permissaoAgora();
     if (t) t.textContent = celular ? '' : rotuloDosAvisos({ permissao, bipe: somLigado() });
     if (avisosBtn) avisosBtn.classList.toggle('ch-falta', !celular && (permissao !== 'granted' || !somLigado()));
-    ativarEl.hidden = celular || permissao !== 'default' || lerLocal(CHAVE_ATIVAR) === new Date().toISOString().slice(0, 10);
+    ativarEl.hidden = celular || permissao !== 'default' || lerLocal(CHAVE_ATIVAR) === diaDeHoje();
     desenharPainelAvisos();
   }
   const botaoPa = (ch, rotulo, pri) => '<button type="button" class="as-botao' + (pri ? ' as-botao-pri' : '') + '" data-ch="' + ch + '">' + escapeHtml(rotulo) + '</button>';
@@ -1532,8 +1535,8 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
       if (st.teste) st.teste.resposta = k.slice(6);
       desenharPainelAvisos(); focarNoPainel('.ch-pa-teste .as-botao'); rolarProTeste();
     }
-    else if (k === 'ativar') { gravarLocal(CHAVE_ATIVAR, new Date().toISOString().slice(0, 10)); pedirAvisos(); }
-    else if (k === 'agora-nao') { gravarLocal(CHAVE_ATIVAR, new Date().toISOString().slice(0, 10)); desenharAvisos(); }
+    else if (k === 'ativar') { gravarLocal(CHAVE_ATIVAR, diaDeHoje()); pedirAvisos(); }
+    else if (k === 'agora-nao') { gravarLocal(CHAVE_ATIVAR, diaDeHoje()); desenharAvisos(); }
     else if (k === 'tirar') { st.pendentes = st.pendentes.filter(p => p.id !== alvo.dataset.id); desenharPendentes(); }
     else if (k === 'apagar') { st.confirmarApagar = alvo.dataset.id; desenharMensagens(); const b = msgsEl.querySelector('[data-ch="apagar-nao"]'); if (b) b.focus({ preventScroll: true }); }
     else if (k === 'apagar-nao') { st.confirmarApagar = null; desenharMensagens(); }

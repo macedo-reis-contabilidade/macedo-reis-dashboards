@@ -3021,7 +3021,8 @@
       const confRbt = conferirRbt12((dom && dom.meses) || (vendasDom && vendasDom.meses) || null, dom && dom.pgdas && dom.pgdas.competencia, ent.rbt12);
       if (confRbt && confRbt.alerta) alertas.push({ texto: confRbt.texto, conferir: 'receita dos relatórios × faturamento declarado no Simples', interno: true });
       // (as compras não medidas, que antes viravam um alerta aqui, agora estão na confiança: "não medido", com a faixa e a virada)
-      if (dom && dom.excecoes && dom.excecoes.length) alertas.push({ texto: 'Usado nesta análise por decisão manual, de outro CNPJ: ' + dom.excecoes.join('; ') + '.', conferir: null, interno: true });
+      // o nome e o CNPJ vêm do cabeçalho do relatório solto na tela: entram como texto (o texto do alerta vai como HTML)
+      if (dom && dom.excecoes && dom.excecoes.length) alertas.push({ texto: 'Usado nesta análise por decisão manual, de outro CNPJ: ' + dom.excecoes.map(escapeHtml).join('; ') + '.', conferir: null, interno: true });
       // mix não medido: observação sempre (dado faltando, com a direção do erro); vira alerta se puder inverter
       const observacoes = [];
       if (regime273) {

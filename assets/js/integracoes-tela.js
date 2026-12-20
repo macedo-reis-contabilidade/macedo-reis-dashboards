@@ -371,9 +371,10 @@ export async function initIntegracao(cfg) {
     el.hidden = false;
     if (tinhaFoco) { const b = el.querySelector('button:not([disabled])'); if (b) b.focus(); else { el.tabIndex = -1; el.focus(); } }
   }
-  async function acompanhar() {
+  // pronto: a leitura dos pedidos que já começou (a da abertura da tela, junto com a lista)
+  async function acompanhar(pronto) {
     clearTimeout(ler.timer); ler.timer = null; ler.esperando = false;
-    const lidos = await lerPedidos(supabase);
+    const lidos = await (pronto || lerPedidos(supabase));
     if (lidos) ler.pedidos = lidos;
     else if (!ler.pedidos) { desenharLer(); return; }
     const antes = ler.ativo;
@@ -766,6 +767,8 @@ export async function initIntegracao(cfg) {
 
   // ---------- a carga ----------
   const saudeP = lerSaude(supabase).then(s => s[C.tipo]).catch(() => null);
+  // os pedidos de leitura do Domínio vêm junto com a lista (20/12/2026: eram lidos depois dela)
+  const pedidosP = DOMINIO ? lerPedidos(supabase).catch(() => null) : null;
   // a lista: a leitura que falha diz o porquê e tem o Tentar de novo (20/12/2026, a regra 2f; antes, a mensagem do banco)
   async function carregarLista() {
     try {
@@ -796,7 +799,7 @@ export async function initIntegracao(cfg) {
   }
   await carregarLista();
   desenharHoje(await saudeP);
-  if (DOMINIO) acompanhar();
+  if (DOMINIO) acompanhar(pedidosP);
   const pedida = idDoEndereco();
   if (pedida) mostrarPerfil(pedida);
 }

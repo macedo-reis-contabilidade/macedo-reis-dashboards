@@ -28,7 +28,8 @@ Confere:
  11. a foto de lado: a leitura diz em que lado está o topo, a tela gira a imagem (aquele lado pra cima) e lê de novo; ainda
      de lado depois de 2 giros, o aviso pra tirar a foto de novo (e fora do "Ler de novo");
  12. a leitura que falha (a função devolve erro) tenta de novo sozinha, uma vez; a que falha de novo fica com o aviso e
-     o botão "Ler de novo", que manda só o que falhou, sem soltar os arquivos outra vez;
+     o botão "Ler de novo", que manda só o que falhou, sem soltar os arquivos outra vez; e a recusa com o porquê no
+     corpo da resposta (20/12/2026) aparece com ele, não como "não respondeu";
 e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -141,7 +142,7 @@ def main():
     (tmp / 'cartao.pdf').write_bytes(b'%PDF-1.4 de mentira')
     (tmp / 'ponto.csv').write_text('Nome;CICLANO\n2026-12-01;0.2652777777777778;0.4791666666666667\n', encoding='utf-8')
     (tmp / 'deitada.png').write_bytes(png_deitado()); (tmp / 'teimosa.png').write_bytes(png_deitado())
-    (tmp / 'falha-uma.png').write_bytes(PNG); (tmp / 'falha-duas.png').write_bytes(PNG)
+    (tmp / 'falha-uma.png').write_bytes(PNG); (tmp / 'falha-duas.png').write_bytes(PNG); (tmp / 'porque-recusado.png').write_bytes(PNG)
     def frios(cnpj):
         return json.dumps({'FUNCIONÁRIOS': [['Nº', 'FUNCIONÁRIOS', 'SALÁRIO', 'COMPETÊNCIA'], [], ['', 'FULANA', 9, '12/2026'], ['', 'MENSALISTA DE TESTE', 2600, ''], ['', 'NOVA PESSOA <b>X</b>', '10,50', ''],
                                             ['', 'SEM VALOR DE TESTE', '', ''], [], ['', 'ANTIGA', 8, '08/2025'], ['', 'MAIS ANTIGA', 7, '']],
@@ -181,6 +182,9 @@ window.__mockInvoke = async (nome, opts) => {
   const info = await infoDaImagem(doc);
   window.__chamadas.push({ nome, modo: opts.body.modo, media_type: doc.media_type, filename: doc.filename, texto: doc.media_type === 'text/plain' ? doc.data : null, tamanho: String(doc.data || '').length, dims: info.dims || null, cor: info.cor || null });
   if (window.__funcaoVelha) return { data: { data: { razao_social: 'X' }, modo: 'cadastro' }, error: null };
+  // a função que recusa com o porquê no corpo (o status que não é 2xx: o supabase-js põe a resposta no error.context)
+  if (String(doc.filename || '').includes('porque-recusado')) return { data: null, error: { message: 'Edge Function returned a non-2xx status code',
+    context: new Response(JSON.stringify({ error: 'A imagem não abriu: mande outra foto.' }), { status: 400 }) } };
   const chave = Object.keys(window.__LEITURAS).find(k => String(doc.filename || '').includes(k));
   await new Promise(r => setTimeout(r, 30));
   let leitura = chave ? window.__LEITURAS[chave] : null;
@@ -376,6 +380,11 @@ window.__mockInvoke = async (nome, opts) => {
         ok(len([c for c in ch if c['filename'] == 'falha-duas.png']) == 3 and len([c for c in ch if c['filename'] == 'falha-uma.png']) == 2, 'lê de novo só o que falhou, sem soltar os arquivos outra vez')
         ok(p.locator('#pFila [data-reler]').count() == 0, 'lido tudo, o botão sai')
         ok(linha(p, 'DUAS FALHAS DE TESTE').count() == 1 and linha(p, 'UMA FALHA DE TESTE').count() == 1, 'os dois cartões na revisão')
+        p.evaluate('window.__chamadas = []')
+        p.set_input_files('#pArquivos', [str(tmp / 'porque-recusado.png')])
+        p.wait_for_function("() => window.__chamadas.length >= 2 && !/lendo|na fila|Abrindo/.test(document.getElementById('pFila').textContent)", timeout=15000)
+        fila = p.inner_text('#pFila')
+        ok('porque-recusado.png: A imagem não abriu: mande outra foto' in fila, f'a recusa com o porquê da função aparece com ele, não como "não respondeu" ({fila[-200:]!r})')
         p.click('#pFechar')
 
         b.close()
