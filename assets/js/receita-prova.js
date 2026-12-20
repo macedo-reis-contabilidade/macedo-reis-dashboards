@@ -62,15 +62,25 @@ export function textoDoDas(p) {
   return '';
 }
 
-// as obrigações do PGDAS, uma vez por tela (por cliente do Supabase)
-const idsPorCliente = new WeakMap();
+// o catálogo das obrigações (o id e o nome), uma vez por tela (por cliente do Supabase): as provas do PGDAS e da situação
+// fiscal (assets/js/situacao-prova.js, 20/12/2026) acham as delas por ele. A leitura no ar vale pra quem pede junto, e a
+// que falha não fica guardada (a próxima tenta de novo)
+const catalogoPorCliente = new WeakMap();
+export function catalogoDeObrigacoes(supabase) {
+  if (catalogoPorCliente.has(supabase)) return catalogoPorCliente.get(supabase);
+  const p = (async () => {
+    const { data, error } = await supabase.from('obrigacoes_fiscais').select('id, nome');
+    if (error) throw error;
+    return data || [];
+  })();
+  catalogoPorCliente.set(supabase, p);
+  p.catch(() => { if (catalogoPorCliente.get(supabase) === p) catalogoPorCliente.delete(supabase); });
+  return p;
+}
+// as obrigações do PGDAS
 export async function idsDoPgdas(supabase) {
-  if (idsPorCliente.has(supabase)) return idsPorCliente.get(supabase);
-  const { data, error } = await supabase.from('obrigacoes_fiscais').select('id, nome');
-  if (error) throw error;
-  const ids = new Set((data || []).filter(o => ehObrigacaoPgdas(o.nome)).map(o => o.id));
-  idsPorCliente.set(supabase, ids);
-  return ids;
+  const lista = await catalogoDeObrigacoes(supabase);
+  return new Set(lista.filter(o => ehObrigacaoPgdas(o.nome)).map(o => o.id));
 }
 
 // lê do banco a prova das tarefas: Map(id da tarefa → prova), só das transmitidas. As linhas do receita_pgdas vêm de 60 em

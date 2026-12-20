@@ -166,7 +166,10 @@
     .ag-tag.t-fat { color:var(--ok); background:color-mix(in srgb, var(--ok) var(--ag-tinta), transparent); }
     /* o PGDAS transmitido segundo a Receita (09/12/2026): estado, então o verde */
     .ag-tag.t-prova, .ag-chip.st-ok, .t-hora.t-prova { color:var(--ok); background:color-mix(in srgb, var(--ok) var(--ag-tinta), transparent); }
+    /* o aviso de fora (20/12/2026, a situação fiscal com pendências na Receita): amarelo, sem o ✓ */
+    .ag-tag.t-pend, .ag-chip.st-pend, .t-hora.t-pend { color:var(--warn); background:color-mix(in srgb, var(--warn) var(--ag-tinta), transparent); }
     .d-prova { margin:2px 0 6px; font-size:13px; color:var(--ok); }
+    .d-prova.pend { color:var(--warn); }
     .d-prova small { display:block; color:var(--text-muted); font-size:12px; }
     .d-prova a { color:var(--brand-light); text-decoration:none; }
     .ag-foco-card .ag-card-titulo { font-size:24px; font-weight:700; line-height:1.25; letter-spacing:-.015em; text-wrap:balance; }
@@ -735,6 +738,8 @@
     import { carregarProvas, idsDoPgdas, textoDoChip, tituloDaProva, textoDaProva, textoDoDas } from './assets/js/receita-prova.js';   // o PGDAS segundo a Receita (09/12/2026)
     import { carregarProvasDominio, textoDoChip as chipDoDominio, textoDaProva as linhaDoDominio, tituloDaProva as tituloDoDominio,
       NOTA_DA_PROVA as NOTA_DO_DOMINIO, textoDoGrupo as grupoDoDominio, obsDoLote as obsDoDominio } from './assets/js/dominio-prova.js';   // o pró-labore segundo o Domínio (20/12/2026)
+    import { carregarProvasSituacao, textoDoChip as chipDaSituacao, textoDaProva as linhaDaSituacao, tituloDaProva as tituloDaSituacao,
+      notaDaProva as notaDaSituacao, linkDoPdf as pdfDaSituacao, textoDoGrupo as grupoDaSituacao, obsDoLote as obsDaSituacao } from './assets/js/situacao-prova.js';   // a situação fiscal segundo a Receita (20/12/2026)
     import { andamentoHtml } from './assets/js/andamento.js';   // o link do Drive no andamento: a guia do parcelamento (19/12/2026)
     import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026)
     import { lerSequencia, sequenciaDeDias, textoDaSequencia } from './assets/js/sequencia.js';   // os dias zerados seguidos (20/12/2026)
@@ -775,15 +780,17 @@
     // a lista da descrição (☐/☑, assets/js/checklist.js): o chip "☑ 3/13" no cartão
     const chipLista = t => { const r = rotuloDoProgresso(t.descricao); return r ? `<span class="t-hora" title="Itens da lista feitos">${r}</span>` : ''; };
     // a tarefa com a prova de fora: o PGDAS segundo a Receita (assets/js/receita-prova.js, 09/12/2026: "Receita:
-    // transmitido dd/mm") e o pró-labore segundo o Domínio (assets/js/dominio-prova.js, 20/12/2026: "Domínio: pró-labore
-    // calculado"). As provas são lidas junto com as tarefas (recarregarCaches, a busca, o link direto); sem elas, nada
-    // aparece. A tela mostra as duas do mesmo jeito, pela etiqueta (etiquetaDe)
-    let provas = new Map(), provasDom = new Map();
-    const lerProvas = ts => Promise.all([carregarProvas(supabase, ts), carregarProvasDominio(supabase, ts)]);
-    const juntarProvas = ([r, d]) => { r.forEach((v, k) => provas.set(k, v)); d.forEach((v, k) => provasDom.set(k, v)); };
+    // transmitido dd/mm"), o pró-labore segundo o Domínio (assets/js/dominio-prova.js, 20/12/2026: "Domínio: pró-labore
+    // calculado") e a situação fiscal segundo a Receita (assets/js/situacao-prova.js, 20/12/2026: "Receita: sem
+    // pendências" ou, amarela e sem o ✓, "Receita: 3 pendências" — a com pendências não é prova, é o aviso do que falta,
+    // conclui: false). As provas são lidas junto com as tarefas (recarregarCaches, a busca, o link direto); sem elas, nada
+    // aparece. A tela mostra todas do mesmo jeito, pela etiqueta (etiquetaDe)
+    let provas = new Map(), provasDom = new Map(), provasSit = new Map();
+    const lerProvas = ts => Promise.all([carregarProvas(supabase, ts), carregarProvasDominio(supabase, ts), carregarProvasSituacao(supabase, ts)]);
+    const juntarProvas = ([r, d, s]) => { r.forEach((v, k) => provas.set(k, v)); d.forEach((v, k) => provasDom.set(k, v)); s.forEach((v, k) => provasSit.set(k, v)); };
     function etiquetaDe(t){
       if (!t) return null;
-      const k = String(t.id), r = provas.get(k), d = provasDom.get(k);
+      const k = String(t.id), r = provas.get(k), d = provasDom.get(k), s = provasSit.get(k);
       const link = (pagina, texto) => (t.cliente_id ? { href: pagina + '?empresa=' + encodeURIComponent(t.cliente_id), texto } : null);
       if (r) {
         const das = textoDoDas(r);
@@ -791,23 +798,42 @@
           nota: (das ? das + ' ' : '') + 'A Receita diz que a declaração foi entregue, não que os números estão certos.', link: link('integracao-receita.html', 'Ver na Receita →') };
       }
       if (d) return { tipo: 'dominio', prova: d, chip: chipDoDominio(d), titulo: tituloDoDominio(d), linha: linhaDoDominio(d), nota: NOTA_DO_DOMINIO, link: link('integracao-dominio.html', 'Ver no Domínio →') };
+      if (s) return { tipo: 'situacao', prova: s, conclui: s.conclui, chip: chipDaSituacao(s), titulo: tituloDaSituacao(s), linha: linhaDaSituacao(s),
+        nota: notaDaSituacao(s), pdf: pdfDaSituacao(s), link: link('integracao-receita.html', 'Ver na Receita →') };
       return null;
     }
-    const chipProva = t => { const e = etiquetaDe(t); return e ? `<span class="t-hora t-prova" title="${escA(e.titulo)}">✓ ${esc(e.chip)}</span>` : ''; };
+    // a etiqueta na tela: a prova, verde com o ✓; o aviso (conclui: false), amarelo e sem o ✓
+    const ehProva = e => !!e && e.conclui !== false;
+    const marcaDa = e => (ehProva(e) ? '✓ ' : '');
+    const chipProva = t => { const e = etiquetaDe(t); return e ? `<span class="t-hora ${ehProva(e) ? 't-prova' : 't-pend'}" title="${escA(e.titulo)}">${marcaDa(e)}${esc(e.chip)}</span>` : ''; };
     // o grupo em que parte das que faltam tem a prova (20/12/2026: as do pró-labore de um mês, umas 40 empresas, com o
     // cálculo no Domínio em umas 30): quantas, o que o grupo diz e a linha do histórico de quem conclui só essas
     function provasDoLote(u){
-      const com = (u.abertas || []).map(t => [t, etiquetaDe(t)]).filter(([, e]) => e);
+      const com = (u.abertas || []).map(t => [t, etiquetaDe(t)]).filter(([, e]) => ehProva(e));
       if (!com.length) return null;
       const tipo = com[0][1].tipo, so = com.filter(([, e]) => e.tipo === tipo).map(([t]) => t), m = so.length, n = u.abertas.length;
-      const dom = tipo === 'dominio';
-      const texto = dom ? grupoDoDominio(m) : m + (m === 1 ? ' transmitida' : ' transmitidas') + ' segundo a Receita';
+      const dom = tipo === 'dominio', sit = tipo === 'situacao';
+      const texto = dom ? grupoDoDominio(m) : sit ? grupoDaSituacao(m) : m + (m === 1 ? ' transmitida' : ' transmitidas') + ' segundo a Receita';
       return { tarefas: so, m, todas: m === n, texto,
-        acao: 'Concluir ' + (m === 1 ? 'a ' + texto.replace(/^1 /, '') : 'as ' + texto),
-        deTotal: m + ' de ' + n + (dom ? ' com o pró-labore calculado no Domínio' : ' transmitidas segundo a Receita'),
-        obs: dom ? obsDoDominio(so.map(t => provasDom.get(String(t.id)))) : 'A Receita mostrava a declaração transmitida.' };
+        acao: sit ? (m === 1 ? 'Concluir a que está sem pendências na Receita' : 'Concluir as ' + texto) : 'Concluir ' + (m === 1 ? 'a ' + texto.replace(/^1 /, '') : 'as ' + texto),
+        deTotal: m + ' de ' + n + (dom ? ' com o pró-labore calculado no Domínio' : sit ? ' sem pendências na Receita' : ' transmitidas segundo a Receita'),
+        obs: dom ? obsDoDominio(so.map(t => provasDom.get(String(t.id)))) : sit ? obsDaSituacao(so.map(t => provasSit.get(String(t.id))))
+          : 'A Receita mostrava a declaração transmitida.' };
     }
     const chipDoLote = (pv, n) => (pv ? `<span class="ag-chip st-ok" title="${escA('Das ' + n + ' que faltam, ' + pv.texto + '.')}">✓ ${esc(pv.texto)}</span>` : '');
+    // o aviso do grupo (20/12/2026, a situação fiscal): quantas das que faltam têm pendências na Receita (ou o relatório a
+    // conferir), amarelo, ao lado da prova: um chip por caso, que no celular cada um quebra a linha sozinho
+    function avisosDoLote(u){
+      const com = (u.abertas || []).map(etiquetaDe).filter(e => e && e.tipo === 'situacao' && !ehProva(e));
+      const pend = com.filter(e => e.prova.pendencias.length && !e.prova.naoLido).length, conf = com.length - pend;
+      return [pend ? pend + ' com pendências na Receita' : '', conf ? conf + (conf === 1 ? ' relatório' : ' relatórios') + ' a conferir' : ''].filter(Boolean);
+    }
+    const chipAvisoDoLote = (u, n, cls) => {
+      const a = avisosDoLote(u);
+      if (!a.length) return '';
+      const tit = 'Das ' + n + ' que faltam, ' + a.join(' e ') + '.';
+      return a.map(x => `<span class="${cls}" title="${escA(tit)}">${esc(x)}</span>`).join('');
+    };
     function ymd(d){ const y=d.getFullYear(), m=String(d.getMonth()+1).padStart(2,'0'), dd=String(d.getDate()).padStart(2,'0'); return `${y}-${m}-${dd}`; }
     function diaSemanaISO(d){ const x=d.getDay(); return x===0?7:x; }
     function diasNoMes(ano, mes0){ return new Date(ano, mes0+1, 0).getDate(); }
@@ -1626,7 +1652,7 @@
       return (h ? `<span class="ag-chip">${IC.hora}${esc(h)}</span>` : '')
         + (lista ? `<span class="ag-chip" title="Itens da lista feitos">${esc(lista)}</span>` : '')
         + (t.competencia_fiscal ? `<span class="ag-chip" title="Competência">comp. ${esc(t.competencia_fiscal)}</span>` : '')
-        + (etiquetaDe(t) ? `<span class="ag-chip st-ok" title="${escA(etiquetaDe(t).titulo)}">✓ ${esc(etiquetaDe(t).chip)}</span>` : '')
+        + (etiquetaDe(t) ? `<span class="ag-chip ${ehProva(etiquetaDe(t)) ? 'st-ok' : 'st-pend'}" title="${escA(etiquetaDe(t).titulo)}">${marcaDa(etiquetaDe(t))}${esc(etiquetaDe(t).chip)}</span>` : '')
         + (t.transicao_id ? '<span class="ag-chip" title="Tarefa de transição">🔁</span>' : '')
         + (t.faturavel ? '<span class="ag-chip" title="Faturável: ao concluir, gera a cobrança">💰</span>' : '')
         + (st ? `<span class="ag-chip ${st[0]}">${st[1]}</span>` : '');
@@ -1686,7 +1712,7 @@
         + `<div class="ag-card ag-lote-cab">`
         + `<button type="button" class="ag-ck prio-${p}" data-lote-concluir="${id}" aria-label="${escA((n === 1 ? 'Concluir a que falta: ' : 'Concluir as ' + n + ' que faltam: ') + tit)}">${IC.check}</button>`
         + `<button type="button" class="ag-lote-t" data-lote-alternar="${id}" aria-expanded="${aberto}" aria-controls="${id}-itens">`
-        + `<span class="ag-card-titulo">${esc(tit)}</span><span class="ag-tag">${esc(quantasDoLote(u, total))}</span>${u.atras ? `<span class="ag-chip st-atras">${esc(u.venceram)}</span>` : ''}${chipDoLote(pv, n)}<span class="ag-lote-fim">${u.atras ? '' : `${segmentos(feitos, total)}<span class="ag-lote-prog">${feitos} de ${total}</span>`}${IC.chev}</span></button>`
+        + `<span class="ag-card-titulo">${esc(tit)}</span><span class="ag-tag">${esc(quantasDoLote(u, total))}</span>${u.atras ? `<span class="ag-chip st-atras">${esc(u.venceram)}</span>` : ''}${chipDoLote(pv, n)}${chipAvisoDoLote(u, n, 'ag-chip st-pend')}<span class="ag-lote-fim">${u.atras ? '' : `${segmentos(feitos, total)}<span class="ag-lote-prog">${feitos} de ${total}</span>`}${IC.chev}</span></button>`
         + `<div class="ag-acoes"><button type="button" class="ag-ico" data-lote-adiar="${id}" aria-label="${escA(rotuloAdiar() + ': ' + (n === 1 ? 'a que falta' : 'as ' + n + ' que faltam') + ' de ' + tit)}" title="${escA(rotuloAdiar())}">${IC.adiar}</button></div>`
         + `<div class="ag-card-meta">${chip(u.rep.setor)}${pessoasDoLote(u.abertas)}</div></div>`
         + `<div class="ag-lote-itens" id="${id}-itens"${aberto ? '' : ' hidden'}>${barra}${vis.map(t => itemDoLote(u, t)).join('')}`
@@ -1712,7 +1738,7 @@
         const tags = `<span class="ag-tag t-prio">${PRIO_NOME[p]}</span>${chip(t.setor)}`
           + (h ? `<span class="ag-tag">${IC.hora}${esc(h)}</span>` : '')
           + (t.competencia_fiscal ? `<span class="ag-tag">comp. ${esc(t.competencia_fiscal)}</span>` : '')
-          + (etiquetaDe(t) ? `<span class="ag-tag t-prova" title="${escA(etiquetaDe(t).titulo)}">✓ ${esc(etiquetaDe(t).chip)}</span>` : '')
+          + (etiquetaDe(t) ? `<span class="ag-tag ${ehProva(etiquetaDe(t)) ? 't-prova' : 't-pend'}" title="${escA(etiquetaDe(t).titulo)}">${marcaDa(etiquetaDe(t))}${esc(etiquetaDe(t).chip)}</span>` : '')
           + (t.transicao_id ? '<span class="ag-tag">🔁 Transição</span>' : '')
           + (t.faturavel ? '<span class="ag-tag t-fat">💰 Faturável</span>' : '')
           + (st ? `<span class="ag-tag ag-chip ${st[0]}">${st[1]}</span>` : '')
@@ -1730,6 +1756,7 @@
       const vis = lotesInteiros.has(u.chave) ? u.abertas : u.abertas.slice(0, FOCO_VISIVEIS), pv = provasDoLote(u);
       const tags = `<span class="ag-tag t-prio">${PRIO_NOME[p]}</span>${chip(u.rep.setor)}${u.faturar ? '<span class="ag-tag t-fat">💰 Faturar</span>' : ''}`
         + (pv ? `<span class="ag-tag t-prova" title="${escA('Das ' + n + ' que faltam, ' + pv.texto + '.')}">✓ ${esc(pv.texto)}</span>` : '')
+        + chipAvisoDoLote(u, n, 'ag-tag t-pend')
         + `<span class="ag-flex"></span>${pessoasDoLote(u.abertas)}`;
       return `<section class="ag-sec ag-sec-foco" aria-labelledby="agTitFoco">${cab}`
         + `<article class="ag-card ag-foco-card ag-foco-lote prio-${p}" data-lote="${id}">`
@@ -2873,7 +2900,10 @@
         // (20/12/2026): a linha, a nota e o perfil da empresa em Integrações
         const pw2 = document.getElementById('dProvaWrap'), e = etiquetaDe(t);
         pw2.hidden = !e;
-        if (e) pw2.innerHTML = `✓ ${esc(e.linha)}<small>${esc(e.nota)}` + (e.link ? ` <a href="${escA(e.link.href)}">${esc(e.link.texto)}</a>` : '') + '</small>';
+        pw2.classList.toggle('pend', !!e && !ehProva(e));
+        if (e) pw2.innerHTML = `${marcaDa(e)}${esc(e.linha)}<small>${esc(e.nota)}`
+          + (e.pdf ? ` <a href="${escA(e.pdf.href)}" target="_blank" rel="noopener noreferrer">${esc(e.pdf.texto)}</a>` : '')
+          + (e.link ? ` <a href="${escA(e.link.href)}">${esc(e.link.texto)}</a>` : '') + '</small>';
       }
       const gw = document.getElementById('dGestWrap');
       if (t.setor === 'gestao' && SOCIOS.includes(usuarioEmail)) {
@@ -3143,7 +3173,7 @@
         // junto com as tarefas, as obrigações do PGDAS (a etiqueta da Receita precisa delas, e eram lidas só depois)
         await Promise.all([carregarDados(ini, fim), estado.view === 'dia' ? carregarProxDias().catch(() => {}) : null, carregarFoco(), idsDoPgdas(supabase).catch(() => {})]);
         // a etiqueta do PGDAS segundo a Receita: sem ela, a Agenda segue igual
-        try { [provas, provasDom] = await lerProvas([...cacheTarefas, ...cacheSemPrazo, ...cacheFoco, ...(proxDias.tarefas || []), ...cacheLink, ...cacheBusca]); } catch (e) { /* segue sem as etiquetas novas */ }
+        try { [provas, provasDom, provasSit] = await lerProvas([...cacheTarefas, ...cacheSemPrazo, ...cacheFoco, ...(proxDias.tarefas || []), ...cacheLink, ...cacheBusca]); } catch (e) { /* segue sem as etiquetas novas */ }
       } finally { lendo = false; }
     }
     // o assistente do escritório concluiu, criou ou desfez tarefas: a agenda se atualiza
