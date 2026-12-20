@@ -783,8 +783,14 @@ export function initTarefas(userCfg) {
     if (tarefasFalhou) elGrupos.insertAdjacentHTML('afterbegin', avisoDaLeitura(oQueSeLe, false));
   }
   // o "Tentar de novo"; e a internet que volta, ou a tela que volta pra frente, tentam sozinhas
-  ouvirTentar(elGrupos, () => carregarTarefas());
-  const tentarSozinha = () => { if (tarefasFalhou && !document.hidden && !loteRodando) carregarTarefas(); };
+  ouvirTentar(elGrupos, () => MODO_ROTINAS ? carregarRotinas() : carregarTarefas());
+  ouvirTentar($('teRotFaixa'), () => carregarRotinas());
+  if (!MODO_ROTINAS) ouvirTentar($('rotLista'), () => carregarRotinas());
+  const tentarSozinha = () => {
+    if (document.hidden) return;
+    if (tarefasFalhou && !loteRodando) carregarTarefas();
+    if (rotinasErro) carregarRotinas();
+  };
   window.addEventListener('online', tentarSozinha);
   document.addEventListener('visibilitychange', tentarSozinha);
 
@@ -1336,19 +1342,25 @@ export function initTarefas(userCfg) {
   function rotinasDevidasHoje(){ return rotinas.filter(r => r.ativo && rotinaDoDia(r, hojeD)); }
 
   let rotinasErro = null;
+  // a leitura que falha (19/12/2026, a regra 2f): o aviso com o Tentar de novo, e as rotinas que já estavam na tela ficam
+  let rotinasLidas = false;
   async function carregarRotinas(){
-    const { data, error } = await supabase.from('rotinas').select('*').eq('setor', SETOR)
-      .order('ordem', { ascending: true }).order('titulo', { ascending: true });
+    const { data, error } = await semRejeitar(supabase.from('rotinas').select('*').eq('setor', SETOR)
+      .order('ordem', { ascending: true }).order('titulo', { ascending: true }));
     await esperaQuem;   // o check da rotina grava quem fez
-    rotinasErro = error ? error.message : null;
+    rotinasErro = !!error;
     if (error) {
-      $('teRotFaixa').innerHTML = '<div class="te-rot-faixa" style="color:var(--err);">Erro ao carregar as rotinas: ' + esc(error.message) + '</div>';
-      if (MODO_ROTINAS) $('grupos').innerHTML = '';
+      if (rotinasLidas) renderRotinasFaixa(); else $('teRotFaixa').innerHTML = '';
+      // nas Tarefas, o aviso vai na faixa das rotinas de hoje; a lista (a tela só das rotinas, ou a janela de gerenciar aberta)
+      // diz o mesmo
+      if (!MODO_ROTINAS) $('teRotFaixa').insertAdjacentHTML('afterbegin', avisoDaLeitura('as rotinas', !rotinasLidas));
+      refreshGerenciar();
       return;
     }
+    rotinasLidas = true;
     rotinas = data || [];
     renderRotinasFaixa();
-    if (MODO_ROTINAS) renderRotinasGerenciar();
+    refreshGerenciar();
   }
   // a lista de gerenciar re-renderiza quando está visível: modal aberto (setores) ou inline (modo rotinas)
   function refreshGerenciar(){ if (MODO_ROTINAS || $('rotOverlay').classList.contains('is-open')) renderRotinasGerenciar(); }
@@ -1490,16 +1502,15 @@ export function initTarefas(userCfg) {
 
   function renderRotinasGerenciar(){
     const box = MODO_ROTINAS ? $('grupos') : $('rotLista');   // inline no modo rotinas, modal nos setores
-    if (rotinasErro) {
-      box.innerHTML = '<div class="tl-empty" style="padding:16px 4px;color:var(--err);">Erro ao carregar as rotinas: ' + esc(rotinasErro) + '</div>';
-      return;
-    }
+    if (rotinasErro && !rotinasLidas) { box.innerHTML = avisoDaLeitura('as rotinas', true); return; }
     const ativas = rotinas.filter(r => r.ativo);
     const inativas = rotinas.filter(r => !r.ativo);
+    const desatualizada = () => { if (rotinasErro) box.insertAdjacentHTML('afterbegin', avisoDaLeitura('as rotinas', false)); };
     if (!ativas.length && !inativas.length) {
       box.innerHTML = MODO_ROTINAS
         ? '<div class="empty-state" style="padding:48px 24px;"><h3>Nenhuma rotina ainda</h3><p>Crie a primeira no botão ' + esc(C.btnNova) + '.</p></div>'
         : '<div class="tl-empty" style="padding:16px 4px;">Nenhuma rotina no setor ainda — crie a primeira no botão abaixo.</div>';
+      desatualizada();
       return;
     }
     const feitas = [], aFazer = [], agendadas = [];
@@ -1521,6 +1532,7 @@ export function initTarefas(userCfg) {
     bloco('Agendadas', agendadas, 'agendada');
     if (inativas.length) { html += '<div class="rt-sec-title">Pausadas</div>'; html += inativas.map(cardRotinaInativa).join(''); }
     box.innerHTML = html;
+    desatualizada();
 
     box.querySelectorAll('[data-tg]').forEach(b => b.addEventListener('click', () => toggleFeitoGerenciar(b.dataset.tg)));
     box.querySelectorAll('[data-mv]').forEach(b => b.addEventListener('click', () => moverRotina(b.dataset.id, Number(b.dataset.mv))));

@@ -279,8 +279,9 @@
 
         <div id="vProps" style="display:none;">
           <div id="propPlacar" class="prop-placar" style="display:none;"></div>
-          <table class="pr-tab"><thead><tr><th>Cliente</th><th>Honorário</th><th>Taxa única</th><th>Origem</th><th>Status</th><th>Quando</th><th>Por</th><th></th></tr></thead>
-          <tbody id="prProps"></tbody></table>
+          <div id="prPropsFalha"></div>
+          <div class="ct-rolagem"><table class="pr-tab"><thead><tr><th>Cliente</th><th>Honorário</th><th>Taxa única</th><th>Origem</th><th>Status</th><th>Quando</th><th>Por</th><th></th></tr></thead>
+          <tbody id="prProps"></tbody></table></div>
           <div class="pr-vazio" id="prPropsVazio" style="display:none;">Nenhuma proposta salva ainda.</div>
         </div>
 
@@ -358,6 +359,7 @@
     import { SOCIOS, nomePorEmail } from './assets/js/equipe.js';
     // os planos do MEI pro WhatsApp (24/11/2026): as duas imagens (os planos com o recomendado e a lista completa) e a mensagem
     import { abrirPlanosMei } from './assets/js/mei-planos-janela.js';
+    import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (19/12/2026, a regra 2f)
     const escHtml = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));   // texto do banco nunca vira HTML (o nome que veio do formulário público, por exemplo)
     const user = await getCurrentUser();
     if (user) { const nome = user.user_metadata?.full_name || user.email?.split('@')[0] || 'Usuário'; const el = document.getElementById('userName'); if (el) el.textContent = nome; const av = document.getElementById('userAvatar'); if (av) av.textContent = nome.charAt(0).toUpperCase(); }
@@ -1020,11 +1022,24 @@
 
     const ST_PROP = ['recebida','rascunho','calculada','apresentada','fechada','descartada'];
     let transPorProp = {}; // proposta_id -> id da transição criada a partir dela
+    // a leitura que falha não vira "Nenhuma proposta salva ainda" (19/12/2026, a regra 2f): o aviso, com o Tentar de novo, e a lista
+    // que já estava na tela fica; sem as transições, também não (a proposta fechada mostraria o "Iniciar transição" de novo)
+    let propsLidas = false;
+    ouvirTentar(document.getElementById('prPropsFalha'), () => carregarProps());
     async function carregarProps(){
-      const [{ data }, { data: trs }] = await Promise.all([
-        supabase.from('precificacoes').select('*').order('criado_em', { ascending: false }).limit(200),
-        supabase.from('transicoes').select('id, proposta_id').not('proposta_id', 'is', null)
+      const [rp, rt] = await Promise.all([
+        semRejeitar(supabase.from('precificacoes').select('*').order('criado_em', { ascending: false }).limit(200)),
+        semRejeitar(supabase.from('transicoes').select('id, proposta_id').not('proposta_id', 'is', null))
       ]);
+      const falha = document.getElementById('prPropsFalha');
+      if (rp.error || rt.error) {
+        falha.innerHTML = avisoDaLeitura('as propostas', !propsLidas);
+        if (!propsLidas) document.getElementById('prPropsVazio').style.display = 'none';
+        return;
+      }
+      falha.innerHTML = '';
+      propsLidas = true;
+      const data = rp.data, trs = rt.data;
       transPorProp = {};
       (trs || []).forEach(t => { if (!transPorProp[t.proposta_id]) transPorProp[t.proposta_id] = t.id; });
       const tb = document.getElementById('prProps');
@@ -2131,14 +2146,24 @@
     document.querySelectorAll('#prSeg button').forEach(b => b.addEventListener('click', () => trocarVisao(b.dataset.v)));
 
     async function iniciar(){
-      const [{ data: qs }, { data: ps }, { data: obs }, { data: mp }, { data: ms }, { data: mps }] = await Promise.all([
+      const lidos = await Promise.all([
         supabase.from('precificacao_questoes').select('*').eq('ativo', true).order('ordem'),
         supabase.from('precificacao_parametros').select('*'),
         supabase.from('precificacao_obrigacoes').select('*').eq('ativo', true).order('ordem'),
         supabase.from('mei_planos').select('*').eq('ativo', true).order('ordem'),
         supabase.from('mei_servicos').select('*').eq('ativo', true).order('ordem'),
         supabase.from('mei_plano_servicos').select('*')
-      ]);
+      ].map(semRejeitar));
+      // sem o questionário ou os parâmetros, o cálculo sairia zerado (19/12/2026, a regra 2f): o aviso, e o Tentar de novo abre a
+      // tela de novo
+      if (lidos.some(r => r.error)) {
+        const q = document.getElementById('prQuestionario');
+        q.innerHTML = avisoDaLeitura('o questionário e os parâmetros', true);
+        ouvirTentar(q, () => location.reload());
+        document.getElementById('prTotal').textContent = '—';   // não "R$ 0"
+        return;
+      }
+      const [{ data: qs }, { data: ps }, { data: obs }, { data: mp }, { data: ms }, { data: mps }] = lidos;
       questoes = qs || []; params = ps || []; obrigacoes = obs || [];
       meiPlanos = mp || []; meiServicos = ms || []; meiComp = {};
       (mps || []).forEach(x => (meiComp[x.plano_id] = meiComp[x.plano_id] || new Set()).add(x.servico_id));
@@ -2166,6 +2191,7 @@
       const pid = new URLSearchParams(location.search).get('proposta');
       if (!pid) return;
       for (let i = 0; i < 50 && !questoes.length; i++) await new Promise(r => setTimeout(r, 150));
+      if (!questoes.length) return;   // sem o questionário (a leitura que falhou), fica o aviso
       const { data: p } = await supabase.from('precificacoes').select('*').eq('id', pid).single();
       if (!p) return;
       fecharRevisao();

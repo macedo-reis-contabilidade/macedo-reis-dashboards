@@ -101,6 +101,7 @@
 
       <!-- PAINEL -->
       <section class="fr-vista" id="vPainel">
+        <div id="frFalha"></div>
         <div class="fr-cards" id="painelCards"></div>
         <div class="fr-acoes-topo">
           <button class="btn btn-primary btn-sm" id="btnIrLancar">Lançar competência</button>
@@ -185,6 +186,7 @@
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
     import { linhaDaEmpresa, ordenarLinhas, proximoPA, textoDoProLabore } from './assets/js/fator-r-monitor.js';
+    import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (19/12/2026, a regra 2f)
     const escHtml = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));   // texto do banco nunca vira HTML (o nome que veio do formulário público, por exemplo)
 
     const el = (id) => document.getElementById(id);
@@ -217,18 +219,23 @@
     const lancPorEmpresa = new Map();  // empresa_id -> Map(competencia -> lancamento)
     let clientesCache = null;
 
+    // a leitura que falha não vira "Nenhuma empresa cadastrada ainda" nem os zeros dos cards (19/12/2026, a regra 2f): o aviso,
+    // com o Tentar de novo; o que já estava na tela fica
+    let leituraFalhou = false, empresasLidas = false;
     async function carregarTudo() {
       const [e, l] = await Promise.all([
-        supabase.from('fr_empresas').select('*').order('nome'),
-        supabase.from('fr_lancamentos').select('*')
+        semRejeitar(supabase.from('fr_empresas').select('*').order('nome')),
+        semRejeitar(supabase.from('fr_lancamentos').select('*'))
       ]);
-      if (e.error || l.error) { alert('Erro ao carregar: ' + (e.error || l.error).message); return; }
+      if (e.error || l.error) { leituraFalhou = true; return false; }
+      leituraFalhou = false; empresasLidas = true;
       empresas = e.data || [];
       lancPorEmpresa.clear();
       (l.data || []).forEach(x => {
         if (!lancPorEmpresa.has(x.empresa_id)) lancPorEmpresa.set(x.empresa_id, new Map());
         lancPorEmpresa.get(x.empresa_id).set(x.competencia, x);
       });
+      return true;
     }
 
     // ---------------- motor legal ----------------
@@ -319,6 +326,8 @@
 
     function renderPainel() {
       mostrar('vPainel');
+      el('frFalha').innerHTML = leituraFalhou ? avisoDaLeitura('as empresas do Fator R', !empresasLidas) : '';
+      if (!empresasLidas) { el('painelCards').innerHTML = ''; el('painelCab').innerHTML = ''; el('painelCorpo').innerHTML = ''; return; }
       const ativas = empresas.filter(e => e.ativo);
       const calcs = ativas.map(e => ({ e, c: calcPA(e.id, e.inicio_atividade, paAtual) }));
       const iii = calcs.filter(x => x.c && x.c.anexo === 'III').length;
@@ -890,6 +899,7 @@
 
     // ---------------- roteador ----------------
     function rotear() {
+      if (!empresasLidas) { renderPainel(); return; }   // sem a leitura, só o aviso (a ficha, o lançamento e o cadastro precisam das empresas)
       const h = location.hash.replace(/^#/, '');
       const [v, arg] = h.split('/');
       if (v === 'empresa' && arg) renderEmpresa(arg);
@@ -898,6 +908,8 @@
       else renderPainel();
     }
     window.addEventListener('hashchange', rotear);
+    ouvirTentar(el('frFalha'), async () => { await carregarTudo(); rotear(); });
+    window.addEventListener('online', async () => { if (leituraFalhou) { await carregarTudo(); rotear(); } });
     el('btnIrLancar').addEventListener('click', () => { location.hash = 'lancar/' + addMeses(paAtual, -1); });
     el('btnIrCadastro').addEventListener('click', () => { location.hash = 'cadastro'; });
     ['btnVoltarPainel', 'btnVoltarPainel2', 'btnVoltarPainel3'].forEach(b => el(b).addEventListener('click', () => { location.hash = ''; }));

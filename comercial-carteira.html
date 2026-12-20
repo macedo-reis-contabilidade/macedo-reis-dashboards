@@ -151,6 +151,7 @@
             <span id="ctAlertaTxt"></span>
             <button class="btn-mini" id="ctAlertaBtn">Revisar</button>
           </div>
+          <div id="ctFalha"></div>
           <table class="pr-tab"><thead><tr>
             <th>Empresa</th><th>Regime</th><th>Município</th><th>Entrada</th><th>Segmento</th><th>Sistemas</th><th>Contato</th><th>Ramo</th><th>Saída</th>
           </tr></thead><tbody id="ctBody"></tbody></table>
@@ -238,6 +239,7 @@
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
     import { hojeLocal, dataLocal, formatDocumento } from './assets/js/utils.js';   // dia no fuso local (toISOString é UTC)
+    import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (19/12/2026, a regra 2f)
     const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));   // texto do banco nunca vira HTML (o nome que veio do formulário público, por exemplo)
     const user = await getCurrentUser();
     if (user) { const nome = user.user_metadata?.full_name || user.email?.split('@')[0] || 'Usuário'; const el = document.getElementById('userName'); if (el) el.textContent = nome; const av = document.getElementById('userAvatar'); if (av) av.textContent = nome.charAt(0).toUpperCase(); }
@@ -270,19 +272,25 @@
     let rows = [], filtro = { busca: '', regime: '', mun: '', seg: '', saidas: false, soPend: false };
     let foraCarteira = [];
 
+    // a leitura que falha não vira a tabela vazia (19/12/2026, a regra 2f): o aviso, com o Tentar de novo, e o que já estava na
+    // tela fica
+    let carteiraLida = false;
     async function carregar(){
       // em lotes até o fim: a carteira acumula saídas históricas e a sentinela
       // compara com a base inteira de clientes — lista cortada em 1000 geraria
       // falso "ativo sem carteira" (e sugeriria inativar cliente legítimo)
       const todas = [];
+      const falha = document.getElementById('ctFalha');
       for (let i = 0; ; i += 1000) {
-        const { data, error } = await supabase.from('carteira_info')
+        const { data, error } = await semRejeitar(supabase.from('carteira_info')
           .select('*, clientes(id, nome_principal, nome_fantasia, regime_tributario, cidade, uf, status, documento, drive_folder_url)')
-          .order('cliente_id').range(i, i + 999);
-        if (error) { alert('Erro ao carregar: ' + error.message); return; }
+          .order('cliente_id').range(i, i + 999));
+        if (error) { falha.innerHTML = avisoDaLeitura('a carteira', !carteiraLida); return; }
         todas.push(...(data || []));
         if (!data || data.length < 1000) break;
       }
+      falha.innerHTML = '';
+      carteiraLida = true;
       rows = todas.filter(r => r.clientes);
       rows.sort(porNome);
       rows.forEach(r => { r._busca = norm(r.clientes.nome_principal + ' ' + (r.clientes.nome_fantasia || '')); });
@@ -1212,6 +1220,8 @@
       XLSX.writeFile(wb, 'Carteira de clientes - ' + mesM + '-' + anoM + '.xlsx');
     });
 
+    ouvirTentar(document.getElementById('ctFalha'), () => carregar());
+    window.addEventListener('online', () => { if (document.getElementById('ctFalha').innerHTML) carregar(); });
     carregar().then(() => {
       if (window.MRTour) MRTour.iniciar([
         { el: '#ctSeg', titulo: 'Duas visões', texto: 'Carteira é a lista viva; Análise é a leitura do Diego — cartões do mês, quem entrou e saiu com nomes, distribuições, mês a mês e o 🖨 PDF pra impressão.' },

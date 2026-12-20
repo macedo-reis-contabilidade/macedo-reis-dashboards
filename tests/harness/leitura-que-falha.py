@@ -27,6 +27,12 @@ Confere:
  13. as Admissões, as Rescisões e as aberturas de MEI: o aviso com o "Tentar de novo" e os números com o traço;
  14. os painéis dos setores: o card da leitura que falhou fica com o traço, nunca com o zero, e os outros seguem;
  15. os números dos painéis vêm todos juntos, não um depois do outro (o Fiscal tinha 10 idas ao banco em fila);
+ 16. a Precificação: as Propostas dizem que não conseguiram ler, não "Nenhuma proposta salva ainda"; sem o questionário,
+     o aviso e o total com o traço, não "R$ 0";
+ 17. o Fator R: o aviso, e não os zeros dos cards e "Nenhuma empresa cadastrada ainda";
+ 18. a Carteira de clientes: o aviso, e não a tabela vazia;
+ 19. as rotinas: nas Tarefas de um setor, o aviso na faixa das rotinas de hoje, com a lista das tarefas no lugar; na
+     tela só das rotinas (a da direção), o aviso na lista;
 e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -310,6 +316,87 @@ def main():
             for x in saidas:
                 if x >= ini + 135: ondas += 1; ini = x
             ok(ondas <= 5, f'15. {tela}: os números vêm em {ondas} {"ida" if ondas == 1 else "idas"} ao banco (antes, um depois do outro: o Fiscal levava 10)')
+        p.close()
+
+        print('16. A Precificação')
+        p = nova_pagina(b, erro="{ precificacoes: 'sem rede (teste)' }")
+        p.goto(base + 'comercial-precificacao.html')
+        p.wait_for_selector('#prSeg button[data-v="props"]', timeout=8000)
+        p.wait_for_function("() => !/Carregando/.test(document.getElementById('prQuestionario').textContent)", timeout=8000)
+        p.click('#prSeg button[data-v="props"]')
+        p.wait_for_selector('#prPropsFalha .leitura-falha', timeout=8000)
+        t = texto(p, '#prPropsFalha')
+        ok('Não consegui ler as propostas agora.' in t, f'16. as Propostas: o aviso ({t[:70]})')
+        ok(p.evaluate("() => getComputedStyle(document.getElementById('prPropsVazio')).display") == 'none', '16. e não "Nenhuma proposta salva ainda"')
+        p.evaluate('() => { window.__mockErroTabela = null; }')
+        p.click('#prPropsFalha [data-tentar-leitura]')
+        p.wait_for_function("() => !document.querySelector('#prPropsFalha .leitura-falha')", timeout=8000)
+        n = p.locator('#prProps tr.prop').count()
+        vazio = p.evaluate("() => getComputedStyle(document.getElementById('prPropsVazio')).display") != 'none'
+        ok(n > 0 or vazio, f'16. com o banco de volta, a lista ({n} propostas)')
+        p.close()
+        p = nova_pagina(b, erro="{ precificacao_parametros: 'sem rede (teste)' }")
+        p.goto(base + 'comercial-precificacao.html')
+        p.wait_for_selector('#prQuestionario .leitura-falha', timeout=8000)
+        t = texto(p, '#prQuestionario')
+        ok('Não consegui ler o questionário e os parâmetros agora.' in t, f'16. sem os parâmetros, o aviso no lugar do questionário ({t[:60]})')
+        ok(texto(p, '#prTotal') == '—', f'16. e o total com o traço, não "R$ 0" ({texto(p, "#prTotal")})')
+        p.close()
+
+        print('17. O Fator R')
+        p = nova_pagina(b, erro="{ fr_empresas: 'sem rede (teste)' }")
+        dialogos = []
+        p.on('dialog', lambda d: (dialogos.append(d.message), d.dismiss()))
+        p.goto(base + 'fator-r.html')
+        p.wait_for_selector('#frFalha .leitura-falha', timeout=8000)
+        t = texto(p, '#frFalha')
+        ok('Não consegui ler as empresas do Fator R agora.' in t, f'17. o aviso ({t[:60]})')
+        ok('Nenhuma empresa' not in texto(p, '#painelCorpo') and not p.query_selector('#painelCards .fr-card'), '17. e não os zeros dos cards nem "Nenhuma empresa cadastrada ainda"')
+        ok(not dialogos, f'17. sem a janela de alerta ({dialogos[:1]})')
+        p.evaluate('() => { window.__mockErroTabela = null; }')
+        p.click('#frFalha [data-tentar-leitura]')
+        p.wait_for_selector('#painelCards .fr-card', timeout=8000)
+        ok(not p.query_selector('#frFalha .leitura-falha'), '17. com o banco de volta, os cards, e o aviso some')
+        p.close()
+
+        print('18. A Carteira de clientes')
+        p = nova_pagina(b, erro="{ carteira_info: 'sem rede (teste)' }")
+        dialogos = []
+        p.on('dialog', lambda d: (dialogos.append(d.message), d.dismiss()))
+        p.goto(base + 'comercial-carteira.html')
+        p.wait_for_selector('#ctFalha .leitura-falha', timeout=8000)
+        t = texto(p, '#ctFalha')
+        ok('Não consegui ler a carteira agora.' in t, f'18. o aviso ({t[:60]})')
+        ok(p.locator('#ctBody tr').count() == 0 and texto(p, '#ctCont') == '—', f'18. a tabela sem linhas e o número com o traço ({texto(p, "#ctCont")})')
+        ok(not dialogos, f'18. sem a janela de alerta ({dialogos[:1]})')
+        p.evaluate('() => { window.__mockErroTabela = null; }')
+        p.click('#ctFalha [data-tentar-leitura]')
+        p.wait_for_function("() => document.querySelectorAll('#ctBody tr').length > 0", timeout=8000)
+        ok(not p.query_selector('#ctFalha .leitura-falha'), f'18. com o banco de volta, a carteira ({p.locator("#ctBody tr").count()} linhas), e o aviso some')
+        p.close()
+
+        print('19. As rotinas')
+        p = nova_pagina(b, erro="{ rotinas: 'sem rede (teste)' }")
+        p.goto(base + 'fiscal-tarefas.html')
+        p.wait_for_selector('#teRotFaixa .leitura-falha', timeout=8000)
+        t = texto(p, '#teRotFaixa')
+        ok('Não consegui ler as rotinas agora.' in t and 'Erro ao carregar' not in t, f'19. nas Tarefas, o aviso na faixa das rotinas ({t[:60]})')
+        p.wait_for_selector('#grupos details.fa-grupo', timeout=8000)
+        ok(not p.query_selector('#grupos .leitura-falha'), '19. e a lista das tarefas no lugar')
+        p.evaluate('() => { window.__mockErroTabela = null; }')
+        p.click('#teRotFaixa [data-tentar-leitura]')
+        p.wait_for_function("() => !document.querySelector('#teRotFaixa .leitura-falha')", timeout=8000)
+        ok(True, '19. com o banco de volta, o aviso some')
+        p.close()
+        p = nova_pagina(b, erro="{ rotinas: 'sem rede (teste)' }")
+        p.goto(base + 'gestao-rotinas.html')
+        p.wait_for_selector('#grupos .leitura-falha', timeout=8000)
+        t = texto(p, '#grupos')
+        ok('Não consegui ler as rotinas agora.' in t and 'Nenhuma rotina' not in t, f'19. na tela só das rotinas, o aviso, não "Nenhuma rotina ainda" ({t[:60]})')
+        p.evaluate('() => { window.__mockErroTabela = null; }')
+        p.click('#grupos [data-tentar-leitura]')
+        p.wait_for_function("() => !document.querySelector('#grupos .leitura-falha') && document.getElementById('grupos').textContent.trim().length > 0", timeout=8000)
+        ok(True, '19. com o banco de volta, a lista das rotinas')
         p.close()
         b.close()
     srv.shutdown()
