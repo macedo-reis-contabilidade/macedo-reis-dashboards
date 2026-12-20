@@ -103,8 +103,10 @@ export function detalheDoCadastro(c, naCarteira = null) {
 }
 
 // ---------- o cadastro e a carteira, lidos uma vez por página ----------
+// (exportada como carregarCadastro: a busca geral, assets/js/busca-geral.js, lê pela mesma, e a leitura é uma só por tela)
 let leitura = null, falhouEm = 0;
 const hojeLocal = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+export { carregar as carregarCadastro };
 function carregar(sb) {
   // a leitura que falhou não se repete a cada letra: tenta de novo depois de 30 segundos
   if (!leitura && Date.now() - falhouEm < 30000) return Promise.reject(new Error('cadastro'));

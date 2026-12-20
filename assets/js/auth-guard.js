@@ -39,6 +39,8 @@ const aqui = () => window.location.pathname + window.location.search;
     import('./assistente-escritorio.js').then(m => m.iniciarAssistente({ email: session.user && session.user.email })).catch(() => {});
     // os atalhos do alto (23/10/2026): Onvio, Drive e webmail, com a lista guardada no banco (assets/js/atalhos.js)
     import('./atalhos.js').then(m => m.iniciarAtalhos(supabase)).catch(() => {});
+    // a busca geral (19/12/2026): o botão Buscar no alto e o Ctrl+K, pras telas e as empresas (assets/js/busca-geral.js)
+    import('./busca-geral.js').then(m => m.iniciarBusca({ supabase, email: session.user && session.user.email })).catch(() => {});
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ligarTrocaDeSenha); else ligarTrocaDeSenha();
   }
 })();

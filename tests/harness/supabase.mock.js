@@ -285,6 +285,8 @@ export const supabase = { from: q, auth: authFalso,
 // o filtro de quem chama (q => q.in('status', …)) só vale com window.__mockFiltrarClientes = true (tests/harness/
 // obrigacoes-transicao.py, 18/11/2026): os outros testes semeiam empresas sem status nem tipo e contam com todas
 supabase.todosClientes = async (cols, filtro) => {
+  // a leitura que falha, como nas outras tabelas (tests/harness/busca-geral.py): window.__mockErroTabela = { clientes: '…' }
+  if (window.__mockErroTabela && window.__mockErroTabela.clientes) return { data: [], error: { message: String(window.__mockErroTabela.clientes) } };
   if (!window.__mockFiltrarClientes || typeof filtro !== 'function') return { data: DATA.clientes, error:null };
   const r = await filtro(q('clientes').select(cols));
   return { data: r.data || [], error: r.error || null };

@@ -1,0 +1,201 @@
+"""
+A busca geral (assets/js/busca-geral.js, 19/12/2026): o botão Buscar no alto de toda tela com login e o Ctrl+K, as telas
+pelo nome, as empresas do cadastro e as abertas por último. Sem login e sem banco (o mock do conferir.py; uma empresa com
+o id no formato do banco e o nome com HTML entra só neste teste).
+
+    python tests/harness/busca-geral.py
+
+Confere:
+  1. o botão no alto, antes do tema, com o atalho; o Ctrl+K abre a janela com o foco no campo; sem nada aberto antes,
+     o convite;
+  2. digitar: os Boletos primeiro, marcados; a seta pra baixo anda; o Enter abre a tela marcada;
+  3. na tela nova, o botão abre a busca com as abertas por último (o Painel central, sem a tela de agora, com a hora);
+  4. uma empresa pelo nome (o nome com HTML entra como texto) e pelo CNPJ; o clique abre a ficha dela;
+  5. o Esc fecha e o foco volta pro botão; o Esc com o foco fora do campo (o do janelas.js) e o clique fora também
+     fecham; o Ctrl+K com a busca aberta fecha;
+  6. o cadastro que não lê: as telas seguem, com o aviso;
+  7. o celular (390 px): o botão só com a lupa, a janela cabe na tela e nada passa da largura, nos dois temas;
+e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar.
+Pré-requisito: pip install playwright e python -m playwright install chromium
+"""
+import sys, json, pathlib
+sys.dont_write_bytecode = True
+try: sys.stdout.reconfigure(encoding='utf-8')
+except Exception: pass
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from conferir import montar_site, servir
+
+ID = '11111111-2222-4333-8444-555555555555'
+EMPRESA = {'id': ID, 'nome_principal': '<img src=x onerror="window.__pego=1"> PADARIA DO TESTE LTDA', 'nome_fantasia': None, 'documento': '12345678000190',
+           'tipo_pessoa': 'PJ', 'status': 'ativo', 'regime': 'simples', 'regime_tributario': 'simples', 'cidade': 'Três Coroas', 'uf': 'RS'}
+SEMEAR = """
+(() => {
+  const E = %s;
+  let db;
+  Object.defineProperty(window, '__mockDb', { configurable: true, get() { return db; }, set(v) { db = v; v.clientes.push(E); } });
+})();
+""" % json.dumps(EMPRESA, ensure_ascii=False)
+TOUR = "(() => { const g = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return String(k).startsWith('mr_tour_') ? 'ok' : g.call(this, k); }; })()"
+
+falhas = 0
+def ok(cond, msg):
+    global falhas
+    print(('  ✓ ' if cond else '  ✗ ') + msg)
+    if not cond: falhas += 1
+
+def contexto(b, largura=1366, altura=900, tema='escuro', erros=None, antes=None):
+    cx = b.new_context(viewport={'width': largura, 'height': altura}, timezone_id='America/Sao_Paulo')
+    cx.add_init_script(TOUR); cx.add_init_script(SEMEAR)
+    cx.add_init_script(f"try {{ localStorage.setItem('mr_tema', '{tema}') }} catch (e) {{}}")
+    if antes: cx.add_init_script(antes)
+    cx.route('**/cdnjs.cloudflare.com/**', lambda r: r.abort())
+    if erros is not None: cx.on('page', lambda p: p.on('pageerror', lambda e: erros.append(f'{p.url}: {e}')))
+    return cx
+
+def abrir(cx, base, url):
+    p = cx.new_page()
+    p.goto(base + url)
+    p.wait_for_selector('.topbar-actions .tb-busca', timeout=8000)
+    p.wait_for_timeout(250)
+    return p
+
+def opcoes(p):
+    return p.eval_on_selector_all('#buLista .bu-op', 'els => els.map(a => [a.querySelector(".bu-n").textContent, (a.querySelector(".bu-d") || {}).textContent || "", a.getAttribute("aria-selected"), new URL(a.href).pathname.split("/").slice(-2).join("/") + new URL(a.href).search])')
+
+def grupos(p):
+    return p.eval_on_selector_all('#buLista .bu-gt', 'els => els.map(e => e.textContent)')
+
+def aberta(p):
+    return p.evaluate("() => { const o = document.querySelector('.bu-ov'); return !!o && !o.hidden && getComputedStyle(o).display !== 'none'; }")
+
+def digitar(p, texto):
+    p.fill('#buBusca', texto)
+    p.wait_for_timeout(150)
+
+def main():
+    from playwright.sync_api import sync_playwright
+    montar_site()
+    srv, porta = servir(); base = f'http://127.0.0.1:{porta}/'
+    erros = []
+    with sync_playwright() as pw:
+        b = pw.chromium.launch()
+
+        print('1. O botão e o Ctrl+K')
+        cx = contexto(b, erros=erros)
+        p = abrir(cx, base, 'index.html')
+        ordem = p.evaluate("() => [...document.querySelector('.topbar-actions').children].map(e => e.className.split(' ')[0])")
+        ok(ordem[:2] == ['tb-busca', 'tema-btn'], f'o botão Buscar no alto, antes do tema ({ordem[:3]})')
+        txt = p.inner_text('.tb-busca')
+        ok('Buscar' in txt and 'Ctrl K' in txt, f'com o nome e o atalho ({txt!r})')
+        ok(p.get_attribute('.tb-busca', 'aria-keyshortcuts') == 'Control+K Meta+K', 'o atalho dito pro leitor de tela')
+        ok(not p.query_selector('.bu-ov'), 'a janela só nasce no primeiro uso')
+        p.keyboard.press('Control+k')
+        p.wait_for_timeout(150)
+        ok(aberta(p), 'o Ctrl+K abre a busca')
+        ok(p.evaluate("() => document.activeElement && document.activeElement.id") == 'buBusca', 'com o foco no campo')
+        ok(p.evaluate("() => document.documentElement.classList.contains('com-busca')"), 'a tela atrás não rola')
+        nota = p.inner_text('.bu-nota')
+        ok('Digite o nome de uma tela' in nota and not opcoes(p), f'sem nada aberto antes, o convite ({nota[:50]!r})')
+
+        print('2. Digitar, as setas e o Enter')
+        digitar(p, 'bol')
+        o = opcoes(p)
+        ok(o and o[0][0] == 'Boletos' and o[0][1] == 'Financeiro' and o[0][2] == 'true', f'"bol": os Boletos primeiro, marcados ({o[:2]})')
+        ok(grupos(p)[:1] == ['Telas'], 'no grupo das telas')
+        digitar(p, 'tarefas')
+        o = opcoes(p)
+        ok(len([x for x in o if x[0] == 'Tarefas']) == 7 and len({x[1] for x in o if x[0] == 'Tarefas'}) == 7, f'"tarefas": as dos sete setores, cada uma com o painel ({[x[1] for x in o]})')
+        p.keyboard.press('ArrowDown')
+        sel = p.evaluate("() => [document.getElementById('buBusca').getAttribute('aria-activedescendant'), [...document.querySelectorAll('#buLista .bu-op')].findIndex(a => a.getAttribute('aria-selected') === 'true')]")
+        ok(sel == ['buOp1', 1], f'a seta pra baixo anda ({sel})')
+        p.keyboard.press('ArrowUp'); p.keyboard.press('ArrowUp')
+        sel = p.evaluate("() => [...document.querySelectorAll('#buLista .bu-op')].findIndex(a => a.getAttribute('aria-selected') === 'true')")
+        ok(sel == len(opcoes(p)) - 1, 'pra cima do primeiro, vai pro último')
+        digitar(p, 'boletos')
+        with p.expect_navigation(timeout=8000):
+            p.keyboard.press('Enter')
+        p.wait_for_selector('.topbar-actions .tb-busca', timeout=8000)
+        ok(p.url.endswith('financeiro-boletos.html'), f'o Enter abre a tela ({p.url.split("/")[-1]})')
+
+        print('3. As abertas por último')
+        p.wait_for_timeout(250)
+        p.click('.tb-busca')
+        p.wait_for_timeout(150)
+        o = opcoes(p)
+        ok(grupos(p) == ['Abertas por último'], f'sem nada digitado, as abertas por último ({grupos(p)})')
+        ok(o and o[0][0] == 'Painel central' and o[0][1].startswith('hoje, às'), f'o Painel central, com a hora ({o[:1]})')
+        ok(not any(x[0] == 'Boletos' for x in o), 'sem a tela de agora')
+
+        print('4. As empresas')
+        digitar(p, 'padaria')
+        p.wait_for_function("() => [...document.querySelectorAll('#buLista .bu-gt')].some(e => e.textContent === 'Empresas')", timeout=5000)
+        o = opcoes(p)
+        emp = [x for x in o if 'PADARIA' in x[0]]
+        ok(emp and emp[0][0].startswith('<img'), f'pelo nome: a empresa, o nome com HTML como texto ({emp[:1]})')
+        ok(p.evaluate('() => window.__pego === undefined && !document.querySelector("#buLista img")'), 'nenhum HTML do banco virou elemento')
+        ok(emp and '12.345.678/0001-90' in emp[0][1], f'com o CNPJ embaixo ({emp[0][1] if emp else None!r})')
+        digitar(p, '12345678')
+        o = opcoes(p)
+        ok(o and 'PADARIA' in o[0][0] and o[0][3] == f'clientes/editar.html?id={ID}', f'pelo CNPJ, com o link da ficha ({o[:1]})')
+        with p.expect_navigation(timeout=8000):
+            p.click('#buLista .bu-op')
+        ok(f'clientes/editar.html?id={ID}' in p.url, 'o clique abre a ficha da empresa')
+        p.close(); cx.close()
+
+        print('5. Fechar')
+        cx = contexto(b, erros=erros)
+        p = abrir(cx, base, 'index.html')
+        p.click('.tb-busca'); p.wait_for_timeout(150)
+        p.keyboard.press('Escape'); p.wait_for_timeout(100)
+        ok(not aberta(p), 'o Esc fecha')
+        ok(p.evaluate("() => document.activeElement && document.activeElement.classList.contains('tb-busca')"), 'e o foco volta pro botão')
+        ok(not p.evaluate("() => document.documentElement.classList.contains('com-busca')"), 'a tela volta a rolar')
+        p.click('.tb-busca'); p.wait_for_timeout(150)
+        p.evaluate('() => document.activeElement.blur()')
+        p.keyboard.press('Escape'); p.wait_for_timeout(100)
+        ok(not aberta(p), 'o Esc com o foco fora do campo também fecha (o fechar da janela, pelo janelas.js)')
+        p.click('.tb-busca'); p.wait_for_timeout(150)
+        p.mouse.click(10, 880); p.wait_for_timeout(100)
+        ok(not aberta(p), 'o clique fora fecha')
+        p.keyboard.press('Control+k'); p.wait_for_timeout(100)
+        p.keyboard.press('Control+k'); p.wait_for_timeout(100)
+        ok(not aberta(p), 'o Ctrl+K com a busca aberta fecha')
+        p.close(); cx.close()
+
+        print('6. O cadastro que não lê')
+        cx = contexto(b, erros=erros, antes="window.__mockErroTabela = { clientes: 'permission denied for table clientes' };")
+        p = abrir(cx, base, 'index.html')
+        p.keyboard.press('Control+k'); p.wait_for_timeout(150)
+        digitar(p, 'padaria'); p.wait_for_timeout(200)
+        nota = p.inner_text('.bu-nota')
+        ok('Não consegui ler o cadastro' in nota and not opcoes(p), f'sem as empresas, o aviso ({nota!r})')
+        digitar(p, 'boletos')
+        o = opcoes(p)
+        ok(o and o[0][0] == 'Boletos' and 'só as telas' in p.inner_text('.bu-nota'), 'as telas seguem')
+        p.close(); cx.close()
+
+        print('7. O celular')
+        for tema in ('escuro', 'claro'):
+            cx = contexto(b, largura=390, altura=700, tema=tema, erros=erros)
+            p = abrir(cx, base, 'index.html')
+            so = p.evaluate("() => { const b = document.querySelector('.tb-busca'); const vis = e => e && getComputedStyle(e).display !== 'none'; return [vis(b.querySelector('svg')), vis(b.querySelector('.tb-busca-t')), vis(b.querySelector('kbd'))]; }")
+            ok(so == [True, False, False], f'{tema}: o botão só com a lupa ({so})')
+            larg = p.evaluate('() => [document.documentElement.scrollWidth, innerWidth]')
+            ok(larg[0] <= larg[1], f'{tema}: nada passa da largura com o botão ({larg})')
+            p.click('.tb-busca'); p.wait_for_timeout(150)
+            digitar(p, 'a')
+            caixa = p.evaluate("() => { const r = document.querySelector('.bu-caixa').getBoundingClientRect(); return [r.left, r.right, r.top, r.bottom, innerWidth, innerHeight]; }")
+            ok(caixa[0] >= 0 and caixa[1] <= caixa[4] and caixa[3] <= caixa[5], f'{tema}: a janela cabe na tela ({[round(x) for x in caixa]})')
+            ok(p.evaluate("() => { const l = document.querySelector('#buLista'); return getComputedStyle(l).overflowY === 'auto'; }"), f'{tema}: a lista rola por dentro')
+            larg = p.evaluate('() => [document.documentElement.scrollWidth, innerWidth]')
+            ok(larg[0] <= larg[1], f'{tema}: nada passa da largura com a busca aberta ({larg})')
+            p.close(); cx.close()
+
+        b.close()
+    srv.shutdown()
+    ok(not erros, 'nenhum erro de JavaScript' + ('' if not erros else ': ' + ' | '.join(erros[:4])))
+    print('\nResultado:', 'TUDO OK' if not falhas else f'{falhas} FALHA(S)')
+    sys.exit(1 if falhas else 0)
+
+if __name__ == '__main__':
+    main()

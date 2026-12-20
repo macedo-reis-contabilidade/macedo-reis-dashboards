@@ -1,0 +1,79 @@
+// A busca geral (assets/js/busca-geral.js, 19/12/2026): o catálogo das telas (o Painel central e os painéis de
+// assets/js/modulos.js), a busca pelas telas e as abertas por último. As empresas são as do cliente-cadastro.js, com o
+// teste dele (tests/cliente-cadastro.test.mjs); a tela, no tests/harness/busca-geral.py.
+// Rodar com: node tests/busca-geral.test.mjs
+import { readFileSync, existsSync } from 'node:fs';
+import { catalogoDeTelas, acharTelas, recentesDaBusca, normalizar, TELAS_DO_PAINEL, PALAVRAS } from '../assets/js/busca-geral.js';
+import { PAINEIS } from '../assets/js/modulos.js';
+
+const RAIZ = new URL('../', import.meta.url);
+let falhas = 0;
+const chk = (nome, cond, extra) => { if (!cond) falhas++; console.log((cond ? '  ✓ ' : '  ✗ ') + nome + (!cond && extra !== undefined ? ' → ' + JSON.stringify(extra) : '')); };
+const hrefs = lista => lista.map(t => t.href);
+
+console.log('normalizar');
+chk('sem maiúscula, sem acento e sem pontuação', normalizar('Conferência SEDIF/DeSTDA') === 'conferencia sedif destda', normalizar('Conferência SEDIF/DeSTDA'));
+chk('o ordinal vira letra (13º → 13o)', normalizar('13º salário') === '13o salario', normalizar('13º salário'));
+chk('vazio e nulo', normalizar('  ') === '' && normalizar(null) === '');
+
+console.log('o catálogo');
+const cat = catalogoDeTelas();
+const porHref = new Map(cat.map(t => [t.href, t]));
+chk('cada tela uma vez', porHref.size === cat.length, cat.length - porHref.size);
+const dosPaineis = new Set(Object.values(PAINEIS).flatMap(p => p.modulos.map(m => m[0])));
+chk('toda tela dos painéis está na busca', [...dosPaineis].every(h => porHref.has(h)), [...dosPaineis].filter(h => !porHref.has(h)));
+chk('as telas do Painel central também', TELAS_DO_PAINEL.every(([h]) => porHref.has(h)));
+chk('todo endereço da busca é um arquivo do site', cat.every(t => existsSync(new URL(t.href, RAIZ))), cat.filter(t => !existsSync(new URL(t.href, RAIZ))).map(t => t.href));
+chk('as palavras a mais são de telas da busca (tela que muda de nome não deixa palavra órfã)', Object.keys(PALAVRAS).every(h => porHref.has(h)), Object.keys(PALAVRAS).filter(h => !porHref.has(h)));
+// os cards do Painel central são as telas do Painel na busca: card novo no Painel, entra aqui
+const doPainel = [...readFileSync(new URL('index.html', RAIZ), 'utf8').matchAll(/<a href="([^"]+)" class="dashboard-card/g)].map(m => m[1]);
+chk('os cards do Painel central estão na busca', doPainel.length >= 6 && doPainel.every(h => TELAS_DO_PAINEL.some(([x]) => x === h)), doPainel.filter(h => !TELAS_DO_PAINEL.some(([x]) => x === h)));
+chk('o Painel central não diz onde fica, as outras telas dele dizem', porHref.get('index.html').onde === '' && porHref.get('agenda.html').onde === 'Painel central');
+chk('o painel tem o nome do card que o mostra (dp.html, o "Departamento pessoal" de Setores)', porHref.get('dp.html').nome === 'Departamento pessoal' && porHref.get('dp.html').onde === 'Setores');
+chk('a tela de dentro diz o painel pelo nome longo (as Tarefas do DP)', porHref.get('dp-tarefas.html').onde === 'Departamento pessoal');
+chk('as telas do Financeiro dizem "Financeiro"', porHref.get('financeiro-boletos.html').onde === 'Financeiro');
+chk('a tela de dois painéis fica no primeiro e é achada pelo segundo (o Fator R)', porHref.get('fator-r.html').onde === 'Departamento pessoal'
+  && hrefs(acharTelas(cat, 'fator fiscal'))[0] === 'fator-r.html');
+chk('fora: as telas públicas e as que só redirecionam', !['admissao.html', 'rescisao.html', 'proposta.html', 'mei.html', 'empresa.html', 'login.html', 'editar.html', 'dp-regras.html', 'dp-sugestoes.html'].some(h => porHref.has(h)));
+
+console.log('achar as telas');
+const primeira = q => hrefs(acharTelas(cat, q))[0];
+chk('pelo nome: "boletos"', primeira('boletos') === 'financeiro-boletos.html', hrefs(acharTelas(cat, 'boletos')));
+chk('pelo começo, sem acento: "notic"', primeira('notic') === 'noticias.html');
+chk('pelo número: "13" (o 13º salário)', primeira('13') === 'dp-decimo-terceiro.html', hrefs(acharTelas(cat, '13')));
+chk('pela palavra a mais: "difal" (a Conferência SEDIF/DeSTDA)', primeira('difal') === 'fiscal-destda.html');
+chk('pela palavra a mais: "inter" (os Boletos)', primeira('inter') === 'financeiro-boletos.html', hrefs(acharTelas(cat, 'inter')));
+chk('"6x1" (a Escala 6x1)', primeira('6x1') === 'dp-jornada.html');
+chk('"nfse": as duas telas das NFS-e', ['fiscal-nfse-tomadas.html', 'fiscal-nfse-prestadas.html'].every(h => hrefs(acharTelas(cat, 'nfse')).includes(h)));
+chk('as Tarefas de todos os setores, cada uma com o painel', acharTelas(cat, 'tarefas', 10).filter(t => t.nome === 'Tarefas').length >= 7
+  && new Set(acharTelas(cat, 'tarefas', 10).filter(t => t.nome === 'Tarefas').map(t => t.onde)).size >= 7);
+chk('"tarefas fiscal": só as do Fiscal', hrefs(acharTelas(cat, 'tarefas fiscal')).join() === 'fiscal-tarefas.html', hrefs(acharTelas(cat, 'tarefas fiscal')));
+chk('"tarefas dp": as do DP', primeira('tarefas dp') === 'dp-tarefas.html');
+chk('o nome igual antes do resto ("relatorios vivos")', primeira('relatorios vivos') === 'relatorios-vivos.html');
+chk('o nome igual antes do resto ("agenda")', primeira('agenda') === 'agenda.html');
+chk('"departamento pessoal": o painel primeiro', primeira('departamento pessoal') === 'dp.html', hrefs(acharTelas(cat, 'departamento pessoal')));
+chk('no máximo o limite', acharTelas(cat, 'a', 6).length <= 6 && acharTelas(cat, 'a', 3).length <= 3);
+chk('nada digitado, nada', acharTelas(cat, '  ').length === 0);
+chk('o que não existe, nada', acharTelas(cat, 'xyzzy').length === 0);
+chk('toda palavra tem de bater ("boletos xyzzy")', acharTelas(cat, 'boletos xyzzy').length === 0);
+
+console.log('as abertas por último');
+const ID = '11111111-2222-4333-8444-555555555555', ID2 = '99999999-2222-4333-8444-555555555555';
+const lista = [
+  { p: 'financeiro-boletos.html', em: 5 },
+  { p: 'clientes/editar.html', id: ID, nome: 'PADARIA DO TESTE', em: 4 },
+  { p: 'fiscal-analise.html', em: 3 },              // fora da busca (precisa da empresa): não entra
+  { p: 'agenda.html', em: 2 },
+  { p: 'clientes/editar.html', id: ID2, nome: 'OUTRA EMPRESA', em: 1 },
+];
+const r1 = recentesDaBusca(lista, cat);
+chk('as telas e as fichas, na ordem, sem a tela fora da busca', r1.map(r => r.nome).join('|') === 'Boletos|PADARIA DO TESTE|Agenda|OUTRA EMPRESA', r1.map(r => r.nome));
+chk('a ficha abre na empresa', r1[1].href === 'clientes/editar.html?id=' + ID && r1[1].onde === 'Ficha da empresa');
+chk('a hora vai junto', r1[0].quando === 5);
+chk('sem a tela de agora', recentesDaBusca(lista, cat, { aqui: 'financeiro-boletos.html' }).every(r => r.href !== 'financeiro-boletos.html'));
+chk('sem a ficha de agora, com as outras fichas', (() => { const r = recentesDaBusca(lista, cat, { aqui: 'clientes/editar.html', aquiId: ID }); return !r.some(x => x.href.endsWith(ID)) && r.some(x => x.href.endsWith(ID2)); })());
+chk('no máximo n', recentesDaBusca(lista, cat, { n: 2 }).length === 2);
+chk('lista vazia ou nula', recentesDaBusca([], cat).length === 0 && recentesDaBusca(null, cat).length === 0);
+
+console.log(falhas ? `\n${falhas} FALHA(S)` : '\nTudo certo.');
+process.exit(falhas ? 1 : 0);
