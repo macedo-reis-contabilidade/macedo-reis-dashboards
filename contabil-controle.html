@@ -276,10 +276,17 @@
     }
 
     // ---------- leitura ----------
+    // de mil em mil, na ordem da chave de cada tabela (20/12/2026): sem uma ordem única, o banco não promete a mesma
+    // ordem de um lote pro outro, e uma linha podia vir duas vezes e outra nenhuma (os meses já passam de 960)
+    const CHAVE = {
+      contabil_empresas: ['cliente_id'], contabil_meses: ['cliente_id', 'competencia'], contabil_pendencias: ['id'], carteira_info: ['cliente_id'],
+      dominio_empresas: ['codigo'], clientes: ['id'], dominio_mensal: ['codigo', 'competencia'], dominio_andamento: ['codigo'], dominio_encerramento: ['codigo', 'ano']
+    };
+    const emOrdem = (tabela, q) => (CHAVE[tabela] || []).reduce((x, c) => x.order(c), q);
     async function lerTudo(tabela, cols, filtro = q => q) {
       const out = [];
       for (let de = 0; de < 50000; de += 1000) {
-        const { data, error } = await filtro(supabase.from(tabela).select(cols)).range(de, de + 999);
+        const { data, error } = await emOrdem(tabela, filtro(supabase.from(tabela).select(cols))).range(de, de + 999);
         if (error) throw error;
         out.push(...(data || []));
         if (!data || data.length < 1000) break;

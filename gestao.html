@@ -60,6 +60,7 @@
         </button>
       </div>
 
+      <div id="gzFalha"></div>
       <div id="lista"><div class="loading-row" style="padding:40px;text-align:center;"><span class="spinner"></span>Carregando…</div></div>
     </main>
   </div>
@@ -84,6 +85,7 @@
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
     import { formatDate } from './assets/js/utils.js';
+    import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (a regra 2f)
 
     const SETOR = 'gestao';
     const elLista = document.getElementById('lista');
@@ -183,14 +185,27 @@
       await carregar();
     });
 
+    // a leitura que falha (20/12/2026, a regra 2f): o aviso com o "Tentar de novo", e não a mensagem do banco; a lista que
+    // já estava fica, e, sem nada lido, trocar de aba não diz "Sem pautas"
+    let lidos = false;
     async function carregar() {
-      const { data, error } = await supabase.from('tarefas').select('*').eq('setor', SETOR).order('created_at', { ascending: false });
-      if (error) { elLista.innerHTML = '<div style="text-align:center;color:var(--danger);padding:40px;">Erro: ' + error.message + '</div>'; return; }
+      const { data, error } = await semRejeitar(supabase.from('tarefas').select('*').eq('setor', SETOR).order('created_at', { ascending: false }));
+      const falha = document.getElementById('gzFalha');
+      if (error) {
+        if (lidos) falha.innerHTML = avisoDaLeitura('as pautas e as tarefas', false);
+        else { falha.innerHTML = ''; elLista.innerHTML = avisoDaLeitura('as pautas e as tarefas', true); }
+        return;
+      }
+      falha.innerHTML = '';
+      lidos = true;
       itens = data || [];
       render();
     }
+    ouvirTentar(document.getElementById('gzFalha'), carregar);
+    ouvirTentar(document.getElementById('lista'), carregar);
 
     function render() {
+      if (!lidos) return;
       const s = searchInput.value.toLowerCase().trim();
       const fr = filterResp.value, fs = filterStatus.value;
       const vis = itens.filter(t => {

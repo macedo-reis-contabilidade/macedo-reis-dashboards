@@ -57,7 +57,9 @@ export async function signOut() {
 supabase.todosClientes = async function (cols, filtro) {
   const tudo = [];
   for (let i = 0; ; i += 1000) {
-    let q = supabase.from('clientes').select(cols).order('nome_principal').range(i, i + 999);
+    // o id no fim da ordem (20/12/2026): a razão social se repete (a matriz e a filial), e, no empate na virada de um
+    // lote, uma empresa podia vir duas vezes e a outra nenhuma
+    let q = supabase.from('clientes').select(cols).order('nome_principal').order('id').range(i, i + 999);
     if (filtro) q = filtro(q);
     const { data, error } = await q;
     if (error) return { data: tudo, error };

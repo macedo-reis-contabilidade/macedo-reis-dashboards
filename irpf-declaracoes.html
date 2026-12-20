@@ -129,6 +129,7 @@
         </div>
       </div>
 
+      <div id="irFalha"></div>
       <div class="fa-focus" id="cards"></div>
 
       <div class="bo-tablewrap">
@@ -163,6 +164,7 @@
 
 <script type="module">
 import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (a regra 2f)
 
 const $ = id => document.getElementById(id);
 const BRL = n => 'R$ ' + (Number(n)||0).toLocaleString('pt-BR',{minimumFractionDigits:2, maximumFractionDigits:2});
@@ -175,6 +177,9 @@ const CANAIS=[['whatsapp','WhatsApp'],['presencial','Presencial'],['email','E-ma
 
 let rows=[];     // registros do ano selecionado
 let prevMap={};  // norm(nome) -> registro do ano anterior
+// o ano cujos registros estão em rows (20/12/2026, a regra 2f): a troca de ano que falhava deixava na tela os do ano de
+// antes, e o "Gerar ano" e o "+ Adicionar cliente" conferiam os nomes com eles; sem o ano lido, os dois esperam
+let anoNaTela=null;
 
 async function init(){
   try{
@@ -190,6 +195,8 @@ async function init(){
   $('ovClose').addEventListener('click', ()=>$('ov').classList.remove('open'));
   $('ovAdd').addEventListener('click', addCliente);
   $('ovNome').addEventListener('keydown', e=>{ if(e.key==='Enter') addCliente(); });
+  ouvirTentar($('irFalha'), carregarAno);
+  window.addEventListener('online', ()=>{ if($('irFalha').querySelector('.leitura-falha')) carregarAno(); });
   $('busca').addEventListener('input', render);
   $('fSit').addEventListener('change', render);
   $('fCob').addEventListener('change', render);
@@ -198,25 +205,41 @@ async function init(){
 async function carregarAno(){
   const ano=parseInt($('ano').value)||new Date().getFullYear();
   msg('Carregando…');
-  const [{ data, error }, { data: prev }] = await Promise.all([
-    supabase.from('irpf_declaracoes').select('*').eq('ano',ano),
-    supabase.from('irpf_declaracoes').select('nome,valor,cobranca').eq('ano',ano-1)
+  const [{ data, error }, { data: prev, error: ePrev }] = await Promise.all([
+    semRejeitar(supabase.from('irpf_declaracoes').select('*').eq('ano',ano)),
+    semRejeitar(supabase.from('irpf_declaracoes').select('nome,valor,cobranca').eq('ano',ano-1))
   ]);
-  if(error){ msg('Erro ao carregar: '+error.message); return; }
+  if((parseInt($('ano').value)||new Date().getFullYear())!==ano) return;   // trocaram o ano no meio da leitura
+  // o ano de antes que não vem também é falha: sem ele, todo mundo apareceria como "novo"
+  if(error || ePrev){
+    msg('');
+    if(anoNaTela!==ano){ rows=[]; prevMap={}; anoNaTela=null; $('tbody').innerHTML=''; $('empty').style.display='none'; $('cards').innerHTML=''; }
+    $('irFalha').innerHTML=avisoDaLeitura('os clientes de '+ano, anoNaTela!==ano);
+    return;
+  }
+  $('irFalha').innerHTML='';
   rows=(data||[]).map(r=>({...r}));
   rows.sort((a,b)=>a.nome.localeCompare(b.nome));
   prevMap=Object.fromEntries((prev||[]).map(p=>[norm(p.nome),p]));
+  anoNaTela=ano;
   render(); msg('');
 }
+const anoAberto=oque=>{ if(anoNaTela===parseInt($('ano').value)) return true; msg('A lista do ano não abriu: clique em “Tentar de novo”, em cima, antes de '+oque+'.'); return false; };
 
 async function gerarAno(){
   const ano=parseInt($('ano').value);
+  if(!anoAberto('gerar o ano')) return;
   const btn=$('btnGerar'); btn.disabled=true; btn.innerHTML='<span class="spin"></span>Gerando…';
   try{
-    const { data: prev, error } = await supabase.from('irpf_declaracoes').select('*').eq('ano',ano-1);
+    // quem já está no ano: o que está no banco, e não só a lista da tela (outra pessoa pode ter gerado com a tela aberta)
+    const [{ data: prev, error }, { data: ja, error: eJa }] = await Promise.all([
+      supabase.from('irpf_declaracoes').select('*').eq('ano',ano-1),
+      supabase.from('irpf_declaracoes').select('nome').eq('ano',ano)
+    ]);
     if(error) throw error;
+    if(eJa) throw eJa;
     if(!prev || !prev.length){ msg('Nenhum registro em '+(ano-1)+' para gerar a partir dele.'); return; }
-    const existentes=new Set(rows.map(r=>norm(r.nome)));
+    const existentes=new Set([...rows.map(r=>norm(r.nome)), ...(ja||[]).map(r=>norm(r.nome))]);
     const novos=(prev||[])
       .filter(p=>p.situacao!=='desvinculado' && !existentes.has(norm(p.nome)))
       .map(p=>({
@@ -234,6 +257,7 @@ async function gerarAno(){
 }
 
 function render(){
+  if(anoNaTela==null) return;   // sem o ano lido, fica o aviso
   const q=norm($('busca').value);
   const fs=$('fSit').value, fc=$('fCob').value;
   const tb=$('tbody'); tb.innerHTML='';
@@ -365,7 +389,7 @@ async function salvarLinha(r){
   }
 }
 
-function abrirAdd(){ $('ovNome').value=''; $('ovErr').textContent=''; $('ov').classList.add('open'); $('ovNome').focus(); }
+function abrirAdd(){ if(!anoAberto('adicionar um cliente')) return; $('ovNome').value=''; $('ovErr').textContent=''; $('ov').classList.add('open'); $('ovNome').focus(); }
 async function addCliente(){
   const nome=($('ovNome').value||'').replace(/\s+/g,' ').trim();
   if(!nome){ $('ovErr').textContent='Digite o nome do cliente.'; return; }

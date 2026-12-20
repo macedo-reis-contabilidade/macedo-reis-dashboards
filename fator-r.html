@@ -943,8 +943,9 @@
         const dom = [], pg = [];
         for (let i = 0; i < ids.length; i += 50) {
           const lote = ids.slice(i, i + 50);
-          dom.push(...await lerTudo(() => supabase.from('dominio_mensal').select(COLS_DOM).in('cliente_id', lote).gte('competencia', desde).order('competencia')));
-          pg.push(...await lerTudo(() => supabase.from('receita_pgdas').select('cliente_id, competencia, receita_12_meses').in('cliente_id', lote).gte('competencia', desde).order('competencia')));
+          // a ordem única (20/12/2026): o mês se repete entre as empresas, e o lote de mil podia pular ou repetir uma linha
+          dom.push(...await lerTudo(() => supabase.from('dominio_mensal').select(COLS_DOM).in('cliente_id', lote).gte('competencia', desde).order('competencia').order('codigo')));
+          pg.push(...await lerTudo(() => supabase.from('receita_pgdas').select('cliente_id, competencia, receita_12_meses').in('cliente_id', lote).gte('competencia', desde).order('competencia').order('cliente_id')));
         }
         const porCli = (lista) => { const m = new Map(); lista.forEach(x => { if (!m.has(x.cliente_id)) m.set(x.cliente_id, []); m.get(x.cliente_id).push(x); }); return m; };
         const D = porCli(dom), P = porCli(pg);

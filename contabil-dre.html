@@ -92,6 +92,7 @@
         <p>Demonstrativo de resultado simplificado, preenchido na hora com o cliente. Os totais e o percentual sobre a receita bruta se calculam sozinhos; salve para reabrir depois e gere o relatório ao final.</p>
       </div>
 
+      <div id="drFalha"></div>
       <div class="dre-top">
         <label>Cliente <select class="dre-sel" id="selCliente"><option value="">— selecionar —</option></select></label>
         <label>Período <input class="dre-txt" id="inPeriodo" type="text" placeholder="Ex.: Agosto/2026"></label>
@@ -127,6 +128,7 @@
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
     import { formatDocumento } from './assets/js/utils.js';
+    import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (a regra 2f)
 
     // o alto da tela (19/12/2026): o nome de quem entrou e o Sair, que aqui não faziam nada
     getCurrentUser().then(u => { if (!u) return; const nome = u.user_metadata?.full_name || (u.email || '').split('@')[0] || 'Usuário'; document.getElementById('userName').textContent = nome; document.getElementById('userAvatar').textContent = nome.charAt(0).toUpperCase(); }).catch(() => {});
@@ -233,8 +235,10 @@
     }
 
     async function carregarClientes() {
-      const { data, error } = await supabase.todosClientes('id, nome_principal, documento, cnae_principal, regime_tributario, cidade', q => q.in('status', ['ativo', 'em_transicao']));
-      if (error) { alert('Erro ao carregar clientes: ' + error.message); return; }
+      const { data, error } = await semRejeitar(supabase.todosClientes('id, nome_principal, documento, cnae_principal, regime_tributario, cidade', q => q.in('status', ['ativo', 'em_transicao'])));
+      // a leitura que falha (20/12/2026, a regra 2f): o aviso com o "Tentar de novo", no lugar da janela de alerta
+      if (error) { $('drFalha').innerHTML = avisoDaLeitura('os clientes', true); return; }
+      $('drFalha').innerHTML = '';
       clientes = (data || []).sort((a, b) => a.nome_principal.localeCompare(b.nome_principal));
       $('selCliente').innerHTML = '<option value="">— selecionar —</option>' + clientes.map(c => `<option value="${c.id}">${escapeHtml(c.nome_principal)}</option>`).join('');
     }
@@ -374,6 +378,7 @@
     $('btnInsights').onclick = gerarInsights;
     $('btnInsRegerar').onclick = gerarInsights;
 
+    ouvirTentar($('drFalha'), () => carregarClientes().then(carregarSalvos));
     montar(); carregarClientes().then(carregarSalvos);
   </script>
 </body>

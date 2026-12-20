@@ -110,11 +110,11 @@
 
       <div class="ft-toolbar">
         <div class="ft-funil" id="funil">
-          <button class="ft-chip is-on" data-st="a_faturar">A faturar<b id="nAf">0</b></button>
-          <button class="ft-chip" data-st="no_boleto">No boleto<b id="nNb">0</b></button>
-          <button class="ft-chip" data-st="lancado">Lançados<b id="nLa">0</b></button>
-          <button class="ft-chip" data-st="descartado">Descartados<b id="nDe">0</b></button>
-          <button class="ft-chip" data-st="">Todos<b id="nTo">0</b></button>
+          <button class="ft-chip is-on" data-st="a_faturar">A faturar<b id="nAf">—</b></button>
+          <button class="ft-chip" data-st="no_boleto">No boleto<b id="nNb">—</b></button>
+          <button class="ft-chip" data-st="lancado">Lançados<b id="nLa">—</b></button>
+          <button class="ft-chip" data-st="descartado">Descartados<b id="nDe">—</b></button>
+          <button class="ft-chip" data-st="">Todos<b id="nTo">—</b></button>
         </div>
         <div class="ft-right">
           <input type="text" id="busca" class="input input-search" placeholder="Buscar cliente ou serviço…">
@@ -123,6 +123,7 @@
         </div>
       </div>
 
+      <div id="ftFalha"></div>
       <div class="fa-focus" id="cards"></div>
 
       <div class="ft-tablewrap">
@@ -186,6 +187,7 @@
 <script type="module">
 import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
 import { formatDate } from './assets/js/utils.js';
+import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (a regra 2f)
 
 const $ = id => document.getElementById(id);
 const BRL = n => 'R$ ' + (Number(n) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -229,21 +231,32 @@ async function init(){
   $('tbody').addEventListener('click', onAcao);
   $('tbody').addEventListener('change', onChange);
   wireManual(); wireCatalogo();
+  ouvirTentar($('ftFalha'), carregar);
+  window.addEventListener('online', () => { if ($('ftFalha').querySelector('.leitura-falha')) carregar(); });
   await carregar();
 }
 
 // ---------- carga (em lotes: a fila acumula histórico) ----------
+// a leitura que falha (20/12/2026, a regra 2f): o aviso com o "Tentar de novo", e não a mensagem do banco; os números do
+// funil com o traço até a primeira leitura (eram zero), e a fila que já estava fica
+let lidos = false;
 async function carregar(){
   msg('Carregando…');
   const todos = [];
   for (let i = 0; ; i += 1000) {
-    const { data, error } = await supabase.from('faturaveis')
+    const { data, error } = await semRejeitar(supabase.from('faturaveis')
       .select('*, clientes(nome_principal), servicos_avulsos(nome)')
-      .order('criado_em', { ascending: false }).range(i, i + 999);
-    if (error) { msg('Erro ao carregar: ' + error.message, 'err'); return; }
+      .order('criado_em', { ascending: false }).order('id').range(i, i + 999));
+    if (error) {
+      msg('');
+      $('ftFalha').innerHTML = avisoDaLeitura('a fila dos faturáveis', !lidos);
+      return;
+    }
     todos.push(...(data || []));
     if (!data || data.length < 1000) break;
   }
+  $('ftFalha').innerHTML = '';
+  lidos = true;
   itens = todos;
   render(); msg('');
 }
@@ -255,6 +268,7 @@ function passaBusca(f){
 }
 
 function render(){
+  if (!lidos) return;   // sem a fila lida, fica o aviso (nunca "A fila está vazia")
   const soma = arr => arr.reduce((s, f) => s + (Number(f.valor) || 0), 0);
   const por = st => itens.filter(f => f.status === st);
   $('nAf').textContent = por('a_faturar').length; $('nNb').textContent = por('no_boleto').length;

@@ -51,6 +51,7 @@
         </div>
       </div>
 
+      <div id="faFalha"></div>
       <div class="table-wrap" id="tableWrap">
         <table class="table">
           <thead>
@@ -74,6 +75,7 @@
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
     import { formatDocumento, formatDate } from './assets/js/utils.js';
+    import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (a regra 2f)
     const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));   // texto do banco nunca vira HTML (o nome que veio do formulário público, por exemplo)
 
     const tbody = document.getElementById('tbody');
@@ -94,31 +96,36 @@
 
     document.getElementById('btnLogout').addEventListener('click', signOut);
 
+    // As duas leituras ao mesmo tempo (eram uma depois da outra) e, quando uma falha (20/12/2026, a regra 2f), o aviso com
+    // o "Tentar de novo": antes, a mensagem do banco no lugar da lista, e as análises que não vinham deixavam todo mundo
+    // "Não analisado"
+    let lidos = false;
     async function loadDados() {
-      // 1) Clientes
-      const { data: clientes, error: errC } = await supabase.todosClientes('id, tipo_pessoa, nome_principal, nome_fantasia, documento, status, cidade, uf');
-
-      if (errC) {
-        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color: var(--danger); padding:40px;">Erro ao carregar clientes: ${errC.message}</td></tr>`;
+      const [rc, ra] = await Promise.all([
+        semRejeitar(supabase.todosClientes('id, tipo_pessoa, nome_principal, nome_fantasia, documento, status, cidade, uf')),
+        // a mais recente por cliente
+        semRejeitar(supabase.from('fiscal_analises').select('cliente_id, confianca_geral, requer_revisao, revisado, created_at').order('created_at', { ascending: false }))
+      ]);
+      const falha = document.getElementById('faFalha');
+      if (rc.error || ra.error) {
+        if (lidos) falha.innerHTML = avisoDaLeitura('os clientes e as análises', false);
+        else tbody.innerHTML = '<tr><td colspan="6">' + avisoDaLeitura('os clientes e as análises', true) + '</td></tr>';
         return;
       }
-      allClientes = clientes || [];
-
-      // 2) Análises (a mais recente por cliente)
-      const { data: analises } = await supabase
-        .from('fiscal_analises')
-        .select('cliente_id, confianca_geral, requer_revisao, revisado, created_at')
-        .order('created_at', { ascending: false });
-
+      falha.innerHTML = '';
+      allClientes = rc.data || [];
       analisePorCliente = {};
-      (analises || []).forEach(a => {
+      (ra.data || []).forEach(a => {
         if (!analisePorCliente[a.cliente_id]) {
           analisePorCliente[a.cliente_id] = a; // primeira = mais recente
         }
       });
-
+      lidos = true;
       render();
     }
+    ouvirTentar(document.getElementById('faFalha'), loadDados);
+    ouvirTentar(tbody, loadDados);
+    window.addEventListener('online', () => { if (document.querySelector('#faFalha .leitura-falha, #tbody .leitura-falha')) loadDados(); });
 
     function statusAnalise(clienteId) {
       const a = analisePorCliente[clienteId];
@@ -129,6 +136,7 @@
     }
 
     function render() {
+      if (!lidos) return;   // sem a leitura, fica o aviso (nunca "Nenhum cliente cadastrado")
       const search = searchInput.value.toLowerCase().trim();
       const fAnalise = filterAnalise.value;
 

@@ -40,6 +40,9 @@ Confere:
  27. mais de mil tarefas (o banco entrega no máximo mil por leitura): a Agenda, as Tarefas de um setor e o card de
      Setores no Painel contam todas, não as mil primeiras;
  28. a Escala 6x1: o aviso com o "Tentar de novo" no lugar da lista, e não a mensagem do banco;
+ 29 a 34. a Base mestre, os clientes da Análise fiscal, a Gestão, as declarações do IRPF, os Faturáveis e o DRE do cliente:
+     o aviso com o "Tentar de novo", e não a mensagem do banco, a janela de alerta, "Nenhum cliente cadastrado", "Não
+     analisado" pra todo mundo, "Sem pautas" ou os números do funil com zero; no IRPF, o "Gerar ano" espera a lista;
 e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -590,6 +593,68 @@ def main():
         q.wait_for_function("() => !document.querySelector('#lista .leitura-falha')", timeout=8000)
         ok(texto(q, '#focos [data-foco="todas"] .fc-num').isdigit(), '28. com o banco de volta, a lista e os números')
         q.close()
+
+        # 29 a 34: o aviso com o "Tentar de novo" (sem janela de alerta), e, com o banco de volta, a tela
+        def avisa(n, nome, pagina, erro, onde, frase, antes=None, depois=None):
+            q = nova_pagina(b, erro=erro)
+            dialogos = []
+            q.on('dialog', lambda d: (dialogos.append(d.message), d.dismiss()))
+            q.goto(base + pagina)
+            q.wait_for_selector(onde + ' .leitura-falha', timeout=8000)
+            t = texto(q, onde)
+            ok(frase in t and 'sem rede' not in t, f'{n}. {nome}: o aviso, e não a mensagem do banco ({t[:70]})')
+            ok(not dialogos, f'{n}. sem a janela de alerta ({dialogos[:1]})')
+            if antes: antes(q)
+            q.evaluate('() => { window.__mockErroTabela = null; }')
+            q.click(onde + ' [data-tentar-leitura]')
+            q.wait_for_function("s => !document.querySelector(s + ' .leitura-falha')", arg=onde, timeout=8000)
+            ok(depois(q) if depois else True, f'{n}. com o banco de volta, o aviso some e a tela aparece')
+            q.close()
+
+        print('29. A Base mestre')
+        def base_antes(q):
+            q.fill('#searchInput', 'empresa')
+            q.wait_for_timeout(150)
+            t = texto(q, '#tbody')
+            ok('Nenhum cliente cadastrado' not in t and 'Não consegui ler os clientes agora.' in t, f'29. a busca digitada não diz "Nenhum cliente cadastrado" ({t[:60]})')
+            q.fill('#searchInput', '')
+        avisa(29, 'Base mestre', 'clientes/index.html', "{ clientes: 'sem rede (teste)' }", '#tbody', 'Não consegui ler os clientes agora.',
+              base_antes, lambda q: q.locator('#tbody tr.is-clickable').count() > 0)
+
+        print('30. Os clientes da Análise fiscal')
+        avisa(30, 'Análise fiscal', 'fiscal-clientes.html', "{ fiscal_analises: 'sem rede (teste)' }", '#tbody',
+              'Não consegui ler os clientes e as análises agora.', None, lambda q: q.locator('#tbody tr.is-clickable').count() > 0)
+
+        print('31. A Gestão')
+        def gestao_antes(q):
+            q.click('.fa-tab[data-modo="tarefa"]')
+            q.wait_for_timeout(150)
+            t = texto(q, '#lista')
+            ok('Sem tarefas' not in t and 'Não consegui ler' in t, f'31. trocar de aba não diz "Sem tarefas" ({t[:60]})')
+            q.click('.fa-tab[data-modo="pauta"]')
+        avisa(31, 'Gestão', 'gestao.html', "{ tarefas: 'sem rede (teste)' }", '#lista', 'Não consegui ler as pautas e as tarefas agora.', gestao_antes,
+              lambda q: 'Não consegui' not in texto(q, '#lista'))
+
+        print('32. As declarações do IRPF')
+        def irpf_antes(q):
+            q.click('#btnGerar')
+            q.wait_for_timeout(200)
+            ok('A lista do ano não abriu' in texto(q, '#msg'), f'32. o "Gerar ano" espera a lista ({texto(q, "#msg")[:60]})')
+            ok(not q.evaluate("() => (window.__mockDb.irpf_declaracoes || []).length"), '32. e não grava nada')
+        avisa(32, 'IRPF', 'irpf-declaracoes.html', "{ irpf_declaracoes: 'sem rede (teste)' }", '#irFalha', 'Não consegui ler os clientes de', irpf_antes,
+              lambda q: q.is_visible('#empty') and texto(q, '#cards') != '')
+
+        print('33. Os Faturáveis')
+        def fat_antes(q):
+            nums = [texto(q, '#' + i) for i in ('nAf', 'nNb', 'nLa', 'nDe', 'nTo')]
+            ok(all(x == '—' for x in nums), f'33. os números do funil com o traço, não zero ({nums})')
+            ok(not q.is_visible('#empty'), '33. e não "A fila está vazia"')
+        avisa(33, 'Faturáveis', 'financeiro-faturaveis.html', "{ faturaveis: 'sem rede (teste)' }", '#ftFalha', 'Não consegui ler a fila dos faturáveis agora.', fat_antes,
+              lambda q: texto(q, '#nTo').isdigit())
+
+        print('34. O DRE do cliente')
+        avisa(34, 'DRE do cliente', 'contabil-dre.html', "{ clientes: 'sem rede (teste)' }", '#drFalha', 'Não consegui ler os clientes agora.', None,
+              lambda q: q.locator('#selCliente option').count() > 1)
         b.close()
     srv.shutdown()
 

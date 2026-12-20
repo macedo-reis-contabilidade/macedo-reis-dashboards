@@ -132,6 +132,7 @@
         </div>
       </div>
 
+      <div id="clFalha"></div>
       <div class="table-wrap" id="tableWrap">
         <table class="table">
           <thead>
@@ -221,6 +222,7 @@
   <script type="module">
     import { supabase, getCurrentUser, signOut } from '../assets/js/supabase.js';
     import { formatDocumento, normalizarDocumento, formatDate, STATUS_LABELS } from '../assets/js/utils.js';
+    import { avisoDaLeitura, ouvirTentar, semRejeitar } from '../assets/js/leitura-falha.js';   // a leitura que falha (a regra 2f)
 
     const tbody = document.getElementById('tbody');
     const searchInput = document.getElementById('searchInput');
@@ -249,17 +251,26 @@
 
     document.getElementById('btnLogout').addEventListener('click', signOut);
 
+    // A leitura que falha (20/12/2026, a regra 2f): antes, a mensagem do banco no lugar da lista, e a busca digitada depois
+    // dizia "Nenhum cliente cadastrado". Agora o aviso com o "Tentar de novo" (na lista, sem nada lido; em cima dela, com a
+    // lista de antes na tela, que fica), e a internet que volta tenta de novo sozinha
+    let clientesLidos = false;
     async function loadClientes() {
-      const { data, error } = await supabase.todosClientes('id, tipo_pessoa, nome_principal, nome_fantasia, documento, status, cidade, uf, created_at, cnae_principal, cnaes_secundarios, drive_folder_id, drive_folder_url');
-
+      const { data, error } = await semRejeitar(supabase.todosClientes('id, tipo_pessoa, nome_principal, nome_fantasia, documento, status, cidade, uf, created_at, cnae_principal, cnaes_secundarios, drive_folder_id, drive_folder_url'));
+      const falha = document.getElementById('clFalha');
       if (error) {
-        tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: var(--danger); padding: 40px;">Erro ao carregar clientes: ${error.message}</td></tr>`;
+        if (clientesLidos) falha.innerHTML = avisoDaLeitura('os clientes', false);
+        else { falha.innerHTML = ''; tbody.innerHTML = '<tr><td colspan="7">' + avisoDaLeitura('os clientes', true) + '</td></tr>'; }
         return;
       }
-
+      falha.innerHTML = '';
+      clientesLidos = true;
       allClientes = data || [];
       render();
     }
+    ouvirTentar(document.getElementById('clFalha'), loadClientes);
+    ouvirTentar(tbody, loadClientes);
+    window.addEventListener('online', () => { if (document.querySelector('#clFalha .leitura-falha, #tbody .leitura-falha')) loadClientes(); });
 
     // só URL http(s) de verdade conta como pasta: texto solto gravado no campo não pode
     // nem virar link nem esconder o cliente do filtro "Sem pasta" (o lote conserta ele)
@@ -270,6 +281,7 @@
     let listadosSemPasta = [];
 
     function render() {
+      if (!clientesLidos) return;   // sem a lista lida, fica o aviso (nunca "Nenhum cliente cadastrado")
       const search = norm(searchInput.value.trim());
       const tipo = filterTipo.value;
       const status = filterStatus.value;

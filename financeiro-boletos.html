@@ -313,7 +313,7 @@ async function carregarClientesEConfig(){
   const lerClientes = async () => {
     let from=0, lote=1000, all=[];
     while(true){
-      const { data, error } = await semRejeitar(supabase.from('clientes').select('id,nome_principal,documento,regime_tributario').order('nome_principal').range(from, from+lote-1));
+      const { data, error } = await semRejeitar(supabase.from('clientes').select('id,nome_principal,documento,regime_tributario').order('nome_principal').order('id').range(from, from+lote-1));
       if(error) return { erro: error };
       all=all.concat(data||[]);
       if(!data || data.length<lote) break;
