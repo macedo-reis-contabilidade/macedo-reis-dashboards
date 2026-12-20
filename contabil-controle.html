@@ -152,6 +152,7 @@
     import { hojeLocal } from './assets/js/utils.js';
     import { EQUIPE, nomePorEmail } from './assets/js/equipe.js';
     import { assistenteDaTela } from './assets/js/assistente-escritorio.js';
+    import { avisoDaLeitura, ouvirTentar } from './assets/js/leitura-falha.js';
     import { SITUACOES, AGUARDANDO, NOMES_MES, mesValido, somaMes, mesesEntre, rotuloMes, mesPorExtenso, dataBR, ultimoFechavel, mapaDosMeses,
       estadoDoMes, resumoDaEmpresa, textoDasFaixas, textoDeMeses, mesesAteAqui, linhasParaMarcar, desfazerDe, dominioPorMes, textoDoDominio,
       dicaDoDominio, avisosDaEmpresa, limparPendencia, rotuloAguardando, textoDaPendencia, ordenarPendencias, nomeDaEmpresa, semAcento,
@@ -180,6 +181,27 @@
     $('pAguardando').innerHTML = AGUARDANDO.map(([v, r]) => '<option value="' + esc(v) + '">' + esc(r) + '</option>').join('');
     $('eResp').innerHTML = EQUIPE.map(n => '<option value="' + esc(n) + '">' + esc(n) + '</option>').join('');
 
+    // a leitura que falha não vira tela vazia (a regra 2f): o aviso no lugar da grade, com o Tentar de novo
+    // (antes, a mensagem do banco, em inglês, e mais nada); a internet que volta tenta de novo sozinha
+    let telaAberta = false, leituraFalhou = false, lendo = false;
+    async function abrirTela() {
+      if (lendo) return;
+      lendo = true;
+      $('gradeWrap').innerHTML = '<div class="cc-carregando">Carregando as contabilidades…</div>';
+      try { await carregar(); leituraFalhou = false; }
+      catch (e) { leituraFalhou = true; $('gradeWrap').innerHTML = avisoDaLeitura('as contabilidades', true); return; }
+      finally { lendo = false; }
+      desenhar();
+      if (telaAberta) return;
+      telaAberta = true;
+      const emp = new URLSearchParams(location.search).get('empresa');
+      const comFicha = !!(emp && st.empresas.has(emp));
+      if (comFicha) abrirEmpresa(emp);
+      iniciarTour(comFicha);
+    }
+    ouvirTentar($('gradeWrap'), abrirTela);
+    window.addEventListener('online', () => { if (leituraFalhou && !telaAberta) abrirTela(); });
+
     (async () => {
       const user = await getCurrentUser();
       if (user) {
@@ -187,13 +209,7 @@
         const n = user.user_metadata?.full_name || user.email?.split('@')[0] || 'Usuário';
         $('userName').textContent = n; $('userAvatar').textContent = n.charAt(0).toUpperCase();
       }
-      try { await carregar(); }
-      catch (e) { $('gradeWrap').innerHTML = ''; $('erroGeral').textContent = 'Não consegui carregar o controle: ' + (e && e.message ? e.message : e); return; }
-      desenhar();
-      const emp = new URLSearchParams(location.search).get('empresa');
-      const comFicha = !!(emp && st.empresas.has(emp));
-      if (comFicha) abrirEmpresa(emp);
-      iniciarTour(comFicha);
+      await abrirTela();
     })();
 
     // ---------- o assistente do escritório: com a ficha aberta, "esta empresa" é a da ficha ----------
@@ -299,6 +315,8 @@
       return out;
     }
     async function carregar() {
+      // lida de novo pelo Tentar de novo: as listas recomeçam do zero (senão as pendências e os códigos saíam em dobro)
+      [st.empresas, st.meses, st.pend, st.clientes, st.carteira, st.domEmp, st.dominio, st.andamento, st.encerramento].forEach(m => m.clear());
       const [emps, meses, pends, cart, domEmp] = await Promise.all([
         lerTudo('contabil_empresas', 'cliente_id, faz, motivo, inicio, fim, responsavel, observacao, criado_por, criado_em, atualizado_por, atualizado_em'),
         lerTudo('contabil_meses', 'cliente_id, competencia, situacao, feita_em, por, em'),

@@ -8,6 +8,7 @@
 
 import { supabase, getCurrentUser, signOut } from './supabase.js';
 import { hojeLocal, formatDocumento } from './utils.js';
+import { avisoDaLeitura, ouvirTentar, semRejeitar } from './leitura-falha.js';
 import { FOCOS, mesValido, competenciaPadrao, limitesDoMes, mesVizinho, mesPorExtenso, porEmpresa, contarFocos, filtrar,
   retencoes, textoDoIss, textoDoPcc, emitidaDepois, competenciaDa, conta, temRetencao, nomeDaEmpresa, contraparte,
   dataHora, dia, brl, xmlDaNota, textoDoDrive, caminhoDoXml, telaDe } from './nfse-tomadas.js';
@@ -82,7 +83,6 @@ const ESTILO = `
   .nt-emp-corpo { padding:4px 16px 16px 34px; background:var(--fill-1); border-top:1px dashed var(--line); }
   .nt-emp-corpo[hidden] { display:none; }
   .nt-vazio { padding:18px 16px; color:var(--text-muted); font-size:13.5px; }
-  .nt-err { color:var(--err); }
   @media (max-width:860px){
     .nt-emp-linha { grid-template-columns:minmax(0,1fr) 110px; }
     .nt-emps-cab { display:none; }
@@ -157,6 +157,7 @@ export async function initNfse({ tipo = 'tomadas' } = {}) {
   let comp = null;
   let foco = 'todas';
   let grupos = [];
+  let falhou = false;   // a última leitura falhou: o aviso fica no lugar da lista (a regra 2f)
   let itensPorNota = new Map();
   const abertas = new Set();
 
@@ -167,37 +168,50 @@ export async function initNfse({ tipo = 'tomadas' } = {}) {
     const notasDoTipo = cols => supabase.from('nf_documentos').select(cols).eq('modelo', 'nfse').eq('tipo', tela.tipo);
     const [comC, semC, lei, emi] = await Promise.all([
       // as do mês pela competência; e a nota importada antes, sem ela, pela emissão
-      supabase.todasLinhas(() => notasDoTipo(COLS_NOTA).gte('data_competencia', lim.de).lte('data_competencia', lim.ate).order('id')),
-      supabase.todasLinhas(() => notasDoTipo(COLS_NOTA).is('data_competencia', null).gte('data_emissao', lim.de).lte('data_emissao', lim.ate).order('id')),
-      supabase.todasLinhas(() => supabase.from('nfse_empresas').select('cliente_id, situacao, via, erro, consultado_em, lido_em').order('cliente_id')),
+      semRejeitar(supabase.todasLinhas(() => notasDoTipo(COLS_NOTA).gte('data_competencia', lim.de).lte('data_competencia', lim.ate).order('id'))),
+      semRejeitar(supabase.todasLinhas(() => notasDoTipo(COLS_NOTA).is('data_competencia', null).gte('data_emissao', lim.de).lte('data_emissao', lim.ate).order('id'))),
+      semRejeitar(supabase.todasLinhas(() => supabase.from('nfse_empresas').select('cliente_id, situacao, via, erro, consultado_em, lido_em').order('cliente_id'))),
       // as emitidas no mês, de qualquer competência: o XML no Drive fica na pasta do mês da emissão
-      supabase.todasLinhas(() => notasDoTipo('id, cliente_id, status, xml_drive').gte('data_emissao', lim.de).lte('data_emissao', lim.ate).order('id'))
+      semRejeitar(supabase.todasLinhas(() => notasDoTipo('id, cliente_id, status, xml_drive').gte('data_emissao', lim.de).lte('data_emissao', lim.ate).order('id')))
     ]);
     if (alvo !== comp) return;
-    const erro = comC.error || semC.error;
-    if (erro) { $('lista').innerHTML = '<div class="nt-vazio nt-err">Não consegui ler as notas: ' + esc(erro.message) + '</div>'; return; }
+    if (comC.error || semC.error) return falha(alvo);
     // a leitura do Ambiente Nacional que não se lê não para a tela: as notas aparecem sem ela
     const leituras = lei.error ? [] : (lei.data || []);
     const notas = [...(comC.data || []), ...(semC.data || [])];
     const ids = [...new Set([...notas.map(d => d.cliente_id), ...leituras.map(l => l.cliente_id)])];
     const clientes = [];
     for (let i = 0; i < ids.length; i += 100) {
-      const r = await supabase.from('clientes').select('id, nome_principal, nome_fantasia, documento, drive_folder_id, drive_folder_url').in('id', ids.slice(i, i + 100));
-      if (r.error) { $('lista').innerHTML = '<div class="nt-vazio nt-err">Não consegui ler as empresas: ' + esc(r.error.message) + '</div>'; return; }
+      const r = await semRejeitar(supabase.from('clientes').select('id, nome_principal, nome_fantasia, documento, drive_folder_id, drive_folder_url').in('id', ids.slice(i, i + 100)));
+      if (alvo !== comp) return;
+      if (r.error) return falha(alvo);
       clientes.push(...(r.data || []));
     }
     // o serviço de cada nota (o item: o código e a descrição)
     itensPorNota = new Map();
     const docIds = notas.map(d => d.id);
     for (let i = 0; i < docIds.length; i += 200) {
-      const r = await supabase.from('nf_itens').select('documento_id, codigo, descricao').in('documento_id', docIds.slice(i, i + 200));
+      const r = await semRejeitar(supabase.from('nf_itens').select('documento_id, codigo, descricao').in('documento_id', docIds.slice(i, i + 200)));
       if (!r.error) (r.data || []).forEach(it => { if (!itensPorNota.has(it.documento_id)) itensPorNota.set(it.documento_id, it); });
     }
     if (alvo !== comp) return;
     // o XML no Drive que não se lê não para a tela: as notas aparecem sem o caminho
     grupos = porEmpresa(notas, clientes, leituras, { emitidas: emi.error ? null : (emi.data || []), comp: alvo });
+    falhou = false;
     mostrarLeitura(leituras, lei.error, emi.error);
     desenhar();
+  }
+
+  // a leitura das notas ou das empresas que falha não vira "Nenhuma nota" (a regra 2f): o aviso no lugar da lista, com o
+  // Tentar de novo, e os números com o traço (antes, a mensagem do banco, em inglês)
+  function falha(alvo){
+    falhou = true;
+    grupos = [];
+    $('focos').innerHTML = FOCOS.map(f => `<button type="button" class="fa-focus-card${f.id === foco ? ' is-active' : ''}" data-foco="${f.id}" aria-pressed="${f.id === foco}" disabled><span class="fc-num">—</span><span class="fc-lbl">${esc(f.rotulo)}</span></button>`).join('');
+    $('resumo').textContent = '';
+    $('leitura').textContent = '';
+    $('leitura').classList.remove('nt-warn');
+    $('lista').innerHTML = avisoDaLeitura('as notas de ' + mesPorExtenso(alvo), true);
   }
 
   function mostrarLeitura(leituras, erro, erroXml){
@@ -217,6 +231,7 @@ export async function initNfse({ tipo = 'tomadas' } = {}) {
 
   // ---------- o desenho ----------
   function desenhar(){
+    if (falhou) return;   // o aviso fica até a leitura dar certo
     const n = contarFocos(grupos);
     $('focos').innerHTML = FOCOS.map(f => `<button type="button" class="fa-focus-card${f.id === foco ? ' is-active' : ''}${f.id === 'sem_leitura' && n[f.id] ? ' fc-warn' : ''}" data-foco="${f.id}" aria-pressed="${f.id === foco}"><span class="fc-num">${n[f.id]}</span><span class="fc-lbl">${esc(f.rotulo)}</span></button>`).join('');
     $('focos').querySelectorAll('[data-foco]').forEach(b => b.addEventListener('click', () => { foco = b.dataset.foco; desenhar(); }));
@@ -346,6 +361,8 @@ export async function initNfse({ tipo = 'tomadas' } = {}) {
   $('mesAntes').addEventListener('click', () => trocarMes(mesVizinho(comp, -1)));
   $('mesDepois').addEventListener('click', () => trocarMes(mesVizinho(comp, 1)));
   $('busca').addEventListener('input', desenhar);
+  ouvirTentar($('lista'), carregar);
+  window.addEventListener('online', () => { if (falhou) carregar(); });
   await carregar();
   if (empresa) document.querySelector(`.nt-emp[data-id="${CSS.escape(empresa)}"]`)?.scrollIntoView({ block: 'start' });
 }

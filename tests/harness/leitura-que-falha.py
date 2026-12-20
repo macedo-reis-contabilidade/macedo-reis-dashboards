@@ -49,6 +49,12 @@ Confere:
  37. os Recibos dos frios: sem o cadastro ou a carteira, o aviso embaixo da busca (antes, a busca não achava nada, calada);
  38. o Comparativo tributário: o mesmo aviso embaixo da busca;
  39. a Análise fiscal de uma empresa: a análise que não vem não é "ainda não tem análise", e o Gerar espera a leitura;
+ 40. a sala de guerra da Transição: sem as tarefas dela, não abre pela metade (o Editar criava de novo as do kit), e o
+     aviso fica em cima da lista;
+ 41. o Controle das contabilidades: o aviso com o "Tentar de novo" no lugar da grade, e não a mensagem do banco, sem os
+     números dos focos;
+ 42. as NFS-e tomadas (e as prestadas, a mesma tela): o aviso no lugar da lista, os números com o traço, e a busca
+     digitada não diz "Nada com essa busca";
 e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -552,6 +558,17 @@ def main():
         nums = [texto(q, '#' + i) for i in ('fLev', 'fTod')]
         ok(all(x == '—' for x in nums) and 'R$ 0,00' not in texto(q, '#rgResumo'), f'26. na Regularização, o traço e sem "R$ 0,00 débitos levantados" ({nums})')
         q.close()
+        # o caso que vem, sem os débitos dele: a lista não abre pela metade (a ficha sem débitos gravava o total do caso como zero)
+        UM_CASO = """(() => { const ant = Object.getOwnPropertyDescriptor(window, '__mockDb'); let db;
+          Object.defineProperty(window, '__mockDb', { configurable: true, get() { return db; }, set(v) { if (ant && ant.set) ant.set(v); db = v;
+            v.regularizacoes = [{ id: 'rg1', cliente_id: 'c1', campanha: 'Teste', status: 'levantamento', total_debitos: 1234.5, entrada_prevista: null,
+              prazo_final: null, data_base: null, obs_geral: null, contexto: null, proximos_passos: null }];
+          } }); })();"""
+        q = nova_pagina(b, erro="{ regularizacao_debitos: 'sem rede (teste)' }"); q.add_init_script(UM_CASO)
+        q.goto(base + 'fiscal-regularizacao.html')
+        q.wait_for_function("() => (document.getElementById('rgVazio').textContent || '').includes('Não consegui ler os casos')", timeout=8000)
+        ok(not q.query_selector('#rgLista [data-id], #rgLista tr[data-id]'), '26. sem os débitos, o caso não abre pela metade (a lista espera a leitura inteira)')
+        q.close()
 
         print('27. Mais de mil tarefas')
         # 1.200 tarefas abertas do DP pra hoje, do Samuel, além das do mock: o banco falso, como o de verdade, entrega no
@@ -689,6 +706,31 @@ def main():
         avisa(39, 'Análise fiscal', 'fiscal-analise.html?id=c1', "{ fiscal_analises: 'sem rede (teste)' }", '#resultado',
               'Não consegui ler a análise desta empresa agora.', analise_antes,
               lambda q: 'Não consegui' not in texto(q, '#resultado') and not q.is_disabled('#btnGerar'))
+
+        print('40. A sala de guerra da Transição')
+        def transicao_antes(q):
+            ok(not q.is_visible('#painelDetalhe'), '40. a sala de guerra não abre pela metade')
+        avisa(40, 'sala de guerra da Transição', 'comercial-transicao.html?transicao=tx1', "{ tarefas: 'sem rede (teste)' }", '#trDetFalha',
+              'Não consegui ler a transição agora.', transicao_antes, lambda q: q.is_visible('#painelDetalhe'))
+
+        print('41. O Controle das contabilidades')
+        def contabil_antes(q):
+            ok(q.locator('#focos .fa-focus-card').count() == 0, '41. sem os números dos focos (não zero)')
+        avisa(41, 'Controle das contabilidades', 'contabil-controle.html', "{ contabil_meses: 'sem rede (teste)' }", '#gradeWrap',
+              'Não consegui ler as contabilidades agora.', contabil_antes, lambda q: q.locator('#focos .fa-focus-card').count() > 0)
+
+        print('42. As NFS-e tomadas')
+        def nfse_antes(q):
+            todos = q.eval_on_selector_all('#focos .fc-num', 'els => els.map(e => e.textContent.trim())')
+            ok(todos and all(x == '—' for x in todos), f'42. os números com o traço, não zero ({todos})')
+            q.fill('#busca', 'empresa')
+            q.wait_for_timeout(150)
+            t = texto(q, '#lista')
+            ok('Nada com essa busca' not in t and 'Não consegui ler' in t, f'42. a busca digitada não diz "Nada com essa busca" ({t[:60]})')
+            q.fill('#busca', '')
+        avisa(42, 'NFS-e tomadas', 'fiscal-nfse-tomadas.html?competencia=2026-11', "{ nf_documentos: 'sem rede (teste)' }", '#lista',
+              'Não consegui ler as notas de novembro de 2026 agora.', nfse_antes,
+              lambda q: all(x != '—' for x in q.eval_on_selector_all('#focos .fc-num', 'els => els.map(e => e.textContent.trim())')))
         b.close()
     srv.shutdown()
 

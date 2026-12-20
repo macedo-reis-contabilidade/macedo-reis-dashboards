@@ -142,6 +142,7 @@
           <div class="aviso">As tarefas geradas aqui aparecem na Agenda de cada responsável automaticamente.</div>
           <button class="btn" id="btnNova">+ Nova transição</button>
         </div>
+        <div id="trDetFalha"></div>
         <div id="lista"></div>
         <div class="aviso" id="listaVazia" style="display:none; margin-top:20px;">Nenhuma transição ainda — clique em "+ Nova transição" pra inaugurar.</div>
       </section>
@@ -297,6 +298,7 @@
     import { tarefasDoKit, tarefasQueFaltam, rotuloFuncionarios } from './assets/js/transicao-kit.js';
     import { montarChecklist, rotuloDoProgresso } from './assets/js/checklist.js';
     import { concluirTarefas } from './assets/js/tarefas-acoes.js';
+    import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (20/12/2026, a regra 2f)
     import { datasPadrao, mensagemDoPedido, rotuloDoDia, avisoDaData } from './assets/js/transicao-pedido.js';
     // os tipos (12/11/2026): a cor de cada um, a contagem, as etapas da saída e o que ainda está ligado no escritório
     import { TIPOS, rotuloDoTipo, classeDoTipo, previsaoDoTipo, prazoDaTransicao, ETAPAS_SAIDA, etapaDaSaida, faseDaSaida, encerramentoDaSaida, secoesDaLista } from './assets/js/transicao-tipos.js';
@@ -331,35 +333,41 @@
     })();
 
     document.getElementById('btnLogout').addEventListener('click', signOut);
+    ouvirTentar(document.getElementById('trDetFalha'), () => (detalhePedido ? abrirDetalhe(detalhePedido) : null));
     document.getElementById('btnVoltar').addEventListener('click', () => { document.getElementById('painelDetalhe').style.display = 'none'; document.getElementById('painelLista').style.display = 'block'; carregarLista(); });
 
     // ---------- lista ----------
-    async function carregarLista(){
-      const { data, error } = await supabase.from('transicoes').select('*, transicao_empresas(cliente_id)').order('criado_em', { ascending: false });
+    // a leitura que falha (19/12/2026): fica o que já estava na tela, com o aviso e o "Tentar de novo" — antes, a lista
+    // vazia dizia "Nenhuma transição ainda" e convidava a criar uma
+    let transicoesLidas = false;
+    function avisarLista() {
       const vazia = document.getElementById('listaVazia');
-      if (error) {
-        // a leitura que falha (19/12/2026): fica o que já estava na tela, com o aviso e o "Tentar de novo" — antes, a lista
-        // vazia dizia "Nenhuma transição ainda" e convidava a criar uma
-        vazia.setAttribute('role', 'alert');
-        vazia.innerHTML = (transicoes.length ? 'Não consegui atualizar a lista agora: ela pode estar desatualizada.' : 'Não consegui ler as transições agora.')
-          + ' <button type="button" class="btn btn-ghost btn-sm" id="trTentar">Tentar de novo</button>';
-        vazia.style.display = 'block';
-        document.getElementById('trTentar').addEventListener('click', e => { e.currentTarget.disabled = true; carregarLista(); });
-        return;
-      }
-      vazia.removeAttribute('role');
-      vazia.textContent = 'Nenhuma transição ainda — clique em "+ Nova transição" pra inaugurar.';
-      transicoes = data || [];
-      const ids = transicoes.map(t => t.id);
+      vazia.setAttribute('role', 'alert');
+      vazia.innerHTML = (transicoesLidas ? 'Não consegui atualizar a lista agora: ela pode estar desatualizada.' : 'Não consegui ler as transições agora.')
+        + ' <button type="button" class="btn btn-ghost btn-sm" id="trTentar">Tentar de novo</button>';
+      vazia.style.display = 'block';
+      document.getElementById('trTentar').addEventListener('click', e => { e.currentTarget.disabled = true; carregarLista(); });
+    }
+    async function carregarLista(){
+      const { data, error } = await semRejeitar(supabase.from('transicoes').select('*, transicao_empresas(cliente_id)').order('criado_em', { ascending: false }));
+      const vazia = document.getElementById('listaVazia');
+      if (error) { avisarLista(); return; }
+      const novas = data || [];
+      const ids = novas.map(t => t.id);
       let progresso = {};
       if (ids.length) {
         // de mil em mil: as tarefas das transições já passam de 300, e a leitura de uma vez para nas mil primeiras
-        const { data: ts } = await supabase.todasLinhas(() => supabase.from('tarefas').select('transicao_id, status').in('transicao_id', ids).order('id'));
+        const { data: ts, error: eTs } = await semRejeitar(supabase.todasLinhas(() => supabase.from('tarefas').select('transicao_id, status').in('transicao_id', ids).order('id')));
+        // sem as tarefas, o progresso de todas saía "0 de 0" (20/12/2026, a regra 2f): o aviso, e a lista de antes fica
+        if (eTs) { avisarLista(); return; }
         (ts || []).forEach(t => {
           const p = progresso[t.transicao_id] = progresso[t.transicao_id] || { total: 0, feitas: 0 };
           p.total++; if (t.status === 'concluida') p.feitas++;
         });
       }
+      vazia.removeAttribute('role');
+      vazia.textContent = 'Nenhuma transição ainda — clique em "+ Nova transição" pra inaugurar.';
+      transicoes = novas; transicoesLidas = true;
       const el = document.getElementById('lista');
       // a lista em seções (12/11/2026): saindo, chegando e concluídas, a mais urgente primeiro, e cada cartão na cor do tipo
       const cartao = t => {
@@ -465,14 +473,32 @@
     });
 
     // ---------- sala de guerra ----------
+    // a transição, as empresas e as tarefas ao mesmo tempo (20/12/2026: eram uma depois da outra); e a sala de guerra não abre
+    // pela metade (a regra 2f): sem as tarefas, ela mostrava "0 de 0", e o Editar com "Terá funcionários" criava de novo as
+    // tarefas do kit; sem as empresas, o Editar podia pôr de novo as que já estavam. O aviso fica em cima da lista
+    let detalhePedido = null;
     async function abrirDetalhe(id){
-      const { data: tr } = await supabase.from('transicoes').select('*').eq('id', id).single();
-      if (!tr) return;
+      detalhePedido = id;
+      const [rt, re, rs] = await Promise.all([
+        semRejeitar(supabase.from('transicoes').select('*').eq('id', id).single()),
+        semRejeitar(supabase.from('transicao_empresas').select('cliente_id, clientes(nome_principal, cidade)').eq('transicao_id', id)),
+        semRejeitar(supabase.from('tarefas').select('*').eq('transicao_id', id).order('prazo', { ascending: true, nullsFirst: false }).order('id'))
+      ]);
+      if (detalhePedido !== id) return;   // abriu outra no meio
+      const falha = document.getElementById('trDetFalha');
+      const codigo = rt.error && rt.error.code;
+      if (!rt.error && !rt.data || codigo === 'PGRST116' || codigo === '22P02') { falha.innerHTML = ''; return; }   // não existe
+      if (rt.error || re.error || rs.error) {
+        falha.innerHTML = avisoDaLeitura('a transição', true);
+        document.getElementById('painelDetalhe').style.display = 'none';
+        document.getElementById('painelLista').style.display = 'block';
+        return;
+      }
+      falha.innerHTML = '';
+      const tr = rt.data;
       atual = tr;
-      const { data: te } = await supabase.from('transicao_empresas').select('cliente_id, clientes(nome_principal, cidade)').eq('transicao_id', id);
-      empresasAtual = te || [];
-      const { data: ts } = await supabase.from('tarefas').select('*').eq('transicao_id', id).order('prazo', { ascending: true, nullsFirst: false });
-      tarefasAtual = ts || [];
+      empresasAtual = re.data || [];
+      tarefasAtual = rs.data || [];
       document.getElementById('painelLista').style.display = 'none';
       document.getElementById('painelDetalhe').style.display = 'block';
       encItens = null;

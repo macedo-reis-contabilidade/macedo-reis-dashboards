@@ -186,6 +186,7 @@
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
     import { hojeLocal, formatDocumento } from './assets/js/utils.js';   // dia no fuso local (toISOString é UTC)
+    import { semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (20/12/2026, a regra 2f)
 
     const $ = id => document.getElementById(id);
     const escapeHtml = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -208,19 +209,24 @@
       const { data: regs, error: eRegs } = await supabase.from('regularizacoes').select('*').order('total_debitos', { ascending: false });
       leituraFalhou = !!eRegs;
       if (eRegs) { render(); return; }
-      casos = regs || [];
-      const ids = casos.map(c => c.cliente_id);
+      const novos = regs || [];
+      const ids = novos.map(c => c.cliente_id);
       if (ids.length) {
-        const { data: clis } = await supabase.from('clientes').select('id, nome_principal, documento').in('id', ids);
-        clientesMap = Object.fromEntries((clis || []).map(c => [c.id, c]));
-        const regIds = casos.map(c => c.id);
-        const [{ data: debs }, { data: srvs }] = await Promise.all([
-          supabase.from('regularizacao_debitos').select('*').in('regularizacao_id', regIds).order('ordem'),
-          supabase.from('regularizacao_servicos').select('*').in('regularizacao_id', regIds).order('ordem')
+        // o cadastro, os débitos e os serviços ao mesmo tempo (20/12/2026: o cadastro vinha antes, sozinho); e, se um deles
+        // falha, fica tudo como estava, com o aviso — antes, sem os débitos, a ficha abria sem nenhum, e o Salvar seguinte
+        // gravava o total de débitos do caso como zero
+        const regIds = novos.map(c => c.id);
+        const [rc, rd, rs] = await Promise.all([
+          semRejeitar(supabase.from('clientes').select('id, nome_principal, documento').in('id', ids)),
+          semRejeitar(supabase.from('regularizacao_debitos').select('*').in('regularizacao_id', regIds).order('ordem')),
+          semRejeitar(supabase.from('regularizacao_servicos').select('*').in('regularizacao_id', regIds).order('ordem'))
         ]);
-        debitosPor = {}; (debs || []).forEach(d => (debitosPor[d.regularizacao_id] = debitosPor[d.regularizacao_id] || []).push(d));
-        servicosPor = {}; (srvs || []).forEach(s => (servicosPor[s.regularizacao_id] = servicosPor[s.regularizacao_id] || []).push(s));
+        if (rc.error || rd.error || rs.error) { leituraFalhou = true; render(); return; }
+        clientesMap = Object.fromEntries((rc.data || []).map(c => [c.id, c]));
+        debitosPor = {}; (rd.data || []).forEach(d => (debitosPor[d.regularizacao_id] = debitosPor[d.regularizacao_id] || []).push(d));
+        servicosPor = {}; (rs.data || []).forEach(s => (servicosPor[s.regularizacao_id] = servicosPor[s.regularizacao_id] || []).push(s));
       }
+      casos = novos;
       const camps = [...new Set(casos.map(c => c.campanha || 'Sem campanha'))].sort();
       if (!filtroCampanha || (filtroCampanha !== 'todas' && !camps.includes(filtroCampanha))) {
         const contagem = {}; casos.forEach(c => { const k = c.campanha || 'Sem campanha'; contagem[k] = (contagem[k] || 0) + 1; });
