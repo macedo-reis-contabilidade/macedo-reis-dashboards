@@ -136,9 +136,10 @@ export const TABELAS = {
   guias_arquivadas: { rotulo: 'as guias arquivadas', desc: 'Guias das obrigações salvas no Drive e enviadas.',
     cols: ['id', 'cliente_id', 'obrigacao_id', 'competencia', 'nome_arquivo', 'drive_file_url', 'subido_por', 'criado_em', 'enviado_em', 'enviado_por', 'enviado_para'],
     padrao: ['cliente_id', 'obrigacao_id', 'competencia', 'nome_arquivo', 'enviado_em'] },
-  alvaras: { rotulo: 'os alvarás', desc: 'Alvarás das empresas e o vencimento (tela Alvarás).',
+  alvaras: { rotulo: 'os alvarás', desc: 'Alvarás das empresas e o vencimento (tela Alvarás). Os dos Bombeiros (o tipo com bombeiro, AVCB, APPCI, PPCI ou CLCB, ou o órgão com bombeiro ou CBMRS) o escritório não renova: só avisa o cliente do vencimento.',
     cols: ['id', 'cliente_id', 'tipo', 'numero', 'orgao', 'cidade', 'responsavel', 'vencimento', 'status', 'recorrencia', 'observacoes', 'concluido_em', 'concluido_por', 'link_drive'],
-    padrao: ['cliente_id', 'tipo', 'vencimento', 'status', 'responsavel'], notas: { status: 'vigente | a_confirmar' } },
+    padrao: ['cliente_id', 'tipo', 'vencimento', 'status', 'responsavel'],
+    notas: { status: 'vigente | em_renovacao (a renovação foi pedida) | encaminhado (o primeiro alvará pedido: ainda sem número e sem vencimento) | a_confirmar · vencido não é status: é o vencimento antes de hoje (fora o a_confirmar e o encaminhado)' } },
   alvara_historico: { rotulo: 'o histórico dos alvarás', desc: 'O que aconteceu em cada alvará.', cols: ['alvara_id', 'descricao', 'autor', 'created_at'], padrao: ['alvara_id', 'descricao', 'autor', 'created_at'] },
   // os certificados digitais dos clientes (Societário › Certificados digitais, 22/10/2026): o escritório só avisa o cliente
   certificados_digitais: { rotulo: 'os certificados digitais dos clientes',
@@ -152,9 +153,11 @@ export const TABELAS = {
   // Só consulta: nada é transmitido. Vazio = a ponte ainda não consultou (ela começa depois de instalada no PC do escritório).
   receita_empresas: { rotulo: 'a situação das empresas na Receita',
     desc: 'O que a ponte da Receita (Integra Contador, do PC do escritório) consultou de cada empresa: se o escritório tem a autorização de acesso da empresa na Receita (sem ela, nada se consulta), quando o PGDAS foi consultado e as pendências do relatório de situação fiscal (Receita e PGFN). Uma linha por empresa; sem linha = ainda não consultada.',
-    cols: ['cliente_id', 'autorizacao', 'autorizacao_ate', 'autorizacao_em', 'pgdas_em', 'pendencias', 'situacao_fiscal_em', 'atualizado_em'],
-    padrao: ['cliente_id', 'autorizacao', 'autorizacao_ate', 'pendencias', 'situacao_fiscal_em'],
+    cols: ['cliente_id', 'autorizacao', 'autorizacao_ate', 'autorizacao_via', 'autorizacao_em', 'pgdas_em', 'pendencias', 'situacao_fiscal_em', 'pagamentos_ate', 'atualizado_em'],
+    padrao: ['cliente_id', 'autorizacao', 'autorizacao_ate', 'autorizacao_via', 'pendencias', 'situacao_fiscal_em'],
     notas: { autorizacao: 'ativa | vencida | sem (a Receita recusou: o cliente não autorizou o escritório)', autorizacao_ate: 'até quando a autorização vale',
+      autorizacao_via: 'de quem é a procuração: escritorio = pro CNPJ do escritório · procurador = pro CPF do Diego (a ponte consulta a empresa em nome dele) · vazio = sem procuração, ou a ponte ainda não disse',
+      pagamentos_ate: 'até que dia as guias pagas foram lidas (receita_pagamentos): a guia que não está lá até esse dia não consta como paga na Receita',
       pendencias: 'lista [{orgao, titulo}] do relatório de situação fiscal · vazia = sem pendência · vazio = nunca consultada', situacao_fiscal_em: 'o dia do relatório de situação fiscal',
       pgdas_em: 'a última consulta do PGDAS desta empresa' } },
   receita_pgdas: { rotulo: 'o PGDAS das empresas segundo a Receita',
@@ -163,6 +166,13 @@ export const TABELAS = {
     padrao: ['cliente_id', 'competencia', 'transmitida_em', 'das_pago', 'receita_mes', 'receita_12_meses'],
     notas: { competencia: 'AAAA-MM, o mês da declaração (o período de apuração)', das_pago: 'true pago · false não pago · vazio = sem DAS do mês',
       receita_12_meses: 'a receita bruta dos 12 meses anteriores ao mês (RBT12), da declaração', receita_mes: 'a receita bruta do mês, da declaração' } },
+  // as guias pagas (19/11/2026, a ponte 0.4.1): o PAGTOWEB do Integra, todo dia 25
+  receita_pagamentos: { rotulo: 'as guias pagas na Receita', pk: 'cliente_id,numero_documento',
+    desc: 'As guias pagas de cada empresa (DAS, DARF, DAE…), como a Receita mostra, que a ponte lê todo dia 25: o dia do pagamento, o período de apuração, o vencimento e o valor (o principal, a multa e os juros). O DAS de um mês é a guia do tipo 9 sem referência que vence depois do mês do período de apuração; a do tipo 9 que vence dentro do próprio mês do período é parcela de parcelamento, não o DAS do mês. Uma guia de DAS pode pagar vários meses atrasados (a tela Integrações › Receita mostra a parte de cada mês). A guia que não está aqui até receita_empresas.pagamentos_ate não consta como paga.',
+    cols: ['cliente_id', 'numero_documento', 'tipo_codigo', 'tipo', 'periodo_apuracao', 'arrecadado_em', 'vencimento', 'receita_codigo', 'receita', 'referencia', 'valor_total', 'valor_principal', 'valor_multa', 'valor_juros', 'consultado_em'],
+    padrao: ['cliente_id', 'tipo', 'periodo_apuracao', 'arrecadado_em', 'vencimento', 'valor_total'],
+    notas: { tipo_codigo: '4 DARF · 7 DJE · 8 DARF do Simples · 9 DAS · 10 DAE', arrecadado_em: 'o dia do pagamento', periodo_apuracao: 'o período de apuração (no DAS de um mês, o dia 1º dele)',
+      referencia: 'o número de referência: vem na guia de parcelamento e de dívida (o DAS do mês não tem)', valor_total: 'o que foi pago: o principal, a multa e os juros' } },
   receita_mensagens: { rotulo: 'as mensagens da Caixa Postal da Receita',
     desc: 'As mensagens da Caixa Postal do e-CAC de cada empresa (pela ponte): só o assunto, a data, de onde veio (Receita, Estado ou Município — a exclusão do Simples vem do Estado ou do Município) e se foi lida. O texto fica no e-CAC.',
     cols: ['cliente_id', 'assunto', 'enviada_em', 'origem', 'lida', 'recebida_em'],
@@ -255,6 +265,20 @@ export const TABELAS = {
     padrao: ['recebida_em', 'dados_ate', 'empresas', 'ligadas', 'linhas', 'faltou'],
     notas: { dados_ate: 'o dia dos dados (a ponte lê o Domínio ao vivo)', faltou: 'lista [{bloco, motivo}] · bloco: folha | fiscal | contabil | faturamento | compras | folha_valores (a versão 2, 05/11/2026) | origens | cruzamentos | saldos | andamento | encerramento (a versão 3) | jornadas (a 4) | saidas_cfop | entradas_icms | servicos_iss | piscofins | presumido | resultado (a 5, 11/11/2026) — o que não deu pra ler nesta leitura (o que já estava gravado fica)' } },
   // o controle das contabilidades (Contábil › Controle das contabilidades, 04/11/2026, a planilha da Adaini no sistema)
+  // os prazos do DP pela ponte (10/12/2026, a versão 6): a foto do dia, por empresa — só quantos, nunca quem. O bloco dos
+  // afastamentos só o DP e os sócios leem (a regra é do banco), e as colunas dele ficam fora daqui
+  dominio_dp_prazos: { rotulo: 'os prazos do DP pelo Domínio', pk: 'codigo,bloco',
+    desc: 'A foto do dia dos prazos do DP de cada empresa, que a ponte lê no Domínio: as férias que vencem (pelo limite pra começar a gozar) e as vencidas, a experiência que termina nos próximos 10 dias ou que já venceu e o eSocial recusado ou sem volta. Só quantos, nunca quem (os nomes ficam no Domínio). Uma linha por empresa e bloco; o vigia avisa a Vitória (as regras dp_ do vigia_achados).',
+    cols: ['codigo', 'bloco', 'cliente_id', 'ferias_vencem_60', 'ferias_vencem_30', 'ferias_vencidas', 'ferias_marcadas_60', 'ferias_proximo_limite',
+      'experiencia_10_dias', 'experiencia_prorrogavel', 'experiencia_vencida', 'experiencia_ativos', 'experiencia_proximo_fim',
+      'esocial_recusados', 'esocial_pendentes', 'esocial_aceitos', 'esocial_ultimo_aceito', 'dados_ate'],
+    padrao: ['cliente_id', 'bloco', 'ferias_vencem_30', 'ferias_vencidas', 'experiencia_10_dias', 'experiencia_vencida', 'esocial_recusados', 'dados_ate'],
+    notas: { bloco: 'ferias | experiencia | esocial (o de afastamentos, só o DP e os sócios veem)',
+      ferias_vencem_60: 'quantas férias vencem nos próximos 60 dias (o limite pra começar a gozar) · ferias_vencem_30: nos 30', ferias_vencidas: 'quantas passaram do limite (saem em dobro, CLT art. 137)',
+      ferias_marcadas_60: 'das que vencem em 60 dias, quantas já estão marcadas no Domínio', ferias_proximo_limite: 'o limite mais cedo',
+      experiencia_10_dias: 'quantos contratos de experiência terminam nos próximos 10 dias', experiencia_prorrogavel: 'desses, quantos ainda dá pra prorrogar (até 90 dias no total)',
+      experiencia_vencida: 'quantos terminaram nos últimos 30 dias sem rescisão e seguem marcados como experiência', experiencia_proximo_fim: 'o fim mais cedo',
+      esocial_recusados: 'eventos do eSocial recusados (a volta sem validar)', esocial_pendentes: 'gerados há mais de 2 dias sem a volta', dados_ate: 'o dia da foto' } },
   contabil_empresas: { rotulo: 'o controle das contabilidades', pk: 'cliente_id',
     desc: 'As empresas do controle das contabilidades (tela Controle das contabilidades, no Contábil; quem cuida é a Adaini): desde e até quando o escritório faz a contabilidade de cada uma, se faz (faz = false: não fazemos, com o motivo) e a observação. Não é rotina mensal (não nasce tarefa): a Adaini marca os meses quando faz, muitas vezes vários de uma vez. Empresa sem linha aqui = fora do controle.',
     cols: ['cliente_id', 'faz', 'motivo', 'inicio', 'fim', 'responsavel', 'observacao', 'atualizado_em', 'atualizado_por'],
@@ -299,14 +323,22 @@ export const TABELAS = {
     padrao: ['cliente_nome', 'status', 'honorario', 'taxa_unica', 'criado_em'], notas: { status: 'recebida | calculada | apresentada | fechada | descartada', honorario: 'mensal (R$)' } },
   precificacao_obrigacoes: { rotulo: 'o catálogo de obrigações da precificação', desc: 'Obrigações por regime com a multa por atraso.',
     cols: ['id', 'nome', 'descricao', 'periodicidade', 'regimes', 'multa_tipo', 'multa_valor', 'multa_max', 'multa_obs', 'ativo'], padrao: ['nome', 'periodicidade', 'regimes', 'multa_tipo', 'multa_valor'] },
-  transicoes: { rotulo: 'as transições de cliente', desc: 'Entrada de cliente novo ou CNPJ novo (tela Transição; as tarefas do kit têm transicao_id).',
+  transicoes: { rotulo: 'as transições de cliente', desc: 'Entrada de cliente novo, CNPJ novo, MEI virando ME ou saída de cliente (tela Transição; as tarefas do kit têm transicao_id).',
     cols: ['id', 'titulo', 'tipo', 'padrinho', 'inicio', 'previsao_fim', 'tera_funcionarios', 'contato', 'observacao', 'status', 'concluida_em', 'criado_em'],
-    padrao: ['id', 'titulo', 'tipo', 'padrinho', 'inicio', 'previsao_fim', 'status'], notas: { tipo: 'entrada | saida | cnpj_novo', status: 'em_andamento | concluida' } },
+    padrao: ['id', 'titulo', 'tipo', 'padrinho', 'inicio', 'previsao_fim', 'status'], notas: { tipo: 'entrada | saida | cnpj_novo | mei_me (o MEI virando ME, que chega como a entrada)', status: 'em_andamento | concluida',
+      previsao_fim: 'na entrada, no CNPJ novo e no MEI virando ME, o fim dos 90 dias · na saída, o fim do aviso (30 dias)' } },
   transicao_empresas: { rotulo: 'as empresas das transições', pk: 'transicao_id,cliente_id', desc: 'Empresas de cada transição.', cols: ['transicao_id', 'cliente_id'], padrao: ['transicao_id', 'cliente_id'] },
   reunioes: { rotulo: 'as reuniões', desc: 'Reuniões com clientes (tela Reuniões).', cols: ['id', 'cliente_id', 'data_reuniao', 'hora', 'titulo', 'status', 'participante', 'observacoes', 'introducao'],
     padrao: ['id', 'cliente_id', 'data_reuniao', 'hora', 'titulo', 'status'], notas: { status: 'em_preparacao | agendada | realizada' } },
   reuniao_pautas: { rotulo: 'as pautas das reuniões', desc: 'Pautas por setor e o que foi discutido (ata).',
     cols: ['reuniao_id', 'setor', 'titulo', 'descricao', 'discussao', 'ordem', 'minutos', 'imprescindivel', 'apresentadores'], padrao: ['reuniao_id', 'setor', 'titulo', 'discussao'] },
+  // as consultorias contábeis (25/11/2026, Comercial › Consultorias): o que é de agenda, sem a pauta nem as anotações
+  consultorias: { rotulo: 'as consultorias', desc: 'As consultorias contábeis (tela Consultorias, no Comercial): com qual empresa, quem monta as sessões e quantos dias antes da sessão a tarefa de montar nasce.',
+    cols: ['id', 'cliente_id', 'nome', 'responsavel', 'antecedencia_dias', 'hora_inicio', 'hora_fim', 'situacao', 'observacao'],
+    padrao: ['id', 'cliente_id', 'nome', 'responsavel', 'situacao'], notas: { situacao: 'ativa | encerrada', hora_inicio: 'o horário de sempre das sessões' } },
+  consultoria_sessoes: { rotulo: 'as sessões das consultorias', desc: 'As sessões de cada consultoria: o dia, o horário (vazio = o da consultoria) e a situação; a tarefa de montar a sessão nasce na agenda de quem monta (tarefa_id).',
+    cols: ['id', 'consultoria_id', 'data', 'hora_inicio', 'hora_fim', 'situacao', 'tarefa_id'],
+    padrao: ['consultoria_id', 'data', 'hora_inicio', 'situacao'], notas: { situacao: 'prevista | realizada | cancelada' } },
   regularizacoes: { rotulo: 'as regularizações', desc: 'Regularização de débitos (tela Regularizações).',
     cols: ['id', 'cliente_id', 'campanha', 'data_base', 'prazo_final', 'status', 'total_debitos', 'entrada_prevista', 'obs_geral', 'contexto', 'proximos_passos'],
     padrao: ['id', 'cliente_id', 'campanha', 'status', 'total_debitos', 'prazo_final'], notas: { status: 'apresentado | parcelado | regularizado | sem_acordo' } },
@@ -328,9 +360,21 @@ export const TABELAS = {
     notas: { cliente_id: 'vazio = empresa sem cadastro (o nome dela em nome)', nome: 'só no estudo de empresa sem cadastro',
       resultado: '{ anoDecisao, melhor (simples | presumido | real: o mais barato no ano da decisão), diferenca (R$ no ano, pro segundo mais barato), regimes (os do comparativo do estudo: sem "simples", é só Presumido × Real; o estudo de antes de 11/11/2026 não diz, e são os três), totais: { base (os últimos 12 meses), "2027", "2028": { simples, presumido, real } } } — R$ de tributos no ano; vazio = fora do Simples (ou fora do comparativo)',
       atualizado_por: 'e-mail de quem mexeu por último', criado_por: 'e-mail de quem começou o estudo' } },
-  nf_documentos: { rotulo: 'as notas fiscais importadas', desc: 'Notas importadas (XML) por empresa.',
-    cols: ['id', 'cliente_id', 'modelo', 'numero', 'data_emissao', 'tipo', 'natureza_operacao', 'emit_nome', 'emit_doc', 'dest_nome', 'dest_doc', 'valor_total', 'cfop_principal', 'status'],
-    padrao: ['cliente_id', 'modelo', 'data_emissao', 'tipo', 'emit_nome', 'dest_nome', 'valor_total'] },
+  nf_documentos: { rotulo: 'as notas fiscais', desc: 'As notas fiscais de cada empresa: as importadas dos XMLs e as que as pontes trazem (as de entrada da Conferência SEDIF/DeSTDA, pela Domínio, e as NFS-e tomadas e prestadas, pelo Ambiente Nacional da NFS-e, desde 08/12/2026). Não é a escrita fiscal inteira da empresa: é o que entrou no sistema.',
+    cols: ['id', 'cliente_id', 'modelo', 'numero', 'data_emissao', 'data_entrada', 'data_competencia', 'tipo', 'natureza_operacao', 'emit_nome', 'emit_doc', 'dest_nome', 'dest_doc', 'dest_tipo',
+      'valor_total', 'cfop_principal', 'status', 'iss_retido', 'iss_retido_por', 'ret_irrf', 'ret_inss', 'ret_pcc', 'ret_total'],
+    padrao: ['cliente_id', 'modelo', 'data_emissao', 'tipo', 'emit_nome', 'dest_nome', 'valor_total'],
+    notas: { modelo: '55 NF-e · 65 NFC-e · nfse (NFS-e)', tipo: 'entrada (compra; na NFS-e, a tomada) | saida (venda; na NFS-e, a prestada)', status: 'autorizada | cancelada | denegada (a cancelada não conta)',
+      data_entrada: 'o dia em que a nota entrou na empresa (o da Domínio, pela ponte, ou marcado na Conferência SEDIF/DeSTDA) · vazio = vale a emissão',
+      data_competencia: 'na NFS-e, o mês do serviço (a competência) · vazio = vale a emissão', dest_tipo: 'na NFS-e prestada, o tomador: PJ | PF | EX (do exterior)',
+      iss_retido_por: '1 não retido · 2 o tomador · 3 o intermediário', ret_pcc: 'o PIS, a Cofins e a CSLL retidos, somados', ret_total: 'o total retido na NFS-e' } },
+  // a leitura das NFS-e pela ponte (08/12/2026): o Ambiente Nacional, empresa por empresa
+  nfse_empresas: { rotulo: 'a leitura das NFS-e de cada empresa', pk: 'cliente_id',
+    desc: 'Se a ponte conseguiu ler, no Ambiente Nacional da NFS-e, as notas de serviço de cada empresa (as tomadas e as prestadas, em nf_documentos com modelo nfse): as empresas de hoje da carteira do Simples, do Presumido e do Real (o MEI fica de fora). Sem linha = a ponte ainda não leu a empresa.',
+    cols: ['cliente_id', 'situacao', 'via', 'erro', 'consultado_em', 'lido_em'],
+    padrao: ['cliente_id', 'situacao', 'via', 'lido_em'],
+    notas: { situacao: 'ok | sem_procuracao (sem a procuração da NFS-e: o Ambiente Nacional recusou o escritório e o procurador) | erro', via: 'escritorio (o certificado do escritório) | procurador (o do Diego)',
+      lido_em: 'a última leitura que deu certo (fica quando a seguinte falha)' } },
   dre_simples: { rotulo: 'os DREs', desc: 'DRE dos clientes (tela DRE do cliente).', cols: ['id', 'cliente_id', 'periodo', 'valores', 'observacao', 'insights', 'criado_em'],
     padrao: ['cliente_id', 'periodo', 'criado_em'] },
   fiscal_analises: { rotulo: 'as análises fiscais', desc: 'Análises fiscais por empresa.',
@@ -1038,7 +1082,7 @@ export function criarFerramentas({ banco, contexto = {}, usuario = {}, hoje, ago
       usuario.socio ? q('revisoes_honorario?select=status,honorario_atual,fonte_atual,honorario_sugerido,honorario_novo,vigencia,criado_em,atualizado_em,aplicado_em&cliente_id=eq.' + id + '&order=atualizado_em.desc.nullslast&limit=1')
         : Promise.resolve({ linhas: [] }),
       // a Receita pela ponte (Integra Contador): a autorização, a situação fiscal, o PGDAS e a Caixa Postal
-      q('receita_empresas?select=autorizacao,autorizacao_ate,autorizacao_em,pgdas_em,pendencias,situacao_fiscal_em&cliente_id=eq.' + id),
+      q('receita_empresas?select=autorizacao,autorizacao_ate,autorizacao_via,autorizacao_em,pgdas_em,pendencias,situacao_fiscal_em&cliente_id=eq.' + id),
       q('receita_pgdas?select=competencia,transmitida_em,das_pago,receita_mes,receita_12_meses&cliente_id=eq.' + id + '&order=competencia.desc&limit=6'),
       q('receita_mensagens?select=assunto,enviada_em,origem,lida&cliente_id=eq.' + id + '&order=enviada_em.desc.nullslast,recebida_em.desc&limit=5'),
       // o comparativo tributário: o estudo gravado (só o resumo; o porquê e o "e se", pela ferramenta comparativo)
@@ -1111,7 +1155,8 @@ export function criarFerramentas({ banco, contexto = {}, usuario = {}, hoje, ago
       const r = rcE.linhas[0] || {};
       const pend = Array.isArray(r.pendencias) ? r.pendencias : null;
       const pedacos = [];
-      if (r.autorizacao) pedacos.push('autorização do escritório: ' + (r.autorizacao === 'ativa' ? 'ativa' + (r.autorizacao_ate ? ' até ' + dataBR(r.autorizacao_ate) : '') : r.autorizacao === 'vencida' ? 'VENCIDA' : 'NÃO TEM (a Receita recusou a consulta)'));
+      if (r.autorizacao) pedacos.push('autorização do escritório: ' + (r.autorizacao === 'ativa' ? 'ativa' + (r.autorizacao_ate ? ' até ' + dataBR(r.autorizacao_ate) : '') : r.autorizacao === 'vencida' ? 'VENCIDA' : 'NÃO TEM (a Receita recusou a consulta)')
+        + (r.autorizacao !== 'sem' && r.autorizacao_via === 'procurador' ? ' — a procuração é pro CPF do Diego (a ponte consulta em nome dele)' : r.autorizacao !== 'sem' && r.autorizacao_via === 'escritorio' ? ' — a procuração é pro CNPJ do escritório' : ''));
       if (pend) pedacos.push('situação fiscal de ' + dataBR(r.situacao_fiscal_em) + ': ' + (pend.length ? pend.map(x => (x.orgao || 'Receita') + ', ' + x.titulo).join(' · ') : 'sem pendência'));
       if (rcP.linhas.length) pedacos.push('PGDAS: ' + rcP.linhas.map(p => p.competencia + (p.transmitida_em ? ' transmitido em ' + diaDoMomento(p.transmitida_em) : ' sem transmissão')
         + (p.das_pago === true ? ', DAS pago' : p.das_pago === false ? ', DAS NÃO pago' : '') + (fin(p.receita_12_meses) ? ', receita do mês ' + brl(p.receita_mes) + ' e dos 12 meses ' + brl(p.receita_12_meses) : '')).join(' · '));
