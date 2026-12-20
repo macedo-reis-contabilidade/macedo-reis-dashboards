@@ -18,6 +18,8 @@ Confere:
   8. a Nova tarefa da Agenda grava sem recarregar a página, com o aviso "Tarefa criada.", e o responsável já vem
      escolhido (a pessoa do filtro; sem filtro, quem entrou);
   9. o celular: nada passa da largura;
+ 10. os atalhos do teclado: o N (a linha de anotar, sem a letra no campo), as setas, o H, o S e o D, a /; a letra dentro
+     de um campo é só letra; com uma janela aberta, nada; os botões dizem a tecla;
 e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -194,6 +196,45 @@ def main():
            '8. e a tarefa está na lista')
         a = anotadas('Criada pela Nova tarefa (teste)')
         ok(a and a[0]['responsavel'] == 'Samuel', f'8. o responsável já vinha escolhido: quem entrou ({a})')
+
+        print('10. Os atalhos do teclado')
+        periodo = lambda: p.text_content('#agPeriodo')
+        p.evaluate("() => document.activeElement && document.activeElement.blur()")
+        ok(p.is_visible('.ag-anotar-tecla'), '10. a tecla N aparece na linha de anotar, vazia e sem o foco')
+        p.keyboard.press('n')
+        ok(focado() and p.input_value('#agAnotarTxt') == '' and not p.is_visible('.ag-anotar-tecla'), '10. o N leva pra linha de anotar (e a letra não entra no campo)')
+        p.keyboard.press('Escape')
+        hoje = periodo()
+        p.keyboard.press('ArrowRight')
+        p.wait_for_function("() => document.querySelector('#agAnotarTxt').placeholder.endsWith('amanhã')", timeout=6000)
+        ok(periodo() != hoje, f'10. a seta pra direita anda pro dia seguinte ({periodo()!r})')
+        p.keyboard.press('h')
+        p.wait_for_function("() => document.querySelector('#agAnotarTxt').placeholder.endsWith('pra hoje')", timeout=6000)
+        ok(periodo() == hoje, '10. o H volta pra hoje')
+        p.keyboard.press('s')
+        p.wait_for_selector('.ag-semana', timeout=6000)
+        ok(p.get_attribute('.ag-view-btn[data-view="semana"]', 'aria-pressed') == 'true', '10. o S abre a Semana')
+        p.keyboard.press('d')
+        p.wait_for_selector('#agResto .ag-linha[data-taskid="an2"]', timeout=6000)
+        ok(p.get_attribute('.ag-view-btn[data-view="dia"]', 'aria-pressed') == 'true' and visivel(), '10. o D volta pro Dia')
+        p.keyboard.press('/')
+        ok(p.evaluate("() => document.activeElement.id") == 'agBusca' and p.input_value('#agBusca') == '', '10. a / vai pra busca, sem a barra no campo')
+        p.keyboard.press('h')
+        ok(p.input_value('#agBusca') == 'h' and periodo() == hoje, '10. dentro de um campo, a letra é só letra')
+        p.fill('#agBusca', '')
+        p.press('#agBusca', 'Escape')
+        p.wait_for_selector('#agResto .ag-linha[data-taskid="an2"]', timeout=6000)
+        p.click('#btnNovaAv')
+        p.wait_for_selector('#ntOverlay.is-open', timeout=6000)
+        p.wait_for_timeout(120)
+        p.evaluate("() => document.activeElement && document.activeElement.blur()")
+        p.keyboard.press('ArrowRight')
+        p.keyboard.press('n')
+        p.wait_for_timeout(300)
+        ok(periodo() == hoje and not focado() and p.is_visible('#ntOverlay.is-open'), '10. com uma janela aberta, os atalhos não valem')
+        p.keyboard.press('Escape')
+        p.wait_for_function("() => !document.querySelector('#ntOverlay.is-open')", timeout=6000)
+        ok(p.get_attribute('#agHoje', 'aria-keyshortcuts') == 'H' and 'tecla H' in (p.get_attribute('#agHoje', 'title') or ''), '10. os botões dizem a tecla (title e aria-keyshortcuts)')
 
         print('9. O celular')
         for larg in (390, 360):

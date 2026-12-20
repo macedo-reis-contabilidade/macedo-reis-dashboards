@@ -373,6 +373,9 @@
     .ag-anotar .ag-anotar-ok { flex:none; height:36px; padding:0 16px; font-size:13.5px; border-radius:var(--ag-r); }
     .ag-anotar-in:placeholder-shown + .ag-anotar-ok { display:none; }
     .ag-anotar.gravando { opacity:.65; }
+    .ag-anotar-tecla { flex:none; min-width:24px; height:24px; padding:0 7px; display:grid; place-items:center; border:1px solid var(--line-strong); border-bottom-width:2px; border-radius:7px; color:var(--text-muted); font-family:inherit; font-size:12px; font-weight:600; line-height:1; }
+    .ag-anotar:focus-within .ag-anotar-tecla, .ag-anotar-in:not(:placeholder-shown) ~ .ag-anotar-tecla { display:none; }
+    @media (hover:none) { .ag-anotar-tecla { display:none; } }
     .ag-card.ag-recem { animation:ag-recem 2s ease-out; }
     @keyframes ag-recem { 0%, 40% { box-shadow:inset 0 0 0 2px var(--sol); } 100% { box-shadow:inset 0 0 0 2px transparent; } }
 
@@ -534,19 +537,19 @@
 
       <div class="ag-toolbar">
         <div class="ag-nav">
-          <button type="button" id="agHoje" class="ag-hoje-btn">Hoje</button>
-          <button type="button" id="agPrev" title="Anterior" aria-label="Anterior"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
-          <button type="button" id="agNext" title="Próximo" aria-label="Próximo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+          <button type="button" id="agHoje" class="ag-hoje-btn" title="Hoje (tecla H)" aria-keyshortcuts="H">Hoje</button>
+          <button type="button" id="agPrev" title="Anterior (seta pra esquerda)" aria-label="Anterior" aria-keyshortcuts="ArrowLeft"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+          <button type="button" id="agNext" title="Próximo (seta pra direita)" aria-label="Próximo" aria-keyshortcuts="ArrowRight"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
         </div>
         <div class="ag-views" role="group" aria-label="Visão">
-          <button type="button" class="ag-view-btn is-active" data-view="dia" aria-pressed="true">Dia</button>
-          <button type="button" class="ag-view-btn" data-view="semana" aria-pressed="false">Semana</button>
-          <button type="button" class="ag-view-btn" data-view="mes" aria-pressed="false">Mês</button>
+          <button type="button" class="ag-view-btn is-active" data-view="dia" aria-pressed="true" title="Dia (tecla D)" aria-keyshortcuts="D">Dia</button>
+          <button type="button" class="ag-view-btn" data-view="semana" aria-pressed="false" title="Semana (tecla S)" aria-keyshortcuts="S">Semana</button>
+          <button type="button" class="ag-view-btn" data-view="mes" aria-pressed="false" title="Mês (tecla M)" aria-keyshortcuts="M">Mês</button>
         </div>
         <label class="ag-busca">
           <span class="ag-sr">Buscar tarefa ou cliente em qualquer data</span>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-          <input type="text" id="agBusca" class="input" placeholder="Buscar tarefa ou cliente em qualquer data" autocomplete="off">
+          <input type="text" id="agBusca" class="input" placeholder="Buscar tarefa ou cliente em qualquer data" autocomplete="off" title="Buscar (tecla /)" aria-keyshortcuts="/">
         </label>
         <select id="fSetor" class="select" aria-label="Setor"><option value="">Todos os setores</option></select>
         <select id="fResp" class="select" aria-label="Responsável"><option value="">Todos os responsáveis</option></select>
@@ -560,8 +563,9 @@
       <div class="ag-anotar-linha" id="agAnotarLinha" hidden>
         <form class="ag-anotar" id="agAnotar" novalidate>
           <span class="ag-anotar-mais" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></span>
-          <input type="text" id="agAnotarTxt" class="ag-anotar-in" maxlength="300" autocomplete="off" enterkeyhint="done" placeholder="Anotar uma tarefa pra hoje" aria-label="Anotar uma tarefa pra hoje">
+          <input type="text" id="agAnotarTxt" class="ag-anotar-in" maxlength="300" autocomplete="off" enterkeyhint="done" placeholder="Anotar uma tarefa pra hoje" aria-label="Anotar uma tarefa pra hoje" aria-keyshortcuts="N">
           <button type="submit" class="btn btn-primary ag-anotar-ok" id="agAnotarOk">Anotar</button>
+          <kbd class="ag-anotar-tecla" title="A tecla N leva pra cá" aria-hidden="true">N</kbd>
         </form>
       </div>
 
@@ -678,6 +682,7 @@
     import { lerNoticias, destaquesPraMim, CAMPOS_LEVES, ROTULO_SETOR, ROTULO_RELEVANCIA, setoresDe, dataCurta, quando } from './assets/js/noticias.js';
     import { alterarTarefas, desfazerAlteracao, concluirTarefas, desfazerConclusao, criarTarefasAvulsas, excluirTarefasCriadas } from './assets/js/tarefas-acoes.js';
     import { textoDoCriado } from './assets/js/busca-geral.js';   // o aviso da tarefa nova criada (20/12/2026)
+    import { janelaDeCima } from './assets/js/janelas.js';   // os atalhos do teclado não valem com uma janela aberta (20/12/2026)
     import { feriado } from './assets/js/rescisao-datas.js';
     import { linkDaRotina, linkDeFora, linkParaGravar } from './assets/js/rotina-link.js';   // a tela da rotina (01/12/2026)
     import { carregarProvas, idsDoPgdas, textoDoChip, tituloDaProva, textoDaProva, textoDoDas } from './assets/js/receita-prova.js';   // o PGDAS segundo a Receita (09/12/2026)
@@ -2098,6 +2103,38 @@
     anotarIn.addEventListener('keydown', e => {
       if (e.key !== 'Escape') return;
       if (anotarIn.value) { e.preventDefault(); anotarIn.value = ''; } else anotarIn.blur();
+    });
+
+    // ===================== OS ATALHOS DO TECLADO (20/12/2026) =====================
+    // N anota (fora da visão Dia de hoje em diante, abre a Nova tarefa), H volta pra hoje, as setas andam pro dia (a semana, o
+    // mês) anterior e o seguinte, D, S e M trocam a visão e a / vai pra busca. Só com o foco fora de um campo, sem o Ctrl, o
+    // Alt e o ⌘, sem a tecla segurada e sem janela aberta (nem o painel do assistente); as setas, também fora do que tem as
+    // setas próprias (as abas, as listas de escolha)
+    const ehCampo = el => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+    const SETAS_PROPRIAS = '[role="tablist"], [role="listbox"], [role="radiogroup"], [role="menu"], [role="menubar"], [role="grid"], [role="tree"], [role="slider"], [role="toolbar"]';
+    function atalhoDaTecla(e){
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.repeat) return null;
+      const alvo = e.target instanceof Element ? e.target : null;
+      if (ehCampo(alvo) || ehCampo(document.activeElement)) return null;
+      if (document.documentElement.classList.contains('as-painel-aberto') || (alvo && alvo.closest('.as-raiz'))) return null;
+      const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      const mapa = { n: 'anotar', h: 'hoje', d: 'dia', s: 'semana', m: 'mes', '/': 'buscar', ArrowLeft: 'antes', ArrowRight: 'depois' };
+      const a = mapa[k];
+      if (!a) return null;
+      if ((a === 'antes' || a === 'depois') && alvo && alvo.closest(SETAS_PROPRIAS)) return null;
+      try { if (janelaDeCima()) return null; } catch (err) { /* sem a conta das janelas, segue */ }
+      return a;
+    }
+    document.addEventListener('keydown', e => {
+      const a = atalhoDaTecla(e);
+      if (!a) return;
+      e.preventDefault();   // a letra não vai parar no campo que acabou de ganhar o foco
+      if (a === 'anotar') { if (!anotarLinha.hidden) anotarIn.focus(); else document.getElementById('btnNovaAv').click(); }
+      else if (a === 'hoje') document.getElementById('agHoje').click();
+      else if (a === 'antes') document.getElementById('agPrev').click();
+      else if (a === 'depois') document.getElementById('agNext').click();
+      else if (a === 'buscar') { const b = document.getElementById('agBusca'); b.focus(); b.select(); }
+      else document.querySelector(`.ag-view-btn[data-view="${a}"]`)?.click();
     });
     anotarForm.addEventListener('submit', async e => {
       e.preventDefault();
