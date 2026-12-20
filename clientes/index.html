@@ -234,7 +234,8 @@
     import { formatDocumento, normalizarDocumento, formatDate, STATUS_LABELS } from '../assets/js/utils.js';
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from '../assets/js/leitura-falha.js';   // a leitura que falha (a regra 2f)
     import { erroEmPortugues, erroDaFuncao } from '../assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026)
-    import { ITENS as ITENS_DO_CADASTRO, faltasNoCadastro, textoDasFaltas, contarFaltas, textoDasContas } from '../assets/js/cadastro-faltas.js';   // o cadastro incompleto (20/12/2026)
+    import { ITENS as ITENS_DO_CADASTRO, faltasNoCadastro, textoDasFaltas, contarFaltas, textoDasContas, precisaDeSocios } from '../assets/js/cadastro-faltas.js';   // o cadastro incompleto (20/12/2026)
+    import { htmlDoVazio } from '../assets/js/vazio.js';   // a lista vazia que diz por quê (20/12/2026)
 
     const tbody = document.getElementById('tbody');
     const searchInput = document.getElementById('searchInput');
@@ -336,7 +337,39 @@
       el.innerHTML = frase + `<span class="cf-como">${esc(como)}</span>`;
       el.hidden = false;
     }
-    filterCadastro.addEventListener('change', () => { if (filterCadastro.value && !doCadastro) lerDoCadastro(); render(); });
+    // o filtro no endereço (?cadastro=socios, 20/12/2026, a regra 2d): o link de fora (o painel, a Ajuda) abre a lista já no
+    // recorte, e quem abre uma ficha da lista e volta (o voltar do navegador) encontra a lista como estava
+    const CADASTRO_VALIDOS = new Set(['incompleto', ...ITENS_DO_CADASTRO.map(i => i.chave)]);
+    function guardarNoEndereco() {
+      try {
+        const u = new URL(location.href);
+        if (filterCadastro.value) u.searchParams.set('cadastro', filterCadastro.value); else u.searchParams.delete('cadastro');
+        history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+      } catch (e) { /* sem o endereço, o filtro só não fica guardado */ }
+    }
+    {
+      let pedido = '';
+      try { pedido = new URLSearchParams(location.search).get('cadastro') || ''; } catch (e) { pedido = ''; }
+      filterCadastro.value = CADASTRO_VALIDOS.has(pedido) ? pedido : '';   // o navegador que devolve o seletor sozinho não engana a lista
+      if (filterCadastro.value) lerDoCadastro();
+    }
+    filterCadastro.addEventListener('change', () => { guardarNoEndereco(); if (filterCadastro.value && !doCadastro) lerDoCadastro(); render(); });
+
+    // a lista do filtro do cadastro sem ninguém, sem busca nem outro filtro: o cadastro está em dia naquilo (nunca o
+    // "Nenhum resultado"), com quantas empresas da carteira foram olhadas
+    function vazioDoCadastro(modo) {
+      const daCarteira = allClientes.filter(c => doCadastro.naCarteira.has(c.id));
+      if (modo === 'incompleto') {
+        return { titulo: 'O cadastro da carteira está completo', texto: `As ${daCarteira.length} empresas de hoje da carteira têm os sócios, o e-mail, o telefone, o endereço, o regime, o CNAE e a pasta do Drive.` };
+      }
+      const item = ITENS_DO_CADASTRO.find(i => i.chave === modo);
+      const nome = item ? item.nome : 'isso';
+      if (modo === 'socios') {
+        const soc = daCarteira.filter(c => precisaDeSocios(c)).length;
+        return { titulo: 'Nenhuma sociedade da carteira sem os sócios', texto: `As ${soc} sociedades de hoje da carteira têm os sócios no cadastro (o MEI, o empresário individual e as associações não têm sócio no cadastro).` };
+      }
+      return { titulo: 'Nenhuma empresa da carteira ' + (item ? item.filtro.charAt(0).toLowerCase() + item.filtro.slice(1) : 'com isso faltando'), texto: `As ${daCarteira.length} empresas de hoje da carteira têm ${nome} no cadastro.` };
+    }
 
     // só URL http(s) de verdade conta como pasta: texto solto gravado no campo não pode
     // nem virar link nem esconder o cliente do filtro "Sem pasta" (o lote conserta ele)
@@ -382,6 +415,12 @@
       pintarResumo(modoCadastro, filtered.length);
       document.getElementById('btnPastas').style.display = soSemPasta && filtered.length ? 'inline-flex' : 'none';
 
+      if (filtered.length === 0 && modoCadastro && !search && !tipo && !status && !soSemPasta) {
+        const v = vazioDoCadastro(modoCadastro);
+        pintarResumo('', 0);   // a caixa já diz tudo: sem o "0 das N" e o como resolver em cima
+        tbody.innerHTML = '<tr><td colspan="7">' + htmlDoVazio({ tipo: 'feito', titulo: v.titulo, texto: v.texto }) + '</td></tr>';
+        return;
+      }
       if (filtered.length === 0) {
         tbody.innerHTML = `
           <tr><td colspan="7">

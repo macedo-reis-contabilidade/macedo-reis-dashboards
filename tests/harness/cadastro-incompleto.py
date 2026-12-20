@@ -16,6 +16,9 @@ Confere:
   5. o MEI sem sócio: sem o botão (o titular está no nome);
   6. o CNPJ que a Receita não tem: o aviso e o Tentar de novo;
   7. no celular (390 px), a lista da Receita cabe sem rolar de lado;
+  8. o filtro no endereço: ?cadastro=socios abre a lista já nele, trocar o filtro troca o endereço, a volta da ficha
+     encontra a lista como estava e o endereço que não é um filtro abre todo o cadastro; e a lista do filtro sem ninguém,
+     sem busca, diz que o cadastro está em dia naquilo (nunca "Nenhum resultado");
 e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -211,6 +214,38 @@ def main():
         p.wait_for_selector('#sociosList .sr-painel', timeout=8000)
         larg = p.evaluate("() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]")
         ok(larg[0] <= larg[1], f'7. a lista da Receita cabe, sem rolar de lado ({larg})')
+        p.close()
+
+        print('8. O filtro no endereço, e a lista em dia')
+        p = pagina()
+        p.goto(base + 'clientes/index.html?cadastro=socios')
+        p.wait_for_selector('#tbody tr.is-clickable .cf-falta', timeout=10000)
+        ok(p.input_value('#filterCadastro') == 'socios' and [l['id'] for l in p.evaluate(LINHAS)] == ['k1'], '8. ?cadastro=socios abre a lista já no filtro')
+        p.select_option('#filterCadastro', 'email')
+        p.wait_for_function("() => document.querySelectorAll('#tbody tr.is-clickable').length === 2", timeout=5000)
+        busca = p.evaluate('() => location.search')
+        ok(busca == '?cadastro=email', f'8. trocar o filtro troca o endereço ({busca!r})')
+        p.click('#tbody tr.is-clickable[data-id="k1"]')
+        p.wait_for_url('**/clientes/editar.html?id=k1', timeout=8000)
+        p.go_back()
+        p.wait_for_selector('#tbody tr.is-clickable .cf-falta', timeout=10000)
+        ok(p.input_value('#filterCadastro') == 'email' and sorted(l['id'] for l in p.evaluate(LINHAS)) == ['k1', 'k3'], '8. a volta da ficha encontra a lista como estava')
+        p.select_option('#filterCadastro', 'telefone')
+        p.wait_for_selector('#tbody .vazio-caixa', timeout=5000)
+        caixa = p.inner_text('#tbody .vazio-caixa')
+        ok(p.get_attribute('#tbody .vazio-caixa', 'data-tipo') == 'feito' and 'Nenhuma empresa da carteira sem o telefone' in caixa
+           and 'As 5 empresas de hoje da carteira têm o telefone no cadastro.' in caixa and 'Nenhum resultado' not in caixa and p.is_hidden('#cfResumo'),
+           f'8. a lista em dia diz que está em dia, sem a linha das contas em cima ({caixa!r})')
+        p.fill('#searchInput', 'zzz')
+        p.wait_for_function("() => /Nenhum resultado/.test(document.getElementById('tbody').textContent)", timeout=5000)
+        ok(not p.query_selector('#tbody .vazio-caixa'), '8. com a busca, o "Nenhum resultado" de sempre')
+        p.fill('#searchInput', '')
+        p.select_option('#filterCadastro', '')
+        p.wait_for_function("() => document.querySelectorAll('#tbody tr.is-clickable').length > 3", timeout=5000)
+        ok(p.evaluate('() => location.search') == '', '8. todo o cadastro tira o filtro do endereço')
+        p.goto(base + 'clientes/index.html?cadastro=qualquer')
+        p.wait_for_selector('#tbody tr.is-clickable', timeout=10000)
+        ok(p.input_value('#filterCadastro') == '' and p.is_hidden('#cfResumo'), '8. o endereço que não é um filtro abre todo o cadastro')
         p.close()
 
         ok(not erros, 'nenhum erro de JavaScript' + (f' ({erros})' if erros else ''))
