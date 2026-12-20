@@ -144,6 +144,17 @@
     .pr-cart-faltam button { background:none; border:0; padding:0; font:inherit; color:var(--brand-light); text-decoration:underline; text-underline-offset:2px; cursor:pointer; }
     .pr-chip-sis { display:inline-block; vertical-align:1px; margin-left:6px; padding:1px 7px; border-radius:999px; font-size:10.5px; color:var(--ok); border:1px solid rgba(63,176,122,.4); background:rgba(63,176,122,.1); }
     .pr-chip-sis[hidden] { display:none; }
+    /* 20/12/2026: quem mudou à mão (o champanhe, a cor do que é pessoal) e onde o sistema diz outra coisa agora (o amarelo,
+       a atenção); embaixo de cada resposta, de onde veio, de que período e o que o sistema diz (carteira-fontes.js) */
+    .pr-chip-mao, .pr-chip-outro { display:inline-block; vertical-align:1px; margin-left:6px; padding:1px 7px; border-radius:999px; font-size:10.5px; font-weight:600; }
+    .pr-chip-mao { color:var(--sol); border:1px solid color-mix(in srgb, var(--sol) 45%, transparent); background:color-mix(in srgb, var(--sol) 12%, transparent); }
+    .pr-chip-outro { color:var(--warn); border:1px solid color-mix(in srgb, var(--warn) 45%, transparent); background:color-mix(in srgb, var(--warn) 10%, transparent); }
+    .pr-chip-mao[hidden], .pr-chip-outro[hidden] { display:none; }
+    .pr-q .pr-orig { grid-column:1 / -1; margin-top:-3px; font-size:11.5px; line-height:1.45; color:var(--text-dim); }
+    .pr-q .pr-orig[hidden] { display:none; }
+    .pr-q .pr-orig.outro { color:var(--text-muted); }
+    .ct-mao { color:var(--sol); cursor:help; }
+    .pr-q .pr-orig button { background:none; border:0; padding:0; margin-left:4px; font:inherit; font-weight:600; color:var(--brand-light); text-decoration:underline; text-underline-offset:2px; cursor:pointer; }
     /* 14/11/2026: as perguntas que mais pesam no preço (assets/js/precificacao-peso.js), em destaque, com o quanto */
     .pr-q.pr-pesa { box-shadow:inset 3px 0 0 var(--accent); background:color-mix(in srgb, var(--accent) 6%, transparent); padding-left:10px; }
     .pr-chip-peso { display:inline-block; vertical-align:1px; margin-left:6px; padding:1px 7px; border-radius:999px; font-size:10.5px; font-weight:600; color:var(--accent); border:1px solid color-mix(in srgb, var(--accent) 45%, transparent); background:color-mix(in srgb, var(--accent) 12%, transparent); cursor:help; }
@@ -353,9 +364,15 @@
     // o que mais pesa no preço (14/11/2026): o motor refeito com cada opção, com a faixa de baixo e a de cima do
     // faturamento e sem cada quantidade
     import { pesoDasPerguntas, cruciais, temPeso, tituloDoPeso } from './assets/js/precificacao-peso.js';
-    import { respostasDoSistema, regimesDasQuestoes, ehMei, faltamResponder, ultimaPorCliente, mesesDaVigencia,
-      mesesLivres, mesBR, diferenca, SITUACOES, rotuloSituacao, FONTES, aplicarReajusteAgora, referenciaDaLinha, pagaMenosQueOMotor, resumoDaCarteira,
+    import { regimesDasQuestoes, ehMei, faltamResponder, ultimaPorCliente, mesesDaVigencia,
+      mesesLivres, mesBR, diferenca, SITUACOES, rotuloSituacao, aplicarReajusteAgora, referenciaDaLinha, pagaMenosQueOMotor, resumoDaCarteira,
       ultimaDeclaracaoPorCliente, ordenarCarteira, proximaOrdem, ordemValida } from './assets/js/precificacao-carteira.js';
+    // de onde veio cada resposta da revisão, de que período, e quem mudou à mão (20/12/2026, pedido do Samuel): as fontes
+    // novas (as contas de banco na contabilidade, as NFS-e com retenção, o relatório de situação fiscal, as filiais, o Fator R
+    // que o sistema acompanha, o quadro de sócios da Receita) e o registro de quem mudou, no jsonb da própria revisão
+    import { respostasDaCarteira, estadoDaResposta, textoDoEstado, registrarMudanca, fotoDoSistema, resumoDasFontes, textoDoResumo, manuaisDaRevisao,
+      mesmaResposta, notasDeRetencao, estabelecimentosPorRaiz, sociosPelaReceita, rotuloDaFonte, nomeDeQuem, quandoBR, MARCA_SISTEMA, DESDE_NFSE } from './assets/js/carteira-fontes.js';
+    import { lerQsaDaReceita, precisaDeSocios } from './assets/js/cadastro-faltas.js';
     // o honorário de hoje (20/12/2026): a mensalidade do Conta Azul (fora a parcela de um parcelamento), a pessoa pelo documento
     // do adicional anual ou pelo nome sem ambiguidade; sem ela, o boleto e a base
     import { mensalidadesDoContaAzul, pessoasDasEmpresas, mensalidadeDaPessoa, honorarioAtual } from './assets/js/honorario-hoje.js';
@@ -561,6 +578,7 @@
       if (!b) return;
       const nome = b.dataset.plano;
       respostas[PLANO_QUESTAO] = respostas[PLANO_QUESTAO] === nome ? '' : nome;
+      anotarMudanca(PLANO_QUESTAO);
       const sel = document.querySelector('#prQuestionario [data-q="' + PLANO_QUESTAO + '"]');
       if (sel) sel.value = respostas[PLANO_QUESTAO];
       renderPainel();
@@ -625,18 +643,31 @@
       questoes.forEach(qd => {
         if (!questaoVisivel(qd)) return;
         if (qd.bloco !== bloco) { bloco = qd.bloco; html += `<div class="pr-bloco"><h2>${escHtml(bloco)}</h2></div>`; }
+        // as etiquetas e a linha de baixo (de onde veio, o período, quem mudou) quem preenche é atualizarMarcasCarteira, a
+        // cada mudança: a etiqueta verde é a fonte da resposta do sistema; a ✎, quem mudou à mão; a amarela, o sistema diz outra
         const fonte = rev && rev.linha.pre.origem[qd.id];
-        const sis = fonte ? `<span class="pr-chip-sis" title="Veio do sistema (${escHtml(FONTES[fonte] || fonte)}) — confira">${escHtml(FONTES[fonte] || fonte)}</span>` : '';
+        const sis = fonte ? `<span class="pr-chip-sis">${escHtml(rotuloDaFonte(fonte))}</span>` : '';
+        const marcas = rev ? '<span class="pr-chip-mao" hidden></span><span class="pr-chip-outro" hidden></span>' : '';
         const peso = temPeso(qd) ? '<span class="pr-chip-peso" hidden></span>' : '';
-        html += `<div class="pr-q" data-qid="${escHtml(qd.id)}"><label>${escHtml(qd.id)} · ${escHtml(qd.pergunta)}${peso}${qd.externa ? '<span class="pr-chip-cli">cliente</span>' : ''}${sis}${qd.ajuda ? `<small>${escHtml(qd.ajuda)}</small>` : ''}</label>${campoDe(qd)}</div>`;
+        html += `<div class="pr-q" data-qid="${escHtml(qd.id)}"><label>${escHtml(qd.id)} · ${escHtml(qd.pergunta)}${peso}${qd.externa ? '<span class="pr-chip-cli">cliente</span>' : ''}${sis}${marcas}${qd.ajuda ? `<small>${escHtml(qd.ajuda)}</small>` : ''}</label>${campoDe(qd)}`
+          + (rev ? '<div class="pr-orig" hidden></div>' : '') + '</div>';
       });
       el.innerHTML = html;
       el.querySelectorAll('[data-q]').forEach(inp => {
         const id = inp.dataset.q;
         if (respostas[id] != null) inp.value = respostas[id];
-        inp.addEventListener('input', () => { respostas[id] = inp.value; if (id === 'A10' || id === 'D20' || id === 'A4') renderForm(); else renderPainel(); });
+        inp.addEventListener('input', () => {
+          respostas[id] = inp.value;
+          anotarMudanca(id);
+          if (id === 'A10' || id === 'D20' || id === 'A4') renderForm(); else renderPainel();
+        });
       });
       renderPainel();
+    }
+    // na revisão de um cliente da carteira, quem mudou a resposta e quando (no jsonb da própria revisão: respostas._manuais)
+    function anotarMudanca(id){
+      if (!cart || cart.mei) return;
+      registrarMudanca(respostas, id, { sistema: cart.linha.pre.respostas[id], email: user ? user.email : '' });
     }
 
     // ---------- convite pro cliente ----------
@@ -1717,8 +1748,14 @@
         // os 14 meses do Domínio que a precificação usa: o de hoje, o passado e os 12 de antes deles
         const desdeDominio = (() => { const [a, m] = hoje.slice(0, 7).split('-').map(Number); const t = a * 12 + (m - 1) - 13; return Math.floor(t / 12) + '-' + String(t % 12 + 1).padStart(2, '0'); })();
         const tudo = async montar => { const { data, error } = await supabase.todasLinhas(montar); if (error) throw error; return data || []; };
-        const [clis, socs, vincs, obrF, frs, regs, rts, cobM, cobC, revs, tars, parcelas, rcs, doms, ligs] = await Promise.all([
-          emLotes(l => supabase.from('clientes').select('id, nome_principal, nome_fantasia, documento, tipo_pessoa, regime_tributario, natureza_juridica, cnae_principal, data_abertura, logradouro, numero, bairro, cidade, uf, cep, telefone_principal').in('id', l)),
+        // as leituras que só trazem mais precisão (20/12/2026): a que falha fica null — a resposta dela não entra, nunca zero
+        const ouNada = pr => pr.then(x => x, () => null);
+        // as NFS-e tomadas com retenção (o ISS retido pela empresa ou o INSS), dos meses fechados que a pergunta C7 olha
+        const desdeNfse = (() => { const [a, m] = hoje.slice(0, 7).split('-').map(Number); const t = a * 12 + (m - 1) - 12; const d = Math.floor(t / 12) + '-' + String(t % 12 + 1).padStart(2, '0'); return (d > DESDE_NFSE ? d : DESDE_NFSE) + '-01'; })();
+        const retidas = filtro => tudo(() => filtro(supabase.from('nf_documentos').select('id, cliente_id, data_competencia, data_emissao, emit_doc')
+          .eq('modelo', 'nfse').eq('tipo', 'entrada').eq('status', 'autorizada').gte('data_emissao', desdeNfse)).order('id'));
+        const [clis, socs, vincs, obrF, frs, regs, rts, cobM, cobC, revs, tars, parcelas, rcs, doms, ligs, ands, sits, nfEmp, retIss, retInss, cadastro, domEmp] = await Promise.all([
+          emLotes(l => supabase.from('clientes').select('id, nome_principal, nome_fantasia, documento, tipo_pessoa, regime_tributario, natureza_juridica, cnae_principal, cnaes_secundarios, data_abertura, logradouro, numero, bairro, cidade, uf, cep, telefone_principal').in('id', l)),
           emLotes(l => supabase.from('socios').select('cliente_id').in('cliente_id', l)),
           emLotes(l => supabase.from('cliente_obrigacoes').select('cliente_id, obrigacao_id').eq('ativo', true).in('cliente_id', l)),
           tudo(() => supabase.from('obrigacoes_fiscais').select('id, nome').order('id')),
@@ -1737,10 +1774,24 @@
           // o que o Domínio diz (a ponte do PC do escritório, 02/11/2026): as notas, a folha e o pró-labore de cada mês e,
           // desde 05/11/2026, o faturamento (o do PGDAS vem antes) — de 50 em 50 clientes, que os 14 meses de 100 passariam
           // das 1.000 linhas de uma leitura
-          emLotes(l => supabase.from('dominio_mensal').select('cliente_id, competencia, funcionarios_ativos, admissoes, desligamentos, afastados, pro_labore, notas_saida, notas_entrada, receita_bruta, receita_simples')
+          // e, desde 20/12/2026, o extrato importado (B7), as vendas com ICMS-ST, o IPI e o transporte (a nota do D13) e a
+          // receita nos Anexos III e V (o Fator R)
+          emLotes(l => supabase.from('dominio_mensal').select('cliente_id, competencia, funcionarios_ativos, admissoes, desligamentos, afastados, pro_labore, notas_saida, notas_entrada, receita_bruta, receita_simples, '
+            + 'lanc_extrato, receita_st, icms_st_saidas, ipi_saidas, transporte, receita_anexo_3, receita_anexo_5')
             .gte('competencia', desdeDominio).in('cliente_id', l), 50).catch(() => []),
           // a pessoa do Conta Azul de cada empresa, pelo CNPJ ou o CPF (a ligação que o adicional anual fez); sem ela, vale o nome
-          tudo(() => supabase.from('ca_vendas_lancadas').select('id, cliente_id, ca_cliente_id').not('cliente_id', 'is', null).neq('situacao', 'erro').order('id')).catch(() => [])
+          tudo(() => supabase.from('ca_vendas_lancadas').select('id, cliente_id, ca_cliente_id').not('cliente_id', 'is', null).neq('situacao', 'erro').order('id')).catch(() => []),
+          // as contas de banco na contabilidade (a foto do dia do Domínio: B6, e o B7 pelo extrato)
+          ouNada(emLotes(l => supabase.from('dominio_andamento').select('cliente_id, banco_contas, extrato_contas, dados_ate').in('cliente_id', l))),
+          // o relatório de situação fiscal da Receita e da PGFN (D11)
+          ouNada(emLotes(l => supabase.from('receita_empresas').select('cliente_id, pendencias, situacao_fiscal_em').in('cliente_id', l))),
+          // quem a ponte das NFS-e leu do Ambiente Nacional, e as notas com retenção (C7)
+          ouNada(emLotes(l => supabase.from('nfse_empresas').select('cliente_id, situacao, lido_em').in('cliente_id', l))),
+          ouNada(retidas(q => q.eq('iss_retido_por', 2))),
+          ouNada(retidas(q => q.gt('ret_inss', 0))),
+          // os outros estabelecimentos com a mesma raiz do CNPJ (A8, A9): o cadastro inteiro e as empresas do Domínio
+          ouNada(supabase.todosClientes('id, documento, status, cidade, uf').then(({ data, error }) => { if (error) throw error; return data || []; })),
+          ouNada(tudo(() => supabase.from('dominio_empresas').select('codigo, documento, ativa').order('codigo')))
         ]);
         const porCli = lista => { const m = new Map(); lista.forEach(x => { const a = m.get(x.cliente_id) || []; a.push(x); m.set(x.cliente_id, a); }); return m; };
         const mSoc = porCli(socs), mVinc = porCli(vincs), mFr = porCli(frs), mReg = porCli(regs), mRt = porCli(rts), mCobM = porCli(cobM), mCobC = porCli(cobC), mTar = porCli(tars), mDom = porCli(doms);
@@ -1751,6 +1802,12 @@
         const pessoaDe = pessoasDasEmpresas(clis, mensais, ligs);
         const regQ = regimesDasQuestoes(obrigacoes);
         const cliMap = new Map(clis.map(c => [c.id, c]));
+        const mAnd = ands ? porCli(ands) : null, mSit = sits ? new Map(sits.map(x => [x.cliente_id, x])) : null;
+        const mNfse = nfEmp ? new Map(nfEmp.map(x => [x.cliente_id, x])) : null;
+        const mRet = retIss && retInss ? porCli([...new Map([...retIss, ...retInss].map(x => [x.id, x])).values()]) : null;
+        const naCarteira = new Set(ids);
+        const porRaiz = cadastro && domEmp ? estabelecimentosPorRaiz(cadastro, domEmp, naCarteira) : null;
+        const raiz = c => String(c.documento || '').replace(/[^0-9A-Za-z]/g, '').toUpperCase().slice(0, 8);
         const ate = dia(5);
         carteira = ativos.map(k => {
           const c = cliMap.get(k.cliente_id);
@@ -1761,8 +1818,12 @@
           const hojeH = honorarioAtual({ mensalidade: mensalidadeDaPessoa(mensais, pessoaDe.get(c.id), ate), boletos, base });
           const dados = { cliente: c, socios: (mSoc.get(c.id) || []).length, obrigacoes: (mVinc.get(c.id) || []).map(v => nomeObr.get(v.obrigacao_id)).filter(Boolean),
             fatorR: (mFr.get(c.id) || []).length > 0, regularizacoes: (mReg.get(c.id) || []).map(r => r.status), reforma: (mRt.get(c.id) || [])[0] || null,
-            carteira: { sistemas: k.sistemas, ramo: k.ramo }, hoje: hojeH, receita: mRc.get(c.id) || null, dominio: mDom.get(c.id) || null };
-          const pre = respostasDoSistema(dados, { regimesDaQuestao: regQ, hoje });
+            carteira: { sistemas: k.sistemas, ramo: k.ramo }, hoje: hojeH, receita: mRc.get(c.id) || null, dominio: mDom.get(c.id) || null,
+            andamento: mAnd ? mAnd.get(c.id) || [] : null, situacao: mSit ? mSit.get(c.id) || null : null,
+            nfse: mNfse && mRet ? { lida: !!(mNfse.get(c.id) && mNfse.get(c.id).lido_em), notas: notasDeRetencao(mRet.get(c.id) || []) } : null,
+            estabelecimentos: porRaiz ? porRaiz.get(raiz(c)) || [] : null };
+          // o que o sistema sabe, de onde veio cada resposta e de que período (carteira-fontes.js)
+          const pre = respostasDaCarteira(dados, { regimesDaQuestao: regQ, hoje });
           const mei = ehMei(c);
           const ts = mTar.get(c.id) || [];
           return { cliente: c, pre, hoje: hojeH, mei, piso: mei ? null : calcularMotor(pre.respostas, P).honorario, boletos, temCobranca: cfgs.length > 0,
@@ -1828,8 +1889,12 @@
           : ref.tipo === 'combinado' ? 'combinado, a partir de ' + mesBR(ref.vigencia)
           : 'mantido' + (ref.motor ? ' (motor ' + fmt(ref.motor) + ')' : '');
         const tit = ref.tipo !== 'piso' && l.piso != null ? ' title="' + escHtml('Antes da revisão, o piso (só com o sistema) era ' + fmt(l.piso)) + '"' : '';
+        // as respostas do sistema mudadas à mão nesta revisão (e que seguem diferentes do sistema), com quem mudou
+        const mans = r && r.respostas && r.respostas._tipo !== 'mei' ? manuaisDaRevisao(r).filter(m => m.trocou && !mesmaResposta(r.respostas[m.id], l.pre.respostas[m.id])) : [];
+        const maoTxt = mans.length ? '<br><small class="ct-mao" title="' + escHtml('Mudadas à mão: ' + mans.map(m => rotuloCurto(m.id) + ' (' + nomeDeQuem(m.por) + (m.em ? ', ' + quandoBR(m.em) : '') + ')').join('; '))
+          + '">✎ ' + mans.length + (mans.length === 1 ? ' mudada' : ' mudadas') + ' à mão</small>' : '';
         motorTd = '<span' + tit + '><b>' + fmt(ref.valor) + '</b>' + (dif != null && Math.round(dif * 100) !== 0 ? ' <span class="' + (dif > 0 ? 'ct-acima' : 'ct-abaixo') + '">' + pct(dif) + '</span>' : '')
-          + '<br><small>' + escHtml(det) + '</small></span>';
+          + '<br><small>' + escHtml(det) + '</small>' + maoTxt + '</span>';
       }
       const tarTd = l.tarefas + (l.avulsas ? '<br><small>' + l.avulsas + (l.avulsas > 1 ? ' avulsas' : ' avulsa') + '</small>' : '');
       let sitTd;
@@ -1869,15 +1934,58 @@
       gravarRevisaoJa(); revFoto = null;   // a revisão que estava aberta grava antes o que faltava
       const rev = l.revisao && !(l.revisao.respostas && l.revisao.respostas._tipo === 'mei') ? l.revisao : null;
       // a aceita ou mantida fica como está: a primeira mudança começa uma revisão nova
-      cart = { linha: l, revisaoId: rev && !revisaoFechada(rev) ? rev.id : null, mei: false };
-      // a revisão gravada volta como ficou; sem ela, o que o sistema sabe (com o honorário de hoje)
+      // base: de quem é a revisão que abriu (pra dizer de quem é a resposta de antes do registro de quem muda)
+      cart = { linha: l, revisaoId: rev && !revisaoFechada(rev) ? rev.id : null, mei: false, base: rev ? { autor: rev.criado_por || '', em: rev.criado_em || '' } : null };
+      // a revisão gravada volta como ficou; sem ela, o que o sistema sabe (com o honorário de hoje) e, guardado nela, o que o
+      // sistema dizia no dia (respostas._sistema: se o sistema mudar depois, a tela diz)
       respostas = JSON.parse(JSON.stringify(rev ? rev.respostas || {} : l.pre.respostas));
+      if (!rev) respostas[MARCA_SISTEMA] = fotoDoSistema(l.pre, hojeLocal());
       editandoId = null;
       atualizarBotoesSalvar();
       trocarVisao('form'); renderForm();
       revFoto = fotoRevisao();
       statusRevisao(cart, avisoAoAbrir(rev));
       window.scrollTo({ top: 0 });
+      sociosDaReceita(l);
+    }
+    // a sociedade sem os sócios no cadastro: o quadro de sócios da Receita (a consulta pública do CNPJ, a mesma do "Trazer o
+    // quadro de sócios" da ficha), uma vez por empresa nesta tela. O número entra como a resposta do sistema (A5); na revisão
+    // nova, ainda sem mudança, já preenchido; na gravada, a linha de baixo oferece o "Usar o do sistema"
+    const qsaLido = new Map();
+    async function sociosDaReceita(l){
+      const c = l.cliente;
+      if (l.mei || !precisaDeSocios(c) || Number(l.pre.respostas.A5) > 0 || String(c.documento || '').replace(/[^0-9A-Za-z]/g, '').length !== 14) return;
+      if (!qsaLido.has(c.id)) qsaLido.set(c.id, lerQsaDaReceita(c.documento));
+      const r = await qsaLido.get(c.id);
+      if (!r || !r.ok) { qsaLido.delete(c.id); return; }   // a Receita fora: tenta de novo na próxima vez que abrir
+      const s = sociosPelaReceita(r.socios, hojeLocal());
+      if (!s) return;
+      const pre = l.pre;
+      if (!(Number(pre.respostas.A5) > 0)) {
+        pre.respostas.A5 = s.valor; pre.origem.A5 = 'qsa'; pre.detalhe.A5 = s.detalhe;
+        if (pre.nota) delete pre.nota.A5;
+        l.piso = calcularMotor(pre.respostas, P).honorario;
+      }
+      if (!cart || cart.mei || cart.linha !== l) return;
+      // a revisão nova, sem mudança ainda: o número entra (e na foto do dia), sem gravar
+      const novaSemMudanca = !cart.revisaoId && revFoto != null && fotoRevisao() === revFoto;
+      if (novaSemMudanca && (respostas.A5 == null || String(respostas.A5).trim() === '')) {
+        respostas.A5 = s.valor;
+        if (respostas[MARCA_SISTEMA] && respostas[MARCA_SISTEMA].r) respostas[MARCA_SISTEMA].r.A5 = s.valor;
+        const inp = document.querySelector('#prQuestionario [data-q="A5"]');
+        if (inp) inp.value = s.valor;
+        renderPainel();
+        revFoto = fotoRevisao();
+      } else renderPainel();
+      // a etiqueta da fonte nasce no renderForm: a do A5 entra agora
+      const q = document.querySelector('#prQuestionario .pr-q[data-qid="A5"] label');
+      if (q && !q.querySelector('.pr-chip-sis')) {
+        const chip = document.createElement('span');
+        chip.className = 'pr-chip-sis'; chip.textContent = rotuloDaFonte('qsa');
+        const mao = q.querySelector('.pr-chip-mao');
+        q.insertBefore(chip, mao || q.querySelector('small'));
+        atualizarMarcasCarteira();
+      }
     }
     function abrirRevisaoMei(l){
       gravarRevisaoJa(); revFoto = null;
@@ -1919,8 +2027,15 @@
       return '<div class="pr-cart-banner"><div class="ct-topo"><span><b>Revisão de honorário</b> · ' + escHtml(l.cliente.nome_principal) + ' · hoje ' + hoje + '</span>'
         + '<button type="button" class="ct-revisar" data-cart="sair">Voltar à carteira</button></div>'
         + '<div class="pr-cart-faltam" id="prCartFaltam"></div>'
+        + '<div class="pr-cart-faltam" id="prCartFontes"></div>'
         + '<div class="pr-cart-faltam" id="prCartPesa"></div>'
-        + '<div class="ct-nota" style="margin:6px 0 0;">A etiqueta verde marca o que veio do sistema — confira. A azul, as respostas que mais mexem no preço. Complete o que falta: o painel compara o motor com o de hoje, e a revisão grava sozinha.</div></div>';
+        + '<div class="ct-nota" style="margin:6px 0 0;">A etiqueta verde diz de onde veio a resposta, e embaixo dela, o detalhe e o período; a ✎, quem mudou à mão; a amarela, onde o sistema diz outra coisa agora. A azul, as respostas que mais mexem no preço. Complete o que falta: o painel compara o motor com o de hoje, e a revisão grava sozinha.</div></div>';
+    }
+    // o valor como a pergunta mostra (o dinheiro com o R$), pra linha de baixo
+    function valorDaPergunta(id, v){
+      const qd = questoes.find(q => q.id === id);
+      if (qd && qd.tipo === 'numero' && /R\$/.test(qd.pergunta) && Number.isFinite(Number(v))) return fmt(Number(v));
+      return String(v);
     }
     // o que falta responder (o que mexe no preço e está em branco) e as etiquetas do que veio do sistema
     function atualizarMarcasCarteira(){
@@ -1932,13 +2047,52 @@
         ? 'Falta' + (faltam.length > 1 ? 'm' : '') + ' ' + faltam.length + ' resposta' + (faltam.length > 1 ? 's' : '') + ' que mexe' + (faltam.length > 1 ? 'm' : '') + ' no preço: '
           + faltam.map(id => '<button type="button" data-ir="' + id + '">' + escHtml(rotuloCurto(id)) + '</button>').join(' · ')
         : '✓ Tudo o que mexe no preço está respondido.';
-      const pre = cart.linha.pre.respostas;
+      const pre = cart.linha.pre;
+      const ids = [];
       document.querySelectorAll('#prQuestionario .pr-q[data-qid]').forEach(d => {
         const id = d.dataset.qid;
+        ids.push(id);
         d.classList.toggle('ct-falta', faltam.includes(id));
-        const chip = d.querySelector('.pr-chip-sis');
-        if (chip) chip.hidden = String(respostas[id] ?? '') !== String(pre[id] ?? '');
+        const e = estadoDaResposta(id, respostas, pre);
+        const t = textoDoEstado(e, v => valorDaPergunta(id, v), cart.base);
+        const sis = d.querySelector('.pr-chip-sis'), mao = d.querySelector('.pr-chip-mao'), outro = d.querySelector('.pr-chip-outro'), lin = d.querySelector('.pr-orig');
+        const classe = t ? t.classe : '';
+        if (sis) { sis.hidden = classe !== 'sis'; sis.title = classe === 'sis' ? t.titulo : ''; }
+        if (mao) { mao.hidden = classe !== 'mao'; mao.textContent = classe === 'mao' ? t.chip : ''; mao.title = classe === 'mao' ? t.titulo : ''; }
+        if (outro) { outro.hidden = classe !== 'outro'; outro.textContent = classe === 'outro' ? t.chip : ''; outro.title = classe === 'outro' ? t.titulo : ''; }
+        if (!lin) return;
+        // o faturamento anual (A3, o mensal × 12): de que 12 meses é, quando o mensal veio do sistema
+        let linha = t ? t.linha : '', botao = t ? t.botao : null;
+        if (id === 'A3') {
+          const a2m = estadoDaResposta('A2M', respostas, pre);
+          linha = a2m.tipo === 'sistema' ? pre.anual || '' : respostas.A2M != null && String(respostas.A2M).trim() !== '' ? 'É o faturamento mensal médio (A2M) × 12, com o mensal desta revisão.' : '';
+          botao = null;
+        }
+        lin.hidden = !linha;
+        lin.className = 'pr-orig' + (classe === 'outro' || classe === 'mao' ? ' outro' : '');
+        lin.textContent = linha;
+        if (linha && botao) {
+          const b = document.createElement('button');
+          b.type = 'button'; b.dataset.volta = id; b.textContent = botao;
+          lin.appendChild(b);
+        }
       });
+      const fontes = document.getElementById('prCartFontes');
+      if (fontes) fontes.textContent = textoDoResumo(resumoDasFontes(ids, respostas, pre));
+    }
+    // "Voltar ao do sistema", "Trocar pelo de agora" e "Usar o do sistema": a resposta volta a ser a do sistema (e sai do registro)
+    function usarDoSistema(id){
+      if (!cart || cart.mei) return;
+      const v = cart.linha.pre.respostas[id];
+      if (v == null || v === '') return;
+      respostas[id] = v;
+      const inp = document.querySelector('#prQuestionario [data-q="' + id + '"]');
+      if (inp) inp.value = v;
+      anotarMudanca(id);
+      if (id === 'A10' || id === 'D20' || id === 'A4') renderForm(); else renderPainel();
+      aposMudanca();
+      const campo = document.querySelector('#prQuestionario [data-q="' + id + '"]');
+      if (campo) campo.focus();
     }
     function atualizarComparacao(){
       const box = document.getElementById('prCartComp');
@@ -1961,6 +2115,8 @@
         : 'Plano <b>' + fmt(total) + '</b> · sem o honorário de hoje no sistema';
     }
     document.getElementById('prQuestionario').addEventListener('click', e => {
+      const volta = e.target.closest('[data-volta]');
+      if (volta) { usarDoSistema(volta.dataset.volta); return; }
       const ir = e.target.closest('[data-ir]');
       if (ir) { const inp = document.querySelector('#prQuestionario [data-q="' + ir.dataset.ir + '"]'); if (inp) { inp.scrollIntoView({ block: 'center' }); inp.focus({ preventScroll: true }); } return; }
       if (e.target.closest('[data-cart="sair"]')) sairDaRevisao();
