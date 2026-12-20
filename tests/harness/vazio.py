@@ -43,7 +43,7 @@ def ok(cond, msg):
 
 # o que a tela vazia mostra: o tipo, o título, o texto, os botões (rótulo e ação) e qual é o principal
 VAZIO = """(sel) => {
-  const v = document.querySelector((sel || '') + ' .vazio');
+  const v = document.querySelector((sel || '') + ' .vazio-caixa');
   if (!v) return null;
   const t = s => { const e = v.querySelector(s); return e ? e.textContent.replace(/\\s+/g, ' ').trim() : ''; };
   const bs = [...v.querySelectorAll('[data-vazio]')];
@@ -60,7 +60,7 @@ CORES = """(sel) => {
   const ct = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
   const fundoDe = el => { const camadas = []; for (let e = el; e; e = e.parentElement) camadas.push(ler(getComputedStyle(e).backgroundColor));
     return camadas.reverse().reduce((b, f) => sobre(f, b), { r: 0, g: 0, b: 0, a: 1 }); };
-  const v = document.querySelector((sel || '') + ' .vazio'), ic = v.querySelector('.vazio-ic');
+  const v = document.querySelector((sel || '') + ' .vazio-caixa'), ic = v.querySelector('.vazio-ic');
   const fundo = fundoDe(v);
   return { tema: document.documentElement.dataset.theme || 'dark', tipo: v.dataset.tipo,
     titulo: ct(ler(getComputedStyle(v.querySelector('.vazio-t')).color), fundo),
@@ -83,7 +83,7 @@ def main():
             p.on('pageerror', lambda e: erros.append(str(e)))
             return p
         def vazio(p, sel='', espera=True):
-            if espera: p.wait_for_selector((sel + ' ' if sel else '') + '.vazio', timeout=8000)
+            if espera: p.wait_for_selector((sel + ' ' if sel else '') + '.vazio-caixa', timeout=8000)
             return p.evaluate(VAZIO, sel)
         def foco(p):
             return p.evaluate("() => { const e = document.activeElement; return e ? (e.id || e.dataset.periodo || e.dataset.foco || e.tagName) : null; }")
@@ -95,7 +95,7 @@ def main():
         print('1. As Tarefas do Fiscal')
         p = pagina(THALIA)
         tarefas(p, 'fiscal-tarefas.html')
-        ok(p.locator('#grupos details.fa-grupo').count() > 0 and p.locator('#grupos .vazio').count() == 0, 'o mês com tarefas: os grupos, sem a tela vazia')
+        ok(p.locator('#grupos details.fa-grupo').count() > 0 and p.locator('#grupos .vazio-caixa').count() == 0, 'o mês com tarefas: os grupos, sem a tela vazia')
         p.click('.fa-focus-card[data-periodo="atrasadas"]')
         v = vazio(p, '#grupos')
         ok(v and v['tipo'] == 'feito' and v['titulo'] == 'Nenhuma atrasada' and v['texto'] == 'Tudo o que venceu está feito.', f'nenhuma atrasada, no verde de feito ({v})')
@@ -165,7 +165,7 @@ def main():
         ok(True, 'o "Nova tarefa" abre o formulário')
         p.goto(base + 'agenda.html'); vazio(p, '#agConteudo')
         p.click('#agFoco [data-foco="atrasadas"]')
-        p.wait_for_function("() => document.querySelector('#agConteudo .vazio')?.textContent.includes('atrasada')", timeout=6000)
+        p.wait_for_function("() => document.querySelector('#agConteudo .vazio-caixa')?.textContent.includes('atrasada')", timeout=6000)
         v = vazio(p, '#agConteudo')
         ok(v and v['tipo'] == 'feito' and v['titulo'] == 'Nenhuma atrasada sua' and v['texto'] == 'Tudo o que venceu está feito.' and v['botoes'] == ['Voltar ao dia'], f'as atrasadas dela ({v})')
         p.click('#agConteudo [data-vazio="voltar-ao-dia"]')
@@ -176,13 +176,13 @@ def main():
         print('5. A Agenda da Adaini, com o filtro no Fiscal')
         p = pagina(ADAINI)
         p.goto(base + 'agenda.html')
-        p.wait_for_selector('#agConteudo .ag-foco, #agConteudo .ag-sec, #agConteudo .vazio', timeout=8000)
+        p.wait_for_selector('#agConteudo .ag-foco, #agConteudo .ag-sec, #agConteudo .vazio-caixa', timeout=8000)
         p.select_option('#fSetor', 'fiscal')
         v = vazio(p, '#agConteudo')
         ok(v and v['tipo'] == 'filtro' and v['titulo'] == 'Nada no setor Fiscal hoje' and v['texto'] == 'Há 1 tarefa noutro setor hoje.', f'o filtro escondendo a tarefa dela ({v})')
         ok(v and v['botoes'] == ['Ver todos os setores', 'Ver segunda-feira', 'Nova tarefa'] and v['principal'] == 'Ver todos os setores', f'o "Ver todos os setores" primeiro ({v and v["botoes"]})')
         p.click('#agConteudo [data-vazio="todos-setores"]')
-        p.wait_for_function("() => !document.querySelector('#agConteudo .vazio') && document.getElementById('agConteudo').textContent.includes('Balancete do trimestre')", timeout=6000)
+        p.wait_for_function("() => !document.querySelector('#agConteudo .vazio-caixa') && document.getElementById('agConteudo').textContent.includes('Balancete do trimestre')", timeout=6000)
         salvo = p.evaluate("() => JSON.parse(localStorage.getItem('ag_filtros::contabil@macedoereis.com.br') || '{}')")
         ok(p.input_value('#fSetor') == '' and salvo.get('setor') == '' and salvo.get('resp') == 'Adaini' and foco(p) == 'fSetor', f'tira o filtro de setor (e grava), fica o dela; mostra a tarefa dela ({salvo})')
         p.close()
@@ -190,21 +190,21 @@ def main():
         print('6. A Agenda do Samuel, com o filtro na Thalia')
         p = pagina(SAMUEL)
         p.goto(base + 'agenda.html')
-        p.wait_for_selector('#agConteudo .ag-sec, #agConteudo .vazio, #agConteudo .ag-zerado', timeout=8000)
+        p.wait_for_selector('#agConteudo .ag-sec, #agConteudo .vazio-caixa, #agConteudo .ag-zerado', timeout=8000)
         p.select_option('#fResp', 'Thalia')
         p.click('#agFoco [data-foco="atrasadas"]')
         v = vazio(p, '#agConteudo')
         ok(v and v['tipo'] == 'filtro' and v['titulo'] == 'Nenhuma atrasada' and v['texto'] == 'Com o responsável Thalia.', f'as atrasadas da Thalia: o filtro dito ({v})')
         ok(v and v['botoes'] == ['Limpar os filtros', 'Voltar ao dia'] and v['principal'] == 'Limpar os filtros', f'o limpar primeiro ({v and v["botoes"]})')
         p.click('#agConteudo [data-vazio="limpar-filtros"]')
-        p.wait_for_function("() => !document.querySelector('#agConteudo .vazio') && document.querySelectorAll('#agConteudo [data-bstask]').length > 0", timeout=6000)
+        p.wait_for_function("() => !document.querySelector('#agConteudo .vazio-caixa') && document.querySelectorAll('#agConteudo [data-bstask]').length > 0", timeout=6000)
         ok(p.input_value('#fResp') == '' and p.get_attribute('#agFoco [data-foco="atrasadas"]', 'aria-pressed') == 'true', 'tira o filtro e fica nas atrasadas, agora de todos')
         p.close()
 
         print('7. A busca da Agenda, com tudo escondido pelo filtro')
         p = pagina(THALIA)
         p.goto(base + 'agenda.html')
-        p.wait_for_selector('#agConteudo .ag-sec, #agConteudo .vazio, #agConteudo .ag-zerado', timeout=8000)
+        p.wait_for_selector('#agConteudo .ag-sec, #agConteudo .vazio-caixa, #agConteudo .ag-zerado', timeout=8000)
         p.select_option('#fSetor', 'dp')
         p.fill('#agBusca', 'teste')
         p.wait_for_selector('#agBuscaNota', timeout=6000)
@@ -222,7 +222,7 @@ def main():
            f'mostra os {total}, só nesta busca: os filtros (e o gravado) ficam ({n}, "{nota}", {salvo})')
         p.click('#agBuscaLimpar')
         p.fill('#agBusca', 'teste')
-        p.wait_for_selector('#agConteudo .vazio', timeout=6000)
+        p.wait_for_selector('#agConteudo .vazio-caixa', timeout=6000)
         ok(p.locator('#agConteudo [data-bstask]').count() == 0, 'a busca seguinte filtra de novo')
         p.close()
 
@@ -235,7 +235,7 @@ def main():
             ok(c['tema'] == ('light' if tema == 'claro' else 'dark') and c['titulo'] >= 4.5 and c['texto'] >= 4.5 and c['icone'] >= 3,
                f'no {tema}, o dia livre lê (o título {c["titulo"]:.1f}, o texto {c["texto"]:.1f}, o ícone {c["icone"]:.1f})')
             p.click('#agFoco [data-foco="atrasadas"]')
-            p.wait_for_function("() => document.querySelector('#agConteudo .vazio')?.dataset.tipo === 'feito'", timeout=6000)
+            p.wait_for_function("() => document.querySelector('#agConteudo .vazio-caixa')?.dataset.tipo === 'feito'", timeout=6000)
             c = p.evaluate(CORES, '#agConteudo')
             ok(c['titulo'] >= 4.5 and c['texto'] >= 4.5 and c['icone'] >= 3, f'no {tema}, o "tudo feito" lê (o título {c["titulo"]:.1f}, o texto {c["texto"]:.1f}, o ícone {c["icone"]:.1f})')
             p.close()
@@ -250,8 +250,8 @@ def main():
         for largura in (390, 360):
             p = pagina(VITORIA, largura=largura, altura=800)
             p.goto(base + 'agenda.html'); vazio(p, '#agConteudo')
-            cabe = p.evaluate("""() => { const v = document.querySelector('#agConteudo .vazio').getBoundingClientRect();
-              const bs = [...document.querySelectorAll('#agConteudo .vazio [data-vazio]')].every(b => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= window.innerWidth; });
+            cabe = p.evaluate("""() => { const v = document.querySelector('#agConteudo .vazio-caixa').getBoundingClientRect();
+              const bs = [...document.querySelectorAll('#agConteudo .vazio-caixa [data-vazio]')].every(b => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= window.innerWidth; });
               return document.documentElement.scrollWidth <= window.innerWidth && v.left >= 0 && v.right <= window.innerWidth && bs; }""")
             ok(cabe, f'a {largura} px, a Agenda: a tela vazia e os botões cabem, e nada passa da tela')
             p.close()
@@ -259,7 +259,7 @@ def main():
             tarefas(p, 'fiscal-tarefas.html')
             p.fill('#searchInput', 'um termo de busca bem comprido que não acha nada em lugar nenhum')
             vazio(p, '#grupos')
-            cabe = p.evaluate("""() => { const v = document.querySelector('#grupos .vazio').getBoundingClientRect();
+            cabe = p.evaluate("""() => { const v = document.querySelector('#grupos .vazio-caixa').getBoundingClientRect();
               return document.documentElement.scrollWidth <= window.innerWidth && v.left >= 0 && v.right <= window.innerWidth; }""")
             ok(cabe, f'a {largura} px, as Tarefas com o termo comprido: cabe')
             p.close()

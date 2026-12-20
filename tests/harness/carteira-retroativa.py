@@ -136,6 +136,10 @@ def rodar(b, base, tema, erros):
     p.add_init_script(SEMEAR)
     p.add_init_script(DUBLES)
     p.goto(base + 'comercial-carteira.html'); p.wait_for_selector('#ctBody tr', timeout=8000)
+    # 0. a célula vazia (Sistemas, Contato, Ramo) é um traço na linha, não uma caixa (20/12/2026: o .vazio das listas vazias
+    # do style.css pegava o "ed vazio" daqui, e cada linha ficava com três caixas tracejadas)
+    cel = p.evaluate("() => { const e = document.querySelector('#ctBody .ed.vazio'); if (!e) return null; const r = e.getBoundingClientRect(), c = getComputedStyle(e); return [Math.round(r.height), c.borderTopStyle, c.display]; }")
+    ok(cel is not None and cel[0] <= 24 and cel[1] == 'none' and cel[2] == 'inline', f'0. a célula vazia é um traço, não uma caixa ({cel})')
     p.click('[data-v="ana"]'); p.wait_for_timeout(150)
 
     # 1. novembro

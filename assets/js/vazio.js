@@ -3,7 +3,8 @@
 // Projeto: "uma frase e o botão do que fazer"). Quando a lista não tem nada, a tela diz por quê (a busca, o filtro, a
 // lista que está em dia, o dia livre) e o que fazer, com o botão: ver o próximo período que tem algo, limpar a busca,
 // limpar os filtros, criar a primeira, ver o próximo dia. Aqui só o HTML (o texto entra escapado) e as frases de cada
-// lista; quem liga os botões é a tela, pelo data-vazio="<ação>". O estilo é o .vazio do style.css.
+// lista; quem liga os botões é a tela, pelo data-vazio="<ação>". O estilo é o .vazio-caixa do style.css (não .vazio: várias telas já usam a palavra como estado, e a
+// regra pegava a célula vazia da Carteira, 20/12/2026).
 // Nunca pra leitura que falhou: aí é o aviso de assets/js/leitura-falha.js (a regra 2f do CLAUDE.md).
 // ============================================================
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -23,7 +24,7 @@ export function htmlDoVazio({ tipo = 'vazio', titulo = '', texto = '', acoes = [
   const t = TIPOS.includes(tipo) ? tipo : 'vazio';
   const botoes = (acoes || []).filter(a => a && a.rotulo && a.acao)
     .map(a => `<button type="button" class="btn btn-sm ${a.principal ? 'btn-primary' : 'btn-ghost'}" data-vazio="${esc(a.acao)}">${esc(a.rotulo)}</button>`).join('');
-  return `<div class="vazio" data-tipo="${t}"><span class="vazio-ic" aria-hidden="true">${ICONES[t]}</span>`
+  return `<div class="vazio-caixa" data-tipo="${t}"><span class="vazio-ic" aria-hidden="true">${ICONES[t]}</span>`
     + `<h3 class="vazio-t">${esc(titulo)}</h3>` + (texto ? `<p class="vazio-d">${esc(texto)}</p>` : '')
     + (botoes ? `<div class="vazio-acoes">${botoes}</div>` : '') + '</div>';
 }
