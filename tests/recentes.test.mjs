@@ -3,7 +3,7 @@
 // e as fichas abertas por último, sem completar) e o "hoje, às 14h32". Na tela, tests/harness/recentes.py.
 // Rodar com: node tests/recentes.test.mjs
 import { chaveDe, paginaDe, lerLista, comVisita, lerRecentes, registrar, escolher, recentesDaFaixa, textoDoQuando, registrarFicha,
-  MAX_VISITAS, FICHA } from '../assets/js/recentes.js';
+  MAX_VISITAS, FICHA, MAX_FIXAS, chaveDasFixas, chaveDoItem, lerListaDeFixas, lerFixas, comFixa, alternarFixa, fixasDaFaixa, telaDaFaixa } from '../assets/js/recentes.js';
 import { telasDe } from '../assets/js/modulos.js';
 
 let falhas = 0;
@@ -66,6 +66,42 @@ chk('cada uma com o "onde" (o setor, a integração, a ficha) e a hora', igual(f
 chk('sem as fichas, só as telas', recentesDaFaixa(lista, ['setores.html'], { n: 4 }).every(f => !f.ficha));
 chk('a ficha sem o nome não entra', recentesDaFaixa([{ p: FICHA, id: ID1, em: 1 }], ['setores.html'], { fichas: true }).length === 0);
 chk('nada aberto: vazia (a faixa não completa)', igual(recentesDaFaixa([], ['setores.html'], { fichas: true }), []));
+
+console.log('As fixadas (20/12/2026):');
+chk('a chave é por pessoa, sem maiúscula', chaveDasFixas(' Fiscal@MacedoeReis.com.br ') === 'mr_fixas:fiscal@macedoereis.com.br');
+chk('o mesmo item: a tela pelo caminho, a ficha pelo id', chaveDoItem({ p: 'dp-folha.html', em: 3 }) === 'dp-folha.html' && chaveDoItem({ p: FICHA, id: ID1, nome: 'X' }) === FICHA + '?id=' + ID1 && chaveDoItem(null) === '');
+const fx = lerListaDeFixas(JSON.stringify([{ p: 'dp-folha.html' }, { p: 'dp-folha.html' }, { p: '../x.html' }, { p: FICHA }, { p: FICHA, id: ID1, nome: '  PADARIA  ' },
+  { p: FICHA, id: ID1, nome: 'de novo' }, { p: FICHA, id: 'nao-e-id', nome: 'X' }, { p: FICHA, id: ID2 }, { p: 'dp.html', id: ID2, nome: 'X' }, null, 7]));
+chk('fica só o que está no formato, sem repetir (a ficha só com o id e o nome)', igual(fx, [{ p: 'dp-folha.html' }, { p: FICHA, id: ID1, nome: 'PADARIA' }]), fx);
+chk('texto que não é a lista: vazio', igual(lerListaDeFixas('{'), []) && igual(lerListaDeFixas('{"p":"dp.html"}'), []) && igual(lerListaDeFixas(null), []));
+chk(`no máximo ${MAX_FIXAS}`, lerListaDeFixas(JSON.stringify(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map(x => ({ p: x + '.html' })))).length === MAX_FIXAS);
+const c1 = comFixa([], { p: 'dp-folha.html', em: 9 });
+chk('fixar: entra no fim, só com a tela', c1.fixada && !c1.cheia && igual(c1.lista, [{ p: 'dp-folha.html' }]));
+const c2 = comFixa(c1.lista, { p: FICHA, id: ID1, nome: ' PADARIA ', em: 9 });
+chk('a ficha entra com o id e o nome', igual(c2.lista, [{ p: 'dp-folha.html' }, { p: FICHA, id: ID1, nome: 'PADARIA' }]));
+const c3 = comFixa(c2.lista, { p: 'dp-folha.html' });
+chk('a que já está sai (tirar)', !c3.fixada && !c3.cheia && igual(c3.lista, [{ p: FICHA, id: ID1, nome: 'PADARIA' }]));
+const cheia = Array.from({ length: MAX_FIXAS }, (_, i) => ({ p: 't' + i + '.html' }));
+chk('cheia: não fixa a nova, e tira a que já está', comFixa(cheia, { p: 'outra.html' }).cheia && comFixa(cheia, { p: 'outra.html' }).lista === cheia && comFixa(cheia, { p: 't2.html' }).lista.length === MAX_FIXAS - 1);
+const sf = armazem();
+const a1 = alternarFixa('a@x', { p: 'dp-folha.html' }, sf), a2 = alternarFixa('a@x', { p: 'fiscal-destda.html' }, sf);
+chk('fixar e ler, por pessoa', a1.ok && a1.fixada && a2.ok && igual(lerFixas('a@x', sf).map(r => r.p), ['dp-folha.html', 'fiscal-destda.html']) && igual(lerFixas('b@x', sf), []));
+const a3 = alternarFixa('a@x', { p: 'dp-folha.html' }, sf);
+chk('o mesmo de novo: tira', a3.ok && !a3.fixada && igual(lerFixas('a@x', sf).map(r => r.p), ['fiscal-destda.html']));
+chk('sem e-mail, sem tela ou com a tela fora do formato: não guarda', !alternarFixa('', { p: 'dp.html' }, sf).ok && !alternarFixa('a@x', null, sf).ok && !alternarFixa('a@x', { p: '../x.html' }, sf).ok);
+const sc = armazem({ [chaveDasFixas('a@x')]: JSON.stringify(cheia) });
+const a4 = alternarFixa('a@x', { p: 'outra.html' }, sc);
+chk('cheia: não guarda e diz por quê', !a4.ok && a4.cheia && lerFixas('a@x', sc).length === MAX_FIXAS);
+chk('o armazém que falha: não guarda nem lê, sem erro', !alternarFixa('a@x', { p: 'dp.html' }, { getItem() { throw new Error('x'); }, setItem() { throw new Error('x'); } }).ok
+  && igual(lerFixas('a@x', { getItem() { throw new Error('x'); } }), []));
+const pf = fixasDaFaixa([{ p: 'fiscal-destda.html' }, { p: 'agenda.html' }, { p: FICHA, id: ID1, nome: 'PADARIA' }, { p: 'integracao-receita.html' }], ['setores.html', 'integracoes.html'], { fichas: true });
+chk('na faixa, na ordem em que entraram: as telas dos painéis dela e as fichas (a Agenda não)', igual(pf.map(f => [f.href, f.onde]),
+  [['fiscal-destda.html', 'Fiscal'], [FICHA + '?id=' + ID1, 'Ficha'], ['integracao-receita.html', 'Integrações']]), pf);
+chk('sem as fichas, só as telas', fixasDaFaixa([{ p: FICHA, id: ID1, nome: 'X' }, { p: 'dp-folha.html' }], ['setores.html']).map(f => f.href).join() === 'dp-folha.html');
+const semFix = recentesDaFaixa([{ p: 'dp-folha.html', em: 9 }, { p: FICHA, id: ID1, nome: 'PADARIA', em: 8 }, { p: 'fiscal-destda.html', em: 7 }], ['setores.html'],
+  { fichas: true, n: 4, sem: new Set(['dp-folha.html', FICHA + '?id=' + ID1]) });
+chk('as recentes sem as fixadas (elas já estão na faixa)', igual(semFix.map(f => f.href), ['fiscal-destda.html']), semFix);
+chk('a tela que dá pra fixar: a dos setores e das integrações', !!telaDaFaixa('financeiro-boletos.html') && !!telaDaFaixa('integracao-dominio.html') && !telaDaFaixa('agenda.html') && !telaDaFaixa('index.html') && !telaDaFaixa('x.html'));
 
 console.log('A hora da última abertura:');
 const agora = new Date(2026, 11, 15, 21, 40).getTime();

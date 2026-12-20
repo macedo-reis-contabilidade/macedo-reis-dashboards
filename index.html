@@ -44,7 +44,7 @@
     /* o placar da semana (20/12/2026, assets/js/placar.js): quantas quem entrou concluiu nesta semana, e na passada */
     .pn-anel-w { font-size:.78rem; color:var(--text-muted); margin-top:6px; font-variant-numeric:tabular-nums; }
     .dashboard-grid { grid-template-columns:repeat(3, minmax(0, 1fr)); }
-    @media (max-width: 980px) { .pn-hero { grid-template-columns:1fr; } .dashboard-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 980px) { .pn-hero { grid-template-columns:minmax(0,1fr); } .dashboard-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
     @media (max-width: 640px) { .pn-hero h1 { font-size:2rem; } .dashboard-grid { grid-template-columns:1fr; } }
     @media (prefers-reduced-motion: reduce) { .pn-chip, .pn-anel, #pnAnelArco { transition:none; } .pn-chip:hover, .pn-anel:hover { transform:none; } }
     /* A Ajuda é uma faixa embaixo dos cards (19/11/2026, com o card Integrações): os seis módulos seguem em três colunas
@@ -95,7 +95,7 @@
           <h1 id="pnOla">Painel central</h1>
           <p class="pn-frase" id="pnFrase">&nbsp;</p>
           <div class="pn-chips is-lendo" id="pnChips"></div>
-          <nav class="rec-faixa pn-recentes" id="pnRecentes" aria-label="Telas abertas por último" data-recentes="setores.html integracoes.html" data-fichas data-n="4" hidden></nav>
+          <nav class="rec-faixa pn-recentes" id="pnRecentes" aria-label="As telas fixadas e as abertas por último" data-recentes="setores.html integracoes.html" data-fichas data-fixas data-n="4" hidden></nav>
         </div>
         <a class="pn-anel" id="pnAnel" href="agenda.html" title="Abrir a Agenda" hidden>
           <svg width="84" height="84" viewBox="0 0 84 84" aria-hidden="true" focusable="false">

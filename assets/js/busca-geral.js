@@ -14,7 +14,9 @@
 //     com a busca dela feita: o "como troco a senha" que não é tela nem empresa tem onde ir;
 //   - as ações (20/12/2026, ACOES): a tarefa nova sem sair da tela (o formulário de sempre, nova-tarefa.js, com o setor
 //     da tela; criada, o aviso embaixo e o "mr:tarefas-mudaram"), as atrasadas e os avisos do vigia (o assistente), o chat
-//     da equipe, o tema e a senha. A tarefa nova também aparece sem nada digitado, depois das abertas por último.
+//     da equipe, o tema e a senha. A tarefa nova também aparece sem nada digitado, depois das abertas por último;
+//   - as fixadas (20/12/2026, recentes.js): sem nada digitado, as telas e as fichas fixadas no Painel vêm primeiro; e a
+//     ação "Fixar esta tela no Painel" (ou "Tirar", ou "esta empresa", na ficha), achada por "fixar", "atalho", "painel".
 // As setas andam, o Enter abre (com o Ctrl, em outra aba), o Esc fecha; o clique é um link de verdade (o botão do meio e
 // o Ctrl+clique abrem em outra aba). A busca só lê: quem grava é o formulário da tarefa nova. O que vem do banco (o nome da
 // empresa) entra como texto.
@@ -23,7 +25,7 @@
 // =====================================================================
 
 import { PAINEIS } from './modulos.js';
-import { lerRecentes, FICHA, textoDoQuando, paginaDe } from './recentes.js';
+import { lerRecentes, FICHA, textoDoQuando, paginaDe, lerFixas, alternarFixa, telaDaFaixa, chaveDoItem, MAX_FIXAS } from './recentes.js';
 import { acharNoCadastro, detalheDoCadastro, nomeDoCadastro, carregarCadastro } from './cliente-cadastro.js';
 import { nomePorEmail } from './equipe.js';
 
@@ -131,15 +133,26 @@ export const ACOES = [
   { id: 'chat', nome: 'Chat da equipe', det: 'as conversas do escritório', palavras: 'mensagens conversas recado beep', href: '' },
   { id: 'tema', nome: '', det: 'as cores do sistema, neste navegador', palavras: 'tema cores claro escuro modo noturno', href: '' },
   { id: 'senha', nome: 'Trocar a minha senha', det: 'a senha de entrar no sistema', palavras: 'mudar alterar', href: '' },
+  // só na tela que pode ser fixada (fixarAqui): o nome e o que acontece vêm de acaoDeFixar
+  { id: 'fixar', nome: '', det: '', palavras: 'fixar fixa atalho atalhos painel favorito favoritos tirar desafixar soltar', href: '' },
 ];
-const nomeDaAcao = (a, tema) => a.id === 'tema' ? (tema === 'claro' ? 'Tema escuro' : 'Tema claro') : a.nome;
-export function acharAcoes(digitado, { tema = 'escuro' } = {}) {
+// a ação de fixar a tela aberta no Painel (as fixadas do Painel central, recentes.js): o nome e o que acontece.
+// `fixar`: { ficha, fixada, cheia }, de fixarAqui; sem ele, a tela não pode ser fixada e a ação não aparece
+export function acaoDeFixar(fixar) {
+  if (!fixar) return null;
+  const o = fixar.ficha ? 'esta empresa' : 'esta tela';
+  if (fixar.fixada) return { nome: 'Tirar ' + o + ' do Painel', det: 'sai das fixadas do Painel central' };
+  if (fixar.cheia) return { nome: 'Fixar ' + o + ' no Painel', det: 'já são ' + MAX_FIXAS + ' fixadas: tire uma no Painel antes' };
+  return { nome: 'Fixar ' + o + ' no Painel', det: 'fica no alto do Painel central, até você tirar' };
+}
+const nomeDaAcao = (a, tema, fixar) => a.id === 'tema' ? (tema === 'claro' ? 'Tema escuro' : 'Tema claro') : a.id === 'fixar' ? acaoDeFixar(fixar).nome : a.nome;
+export function acharAcoes(digitado, { tema = 'escuro', fixar = null } = {}) {
   const q = normalizar(digitado);
   if (q.replace(/ /g, '').length < 2) return [];
   const qs = q.split(' ');
-  return ACOES.map(a => ({ a, nome: nomeDaAcao(a, tema) }))
+  return ACOES.filter(a => a.id !== 'fixar' || fixar).map(a => ({ a, nome: nomeDaAcao(a, tema, fixar) }))
     .filter(({ a, nome }) => { const ws = normalizar(nome + ' ' + a.palavras).split(' '); return qs.every(p => ws.some(w => w.startsWith(p))); })
-    .map(({ a, nome }) => ({ id: a.id, nome, det: a.det, href: a.href }));
+    .map(({ a, nome }) => ({ id: a.id, nome, det: a.id === 'fixar' ? acaoDeFixar(fixar).det : a.det, href: a.href }));
 }
 // o setor da tarefa nova pela tela de onde ela é criada (a regra do assistente, setorDaTela): os Boletos dão "financeiro";
 // a Agenda e o Painel, "geral"
@@ -158,12 +171,14 @@ export function textoDoCriado(tipo, n) {
   return k === 1 ? 'Tarefa criada.' : k + ' tarefas criadas, uma por empresa.';
 }
 
-// sem nada digitado: as telas da busca e as fichas abertas por último, sem a tela de agora (nem a ficha de agora)
-export function recentesDaBusca(lista, catalogo, { aqui = null, aquiId = null, n = 6 } = {}) {
+// sem nada digitado: as telas da busca e as fichas abertas por último, sem a tela de agora (nem a ficha de agora) e sem
+// as fixadas (`sem`, as chaves do chaveDoItem), que vêm antes
+export function recentesDaBusca(lista, catalogo, { aqui = null, aquiId = null, n = 6, sem = null } = {}) {
   const porHref = new Map(catalogo.map(t => [t.href, t]));
   const saida = [];
   for (const r of lista || []) {
     if (saida.length >= n) break;
+    if (sem && sem.has(chaveDoItem(r))) continue;
     if (r.id) {
       if (r.p === FICHA && r.nome && r.id !== aquiId) saida.push({ href: FICHA + '?id=' + r.id, nome: r.nome, onde: 'Ficha da empresa', quando: r.em });
       continue;
@@ -171,6 +186,22 @@ export function recentesDaBusca(lista, catalogo, { aqui = null, aquiId = null, n
     if (r.p === aqui) continue;
     const t = porHref.get(r.p);
     if (t) saida.push({ href: t.href, nome: t.nome, onde: t.onde, quando: r.em });
+  }
+  return saida;
+}
+
+// sem nada digitado, antes de tudo: as fixadas no Painel (as telas da busca e as fichas), sem a tela de agora
+export function fixasDaBusca(fixas, catalogo, { aqui = null, aquiId = null } = {}) {
+  const porHref = new Map(catalogo.map(t => [t.href, t]));
+  const saida = [];
+  for (const r of fixas || []) {
+    if (r.id) {
+      if (r.p === FICHA && r.nome && r.id !== aquiId) saida.push({ href: FICHA + '?id=' + r.id, nome: r.nome, onde: 'Ficha da empresa' });
+      continue;
+    }
+    if (r.p === aqui) continue;
+    const t = porHref.get(r.p);
+    if (t) saida.push({ href: t.href, nome: t.nome, onde: t.onde });
   }
   return saida;
 }
@@ -331,6 +362,16 @@ async function fazer(id, ctx) {
   if (id === 'atrasadas') return pedir('mr:revisar-atrasadas', {}, 'agenda.html');
   if (id === 'vigia') return pedir('mr:ver-vigia', {}, 'index.html?vigia=meus');
   if (id === 'chat') return pedir('mr:abrir-aba', { aba: 'equipe' }, null);
+  if (id === 'fixar') {
+    const f = fixarAqui(ctx);
+    if (!f) return;
+    const o = f.ficha ? 'Empresa' : 'Tela';
+    if (!f.fixada && f.cheia) { avisarFeito('Já são ' + MAX_FIXAS + ' fixadas no Painel. Tire uma lá pra fixar ' + (f.ficha ? 'esta empresa' : 'esta tela') + '.'); return; }
+    const r = alternarFixa(ctx.email, f.item);
+    if (!r.ok) { avisarFeito('Não consegui guardar a fixada neste navegador.'); return; }
+    avisarFeito(r.fixada ? o + ' fixada no Painel central.' : o + ' tirada do Painel central.');
+    return;
+  }
   if (id === 'nova-tarefa') {
     try {
       const { abrirNovaTarefa } = await import('./nova-tarefa.js');
@@ -386,6 +427,24 @@ function onde() {
   return { aqui: p, aquiId: id };
 }
 
+// a tela de agora pode ser fixada no Painel? As telas dos setores e das integrações (as da faixa do Painel) e a ficha da
+// empresa (pelo nome que ela guardou nas abertas por último). { item, ficha, fixada, cheia } ou null
+function fixarAqui(ctx) {
+  const { aqui, aquiId } = onde();
+  if (!ctx.email || !aqui) return null;
+  const fixas = lerFixas(ctx.email);
+  let item = null;
+  if (aqui === FICHA) {
+    if (!aquiId) return null;
+    const r = [...fixas, ...lerRecentes(ctx.email)].find(x => x.id === aquiId && x.nome);
+    if (!r) return null;
+    item = { p: FICHA, id: aquiId, nome: r.nome };
+  } else if (telaDaFaixa(aqui)) item = { p: aqui };
+  else return null;
+  const k = chaveDoItem(item);
+  return { item, ficha: !!item.id, fixada: fixas.some(r => chaveDoItem(r) === k), cheia: fixas.length >= MAX_FIXAS };
+}
+
 function desenhar(ctx) {
   const q = ui.input.value;
   const temTexto = !!normalizar(q);
@@ -393,15 +452,19 @@ function desenhar(ctx) {
   const daAcao = a => ({ acao: a.id, href: hrefDaAcao(a), nome: a.nome, det: a.det, semLink: !a.href && a.id !== 'senha' });
   let recentes = 0;
   if (!temTexto) {
-    const rec = recentesDaBusca(lerRecentes(ctx.email), ctx.catalogo, { ...onde(), n: 7 });
-    recentes = rec.length;
+    // as fixadas no Painel primeiro; as abertas por último, sem elas
+    const fixas = lerFixas(ctx.email);
+    const fix = fixasDaBusca(fixas, ctx.catalogo, onde());
+    if (fix.length) grupos.push({ titulo: 'Fixadas', itens: fix.map(r => ({ href: r.href, nome: r.nome, det: r.onde })) });
+    const rec = recentesDaBusca(lerRecentes(ctx.email), ctx.catalogo, { ...onde(), n: fix.length ? 5 : 7, sem: new Set(fixas.map(chaveDoItem)) });
+    recentes = rec.length + fix.length;
     if (rec.length) grupos.push({ titulo: 'Abertas por último', itens: rec.map(r => ({ href: r.href, nome: r.nome, det: [r.onde, textoDoQuando(r.quando)].filter(Boolean).join(' · ') })) });
     // a tarefa nova, depois das abertas por último: o Enter sem nada digitado segue abrindo a última tela
     grupos.push({ titulo: 'Ações', itens: [daAcao(ACOES[0])] });
   } else {
     const telas = acharTelas(ctx.catalogo, q, 8);
     if (telas.length) grupos.push({ titulo: 'Telas', itens: telas.map(t => ({ href: t.href, nome: t.nome, det: t.onde })) });
-    const acoes = acharAcoes(q, { tema: temaAgora() });
+    const acoes = acharAcoes(q, { tema: temaAgora(), fixar: fixarAqui(ctx) });
     if (acoes.length) grupos.push({ titulo: 'Ações', itens: acoes.map(daAcao) });
     if (ctx.dados) {
       const emp = acharNoCadastro(ctx.dados.lista, q, { naCarteira: ctx.dados.naCarteira, limite: 6 });

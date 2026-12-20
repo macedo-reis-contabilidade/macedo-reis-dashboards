@@ -601,7 +601,31 @@ a.dashboard-card:hover:not(.is-disabled), .dashboard-grid .dashboard-card:hover:
 .rec-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .rec-chip-n { min-width: 0; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rec-chip-o { flex: none; color: var(--text-dim); font-size: 0.76rem; font-weight: 500; }
-@media (prefers-reduced-motion: reduce) { .dc-rec, .dc-rec::after, .rec-chip { transition: none; } .dc-rec:hover::after { transform: none; } }
+/* as fixadas (20/12/2026, recentes.js): na faixa com [data-fixas], a pílula é o .rec-item (o link e o alfinete dentro da
+   mesma borda); a fixada, com a borda e o alfinete cheio no champanhe, a cor do que é pessoal */
+.rec-quebra { flex-basis: 100%; height: 0; }
+.rec-item {
+  display: inline-flex; align-items: center; max-width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 999px;
+  transition: background .15s ease, border-color .15s ease;
+}
+.rec-item:hover { background: var(--fill-2); border-color: var(--line-strong); }
+.rec-item > .rec-chip { min-width: 0; padding-right: 3px; border: 0; }
+.rec-item > .rec-chip:hover { background: transparent; }
+.rec-fixar {
+  flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; margin: 0 3px 0 0; padding: 0;
+  border: 0; border-radius: 999px; background: transparent; color: var(--text-dim); cursor: pointer;
+  transition: color .15s ease, background .15s ease;
+}
+.rec-fixar svg { width: 15px; height: 15px; }
+.rec-fixar:hover { color: var(--text); background: color-mix(in srgb, var(--text) 9%, transparent); }
+.rec-fixar:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+.rec-fixar[aria-pressed="true"] { color: var(--sol); }
+.rec-fixar[aria-pressed="true"] svg { fill: currentColor; }
+.rec-fixar:disabled { cursor: not-allowed; opacity: .45; }
+.rec-fixar:disabled:hover { background: transparent; color: var(--text-dim); }
+.rec-item.fixa { border-color: color-mix(in srgb, var(--sol) 42%, var(--line)); }
+.rec-item.fixa:hover { border-color: color-mix(in srgb, var(--sol) 62%, var(--line)); }
+@media (prefers-reduced-motion: reduce) { .dc-rec, .dc-rec::after, .rec-chip, .rec-item, .rec-fixar { transition: none; } .dc-rec:hover::after { transform: none; } }
 
 .badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 0.7rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
 .badge-soon { background: var(--surface-2); color: var(--text-dim); border: 1px solid var(--border); }

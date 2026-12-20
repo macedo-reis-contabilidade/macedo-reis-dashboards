@@ -3,7 +3,7 @@
 // teste dele (tests/cliente-cadastro.test.mjs); a tela, no tests/harness/busca-geral.py.
 // Rodar com: node tests/busca-geral.test.mjs
 import { readFileSync, existsSync } from 'node:fs';
-import { catalogoDeTelas, acharTelas, recentesDaBusca, normalizar, TELAS_DO_PAINEL, PALAVRAS, ACOES, acharAcoes, setorDaPagina, textoDoCriado } from '../assets/js/busca-geral.js';
+import { catalogoDeTelas, acharTelas, recentesDaBusca, normalizar, TELAS_DO_PAINEL, PALAVRAS, ACOES, acharAcoes, setorDaPagina, textoDoCriado, acaoDeFixar, fixasDaBusca } from '../assets/js/busca-geral.js';
 import { PAINEIS } from '../assets/js/modulos.js';
 
 const RAIZ = new URL('../', import.meta.url);
@@ -87,7 +87,21 @@ chk('o tema diz o outro: no escuro, "Tema claro"', acharAcoes('tema')[0].nome ==
 chk('"escuro" acha o tema', ids(acharAcoes('escuro')) === 'tema');
 chk('uma letra só, nada (a, t)', !acharAcoes('a').length && !acharAcoes(' t ').length);
 chk('o que não existe, nada', !acharAcoes('xyzzy').length && !acharAcoes('').length && !acharAcoes(null).length);
-chk('cada ação com o nome e o que faz', ACOES.every(a => a.id && a.det && (a.nome || a.id === 'tema')));
+console.log('fixar a tela no Painel (20/12/2026)');
+chk('sem a tela que dá pra fixar, a ação não aparece', !acharAcoes('fixar').length && !acharAcoes('painel').length);
+const fixarTela = acharAcoes('fixar', { fixar: { ficha: false, fixada: false, cheia: false } });
+chk('"fixar": Fixar esta tela no Painel', ids(fixarTela) === 'fixar' && fixarTela[0].nome === 'Fixar esta tela no Painel' && /alto do Painel central/.test(fixarTela[0].det), fixarTela);
+chk('"atalho" e "painel" também', ids(acharAcoes('atalho', { fixar: { fixada: false } })) === 'fixar' && ids(acharAcoes('painel', { fixar: { fixada: false } })) === 'fixar');
+chk('já fixada: Tirar esta tela do Painel, também por "tirar"', acharAcoes('tirar', { fixar: { fixada: true } })[0].nome === 'Tirar esta tela do Painel');
+chk('na ficha: esta empresa', acaoDeFixar({ ficha: true, fixada: false }).nome === 'Fixar esta empresa no Painel' && acaoDeFixar({ ficha: true, fixada: true }).nome === 'Tirar esta empresa do Painel');
+chk('cheia: diz que falta tirar uma', /já são 6 fixadas/.test(acaoDeFixar({ fixada: false, cheia: true }).det));
+chk('sem o contexto, nada', acaoDeFixar(null) === null);
+const fixas = [{ p: 'dp-folha.html' }, { p: 'financeiro-boletos.html' }, { p: 'clientes/editar.html', id: ID, nome: 'PADARIA' }, { p: 'naoexiste.html' }];
+const fb = fixasDaBusca(fixas, cat, { aqui: 'financeiro-boletos.html' });
+chk('as fixadas na busca: as telas do catálogo e as fichas, sem a tela de agora', fb.map(f => f.href).join() === 'dp-folha.html,clientes/editar.html?id=' + ID && fb[1].onde === 'Ficha da empresa', fb);
+chk('sem a ficha de agora', fixasDaBusca(fixas, cat, { aqui: 'clientes/editar.html', aquiId: ID }).every(f => !f.href.endsWith(ID)));
+chk('as abertas por último sem as fixadas', recentesDaBusca(lista, cat, { sem: new Set(['financeiro-boletos.html']) }).every(r => r.href !== 'financeiro-boletos.html'));
+chk('cada ação com o nome e o que faz (o tema e o fixar dizem pelo estado)', ACOES.every(a => a.id && (a.id === 'fixar' || (a.det && (a.nome || a.id === 'tema')))));
 chk('o endereço de outra aba é um arquivo do site', ACOES.filter(a => a.href).every(a => existsSync(new URL(a.href.split('?')[0], RAIZ))), ACOES.map(a => a.href));
 console.log('o setor da tarefa nova pela tela');
 chk('os Boletos: financeiro', setorDaPagina('financeiro-boletos.html') === 'financeiro');
