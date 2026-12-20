@@ -3273,15 +3273,39 @@
       });
       await espera('.ag-dia-col');
       const au2 = await getCurrentUser();
-      // a Agenda nova (24/11/2026): o tour mudou de chave, pra cada um ver uma vez como ela funciona agora
-      MRTour.iniciar([
-        { el: '#agSemana', titulo: 'A semana num olhar', texto: 'Cada dia diz quantas tarefas estão abertas. Os que já passaram dizem se foram zerados ou se ficou alguma atrasada. Clique num dia pra abrir.' },
+      const email = au2?.email || '';
+      const forca = new URLSearchParams(location.search).has('tour');
+      // os passos das novidades de 20/12/2026 (as melhorias da tarde), que o tour inteiro também mostra
+      const ANOTAR = { el: () => { const l = document.getElementById('agAnotarLinha'); return l && !l.hidden ? document.getElementById('agAnotar') : null; }, titulo: 'Anote direto aqui', texto: 'Escreva a tarefa e aperte Enter: ela entra no dia aberto, pra você, com o Desfazer. Escreva o dia no fim (amanhã, sexta, dia 28, 15/01) e ela vai pra ele. A tecla N traz o cursor pra cá.' };
+      const ATRAS = { el: '#agAtras', titulo: 'Ficaram pra trás', texto: 'As atrasadas aparecem no dia de hoje, aqui, sem precisar mudar o prazo de cada uma. O círculo conclui, e o Trazer pra hoje muda o prazo de todas de uma vez.' };
+      const SEQ = { el: '.sd-seq', titulo: 'A sua sequência e a sua semana', texto: 'Quantos dias seguidos você zerou o dia e quantas tarefas concluiu nesta semana, contra a semana passada. Na sexta, às 15h, a carinha conta como foi a semana.' };
+      const BUSCA = { el: '.tb-busca', titulo: 'Buscar e anotar de qualquer tela', texto: 'O Buscar (ou Ctrl+K) acha uma tela, uma empresa ou uma tarefa aberta, e anota uma tarefa: escreva e aperte Enter. A tecla ? mostra os atalhos de cada tela.' };
+      // a Agenda nova (24/11/2026): o tour mudou de chave, pra cada um ver uma vez como ela funciona agora (com as
+      // novidades de 20/12/2026 no meio)
+      const INTEIRO = [
+        { el: '#agSemana', titulo: 'A semana num olhar', texto: 'Cada dia diz quantas tarefas estão abertas. Os que já passaram dizem se foram zerados ou se ficou alguma atrasada. Clique num dia pra abrir, ou solte nele uma tarefa arrastada da lista pra mudar o prazo.' },
+        ANOTAR,
         { el: '.ag-sec-foco', titulo: 'Comece por aqui', texto: 'A primeira do dia, pela prioridade. O círculo conclui, e o aviso que aparece embaixo tem o "Desfazer". "Passar pra amanhã" leva pro próximo dia útil.' },
         { el: '#agResto', titulo: 'O resto do dia', texto: 'Separado por prioridade. As de mesmo título viram um grupo só, que abre e fecha. Arraste uma tarefa pra mudar a ordem, ou pra outra prioridade.' },
-        { el: '#agSeuDia', titulo: 'Seu dia', texto: 'Quanto do dia já foi feito, os dias zerados da semana, as rotinas, as suas atrasadas (o assistente revisa com você) e as notícias do seu setor.' },
+        ATRAS,
+        { el: '#agSeuDia', titulo: 'Seu dia', texto: 'Quanto do dia já foi feito, os dias zerados da semana e a sequência, o placar da semana, as rotinas, as suas atrasadas (o assistente revisa com você) e as notícias do seu setor.' },
         { el: '#agFoco', titulo: 'As listas de todas as datas', texto: 'Atrasadas, as que vencem hoje, as dos próximos 7 dias e as do mês: marque várias pra concluir, registrar andamento ou mudar o prazo de uma vez.' },
-        { el: '#btnNovaAv', titulo: 'Nova tarefa', texto: 'Só o título é obrigatório: setor, empresa, prazo e responsável são opcionais.' }
-      ], 'agenda_v2', new URLSearchParams(location.search).has('tour'), au2?.email || '');
+        { el: '#btnNovaAv', titulo: 'Nova tarefa', texto: 'Só o título é obrigatório: setor, empresa, prazo e responsável são opcionais.' },
+        BUSCA
+      ];
+      // o que mudou (20/12/2026): quem já tinha visto o tour vê uma vez só as novidades; quem nunca viu vê o tour inteiro,
+      // que já as mostra, e não as vê de novo depois. O "Rever o tour" é sempre o inteiro (o último registrado)
+      const NOVIDADES = [ANOTAR, ATRAS, { el: '#agSemana', titulo: 'Arraste pra outro dia', texto: 'Arraste uma tarefa da lista e solte num dos dias aqui em cima: o prazo muda na hora, com o Desfazer.' }, SEQ, BUSCA];
+      const chaveDe = k => 'mr_tour_' + k + (email ? '::' + email : '');
+      let viuInteiro = null;
+      try { viuInteiro = localStorage.getItem(chaveDe('agenda_v2')); } catch (e) { viuInteiro = null; }
+      if (viuInteiro && !forca) {
+        await espera('.sd-seq');   // a sequência chega numa leitura à parte
+        MRTour.iniciar(NOVIDADES, 'agenda_novidades_2012', false, email);
+      } else {
+        try { localStorage.setItem(chaveDe('agenda_novidades_2012'), 'ok'); } catch (e) { /* sem o localStorage, segue */ }
+      }
+      MRTour.iniciar(INTEIRO, 'agenda_v2', forca, email);
     }
   </script>
 </body>
