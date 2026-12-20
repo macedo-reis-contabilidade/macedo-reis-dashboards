@@ -9,7 +9,9 @@
 //     palavras a mais (PALAVRAS: o que a equipe digita e o nome do card não diz, como "difal" ou "inter");
 //   - as empresas: o cadastro e a carteira (assets/js/cliente-cadastro.js: o nome, o fantasia ou o CNPJ, as da carteira
 //     primeiro), e a empresa abre na ficha;
-//   - sem nada digitado, as telas e as fichas abertas por último neste navegador (assets/js/recentes.js).
+//   - sem nada digitado, as telas e as fichas abertas por último neste navegador (assets/js/recentes.js);
+//   - com algo digitado, a última linha é sempre "Procurar … na Ajuda" (ajuda.html?q=…, linkDaAjuda), que abre a Ajuda
+//     com a busca dela feita: o "como troco a senha" que não é tela nem empresa tem onde ir.
 // As setas andam, o Enter abre (com o Ctrl, em outra aba), o Esc fecha; o clique é um link de verdade (o botão do meio e
 // o Ctrl+clique abrem em outra aba). Só lê; nada é gravado. O que vem do banco (o nome da empresa) entra como texto.
 // A janela nasce no primeiro clique: a tela que nunca abre a busca não tem nada além do botão.
@@ -276,6 +278,12 @@ function lerEmpresas(ctx) {
     .finally(() => { ctx.lendo = false; if (ui && !ui.ov.hidden) desenhar(ctx); });
 }
 
+// o item da Ajuda: a busca da Ajuda com o que foi digitado (até 80 letras no endereço)
+export function linkDaAjuda(digitado) {
+  const q = String(digitado == null ? '' : digitado).replace(/\s+/g, ' ').trim();
+  return { href: 'ajuda.html?q=' + encodeURIComponent(q.slice(0, 80)), nome: 'Procurar "' + (q.length > 60 ? q.slice(0, 60) + '…' : q) + '" na Ajuda', det: 'como usar cada parte do sistema' };
+}
+
 function onde() {
   const p = paginaDe(location.href, RAIZ.href);
   const id = p === FICHA ? new URLSearchParams(location.search).get('id') : null;
@@ -297,6 +305,9 @@ function desenhar(ctx) {
       if (emp.length) grupos.push({ titulo: 'Empresas', itens: emp.map(c => ({ href: FICHA + '?id=' + c.id, nome: nomeDoCadastro(c), det: detalheDoCadastro(c, ctx.dados.naCarteira) || 'Ficha da empresa' })) });
     }
   }
+  const achou = grupos.reduce((n, g) => n + g.itens.length, 0);
+  // por último, sempre: o que foi digitado na busca da Ajuda (ajuda.html?q=), pra "como troco a senha" ter onde ir
+  if (temTexto) grupos.push({ titulo: 'Ajuda', itens: [linkDaAjuda(q)] });
   ui.itens = [];
   const partes = [];
   grupos.forEach((g, gi) => {
@@ -332,11 +343,11 @@ function desenhar(ctx) {
   if (!temTexto) {
     if (!grupos.length) texto = 'Digite o nome de uma tela (Boletos, 13º, Fator R…) ou de uma empresa (o nome, o fantasia ou o CNPJ).';
   } else if (ctx.lendo) {
-    texto = ui.itens.length ? 'Ainda lendo o cadastro das empresas…' : 'Procurando…';
+    texto = achou ? 'Ainda lendo o cadastro das empresas…' : 'Procurando…';
   } else if (ctx.erro || !ctx.supabase) {
-    texto = 'Não consegui ler o cadastro das empresas agora: só as telas.' + (ui.itens.length ? '' : ' Nenhuma tela com esse nome.');
-  } else if (!ui.itens.length) {
-    texto = 'Nada com "' + q.trim().slice(0, 60) + '".';
+    texto = 'Não consegui ler o cadastro das empresas agora: só as telas.' + (achou ? '' : ' Nenhuma tela com esse nome.');
+  } else if (!achou) {
+    texto = 'Nenhuma tela nem empresa com "' + q.trim().slice(0, 60) + '".';
   }
   ui.nota.textContent = texto;
   ui.nota.hidden = !texto;

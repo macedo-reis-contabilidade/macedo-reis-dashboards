@@ -364,8 +364,31 @@
       pintarNoticias(user);
       pintarAtendimento(user);
       pintarIntegracoes(user);
-      await pintarSelosDoDia(user);
+      const selos = pintarSelosDoDia(user);
+      selos.then(() => pintarAjuda(user), () => pintarAjuda(user));   // a Ajuda por último, dê o que der nos selos
+      await selos;
     })();
+
+    // o card da Ajuda: as novidades desde a última visita de quem entrou (assets/js/novidades.js). Lê a página da Ajuda
+    // depois do resto (o navegador guarda a página entre uma leitura e outra); sem novidade, ou sem conseguir ler, o card
+    // fica como sempre
+    async function pintarAjuda(user) {
+      const card = document.querySelector('a.dashboard-card[href="ajuda.html"]');
+      const pe = card && card.querySelector('.dashboard-card-footer');
+      if (!pe || !user || !user.email) return;
+      try {
+        const { novidadesDaAjuda, quantasNovas, lerVisto } = await import('./assets/js/novidades.js');
+        const k = quantasNovas(await novidadesDaAjuda(), lerVisto(user.email));
+        if (!k || pe.querySelector('.card-status')) return;
+        const st = document.createElement('span');
+        st.className = 'badge card-status st-open';
+        const b = document.createElement('b');
+        b.textContent = String(k);
+        st.append(b, ' ' + (k === 1 ? 'novidade' : 'novidades'));
+        pe.appendChild(st);
+        card.title = k === 1 ? '1 novidade desde a sua última visita à Ajuda' : k + ' novidades desde a sua última visita à Ajuda';
+      } catch (e) { /* sem o número */ }
+    }
 
     // o card das Notícias: as novas pra quem entrou (as mesmas regras da aba do balão) e as importantes em destaque
     // o card do Atendimento: as conversas abertas pra quem entrou (a da fila dos setores dele e as que estão com ele)

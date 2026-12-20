@@ -14,7 +14,9 @@ Confere:
   5. o Esc fecha e o foco volta pro botão; o Esc com o foco fora do campo (o do janelas.js) e o clique fora também
      fecham; o Ctrl+K com a busca aberta fecha;
   6. o cadastro que não lê: as telas seguem, com o aviso;
-  7. o celular (390 px): o botão só com a lupa, a janela cabe na tela e nada passa da largura, nos dois temas;
+  7. a última linha procura o que foi digitado na Ajuda (ajuda.html?q=): a Ajuda abre com a busca feita, cada palavra em
+     qualquer ordem; até 6 achadas, as respostas abertas, mais que isso a lista e o número;
+  8. o celular (390 px): o botão só com a lupa, a janela cabe na tela e nada passa da largura, nos dois temas;
 e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -168,13 +170,50 @@ def main():
         p.keyboard.press('Control+k'); p.wait_for_timeout(150)
         digitar(p, 'padaria'); p.wait_for_timeout(200)
         nota = p.inner_text('.bu-nota')
-        ok('Não consegui ler o cadastro' in nota and not opcoes(p), f'sem as empresas, o aviso ({nota!r})')
+        o = opcoes(p)
+        ok('Não consegui ler o cadastro' in nota and [x[0] for x in o] == ['Procurar "padaria" na Ajuda'], f'sem as empresas, o aviso, e só a linha da Ajuda ({nota!r}, {[x[0] for x in o]})')
         digitar(p, 'boletos')
         o = opcoes(p)
         ok(o and o[0][0] == 'Boletos' and 'só as telas' in p.inner_text('.bu-nota'), 'as telas seguem')
         p.close(); cx.close()
 
-        print('7. O celular')
+        print('7. Procurar na Ajuda')
+        cx = contexto(b, erros=erros)
+        p = abrir(cx, base, 'index.html')
+        p.keyboard.press('Control+k'); p.wait_for_timeout(150)
+        digitar(p, 'boletos')
+        o = opcoes(p)
+        ok(grupos(p)[-1] == 'Ajuda' and o[-1][0] == 'Procurar "boletos" na Ajuda' and o[-1][3] == '/ajuda.html?q=boletos', f'a última linha é a busca da Ajuda, com o que foi digitado ({o[-1]})')
+        ok(o[0][0] == 'Boletos' and o[0][2] == 'true', 'e a tela segue em primeiro, marcada')
+        digitar(p, 'Trocar  a SENHA')
+        p.wait_for_timeout(300)
+        o = opcoes(p)
+        ok(o and o[-1][0] == 'Procurar "Trocar a SENHA" na Ajuda' and o[-1][3] == '/ajuda.html?q=Trocar%20a%20SENHA', f'os espaços a mais saem ({o[-1] if o else None})')
+        nota = p.inner_text('.bu-nota') if p.is_visible('.bu-nota') else ''
+        so_ajuda = [x for x in o if not x[0].startswith('Procurar ')] == []
+        ok(not so_ajuda or 'Nenhuma tela nem empresa' in nota, f'sem tela nem empresa, o aviso diz ({nota!r})')
+        p.keyboard.press('ArrowUp')
+        with p.expect_navigation(timeout=8000):
+            p.keyboard.press('Enter')
+        p.wait_for_selector('#hpBusca', timeout=8000)
+        p.wait_for_timeout(300)
+        ok(p.input_value('#hpBusca') == 'Trocar a SENHA', f'a Ajuda abre com a busca feita ({p.input_value("#hpBusca")!r})')
+        r = p.evaluate("""() => { const n = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+          const its = [...document.querySelectorAll('.hp-item')], vis = its.filter(i => i.style.display !== 'none');
+          const certos = its.filter(i => ['trocar', 'a', 'senha'].every(w => n(i.textContent).includes(w)));
+          return { vis: vis.length, certos: certos.length, iguais: vis.every(i => certos.includes(i)), abertos: vis.filter(i => i.classList.contains('is-open')).length }; }""")
+        ok(r['vis'] >= 1 and r['vis'] == r['certos'] and r['iguais'], f'só as que têm todas as palavras, em qualquer ordem ({r})')
+        ok((r['abertos'] == r['vis']) if r['vis'] <= 6 else r['abertos'] == 0, f'até 6, abertas; mais que isso, só as perguntas ({r})')
+        p.fill('#hpBusca', 'boleto')
+        p.wait_for_timeout(200)
+        muitos = p.evaluate("() => [[...document.querySelectorAll('.hp-item')].filter(i => i.style.display !== 'none').length, document.querySelectorAll('.hp-item.is-open').length, getComputedStyle(document.getElementById('hpVazio')).display, document.getElementById('hpVazio').textContent]")
+        ok(muitos[0] > 6 and muitos[1] == 0 and muitos[2] == 'block' and muitos[3] == f'{muitos[0]} respostas com esse termo: clique na pergunta pra abrir.', f'com muitas, a lista fechada e o número ({muitos})')
+        p.fill('#hpBusca', 'xyzzy palavra que não existe')
+        p.wait_for_timeout(200)
+        ok(p.evaluate("() => getComputedStyle(document.getElementById('hpVazio')).display === 'block' && document.getElementById('hpVazio').textContent === 'Nada encontrado com esse termo.'"), 'sem nada, o aviso de sempre')
+        p.close(); cx.close()
+
+        print('8. O celular')
         for tema in ('escuro', 'claro'):
             cx = contexto(b, largura=390, altura=700, tema=tema, erros=erros)
             p = abrir(cx, base, 'index.html')
