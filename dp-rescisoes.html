@@ -285,7 +285,7 @@
     const empresaDe = r => { const c = r.cliente_id ? cliDe(r) : null; return c ? limpaNome(c.nome_principal) : (r.empresa_nome || '?'); };
     const docEmpresa = r => { const c = r.cliente_id ? cliDe(r) : null; return c && c.documento ? formatDocumento(c.documento) : ''; };
 
-    getCurrentUser().then(u => { if (!u) return; usuario = u.email || ''; $('userName').textContent = u.email; $('userAvatar').textContent = (u.email || '?')[0].toUpperCase(); });
+    getCurrentUser().then(u => { if (!u) return; usuario = u.email || ''; const nome = u.user_metadata?.full_name || (u.email || '').split('@')[0] || 'Usuário'; $('userName').textContent = nome; $('userAvatar').textContent = nome.charAt(0).toUpperCase(); });
     $('btnLogout').onclick = () => signOut();
 
     // ---------- carregar ----------

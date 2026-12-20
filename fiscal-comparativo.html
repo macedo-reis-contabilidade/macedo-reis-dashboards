@@ -338,7 +338,7 @@
     // ---------- quem entrou ----------
     const user = await getCurrentUser();
     const usuario = user ? user.email : null;
-    if (user) { $('userName').textContent = user.email; $('userAvatar').textContent = (user.email || '?').charAt(0).toUpperCase(); }
+    if (user) { const nome = user.user_metadata?.full_name || user.email?.split('@')[0] || 'Usuário'; $('userName').textContent = nome; $('userAvatar').textContent = nome.charAt(0).toUpperCase(); }
     $('btnLogout').addEventListener('click', signOut);
 
     // ---------- o cadastro, a carteira e a CBS de 2027 ----------

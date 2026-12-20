@@ -812,7 +812,7 @@
     // a etapa em palavras: a decidida por dentro porque a opção foi cancelada no portal diz "Por fora cancelada"
     const etapaDe = c => (c.status === 'decidido' && c.decisao === 'por_dentro' && c.fundamento === FUND_CANCELADA ? 'Por fora cancelada' : (ST_LBL[c.status] || c.status || '—'));
 
-    getCurrentUser().then(u => { if (!u) return; usuarioEmail = u.email || ''; $('userName').textContent = u.email; $('userAvatar').textContent = (u.email || '?')[0].toUpperCase(); });
+    getCurrentUser().then(u => { if (!u) return; usuarioEmail = u.email || ''; const nome = u.user_metadata?.full_name || (u.email || '').split('@')[0] || 'Usuário'; $('userName').textContent = nome; $('userAvatar').textContent = nome.charAt(0).toUpperCase(); });
     $('btnLogout').onclick = () => signOut();
 
     async function load() {
@@ -1684,7 +1684,7 @@
       if (!window.JSZip && arquivos.some(f => /\.zip$/i.test(f.name))) { domMsgErro('O leitor de ZIP não carregou — recarregue a página (Ctrl+F5).'); return; }
       $('domMsg').style.color = 'var(--text-muted)';
       try {
-        const r = await importarLote({ supabase, cliente: { id: cli.id, documento: cli.documento }, arquivos, usuario: (document.getElementById('userName').textContent || '').trim() || null,
+        const r = await importarLote({ supabase, cliente: { id: cli.id, documento: cli.documento }, arquivos, usuario: nomePorEmail(usuarioEmail) || null,
           onProgresso: (n, m, t) => { $('domMsg').textContent = t; } });
         const partes = [r.novas + ' nota(s) nova(s)'];
         if (r.duplicadas) partes.push(r.duplicadas + ' já estavam');

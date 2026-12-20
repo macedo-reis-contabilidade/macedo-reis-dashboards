@@ -22,6 +22,8 @@
     .rg-kpi .l { font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--text-muted); }
     .rg-kpi.alerta .n { color:var(--warn); }
     .rg-tabela { width:100%; border-collapse:collapse; }
+    /* no celular, a tabela rola de lado dentro dela, e não a tela inteira (19/12/2026) */
+    @media (max-width: 768px) { .rg-tabela { display:block; overflow-x:auto; } }
     .rg-tabela th { text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:.07em; color:var(--text-muted); padding:8px 10px; }
     .rg-tabela td { padding:10px; font-size:13.5px; color:var(--text); background:var(--fill-1); }
     .rg-tabela tr td:first-child { border-radius:10px 0 0 10px; }
@@ -197,7 +199,7 @@
 
     let casos = [], clientesMap = {}, debitosPor = {}, servicosPor = {}, filtroStatus = 'todos', busca = '', fichaId = null, filtroCampanha = null;
 
-    getCurrentUser().then(u => { if (!u) return; $('userName').textContent = u.email; $('userAvatar').textContent = (u.email || '?')[0].toUpperCase(); });
+    getCurrentUser().then(u => { if (!u) return; const nome = u.user_metadata?.full_name || (u.email || '').split('@')[0] || 'Usuário'; $('userName').textContent = nome; $('userAvatar').textContent = nome.charAt(0).toUpperCase(); });
     $('btnLogout').onclick = () => signOut();
 
     async function load() {

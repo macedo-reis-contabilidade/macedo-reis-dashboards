@@ -109,7 +109,8 @@
 
     async function carregarCliente() {
       if (!clienteId) {
-        resultado.innerHTML = `<div class="fa-empty">Cliente não informado.</div>`;
+        resultado.innerHTML = `<div class="fa-empty">Cliente não informado. Abra a análise pela <a href="fiscal-clientes.html">Análise por cliente</a>, no painel do Fiscal.</div>`;
+        document.getElementById('clienteNome').textContent = 'Análise fiscal';
         return;
       }
       // só o cadastro da empresa (28/10/2026): o cliente inteiro ia pra IA, com as credenciais e os documentos pessoais
@@ -121,6 +122,7 @@
 
       if (error || !data) {
         resultado.innerHTML = `<div class="fa-empty" style="color:var(--danger)">Erro ao carregar cliente: ${esc(error?.message || 'não encontrado')}</div>`;
+        document.getElementById('clienteNome').textContent = 'Análise fiscal';
         return;
       }
       cliente = data;

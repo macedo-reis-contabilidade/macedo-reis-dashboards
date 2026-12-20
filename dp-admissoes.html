@@ -342,7 +342,7 @@
       return { feitos: docs.filter(d => d.recebido).length, total: docs.length };
     }
 
-    getCurrentUser().then(u => { if (!u) return; usuario = u.email || ''; $('userName').textContent = u.email; $('userAvatar').textContent = (u.email || '?')[0].toUpperCase(); });
+    getCurrentUser().then(u => { if (!u) return; usuario = u.email || ''; const nome = u.user_metadata?.full_name || (u.email || '').split('@')[0] || 'Usuário'; $('userName').textContent = nome; $('userAvatar').textContent = nome.charAt(0).toUpperCase(); });
     $('btnLogout').onclick = () => signOut();
 
     // ---------- carregar ----------

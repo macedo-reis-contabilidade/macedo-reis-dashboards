@@ -162,7 +162,7 @@
     .ct-seta::after { content:'↕'; font-size:11px; opacity:.45; }
     .pr-tab th[aria-sort="ascending"] .ct-seta::after { content:'▲'; font-size:9px; opacity:1; color:var(--accent); }
     .pr-tab th[aria-sort="descending"] .ct-seta::after { content:'▼'; font-size:9px; opacity:1; color:var(--accent); }
-    @media (max-width: 640px) { .seg { flex-wrap:wrap; } .ct-filtros .input { width:100%; } }
+    @media (max-width: 640px) { .seg { flex-wrap:wrap; flex:1 1 100%; max-width:100%; } .ct-filtros .input { width:100%; } }
 
     /* Status no rodapé: backlog de tarefas abertas (ou "em dia") */
     .badge.card-status { font-size:11px; font-weight:700; padding:3px 10px; border-radius:999px; letter-spacing:.03em; }
@@ -360,7 +360,7 @@
     import { abrirPlanosMei } from './assets/js/mei-planos-janela.js';
     const escHtml = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));   // texto do banco nunca vira HTML (o nome que veio do formulário público, por exemplo)
     const user = await getCurrentUser();
-    if (user) { const el = document.getElementById('userName'); if (el) el.textContent = user.email; const av = document.getElementById('userAvatar'); if (av) av.textContent = (user.email || '?').charAt(0).toUpperCase(); }
+    if (user) { const nome = user.user_metadata?.full_name || user.email?.split('@')[0] || 'Usuário'; const el = document.getElementById('userName'); if (el) el.textContent = nome; const av = document.getElementById('userAvatar'); if (av) av.textContent = nome.charAt(0).toUpperCase(); }
     const btnOut = document.getElementById('btnLogout');
     if (btnOut) btnOut.addEventListener('click', signOut);
 

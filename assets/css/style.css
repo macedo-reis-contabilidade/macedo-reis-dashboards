@@ -272,6 +272,25 @@ a:hover { color: var(--brand-pale); }
 .tb-atalho-letra { width: 26px; height: 26px; border-radius: 7px; flex: none; display: grid; place-items: center; background: var(--fill-1); box-shadow: 0 0 0 1px var(--border); color: var(--text); font-size: 0.8rem; font-weight: 700; }
 @media (max-width: 1100px) { .tb-atalhos { margin-left: 20px; padding-left: 14px; } .tb-atalho { padding: 5px; } .tb-atalho span { display: none; } }
 @media (max-width: 640px) { .tb-atalhos { display: none; } }
+/* a barra do alto no celular (19/12/2026): a marca, o tema, o nome de quem entrou e o Sair numa linha só, sem a tela
+   inteira rolar de lado. Até 560 px o nome encurta com reticências e, até 480 px, fica só a inicial (o clique segue
+   trocando a senha) */
+@media (max-width: 560px) {
+  .topbar { gap: 10px; }
+  .topbar-brand { gap: 10px; flex: none; }
+  .topbar-name { white-space: nowrap; }
+  .topbar-actions { gap: 10px; min-width: 0; }
+  .topbar .user-chip { gap: 8px; padding: 4px 10px 4px 4px; min-width: 0; }
+  #userName { max-width: 18vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+@media (max-width: 480px) {
+  #userName { display: none; }
+  .topbar .user-chip { padding: 4px; }
+}
+@media (max-width: 380px) {
+  .topbar-logo { width: 30px; }
+  .topbar-actions { gap: 8px; }
+}
 
 .user-chip {
   display: flex;

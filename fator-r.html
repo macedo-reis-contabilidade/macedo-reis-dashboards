@@ -13,6 +13,8 @@
     .fr-card .num { font-size: 26px; font-weight: 700; }
     .fr-card .lbl { font-size: 12px; color: var(--brand-light); margin-top: 2px; }
     .fr-tab { width: 100%; border-collapse: collapse; font-size: 14px; }
+    /* no celular, a tabela rola de lado dentro dela, e não a tela inteira (19/12/2026) */
+    @media (max-width: 768px) { .fr-tab { display: block; overflow-x: auto; } }
     .fr-tab th { text-align: left; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--brand-light); padding: 10px 10px; border-bottom: 1px solid rgba(138,174,200,.25); }
     .fr-tab td { padding: 10px 10px; border-bottom: 1px solid rgba(138,174,200,.08); }
     .fr-tab tr.clicavel { cursor: pointer; }
