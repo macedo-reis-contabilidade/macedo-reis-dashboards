@@ -23,6 +23,7 @@ import { andamentoHtml } from './andamento.js';   // o link do Drive no andament
 import { avisoDaLeitura, ouvirTentar, semRejeitar } from './leitura-falha.js';   // a leitura que falha (19/12/2026, a regra 2f)
 import { erroEmPortugues } from './erro-banco.js';   // o erro do banco em português (20/12/2026)
 import { htmlDoVazio, vazioDasTarefas, periodosDepois } from './vazio.js';   // a lista vazia diz o porquê e o que fazer (20/12/2026)
+import { montarFalarNoChat } from './chat-links.js';   // falar da tarefa no chat, com ela junto (20/12/2026)
 
 const CSS = `
   /* o visual da Agenda nova (24/11/2026): as listas em pílulas, os grupos em cartão, o progresso em champanhe e as
@@ -383,6 +384,7 @@ export function initTarefas(userCfg) {
         <div class="fa-modal-body">
           <div class="alv-conc-banner" id="dConcBanner" style="display:none;"></div>
           <div class="det-empresa"><span>${esc(C.clienteLabel)}</span><strong id="dEmpresa"></strong><a id="dFichaLink" class="det-ficha" href="#" hidden>Abrir a ficha da empresa →</a></div>
+          <div id="dChatWrap" hidden></div>
           <div class="fa-field-row">
             <label class="fa-field"><span>Responsável</span><input type="text" id="dResp" class="input" list="teRespLista" autocomplete="off"></label>
             <label class="fa-field"><span>Prazo</span><input type="date" id="dPrazo" class="input"></label>
@@ -483,6 +485,8 @@ export function initTarefas(userCfg) {
   let rotinas = [];
   let usuarioEmail = null;
   let usuarioNome = 'Usuário';
+  // falar da tarefa no chat (20/12/2026, chat-links.js): na janela da tarefa, a conversa com quem cuida, no balão do canto
+  const falarNoChat = montarFalarNoChat($('dChatWrap'), { eu: () => usuarioEmail, avisar: t => alert(t) });
   // as contas são de setor (rh@, fiscal@…) sem full_name — o nome da equipe vem daqui
   const NOME_POR_EMAIL = { 'fiscal@macedoereis.com.br':'Thalia', 'rh@macedoereis.com.br':'Vitória', 'contabil@macedoereis.com.br':'Adaini', 'financeiro@macedoereis.com.br':'Samuel', 'diego@macedoereis.com.br':'Diego', 'atendimento@macedoereis.com.br':'Deize' };
   const nomePorEmail = e => NOME_POR_EMAIL[String(e || '').toLowerCase()] || null;
@@ -1193,6 +1197,7 @@ export function initTarefas(userCfg) {
     if (!t) return;
     procAtual = t;
     const concl = t.status === 'concluida';
+    falarNoChat.mostrar(t);
     $('dTipo').textContent = t.titulo || 'Tarefa';
     $('dEmpresa').textContent = (t.clientes?.nome_principal || C.semClienteDetalhe) + (t.competencia_fiscal ? ' · competência ' + t.competencia_fiscal : '');
     // a ficha da empresa da tarefa, a um clique (20/12/2026: a regra 2d)

@@ -40,6 +40,8 @@ import { SETORES_POR_EMAIL } from './noticias.js';              // o setor de qu
 import { corDaPessoa } from './cores-pessoas.js';   // cada pessoa com a sua cor (13/11/2026)
 import { escapeHtml } from './assistente.js';
 import { marcarNoIcone, estadoAgora, textoDoApp, navegadorDoApp, pedirInstalacao } from './aplicativo.js';   // o sistema como aplicativo (20/12/2026)
+// os links do sistema na mensagem e a tarefa que vai junto (20/12/2026)
+import { linkDoSistema, chaveDoLink, semLinksDoSistema, htmlDoLinkDoSistema, ICONE_DO_LINK, RX_URL, separarDoFim, infoDaTarefa, infoDaFicha, infoDaTela, CAMPOS_DA_TAREFA, CAMPOS_DA_FICHA } from './chat-links.js';
 
 // ---------- auxiliares puros ----------
 export const LIMITE_ARQUIVO = 25 * 1024 * 1024;   // o mesmo limite da pasta "chat" no Supabase
@@ -97,11 +99,12 @@ export function tituloDaConversa(c, eu) {
   return c.titulo || 'Grupo';
 }
 // a última mensagem, na linha da lista (nos avisos, sem "Sistema:" na frente)
-export function previaDaUltima(c, eu) {
+export function previaDaUltima(c, eu, raiz = RAIZ) {
   if (!c || !c.ultima_autor) return c && c.chave === 'escritorio' ? 'O grupo de todo o escritório' : ehAvisos(c) ? 'Nenhum aviso ainda' : 'Sem mensagens ainda';
   const quem = c.ultima_autor === eu ? 'Você: ' : c.tipo === 'grupo' && !ehAvisos(c) ? nomeDe(c.ultima_autor) + ': ' : '';
   if (c.ultima_apagada) return quem + 'mensagem apagada';
-  const t = String(c.ultima_texto || '').replace(/\s+/g, ' ').trim();
+  // o endereço de uma tela do sistema diz o que ele é ("📋 tarefa"), não o endereço (20/12/2026)
+  const t = semLinksDoSistema(c.ultima_texto || '', raiz).replace(/\s+/g, ' ').trim();
   if (t) return quem + t;
   return quem + (c.ultima_anexos > 1 ? c.ultima_anexos + ' arquivos' : 'arquivo');
 }
@@ -131,9 +134,13 @@ export function rotuloDoDia(iso, agora = new Date()) {
   return pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear();
 }
 // os endereços da mensagem viram link (o texto chega escapado; só http e https)
-export function linkificar(escapado) {
-  return String(escapado || '').replace(/\bhttps?:\/\/[^\s<>"']+/g, url => {
-    const limpo = url.replace(/[.,;:!?)]+$/, ''), resto = url.slice(limpo.length);
+// e, com `raiz` (20/12/2026), o endereço de uma tela do sistema vira o link com o nome da coisa — a tarefa pelo título, a
+// empresa pelo nome (chat-links.js) —, com o que `info(sis)` já sabe dela
+export function linkificar(escapado, { raiz = null, info = null } = {}) {
+  return String(escapado || '').replace(RX_URL, url => {
+    const [limpo, resto] = separarDoFim(url);
+    const sis = raiz ? linkDoSistema(limpo.replace(/&amp;/g, '&'), raiz) : null;
+    if (sis) return htmlDoLinkDoSistema(sis, typeof info === 'function' ? info(sis) : null) + resto;
     return '<a href="' + limpo + '" target="_blank" rel="noopener noreferrer">' + limpo + '</a>' + resto;
   });
 }
@@ -324,9 +331,9 @@ export function rotuloDosAvisos({ permissao = 'sem', bipe = true } = {}) {
 export const esperaDoAviso = ({ frente = false, somPronto = false, sorte = Math.random() } = {}) =>
   frente ? 0 : (somPronto ? 350 : 1600) + Math.floor(Math.max(0, Math.min(1, Number(sorte) || 0)) * 250);
 // a mensagem na notificação: quem e o começo do texto (ou o arquivo)
-export function textoDoAviso(c, m, eu) {
+export function textoDoAviso(c, m, eu, raiz = RAIZ) {
   const quem = nomeDe(m && m.autor);
-  const corpo = m && m.texto ? String(m.texto).replace(/\s+/g, ' ').trim().slice(0, 140)
+  const corpo = m && m.texto ? semLinksDoSistema(m.texto, raiz).replace(/\s+/g, ' ').trim().slice(0, 140)
     : m && Array.isArray(m.anexos) && m.anexos.length ? 'Arquivo: ' + (m.anexos[0].nome || 'arquivo') + (m.anexos.length > 1 ? ' e mais ' + (m.anexos.length - 1) : '') : 'Mensagem nova';
   if (ehAvisos(c)) return { titulo: TITULO_AVISOS, corpo, quem };
   if (c && c.tipo === 'grupo') return { titulo: tituloDaConversa(c, eu), corpo: quem + ': ' + corpo, quem };
@@ -336,10 +343,10 @@ export function textoDoAviso(c, m, eu) {
 // mensagem citada — o texto numa linha só, até MAX_TRECHO caracteres; sem texto, o arquivo pelo nome; a apagada; e a que
 // ainda não chegou na tela (ausente)
 export const MAX_TRECHO = 120;
-export function trechoDaCitada(m) {
+export function trechoDaCitada(m, raiz = RAIZ) {
   if (!m) return { texto: 'Mensagem anterior', apagada: false, ausente: true };
   if (m.apagada_em) return { texto: 'Mensagem apagada', apagada: true, ausente: false };
-  const t = [...String(m.texto || '').replace(/\s+/g, ' ').trim()];
+  const t = [...semLinksDoSistema(m.texto || '', raiz).replace(/\s+/g, ' ').trim()];
   if (t.length) return { texto: t.length > MAX_TRECHO ? t.slice(0, MAX_TRECHO - 1).join('').trimEnd() + '…' : t.join(''), apagada: false, ausente: false };
   const arqs = (Array.isArray(m.anexos) ? m.anexos : []).filter(a => a && typeof a === 'object' && a.nome);
   if (!arqs.length) return { texto: 'Mensagem', apagada: false, ausente: false };
@@ -574,7 +581,9 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
     // as reações (07/12/2026): a mensagem com a barra do "Reagir" aberta; a do painel inteiro aberto pra reagir (o "+"); a busca
     reagindo: null, emojiPara: null, buscaEmoji: '',
     // o "digitando…" (20/12/2026): a presença lida por último e quem está escrevendo em cada conversa (quemDigita)
-    presenca: {}, presencaLida: false, digitando: new Map()
+    presenca: {}, presencaLida: false, digitando: new Map(),
+    // a tarefa que vai junto na mensagem (20/12/2026, o "Falar no chat" da tarefa): { sis, info } — a barra em cima da caixa
+    junto: null
   };
   const urls = new Map();   // os links assinados dos arquivos (valem 1 hora)
   const citadas = new Map();   // as mensagens citadas que não estão na página aberta (null = não achou)
@@ -611,6 +620,7 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
     + '<div class="ch-erro" role="alert" hidden></div>'
     + '<div class="ch-feito" role="status" hidden></div>'
     + '<div class="ch-respondendo" hidden></div>'
+    + '<div class="ch-junto" hidden></div>'
     + '<form class="ch-entrada"><div class="ch-emojis" role="dialog" aria-label="Emojis" hidden></div>'
     + '<label class="ch-icone ch-clipe" title="Anexar arquivo (até 25 MB cada)"><input type="file" multiple hidden aria-label="Anexar arquivo">' + ICONE.clipe + '</label>'
     + '<button type="button" class="ch-icone ch-emoji-btn" data-ch="emojis" aria-haspopup="dialog" aria-expanded="false" aria-label="Emojis" title="Emojis">' + ICONE.carinha + '</button>'
@@ -635,7 +645,7 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
   const vConversa = q('.ch-v-conversa'), vNovo = q('.ch-v-novo'), vGrupo = q('.ch-v-grupo'), vazioDir = q('.ch-vazio-dir');
   const msgsEl = q('.ch-msgs'), ta = q('.ch-entrada textarea'), arquivoInput = q('.ch-clipe input'), pendEl = q('.ch-pendentes'), erroEl = q('.ch-v-conversa .ch-erro');
   const cabNome = q('.ch-v-conversa .ch-cab-quem b'), cabSub = q('.ch-v-conversa .ch-cab-quem small'), menuBtn = q('[data-ch="menu"]'), menuEl = q('.ch-menu');
-  const emojiBtn = q('[data-ch="emojis"]'), emojisEl = q('.ch-emojis'), respEl = q('.ch-respondendo');
+  const emojiBtn = q('[data-ch="emojis"]'), emojisEl = q('.ch-emojis'), respEl = q('.ch-respondendo'), juntoEl = q('.ch-junto');
   const formEl = q('.ch-entrada'), soLerEl = q('.ch-so-ler'), feitoEl = q('.ch-v-conversa .ch-feito');
   let feitoTimer = null;   // o aviso da mensagem que virou tarefa some sozinho
   if (celular) q('[data-ch="avisos"]').hidden = true;
@@ -994,7 +1004,7 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
       + st.achadas.map(m => {
         const c = conv(m.conversa_id);
         return '<button type="button" class="ch-achada" data-conversa="' + escapeHtml(m.conversa_id) + '" data-msg="' + escapeHtml(m.id) + '"><span class="ch-linha-topo"><b>' + escapeHtml(tituloDaConversa(c, eu))
-          + '</b><time>' + escapeHtml(horaDaLista(m.criada_em)) + '</time></span><small>' + escapeHtml((m.autor === eu ? 'Você: ' : nomeDe(m.autor) + ': ') + String(m.texto).replace(/\s+/g, ' ').slice(0, 160)) + '</small></button>';
+          + '</b><time>' + escapeHtml(horaDaLista(m.criada_em)) + '</time></span><small>' + escapeHtml((m.autor === eu ? 'Você: ' : nomeDe(m.autor) + ': ') + semLinksDoSistema(m.texto).replace(/\s+/g, ' ').slice(0, 160)) + '</small></button>';
       }).join('');
   }
 
@@ -1055,7 +1065,7 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
       // a citação vem em cima (com ela, o emoji sozinho fica no balão)
       corpo = (m.responde_a ? htmlCitacao(m.responde_a) : '')
         + (arqs.length ? '<div class="ch-anexos">' + arqs.map(a => htmlAnexo(a, m)).join('') + '</div>' : '')
-        + (m.texto ? '<div class="ch-bolha' + (soEmojis(m.texto) && !m.responde_a && !acao ? ' ch-so-emoji' : '') + '">' + linkificar(escapeHtml(m.texto)) + '</div>' : '')
+        + (m.texto ? '<div class="ch-bolha' + (soEmojis(m.texto) && !m.responde_a && !acao ? ' ch-so-emoji' : '') + '">' + linkificar(escapeHtml(m.texto), { raiz: RAIZ, info: infoDoLink }) + '</div>' : '')
         + (acao ? '<a class="as-botao ch-acao" href="' + escapeHtml(acao.href) + '">' + escapeHtml(acao.rotulo) + '</a>' : '');
     }
     // as reações: a barra do "Reagir" (quando aberta) e, embaixo do balão, cada emoji com quantos
@@ -1100,6 +1110,46 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
     else if (fim || perto) msgsEl.scrollTop = msgsEl.scrollHeight;
     preencherImagens();
     buscarCitadas();
+    completarLinks();
+  }
+
+  // ---------- os links do sistema na mensagem (20/12/2026, chat-links.js) ----------
+  // o que cada link mostra (a tarefa pelo título, com o prazo e quem cuida; a empresa pelo nome; a tela pelo nome do card),
+  // lido do banco quando ele aparece e de novo depois de um minuto (a tarefa concluída noutra tela muda aqui na próxima vez
+  // que a conversa redesenha). A leitura que falha deixa o nome curto ("Tarefa") e tenta de novo depois de um minuto
+  const infosDosLinks = new Map();   // chaveDoLink → { info, em }
+  const LINK_VALE_MS = 60e3;
+  const infoDoLink = sis => { const i = infosDosLinks.get(chaveDoLink(sis)); return i ? i.info : null; };
+  let lendoLinks = false;
+  async function completarLinks() {
+    if (lendoLinks || st.vista !== 'conversa') return;
+    const agora = Date.now(), faltam = { tarefa: new Set(), ficha: new Set(), tela: new Set() };
+    msgsEl.querySelectorAll('a.ch-sis[data-sis]').forEach(a => {
+      const tipo = a.dataset.sis, id = a.dataset.sisId, ja = infosDosLinks.get(tipo + ':' + id);
+      if (faltam[tipo] && id && (!ja || agora - ja.em > LINK_VALE_MS)) faltam[tipo].add(id);
+    });
+    if (!faltam.tarefa.size && !faltam.ficha.size && !faltam.tela.size) return;
+    lendoLinks = true;
+    const guardar = (chave, info) => infosDosLinks.set(chave, { info, em: Date.now() });
+    // a que não deu pra ler: o nome curto, sem marcar como lida de verdade (volta a tentar depois de um minuto)
+    const semLer = chave => { const ja = infosDosLinks.get(chave); infosDosLinks.set(chave, { info: ja ? ja.info : null, em: Date.now() }); };
+    const ler = async (tipo, tabela, campos, info) => {
+      const ids = [...faltam[tipo]].slice(0, 100);
+      if (!ids.length) return;
+      try {
+        const { data, error } = await supabase.from(tabela).select(campos).in('id', ids);
+        if (error) throw error;
+        const porId = new Map((data || []).map(x => [String(x.id).toLowerCase(), x]));
+        ids.forEach(id => guardar(tipo + ':' + id, info(porId.get(id) || null)));
+      } catch (e) { ids.forEach(id => semLer(tipo + ':' + id)); }
+    };
+    await Promise.all([
+      ler('tarefa', 'tarefas', CAMPOS_DA_TAREFA, t => infoDaTarefa(t)),
+      ler('ficha', 'clientes', CAMPOS_DA_FICHA, c => infoDaFicha(c))
+    ]);
+    faltam.tela.forEach(pagina => guardar('tela:' + pagina, infoDaTela(pagina)));
+    lendoLinks = false;
+    if (st.vista === 'conversa') desenharMensagens();
   }
 
   // ---------- a resposta (20/10/2026): a citação, a barra "Respondendo a…" e ir até a original ----------
@@ -1134,6 +1184,40 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
     respEl.innerHTML = '<button type="button" class="ch-respondendo-txt" data-ch="ir-citada" data-id="' + escapeHtml(r.id) + '" title="Ver a mensagem"><b>' + escapeHtml(titulo) + '</b>'
       + '<span' + (t.apagada ? ' class="ch-cit-apagada"' : '') + '>' + escapeHtml(t.texto) + '</span></button>'
       + '<button type="button" class="ch-icone" data-ch="nao-responder" aria-label="Cancelar a resposta" title="Cancelar a resposta (Esc)">' + ICONE.x + '</button>';
+  }
+  // a tarefa que vai junto (20/12/2026): o link dela, como vai aparecer, e o ✕ que tira
+  function desenharJunto() {
+    const j = st.junto;
+    juntoEl.hidden = !j;
+    if (!j) { juntoEl.innerHTML = ''; return; }
+    const i = j.info || {};
+    juntoEl.innerHTML = '<div class="ch-junto-txt"><b>Vai junto na mensagem</b><span>' + ICONE_DO_LINK[j.sis.tipo] + ' ' + escapeHtml(i.nome || 'Tarefa')
+      + (i.det ? ' <small>· ' + escapeHtml(i.det) + '</small>' : '') + '</span></div>'
+      + '<button type="button" class="ch-icone" data-ch="sem-junto" aria-label="Tirar da mensagem" title="Tirar da mensagem">' + ICONE.x + '</button>';
+  }
+  // o "Falar no chat" de uma tarefa (chat-links.js, montarFalarNoChat): a conversa com quem vai (a dois, que nasce se não
+  // existe, ou o grupo Escritório), o painel aberto e a tarefa junto, com a caixa pronta pra escrever
+  window.addEventListener('mr:chat-escrever', ev => {
+    const d = (ev && ev.detail) || {};
+    const sis = linkDoSistema(d.link, RAIZ);
+    if (!d.para || !sis) return;
+    d.atendido = true;
+    escreverSobre(d.para, sis, d.info && typeof d.info === 'object' ? d.info : null);
+  });
+  async function escreverSobre(para, sis, info) {
+    const r = await conversaDe(supabase, para, eu);
+    if (r.erro || !r.id) {
+      try { ctl.avisar({ texto: 'Não consegui abrir a conversa' + (r.erro && r.erro !== 'não consegui abrir a conversa' ? ': ' + r.erro : '') + '. Tente de novo.' }); } catch (e) { /* sem o recado */ }
+      return;
+    }
+    await abrirConversa(r.id, { mostrar: true });
+    if (st.aberta !== r.id || soLer()) return;
+    // o que já se sabe da coisa vale pro link da mensagem também, até o chat ler de novo
+    if (info) infosDosLinks.set(chaveDoLink(sis), { info, em: Date.now() });
+    st.junto = { sis, info };
+    desenharJunto();
+    try { ctl.anunciar('A tarefa vai junto na mensagem pra ' + r.nome + '. Escreva e envie.'); } catch (e) { /* sem leitor */ }
+    if (!celular) setTimeout(() => { if (st.aberta === r.id) ta.focus({ preventScroll: true }); }, 40);
   }
   // ---------- a mensagem que vira tarefa (20/12/2026) ----------
   // a tela aberta, a partir da raiz do site (o setor da tela, quando quem cuida não tem um)
@@ -1342,7 +1426,7 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
     const g = ++geracao;
     const trocou = st.aberta !== id;
     st.aberta = id; st.vista = 'conversa'; st.menu = false; st.confirmarApagar = null;
-    if (trocou) { st.msgs = []; st.membros = []; st.temAntigas = false; st.pendentes = []; desenharPendentes(); ta.value = ''; ajustar(); fecharEmojis(); st.respondendo = null; st.reagindo = null; desenharRespondendo(); clearTimeout(feitoTimer); feitoEl.hidden = true; feitoEl.innerHTML = ''; }
+    if (trocou) { st.msgs = []; st.membros = []; st.temAntigas = false; st.pendentes = []; desenharPendentes(); ta.value = ''; ajustar(); fecharEmojis(); st.respondendo = null; st.reagindo = null; desenharRespondendo(); st.junto = null; desenharJunto(); clearTimeout(feitoTimer); feitoEl.hidden = true; feitoEl.innerHTML = ''; }
     aplicarSoLer();
     st.lidoAoAbrir = c.nao_lidas ? c.lido_ate : null;
     guardarAba(); aplicarColunas(); desenharLista(); desenharCabecalho(); fecharMenu();
@@ -1566,7 +1650,12 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
 
   async function enviar(reenvio = null) {
     const id = reenvio ? reenvio.id : novoId(), conversaId = reenvio ? reenvio.conversa_id : st.aberta;
-    const texto = reenvio ? reenvio.texto || '' : ta.value.trim().slice(0, MAX_TEXTO);
+    const junto = reenvio ? null : st.junto;
+    const escrito = reenvio ? '' : ta.value.trim();
+    // a tarefa que vai junto (20/12/2026): o endereço dela numa linha, no fim — o chat mostra o link com o título
+    const texto = reenvio ? reenvio.texto || '' : junto
+      ? (escrito ? escrito.slice(0, Math.max(0, MAX_TEXTO - junto.sis.href.length - 1)) + '\n' : '') + junto.sis.href
+      : escrito.slice(0, MAX_TEXTO);
     const pendentes = reenvio ? reenvio._pendentes || [] : st.pendentes.slice();
     if (!conversaId || (!texto && !pendentes.length) || ehAvisos(conv(conversaId))) return;
     // a resposta: a citada vai junto (e a barra sai); no "Tentar de novo", a mesma de antes
@@ -1576,6 +1665,7 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
       m = { id, conversa_id: conversaId, autor: eu, texto: texto || null, anexos: pendentes.map(p => ({ nome: p.nome, tamanho: p.tamanho, tipo: p.tipo })), criada_em: new Date().toISOString(), apagada_em: null, responde_a: respondeA, _enviando: true, _pendentes: pendentes };
       st.msgs.push(m);
       ta.value = ''; ajustar(); st.pendentes = []; desenharPendentes(); fecharEmojis(); st.respondendo = null; desenharRespondendo();
+      st.junto = null; desenharJunto();
       pararDeDigitar();
     } else { m._enviando = true; m._erro = null; }
     desenharMensagens({ fim: true });
@@ -1812,6 +1902,7 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
     }
     else if (k === 'reagir-mais') { const id = alvo.dataset.id; st.reagindo = null; desenharMensagens(); abrirEmojis({ para: id, teclado: ev.detail === 0 }); }
     else if (k === 'nao-responder') desistirDeResponder({ foco: true });
+    else if (k === 'sem-junto') { st.junto = null; desenharJunto(); ta.focus({ preventScroll: true }); try { ctl.anunciar('A tarefa não vai mais junto.'); } catch (e) { /* sem leitor */ } }
     else if (k === 'ir-citada') irParaMensagem(alvo.dataset.id);
     else if (k === 'antigas') {
       const primeira = st.msgs.find(m => !m._enviando && !m._erro);
