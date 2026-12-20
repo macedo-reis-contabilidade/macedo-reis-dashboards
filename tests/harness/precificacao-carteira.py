@@ -94,7 +94,10 @@ CONFIG = [{'id': 'cfa', 'cliente_id': CA, 'valor_base': 300, 'dia_vencimento': 1
     {'id': 'cfc', 'cliente_id': CC, 'valor_base': 100, 'dia_vencimento': 10, 'canal': 'whatsapp', 'contato_envio': '', 'destino': '', 'responsavel': '', 'ativo': True},
     {'id': 'cff', 'cliente_id': CF, 'valor_base': 400, 'dia_vencimento': 10, 'canal': 'whatsapp', 'contato_envio': '', 'destino': '', 'responsavel': '', 'ativo': True}]
 PARCELAS = [{'id': 'ca1', 'natureza': 'receita', 'fornecedor_cliente_nome': 'Oficina de Teste', 'total': 900, 'data_vencimento': D(-20), 'categorias': [{'nome': 'HONORÁRIOS MENSAIS'}]},
-    {'id': 'ca2', 'natureza': 'receita', 'fornecedor_cliente_nome': 'Oficina de Teste', 'total': 250, 'data_vencimento': D(-10), 'categorias': [{'nome': 'SERVIÇOS EXTRAS'}]}]
+    {'id': 'ca2', 'natureza': 'receita', 'fornecedor_cliente_nome': 'Oficina de Teste', 'total': 250, 'data_vencimento': D(-10), 'categorias': [{'nome': 'SERVIÇOS EXTRAS'}]},
+    # a parcela de um acordo com a categoria do honorário, vencendo depois da mensalidade (20/12/2026): não é o de hoje
+    {'id': 'ca0', 'natureza': 'receita', 'fornecedor_cliente_nome': 'Oficina de Teste', 'total': 150, 'data_vencimento': D(-5), 'categorias': [{'nome': 'HONORÁRIOS MENSAIS'}],
+     'descricao': '2/3 - Venda 99 2/3'}]
 TAREFAS = [{'id': 'tx' + str(i), 'cliente_id': CA, 'origem': 'avulsa' if i < 2 else 'recorrente', 'titulo': 'TAREFA TESTE', 'status': 'concluida', 'setor': 'fiscal', 'responsavel': 'Thalia',
     'prazo': D(-5), 'created_at': (datetime.datetime.now() - datetime.timedelta(days=10)).isoformat()} for i in range(5)]
 REVISOES = [{'id': 'rv-f', 'cliente_id': CF, 'respostas': {'A1': 'MERCADO DE TESTE LTDA', 'A10': 'Simples Nacional', 'A12B': 400}, 'resultado': None, 'honorario_sugerido': 520, 'honorario_atual': 400,
@@ -181,7 +184,7 @@ def main():
         ok('R$ 650' in la and '+117%' in la, f'o piso do motor com a diferença ({la!r})')
         ok('2 avulsas' in la, 'as tarefas dos últimos 90 dias, com as avulsas')
         lb = txt(linha(CB))
-        ok('R$ 900' in lb and 'Conta Azul' in lb, f'sem boleto, o honorário do Conta Azul pelo nome do cliente (sem os extras) ({lb!r})')
+        ok('R$ 900' in lb and 'Conta Azul' in lb, f'sem boleto, o honorário do Conta Azul pelo nome do cliente (sem os extras e sem a parcela de um acordo, que vence depois) ({lb!r})')
         lc, ld = txt(linha(CC)), txt(linha(CD))
         ok('plano MEI' in lc and 'R$ 100' in lc, f'o MEI: hoje pelo boleto, o plano na aba MEI ({lc!r})')
         ok('sem cobrança no sistema' in ld and 'Revisar' in ld, f'sem cobrança nenhuma ({ld!r})')

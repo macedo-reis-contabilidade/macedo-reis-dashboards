@@ -353,9 +353,12 @@
     // o que mais pesa no preço (14/11/2026): o motor refeito com cada opção, com a faixa de baixo e a de cima do
     // faturamento e sem cada quantidade
     import { pesoDasPerguntas, cruciais, temPeso, tituloDoPeso } from './assets/js/precificacao-peso.js';
-    import { respostasDoSistema, regimesDasQuestoes, ehMei, honorarioDeHoje, parcelasDeHonorario, parcelaDoCliente, faltamResponder, ultimaPorCliente, mesesDaVigencia,
+    import { respostasDoSistema, regimesDasQuestoes, ehMei, faltamResponder, ultimaPorCliente, mesesDaVigencia,
       mesesLivres, mesBR, diferenca, SITUACOES, rotuloSituacao, FONTES, aplicarReajusteAgora, referenciaDaLinha, pagaMenosQueOMotor, resumoDaCarteira,
       ultimaDeclaracaoPorCliente, ordenarCarteira, proximaOrdem, ordemValida } from './assets/js/precificacao-carteira.js';
+    // o honorário de hoje (20/12/2026): a mensalidade do Conta Azul (fora a parcela de um parcelamento), a pessoa pelo documento
+    // do adicional anual ou pelo nome sem ambiguidade; sem ela, o boleto e a base
+    import { mensalidadesDoContaAzul, pessoasDasEmpresas, mensalidadeDaPessoa, honorarioAtual } from './assets/js/honorario-hoje.js';
     import { SOCIOS, nomePorEmail } from './assets/js/equipe.js';
     // os planos do MEI pro WhatsApp (24/11/2026): as duas imagens (os planos com o recomendado e a lista completa) e a mensagem
     import { abrirPlanosMei } from './assets/js/mei-planos-janela.js';
@@ -1714,7 +1717,7 @@
         // os 14 meses do Domínio que a precificação usa: o de hoje, o passado e os 12 de antes deles
         const desdeDominio = (() => { const [a, m] = hoje.slice(0, 7).split('-').map(Number); const t = a * 12 + (m - 1) - 13; return Math.floor(t / 12) + '-' + String(t % 12 + 1).padStart(2, '0'); })();
         const tudo = async montar => { const { data, error } = await supabase.todasLinhas(montar); if (error) throw error; return data || []; };
-        const [clis, socs, vincs, obrF, frs, regs, rts, cobM, cobC, revs, tars, parcelas, rcs, doms] = await Promise.all([
+        const [clis, socs, vincs, obrF, frs, regs, rts, cobM, cobC, revs, tars, parcelas, rcs, doms, ligs] = await Promise.all([
           emLotes(l => supabase.from('clientes').select('id, nome_principal, nome_fantasia, documento, tipo_pessoa, regime_tributario, natureza_juridica, cnae_principal, data_abertura, logradouro, numero, bairro, cidade, uf, cep, telefone_principal').in('id', l)),
           emLotes(l => supabase.from('socios').select('cliente_id').in('cliente_id', l)),
           emLotes(l => supabase.from('cliente_obrigacoes').select('cliente_id, obrigacao_id').eq('ativo', true).in('cliente_id', l)),
@@ -1727,7 +1730,7 @@
           tudo(() => supabase.from('revisoes_honorario').select('*').order('id')),
           tudo(() => supabase.from('tarefas').select('cliente_id, origem').gte('created_at', dia(-90)).not('cliente_id', 'is', null).order('id')),
           // o Conta Azul, só os sócios leem (a regra é do banco); sem ele, fica o boleto
-          tudo(() => supabase.from('ca_parcelas').select('natureza, fornecedor_cliente_nome, total, data_vencimento, categorias').eq('natureza', 'receita')
+          tudo(() => supabase.from('ca_parcelas').select('id, natureza, fornecedor_cliente_id, fornecedor_cliente_nome, descricao, total, data_vencimento, data_competencia, categorias').eq('natureza', 'receita')
             .gte('data_vencimento', dia(-120)).lte('data_vencimento', dia(5)).order('id')).catch(() => []),
           // o faturamento do PGDAS, que a ponte da Receita lê (a última declaração com os 12 meses); sem ela, a Reforma
           emLotes(l => supabase.todasLinhas(() => supabase.from('receita_pgdas').select('id, cliente_id, competencia, receita_mes, receita_12_meses').not('receita_12_meses', 'is', null).in('cliente_id', l).order('id'))).catch(() => []),
@@ -1735,14 +1738,17 @@
           // desde 05/11/2026, o faturamento (o do PGDAS vem antes) — de 50 em 50 clientes, que os 14 meses de 100 passariam
           // das 1.000 linhas de uma leitura
           emLotes(l => supabase.from('dominio_mensal').select('cliente_id, competencia, funcionarios_ativos, admissoes, desligamentos, afastados, pro_labore, notas_saida, notas_entrada, receita_bruta, receita_simples')
-            .gte('competencia', desdeDominio).in('cliente_id', l), 50).catch(() => [])
+            .gte('competencia', desdeDominio).in('cliente_id', l), 50).catch(() => []),
+          // a pessoa do Conta Azul de cada empresa, pelo CNPJ ou o CPF (a ligação que o adicional anual fez); sem ela, vale o nome
+          tudo(() => supabase.from('ca_vendas_lancadas').select('id, cliente_id, ca_cliente_id').not('cliente_id', 'is', null).neq('situacao', 'erro').order('id')).catch(() => [])
         ]);
         const porCli = lista => { const m = new Map(); lista.forEach(x => { const a = m.get(x.cliente_id) || []; a.push(x); m.set(x.cliente_id, a); }); return m; };
         const mSoc = porCli(socs), mVinc = porCli(vincs), mFr = porCli(frs), mReg = porCli(regs), mRt = porCli(rts), mCobM = porCli(cobM), mCobC = porCli(cobC), mTar = porCli(tars), mDom = porCli(doms);
         const nomeObr = new Map(obrF.map(o => [o.id, o.nome]));
         const ultima = ultimaPorCliente(revs);
         const mRc = ultimaDeclaracaoPorCliente(rcs);
-        const prep = parcelasDeHonorario(parcelas);
+        const mensais = mensalidadesDoContaAzul(parcelas);
+        const pessoaDe = pessoasDasEmpresas(clis, mensais, ligs);
         const regQ = regimesDasQuestoes(obrigacoes);
         const cliMap = new Map(clis.map(c => [c.id, c]));
         const ate = dia(5);
@@ -1752,7 +1758,7 @@
           const boletos = (mCobM.get(c.id) || []).sort((a, b) => String(b.competencia).localeCompare(String(a.competencia)));
           const cfgs = (mCobC.get(c.id) || []).filter(x => x.ativo !== false);
           const base = cfgs.reduce((m, x) => Math.max(m, Number(x.valor_base) || 0), 0);
-          const hojeH = honorarioDeHoje({ boleto: boletos[0] || null, base, contaAzul: parcelaDoCliente(c, prep, ate) });
+          const hojeH = honorarioAtual({ mensalidade: mensalidadeDaPessoa(mensais, pessoaDe.get(c.id), ate), boletos, base });
           const dados = { cliente: c, socios: (mSoc.get(c.id) || []).length, obrigacoes: (mVinc.get(c.id) || []).map(v => nomeObr.get(v.obrigacao_id)).filter(Boolean),
             fatorR: (mFr.get(c.id) || []).length > 0, regularizacoes: (mReg.get(c.id) || []).map(r => r.status), reforma: (mRt.get(c.id) || [])[0] || null,
             carteira: { sistemas: k.sistemas, ramo: k.ramo }, hoje: hojeH, receita: mRc.get(c.id) || null, dominio: mDom.get(c.id) || null };
