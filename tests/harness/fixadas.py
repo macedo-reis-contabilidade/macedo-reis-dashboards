@@ -104,7 +104,7 @@ def main():
         ok(f[0] == ['t', 'Recentes'] and [x[1] for x in f[1:]] == ['integracao-dominio.html', 'fiscal-destda.html', 'dp-folha.html', f'clientes/editar.html?id={ID}'],
            f'sem nada fixado: "Recentes" e as 4 abertas por último ({[x[1] if x[0] == "i" else x for x in f]})')
         ok(all(x[3] is False and x[4] == 'false' and x[5] == 'Fixar no Painel' and not x[6] for x in f[1:]), 'cada pílula com o alfinete, não pressionado ("Fixar no Painel")')
-        lbl = p.get_attribute('#pnRecentes .rec-item >> nth=1 >> button.rec-fixar', 'aria-label')
+        lbl = p.get_attribute('#pnRecentes .rec-pilula >> nth=1 >> button.rec-fixar', 'aria-label')
         ok(lbl == 'Fixar no Painel: Conferência SEDIF/DeSTDA', f'o alfinete diz de quem é ({lbl!r})')
 
         print('2. O alfinete fixa')
@@ -117,13 +117,13 @@ def main():
            f'e sai das recentes, que seguem com as outras ({[x[1] if x[0] == "i" else x[1] for x in f]})')
         ativo = p.evaluate('() => [document.activeElement.className, document.activeElement.dataset.fixar]')
         ok(ativo == ['rec-fixar', 'fiscal-destda.html'], f'o foco segue no alfinete dela ({ativo})')
-        linha = p.evaluate("""() => { const t = [...document.querySelectorAll('#pnRecentes .rec-faixa-t')], i = document.querySelector('#pnRecentes .rec-item.fixa');
+        linha = p.evaluate("""() => { const t = [...document.querySelectorAll('#pnRecentes .rec-faixa-t')], i = document.querySelector('#pnRecentes .rec-pilula.fixa');
           return [Math.round(t[0].getBoundingClientRect().top), Math.round(t[1].getBoundingClientRect().top), Math.round(t[1].getBoundingClientRect().left), Math.round(t[0].getBoundingClientRect().left), Math.round(i.getBoundingClientRect().bottom)]; }""")
         ok(linha[1] > linha[4] and linha[2] == linha[3], f'as recentes começam noutra linha, alinhadas com as fixadas ({linha})')
         ok(guardadas(p) == [{'p': 'fiscal-destda.html'}], f'fica guardada neste navegador ({guardadas(p)})')
-        titulo = p.get_attribute('#pnRecentes .rec-item.fixa a.rec-chip', 'title')
+        titulo = p.get_attribute('#pnRecentes .rec-pilula.fixa a.rec-chip', 'title')
         ok(titulo == 'Fixada no Painel', f'a pílula fixada diz que é fixada, sem a hora ({titulo!r})')
-        p.reload(); p.wait_for_selector('#pnRecentes .rec-item.fixa', timeout=8000)
+        p.reload(); p.wait_for_selector('#pnRecentes .rec-pilula.fixa', timeout=8000)
         f = faixa(p)
         ok(f[0] == ['t', 'Fixadas'] and f[1][1] == 'fiscal-destda.html', 'depois de recarregar, igual')
 
@@ -174,7 +174,7 @@ def main():
         q.keyboard.press('Escape'); q.close()
 
         print('6. Outra aba fixou')
-        p.reload(); p.wait_for_selector('#pnRecentes .rec-item', timeout=8000)
+        p.reload(); p.wait_for_selector('#pnRecentes .rec-pilula', timeout=8000)
         antes = [x[1] for x in faixa(p) if x[0] == 'i' and x[3]]
         q = abrir(cx, base, 'integracao-receita.html', '.tb-busca')
         buscar(q, 'fixar'); q.keyboard.press('Enter'); q.wait_for_selector('.bu-feito:not([hidden])', timeout=4000)
@@ -186,7 +186,7 @@ def main():
         print('7. Com 6 fixadas')
         seis = [{'p': h} for h in ('dp-tarefas.html', 'dp-admissoes.html', 'dp-rescisoes.html', 'fiscal-tarefas.html', 'fiscal-obrigacoes.html', 'financeiro-boletos.html')]
         cx = contexto(b, erros=erros, antes=f"try {{ if (!sessionStorage.getItem('semeado')) {{ localStorage.setItem({json.dumps(FIXAS)}, {json.dumps(json.dumps(seis))}); localStorage.setItem({json.dumps(RECENTES)}, JSON.stringify([{{ p: 'dp-folha.html', em: Date.now() }}])); sessionStorage.setItem('semeado', '1'); }} }} catch (e) {{}}")
-        p = abrir(cx, base, 'index.html', '#pnRecentes .rec-item')
+        p = abrir(cx, base, 'index.html', '#pnRecentes .rec-pilula')
         f = faixa(p)
         rec = [x for x in f if x[0] == 'i' and not x[3]]
         ok(len([x for x in f if x[0] == 'i' and x[3]]) == 6 and rec and rec[0][1] == 'dp-folha.html' and rec[0][6] is True and 'Já são 6 fixadas' in rec[0][5],
@@ -205,11 +205,11 @@ def main():
             for largura in (390, 360):
                 cx = contexto(b, largura=largura, altura=800, tema=tema, erros=erros,
                               antes=f"try {{ localStorage.setItem({json.dumps(FIXAS)}, {json.dumps(json.dumps(seis[:3] + [{'p': 'clientes/editar.html', 'id': ID, 'nome': 'PADARIA DO TESTE COM UM NOME BEM COMPRIDO PRA CORTAR LTDA'}]))}); localStorage.setItem({json.dumps(RECENTES)}, JSON.stringify([{{ p: 'dp-folha.html', em: Date.now() }}, {{ p: 'fiscal-destda.html', em: Date.now() - 1000 }}])) }} catch (e) {{}}")
-                p = abrir(cx, base, 'index.html', '#pnRecentes .rec-item')
-                larg = p.evaluate('() => [document.documentElement.scrollWidth, innerWidth, Math.max(...[...document.querySelectorAll("#pnRecentes .rec-item")].map(e => e.getBoundingClientRect().right))]')
+                p = abrir(cx, base, 'index.html', '#pnRecentes .rec-pilula')
+                larg = p.evaluate('() => [document.documentElement.scrollWidth, innerWidth, Math.max(...[...document.querySelectorAll("#pnRecentes .rec-pilula")].map(e => e.getBoundingClientRect().right))]')
                 ok(larg[0] <= larg[1] and larg[2] <= larg[1], f'{tema}, {largura}px: nada passa da largura ({larg})')
                 if tema == 'claro' and largura == 390:
-                    pin = p.evaluate("() => { const b = document.querySelector('#pnRecentes .rec-item.fixa button.rec-fixar'); return [getComputedStyle(b).color, getComputedStyle(b.querySelector('svg')).fill]; }")
+                    pin = p.evaluate("() => { const b = document.querySelector('#pnRecentes .rec-pilula.fixa button.rec-fixar'); return [getComputedStyle(b).color, getComputedStyle(b.querySelector('svg')).fill]; }")
                     ok(pin[0] == pin[1], f'o alfinete da fixada cheio, na cor dele ({pin})')
                 p.close(); cx.close()
 

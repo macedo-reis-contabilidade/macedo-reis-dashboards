@@ -231,7 +231,7 @@ function chipDaFaixa(doc, item) {
 const ALFINETE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6l-1 6 3.5 3.5V15h-11v-1.5L10 10 9 4z"/><path d="M12 15v5.5"/></svg>';
 // a pílula com o alfinete do lado (fixar ou tirar)
 function itemDaFaixa(doc, item, { cheia = false } = {}) {
-  const w = elemento(doc, 'span', 'rec-item' + (item.fixa ? ' fixa' : ''));
+  const w = elemento(doc, 'span', 'rec-pilula' + (item.fixa ? ' fixa' : ''));
   const a = chipDaFaixa(doc, item);
   a.dataset.chave = chaveDoItem(item);
   const b = elemento(doc, 'button', 'rec-fixar');
