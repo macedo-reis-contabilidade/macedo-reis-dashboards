@@ -196,7 +196,7 @@ def main():
         ok(o and o[-1][0] == 'Procurar "Trocar a SENHA" na Ajuda' and o[-1][3] == '/ajuda.html?q=Trocar%20a%20SENHA', f'os espaços a mais saem ({o[-1] if o else None})')
         nota = p.inner_text('.bu-nota') if p.is_visible('.bu-nota') else ''
         so_ajuda = [x for x in o if not x[0].startswith('Procurar ')] == []
-        ok(not so_ajuda or 'Nenhuma tela nem empresa' in nota, f'sem tela nem empresa, o aviso diz ({nota!r})')
+        ok(not so_ajuda or 'Nenhuma tela, empresa ou tarefa' in nota, f'sem tela nem empresa, o aviso diz ({nota!r})')
         p.keyboard.press('ArrowUp')
         with p.expect_navigation(timeout=8000):
             p.keyboard.press('Enter')
@@ -234,6 +234,46 @@ def main():
             larg = p.evaluate('() => [document.documentElement.scrollWidth, innerWidth]')
             ok(larg[0] <= larg[1], f'{tema}: nada passa da largura com a busca aberta ({larg})')
             p.close(); cx.close()
+
+        print('8b. As tarefas abertas')
+        cx = contexto(b, erros=erros)
+        p = abrir(cx, base, 'index.html')
+        p.keyboard.press('Control+k'); p.wait_for_timeout(150)
+        digitar(p, 'conferir'); p.wait_for_timeout(250)
+        g = grupos(p); o = opcoes(p)
+        tar = [x for x in o if x[3].startswith('/agenda.html?tarefa=')]
+        ok(any(x.startswith('Tarefas abertas') for x in g) and tar and tar[0][0] == 'Conferir boletos do dia' and tar[0][1] == 'vence hoje · Samuel',
+           f'"conferir": as tarefas abertas, a de quem entrou primeiro ({g}, {tar[:2]})')
+        ok(all(x[0] in ('Conferir boletos do dia', 'Conferir notas de entrada') for x in tar) and sum(1 for x in tar if x[0] == 'Conferir notas de entrada') == 3
+           and any(x[1] == 'vence hoje · EMPRESA EXEMPLO LTDA · Thalia' for x in tar), f'com a empresa e quem cuida ({tar})')
+        digitar(p, 'emissao extratos'); p.wait_for_timeout(150)
+        tar = [x for x in opcoes(p) if x[3].startswith('/agenda.html?tarefa=')]
+        ok([x[3] for x in tar] == ['/agenda.html?tarefa=t81', '/agenda.html?tarefa=t82'] and tar[0][1].startswith('atrasada desde'),
+           f'sem acento, sem a concluída, a atrasada primeiro ({tar})')
+        alerta = p.eval_on_selector_all('#buLista .bu-op .bu-alerta', 'els => els.map(e => [e.textContent, getComputedStyle(e).color === getComputedStyle(document.documentElement).getPropertyValue("--err").trim() || getComputedStyle(e).color])')
+        ok(len(alerta) == 1 and alerta[0][0].startswith('atrasada desde'), f'o "atrasada desde" em destaque, só na atrasada ({alerta})')
+        digitar(p, 'teste'); p.wait_for_timeout(150)
+        g = grupos(p)
+        ok(any(x.startswith('Tarefas abertas · 6 de ') for x in g), f'muitas: as 6 primeiras, e o total no título ({g})')
+        digitar(p, 'agro alteracao'); p.wait_for_timeout(150)
+        tar = [x for x in opcoes(p) if x[3].startswith('/agenda.html?tarefa=')]
+        ok([x[3] for x in tar] == ['/agenda.html?tarefa=t64'], f'pela empresa e pelo título ({tar})')
+        idx = [x[3] for x in opcoes(p)].index('/agenda.html?tarefa=t64')
+        for _ in range(idx): p.keyboard.press('ArrowDown')
+        with p.expect_navigation(timeout=8000):
+            p.keyboard.press('Enter')
+        p.wait_for_selector('#detOverlay.is-open', timeout=8000)
+        ok(p.input_value('#dTituloInp') == 'Alteração contratual', f'o Enter abre a tarefa na Agenda ({p.input_value("#dTituloInp")!r})')
+        p.close(); cx.close()
+        cx = contexto(b, erros=erros, antes="window.__mockErroTabela = { tarefas: 'Failed to fetch' };")
+        p = abrir(cx, base, 'dp.html')
+        p.keyboard.press('Control+k'); p.wait_for_timeout(150)
+        digitar(p, 'conferir'); p.wait_for_timeout(300)
+        nota = p.inner_text('.bu-nota') if p.is_visible('.bu-nota') else ''
+        ok('Não consegui ler as tarefas' in nota and not any(x.startswith('Tarefas') for x in grupos(p)), f'as tarefas que não leem: o aviso, e nada de "nenhuma" ({nota!r})')
+        digitar(p, 'boletos'); p.wait_for_timeout(150)
+        ok(opcoes(p)[0][0] == 'Boletos', 'e as telas seguem')
+        p.close(); cx.close()
 
         print('9. As ações')
         cx = contexto(b, erros=erros, antes="window.__eventosBusca = []; ['mr:tarefas-mudaram', 'mr:abrir-aba'].forEach(n => window.addEventListener(n, e => window.__eventosBusca.push({ n, d: e.detail || null })));")

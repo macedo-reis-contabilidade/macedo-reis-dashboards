@@ -3,7 +3,8 @@
 // teste dele (tests/cliente-cadastro.test.mjs); a tela, no tests/harness/busca-geral.py.
 // Rodar com: node tests/busca-geral.test.mjs
 import { readFileSync, existsSync } from 'node:fs';
-import { catalogoDeTelas, acharTelas, recentesDaBusca, normalizar, TELAS_DO_PAINEL, PALAVRAS, ACOES, acharAcoes, setorDaPagina, textoDoCriado, acaoDeFixar, fixasDaBusca } from '../assets/js/busca-geral.js';
+import { catalogoDeTelas, acharTelas, recentesDaBusca, normalizar, TELAS_DO_PAINEL, PALAVRAS, ACOES, acharAcoes, setorDaPagina, textoDoCriado, acaoDeFixar, fixasDaBusca,
+  acharTarefas, linhaDaTarefa, textoDoPrazo, hojeEmBrasilia, MIN_TAREFA } from '../assets/js/busca-geral.js';
 import { PAINEIS } from '../assets/js/modulos.js';
 
 const RAIZ = new URL('../', import.meta.url);
@@ -118,6 +119,35 @@ chk('uma tarefa', textoDoCriado('tarefa', 1) === 'Tarefa criada.');
 chk('uma por empresa', textoDoCriado('tarefa', 3) === '3 tarefas criadas, uma por empresa.');
 chk('a rotina e a recorrente', textoDoCriado('rotina', 1) === 'Rotina criada.' && textoDoCriado('recorrente', 1) === 'Tarefa recorrente criada.' && textoDoCriado('recorrente', 2) === '2 tarefas recorrentes criadas, uma por empresa.');
 chk('sem o número, uma', textoDoCriado('tarefa') === 'Tarefa criada.');
+
+console.log('as tarefas abertas (20/12/2026)');
+const H = '2026-12-22';
+chk('o prazo em palavras', textoDoPrazo('2026-12-10', H) === 'atrasada desde 10/12' && textoDoPrazo('2026-12-22', H) === 'vence hoje' && textoDoPrazo('2026-12-23', H) === 'vence amanhã'
+  && textoDoPrazo('2026-12-24', H) === 'vence em 24/12' && textoDoPrazo('2027-01-05', H) === 'vence em 05/01/2027' && textoDoPrazo(null, H) === 'sem prazo' && textoDoPrazo('x', H) === 'sem prazo');
+chk('amanhã na virada do ano', textoDoPrazo('2027-01-01', '2026-12-31') === 'vence amanhã');
+chk('hoje em Brasília: 23h de lá ainda é o mesmo dia (2h em Londres)', hojeEmBrasilia(new Date('2026-12-23T02:00:00Z')) === '2026-12-22' && hojeEmBrasilia(new Date('2026-12-23T03:00:00Z')) === '2026-12-23');
+const TT = [
+  { id: 't1', titulo: 'Conferir notas de entrada', prazo: '2026-12-22', responsavel: 'Thalia', status: 'pendente', clientes: { nome_principal: 'EMPRESA EXEMPLO LTDA' } },
+  { id: 't2', titulo: 'Conferir boletos do dia', prazo: '2026-12-22', responsavel: 'Samuel', status: 'pendente', clientes: null },
+  { id: 't3', titulo: 'EMISSÃO DE EXTRATOS (TESTE)', prazo: '2026-12-02', responsavel: 'Adaini', status: 'em_andamento' },
+  { id: 't4', titulo: 'Alteração contratual', prazo: null, responsavel: 'Ambos', status: 'pendente', clientes: { nome_principal: '12.345.678 JOÃO DA SILVA', nome_fantasia: 'AGRO JOÃO' } },
+  { id: 't5', titulo: 'Conferir o que já foi', prazo: '2026-12-01', responsavel: 'Thalia', status: 'concluida' },
+  { id: 't6', titulo: 'Conferir notas de saída', prazo: '2026-12-01', responsavel: 'Thalia', status: 'pendente' },
+];
+const ids2 = r => r.itens.map(t => t.id).join();
+chk('as de quem entrou primeiro, depois pelo prazo (a concluída não)', ids2(acharTarefas(TT, 'conferir', { eu: 'Samuel' })) === 't2,t6,t1', acharTarefas(TT, 'conferir', { eu: 'Samuel' }));
+chk('sem acento e pelo começo das palavras', ids2(acharTarefas(TT, 'emissao extr')) === 't3' && ids2(acharTarefas(TT, 'EXTRATOS teste')) === 't3' && !acharTarefas(TT, 'missao').total);
+chk('pela empresa (a razão social e o fantasia) e por quem cuida', ids2(acharTarefas(TT, 'agro alteracao')) === 't4' && ids2(acharTarefas(TT, 'silva')) === 't4' && ids2(acharTarefas(TT, 'adaini')) === 't3');
+chk('"Ambos" conta como do sócio', ids2(acharTarefas(TT.concat([{ id: 't7', titulo: 'Alteração do endereço', prazo: '2026-12-20', responsavel: 'Thalia', status: 'pendente' }]), 'alteracao', { eu: 'Samuel', socio: true })) === 't4,t7');
+chk(`menos de ${MIN_TAREFA} letras: nada`, !acharTarefas(TT, 'co').total && !acharTarefas(TT, ' c o ').total && !acharTarefas(TT, '').total && !acharTarefas(null, 'conferir').total);
+const lim = acharTarefas(TT, 'conferir', { limite: 2 });
+chk('até o limite, com o total', lim.itens.length === 2 && lim.total === 3);
+const ln = linhaDaTarefa(TT[0], H), ln4 = linhaDaTarefa(TT[3], H);
+chk('a linha: abre a tarefa na Agenda, com o prazo, a empresa e quem cuida', ln.href === 'agenda.html?tarefa=t1' && ln.nome === 'Conferir notas de entrada' && ln.det === 'vence hoje · EMPRESA EXEMPLO LTDA · Thalia', ln);
+chk('a empresa sem o CNPJ do MEI na frente; sem prazo', ln4.det === 'sem prazo · JOÃO DA SILVA · Ambos', ln4);
+chk('a atrasada leva o prazo no alerta (o vermelho da tela); a de hoje, não', linhaDaTarefa({ id: 'x', titulo: 'T', prazo: '2026-12-01' }, H).alerta === 'atrasada desde 01/12' && ln.alerta === '' && ln4.alerta === '');
+chk('sem responsável, diz', linhaDaTarefa({ id: 'x', titulo: 'T', prazo: null, responsavel: null }, H).det === 'sem prazo · sem responsável');
+chk('o id vai no endereço sem quebrar', linhaDaTarefa({ id: 'a b&c', titulo: 'T' }, H).href === 'agenda.html?tarefa=a%20b%26c');
 
 console.log(falhas ? `\n${falhas} FALHA(S)` : '\nTudo certo.');
 process.exit(falhas ? 1 : 0);

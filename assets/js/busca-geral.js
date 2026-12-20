@@ -16,7 +16,9 @@
 //     da tela; criada, o aviso embaixo e o "mr:tarefas-mudaram"), as atrasadas e os avisos do vigia (o assistente), o chat
 //     da equipe, o tema e a senha. A tarefa nova também aparece sem nada digitado, depois das abertas por último;
 //   - as fixadas (20/12/2026, recentes.js): sem nada digitado, as telas e as fichas fixadas no Painel vêm primeiro; e a
-//     ação "Fixar esta tela no Painel" (ou "Tirar", ou "esta empresa", na ficha), achada por "fixar", "atalho", "painel".
+//     ação "Fixar esta tela no Painel" (ou "Tirar", ou "esta empresa", na ficha), achada por "fixar", "atalho", "painel";
+//   - as tarefas abertas (20/12/2026, acharTarefas): pelo título, pela empresa e por quem cuida, sem acento, com 3 letras
+//     ou mais; as de quem entrou primeiro, depois pelo prazo; o clique abre a tarefa na Agenda (agenda.html?tarefa=).
 // As setas andam, o Enter abre (com o Ctrl, em outra aba), o Esc fecha; o clique é um link de verdade (o botão do meio e
 // o Ctrl+clique abrem em outra aba). A busca só lê: quem grava é o formulário da tarefa nova. O que vem do banco (o nome da
 // empresa) entra como texto.
@@ -27,7 +29,7 @@
 import { PAINEIS } from './modulos.js';
 import { lerRecentes, FICHA, textoDoQuando, paginaDe, lerFixas, alternarFixa, telaDaFaixa, chaveDoItem, MAX_FIXAS } from './recentes.js';
 import { acharNoCadastro, detalheDoCadastro, nomeDoCadastro, carregarCadastro } from './cliente-cadastro.js';
-import { nomePorEmail } from './equipe.js';
+import { nomePorEmail, SOCIOS } from './equipe.js';
 
 const RAIZ = new URL('../../', import.meta.url);   // a raiz do site (este arquivo mora em assets/js/)
 
@@ -171,6 +173,59 @@ export function textoDoCriado(tipo, n) {
   return k === 1 ? 'Tarefa criada.' : k + ' tarefas criadas, uma por empresa.';
 }
 
+// ---------- as tarefas abertas (20/12/2026) ----------
+// o que se lê: as tarefas que não estão concluídas (umas 600), com a empresa, uma vez por tela (de novo depois de 5 minutos
+// ou de uma tarefa mudar); procurar é aqui, sem acento, pelo começo de cada palavra
+export const CAMPOS_TAREFAS = 'id, titulo, prazo, responsavel, setor, status, clientes(nome_principal, nome_fantasia)';
+export const MIN_TAREFA = 3;
+const TAREFAS_VALEM_MS = 5 * 60 * 1000;
+// o dia de hoje em Brasília ('AAAA-MM-DD'), como o prazo das tarefas
+export function hojeEmBrasilia(agora = new Date()) {
+  try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(agora); }
+  catch (e) { const d = agora; return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+}
+const maisUmDia = ymd => { const d = new Date(ymd + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); };
+// o prazo em palavras: "atrasada desde 10/12", "vence hoje", "vence amanhã", "vence em 24/12" (com o ano, se for outro), "sem prazo"
+export function textoDoPrazo(prazo, hoje) {
+  const p = String(prazo || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(p)) return 'sem prazo';
+  const dm = p.slice(8, 10) + '/' + p.slice(5, 7) + (p.slice(0, 4) !== String(hoje).slice(0, 4) ? '/' + p.slice(0, 4) : '');
+  if (p < hoje) return 'atrasada desde ' + dm;
+  if (p === hoje) return 'vence hoje';
+  if (p === maisUmDia(hoje)) return 'vence amanhã';
+  return 'vence em ' + dm;
+}
+const empresaDaTarefa = t => nomeDoCadastro(t && t.clientes) || '';
+// as tarefas que batem: cada palavra digitada é o começo de uma palavra do título, da empresa (a razão social e o fantasia)
+// ou de quem cuida; as de quem entrou primeiro ("Ambos" é dos sócios), depois a de prazo mais antigo (a sem prazo por
+// último); até `limite`, com o total
+export function acharTarefas(tarefas, digitado, { eu = '', socio = false, limite = 6 } = {}) {
+  const q = normalizar(digitado);
+  if (q.replace(/ /g, '').length < MIN_TAREFA) return { itens: [], total: 0 };
+  const qs = q.split(' ');
+  const minha = t => { const r = normalizar(t.responsavel); return (eu && r === normalizar(eu)) || (socio && r === 'ambos') ? 0 : 1; };
+  const achadas = (tarefas || []).filter(t => {
+    if (!t || t.status === 'concluida') return false;
+    const c = t.clientes || {};
+    const ws = normalizar([t.titulo, c.nome_principal, c.nome_fantasia, t.responsavel].filter(Boolean).join(' ')).split(' ');
+    return qs.every(p => ws.some(w => w.startsWith(p)));
+  });
+  achadas.sort((a, b) => minha(a) - minha(b) || (a.prazo ? 0 : 1) - (b.prazo ? 0 : 1)
+    || String(a.prazo || '').localeCompare(String(b.prazo || '')) || String(a.titulo || '').localeCompare(String(b.titulo || ''), 'pt-BR'));
+  return { itens: achadas.slice(0, limite), total: achadas.length };
+}
+// a linha da tarefa na busca: o título e, embaixo, o prazo, a empresa e quem cuida; a atrasada leva o prazo em `alerta`
+// (na tela, em vermelho: é estado)
+export function linhaDaTarefa(t, hoje) {
+  const prazo = textoDoPrazo(t.prazo, hoje);
+  return {
+    href: 'agenda.html?tarefa=' + encodeURIComponent(t.id),
+    nome: String(t.titulo || '(sem título)'),
+    det: [prazo, empresaDaTarefa(t), t.responsavel || 'sem responsável'].filter(Boolean).join(' · '),
+    alerta: prazo.startsWith('atrasada') ? prazo : '',
+  };
+}
+
 // sem nada digitado: as telas da busca e as fichas abertas por último, sem a tela de agora (nem a ficha de agora) e sem
 // as fixadas (`sem`, as chaves do chaveDoItem), que vêm antes
 export function recentesDaBusca(lista, catalogo, { aqui = null, aquiId = null, n = 6, sem = null } = {}) {
@@ -227,12 +282,15 @@ export function iniciarBusca({ supabase = null, email = '' } = {}) {
   }
   const acoes = document.querySelector('.topbar-actions');
   if (!acoes || acoes.querySelector('.tb-busca')) return null;
-  const ctx = { supabase, email, catalogo: catalogoDeTelas(), dados: null, lendo: false, erro: false };
+  const ctx = { supabase, email, catalogo: catalogoDeTelas(), dados: null, lendo: false, erro: false,
+    tarefas: null, tarefasEm: 0, lendoTarefas: false, erroTarefas: false };
+  // a tarefa que muda (aqui ou noutra parte da tela) vale ler de novo na próxima busca
+  window.addEventListener('mr:tarefas-mudaram', () => { ctx.tarefasEm = 0; });
   const atalho = ehMac() ? '⌘K' : 'Ctrl K';
   const b = criar('button', 'tb-busca');
   b.type = 'button';
-  b.title = 'Buscar uma tela, uma empresa ou uma ação (' + (ehMac() ? '⌘K' : 'Ctrl+K') + ')';
-  b.setAttribute('aria-label', 'Buscar uma tela, uma empresa ou uma ação');
+  b.title = 'Buscar uma tela, uma empresa, uma tarefa ou uma ação (' + (ehMac() ? '⌘K' : 'Ctrl+K') + ')';
+  b.setAttribute('aria-label', 'Buscar uma tela, uma empresa, uma tarefa ou uma ação');
   b.setAttribute('aria-keyshortcuts', 'Control+K Meta+K');
   b.setAttribute('aria-haspopup', 'dialog');
   b.innerHTML = LUPA;
@@ -256,21 +314,21 @@ function montar(ctx) {
   const caixa = criar('div', 'bu-caixa');
   caixa.setAttribute('role', 'dialog');
   caixa.setAttribute('aria-modal', 'true');
-  caixa.setAttribute('aria-label', 'Buscar uma tela, uma empresa ou uma ação');
+  caixa.setAttribute('aria-label', 'Buscar uma tela, uma empresa, uma tarefa ou uma ação');
   const topo = criar('div', 'bu-topo');
   const lupa = criar('span', 'bu-lupa');
   lupa.innerHTML = LUPA;
   const input = criar('input');
   input.type = 'search';
   input.id = 'buBusca';
-  input.placeholder = 'Uma tela, uma empresa ou uma ação (nova tarefa, tema, senha…)';
+  input.placeholder = 'Uma tela, uma empresa, uma tarefa ou uma ação (nova tarefa, tema…)';
   input.autocomplete = 'off';
   input.spellcheck = false;
   input.setAttribute('role', 'combobox');
   input.setAttribute('aria-autocomplete', 'list');
   input.setAttribute('aria-expanded', 'true');
   input.setAttribute('aria-controls', 'buLista');
-  input.setAttribute('aria-label', 'Buscar uma tela, uma empresa ou uma ação');
+  input.setAttribute('aria-label', 'Buscar uma tela, uma empresa, uma tarefa ou uma ação');
   const fecharB = criar('button', 'bu-fechar', 'Fechar');
   fecharB.type = 'button';
   fecharB.setAttribute('data-janela-fechar', '');
@@ -394,6 +452,7 @@ function abrir(ctx) {
   desenhar(ctx);
   ui.input.focus();
   lerEmpresas(ctx);
+  lerTarefas(ctx);
 }
 
 function fechar(devolverFoco = true) {
@@ -413,6 +472,22 @@ function lerEmpresas(ctx) {
     .then(d => { ctx.dados = d; ctx.erro = false; })
     .catch(() => { ctx.erro = true; })
     .finally(() => { ctx.lendo = false; if (ui && !ui.ov.hidden) desenhar(ctx); });
+}
+
+// as tarefas abertas, uma vez por tela; de novo depois de 5 minutos ou de uma tarefa mudar (a leitura que falhou, na
+// próxima vez que a busca abre)
+function lerTarefas(ctx) {
+  const sb = ctx.supabase;
+  if (!sb || ctx.lendoTarefas || (ctx.tarefas && Date.now() - ctx.tarefasEm < TAREFAS_VALEM_MS)) return;
+  ctx.lendoTarefas = true;
+  const consulta = () => sb.from('tarefas').select(CAMPOS_TAREFAS).neq('status', 'concluida').order('id');
+  Promise.resolve(typeof sb.todasLinhas === 'function' ? sb.todasLinhas(consulta) : consulta())
+    .then(r => {
+      if (!r || r.error) { ctx.erroTarefas = true; return; }
+      ctx.tarefas = r.data || []; ctx.tarefasEm = Date.now(); ctx.erroTarefas = false;
+    })
+    .catch(() => { ctx.erroTarefas = true; })
+    .finally(() => { ctx.lendoTarefas = false; if (ui && !ui.ov.hidden) desenhar(ctx); });
 }
 
 // o item da Ajuda: a busca da Ajuda com o que foi digitado (até 80 letras no endereço)
@@ -470,6 +545,11 @@ function desenhar(ctx) {
       const emp = acharNoCadastro(ctx.dados.lista, q, { naCarteira: ctx.dados.naCarteira, limite: 6 });
       if (emp.length) grupos.push({ titulo: 'Empresas', itens: emp.map(c => ({ href: FICHA + '?id=' + c.id, nome: nomeDoCadastro(c), det: detalheDoCadastro(c, ctx.dados.naCarteira) || 'Ficha da empresa' })) });
     }
+    if (ctx.tarefas) {
+      const tar = acharTarefas(ctx.tarefas, q, { eu: nomePorEmail(ctx.email || ''), socio: SOCIOS.includes(String(ctx.email || '').toLowerCase()), limite: 6 });
+      const hoje = hojeEmBrasilia();
+      if (tar.itens.length) grupos.push({ titulo: 'Tarefas abertas' + (tar.total > tar.itens.length ? ' · ' + tar.itens.length + ' de ' + tar.total : ''), itens: tar.itens.map(t => linhaDaTarefa(t, hoje)) });
+    }
   }
   const achou = grupos.reduce((n, g) => n + g.itens.length, 0);
   // por último, sempre: o que foi digitado na busca da Ajuda (ajuda.html?q=), pra "como troco a senha" ter onde ir
@@ -495,7 +575,13 @@ function desenhar(ctx) {
       if (it.acao) a.dataset.acao = it.acao;
       if (it.semLink) a.dataset.semLink = '1';
       a.append(criar('span', 'bu-n', it.nome));
-      if (it.det) a.append(criar('span', 'bu-d', it.det));
+      if (it.det) {
+        const d = criar('span', 'bu-d');
+        // a parte que é estado (a tarefa atrasada) em vermelho; o resto, como sempre
+        if (it.alerta && it.det.startsWith(it.alerta)) d.append(criar('span', 'bu-alerta', it.alerta), it.det.slice(it.alerta.length));
+        else d.textContent = it.det;
+        a.append(d);
+      }
       grupo.append(a);
       ui.itens.push({ ...it, url: a.href });
     }
@@ -509,13 +595,16 @@ function desenhar(ctx) {
   // o que dizer embaixo: como usar, o que ainda está lendo ou por que não achou
   let texto = '';
   if (!temTexto) {
-    if (!recentes) texto = 'Digite o nome de uma tela (Boletos, 13º, Fator R…), de uma empresa (o nome, o fantasia ou o CNPJ) ou uma ação (nova tarefa, tema, senha…).';
-  } else if (ctx.lendo) {
-    texto = achou ? 'Ainda lendo o cadastro das empresas…' : 'Procurando…';
-  } else if (ctx.erro || !ctx.supabase) {
-    texto = 'Não consegui ler o cadastro das empresas agora: só as telas.' + (achou ? '' : ' Nenhuma tela com esse nome.');
+    if (!recentes) texto = 'Digite o nome de uma tela (Boletos, 13º, Fator R…), de uma empresa (o nome, o fantasia ou o CNPJ), uma tarefa aberta (o título, a empresa ou quem cuida) ou uma ação (nova tarefa, tema, senha…).';
+  } else if (ctx.lendo || ctx.lendoTarefas) {
+    texto = achou ? 'Ainda lendo o cadastro e as tarefas…' : 'Procurando…';
+  } else if (ctx.erro || ctx.erroTarefas || !ctx.supabase) {
+    // a leitura que falhou não vira "nenhuma": diz o que não deu pra ler, e o resto segue
+    const semEmp = ctx.erro || !ctx.supabase, semTar = ctx.erroTarefas || !ctx.supabase;
+    texto = 'Não consegui ler ' + (semEmp && semTar ? 'o cadastro das empresas nem as tarefas' : semEmp ? 'o cadastro das empresas' : 'as tarefas')
+      + ' agora: só ' + (semEmp && semTar ? 'as telas' : semEmp ? 'as telas e as tarefas' : 'as telas e as empresas') + '.' + (achou ? '' : ' Nada com esse nome no resto.');
   } else if (!achou) {
-    texto = 'Nenhuma tela nem empresa com "' + q.trim().slice(0, 60) + '".';
+    texto = 'Nenhuma tela, empresa ou tarefa aberta com "' + q.trim().slice(0, 60) + '".';
   }
   ui.nota.textContent = texto;
   ui.nota.hidden = !texto;
