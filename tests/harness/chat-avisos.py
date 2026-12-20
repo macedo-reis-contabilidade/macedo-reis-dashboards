@@ -2,7 +2,7 @@
 coisas, as que interessam mesmo, e podendo silenciar"): a conversa "Avisos do sistema" (um grupo só da pessoa, chave
 'avisos|<e-mail>', que o banco cria no primeiro aviso — chat_avisar, gatilhos nas tarefas) na lista com o sininho e as não
 lidas; aberta, só pra ler (no lugar da caixa, a nota; sem "Responder" nem o nome de quem mandou), com o botão de cada aviso
-(só tela do sistema: o endereço de fora não vira botão) e o menu só com o silenciar; a outra conversa volta a ter a caixa; o
+(só tela do sistema: o endereço de fora não vira botão) e o menu sem as pessoas e o nome do grupo; a outra conversa volta a ter a caixa; o
 aviso que chega com o painel fechado mostra o recado com o botão dele, que abre a tela (a Agenda com a tarefa aberta, pelo
 link ?tarefa=); com a tela atrás, o aviso do Windows; silenciada, nada; e a conversa que nasce com o primeiro aviso aparece
 com o número certo (1, não 2) e um aviso só, com o botão — nas duas ordens em que o tempo real pode entregar a conversa e a
@@ -131,7 +131,8 @@ def main():
         ok(lido == MENSAGENS[3]['criada_em'], f'leu até o último aviso (o balão sem número) ({lido})')
         p.click('[data-ch="menu"]')
         itens = p.eval_on_selector_all('.ch-menu .ch-menu-item', 'bs => bs.map(b => b.textContent)')
-        ok(itens == ['Silenciar (sem bipe nem aviso do Windows)'], f'o menu: só o silenciar (nada de pessoas nem nome do grupo) ({itens})')
+        ok(itens == ['Fixar no alto da lista', 'Marcar como não lida', 'Silenciar (sem bipe nem aviso do Windows)'],
+           f'o menu: fixar, marcar como não lida e silenciar (nada de pessoas nem nome do grupo) ({itens})')
         p.keyboard.press('Escape')
 
         # 3) a outra conversa volta a ter a caixa

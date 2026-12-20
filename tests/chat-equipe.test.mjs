@@ -7,14 +7,15 @@
 // painel, os usados por último, o emoji no lugar do cursor e a mensagem só de emoji; desde 07/12/2026, o catálogo do painel
 // (assets/js/emojis.js: os grupos do WhatsApp, até o Emoji 12, sem as bandeiras de países, a busca em português) e as reações
 // (a reação válida, trocar e tirar, juntas por emoji e quem reagiu); desde 20/12/2026, a mensagem que vira tarefa (o título,
-// o prazo escrito no fim, a descrição, quem cuida e o setor, e o aviso depois de criar). Rodar com: node tests/chat-equipe.test.mjs
+// o prazo escrito no fim, a descrição, quem cuida e o setor, e o aviso depois de criar), as conversas fixadas no alto e as
+// marcadas como não lidas (a ordem da lista, a lista guardada, o limite e o total do balão). Rodar com: node tests/chat-equipe.test.mjs
 import { nomeDe, iniciais, outroDa, tituloDaConversa, previaDaUltima, horaDaLista, rotuloDoDia, linkificar, tamanhoBR, nomeSeguro, caminhoDoArquivo,
   conferirArquivos, ehImagem, linhasDaLista, vistoPor, textoDoVisto, naoLidasTotal, ehCelular, textoDoAviso, comoAvisar, esperaDoAviso, LIMITE_ARQUIVO,
   BIPE, esperaParaReligar, diagnosticoDosAvisos, rotuloDosAvisos,
   linkDoDrive, enviarMensagem, apagarMensagem, conversaDe, recentesCom, lerRecentes, inserirNoTexto, soEmojis, MAX_RECENTES, MAX_TEXTO,
   trechoDaCitada, quemDaCitada, MAX_TRECHO, ehAvisos, acaoDoAviso, TITULO_AVISOS,
   REACOES_RAPIDAS, reacaoValida, reacaoNova, resumoDasReacoes, quemReagiu,
-  tarefaDaMensagem, cortarTitulo, textoDaTarefaFeita, MAX_TITULO_TAREFA } from '../assets/js/chat-equipe.js';
+  tarefaDaMensagem, cortarTitulo, textoDaTarefaFeita, MAX_TITULO_TAREFA, lerIds, alternarFixada, MAX_FIXADAS } from '../assets/js/chat-equipe.js';
 import { textoDoDia } from '../assets/js/busca-geral.js';
 import { feriado } from '../assets/js/rescisao-datas.js';
 import { GRUPOS, nomeDoEmoji, buscarEmojis, MAIOR_EMOJI as MAX_EMOJI } from '../assets/js/emojis.js';
@@ -47,6 +48,25 @@ const linhas = linhasDaLista([ESC, G, D], [EU, TH, VI, AD], EU);
 chk('a ordem: as conversas pela última mensagem, depois quem ainda não tem conversa a dois comigo, por nome',
   linhas.map(l => l.conversa ? l.conversa.conversa_id : l.pessoa).join() === ['d1', 'g1', 'e1', AD, VI].join(), JSON.stringify(linhas.map(l => l.conversa ? l.conversa.conversa_id : l.nome)));
 chk('o total do balão: sem as silenciadas', naoLidasTotal([D, G, ESC]) === 2 && naoLidasTotal([]) === 0 && naoLidasTotal([{ nao_lidas: -3 }]) === 0);
+
+console.log('As fixadas no alto e as marcadas como não lidas (20/12/2026):');
+const comFixadas = linhasDaLista([ESC, G, D], [EU, TH, VI, AD], EU, ['e1', 'sumiu', 'g1', 'e1']);
+chk('as fixadas vêm antes de tudo, na ordem delas (a fixada por último primeiro), sem repetir; a que não existe mais não aparece; o resto como sempre',
+  comFixadas.map(l => (l.conversa ? l.conversa.conversa_id : l.pessoa) + (l.fixada ? '*' : '')).join() === ['e1*', 'g1*', 'd1', AD, VI].join(), JSON.stringify(comFixadas.map(l => l.conversa ? l.conversa.conversa_id : l.nome)));
+chk('sem fixadas, a lista de sempre', linhasDaLista([ESC, G, D], [EU, TH, VI, AD], EU, []).map(l => l.conversa ? l.conversa.conversa_id : l.pessoa).join() === ['d1', 'g1', 'e1', AD, VI].join());
+chk('a lista guardada: só ids de texto, sem repetir, até o limite; o que não é lista vira nada',
+  JSON.stringify(lerIds('["a","b","a",3,"","' + 'x'.repeat(81) + '","c"]')) === '["a","b","c"]' && lerIds('{"a":1}').length === 0 && lerIds('nada').length === 0
+  && lerIds(null).length === 0 && lerIds(JSON.stringify(['a', 'b', 'c', 'd']), 2).join() === 'a,b');
+const fx = alternarFixada(['a', 'b'], 'c');
+chk('fixar: entra no começo', fx.fixada && fx.lista.join() === 'c,a,b', JSON.stringify(fx));
+const tira = alternarFixada(['a', 'b', 'c'], 'b');
+chk('tirar: sai da lista, o resto na mesma ordem', !tira.fixada && !tira.cheia && tira.lista.join() === 'a,c', JSON.stringify(tira));
+const cheia = alternarFixada(['a', 'b', 'c'], 'd');
+chk('cheia (' + MAX_FIXADAS + '): não entra, a lista fica, e diz por quê', MAX_FIXADAS === 3 && cheia.cheia && !cheia.fixada && cheia.lista.join() === 'a,b,c', JSON.stringify(cheia));
+const comSaida = alternarFixada(['a', 'saiu', 'c'], 'd', id => id !== 'saiu');
+chk('a fixada de uma conversa que não é mais minha não ocupa lugar (e sai da lista)', comSaida.fixada && comSaida.lista.join() === 'd,a,c', JSON.stringify(comSaida));
+chk('o total do balão com a marcada como não lida: 1 por conversa sem mensagem nova; com nova, vale o número; a silenciada não conta',
+  naoLidasTotal([D, G, ESC], ['e1']) === 3 && naoLidasTotal([D, G, ESC], ['d1']) === 2 && naoLidasTotal([D, G, ESC], ['g1']) === 2 && naoLidasTotal([ESC], ['e1', 'e1']) === 1);
 
 console.log('As mensagens:');
 const esc = linkificar(escapeHtml('veja https://drive.google.com/x?a=1&b=2, e <script>alert(1)</script> javascript:alert(1)'));

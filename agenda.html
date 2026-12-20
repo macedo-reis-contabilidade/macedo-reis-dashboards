@@ -574,19 +574,19 @@
 
       <div class="ag-toolbar">
         <div class="ag-nav">
-          <button type="button" id="agHoje" class="ag-hoje-btn" title="Hoje (tecla H)" aria-keyshortcuts="H">Hoje</button>
-          <button type="button" id="agPrev" title="Anterior (seta pra esquerda)" aria-label="Anterior" aria-keyshortcuts="ArrowLeft"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
-          <button type="button" id="agNext" title="Próximo (seta pra direita)" aria-label="Próximo" aria-keyshortcuts="ArrowRight"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+          <button type="button" id="agHoje" class="ag-hoje-btn" title="Hoje (tecla H)" aria-keyshortcuts="H" data-atalho="Voltar pra hoje">Hoje</button>
+          <button type="button" id="agPrev" title="Anterior (seta pra esquerda)" aria-label="Anterior" aria-keyshortcuts="ArrowLeft" data-atalho="O dia, a semana ou o mês anterior"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+          <button type="button" id="agNext" title="Próximo (seta pra direita)" aria-label="Próximo" aria-keyshortcuts="ArrowRight" data-atalho="O dia, a semana ou o mês seguinte"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
         </div>
         <div class="ag-views" role="group" aria-label="Visão">
-          <button type="button" class="ag-view-btn is-active" data-view="dia" aria-pressed="true" title="Dia (tecla D)" aria-keyshortcuts="D">Dia</button>
-          <button type="button" class="ag-view-btn" data-view="semana" aria-pressed="false" title="Semana (tecla S)" aria-keyshortcuts="S">Semana</button>
-          <button type="button" class="ag-view-btn" data-view="mes" aria-pressed="false" title="Mês (tecla M)" aria-keyshortcuts="M">Mês</button>
+          <button type="button" class="ag-view-btn is-active" data-view="dia" aria-pressed="true" title="Dia (tecla D)" aria-keyshortcuts="D" data-atalho="A visão Dia">Dia</button>
+          <button type="button" class="ag-view-btn" data-view="semana" aria-pressed="false" title="Semana (tecla S)" aria-keyshortcuts="S" data-atalho="A visão Semana">Semana</button>
+          <button type="button" class="ag-view-btn" data-view="mes" aria-pressed="false" title="Mês (tecla M)" aria-keyshortcuts="M" data-atalho="A visão Mês">Mês</button>
         </div>
         <label class="ag-busca">
           <span class="ag-sr">Buscar tarefa ou cliente em qualquer data</span>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-          <input type="text" id="agBusca" class="input" placeholder="Buscar tarefa ou cliente em qualquer data" autocomplete="off" title="Buscar (tecla /)" aria-keyshortcuts="/">
+          <input type="text" id="agBusca" class="input" placeholder="Buscar tarefa ou cliente em qualquer data" autocomplete="off" title="Buscar (tecla /)" aria-keyshortcuts="/" data-atalho="Buscar uma tarefa ou uma empresa em qualquer data">
         </label>
         <select id="fSetor" class="select" aria-label="Setor"><option value="">Todos os setores</option></select>
         <select id="fResp" class="select" aria-label="Responsável"><option value="">Todos os responsáveis</option></select>
@@ -600,7 +600,7 @@
       <div class="ag-anotar-linha" id="agAnotarLinha" hidden>
         <form class="ag-anotar" id="agAnotar" novalidate>
           <span class="ag-anotar-mais" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></span>
-          <input type="text" id="agAnotarTxt" class="ag-anotar-in" maxlength="300" autocomplete="off" enterkeyhint="done" placeholder="Anotar uma tarefa pra hoje" aria-label="Anotar uma tarefa pra hoje" aria-keyshortcuts="N" aria-describedby="agAnotarVivo" title="Pra anotar noutro dia, escreva a data no fim: amanhã, sexta, dia 28, 15/01">
+          <input type="text" id="agAnotarTxt" class="ag-anotar-in" maxlength="300" autocomplete="off" enterkeyhint="done" placeholder="Anotar uma tarefa pra hoje" aria-label="Anotar uma tarefa pra hoje" aria-keyshortcuts="N" data-atalho="Anotar uma tarefa (a data no fim do texto vira o prazo: sexta, dia 28, 15/01)" aria-describedby="agAnotarVivo" title="Pra anotar noutro dia, escreva a data no fim: amanhã, sexta, dia 28, 15/01">
           <!-- a data escrita no fim do texto (20/12/2026, data-no-texto.js): "Ligar pro contador sexta" vai pra sexta -->
           <span class="ag-anotar-quebra" aria-hidden="true"></span>
           <span class="ag-anotar-data" id="agAnotarData" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17"/></svg><span id="agAnotarDataTxt"></span><button type="button" class="ag-anotar-sem" id="agAnotarSemData" aria-label="Não usar a data" title="Não usar a data">×</button></span>

@@ -92,7 +92,10 @@ console.log('fixar a tela no Painel (20/12/2026)');
 chk('sem a tela que dá pra fixar, a ação não aparece', !acharAcoes('fixar').length && !acharAcoes('painel').length);
 const fixarTela = acharAcoes('fixar', { fixar: { ficha: false, fixada: false, cheia: false } });
 chk('"fixar": Fixar esta tela no Painel', ids(fixarTela) === 'fixar' && fixarTela[0].nome === 'Fixar esta tela no Painel' && /alto do Painel central/.test(fixarTela[0].det), fixarTela);
-chk('"atalho" e "painel" também', ids(acharAcoes('atalho', { fixar: { fixada: false } })) === 'fixar' && ids(acharAcoes('painel', { fixar: { fixada: false } })) === 'fixar');
+chk('"atalho" e "painel" também ("atalho" acha também os do teclado)', ids(acharAcoes('atalho', { fixar: { fixada: false } })) === 'teclado|fixar' && ids(acharAcoes('painel', { fixar: { fixada: false } })) === 'fixar',
+  ids(acharAcoes('atalho', { fixar: { fixada: false } })));
+chk('os atalhos do teclado: por "teclas", "teclado" e "atalhos", em qualquer tela (20/12/2026)', ids(acharAcoes('teclas')) === 'teclado' && ids(acharAcoes('teclado')) === 'teclado'
+  && ids(acharAcoes('atalhos')) === 'teclado' && acharAcoes('teclas')[0].nome === 'Atalhos do teclado', ids(acharAcoes('atalhos')));
 chk('já fixada: Tirar esta tela do Painel, também por "tirar"', acharAcoes('tirar', { fixar: { fixada: true } })[0].nome === 'Tirar esta tela do Painel');
 chk('na ficha: esta empresa', acaoDeFixar({ ficha: true, fixada: false }).nome === 'Fixar esta empresa no Painel' && acaoDeFixar({ ficha: true, fixada: true }).nome === 'Tirar esta empresa do Painel');
 chk('cheia: diz que falta tirar uma', /já são 6 fixadas/.test(acaoDeFixar({ fixada: false, cheia: true }).det));

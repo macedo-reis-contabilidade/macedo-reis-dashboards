@@ -141,6 +141,8 @@ export const ACOES = [
   { id: 'chat', nome: 'Chat da equipe', det: 'as conversas do escritório', palavras: 'mensagens conversas recado beep', href: '' },
   { id: 'tema', nome: '', det: 'as cores do sistema, neste navegador', palavras: 'tema cores claro escuro modo noturno', href: '' },
   { id: 'senha', nome: 'Trocar a minha senha', det: 'a senha de entrar no sistema', palavras: 'mudar alterar', href: '' },
+  // a lista dos atalhos do teclado (20/12/2026, atalhos-teclado.js; a tecla ? também abre)
+  { id: 'teclado', nome: 'Atalhos do teclado', det: 'as teclas de qualquer tela e as desta (a tecla ? também abre)', palavras: 'teclas tecla atalho atalhos ajuda', href: '' },
   // só na tela que pode ser fixada (fixarAqui): o nome e o que acontece vêm de acaoDeFixar
   { id: 'fixar', nome: '', det: '', palavras: 'fixar fixa atalho atalhos painel favorito favoritos tirar desafixar soltar', href: '' },
 ];
@@ -526,6 +528,7 @@ async function fazer(id, ctx) {
   if (id === 'atrasadas') return pedir('mr:revisar-atrasadas', {}, 'agenda.html');
   if (id === 'vigia') return pedir('mr:ver-vigia', {}, 'index.html?vigia=meus');
   if (id === 'chat') return pedir('mr:abrir-aba', { aba: 'equipe' }, null);
+  if (id === 'teclado') { try { (await import('./atalhos-teclado.js')).abrirAtalhos(); } catch (e) { /* sem a lista */ } return; }
   if (id === 'fixar') {
     const f = fixarAqui(ctx);
     if (!f) return;

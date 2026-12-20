@@ -319,6 +319,24 @@ html.com-busca { overflow: hidden; }
 .bu-feito-a:focus-visible { outline: 2px solid var(--brand-light); outline-offset: 2px; border-radius: 4px; }
 .bu-feito-a:disabled { opacity: .5; cursor: default; text-decoration: none; }
 .bu-feito[hidden] { display: none; }
+/* os atalhos do teclado (20/12/2026, assets/js/atalhos-teclado.js): a tecla ? abre a lista; o que a tela declara no
+   aria-keyshortcuts entra em "Nesta tela" */
+.tk-ov { position: fixed; inset: 0; z-index: 8650; background: var(--overlay); display: flex; justify-content: center; align-items: flex-start; padding: max(12vh, 16px) max(16px, env(safe-area-inset-right, 0px)) 16px max(16px, env(safe-area-inset-left, 0px)); }
+.tk-ov[hidden] { display: none; }
+.tk-caixa { width: 100%; max-width: 480px; max-height: 100%; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); overflow: hidden; }
+.tk-topo { display: flex; align-items: center; gap: 10px; padding: 12px 12px 12px 18px; border-bottom: 1px solid var(--border-soft); flex: none; }
+.tk-topo h2 { flex: 1; min-width: 0; margin: 0; font: 600 1rem/1.3 var(--font-body); color: var(--text); }
+.tk-fechar { flex: none; border: 1px solid var(--border); background: transparent; color: var(--text-muted); border-radius: 7px; font: inherit; font-size: 0.78rem; padding: 5px 9px; cursor: pointer; }
+.tk-fechar:hover { color: var(--text); border-color: var(--line-strong); }
+.tk-fechar:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tk-corpo { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 4px 18px 16px; }
+.tk-gt { margin: 12px 0 6px; font: 600 0.78rem/1.3 var(--font-body); color: var(--text-dim); }
+.tk-lista { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.tk-item { display: grid; grid-template-columns: minmax(84px, max-content) minmax(0, 1fr); gap: 4px 14px; align-items: baseline; }
+.tk-item dt { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+.tk-item dd { margin: 0; min-width: 0; font-size: 0.88rem; line-height: 1.4; color: var(--text-2); }
+.tk-item kbd { display: inline-block; min-width: 1.7em; padding: 1px 6px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 6px; background: var(--surface-2); color: var(--text); font: 600 0.78rem/1.5 var(--font-body); text-align: center; }
+.tk-mais { font-size: 0.72rem; color: var(--text-dim); }
 @media print { .bu-feito { display: none !important; } }
 /* a barra do alto no celular (19/12/2026): a marca, o tema, o nome de quem entrou e o Sair numa linha só, sem a tela
    inteira rolar de lado. Até 560 px o nome encurta com reticências e, até 480 px, fica só a inicial (o clique segue
@@ -1370,6 +1388,11 @@ a.as-botao-link { text-decoration:underline; text-underline-offset:2px; }
 .ch-n { flex:none; min-width:18px; height:18px; padding:0 5px; border-radius:9px; background:var(--sol-forte); color:var(--sol-tinta); font:700 10.5px/18px var(--font-body); text-align:center; box-sizing:border-box; }
 .ch-mudo { flex:none; color:var(--text-muted); display:inline-flex; opacity:.7; }
 .ch-mudo svg { width:13px; height:13px; }
+/* a conversa fixada no alto (o alfinete no champanhe, o que é pessoal, como as fixadas do Painel) e a marcada como não
+   lida (o ponto no lugar do número), 20/12/2026 */
+.ch-fixa { flex:none; color:var(--sol); display:inline-flex; }
+.ch-fixa svg { width:13px; height:13px; }
+.ch-n.ch-n-marca { min-width:0; width:12px; height:12px; padding:0; border-radius:50%; }
 .ch-carregando { padding:14px 10px; font-size:12.5px; color:var(--text-muted); }
 .ch-achadas { padding:4px 6px 10px; border-top:1px solid var(--line); }
 .ch-achadas[hidden] { display:none; }

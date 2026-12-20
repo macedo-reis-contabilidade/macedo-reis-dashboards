@@ -175,13 +175,38 @@ export function linkDoDrive(link) {
     return u.protocol === 'https:' && ['drive.google.com', 'docs.google.com'].includes(u.hostname) && !u.username && !u.password && !u.port ? u.href : null;
   } catch (e) { return null; }
 }
-// a lista: as conversas pela última mensagem; quem ainda não tem conversa a dois comigo vem depois, em ordem de nome
-export function linhasDaLista(convs, pessoas, eu) {
+// a lista: as conversas pela última mensagem; quem ainda não tem conversa a dois comigo vem depois, em ordem de nome. As
+// fixadas no alto (20/12/2026) vêm antes de tudo, na ordem da lista delas (a fixada por último primeiro), com fixada: true
+export function linhasDaLista(convs, pessoas, eu, fixadas = []) {
   const lista = [...(convs || [])].sort((a, b) => String(b.ultima_em || '').localeCompare(String(a.ultima_em || '')));
+  const porId = new Map(lista.map(c => [c.conversa_id, c]));
+  const noAlto = [...new Set(fixadas || [])].filter(id => porId.has(id));
   const comConversa = new Set(lista.filter(c => c.tipo === 'direta').map(c => outroDa(c, eu)).filter(Boolean));
   const sem = (pessoas || []).filter(e => e && e !== eu && !comConversa.has(e)).map(e => ({ pessoa: e, nome: nomeDe(e) }))
     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
-  return [...lista.map(c => ({ conversa: c })), ...sem];
+  return [...noAlto.map(id => ({ conversa: porId.get(id), fixada: true })), ...lista.filter(c => !noAlto.includes(c.conversa_id)).map(c => ({ conversa: c })), ...sem];
+}
+// as conversas fixadas no alto e as marcadas como não lidas (20/12/2026, o que ficou pra depois do "mais alegria"): listas
+// de ids guardadas neste navegador, por pessoa (mr_chat_fixadas:<e-mail>, mr_chat_marcadas:<e-mail>). A marcada não mexe
+// no lido do banco: quem mandou segue vendo o "Visto" (no WhatsApp também), e ela some quando a conversa é aberta de novo
+export const MAX_FIXADAS = 3;
+export function lerIds(texto, max = 50) {
+  let v;
+  try { v = JSON.parse(texto || '[]'); } catch (e) { return []; }
+  if (!Array.isArray(v)) return [];
+  const ids = [];
+  for (const x of v) {
+    if (typeof x === 'string' && x && x.length <= 80 && !ids.includes(x)) ids.push(x);
+    if (ids.length >= max) break;
+  }
+  return ids;
+}
+// fixar ou tirar: a fixada entra no começo; cheia (as que ainda existem), não entra e diz por quê
+export function alternarFixada(fixadas, id, existe = () => true) {
+  const lista = (fixadas || []).filter(x => x !== id);
+  if (lista.length < (fixadas || []).length) return { lista, fixada: false };
+  if (lista.filter(existe).length >= MAX_FIXADAS) return { lista: fixadas || [], fixada: false, cheia: true };
+  return { lista: [id, ...lista.filter(existe)], fixada: true };
 }
 // quem já leu a mensagem (o "visto"): quem participa, menos quem mandou
 export function vistoPor(msg, membros) {
@@ -198,8 +223,12 @@ export function textoDoVisto(msg, membros, conversa) {
   const nomes = quem.map(nomeDe);
   return 'Visto por ' + (nomes.length === 1 ? nomes[0] : nomes.slice(0, -1).join(', ') + ' e ' + nomes[nomes.length - 1]);
 }
-// o total do balão: as não lidas das conversas que não estão silenciadas
-export const naoLidasTotal = convs => [...(convs || [])].reduce((n, c) => n + (c && !c.silenciada ? Math.max(0, c.nao_lidas || 0) : 0), 0);
+// o total do balão: as não lidas das conversas que não estão silenciadas; a marcada como não lida, sem mensagem nova,
+// conta 1 (20/12/2026: é o lembrete de voltar a ela)
+export const naoLidasTotal = (convs, marcadas = []) => {
+  const m = new Set(marcadas || []);
+  return [...(convs || [])].reduce((n, c) => n + (c && !c.silenciada ? (Math.max(0, c.nao_lidas || 0) || (m.has(c.conversa_id) ? 1 : 0)) : 0), 0);
+};
 // celular ou tablet: sem aviso nenhum (o aviso é só no computador)
 export function ehCelular(nav = typeof navigator !== 'undefined' ? navigator : null, mm = typeof matchMedia === 'function' ? matchMedia : null) {
   const ua = String((nav && nav.userAgent) || '');
@@ -471,6 +500,7 @@ const ICONE = {
   mais: SVG('<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>'),
   sino: SVG('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>'),
   sinoMudo: SVG('<path d="M13.73 21a2 2 0 0 1-3.46 0M18.63 13A17.89 17.89 0 0 1 18 8M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14M18 8a6 6 0 0 0-9.33-5M1 1l22 22"/>'),
+  alfinete: SVG('<path d="M9 4h6l-1 6 3.5 3.5V15h-11v-1.5L10 10 9 4z"/><path d="M12 15v5.5"/>'),
   grupo: SVG('<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>'),
   arquivo: SVG('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>'),
   x: SVG('<path d="M18 6L6 18M6 6l12 12"/>'),
@@ -587,7 +617,7 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
   const conv = id => st.convs.get(id) || null;
   const minhaConversaCom = email => [...st.convs.values()].find(c => c.tipo === 'direta' && outroDa(c, eu) === email) || null;
   function contar() {
-    const n = naoLidasTotal(st.convs.values());
+    const n = naoLidasTotal(st.convs.values(), marcadas());
     try { ctl.contador(n); } catch (e) { /* sem balão */ }
     // o número no título da aba do navegador, como o Beep piscando
     const base = document.title.replace(/^\(\d+\+?\)\s/, '');
@@ -614,6 +644,12 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
       });
     }
     st.pronto = true;
+    // a fixada e a marcada de conversa que não é mais minha (saí do grupo) saem das listas guardadas
+    if (st.convs.size) {
+      const tem = id => st.convs.has(id), f = fixadas(), mk = marcadas();
+      if (f.some(id => !tem(id))) gravarIds(CHAVE_FIXADAS, f.filter(tem));
+      if (mk.some(id => !tem(id))) gravarIds(CHAVE_MARCADAS, mk.filter(tem));
+    }
     if (st.aberta && !st.convs.has(st.aberta)) { st.aberta = null; if (st.vista === 'conversa' || st.vista === 'grupo') st.vista = 'lista'; guardarAba(); }
     desenharLista(); contar();
     if (st.aberta && st.vista === 'conversa') { desenharCabecalho(); if (vendo(st.aberta) && (conv(st.aberta) || {}).nao_lidas) recarregarAberta(); }
@@ -652,6 +688,16 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
   const gravarLocal = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* sem armazenamento */ } };
   try { localStorage.removeItem('mr_chat_som:' + eu); } catch (e) { /* sem armazenamento */ }
   const somLigado = () => lerLocal(CHAVE_BIPE) !== 'nao';
+  // as fixadas no alto da lista e as marcadas como não lidas (20/12/2026): só neste navegador; a outra aba acompanha
+  const CHAVE_FIXADAS = 'mr_chat_fixadas:' + eu, CHAVE_MARCADAS = 'mr_chat_marcadas:' + eu;
+  const fixadas = () => lerIds(lerLocal(CHAVE_FIXADAS), MAX_FIXADAS * 4);
+  const marcadas = () => lerIds(lerLocal(CHAVE_MARCADAS));
+  const gravarIds = (k, ids) => gravarLocal(k, JSON.stringify(ids));
+  function tirarMarca(id) {
+    const mk = marcadas();
+    if (mk.includes(id)) { gravarIds(CHAVE_MARCADAS, mk.filter(x => x !== id)); contar(); }
+  }
+  window.addEventListener('storage', ev => { if (ev.key === CHAVE_FIXADAS || ev.key === CHAVE_MARCADAS) { desenharLista(); contar(); } });
   // uma aba avisa por mensagem: quem chega primeiro marca (a da frente não espera; as outras esperam um pouco)
   async function reivindicar(id, atraso) {
     if (atraso) await espera(atraso);
@@ -837,8 +883,8 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
   function desenharLista() {
     if (!st.pronto && !st.erro) { ul.innerHTML = '<li class="ch-carregando">Abrindo o chat…</li>'; return; }
     if (st.erro && !st.convs.size) { ul.innerHTML = '<li class="ch-carregando">' + escapeHtml(st.erro) + ' <button type="button" class="as-botao as-botao-link" data-ch="tentar">Tentar de novo</button></li>'; return; }
-    const termo = normal(st.busca);
-    const linhas = linhasDaLista([...st.convs.values()], st.pessoas, eu).filter(l => {
+    const termo = normal(st.busca), marc = new Set(marcadas());
+    const linhas = linhasDaLista([...st.convs.values()], st.pessoas, eu, fixadas()).filter(l => {
       if (!termo) return true;
       const c = l.conversa;
       const nomes = c ? [tituloDaConversa(c, eu), ...(c.membros || []).map(nomeDe)] : [l.nome];
@@ -851,13 +897,17 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
       }
       const c = l.conversa, titulo = tituloDaConversa(c, eu), o = outroDa(c, eu);
       const online = o ? st.online.has(o) : false, n = c.nao_lidas || 0, atual = st.aberta === c.conversa_id && st.vista !== 'lista';
+      // marcada como não lida, sem mensagem nova: o ponto no lugar do número (com mensagem nova, vale o número)
+      const marcada = !n && marc.has(c.conversa_id);
       const previa = previaDaUltima(c, eu);
-      return '<li><button type="button" class="ch-linha' + (n ? ' ch-tem-novas' : '') + (atual ? ' ch-atual' : '') + '" data-conversa="' + escapeHtml(c.conversa_id) + '"'
-        + (atual ? ' aria-current="true"' : '') + ' aria-label="' + escapeHtml(titulo + (online ? ', online' : '') + (n ? ', ' + n + (n === 1 ? ' mensagem nova' : ' mensagens novas') : '') + (c.silenciada ? ', silenciada' : '') + '. ' + previa) + '">'
+      return '<li><button type="button" class="ch-linha' + (n || marcada ? ' ch-tem-novas' : '') + (atual ? ' ch-atual' : '') + (l.fixada ? ' ch-fixada' : '') + '" data-conversa="' + escapeHtml(c.conversa_id) + '"'
+        + (atual ? ' aria-current="true"' : '') + ' aria-label="' + escapeHtml(titulo + (online ? ', online' : '') + (n ? ', ' + n + (n === 1 ? ' mensagem nova' : ' mensagens novas') : '')
+          + (marcada ? ', marcada como não lida' : '') + (l.fixada ? ', fixada no alto' : '') + (c.silenciada ? ', silenciada' : '') + '. ' + previa) + '">'
         + avatar(titulo, { grupo: c.tipo === 'grupo', online, escritorio: c.chave === 'escritorio', avisos: ehAvisos(c) })
         + '<span class="ch-linha-txt"><span class="ch-linha-topo"><b>' + escapeHtml(titulo) + '</b><time>' + escapeHtml(horaDaLista(c.ultima_autor ? c.ultima_em : null)) + '</time></span>'
         + '<span class="ch-linha-baixo"><small>' + escapeHtml(previa) + '</small>' + (c.silenciada ? '<span class="ch-mudo" title="Silenciada: sem aviso">' + ICONE.sinoMudo + '</span>' : '')
-        + (n ? '<span class="ch-n">' + (n > 99 ? '99+' : n) + '</span>' : '') + '</span></span></button></li>';
+        + (l.fixada ? '<span class="ch-fixa" title="Fixada no alto da lista">' + ICONE.alfinete + '</span>' : '')
+        + (n ? '<span class="ch-n">' + (n > 99 ? '99+' : n) + '</span>' : marcada ? '<span class="ch-n ch-n-marca" title="Marcada como não lida"></span>' : '') + '</span></span></button></li>';
     }).join('') || '<li class="ch-carregando">' + (termo ? 'Ninguém com “' + escapeHtml(st.busca.trim()) + '”.' : 'Nenhuma conversa ainda.') + '</li>';
     desenharAvisos();
   }
@@ -1215,11 +1265,13 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
   function mostrarErro(t) { erroEl.textContent = t || ''; erroEl.hidden = !t; if (t) setTimeout(() => { if (erroEl.textContent === t) { erroEl.hidden = true; erroEl.textContent = ''; } }, 8000); }
 
   let geracao = 0;
-  async function abrirConversa(id, { mostrar = false, destacar = null } = {}) {
+  async function abrirConversa(id, { mostrar = false, destacar = null, restaurar = false } = {}) {
     if (!id) return;
     if (!conv(id)) await sincronizar();
     const c = conv(id);
     if (!c) { mostrarErro('Essa conversa não está mais com você.'); return; }
+    // aberta de novo, a marcada como não lida deixa de ser (a que volta aberta ao recarregar, só quando aparece: aoMostrar)
+    if (!restaurar) tirarMarca(id);
     const g = ++geracao;
     const trocou = st.aberta !== id;
     st.aberta = id; st.vista = 'conversa'; st.menu = false; st.confirmarApagar = null;
@@ -1507,11 +1559,34 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
     const c = conv(st.aberta);
     if (!c) return;
     st.menu = true;
-    const itens = [['silenciar', c.silenciada ? 'Voltar a avisar' : ehAvisos(c) ? 'Silenciar (sem bipe nem aviso do Windows)' : 'Silenciar os avisos desta conversa']];
+    const itens = [['fixar', fixadas().includes(c.conversa_id) ? 'Tirar do alto da lista' : 'Fixar no alto da lista'], ['nao-lida', 'Marcar como não lida'],
+      ['silenciar', c.silenciada ? 'Voltar a avisar' : ehAvisos(c) ? 'Silenciar (sem bipe nem aviso do Windows)' : 'Silenciar os avisos desta conversa']];
     if (c.tipo === 'grupo' && !ehAvisos(c)) itens.push(['pessoas', c.chave === 'escritorio' ? 'Quem está no grupo' : 'Pessoas e nome do grupo']);
     menuEl.innerHTML = itens.map(([k, t]) => '<button type="button" class="ch-menu-item" data-ch="' + k + '">' + escapeHtml(t) + '</button>').join('');
     menuEl.hidden = false; menuBtn.setAttribute('aria-expanded', 'true');
     menuEl.querySelector('button').focus({ preventScroll: true });
+  }
+  // fixar no alto da lista e marcar como não lida (20/12/2026, como no WhatsApp): só neste navegador, sem mexer no banco
+  function fixarAberta() {
+    const c = conv(st.aberta);
+    if (!c) return;
+    const r = alternarFixada(fixadas(), c.conversa_id, id => st.convs.has(id));
+    menuBtn.focus({ preventScroll: true });
+    if (r.cheia) { mostrarErro('Já são ' + MAX_FIXADAS + ' conversas fixadas no alto: tire uma delas pra fixar esta.'); return; }
+    gravarIds(CHAVE_FIXADAS, r.lista);
+    desenharLista();
+    mostrarFeito(r.fixada ? 'Fixada no alto da lista.' : 'Tirada do alto da lista.');
+  }
+  function marcarNaoLida() {
+    const c = conv(st.aberta);
+    if (!c) return;
+    const mk = marcadas();
+    if (!mk.includes(c.conversa_id)) gravarIds(CHAVE_MARCADAS, [c.conversa_id, ...mk]);
+    // a conversa fecha (aberta, ela voltaria a ser lida): volta pra lista, com o foco na linha dela
+    clearTimeout(timerLido);
+    st.aberta = null; st.vista = 'lista'; st.menu = false; guardarAba(); aplicarColunas(); desenharLista(); contar();
+    try { ctl.anunciar('Marcada como não lida.'); } catch (e) { /* sem leitor */ }
+    setTimeout(() => { const b = ul.querySelector('.ch-linha[data-conversa="' + CSS.escape(c.conversa_id) + '"]'); if (b && !celular) b.focus({ preventScroll: true }); }, 20);
   }
   async function silenciar() {
     const c = conv(st.aberta);
@@ -1619,6 +1694,8 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
       else { abrirEmojis(); if (ev.detail === 0) { const b = emojisEl.querySelector('.ch-emoji'); if (b) b.focus({ preventScroll: true }); } }
     }
     else if (k === 'silenciar') { fecharMenu(); silenciar(); }
+    else if (k === 'fixar') { fecharMenu(); fixarAberta(); }
+    else if (k === 'nao-lida') { fecharMenu(); marcarNaoLida(); }
     else if (k === 'pessoas') { fecharMenu(); st.vista = 'grupo'; st.confirmarSair = false; guardarAba(); if (!st.pessoas.length) await carregarPessoas(); desenharGrupo(); aplicarColunas(); }
     else if (k === 'por' || k === 'renomear' || k === 'sair-sim') acaoNoGrupo(k === 'sair-sim' ? 'sair' : k);
     else if (k === 'sair') { st.confirmarSair = true; desenharGrupo(); }
@@ -1850,7 +1927,7 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
     try { await supabase.rpc('chat_preparar'); } catch (e) { /* o grupo de todos vem na próxima */ }
     await Promise.all([carregarPessoas(), sincronizar(), sondarReacoes()]);
     ligarTempoReal();
-    if (st.vista === 'conversa' && st.aberta && conv(st.aberta)) abrirConversa(st.aberta);
+    if (st.vista === 'conversa' && st.aberta && conv(st.aberta)) abrirConversa(st.aberta, { restaurar: !ctl.ativa() });
     else if (st.vista === 'novo') desenharNovo();
     else if (st.vista === 'grupo' && conv(st.aberta) && !soLer()) desenharGrupo();
     else if (st.vista !== 'lista') { st.vista = 'lista'; guardarAba(); }
@@ -1861,6 +1938,8 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
 
   return {
     aoMostrar({ foco = false } = {}) {
+      // a conversa que aparece aberta deixa de ser marcada como não lida
+      if (st.vista === 'conversa' && st.aberta) tirarMarca(st.aberta);
       aplicarColunas(); desenharLista(); desenharAvisos();
       if (st.vista === 'conversa' && st.aberta) {
         desenharCabecalho();
