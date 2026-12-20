@@ -6,13 +6,17 @@
 // mais forte, o religar da ligação ao vivo e o painel "Avisos deste computador"; e os emojis (20/10/2026): os grupos do
 // painel, os usados por último, o emoji no lugar do cursor e a mensagem só de emoji; desde 07/12/2026, o catálogo do painel
 // (assets/js/emojis.js: os grupos do WhatsApp, até o Emoji 12, sem as bandeiras de países, a busca em português) e as reações
-// (a reação válida, trocar e tirar, juntas por emoji e quem reagiu). Rodar com: node tests/chat-equipe.test.mjs
+// (a reação válida, trocar e tirar, juntas por emoji e quem reagiu); desde 20/12/2026, a mensagem que vira tarefa (o título,
+// o prazo escrito no fim, a descrição, quem cuida e o setor, e o aviso depois de criar). Rodar com: node tests/chat-equipe.test.mjs
 import { nomeDe, iniciais, outroDa, tituloDaConversa, previaDaUltima, horaDaLista, rotuloDoDia, linkificar, tamanhoBR, nomeSeguro, caminhoDoArquivo,
   conferirArquivos, ehImagem, linhasDaLista, vistoPor, textoDoVisto, naoLidasTotal, ehCelular, textoDoAviso, comoAvisar, esperaDoAviso, LIMITE_ARQUIVO,
   BIPE, esperaParaReligar, diagnosticoDosAvisos, rotuloDosAvisos,
   linkDoDrive, enviarMensagem, apagarMensagem, conversaDe, recentesCom, lerRecentes, inserirNoTexto, soEmojis, MAX_RECENTES, MAX_TEXTO,
   trechoDaCitada, quemDaCitada, MAX_TRECHO, ehAvisos, acaoDoAviso, TITULO_AVISOS,
-  REACOES_RAPIDAS, reacaoValida, reacaoNova, resumoDasReacoes, quemReagiu } from '../assets/js/chat-equipe.js';
+  REACOES_RAPIDAS, reacaoValida, reacaoNova, resumoDasReacoes, quemReagiu,
+  tarefaDaMensagem, cortarTitulo, textoDaTarefaFeita, MAX_TITULO_TAREFA } from '../assets/js/chat-equipe.js';
+import { textoDoDia } from '../assets/js/busca-geral.js';
+import { feriado } from '../assets/js/rescisao-datas.js';
 import { GRUPOS, nomeDoEmoji, buscarEmojis, MAIOR_EMOJI as MAX_EMOJI } from '../assets/js/emojis.js';
 import { escapeHtml } from '../assets/js/assistente.js';
 
@@ -297,6 +301,68 @@ console.log('Os avisos do sistema:');
     && acaoDoAviso(M({ link: 'agenda.html' }, { apagada_em: '2026-10-20T21:00:00Z' }), RAIZ) === null && acaoDoAviso(M(null), RAIZ) === null
     && acaoDoAviso(M('agenda.html'), RAIZ) === null && acaoDoAviso(M(['agenda.html']), RAIZ) === null && acaoDoAviso(null, RAIZ) === null
     && acaoDoAviso(M({ link: 'agenda.html' }), 'não é endereço') === null);
+}
+
+console.log('A mensagem que vira tarefa (20/12/2026):');
+{
+  const HOJE = '2026-12-22';   // uma terça
+  const direta = { id: 'c1', tipo: 'direta', membros: [EU, TH] };
+  const grupo = { id: 'g1', tipo: 'grupo', titulo: 'Fiscal e DP', membros: [EU, TH, VI] };
+  const avisos = { id: 'a1', tipo: 'grupo', chave: 'avisos|' + EU, membros: [EU] };
+  const M = (o = {}) => ({ id: 'm1', autor: TH, texto: 'Ver a guia do DAS da padaria até sexta?', anexos: [], criada_em: '2026-12-22T15:03:00', ...o });
+  // a mensagem da Thalia pra mim, numa conversa a dois: a tarefa é minha
+  const t1 = tarefaDaMensagem(M(), { conversa: direta, eu: EU, hoje: HOJE, setorDaTela: 'financeiro' });
+  chk('o título é a primeira linha, sem a data do fim, e a data vira o prazo', t1 && t1.titulo === 'Ver a guia do DAS da padaria' && t1.prazo === '2026-12-25', JSON.stringify(t1));
+  chk('a mensagem dos outros pra mim: a tarefa é minha, no setor da tela (o meu não tem um só)', t1.responsavel === 'Samuel' && t1.setor === 'financeiro', JSON.stringify(t1));
+  chk('a descrição: de quem, de onde e quando, e a mensagem inteira', t1.descricao === 'Mensagem de Thalia no chat, em 22/12/2026 às 15h03:\nVer a guia do DAS da padaria até sexta?', t1.descricao);
+  // a minha mensagem pra Thalia: é o pedido que eu fiz a ela
+  const t2 = tarefaDaMensagem(M({ autor: EU, texto: 'conferir a SEDIF da Josoé\nsegue o link da planilha' }), { conversa: direta, eu: EU, hoje: HOJE });
+  chk('a minha mensagem numa conversa a dois: a tarefa é do outro, no setor dele, sem prazo (fica o de hoje)', t2.responsavel === 'Thalia' && t2.setor === 'fiscal' && t2.prazo === null && t2.titulo === 'Conferir a SEDIF da Josoé', JSON.stringify(t2));
+  chk('a descrição leva todas as linhas', t2.descricao.endsWith('conferir a SEDIF da Josoé\nsegue o link da planilha') && t2.descricao.startsWith('Mensagem de Samuel no chat, na conversa com Thalia'), t2.descricao);
+  // num grupo, a minha mensagem é minha; e o grupo pelo nome
+  const t3 = tarefaDaMensagem(M({ autor: EU, texto: 'Pedir os extratos de novembro' }), { conversa: grupo, eu: EU, hoje: HOJE });
+  chk('num grupo, a minha mensagem fica comigo, e a descrição diz o grupo', t3.responsavel === 'Samuel' && t3.descricao.startsWith('Mensagem de Samuel no chat, no grupo Fiscal e DP, em'), JSON.stringify(t3));
+  // a Vitória clicando na mensagem da Thalia: a tarefa é dela, no DP
+  const t4 = tarefaDaMensagem(M({ texto: 'admissão da Maria amanhã' }), { conversa: grupo, eu: VI, hoje: HOJE });
+  chk('quem clica, no setor dela (a Vitória, o DP), com "amanhã" no prazo', t4.responsavel === 'Vitória' && t4.setor === 'dp' && t4.prazo === '2026-12-23' && t4.titulo === 'Admissão da Maria', JSON.stringify(t4));
+  // quem saiu da equipe nunca: a conversa a dois com a Deize volta pra quem clica
+  const t5 = tarefaDaMensagem(M({ autor: EU, texto: 'Ver isso' }), { conversa: { id: 'c9', tipo: 'direta', membros: [EU, 'atendimento@macedoereis.com.br'] }, eu: EU, hoje: HOJE });
+  chk('a minha mensagem pra quem saiu da equipe: a tarefa fica comigo', t5.responsavel === 'Samuel', JSON.stringify(t5));
+  // só arquivo
+  const t6 = tarefaDaMensagem(M({ texto: '', anexos: [{ nome: 'guia-das.pdf', caminho: 'c1/m1/guia-das.pdf' }] }), { conversa: direta, eu: EU, hoje: HOJE });
+  chk('só com arquivo: "Ver o arquivo …", e o arquivo na descrição', t6.titulo === 'Ver o arquivo guia-das.pdf' && t6.descricao.endsWith('Arquivo na mensagem: guia-das.pdf (na conversa).'), JSON.stringify(t6));
+  const t7 = tarefaDaMensagem(M({ texto: 'Os dois documentos', anexos: [{ nome: 'a.pdf' }, { nome: 'b.png' }] }), { conversa: direta, eu: EU, hoje: HOJE });
+  chk('com texto e dois arquivos, os nomes na descrição', t7.titulo === 'Os dois documentos' && t7.descricao.endsWith('Arquivos na mensagem: a.pdf, b.png (na conversa).'), t7.descricao);
+  // não vira: apagada, aviso do sistema, a conversa de avisos, vazia
+  chk('a apagada, o aviso do sistema, a conversa de avisos e a vazia não viram tarefa',
+    tarefaDaMensagem(M({ apagada_em: '2026-12-22T16:00:00Z' }), { conversa: direta, eu: EU, hoje: HOJE }) === null
+    && tarefaDaMensagem(M({ autor: 'sistema' }), { conversa: direta, eu: EU, hoje: HOJE }) === null
+    && tarefaDaMensagem(M(), { conversa: avisos, eu: EU, hoje: HOJE }) === null
+    && tarefaDaMensagem(M({ texto: '   ', anexos: [] }), { conversa: direta, eu: EU, hoje: HOJE }) === null
+    && tarefaDaMensagem(null, { eu: EU }) === null);
+  // "de sexta" não é prazo (a regra da Agenda); a data que passou também não
+  const t8 = tarefaDaMensagem(M({ texto: 'mandar as notas de sexta' }), { conversa: direta, eu: EU, hoje: HOJE });
+  chk('"as notas de sexta" não vira prazo', t8.prazo === null && t8.titulo === 'Mandar as notas de sexta', JSON.stringify(t8));
+  // o título comprido corta na palavra, com reticências
+  const longo = 'Conferir ' + 'a escrituração das notas de entrada '.repeat(6) + 'do mês';
+  const t9 = tarefaDaMensagem(M({ texto: longo }), { conversa: direta, eu: EU, hoje: HOJE });
+  chk('o título comprido corta na palavra, até ' + MAX_TITULO_TAREFA + ' letras, com reticências', t9.titulo.length <= MAX_TITULO_TAREFA && t9.titulo.endsWith('…') && !/\s…$/.test(t9.titulo), t9.titulo);
+  chk('o corte: o curto fica, sem espaço sobrando', cortarTitulo('  a  b  ') === 'a b' && cortarTitulo('x'.repeat(130)).length === 120 && cortarTitulo('') === '');
+  chk('"eSocial" no começo não vira "ESocial"', tarefaDaMensagem(M({ texto: 'eSocial da Maria' }), { conversa: direta, eu: EU, hoje: HOJE }).titulo === 'eSocial da Maria');
+  // sem conversa (não deveria acontecer): sem o "de onde"
+  chk('sem a conversa, a descrição sem o "de onde"', tarefaDaMensagem(M(), { eu: EU, hoje: HOJE }).descricao.startsWith('Mensagem de Thalia no chat, em 22/12/2026 às 15h03:'));
+  // o aviso depois de criar
+  const tx = (tipo, n, f, eu = EU) => textoDaTarefaFeita(tipo, n, f, { eu, hoje: HOJE, textoDoDia, feriado });
+  chk('o aviso: pra hoje, pra sexta (dia 25, que é feriado), na agenda de outra pessoa (da Adaini, do Diego)',
+    tx('tarefa', 1, { prazo: HOJE, responsavel: 'Samuel' }) === 'Virou tarefa pra hoje.'
+    && tx('tarefa', 1, { prazo: '2026-12-25', responsavel: 'Thalia' }) === 'Virou tarefa pra sexta-feira, 25/12, que é feriado, na agenda da Thalia.'
+    && tx('tarefa', 1, { prazo: '2026-12-24', responsavel: 'Adaini' }) === 'Virou tarefa pra quinta-feira, 24/12, na agenda da Adaini.'
+    && tx('tarefa', 1, { prazo: '2026-12-23', responsavel: 'Diego' }) === 'Virou tarefa pra amanhã, na agenda do Diego.'
+    && tx('tarefa', 1, { prazo: '2026-12-23', responsavel: 'Ambos' }) === 'Virou tarefa pra amanhã, pros dois sócios.'
+    && tx('tarefa', 1, { prazo: null, responsavel: null }) === 'Virou tarefa.',
+    [tx('tarefa', 1, { prazo: HOJE, responsavel: 'Samuel' }), tx('tarefa', 1, { prazo: '2026-12-25', responsavel: 'Thalia' }), tx('tarefa', 1, { prazo: '2026-12-23', responsavel: 'Diego' })].join(' | '));
+  chk('o aviso: várias empresas, a rotina e a recorrente',
+    tx('tarefa', 3, { ids: ['a', 'b', 'c'] }) === 'Virou 3 tarefas, uma por empresa.' && tx('rotina', 1) === 'Virou uma rotina.' && tx('recorrente', 2) === 'Virou uma tarefa recorrente.');
 }
 
 console.log(falhas ? '\n' + falhas + ' falha(s).' : '\nTudo certo.');

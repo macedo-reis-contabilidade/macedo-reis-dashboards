@@ -166,7 +166,7 @@ async function salvar() {
       const r = await criarTarefasAvulsas(supabase, { setor, titulo, descricao, responsavel, prazo: $('ntPrazo').value || null, prioridade: $('ntPri').value,
         faturavel: $('ntFat').checked, clientes: clis.map(c => c.id), autor, historico: cfg.historico || 'Tarefa cadastrada.' });
       if (r.erro) { alert('Não consegui criar a tarefa: ' + erroEmPortugues(r.erro) + '. O que você preencheu ficou na janela: tente de novo.'); return; }
-      fechar(); await cfg.aoSalvar?.('tarefa', r.ids.length); return;
+      fechar(); await cfg.aoSalvar?.('tarefa', r.ids.length, { ids: r.ids, prazo: $('ntPrazo').value || null, responsavel }); return;
     }
     if (rep === 'anual' && !/^\d{2}-\d{2}$/.test($('ntAnual').value.trim())) { alert('Data anual no formato MM-DD, ex.: 01-15'); return; }
     const diaMes = Math.min(31, Math.max(1, parseInt($('ntDiaMes').value || '1', 10)));
@@ -216,7 +216,10 @@ function fechar() { if (el) el.classList.remove('is-open'); }
  *                fora da lista, ou sem ele, "— ninguém ainda —", como antes
  *   usuarioEmail autor do histórico
  *   historico    texto do histórico da tarefa criada (padrão 'Tarefa cadastrada.')
- *   aoSalvar     async (tipo, quantidade) chamado depois de salvar — 'tarefa' | 'rotina' | 'recorrente'
+ *   titulo, descricao, prazo  o formulário já preenchido (20/12/2026, a mensagem do chat que vira tarefa); o prazo em
+ *                AAAA-MM-DD, senão hoje
+ *   aoSalvar     async (tipo, quantidade, feita) chamado depois de salvar — 'tarefa' | 'rotina' | 'recorrente'; na tarefa,
+ *                feita = { ids, prazo, responsavel } (o que foi criado, como estava no formulário)
  */
 export function abrirNovaTarefa(opts = {}) {
   montar(); cfg = opts; clis = [];
@@ -225,11 +228,15 @@ export function abrirNovaTarefa(opts = {}) {
   resp.innerHTML = '<option value="">— ninguém ainda —</option>' + nomes.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
   resp.value = opts.responsavel && nomes.includes(opts.responsavel) ? opts.responsavel : '';
   ['ntTitulo', 'ntCliBusca', 'ntDesc', 'ntAnual'].forEach(id => $(id).value = '');
+  // já preenchida (20/12/2026: a mensagem do chat que vira tarefa manda o título, a descrição e o prazo)
+  if (opts.titulo) $('ntTitulo').value = String(opts.titulo);
+  if (opts.descricao) $('ntDesc').value = String(opts.descricao);
   $('ntSetor').value = SETORES.some(([v]) => v === opts.setor) ? opts.setor : 'geral';
-  $('ntPrazo').value = ymd(new Date());
+  $('ntPrazo').value = /^\d{4}-\d{2}-\d{2}$/.test(String(opts.prazo || '')) ? opts.prazo : ymd(new Date());
   $('ntPri').value = 'media'; $('ntRep').value = 'nao'; $('ntDiaMes').value = '1'; $('ntUtil').checked = true; $('ntFat').checked = false;
   $('ntCliRes').style.display = 'none';
   renderClis();
   el.classList.add('is-open');
-  setTimeout(() => $('ntTitulo').focus(), 50);
+  // o foco no título; já preenchido, com o cursor no fim, pra acertar o texto
+  setTimeout(() => { const t = $('ntTitulo'); t.focus(); if (t.value) t.setSelectionRange(t.value.length, t.value.length); }, 50);
 }

@@ -26,11 +26,17 @@
 // recebe a admissão e a rescisão que chegam pelo link, a proposta do formulário e a tarefa que alguém passa pra pessoa —
 // quem escreve é o banco (autor "sistema", com o botão que abre a tela da coisa, chat_mensagens.acao); ela só lê, e avisa
 // como qualquer conversa (silenciar é o de sempre).
+// A mensagem que vira tarefa (20/12/2026, nas melhorias que o Samuel pediu): o "Virar tarefa" da mensagem abre a Nova
+// tarefa de sempre (assets/js/nova-tarefa.js), por cima do painel, já com o título, o prazo escrito no fim ("até sexta?"),
+// a descrição com a mensagem e de onde ela veio, quem cuida e o setor (tarefaDaMensagem); criada, o aviso com o Abrir.
+// Nada vai pra conversa: a pessoa a quem a tarefa é passada recebe o aviso do sistema, como sempre.
 // Os auxiliares puros têm teste em tests/chat-equipe.test.mjs; a tela, em tests/harness/chat-equipe.py e
 // tests/harness/chat-avisos.py.
 // ============================================================
 
-import { nomePorEmail } from './equipe.js';
+import { nomePorEmail, saiuDaEquipe } from './equipe.js';
+import { dataNoFim, comMaiuscula } from './data-no-texto.js';   // a data escrita no fim da mensagem que vira tarefa (20/12/2026)
+import { SETORES_POR_EMAIL } from './noticias.js';              // o setor de quem cuida dela (o DP da Vitória, o fiscal da Thalia…)
 import { corDaPessoa } from './cores-pessoas.js';   // cada pessoa com a sua cor (13/11/2026)
 import { escapeHtml } from './assistente.js';
 
@@ -392,6 +398,69 @@ export function quemReagiu(quem, eu) {
   return frase.charAt(0).toUpperCase() + frase.slice(1);
 }
 
+// ---------- a mensagem que vira tarefa (20/12/2026) ----------
+// O que a Nova tarefa abre preenchido: o título é a primeira linha do texto, até MAX_TITULO_TAREFA letras, e a data escrita
+// no fim dela ("Ver a guia do DAS até sexta?") vira o prazo, pela regra da Agenda (dataNoFim; sem data, a Nova tarefa põe
+// hoje); a descrição leva de quem, de onde e quando, a mensagem inteira e os arquivos pelo nome (o arquivo fica na conversa);
+// quem cuida é quem clica, ou, na minha mensagem numa conversa a dois, o outro (é o pedido que eu fiz a ele); quem saiu
+// da equipe nunca; o setor é o dessa pessoa (o das Notícias), senão o da tela. Tudo dá pra mudar no formulário.
+// Nos avisos do sistema e na mensagem apagada, não (null).
+export const MAX_TITULO_TAREFA = 120;
+export function cortarTitulo(t, max = MAX_TITULO_TAREFA) {
+  const s = String(t == null ? '' : t).replace(/\s+/g, ' ').trim();
+  if (s.length <= max) return s;
+  const corte = s.slice(0, max - 1);
+  const esp = corte.lastIndexOf(' ');
+  return (esp > max * 0.6 ? corte.slice(0, esp) : corte).replace(/[\s,;:.\-–—]+$/, '') + '…';
+}
+const quandoDaMensagem = iso => {
+  const d = new Date(iso);
+  return !iso || isNaN(d) ? '' : pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear() + ' às ' + pad(d.getHours()) + 'h' + pad(d.getMinutes());
+};
+export function tarefaDaMensagem(m, { conversa = null, eu = '', hoje = '', setorDaTela = 'geral' } = {}) {
+  if (!m || m.apagada_em || m.autor === AUTOR_SISTEMA || ehAvisos(conversa)) return null;
+  const euMin = String(eu || '').toLowerCase();
+  const texto = String(m.texto == null ? '' : m.texto).replace(/\r\n?/g, '\n').trim();
+  const arqs = (Array.isArray(m.anexos) ? m.anexos : []).filter(a => a && typeof a.nome === 'string' && a.nome.trim());
+  if (!texto && !arqs.length) return null;
+  const primeira = texto.split('\n').map(l => l.replace(/\s+/g, ' ').trim()).find(Boolean) || '';
+  let base = primeira, prazo = null;
+  const d = primeira ? dataNoFim(primeira, hoje) : null;
+  if (d && d.titulo) { base = d.titulo; prazo = d.data; }
+  let titulo = comMaiuscula(cortarTitulo(base));
+  if (!titulo) titulo = arqs.length === 1 ? 'Ver o arquivo ' + cortarTitulo(arqs[0].nome, 90) : 'Ver os ' + arqs.length + ' arquivos';
+  // quem cuida: a minha mensagem numa conversa a dois é o pedido que eu fiz ao outro
+  const minha = String(m.autor || '').toLowerCase() === euMin;
+  const outro = outroDa(conversa, euMin);
+  const candidato = minha && outro ? String(outro).toLowerCase() : euMin;
+  const nomeCand = nomePorEmail(candidato);
+  const quem = nomeCand && !saiuDaEquipe(nomeCand) ? candidato : euMin;
+  const responsavel = nomePorEmail(quem) || '';
+  const setor = (SETORES_POR_EMAIL[quem] || [])[0] || setorDaTela || 'geral';
+  // de onde veio
+  // (na conversa a dois, "na conversa com" só quando a mensagem é minha: a do outro já diz com quem foi)
+  const onde = !conversa ? '' : conversa.tipo === 'direta' ? (outro && minha ? ', na conversa com ' + nomeDe(outro) : '') : ', no grupo ' + (String(conversa.titulo || '').trim() || 'do chat');
+  const quando = quandoDaMensagem(m.criada_em);
+  const linhas = ['Mensagem de ' + nomeDe(m.autor) + ' no chat' + onde + (quando ? ', em ' + quando : '') + ':'];
+  if (texto) linhas.push(texto);
+  if (arqs.length) linhas.push((arqs.length === 1 ? 'Arquivo na mensagem: ' : 'Arquivos na mensagem: ') + arqs.map(a => a.nome.trim()).join(', ') + ' (na conversa).');
+  return { titulo, descricao: linhas.join('\n'), prazo, responsavel, setor };
+}
+// o aviso depois de criar: o dia pelo texto da busca geral ("hoje", "sexta-feira, 25/12, que é feriado"), e de quem,
+// quando é de outra pessoa
+export function textoDaTarefaFeita(tipo, n, feita, { eu = '', textoDoDia = null, hoje = '', feriado = null } = {}) {
+  if (tipo === 'rotina') return 'Virou uma rotina.';
+  if (tipo === 'recorrente') return 'Virou uma tarefa recorrente.';
+  const k = Math.max(1, Math.round(Number(n) || 1));
+  if (k > 1) return 'Virou ' + k + ' tarefas, uma por empresa.';
+  const f = feita || {};
+  const dia = f.prazo && typeof textoDoDia === 'function' ? textoDoDia(f.prazo, hoje) + (typeof feriado === 'function' && feriado(f.prazo) ? ', que é feriado' : '') : '';
+  // "da" ou "do" como a Agenda (doDa): o Samuel e o Diego levam "do"
+  const doDa = nome => (['samuel', 'diego'].includes(normal(nome)) ? 'do ' : 'da ') + nome;
+  const deQuem = f.responsavel && f.responsavel !== nomePorEmail(eu) ? (f.responsavel === 'Ambos' ? ', pros dois sócios' : ', na agenda ' + doDa(f.responsavel)) : '';
+  return 'Virou tarefa' + (dia ? ' pra ' + dia : '') + deQuem + '.';
+}
+
 // ---------- os ícones (traço, como os do balão) ----------
 const SVG = d => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + d + '</svg>';
 const ICONE = {
@@ -462,6 +531,7 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
     + '<div class="ch-rolar ch-msgs" role="log" aria-live="off" aria-label="Mensagens"></div>'
     + '<div class="ch-pendentes" hidden></div>'
     + '<div class="ch-erro" role="alert" hidden></div>'
+    + '<div class="ch-feito" role="status" hidden></div>'
     + '<div class="ch-respondendo" hidden></div>'
     + '<form class="ch-entrada"><div class="ch-emojis" role="dialog" aria-label="Emojis" hidden></div>'
     + '<label class="ch-icone ch-clipe" title="Anexar arquivo (até 25 MB cada)"><input type="file" multiple hidden aria-label="Anexar arquivo">' + ICONE.clipe + '</label>'
@@ -488,7 +558,8 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
   const msgsEl = q('.ch-msgs'), ta = q('.ch-entrada textarea'), arquivoInput = q('.ch-clipe input'), pendEl = q('.ch-pendentes'), erroEl = q('.ch-v-conversa .ch-erro');
   const cabNome = q('.ch-v-conversa .ch-cab-quem b'), cabSub = q('.ch-v-conversa .ch-cab-quem small'), menuBtn = q('[data-ch="menu"]'), menuEl = q('.ch-menu');
   const emojiBtn = q('[data-ch="emojis"]'), emojisEl = q('.ch-emojis'), respEl = q('.ch-respondendo');
-  const formEl = q('.ch-entrada'), soLerEl = q('.ch-so-ler');
+  const formEl = q('.ch-entrada'), soLerEl = q('.ch-so-ler'), feitoEl = q('.ch-v-conversa .ch-feito');
+  let feitoTimer = null;   // o aviso da mensagem que virou tarefa some sozinho
   if (celular) q('[data-ch="avisos"]').hidden = true;
   // a conversa de avisos é só pra ler: no lugar da caixa, a nota
   const soLer = () => ehAvisos(conv(st.aberta));
@@ -883,6 +954,9 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
     // responder: a de qualquer um, menos a apagada e a que ainda não foi (e nos avisos, que são só pra ler)
     if (!avisos && !m.apagada_em && !m._enviando && !m._erro)
       meta += '<button type="button" class="as-botao as-botao-link ch-responder" data-ch="responder" data-id="' + escapeHtml(m.id) + '" aria-label="Responder a esta mensagem">Responder</button>';
+    // virar tarefa (20/12/2026): a de qualquer um, com texto ou arquivo, menos a apagada, a que ainda não foi e os avisos
+    if (!avisos && !m.apagada_em && !m._enviando && !m._erro && (String(m.texto || '').trim() || arquivosDe(m).length))
+      meta += '<button type="button" class="as-botao as-botao-link ch-tarefa" data-ch="tarefa" data-id="' + escapeHtml(m.id) + '" aria-label="Virar tarefa: criar uma tarefa com esta mensagem" title="Criar uma tarefa com esta mensagem">Virar tarefa</button>';
     if (minha && !m.apagada_em && !m._enviando && !m._erro) {
       meta += st.confirmarApagar === m.id
         ? '<span class="ch-confirma">Apagar pra todos? <button type="button" class="as-botao as-botao-link" data-ch="apagar-sim" data-id="' + escapeHtml(m.id) + '">Apagar</button> <button type="button" class="as-botao as-botao-link" data-ch="apagar-nao">Cancelar</button></span>'
@@ -943,6 +1017,37 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
     respEl.innerHTML = '<button type="button" class="ch-respondendo-txt" data-ch="ir-citada" data-id="' + escapeHtml(r.id) + '" title="Ver a mensagem"><b>' + escapeHtml(titulo) + '</b>'
       + '<span' + (t.apagada ? ' class="ch-cit-apagada"' : '') + '>' + escapeHtml(t.texto) + '</span></button>'
       + '<button type="button" class="ch-icone" data-ch="nao-responder" aria-label="Cancelar a resposta" title="Cancelar a resposta (Esc)">' + ICONE.x + '</button>';
+  }
+  // ---------- a mensagem que vira tarefa (20/12/2026) ----------
+  // a tela aberta, a partir da raiz do site (o setor da tela, quando quem cuida não tem um)
+  const telaAqui = () => { try { const u = new URL(location.href), r = new URL(RAIZ); return u.pathname.startsWith(r.pathname) ? u.pathname.slice(r.pathname.length) : ''; } catch (e) { return ''; } };
+  function mostrarFeito(texto, id) {
+    clearTimeout(feitoTimer);
+    feitoEl.innerHTML = '<span>' + escapeHtml(texto) + '</span>'
+      + (id ? ' <a class="ch-feito-a" href="' + escapeHtml(RAIZ + 'agenda.html?tarefa=' + encodeURIComponent(id)) + '">Abrir</a>' : '');
+    feitoEl.hidden = false;
+    const some = () => { feitoTimer = setTimeout(() => { if (feitoEl.matches(':hover, :focus-within')) return some(); feitoEl.hidden = true; feitoEl.innerHTML = ''; }, 12000); };
+    some();
+  }
+  async function virarTarefa(id) {
+    const m = st.msgs.find(x => x.id === id);
+    const c = conv(st.aberta);
+    let busca = null, datas = null;
+    try { busca = await import('./busca-geral.js'); } catch (e) { /* sem o setor da tela e o dia por extenso */ }
+    try { datas = await import('./rescisao-datas.js'); } catch (e) { /* sem o "que é feriado" */ }
+    const setorDaTela = busca && busca.setorDaPagina ? busca.setorDaPagina(telaAqui()) : 'geral';
+    const hoje = diaDeHoje();
+    const t = tarefaDaMensagem(m, { conversa: c, eu, hoje, setorDaTela });
+    if (!t) { mostrarErro('Essa mensagem não vira tarefa.'); return; }
+    let nt;
+    try { nt = await import('./nova-tarefa.js'); }
+    catch (e) { mostrarErro('Não consegui abrir a tarefa nova agora. Tente de novo.'); return; }
+    nt.abrirNovaTarefa({ ...t, usuarioEmail: eu, historico: 'Tarefa criada de uma mensagem do chat.',
+      aoSalvar: async (tipo, n, feita) => {
+        avisa('mr:tarefas-mudaram', { origem: 'chat' });
+        const ids = feita && Array.isArray(feita.ids) ? feita.ids : [];
+        mostrarFeito(textoDaTarefaFeita(tipo, n, feita, { eu, hoje, textoDoDia: busca && busca.textoDoDia, feriado: datas && datas.feriado }), tipo === 'tarefa' && ids.length === 1 ? ids[0] : null);
+      } });
   }
   function responder(id) {
     const m = st.msgs.find(x => x.id === id);
@@ -1118,7 +1223,7 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
     const g = ++geracao;
     const trocou = st.aberta !== id;
     st.aberta = id; st.vista = 'conversa'; st.menu = false; st.confirmarApagar = null;
-    if (trocou) { st.msgs = []; st.membros = []; st.temAntigas = false; st.pendentes = []; desenharPendentes(); ta.value = ''; ajustar(); fecharEmojis(); st.respondendo = null; st.reagindo = null; desenharRespondendo(); }
+    if (trocou) { st.msgs = []; st.membros = []; st.temAntigas = false; st.pendentes = []; desenharPendentes(); ta.value = ''; ajustar(); fecharEmojis(); st.respondendo = null; st.reagindo = null; desenharRespondendo(); clearTimeout(feitoTimer); feitoEl.hidden = true; feitoEl.innerHTML = ''; }
     aplicarSoLer();
     st.lidoAoAbrir = c.nao_lidas ? c.lido_ate : null;
     guardarAba(); aplicarColunas(); desenharLista(); desenharCabecalho(); fecharMenu();
@@ -1543,6 +1648,7 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
     else if (k === 'apagar-sim') apagar(alvo.dataset.id);
     else if (k === 'reenviar') { const m = st.msgs.find(x => x.id === alvo.dataset.id); if (m) enviar(m); }
     else if (k === 'responder') responder(alvo.dataset.id);
+    else if (k === 'tarefa') virarTarefa(alvo.dataset.id);
     // as reações (07/12/2026): a barra do "Reagir", o emoji dela, o "+" (o painel inteiro) e a reação embaixo do balão
     else if (k === 'reagir') abrirBarraReagir(alvo.dataset.id, { teclado: ev.detail === 0 });
     else if (k === 'reagir-com' || k === 'reacao') {
