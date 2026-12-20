@@ -6,7 +6,8 @@
 // da Reforma. Trocou de tela no meio da resposta: a tela nova retoma pelo id da pergunta (assistente_chat).
 // Por tela: o nome e o setor (a função sabe onde a pessoa está), as perguntas prontas e o recado do dia — uma vez por dia
 // em cada tela, o que ela tem de novo, contado direto do banco, sem IA (na primeira tela do dia, a saudação com a agenda
-// de quem entrou). A carinha comemora quando alguém conclui tarefa ou rotina (evento "mr:feito", da agenda e das telas de
+// de quem entrou; de sexta às 15h até segunda, uma vez por semana, a semana fechada no lugar do recado de uma tela:
+// semana-fechada.js). A carinha comemora quando alguém conclui tarefa ou rotina (evento "mr:feito", da agenda e das telas de
 // tarefas) e quando uma tela comemora uma conquista (evento "mr:comemorar", o Comparativo tributário: a fase do estudo que
 // fechou; com `recado`, diz o texto) e fica discreta quando uma janela está aberta. Na ficha da empresa (clientes/editar.html?id=…), "esta empresa"
 // é ela. Uma tela com coisa própria (a Reforma: a ficha, o cálculo, a Base legal; o Comparativo tributário: o estudo aberto,
@@ -319,6 +320,7 @@ export function iniciarAssistente({ email: e } = {}) {
   vigiaDoEndereco();
   lembretesDoEndereco();
   setTimeout(recadoDoDia, 1600);
+  semanaAsQuinze();
   ligarVida();
   return api;
 }
@@ -399,6 +401,8 @@ async function recadoDoDia() {
       guardado.gravar(base + 'saudacao', '1');
       if (r) { mostrarRecado({ texto: r.texto, exemplos: r.exemplos, botoes: r.botoes, ms: r.botoes ? 20000 : 15000 }); return; }
     }
+    // a semana que fecha (de sexta às 15h a domingo) ou que fechou (segunda): uma vez por semana, no lugar do recado da tela
+    if (await semanaFechada()) return;
     if (guardado.ler(base + caminho)) return;
     guardado.gravar(base + caminho, '1');
     const [r, v] = await Promise.all([cfg.dica ? cfg.dica().catch(() => null) : null, vigiaDaTela()]);
@@ -406,6 +410,42 @@ async function recadoDoDia() {
     const botoes = [...((r && r.botoes) || []), ...((v && v.botoes) || [])];
     if (texto) mostrarRecado({ texto, exemplos: r && r.exemplos, botoes, ms: botoes.length ? 18000 : 14000 });
   } catch (e) { /* o recado é enfeite: erro aqui não atrapalha a tela */ }
+}
+// a semana fechada (assets/js/semana-fechada.js, 20/12/2026): como foi a semana de quem entrou — o que concluiu, contra a
+// semana de antes, os dias zerados e o total do escritório —, uma vez por semana neste navegador. O módulo só carrega de
+// sexta a segunda. A leitura que falha não grava nada (a tela seguinte tenta de novo); a semana sem nada concluído grava e
+// fica sem recado. Devolve true quando mostrou
+async function semanaFechada() {
+  if (!nomePessoa || !api) return false;
+  if (![5, 6, 0, 1].includes(new Date(Date.now() - 3 * 3600 * 1000).getUTCDay())) return false;
+  const m = await import('./semana-fechada.js').catch(() => null);
+  const momento = m && m.momentoDaSemana(new Date());
+  if (!momento) return false;
+  const chave = m.chaveDaSemana(email, momento.segunda);
+  if (guardado.ler(chave)) return false;
+  const dados = await m.lerSemanaFechada(supabase, { email, pessoa: nomePessoa, momento });
+  if (!dados || guardado.ler(chave)) return false;   // a leitura que falhou, ou outra aba que já mostrou
+  guardado.gravar(chave, '1');
+  const r = m.textoDaSemanaFechada(dados);
+  if (!r) return false;
+  if (r.melhor) api.reagir();
+  mostrarRecado({ texto: r.texto, ms: 16000 });
+  return true;
+}
+// na sexta, com a tela aberta desde antes das 15h, a semana fechada chega às 15h (cada aba num instante um pouco diferente,
+// até 2 minutos depois, pra só a primeira mostrar; com a aba escondida, quando ela voltar; com o painel aberto ou uma
+// pergunta no ar, um minuto depois). window.__semanaEsperaMs (os testes) troca a espera
+function semanaAsQuinze() {
+  const br = new Date(Date.now() - 3 * 3600 * 1000);
+  const teste = typeof window !== 'undefined' && Number.isFinite(window.__semanaEsperaMs) ? window.__semanaEsperaMs : null;
+  if (teste == null && (br.getUTCDay() !== 5 || br.getUTCHours() >= 15)) return;
+  const ms = teste != null ? teste : Date.UTC(br.getUTCFullYear(), br.getUTCMonth(), br.getUTCDate(), 15) - br.getTime() + Math.floor(Math.random() * 120000);
+  const tentar = () => {
+    if (document.visibilityState === 'hidden') { document.addEventListener('visibilitychange', tentar, { once: true }); return; }
+    if (!api || api.aberto || api.ocupado) { setTimeout(tentar, 60000); return; }
+    semanaFechada().catch(() => null);
+  };
+  setTimeout(tentar, Math.max(0, ms));
 }
 // mostra o recado; com outro recado na tela (o da empresa aberta, por exemplo) ou uma pergunta no ar, tenta de novo daqui
 // a pouco — com o painel aberto, desiste (a pessoa já está conversando)
@@ -423,7 +463,9 @@ async function saudacaoDoDia() {
   let t = oi + ', ' + nomePessoa + '! ';
   if (nHoje == null || nAtras == null) t += 'Eu vejo tudo do sistema, em qualquer tela — é só perguntar.';
   else if (!nHoje && !nAtras) t += 'Nenhuma tarefa sua pra hoje nem atrasada.';
-  else t += 'Hoje você tem ' + qtd(nHoje, 'tarefa', 'tarefas') + (nAtras ? ', e ' + qtd(nAtras, 'atrasada', 'atrasadas') + '. Alguma delas já foi feita?' : '.');
+  // (sem nada pra hoje, sem o "Hoje você tem 0 tarefas"; com uma atrasada só, "Ela já foi feita?")
+  else t += (nHoje ? 'Hoje você tem ' + qtd(nHoje, 'tarefa', 'tarefas') + (nAtras ? ', e ' + qtd(nAtras, 'atrasada', 'atrasadas') : '') + '.'
+    : 'Nada pra hoje, mas você tem ' + qtd(nAtras, 'atrasada', 'atrasadas') + '.') + (nAtras ? (nAtras === 1 ? ' Ela já foi feita?' : ' Alguma delas já foi feita?') : '');
   // com atrasadas, ele pergunta: "Revisar as atrasadas" abre a revisão (grupo por grupo, o que já foi feito); com achados
   // do vigia, diz quantos e "Ver o que o vigia achou" abre o cartão
   const botoes = [];

@@ -94,10 +94,11 @@ export function chipDaSequencia(s) {
 // As tarefas da pessoa com prazo nos últimos DIAS_LIDOS dias e hoje (hoje pra quando a tela não tem o dia de hoje em
 // mãos), lidas inteiras (de mil em mil, a regra 2g), só as colunas da conta. O nome vai no filtro como no Painel (a letra
 // acentuada vira "_": Vit_ria pega Vitória e Vitoria; os sócios levam o "Ambos") e a conta confere de novo. A leitura que
-// falha devolve null: a tela não mostra a sequência (nunca "0 dias").
-export async function lerSequencia(supabase, { pessoa, hoje } = {}) {
+// falha devolve null: a tela não mostra a sequência (nunca "0 dias"). Com `desde` ('AAAA-MM-DD', até hoje), lê só a
+// partir dele (a semana fechada, semana-fechada.js: os dias zerados de uma semana)
+export async function lerSequencia(supabase, { pessoa, hoje, desde: de } = {}) {
   if (!pessoa || !hoje) return null;
-  const desde = somarDias(hoje, -DIAS_LIDOS);
+  const desde = de && /^\d{4}-\d{2}-\d{2}$/.test(String(de)) && de <= hoje ? de : somarDias(hoje, -DIAS_LIDOS);
   if (!desde) return null;
   const padrao = String(pessoa).replace(/[^\x00-\x7F]/g, '_');
   const socio = ['samuel', 'diego'].includes(semAcento(pessoa));
