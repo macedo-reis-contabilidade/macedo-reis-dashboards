@@ -133,17 +133,21 @@ EXTRA3 = {
           'fiscal-obrigacoes.html', cliente_id='k31', ref_tabela='clientes', ref_id='k31'),
         A('32', 'cliente_sem_cobranca', 'NOVA DE TESTE LTDA está na carteira e não tem cobrança', 'Nenhuma cobrança ativa na base de boletos.', 'financeiro', 'Samuel', 'media',
           'financeiro-boletos.html', cliente_id='k31', ref_tabela='clientes', ref_id='k31', so_socios=True),
+        # a obrigação do regime que falta ligar (19/12/2026): a empresa tem outra obrigação, e o link diz qual falta
+        A('34', 'cliente_sem_obrigacao', 'FALTA DE TESTE LTDA: falta ligar NFS-E DE UM CLIENTE', 'Cliente da carteira (Simples Nacional) sem esta obrigação do regime em Obrigações fiscais: NFS-E DE UM CLIENTE.',
+          'fiscal', 'Thalia', 'media', 'fiscal-obrigacoes.html?faltam=o43', cliente_id='k34', ref_tabela='clientes', ref_id='k34'),
         A('33', 'cadastro_desencontrado', 'ANTIGA DE TESTE LTDA saiu da carteira e o cadastro segue ativo', 'Saída em 31/05/2025 na carteira.', 'comercial', 'Samuel', 'baixa',
           'clientes/editar.html?id=k33', cliente_id='k33', ref_tabela='clientes', ref_id='k33')],
     'tabelas': {
         'clientes': [{'id': 'k31', 'nome_principal': 'NOVA DE TESTE LTDA', 'regime_tributario': 'Simples Nacional', 'cidade': 'Três Coroas', 'status': 'ativo', 'documento': '10000000000999'},
                      {'id': 'k33', 'nome_principal': 'ANTIGA DE TESTE LTDA', 'status': 'ativo', 'data_fim_cliente': None, 'documento': '10000000000888'},
+                     {'id': 'k34', 'nome_principal': 'FALTA DE TESTE LTDA', 'regime_tributario': 'Simples Nacional', 'cidade': 'Igrejinha', 'status': 'ativo', 'documento': '10000000000777'},
                      *[{'id': s, 'nome_principal': 'SIMPLES ' + s, 'regime_tributario': 'Simples Nacional', 'status': 'ativo'} for s in ('s41', 's42', 's43')]],
         'obrigacoes_fiscais': [{'id': 'o41', 'nome': 'DEISS - TRES COROAS', 'periodicidade': 'mensal', 'regimes_aplicaveis': ['SIMPLES NACIONAL'], 'ativo': True},
                                {'id': 'o42', 'nome': 'PGDAS DE TESTE', 'periodicidade': 'mensal', 'regimes_aplicaveis': ['SIMPLES NACIONAL'], 'ativo': True},
                                {'id': 'o43', 'nome': 'NFS-E DE UM CLIENTE', 'periodicidade': 'mensal', 'regimes_aplicaveis': ['SIMPLES NACIONAL'], 'ativo': True}],
         'cliente_obrigacoes': [{'id': 'v4' + str(i), 'cliente_id': c, 'obrigacao_id': o, 'responsavel': 'Thalia', 'ativo': True}
-                               for i, (c, o) in enumerate([('s41', 'o42'), ('s41', 'o41'), ('s42', 'o42'), ('s42', 'o43'), ('s43', 'o42')])],
+                               for i, (c, o) in enumerate([('s41', 'o42'), ('s41', 'o41'), ('s42', 'o42'), ('s42', 'o43'), ('s43', 'o42'), ('k34', 'o42')])],
         'precificacoes': [{'id': 'pp9', 'cliente_id': 'k31', 'cliente_nome': 'NOVA DE TESTE LTDA', 'status': 'fechada', 'honorario': 480, 'atualizado_em': DIA(-20) + 'T12:00:00Z'}],
         'carteira_info': [{'cliente_id': 'k33', 'entrada': '2025-01-01', 'saida': '2025-05-31'}]}}
 # o 10: a quarta leva — a obrigação comum desligada (religar, com ou sem a tarefa do mês) e o vínculo ligado sem a tarefa do
@@ -562,6 +566,14 @@ def main():
         p4.click(it4('sem nenhuma obrigação') + ' button:has-text("Desfazer")')
         p4.wait_for_selector(it4('sem nenhuma obrigação') + ' button:has-text("Vincular obrigações")', timeout=5000)
         ok(vinc() == [], 'desfazer: os vínculos novos saem (ainda sem tarefa)')
+        # a obrigação do regime que falta ligar (19/12/2026): o link do achado diz quais (faltam=), e o cartão já deixa marcada
+        p4.click(it4('falta ligar NFS-E') + ' button:has-text("Vincular obrigações")')
+        p4.wait_for_selector(it4('falta ligar NFS-E') + ' .as-vigia-busca .as-cartao-lista', timeout=5000)
+        m34 = p4.eval_on_selector_all(it4('falta ligar NFS-E') + ' .as-vigia-busca input[type=checkbox]:checked', 'cs => cs.map(c => c.closest("label").querySelector("b").textContent).sort()')
+        o34 = p4.eval_on_selector_all(it4('falta ligar NFS-E') + ' .as-vigia-outras input[type=checkbox]', 'cs => cs.map(c => c.closest("label").querySelector("b").textContent + (c.checked ? "*" : "")).sort()')
+        ok(m34 == ['NFS-E DE UM CLIENTE'] and 'DEISS - TRES COROAS' in o34 and all(not x.endswith('*') for x in o34) and 'as que faltam ligar' in p4.inner_text(it4('falta ligar NFS-E') + ' .as-vigia-busca'),
+           f'a obrigação do regime que falta ligar: a do link do achado vem marcada, mesmo sem ser a comum ({m34}, {o34})')
+        p4.click(it4('falta ligar NFS-E') + ' .as-vigia-busca button:has-text("Cancelar")')
 
         p4.click(it4('não tem cobrança') + ' button:has-text("Pôr na cobrança")')
         p4.wait_for_selector(it4('não tem cobrança') + ' input.as-vigia-valor', timeout=5000)

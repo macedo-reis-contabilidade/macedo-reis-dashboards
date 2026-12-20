@@ -1809,8 +1809,14 @@ function cartaoVigia({ raiz, estado, salvar, ajuda, anunciar }) {
       return;
     }
     const reg = r.cliente.regime;
-    const item = o => ({ id: o.id, marcada: o.sugerida, titulo: o.nome, sub: o.cidade ? 'o DEISS da cidade dela' : o.total ? o.n + ' de ' + o.total + ' empresas do ' + reg + ' têm' : '' });
-    const sug = r.opcoes.filter(o => o.sugerida), outras = r.opcoes.filter(o => !o.sugerida);
+    // as do regime que faltam ligar (19/12/2026): o achado diz quais no link (faltam=), e elas já vêm marcadas, mesmo a
+    // que a maioria das empresas não tem (a DASN-SIMEI do MEI)
+    const faltam = new Set(new URLSearchParams((String(a.link || '').split('#')[0].split('?')[1]) || '').getAll('faltam'));
+    const marcar = o => o.sugerida || faltam.has(String(o.id));
+    const item = o => ({ id: o.id, marcada: marcar(o), titulo: o.nome,
+      sub: faltam.has(String(o.id)) ? 'falta ligar: é do regime dela' : o.cidade ? 'o DEISS da cidade dela' : o.total ? o.n + ' de ' + o.total + ' empresas do ' + reg + ' têm' : '' });
+    const sug = r.opcoes.filter(marcar), outras = r.opcoes.filter(o => !marcar(o));
+    const comFalta = sug.some(o => faltam.has(String(o.id))), comComum = sug.some(o => o.sugerida && !o.cidade && !faltam.has(String(o.id)));
     const sel = h('select', { 'aria-label': 'Quem vai cuidar' }, h('option', { value: '', text: 'Quem vai cuidar…' }), EQUIPE.map(n => h('option', { value: n, text: n })));
     const dono = pessoaDaEquipe(a.responsavel);
     sel.value = dono && dono !== 'Ambos' ? dono : '';
@@ -1825,8 +1831,9 @@ function cartaoVigia({ raiz, estado, salvar, ajuda, anunciar }) {
     const marcadas = () => [...(l1 ? l1.marcadas() : []), ...(l2 ? l2.marcadas() : [])];
     sel.addEventListener('change', atualizar);
     caixa.replaceChildren(
-      sub(sug.length ? 'Já marcadas: as que a maioria das empresas do ' + reg + ' tem' + (sug.some(o => o.cidade) ? ' e o DEISS da cidade dela' : '') + '. Confira antes de vincular.'
-        : 'Nenhuma é comum à maioria das empresas do ' + reg + ': marque as dela.'),
+      sub(!sug.length ? 'Nenhuma é comum à maioria das empresas do ' + reg + ': marque as dela.'
+        : comFalta ? 'Já marcadas: as que faltam ligar' + (comComum ? ', as que a maioria das empresas do ' + reg + ' tem' : '') + (sug.some(o => o.cidade) ? ' e o DEISS da cidade dela' : '') + '. Confira antes de vincular.'
+        : 'Já marcadas: as que a maioria das empresas do ' + reg + ' tem' + (sug.some(o => o.cidade) ? ' e o DEISS da cidade dela' : '') + '. Confira antes de vincular.'),
       l1 ? l1.el : null,
       l2 ? h('details', { class: 'as-vigia-outras' }, h('summary', { text: (sug.length ? 'As outras do ' : 'As do ') + reg + ' (' + outras.length + ')' }), l2.el) : null,
       h('div', { class: 'as-vigia-busca-linha' }, sel, ok, botao('Cancelar', voltar, 'link')));
