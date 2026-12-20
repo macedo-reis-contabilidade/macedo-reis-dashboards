@@ -362,6 +362,8 @@
     /* anotar uma tarefa (20/12/2026): a linha em cima da lista do dia, alinhada com ela (a coluna da esquerda) */
     .ag-anotar-linha { display:grid; grid-template-columns:minmax(0,1fr) minmax(300px,384px); gap:28px; margin:0 0 26px; }
     .ag-anotar-linha[hidden] { display:none; }
+    /* os atalhos da data na janela de mudar o prazo de várias (Hoje, Próximo dia útil): o escolhido, marcado */
+    .lp-atalho[aria-pressed="true"] { border-color:var(--brand-light); color:var(--text); background:color-mix(in srgb, var(--brand-light) 16%, transparent); }
     .ag-anotar { display:flex; align-items:center; gap:14px; min-width:0; min-height:58px; padding:9px 10px 9px 16px; border:1.5px dashed color-mix(in srgb, var(--brand-light) 45%, transparent); border-radius:16px; background:transparent; transition:border-color .15s, background .15s; }
     .ag-anotar:hover { border-color:var(--brand-light); }
     .ag-anotar:focus-within { border-style:solid; border-color:var(--brand-light); background:var(--surface); }
@@ -1158,7 +1160,12 @@
         : prazos.length ? 'prazos atuais de ' + dataBR(prazos[0]) + ' a ' + dataBR(prazos[prazos.length - 1]) : 'sem prazo';
       const quemTxt = pessoas.n === 1 && !abertas[0].responsavel ? 'sem responsável' : 'de ' + pessoas.texto;
       const recorrentes = abertas.some(t => t.obrigacao_id || t.origem === 'recorrente');
-      const inicial = isoOk(data) ? data : (prazos.length ? prazos[prazos.length - 1] : HOJE_STR);
+      // começa no prazo mais tarde delas; com todas atrasadas, em hoje (20/12/2026: na semana de 14/12, 794 prazos mudaram pelo
+      // lote, quase todos das atrasadas pra hoje — a data de antes, no passado, nunca era a escolhida)
+      const ultimo = prazos.length ? prazos[prazos.length - 1] : '';
+      const inicial = isoOk(data) ? data : (ultimo && ultimo >= HOJE_STR ? ultimo : HOJE_STR);
+      // os atalhos da data: hoje e o próximo dia útil (o de "Passar pra amanhã")
+      const atalhos = [['Hoje', HOJE_STR], ['Próximo dia útil', ymd(proximoDiaUtil(hojeMeiaNoite()))]];
       document.getElementById('lpTitulo').textContent = 'Mudar o prazo de ' + plural(n, 'tarefa', 'tarefas');
       const ap = document.getElementById('lpAplicar');
       ap.style.display = '';
@@ -1171,8 +1178,9 @@
         <label for="lpData" style="display:block; font-size:12.5px; color:var(--text-muted); margin:0 0 4px;">Novo prazo</label>
         <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
           <input type="date" id="lpData" class="input" style="width:170px;" value="${inicial}">
-          <span id="lpDia" style="font-size:13px;"></span>
+          ${atalhos.map(([rot, v]) => `<button type="button" class="btn btn-ghost btn-sm lp-atalho" data-lp-dia="${v}" aria-pressed="false" title="${esc(comDiaSem(v))}">${rot}</button>`).join('')}
         </div>
+        <div id="lpDia" style="font-size:13px; margin-top:6px; min-height:1.3em;"></div>
         <div style="margin:14px 0 6px; display:flex; justify-content:space-between; align-items:center; gap:10px;">
           <span style="font-size:12.5px; color:var(--text-muted);">Mudam as marcadas:</span>
           ${n > 3 ? '<button type="button" class="btn btn-ghost btn-sm" id="lpTodas">Desmarcar todas</button>' : ''}
@@ -1202,6 +1210,7 @@
           + (ja ? ' · ' + plural(ja, 'já está', 'já estão') + ' nesse dia' : '') : '';
         diaEl.style.color = fds || fer ? 'var(--warn)' : 'var(--text-muted)';
         diaEl.style.fontWeight = fds || fer ? '600' : '';
+        corpo.querySelectorAll('.lp-atalho').forEach(b => b.setAttribute('aria-pressed', String(ok && b.dataset.lpDia === v)));
         ap.textContent = mudam ? 'Mudar ' + plural(mudam, 'prazo', 'prazos') : 'Mudar os prazos';
         ap.disabled = !mudam;
         if (todasBtn) todasBtn.textContent = marcadas.length ? 'Desmarcar todas' : 'Marcar todas';
@@ -1210,6 +1219,7 @@
       dataEl.addEventListener('input', atualizar);
       dataEl.addEventListener('change', atualizar);
       caixas().forEach(c => c.addEventListener('change', atualizar));
+      corpo.querySelectorAll('.lp-atalho').forEach(b => b.addEventListener('click', () => { dataEl.value = b.dataset.lpDia; atualizar(); }));
       if (todasBtn) todasBtn.addEventListener('click', () => {
         const marcar = !caixas().some(c => c.checked);
         caixas().forEach(c => { c.checked = marcar; });

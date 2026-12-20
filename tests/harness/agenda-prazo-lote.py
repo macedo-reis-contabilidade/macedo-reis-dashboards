@@ -16,7 +16,9 @@ e uma tarefa de admissão da Thalia. Confere:
   5. editor da tarefa (visão Dia): a SEDIF mostra "Mudar o prazo das 3 iguais a esta" (com o filtro da Thalia; sem
      filtro, 4 — a da Vitória entra); a tarefa sem iguais não mostra; a data escolhida no editor vem pra janela; mudar
      acompanha o campo do editor, e o "Salvar alterações" depois não volta o prazo;
-  6. a busca também tem o "📅 Mudar prazo", e a janela com vários títulos diz o título em cada linha.
+  6. a busca também tem o "📅 Mudar prazo", e a janela com vários títulos diz o título em cada linha;
+  7. (20/12/2026) os atalhos da data, Hoje e Próximo dia útil (o escolhido, marcado); com as atrasadas marcadas, a janela
+     começa em hoje, não no prazo de antes; mudar e desfazer.
 Nos temas escuro e claro. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -50,6 +52,9 @@ TAREFAS = [
     tarefa('s4', 'SEDIF TESTE', 'AGRO FICTÍCIA LTDA', 'Thalia', 'concluida'),
     tarefa('s5', 'SEDIF TESTE', 'OUTRA EMPRESA LTDA', 'Vitória'),
     tarefa('a1', 'Registrar admissão — Fulano', 'COMÉRCIO MODELO ME', 'Thalia', setor='dp', origem='externa', obrigacao_id=None, admissao_id='adm1'),
+    # duas atrasadas da Thalia (o 7: a janela começa em hoje, com os atalhos Hoje e Próximo dia útil)
+    tarefa('x1', 'DEISS ATRASADA', 'COMÉRCIO MODELO ME', 'Thalia', prazo=(HOJE - datetime.timedelta(days=3)).isoformat()),
+    tarefa('x2', 'DEISS ATRASADA', 'EMPRESA EXEMPLO LTDA', 'Thalia', prazo=(HOJE - datetime.timedelta(days=1)).isoformat()),
 ]
 SEMEAR = """
 (() => {
@@ -73,6 +78,16 @@ DATAS = """async () => {
   }
   return { uteis, fer };
 }"""
+
+# o próximo dia útil depois de hoje (o "Passar pra amanhã"), contado na página
+PROX = """async () => {
+  const { feriado } = await import('./assets/js/rescisao-datas.js');
+  const iso = x => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+  const x = new Date(); x.setHours(12, 0, 0, 0);
+  do { x.setDate(x.getDate() + 1); } while (x.getDay() === 0 || x.getDay() === 6 || feriado(iso(x)));
+  return iso(x);
+}"""
+ATALHOS = "() => [...document.querySelectorAll('#lpCorpo .lp-atalho')].map(b => [b.textContent, b.dataset.lpDia, b.getAttribute('aria-pressed')])"
 
 falhas = 0
 def ok(cond, msg):
@@ -118,6 +133,15 @@ def main():
                '1. as 4 marcadas na lista, com o título em cada linha (são dois títulos)')
             ok(p.input_value('#lpData') == H and p.is_disabled('#lpAplicar') and p.inner_text('#lpAplicar') == 'Mudar os prazos'
                and p.inner_text('#lpDia').endswith('· 4 já estão nesse dia'), f'1. começa no prazo de hoje: nada a mudar ({p.inner_text("#lpDia")!r})')
+            PROXIMO = p.evaluate(PROX)
+            at = p.evaluate(ATALHOS)
+            ok(at == [['Hoje', H, 'true'], ['Próximo dia útil', PROXIMO, 'false']], f'1. os atalhos da data: Hoje (marcado: é a data da janela) e o Próximo dia útil ({at})')
+            p.click('#lpCorpo .lp-atalho[data-lp-dia="%s"]' % PROXIMO)
+            at = p.evaluate(ATALHOS)
+            ok(p.input_value('#lpData') == PROXIMO and at[1][2] == 'true' and at[0][2] == 'false' and p.inner_text('#lpAplicar') == 'Mudar 4 prazos',
+               f'1. o "Próximo dia útil" põe a data e fica marcado ({p.input_value("#lpData")}, {at})')
+            p.click('#lpCorpo .lp-atalho[data-lp-dia="%s"]' % H)
+            ok(p.input_value('#lpData') == H and p.is_disabled('#lpAplicar'), '1. o "Hoje" volta pra hoje (nada a mudar)')
 
             # 2. sábado, feriado, dia útil; desmarcar
             p.fill('#lpData', SABADO)
@@ -193,6 +217,21 @@ def main():
             ok(n > 4 and ' · ' in p.inner_text('#lpLista') and p.inner_text('#lpTitulo') == f'Mudar o prazo de {n} tarefas', f'6. a busca: o "Selecionar todas" leva as {n} abertas pra janela')
             p.click('#lpCancelar'); p.wait_for_timeout(200)
             ok(not aberta() and [tarefa_(i)['prazo'] for i in ('s1', 's2')] == [NOVO2] * 2, '6. "Cancelar" fecha sem mudar nada')
+
+            # 7. as atrasadas: a janela começa em hoje (a data de antes, no passado, nunca é a escolhida)
+            antes = {i: tarefa_(i)['prazo'] for i in ('x1', 'x2')}
+            p.fill('#agBusca', ''); p.wait_for_timeout(400)
+            p.click('.fa-focus-card[data-foco="atrasadas"]'); p.wait_for_selector('.ag-lote-ck[data-lote="x1"]', timeout=5000)
+            for i in ('x1', 'x2'): p.check(f'.ag-lote-ck[data-lote="{i}"]')
+            p.click('#agLotePrazo'); p.wait_for_selector('#lpOverlay.is-open', timeout=5000)
+            at = p.evaluate(ATALHOS)
+            ok(p.input_value('#lpData') == H and at[0] == ['Hoje', H, 'true'] and p.inner_text('#lpAplicar') == 'Mudar 2 prazos',
+               f'7. com as duas atrasadas, a janela começa em hoje, com o "Hoje" marcado ({p.input_value("#lpData")}, {at[0]})')
+            p.click('#lpAplicar'); p.wait_for_selector('#lpDesfazer', timeout=5000)
+            ok([tarefa_(i)['prazo'] for i in ('x1', 'x2')] == [H, H], '7. "Mudar 2 prazos": as duas vêm pra hoje')
+            p.click('#lpDesfazer'); p.wait_for_timeout(600)
+            ok({i: tarefa_(i)['prazo'] for i in ('x1', 'x2')} == antes, '7. o "Desfazer" devolve os prazos de antes')
+            p.click('#lpCancelar'); p.wait_for_timeout(200)
             ok(not dialogos, f'nenhum aviso de erro ({dialogos})')
             p.close()
         b.close()
