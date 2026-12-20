@@ -55,6 +55,12 @@ Confere:
      números dos focos;
  42. as NFS-e tomadas (e as prestadas, a mesma tela): o aviso no lugar da lista, os números com o traço, e a busca
      digitada não diz "Nada com essa busca";
+ 43. o 13º salário e 44. as Férias: o aviso no lugar da lista, sem os números e o guia (antes, "Recarregue a página");
+     e, nas Férias, a carteira que não vem também avisa (antes, as empresas sumiam caladas);
+ 45. a Conferência SEDIF/DeSTDA: sem as empresas da conferência, o aviso, com os números das abas com o traço;
+ 46. as Notícias, 47. as Consultorias: o aviso com o "Tentar de novo" (antes, "Recarregue a página");
+ 48. os Relatórios Vivos: sem o espelho do Conta Azul, o aviso em cima da estante, e o relatório do endereço (#dre) não
+     abre zerado; com o banco de volta, ele abre;
 e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -731,6 +737,39 @@ def main():
         avisa(42, 'NFS-e tomadas', 'fiscal-nfse-tomadas.html?competencia=2026-11', "{ nf_documentos: 'sem rede (teste)' }", '#lista',
               'Não consegui ler as notas de novembro de 2026 agora.', nfse_antes,
               lambda q: all(x != '—' for x in q.eval_on_selector_all('#focos .fc-num', 'els => els.map(e => e.textContent.trim())')))
+
+        focos_da = lambda q: q.locator('#focos .fa-focus-card').count()
+        print('43. O 13º salário')
+        avisa(43, '13º salário', 'dp-decimo-terceiro.html', "{ tarefas: 'sem rede (teste)' }", '#lista', 'Não consegui ler o 13º de',
+              lambda q: ok(focos_da(q) == 0 and not q.is_visible('#guia'), '43. sem os números e o guia'), lambda q: focos_da(q) > 0)
+
+        print('44. As Férias')
+        avisa(44, 'Férias', 'dp-ferias.html', "{ carteira_info: 'sem rede (teste)' }", '#lista', 'Não consegui ler as férias agora.',
+              lambda q: ok(focos_da(q) == 0, '44. sem os números'), lambda q: focos_da(q) > 0)
+
+        print('45. A Conferência SEDIF/DeSTDA')
+        abas_ds = lambda q: q.eval_on_selector_all('#abas .fc-num', 'els => els.map(e => e.textContent.trim())')
+        avisa(45, 'Conferência SEDIF/DeSTDA', 'fiscal-destda.html', "{ destda_regras_st: 'sem rede (teste)' }", '#lista',
+              'Não consegui ler as empresas da conferência agora.',
+              lambda q: ok(all(x == '—' for x in abas_ds(q)), f'45. os números das abas com o traço ({abas_ds(q)})'),
+              lambda q: 'Não consegui' not in texto(q, '#lista'))
+
+        print('46. As Notícias')
+        avisa(46, 'Notícias', 'noticias.html', "{ noticias: 'sem rede (teste)' }", '#fdLista', 'Não consegui ler as notícias agora.', None,
+              lambda q: 'Não consegui' not in texto(q, '#fdLista'))
+
+        print('47. As Consultorias')
+        avisa(47, 'Consultorias', 'comercial-consultorias.html', "{ consultorias: 'sem rede (teste)' }", '#lista',
+              'Não consegui ler as consultorias agora.', None, lambda q: 'Não consegui' not in texto(q, '#lista'))
+
+        print('48. Os Relatórios Vivos')
+        def vivos_antes(q):
+            q.evaluate("() => { location.hash = 'dre'; }")
+            q.wait_for_timeout(250)
+            ok('hidden' in (q.get_attribute('#vistaRelatorio', 'class') or ''), '48. o #dre não abre o relatório zerado sem o espelho')
+        avisa(48, 'Relatórios Vivos', 'relatorios-vivos.html', "{ vw_ca_inadimplencia_mensal: 'sem rede (teste)' }", '#espelhoFalha',
+              'Não consegui ler o espelho do Conta Azul agora.', vivos_antes,
+              lambda q: 'hidden' not in (q.get_attribute('#vistaRelatorio', 'class') or ''))
         b.close()
     srv.shutdown()
 

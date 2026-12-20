@@ -18,6 +18,7 @@ import { fmtDia, fmtDiaCurto, diaDaSemana, quandoTexto, diaEmBrasilia, partesDaD
   temporadaDoFimDeAno, empresasDeFerias, prazosDeFerias, textosDosPrazos, FOCOS_FERIAS, FOCOS_EXTRAS_FERIAS, guiaDeFerias,
   ESTADO_FIM_DE_ANO, aConceder, linkDaTarefa, linkDaFolha } from './dp-anuais.js';
 import { montarAbasDaFolha } from './folha-abas.js';
+import { avisoDaLeitura, ouvirTentar } from './leitura-falha.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -239,6 +240,14 @@ function ligarLista(el, { abertas, achar, corpo }) {
     c.hidden = false; emp.classList.add('is-open'); b.setAttribute('aria-expanded', 'true');
   });
 }
+// a leitura que falha não vira lista vazia nem fica com a lista de antes (a regra 2f): o aviso no lugar da lista, com o
+// Tentar de novo, e sem o guia e os números (que seriam os do ano ou da leitura de antes)
+function mostrarFalha(oque) {
+  $('lista').innerHTML = avisoDaLeitura(oque, true);
+  $('focos').innerHTML = '';
+  $('guia').hidden = true;
+  $('mostrando').hidden = true;
+}
 const tag = (texto, cls = '') => `<span class="da-tag${cls ? ' ' + cls : ''}">${esc(texto)}</span>`;
 const docInfo = e => {
   if (e.semEmpresa) { const n = partesDaDescricao(e.tarefa && e.tarefa.descricao).notas[0]; return n ? `<small>${esc(n)}</small>` : ''; }
@@ -292,7 +301,7 @@ export async function initDecimo() {
     intro: 'O 13º de cada empresa: as tarefas da 1ª parcela e da 2ª parcela com o INSS, com o check da Agenda; o que o Domínio já calculou; e, de quem tem funcionário fora do Domínio (os frios), os recibos do 13º, feitos aqui em lote.',
     topo: `<div><span class="da-rot">Ano</span><div class="da-ano"><button class="btn btn-ghost btn-sm" id="anoAntes" aria-label="Ano anterior">‹</button><strong id="ano"></strong><button class="btn btn-ghost btn-sm" id="anoDepois" aria-label="Ano seguinte">›</button></div></div>` });
   let base = { clientes: [], naCarteira: new Set(), tarefas: [], dominio: new Map(), funcs: [], recibos: [], rodadas: [] };
-  let lista = [], foco = null;
+  let lista = [], foco = null, falhou = false;
   const abertas = new Set(q.get('empresa') ? [q.get('empresa')] : []);
   const TODOS = [...FOCOS_DECIMO, ...FOCOS_EXTRAS_DECIMO];
 
@@ -310,8 +319,10 @@ export async function initDecimo() {
       supabase.from('dominio_rodadas').select('id, inicio, fim, dados_ate').order('inicio', { ascending: false }).limit(1),
     ]);
     if (alvo !== ano) return;
-    const erro = (rTar && rTar.error) || (rCli && rCli.error);
-    if (erro) { $('lista').innerHTML = '<div class="da-emps"><div class="da-vazio da-err">Não consegui ler as tarefas do 13º. Recarregue a página em instantes.</div></div>'; return; }
+    // sem a carteira, as empresas da carteira sem a tarefa sumiam da lista, caladas
+    const erro = (rTar && rTar.error) || (rCli && rCli.error) || (rCart && rCart.error);
+    if (erro) { falhou = true; mostrarFalha('o 13º de ' + alvo); return; }
+    falhou = false;
     base = {
       clientes: rCli.data || [],
       naCarteira: new Set(((rCart && rCart.data) || []).filter(c => c.cliente_id && c.entrada && (!c.saida || String(c.saida).slice(0, 10) > HOJE)).map(c => c.cliente_id)),
@@ -337,6 +348,7 @@ export async function initDecimo() {
   }
   function trocarFoco(id) { foco = id; desenhar(); }
   function desenhar() {
+    if (falhou) return;   // o aviso fica até a leitura dar certo
     montarGuia(guiaDoDecimo(lista, { ano, hoje: HOJE }), trocarFoco);
     montarFocos({ lista, focos: FOCOS_DECIMO, extras: FOCOS_EXTRAS_DECIMO, foco, aoTrocar: trocarFoco });
     const vis = filtrarEmpresas(lista, foco, $('busca').value, TODOS);
@@ -587,6 +599,8 @@ export async function initDecimo() {
   $('anoDepois').addEventListener('click', () => trocarAno(ano + 1));
   // voltando da Folha pelo "Voltar" do navegador, a tela lê de novo (o recibo ou o funcionário novo)
   window.addEventListener('pageshow', ev => { if (ev.persisted) carregar(); });
+  ouvirTentar($('lista'), carregar);
+  window.addEventListener('online', () => { if (falhou) carregar(); });
   await carregar();
   const emp = q.get('empresa');
   if (emp) document.querySelector(`.da-emp[data-id="${CSS.escape(emp)}"]`)?.scrollIntoView({ block: 'start' });
@@ -604,7 +618,7 @@ export async function initFerias() {
     topo: `<div><span class="da-rot">Fim de ano</span><strong class="da-temporada">${esc(temp.ano + '/' + (temp.ano + 1))}</strong></div>` });
   const mesHoje = HOJE.slice(0, 7), meses = [mesHoje, mudarMes(mesHoje, -1), mudarMes(mesHoje, -2)];
   let base = { clientes: [], naCarteira: new Set(), tarefas: [], dominio: new Map(), prazos: new Map(), funcs: [], recibos: [], rodadas: [] };
-  let lista = [], foco = null;
+  let lista = [], foco = null, falhou = false;
   const abertas = new Set(q.get('empresa') ? [q.get('empresa')] : []);
   const TODOS = [...FOCOS_FERIAS, ...FOCOS_EXTRAS_FERIAS];
   $('prazos').innerHTML = '<b>Pague até 2 dias antes do início</b> (CLT, art. 145) · avise o funcionário com 30 dias (art. 135) · as férias têm de caber nos 12 meses depois do período aquisitivo (art. 134): o dia fora dele sai em dobro (art. 137).';
@@ -623,8 +637,10 @@ export async function initFerias() {
       supabase.from('folha_recibos').select(COLS_R).eq('tipo', 'ferias'),
       supabase.from('dominio_rodadas').select('id, inicio, fim, dados_ate').order('inicio', { ascending: false }).limit(1),
     ]);
-    const erro = (rFim && rFim.error) || (rCli && rCli.error);
-    if (erro) { $('lista').innerHTML = '<div class="da-emps"><div class="da-vazio da-err">Não consegui ler as tarefas de férias. Recarregue a página em instantes.</div></div>'; return; }
+    // sem a carteira ou as tarefas abertas de férias, empresas sumiam da lista, caladas
+    const erro = (rFim && rFim.error) || (rCli && rCli.error) || (rCart && rCart.error) || (rAbe && rAbe.error);
+    if (erro) { falhou = true; mostrarFalha('as férias'); return; }
+    falhou = false;
     const porId = new Map();
     [...(rFim.data || []), ...((rAbe && !rAbe.error && rAbe.data) || [])].forEach(t => porId.set(t.id, t));
     base = {
@@ -645,6 +661,7 @@ export async function initFerias() {
   }
   function trocarFoco(id) { foco = id; desenhar(); }
   function desenhar() {
+    if (falhou) return;   // o aviso fica até a leitura dar certo
     montarGuia(guiaDeFerias(lista, { hoje: HOJE }), trocarFoco);
     montarFocos({ lista, focos: FOCOS_FERIAS, extras: FOCOS_EXTRAS_FERIAS, foco, aoTrocar: trocarFoco });
     const vis = filtrarEmpresas(lista, foco, $('busca').value, TODOS);
@@ -727,6 +744,8 @@ export async function initFerias() {
   ligarLista($('lista'), { abertas, achar: id => lista.find(x => x.id === id), corpo: corpoFerias });
   $('busca').addEventListener('input', desenhar);
   window.addEventListener('pageshow', ev => { if (ev.persisted) carregar(); });
+  ouvirTentar($('lista'), carregar);
+  window.addEventListener('online', () => { if (falhou) carregar(); });
   await carregar();
   const emp = q.get('empresa');
   if (emp) document.querySelector(`.da-emp[data-id="${CSS.escape(emp)}"]`)?.scrollIntoView({ block: 'start' });

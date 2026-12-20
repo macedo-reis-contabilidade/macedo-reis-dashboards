@@ -329,6 +329,7 @@ import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
 import { normalizarDocumento, hojeLocal } from './assets/js/utils.js';
 import { nomePorEmail } from './assets/js/equipe.js';
 import { importarLote } from './assets/js/importar-xml.js';
+import { avisoDaLeitura, ouvirTentar } from './assets/js/leitura-falha.js';
 import { conferirEmpresa, situacaoDaEmpresa, agruparNotas, mesAnterior, limitesDoMes, rotuloDoMes, lerUfs, ncmDaRegra, ncmFormatado, lerNomes, palavrasDoNome, ehQuatro, ALIQUOTA_INTERNA_RS, stRetido, stSemBase,
   entrouNoutroMes, saiuDoMes, viradaDoMes, problemaDaEntrada, entradaSugerida, chaveDaNota, datasDaLista, aplicarLista, faltamPorEmpresa, cnpjFormatado, digitos,
   empresasDaConferencia, semCompraNaDominio, MERCADORIA_NA_DOMINIO } from './assets/js/destda.js';
@@ -374,9 +375,27 @@ let rodando = false;
   comp = /^\d{4}-(0[1-9]|1[0-2])$/.test(pedido || '') ? pedido : mesAnterior(hojeLocal());
   $('mes').value = comp;
   $('mes').addEventListener('change', () => { if (/^\d{4}-\d{2}$/.test($('mes').value)) { comp = $('mes').value; msgEnt(''); carregarMes(); } });
+  // a leitura que falha (a regra 2f): o aviso com o Tentar de novo no lugar da lista, e a internet que volta tenta sozinha
+  ouvirTentar($('lista'), lerDeNovo);
+  window.addEventListener('online', () => { if (falhou) lerDeNovo(); });
   const ok = await carregarBase();
   if (ok) await carregarMes();
 })();
+
+// o que falhou: a base (as empresas, as regras, a carteira) ou o mês
+let falhou = null;
+function avisarFalha(oque, qual){
+  falhou = qual;
+  marcarAbas(null);
+  $('curtas').innerHTML = ''; $('conta').textContent = ''; $('dominio').textContent = '';
+  $('lista').innerHTML = avisoDaLeitura(oque, true);
+  return false;
+}
+async function lerDeNovo(){
+  const qual = falhou;
+  if (qual === 'base') { if (await carregarBase()) await carregarMes(); }
+  else if (qual === 'mes') await carregarMes();
+}
 
 // as empresas da conferência (27/11/2026, pedido da Thalia: "todas do simples"): as do vínculo ativo da obrigação
 // SEDIF/DeSTDA em Obrigações fiscais e todas as do Simples Nacional da carteira de hoje (empresasDaConferencia — a mesma
@@ -389,14 +408,14 @@ async function carregarBase(){
     supabase.todasLinhas(() => supabase.from('carteira_info').select('cliente_id, entrada, saida').order('cliente_id'))
   ]);
   const erro = cs.error || os.error || rs.error || ks.error;
-  if (erro) { $('lista').innerHTML = '<div class="ds-vazio ds-err">Não consegui carregar: ' + esc(erro.message) + '</div>'; return false; }
+  if (erro) return avisarFalha('as empresas da conferência', 'base');
   clientes = cs.data || [];
   regras = rs.data || [];
   const obrigacoes = (os.data || []).filter(o => /destda/i.test(o.nome || ''));
   let ids = [];
   if (obrigacoes.length) {
     const { data, error } = await supabase.from('cliente_obrigacoes').select('cliente_id').in('obrigacao_id', obrigacoes.map(o => o.id)).eq('ativo', true);
-    if (error) { $('lista').innerHTML = '<div class="ds-vazio ds-err">Não consegui carregar as empresas: ' + esc(error.message) + '</div>'; return false; }
+    if (error) return avisarFalha('as empresas da conferência', 'base');
     ids = [...new Set((data || []).map(v => v.cliente_id))];
   }
   const porId = new Map(clientes.map(c => [c.id, c]));
@@ -412,6 +431,7 @@ async function carregarBase(){
     (data || []).forEach(d => { if (!codigosDominio.has(d.cliente_id)) codigosDominio.set(d.cliente_id, []); codigosDominio.get(d.cliente_id).push(d.codigo); });
   }
   desenharRegras();
+  if (falhou === 'base') falhou = null;
   return true;
 }
 const nomeDe = c => (c && (c.nome_principal || c.nome_fantasia)) || 'Empresa sem nome';
@@ -459,7 +479,7 @@ async function carregarMes(quieto = false){
   // as marcas que não se leem não param a conferência: sem elas, quem não tem nota fica em "Falta importar", sem o botão
   const lidaMarcas = leituras.pop();
   const erro = (leituras.find(r => r.error) || {}).error;
-  if (erro) { $('lista').innerHTML = '<div class="ds-vazio ds-err">Não consegui ler as notas: ' + esc(erro.message) + '</div>'; return; }
+  if (erro) { avisarFalha('as notas de ' + rotuloDoMes(alvo), 'mes'); return; }
   const [cobE, cobN, entE, entN, viraLidas, emitidas] = leituras.map(r => r.data || []);
   const porId = new Map();
   [...entE, ...entN].forEach(d => porId.set(d.id, d));
@@ -473,13 +493,14 @@ async function carregarMes(quieto = false){
     const { data, error } = await supabase.todasLinhas(() => supabase.from('nf_itens')
       .select('documento_id, n_item, ncm, cest, descricao, cfop, valor_total, icms_base, icms_aliquota, icms_valor, icms_st_base, icms_st_valor')
       .in('documento_id', f).order('documento_id').order('n_item'));
-    if (error) { $('lista').innerHTML = '<div class="ds-vazio ds-err">Não consegui ler os itens das notas: ' + esc(error.message) + '</div>'; return; }
+    if (error) { if (alvo === comp) avisarFalha('os itens das notas de ' + rotuloDoMes(alvo), 'mes'); return; }
     (data || []).forEach(i => { if (!itens.has(i.documento_id)) itens.set(i.documento_id, []); itens.get(i.documento_id).push(i); });
   }
   if (alvo !== comp) return;
   doMes = { comp: alvo, comNotas: new Set([...cobE, ...cobN].map(d => d.cliente_id).concat([...ap.entram])), docs, itens, virada: { ...vir, docs: vira }, sairam,
     marcadas: new Map((lidaMarcas.data || []).map(m => [m.cliente_id, m])), semMarcas: !!lidaMarcas.error, semCompra,
     dominio: { erro: dominio.erro, lista: dominio.lista, faltam: dominio.faltam, visto: dominio.visto } };
+  falhou = null;
   desenharConferencia();
 }
 

@@ -186,7 +186,7 @@
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
     import { hojeLocal, formatDocumento } from './assets/js/utils.js';   // dia no fuso local (toISOString é UTC)
-    import { semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (20/12/2026, a regra 2f)
+    import { semRejeitar, avisoDaLeitura, ouvirTentar } from './assets/js/leitura-falha.js';   // a leitura que falha (20/12/2026, a regra 2f)
 
     const $ = id => document.getElementById(id);
     const escapeHtml = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -205,6 +205,8 @@
 
     // a leitura que falha (19/12/2026): fica o que estava, com o aviso no lugar do "Nenhum caso neste filtro"
     let leituraFalhou = false;
+    ouvirTentar($('rgVazio'), () => load());
+    window.addEventListener('online', () => { if (leituraFalhou) load(); });
     async function load() {
       const { data: regs, error: eRegs } = await supabase.from('regularizacoes').select('*').order('total_debitos', { ascending: false });
       leituraFalhou = !!eRegs;
@@ -276,7 +278,8 @@
           '<td><select class="rg-status st-caso" data-id="' + c.id + '">' + STATUS.map(s => '<option value="' + s[0] + '"' + (c.status === s[0] ? ' selected' : '') + '>' + s[1] + '</option>').join('') + '</select></td></tr>';
       }).join('');
       $('rgVazio').hidden = vis.length > 0 && !leituraFalhou;
-      $('rgVazio').textContent = leituraFalhou ? (casos.length ? 'Não consegui atualizar a lista agora: ela pode estar desatualizada. Recarregue a página pra tentar de novo.' : 'Não consegui ler os casos agora. Recarregue a página pra tentar de novo.') : 'Nenhum caso neste filtro.';
+      if (leituraFalhou) $('rgVazio').innerHTML = avisoDaLeitura('os casos', !casos.length);   // com o Tentar de novo
+      else $('rgVazio').textContent = 'Nenhum caso neste filtro.';
 
       document.querySelectorAll('.st-caso').forEach(sel => {
         sel.onclick = e => e.stopPropagation();

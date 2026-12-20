@@ -278,6 +278,7 @@
     let eu = null, aba = null, filtro = 'meus', atual = null;
     let conversas = [], ultimas = new Map(), empresas = new Map();
     let mensagens = [], eventos = [], numeros = [], numerosTodos = [];
+    let mensagensDe = null;   // de qual conversa são as mensagens em `mensagens`
     let painel = null;            // a faixa aberta na conversa: 'transferir' | 'vincular' | null
     let modo = 'resposta';       // a caixa que a pessoa escolheu: 'resposta' (pro cliente) ou 'nota' (a nota interna, pra equipe)
     let modoAgora = 'resposta';  // a que vale: sem poder responder, é sempre a nota
@@ -407,7 +408,16 @@
     async function carregarMensagens(id) {
       const { data, error } = await supabase.from('atend_mensagens').select(COLS_MSG).eq('conversa_id', id).order('criada_em', { ascending: true });
       if (atual !== id) return;
-      if (error) { $('cErro').textContent = 'Não consegui carregar as mensagens: ' + error.message; return; }
+      // a leitura que falha (a regra 2f): o aviso com o Tentar de novo, e não as mensagens da conversa aberta antes (que
+      // ficavam na tela, como se fossem desta) nem a mensagem do banco
+      if (error) {
+        const destaConversa = mensagensDe === id;   // a releitura da mesma conversa fica com o que já estava, com o aviso
+        if (!destaConversa) mensagens = [];
+        $('cErro').innerHTML = avisoDaLeitura('as mensagens desta conversa', !destaConversa);
+        return;
+      }
+      if ($('cErro').querySelector('.leitura-falha')) $('cErro').textContent = '';
+      mensagensDe = id;
       mensagens = (data || []).sort((a, b) => tempo(a.criada_em) - tempo(b.criada_em));
       mensagens.forEach(guardarUltima);
     }
@@ -428,6 +438,7 @@
       render();
     }
     $('btnVoltar').addEventListener('click', fecharConversa);
+    ouvirTentar($('cErro'), async () => { const id = atual; if (!id) return; await carregarMensagens(id); if (atual === id) pintarConversa(true); });
 
     function pintarConversa(rolar = false) {
       const c = conversa(atual);

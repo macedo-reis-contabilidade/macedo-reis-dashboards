@@ -763,6 +763,7 @@
     import { TRIAGEM_CHAVE, APRESENTACOES_CHAVE, ACOES, ORDEM_ACOES, ACOES_DO_PRAZO, CONFIANCA, LADOS, lerTriagem, lerApresentacoes, recomendacao, contarAcoes, tituloDoChip, linhasDosCenarios, comOpcaoPorFora } from './assets/js/rt-triagem.js';
     import * as RX from './assets/js/rt-explicado.js';
     import { assistenteDaTela } from './assets/js/assistente-escritorio.js';
+    import { avisoDaLeitura, ouvirTentar } from './assets/js/leitura-falha.js';
 
     const $ = id => document.getElementById(id);
     const escapeHtml = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -817,6 +818,8 @@
 
     // a leitura que falha (19/12/2026): fica o que estava, com o aviso no lugar do "Nenhum cliente neste filtro"
     let leituraFalhou = false;
+    ouvirTentar($('rtVazio'), () => load());
+    window.addEventListener('online', () => { if (leituraFalhou) load(); });
     async function load() {
       const [{ data: rows, error: eCasos }, { data: prm }] = await Promise.all([
         supabase.from('rt_casos').select('*'),
@@ -1076,7 +1079,8 @@
           '<td><span class="rt-st">' + escapeHtml(etapaDe(c)) + '</span></td></tr>';
       }).join('');
       $('rtVazio').hidden = vis.length > 0 && !leituraFalhou;
-      $('rtVazio').textContent = leituraFalhou ? (casos.length ? 'Não consegui atualizar a lista agora: ela pode estar desatualizada. Recarregue a página pra tentar de novo.' : 'Não consegui ler os casos agora. Recarregue a página pra tentar de novo.') : 'Nenhum cliente neste filtro.';
+      if (leituraFalhou) $('rtVazio').innerHTML = avisoDaLeitura('os casos', !casos.length);   // com o Tentar de novo
+      else $('rtVazio').textContent = 'Nenhum cliente neste filtro.';
       $('rtCkAll').checked = vis.length > 0 && vis.every(c => sel.has(c.id));
 
       document.querySelectorAll('#rtLista tr').forEach(tr => tr.onclick = () => abrirFicha(tr.dataset.id));
@@ -3201,7 +3205,7 @@
         supabase.from('rt_regra_materiais').select('regra_codigo, material_codigo, onde, ordem'),
         supabase.from('rt_materiais').select('codigo, titulo, tipo, oficial, drive_url').eq('ativo', true)
       ]);
-      if (rg.error) { $('baseLista').textContent = 'Erro ao carregar: ' + rg.error.message; return false; }
+      if (rg.error) { $('baseLista').textContent = 'Não consegui ler a Base legal agora. Feche e abra de novo pra tentar.'; return false; }
       const materiais = new Map((mat.error ? [] : mat.data || []).map(m => [m.codigo, m]));
       const porRegra = {};
       (vin.error ? [] : vin.data || []).forEach(v => {

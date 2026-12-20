@@ -522,7 +522,7 @@ function wireManual(){
     if (!clientesList) {
       $('manMsg').textContent = 'Carregando clientes…';
       const { data, error } = await supabase.todosClientes('id, nome_principal, nome_fantasia', q => q.neq('status', 'inativo'));
-      if (error) { $('manMsg').textContent = 'Não consegui carregar os clientes: ' + error.message; return; }
+      if (error) { $('manMsg').textContent = 'Não consegui ler os clientes agora: feche e abra o lançamento de novo pra tentar.'; return; }
       clientesList = data || [];
       $('manMsg').textContent = '';
       $('manBusca').dispatchEvent(new Event('input'));   // reexecuta a busca com o que já foi digitado

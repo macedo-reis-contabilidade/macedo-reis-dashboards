@@ -854,6 +854,7 @@ function cfgInter(v){
 }
 function inMsg(t, tipo){ const el=$('inMsg'); if(!el) return; el.textContent=t||''; el.style.color = tipo==='err' ? 'var(--err)' : tipo==='ok' ? 'var(--ok)' : ''; }
 
+ouvirTentar($('inBody'), () => abrirInter());
 async function abrirInter(){
   if(!mesAberto('montar o arquivo do Inter')) return;
   inter.gerado=null; inter.marcados=new Set(); inter.retorno=null; inter.formato='planilha';
@@ -869,7 +870,8 @@ async function abrirInter(){
     supabase.from('configuracoes_escritorio').select('chave,valor').eq('chave', CHAVE_INTER).maybeSingle(),
     supabase.from('configuracoes_escritorio').select('chave,valor').eq('chave', CHAVE_BENEF).maybeSingle(), ...lotes ]);
   const erro=cfgR.error || benR.error || (cads.find(c=>c.error)||{}).error;
-  if(erro){ $('inBody').innerHTML=`<div class="bo-msg" style="color:var(--err)">Não consegui carregar: ${esc(erro.message)}</div>`; return; }
+  // a leitura que falha (a regra 2f): o aviso com o Tentar de novo, e não a mensagem do banco
+  if(erro){ $('inBody').innerHTML=avisoDaLeitura('o cadastro das empresas e a conta do Inter', true); return; }
   inter.existe=!!cfgR.data;
   inter.cfg=cfgInter(cfgR.data && cfgR.data.valor);
   try{ inter.beneficiario=JSON.parse((benR.data && benR.data.valor) || 'null'); }catch(e){ inter.beneficiario=null; }

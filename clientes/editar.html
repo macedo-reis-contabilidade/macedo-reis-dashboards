@@ -3084,7 +3084,7 @@
     _tabHist.addEventListener('click', () => {
       _tabHist.classList.add('is-active'); _tabDados.classList.remove('is-active');
       _paneDados.style.display = 'none'; _paneHist.style.display = ''; _toggleSalvarTopo(false);
-      if (!_histCarregado) { _histCarregado = true; carregarHistorico(); }
+      if (!_histCarregado) { _histCarregado = true; ouvirTentar(document.getElementById('histLista'), carregarHistorico); carregarHistorico(); }
     });
 
     const SETOR_INFO = {
@@ -3141,10 +3141,11 @@
       const lista = document.getElementById('histLista');
       const resumo = document.getElementById('histResumo');
       lista.innerHTML = '<div class="hist-loading"><span class="spinner spinner-sm"></span> Carregando histórico…</div>';
-      const { data, error } = await supabase.from('tarefas')
-        .select('setor, titulo, status, responsavel, prazo, concluida_em, concluida_por')
-        .eq('cliente_id', clienteId);
-      if (error){ resumo.innerHTML = ''; lista.innerHTML = '<div class="hist-empty">Erro ao carregar: ' + error.message + '</div>'; return; }
+      // todas as tarefas da empresa (de mil em mil, a regra 2g); a leitura que falha avisa com o Tentar de novo (a regra 2f)
+      const { data, error } = await supabase.todasLinhas(() => supabase.from('tarefas')
+        .select('id, setor, titulo, status, responsavel, prazo, concluida_em, concluida_por')
+        .eq('cliente_id', clienteId).order('id'));
+      if (error){ resumo.innerHTML = ''; lista.innerHTML = avisoDaLeitura('o histórico da empresa', true); return; }
       const todas = data || [];
       if (!todas.length){ resumo.innerHTML = ''; lista.innerHTML = '<div class="hist-empty">Nenhuma tarefa registrada para este cliente ainda.</div>'; return; }
       const concl = todas.filter(t => t.status === 'concluida');

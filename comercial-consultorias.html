@@ -246,6 +246,7 @@
     import { hojeLocal } from './assets/js/utils.js';
     import { EQUIPE, nomePorEmail } from './assets/js/equipe.js';
     import { fmtData } from './assets/js/rescisao-datas.js';
+    import { avisoDaLeitura, ouvirTentar } from './assets/js/leitura-falha.js';
     import { ANTECEDENCIA_PADRAO, SITUACOES, nomeDaSituacao, textoHora, faixaDeHorario, horarioDaSessao, dataPorExtenso, avisoDoDia,
       diaDeMontar, lerDatas, PROBLEMAS, ordenarSessoes, resumo, montagem, ordenarPauta, cronograma, faixaDoCronograma,
       textoMinutos, duracaoDaSessao, tempoDaPauta, resumoDaPauta, trocarOrdem, proximaOrdem, sessaoAnteriorComPauta,
@@ -297,6 +298,9 @@
       if (!(await carregar())) return;
       await mostrarRota(rota());
     })();
+    // a leitura que falha (a regra 2f): o Tentar de novo da lista e o da pauta da sessão aberta
+    ouvirTentar($('lista'), async () => { if (await carregar()) await mostrarRota(rota()); });
+    ouvirTentar($('sItens'), async () => { const s = sessaoAberta(); if (!s) return; await carregarItens(s.id); renderSessao(); });
     $('btnLogout').addEventListener('click', signOut);
 
     async function carregarClientes() {
@@ -316,7 +320,7 @@
         supabase.from('consultoria_sessoes').select(COLS_S)
       ]);
       if (rc.error || rs.error) {
-        $('lista').innerHTML = '<p class="cs-erro">Não consegui ler as consultorias. Recarregue a página.</p>';
+        $('lista').innerHTML = avisoDaLeitura('as consultorias', true);
         return false;
       }
       consultorias = rc.data || [];
@@ -617,7 +621,7 @@
       $('sCopiar').dataset.de = anterior ? anterior.id : '';
       $('sCopiar').textContent = anterior ? 'Copiar a pauta de ' + ddmm(anterior.data) : '';
       const el = $('sItens');
-      if (itensErro) { el.innerHTML = '<p class="cs-erro">Não consegui ler a pauta. Recarregue a página.</p>'; return; }
+      if (itensErro) { el.innerHTML = avisoDaLeitura('a pauta desta sessão', true); return; }
       if (!itens.length) {
         el.innerHTML = '<div class="cs-pauta-vazia">' + (ro ? 'Sem pauta.' : 'Pauta vazia. Adicione os assuntos' + (anterior ? ' ou copie a pauta da sessão anterior.' : '.')) + '</div>';
         return;

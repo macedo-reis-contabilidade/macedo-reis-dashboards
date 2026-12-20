@@ -186,6 +186,7 @@
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
     import { dataLocal } from './assets/js/utils.js';   // dia no fuso local (toISOString é UTC)
+    import { avisoDaLeitura, ouvirTentar } from './assets/js/leitura-falha.js';
 
     const fmt = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
     const MESES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
@@ -290,6 +291,8 @@
         return;
       }
       if (fechamentoTela) fechamentoTela.then(m => m.fecharRelatorio()).catch(() => {});
+      // sem o espelho lido, a estante com o aviso: o DRE, o Caixa e os Empréstimos sairiam zerados
+      if (!espelhoLido && ['dre', 'planilha', 'caixa'].includes(rel)) { el('vistaEstante').classList.remove('hidden'); return; }
       if (rel === 'dre') {
         renderRelatorio('dre', mes || null); el('vistaRelatorio').classList.remove('hidden');
       } else if (rel === 'planilha') {
@@ -614,9 +617,9 @@
     async function gerarPDFCaixa() {
       if (!window.jspdf) { alert('Gerador de PDF carregando. Tenta de novo em 2 segundos.'); return; }
       const errCx = await carregarCaixaMensal();
-      if (errCx) { alert('Erro ao carregar o caixa: ' + errCx.message); return; }
+      if (errCx) { alert('Não consegui ler o caixa agora (' + textoDoErro(errCx) + '). Tente de novo.'); return; }
       const { dias, error: errDias } = await carregarDiasDoMes(mesAtualIso);
-      if (errDias) { alert('Erro ao carregar o mês corrente: ' + errDias.message); return; }
+      if (errDias) { alert('Não consegui ler o mês corrente agora (' + textoDoErro(errDias) + '). Tente de novo.'); return; }
       const logo = await logoParaPDF();
       const { jsPDF } = window.jspdf;
       const doc = new jsPDF({ unit: 'pt', format: 'a4', orientation: 'landscape' });
@@ -701,7 +704,7 @@
     async function gerarPDFEmprestimos() {
       if (!window.jspdf) { alert('Gerador de PDF carregando. Tenta de novo em 2 segundos.'); return; }
       const errPl = await carregarPlanilha();
-      if (errPl) { alert('Erro ao carregar os contratos: ' + errPl.message); return; }
+      if (errPl) { alert('Não consegui ler os contratos agora (' + textoDoErro(errPl) + '). Tente de novo.'); return; }
       const logo = await logoParaPDF();
       const { ops, alv } = planCache;
       const hojeStr = dataLocal(hoje);
@@ -1178,8 +1181,16 @@
       }
       const SOCIOS = ['financeiro@macedoereis.com.br','diego@macedoereis.com.br'];
       if (!SOCIOS.includes((user?.email||'').toLowerCase())) { location.replace('setores.html'); return; }
+      await lerEspelho();
+      // o Fechamento e a Previsão leem o deles: abrem mesmo sem o espelho (o link do aviso no chat)
+      rotear(); roteou = true;
+    })();
 
-      const [{ data: saude }, { data: prData, error: e1 }, { data: blData, error: e2 }, { data: inadData }, { data: ctData }] = await Promise.all([
+    // o espelho do Conta Azul: a leitura que falha (a regra 2f) mostra o aviso com o Tentar de novo em cima da estante,
+    // e nenhum número dela (antes, a inadimplência e os empréstimos que não vinham saíam zerados, calados)
+    let espelhoLido = false, roteou = false;
+    async function lerEspelho() {
+      const [{ data: saude }, { data: prData, error: e1 }, { data: blData, error: e2 }, { data: inadData, error: e3 }, { data: ctData, error: e4 }] = await Promise.all([
         supabase.from('vw_ca_saude').select('*').single(),
         todasLinhas(() => supabase.from('vw_ca_pr_classes').select('*').order('mes').order('classe')),
         todasLinhas(() => supabase.from('vw_ca_blocos_mensal').select('*').order('mes')),
@@ -1188,17 +1199,25 @@
       ]);
       saudeInfo = saude || null;
       pintarSaude(saude);
-      if (e1 || e2) {
-        el('vistaEstante').insertAdjacentHTML('afterbegin', '<p style="color:var(--err);">Erro ao carregar o espelho: ' + escHtml(textoDoErro(e1 || e2)) + '</p>');
-        return;
+      let falha = el('espelhoFalha');
+      if (!falha) {
+        el('vistaEstante').insertAdjacentHTML('afterbegin', '<div id="espelhoFalha"></div>');
+        falha = el('espelhoFalha');
+        ouvirTentar(falha, lerEspelho);
       }
+      if (e1 || e2 || e3 || e4) { falha.innerHTML = avisoDaLeitura('o espelho do Conta Azul', true); return; }
+      falha.innerHTML = '';
       pr = prData || [];
       blocos = blData || [];
       inad = inadData || [];
       contratos = ctData || [];
       pintarResumo();
-      rotear();
-    })();
+      const primeira = !espelhoLido;
+      espelhoLido = true;
+      // o Tentar de novo que deu certo: com a estante à vista, vai pro relatório do endereço (o #dre de quem abriu o link)
+      if (primeira && roteou && !el('vistaEstante').classList.contains('hidden')) rotear();
+    }
+    window.addEventListener('online', () => { if (!espelhoLido && el('espelhoFalha')) lerEspelho(); });
   </script>
 </body>
 </html>

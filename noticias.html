@@ -98,6 +98,7 @@
     import { lerNoticias, lerVisto, marcarVisto, novasPraMim, vistoPadrao, setoresDe, cartaoHtml, escHtml, rotuloDoDia, chaveDoDia,
       quando, plural, dataCurta, linkSeguro, ROTULO_TIPO_FONTE } from './assets/js/noticias.js';
     import { SOCIOS } from './assets/js/equipe.js';
+    import { avisoDaLeitura, ouvirTentar } from './assets/js/leitura-falha.js';
 
     const $ = id => document.getElementById(id);
     const POR_PAGINA = 60;
@@ -123,6 +124,7 @@
     }
 
     function desenhar() {
+      if (falhou) return;   // o aviso fica até a leitura dar certo
       const l = filtradas();
       const vs = l.slice(0, est.mostrar);
       let html = '', dia = null;
@@ -204,15 +206,35 @@
     $('fdBusca').addEventListener('input', () => { clearTimeout(tBusca); tBusca = setTimeout(() => { est.busca = $('fdBusca').value; est.mostrar = POR_PAGINA; desenhar(); }, 200); });
     $('fdMais').addEventListener('click', () => { est.mostrar += POR_PAGINA; desenhar(); });
 
+    // a leitura que falha (a regra 2f): o aviso com o Tentar de novo no lugar da lista, e os filtros não desenham a lista
+    // de antes (que seria de outro período) até a leitura dar certo
+    let falhou = false;
     async function carregar() {
       try {
         est.dados = await lerNoticias(supabase, { dias: est.dias, descartadas: est.rel === 'fora' });
       } catch (e) {
-        $('fdLista').innerHTML = '<div class="fd-vazio">Não consegui ler as notícias agora. Recarregue a página em instantes.</div>';
+        falhou = true;
+        $('fdLista').innerHTML = avisoDaLeitura('as notícias', true);
+        $('fdMais').hidden = true;
         return;
       }
+      falhou = false;
       desenharFontes(); desenharDesde(); desenhar();
     }
+    // a primeira leitura que dá certo (na abertura ou num Tentar de novo) marca as novas e o visto e abre a notícia do link
+    let primeiraFeita = false;
+    async function lerAPrimeira() {
+      await carregar();
+      if (primeiraFeita || !est.dados) return;
+      primeiraFeita = true;
+      est.novas = new Set(novasPraMim(est.dados.noticias.filter(n => n.situacao === 'triada'), est.email, est.visto || vistoPadrao()).map(n => n.id));
+      desenharDesde(); desenhar();
+      // o que está na tela já foi visto (a aba do balão zera junto)
+      setTimeout(() => marcarVisto(supabase, est.email), 2000);
+      if (alvo) mostrarAlvo(alvo);
+    }
+    ouvirTentar($('fdLista'), () => (primeiraFeita ? carregar() : lerAPrimeira()));
+    window.addEventListener('online', () => { if (falhou) (primeiraFeita ? carregar() : lerAPrimeira()); });
 
     // "Coletar agora" (só os sócios; a função também confere)
     $('fdColetar').addEventListener('click', async () => {
@@ -246,14 +268,7 @@
       const meus = setoresDe(est.email);
       if (meus && meus.length === 1 && !alvo) { est.setor = meus[0]; marcarChips(); }
       est.visto = await lerVisto(supabase, est.email).catch(() => null);
-      await carregar();
-      if (est.dados) {
-        est.novas = new Set(novasPraMim(est.dados.noticias.filter(n => n.situacao === 'triada'), est.email, est.visto || vistoPadrao()).map(n => n.id));
-        desenharDesde(); desenhar();
-        // o que está na tela já foi visto (a aba do balão zera junto)
-        setTimeout(() => marcarVisto(supabase, est.email), 2000);
-      }
-      if (alvo) mostrarAlvo(alvo);
+      await lerAPrimeira();
     })();
 
     // ?n=<id>: a notícia (ou a principal do grupo dela) aberta, com os clientes

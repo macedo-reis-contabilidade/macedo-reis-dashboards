@@ -154,7 +154,7 @@ let rodando = false;
   } catch (e) {}
   $('btnLogout').addEventListener('click', signOut);
   const { data, error } = await supabase.todosClientes('id, nome_principal, nome_fantasia, documento, status');
-  if (error) { msg('Não consegui carregar os clientes: ' + error.message, 'err'); return; }
+  if (error) { msg('Não consegui ler os clientes agora: a internet ou o sistema não respondeu. Recarregue a página pra tentar de novo.', 'err'); return; }
   clientesList = data || [];
   const pre = new URLSearchParams(location.search).get('cliente');
   if (pre) {
