@@ -14,6 +14,7 @@ import { hojeLocal } from './utils.js';
 import { somaDias, fmtData } from './rescisao-datas.js';
 import { nesimoDiaUtil } from './dias-uteis.js';
 import { saiuDaEquipe } from './equipe.js';
+import { erroEmPortugues } from './erro-banco.js';   // o erro do banco em português (20/12/2026)
 
 const CSS = `
   .rv { display:grid; grid-template-columns:minmax(240px, 320px) minmax(0, 1fr); gap:16px; align-items:start; }
@@ -252,12 +253,12 @@ export function initRotinasSetor(cfg) {
     const { data, error } = await supabase.from('rotinas_modelo').insert({ setor: SETOR, nome }).select('id').single();
     let id = data && data.id;
     if (error) {
-      if (!/duplicate|unique/i.test(error.message)) { alert('Erro: ' + error.message); return; }
+      if (!/duplicate|unique/i.test(error.message)) { alert('Não consegui criar a rotina: ' + erroEmPortugues(error) + '.'); return; }
       // o nome é único no setor: se for de uma rotina excluída, ela volta (sem as empresas de antes)
       const { data: ex } = await supabase.from('rotinas_modelo').select('id, ativo').eq('setor', SETOR).eq('nome', nome).single();
       if (!ex || ex.ativo) { alert('Já existe uma rotina com esse nome.'); return; }
       const { error: e2 } = await supabase.from('rotinas_modelo').update({ ativo: true }).eq('id', ex.id);
-      if (e2) { alert('Erro: ' + e2.message); return; }
+      if (e2) { alert('Não consegui trazer a rotina de volta: ' + erroEmPortugues(e2) + '.'); return; }
       id = ex.id;
     }
     sel = id; await carregar();
@@ -266,20 +267,20 @@ export function initRotinasSetor(cfg) {
     const { data, error } = await supabase.from('rotinas_modelo').insert({ setor: SETOR, nome: r.nome }).select('id').single();
     let id = data && data.id;
     if (error) {
-      if (!/duplicate|unique/i.test(error.message)) { alert('Erro: ' + error.message); return; }
+      if (!/duplicate|unique/i.test(error.message)) { alert('Não consegui transformar em rotina: ' + erroEmPortugues(error) + '.'); return; }
       const { data: ex } = await supabase.from('rotinas_modelo').select('id').eq('setor', SETOR).eq('nome', r.nome).single(); id = ex && ex.id;
       await supabase.from('rotinas_modelo').update({ ativo: true }).eq('id', id);
     }
     const ids = vinculos.filter(v => v.modelo_id === r.id).map(v => v.id);
     const { error: e2 } = await supabase.from('tarefas_recorrentes').update({ modelo_id: id }).in('id', ids);
-    if (e2) { alert('Erro: ' + e2.message); return; }
+    if (e2) { alert('Não consegui ligar as empresas à rotina: ' + erroEmPortugues(e2) + '.'); return; }
     sel = id; await carregar(); msg('Agora é uma rotina: dá pra vincular mais empresas.', 'var(--ok)');
   }
   async function renomear() {
     const r = rotinas.find(x => x.id === sel); const nome = (prompt('Novo nome da rotina:', r.nome) || '').trim();
     if (!nome || nome === r.nome) return;
     const { error } = await supabase.from('rotinas_modelo').update({ nome }).eq('id', r.id);
-    if (error) { alert('Erro: ' + error.message); return; }
+    if (error) { alert(/duplicate|unique/i.test(error.message || '') ? 'Já existe uma rotina com esse nome.' : 'Não consegui renomear a rotina: ' + erroEmPortugues(error) + '.'); return; }
     await carregar();
   }
   // Excluir só sem empresa vinculada (regra do Samuel, 30/09/2026): primeiro desvincula, depois exclui. A rotina sai
@@ -296,7 +297,7 @@ export function initRotinasSetor(cfg) {
     }
     if (!confirm('Excluir a rotina "' + r.nome + '"? As tarefas já concluídas ficam no histórico.')) return;
     const { error } = await supabase.from('rotinas_modelo').update({ ativo: false }).eq('id', r.id);
-    if (error) { alert('Erro: ' + error.message); return; }
+    if (error) { alert('Não consegui excluir a rotina: ' + erroEmPortugues(error) + '.'); return; }
     sel = null; await carregar();
     aviso('✓ Rotina "' + r.nome + '" excluída. As tarefas já concluídas ficam no histórico.');
   }
@@ -402,14 +403,14 @@ export function initRotinasSetor(cfg) {
         if (!clis.length) { alert('Escolha ao menos uma empresa.'); return; }
         const linhas = clis.map(c => ({ ...campos, observacao: obs || null, modelo_id: r.id, cliente_id: c.id, setor: SETOR, titulo: r.nome, origem: 'rotina', ativo: true }));
         const { error } = await supabase.from('tarefas_recorrentes').insert(linhas);
-        if (error) { alert('Erro ao vincular: ' + error.message); return; }
+        if (error) { alert('Não consegui vincular: ' + erroEmPortugues(error) + '. O que você preencheu ficou na janela: tente de novo.'); return; }
         const n = await gerar(); fechar(); await carregar();
         msg(linhas.length + ' empresa(s) vinculada(s)' + (n ? ' · ' + n + ' tarefa(s) já na agenda' : ' · as tarefas nascem até 31 dias antes da data'), 'var(--ok)');
       } else {
         const ids = alvo.map(v => v.id);
         const patch = alvo.length === 1 ? { ...campos, observacao: obs || null } : (obs ? { ...campos, observacao: obs } : campos);
         const { error } = await supabase.from('tarefas_recorrentes').update(patch).in('id', ids);
-        if (error) { alert('Erro ao salvar: ' + error.message); return; }
+        if (error) { alert('Não consegui salvar: ' + erroEmPortugues(error) + '. O que você preencheu ficou na janela: tente de novo.'); return; }
         await apagarFuturas(ids); const n = await gerar(); marcados = new Set(); fechar(); await carregar();
         msg(ids.length + ' vínculo(s) alterado(s)' + (n ? ' · ' + n + ' tarefa(s) refeita(s) com a data nova' : ''), 'var(--ok)');
       }
@@ -425,7 +426,7 @@ export function initRotinasSetor(cfg) {
     const ids = lista.map(v => v.id);
     await apagarPendentes(ids);
     const { error } = await supabase.from('tarefas_recorrentes').update({ ativo: false }).in('id', ids);
-    if (error) { alert('Erro: ' + error.message); return; }
+    if (error) { alert('Não consegui desvincular: ' + erroEmPortugues(error) + '.'); return; }
     marcados = new Set(); await carregar();
     if (sel) msg(ids.length + ' empresa(s) desvinculada(s).', 'var(--ok)');
     else if (r) aviso('✓ Rotina "' + r.nome + '" removida da lista. As tarefas já concluídas ficam no histórico.');

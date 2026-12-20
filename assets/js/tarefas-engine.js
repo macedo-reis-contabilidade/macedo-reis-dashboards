@@ -21,6 +21,7 @@ import { corDaPessoa, inicialDaPessoa } from './cores-pessoas.js';   // cada pes
 import { linkDaRotina, linkDeFora, linkParaGravar } from './rotina-link.js';   // a tela da rotina (01/12/2026)
 import { andamentoHtml } from './andamento.js';   // o link do Drive no andamento: a guia do parcelamento (19/12/2026)
 import { avisoDaLeitura, ouvirTentar, semRejeitar } from './leitura-falha.js';   // a leitura que falha (19/12/2026, a regra 2f)
+import { erroEmPortugues } from './erro-banco.js';   // o erro do banco em português (20/12/2026)
 
 const CSS = `
   /* o visual da Agenda nova (24/11/2026): as listas em pílulas, os grupos em cartão, o progresso em champanhe e as
@@ -640,7 +641,7 @@ export function initTarefas(userCfg) {
     };
     const ids = cliSel.fCliente.length ? cliSel.fCliente.map(c => c.id) : [null];   // sem cliente = uma tarefa interna
     const { data: ins, error } = await supabase.from('tarefas').insert(ids.map(cliente_id => ({ ...base, cliente_id }))).select('id');
-    if (error) { alert('Erro ao salvar: ' + error.message); return; }
+    if (error) { alert('Não consegui criar a tarefa: ' + erroEmPortugues(error) + '. O que você preencheu ficou na janela: tente de novo.'); return; }
     if (ins && ins.length) await supabase.from('tarefa_historico').insert(ins.map(t => ({ tarefa_id: t.id, descricao: C.historicoCadastro + (ids.length > 1 ? ' (lote de ' + ids.length + ' clientes)' : ''), autor: usuarioEmail })));
     fecharModal();
     await carregarTarefas();
@@ -661,7 +662,7 @@ export function initTarefas(userCfg) {
     };
     const idsQ = cliSel.qCliente.length ? cliSel.qCliente.map(c => c.id) : [null];
     const { error } = await supabase.from('tarefas_recorrentes').insert(idsQ.map(cliente_id => ({ ...payload, cliente_id })));
-    if (error) { alert('Erro ao salvar: ' + error.message); return; }
+    if (error) { alert('Não consegui criar a tarefa recorrente: ' + erroEmPortugues(error) + '. O que você preencheu ficou na janela: tente de novo.'); return; }
     fecharModal();
     alert((idsQ.length > 1 ? idsQ.length + ' regras recorrentes criadas (uma por cliente).' : 'Tarefa recorrente criada.') + ' As tarefas nascem sozinhas, todo dia de madrugada.');
   }
@@ -699,7 +700,7 @@ export function initTarefas(userCfg) {
     } else {
       ({ error } = await supabase.from('rotinas').insert({ ...campos, setor: SETOR, ordem: 999 }));
     }
-    if (error) { alert('Erro ao salvar: ' + error.message); return; }
+    if (error) { alert('Não consegui salvar a rotina: ' + erroEmPortugues(error) + '.'); return; }
     fecharModal();
     await carregarRotinas();
     refreshGerenciar();
@@ -709,7 +710,7 @@ export function initTarefas(userCfg) {
     if (!rotinaEditando) return;
     if (!confirm('Excluir a rotina “' + rotinaEditando.titulo + '”?')) return;
     const { error } = await supabase.from('rotinas').delete().eq('id', rotinaEditando.id);
-    if (error) { alert('Erro: ' + error.message); return; }
+    if (error) { alert('Não consegui excluir a rotina: ' + erroEmPortugues(error) + '.'); return; }
     fecharModal();
     await carregarRotinas();
     refreshGerenciar();
@@ -929,12 +930,12 @@ export function initTarefas(userCfg) {
         // clique, o update não pega linha nenhuma — e não sobrescreve a conclusão dela
         const { data: up, error } = await supabase.from('tarefas').update({ status:'concluida', concluida_em:new Date().toISOString(), concluida_por:usuarioEmail })
           .eq('id', id).neq('status', 'concluida').select('id');
-        if (error) { falhas.push(nomeDe(id) + ' (' + (/faturaveis/.test(error.message || '') ? '💰 faturável sem empresa: escolha a empresa na Agenda' : error.message) + ')'); continue; }
+        if (error) { falhas.push(nomeDe(id) + ' (' + (/faturaveis/.test(error.message || '') ? '💰 faturável sem empresa: escolha a empresa na Agenda' : erroEmPortugues(error)) + ')'); continue; }
         if (!up || !up.length) { jaEstavam.push(nomeDe(id)); continue; }
         const { error: eHist } = await supabase.from('tarefa_historico').insert({ tarefa_id:id, descricao, autor:usuarioEmail });
         feitas++;   // a conclusão valeu mesmo sem o registro — o histórico é avisado à parte
         await avisarDependentes(tarefas.find(x => x.id === id));
-        if (eHist) semHist.push(nomeDe(id) + ' (' + eHist.message + ')');
+        if (eHist) semHist.push(nomeDe(id) + ' (' + erroEmPortugues(eHist) + ')');
       }
       // a trava só sai depois da recarga: antes dela, o botão vizinho da barra (ou uma caixa reaberta)
       // deixaria começar outro lote em cima da barra que o render() está pra descartar
@@ -983,7 +984,7 @@ export function initTarefas(userCfg) {
         const id = ids[i];
         btn.innerHTML = '<span class="spinner spinner-sm"></span>Registrando ' + (i + 1) + ' de ' + ids.length + '…';
         const { error } = await supabase.from('tarefa_historico').insert({ tarefa_id:id, descricao, autor:usuarioEmail });
-        if (error) { falhas.push(nomeDe(id) + ' (' + error.message + ')'); continue; }
+        if (error) { falhas.push(nomeDe(id) + ' (' + erroEmPortugues(error) + ')'); continue; }
         feitas++;
       }
       await carregarTarefas();   // re-renderiza (a seleção some junto); a trava só sai depois, como no concluir
@@ -1201,7 +1202,7 @@ export function initTarefas(userCfg) {
     const btn = $('dAddAnd'); btn.disabled = true; btn.textContent = 'Salvando…';
     const { error } = await supabase.from('tarefa_historico').insert({ tarefa_id: id, descricao: txt, autor: usuarioEmail });
     btn.disabled = false; btn.textContent = 'Adicionar andamento';
-    if (error) { alert('Erro: ' + error.message); return; }
+    if (error) { alert('Não consegui adicionar o andamento: ' + erroEmPortugues(error) + '. O texto ficou no campo: tente de novo.'); return; }
     inp.value = '';
     if (procAtual && procAtual.id === id) await renderTimeline(id);
   }
@@ -1225,7 +1226,7 @@ export function initTarefas(userCfg) {
     if (!concl) patch.status = novoStatus;
     const statusMudou = !concl && procAtual.status !== novoStatus;
     const { error } = await supabase.from('tarefas').update(patch).eq('id', id);
-    if (error) { alert('Erro ao salvar: ' + error.message); return; }
+    if (error) { alert('Não consegui salvar a tarefa: ' + erroEmPortugues(error) + '. O que você mudou ficou na tela: tente de novo.'); return; }
     if (statusMudou) await supabase.from('tarefa_historico').insert({ tarefa_id: id, descricao: 'Status alterado para: ' + STATUS_LBL[novoStatus] + '.', autor: usuarioEmail });
     if (setorMudou) await supabase.from('tarefa_historico').insert({ tarefa_id: id, descricao: 'Setor alterado de ' + (SETOR_LBL[procAtual.setor] || procAtual.setor || 'Geral') + ' para ' + SETOR_LBL[patch.setor] + '.', autor: usuarioEmail });
     if (!concl && $('dCobChk').checked) {
@@ -1252,7 +1253,7 @@ export function initTarefas(userCfg) {
     btn.disabled = true;           // travado até o FIM da cadeia — reclique gerava faturável em dobro
     try {
       const { error } = await supabase.from('tarefas').update({ status:'concluida', concluida_em:new Date().toISOString(), concluida_por:usuarioEmail }).eq('id', id);
-      if (error){ alert('Erro: '+error.message); return; }
+      if (error){ alert('Não consegui concluir a tarefa: ' + erroEmPortugues(error) + '.'); return; }
       window.dispatchEvent(new CustomEvent('mr:feito', { detail: { n: 1 } }));   // o assistente comemora
       await supabase.from('tarefa_historico').insert({ tarefa_id:id, descricao:C.historicoConcluida, autor:usuarioEmail });
       try { await _avisarDependentes(t); } catch (e) { console.warn('dependentes', e); }
@@ -1263,7 +1264,7 @@ export function initTarefas(userCfg) {
         } else {
           // a conclusão já valeu; se a fila falhar, o caminho de recuperação é o + Faturável manual
           const { error: eFat } = await supabase.from('faturaveis').insert(cob);
-          if (eFat) alert('Tarefa concluída, mas a cobrança à parte NÃO entrou na fila: ' + eFat.message + '\nRegistre pelo "+ Faturável manual" em Financeiro → Faturáveis.');
+          if (eFat) alert('Tarefa concluída, mas a cobrança à parte NÃO entrou na fila: ' + erroEmPortugues(eFat) + '.\nRegistre pelo "+ Faturável manual" em Financeiro → Faturáveis.');
           else await supabase.from('tarefa_historico').insert({ tarefa_id:id, descricao:'Marcada como cobrável: ' + cob.descricao + ' · ' + fmtBRL(cob.valor), autor:usuarioEmail });
         }
       }
@@ -1291,7 +1292,7 @@ export function initTarefas(userCfg) {
     if (!procAtual) return;
     const id = procAtual.id;
     const { error } = await supabase.from('tarefas').update({ status:'em_andamento', concluida_em:null, concluida_por:null }).eq('id', id);
-    if (error){ alert('Erro: '+error.message); return; }
+    if (error){ alert('Não consegui reabrir a tarefa: ' + erroEmPortugues(error) + '.'); return; }
     await supabase.from('tarefa_historico').insert({ tarefa_id:id, descricao:C.historicoReaberta, autor:usuarioEmail });
     await tratarFaturavelAoDesfazer(id, 'Tarefa reaberta');
     fecharDetalhe();
@@ -1306,7 +1307,7 @@ export function initTarefas(userCfg) {
     if (!confirm(C.confirmExcluir + extra)) return;
     if (f && f.status === 'a_faturar') await tratarFaturavelAoDesfazer(id, 'Tarefa excluída');
     const { error } = await supabase.from('tarefas').delete().eq('id', id);
-    if (error){ alert('Erro: '+error.message); return; }
+    if (error){ alert('Não consegui excluir a tarefa: ' + erroEmPortugues(error) + '.'); return; }
     fecharDetalhe();
     await carregarTarefas();
   }
@@ -1407,7 +1408,7 @@ export function initTarefas(userCfg) {
     renderRotinasFaixa();
     refreshGerenciar();        // a lista (inline ou modal aberto) acompanha na hora — antes só depois do round-trip
     const { error } = await supabase.from('rotinas').update(patch).eq('id', r.id);
-    if (error) { alert('Erro ao salvar: ' + error.message); await carregarRotinas(); }
+    if (error) { alert('Não consegui salvar a rotina: ' + erroEmPortugues(error) + '.'); await carregarRotinas(); }
     else window.dispatchEvent(new CustomEvent('mr:feito', { detail: { n: 1 } }));   // o assistente comemora
     refreshGerenciar();
   }
@@ -1429,7 +1430,7 @@ export function initTarefas(userCfg) {
   async function salvarAdiar(valor){
     if (!rotAdiando) return;
     const { error } = await supabase.from('rotinas').update({ adiada_para: valor }).eq('id', rotAdiando.id);
-    if (error) { alert('Erro ao adiar: ' + error.message); return; }
+    if (error) { alert('Não consegui adiar a rotina: ' + erroEmPortugues(error) + '.'); return; }
     rotAdiando.adiada_para = valor;
     adiOverlay.classList.remove('is-open');
     rotAdiando = null;
@@ -1553,7 +1554,7 @@ export function initTarefas(userCfg) {
     renderRotinasGerenciar();
     renderRotinasFaixa();
     const { error } = await supabase.from('rotinas').update(patch).eq('id', r.id);
-    if (error) { alert('Erro ao salvar: ' + error.message); await carregarRotinas(); renderRotinasGerenciar(); }
+    if (error) { alert('Não consegui salvar a rotina: ' + erroEmPortugues(error) + '.'); await carregarRotinas(); renderRotinasGerenciar(); }
     else if (!done) window.dispatchEvent(new CustomEvent('mr:feito', { detail: { n: 1 } }));   // o assistente comemora
   }
 
@@ -1569,7 +1570,7 @@ export function initTarefas(userCfg) {
       if (ativas[k].ordem !== k + 1) {
         ativas[k].ordem = k + 1;
         const { error } = await supabase.from('rotinas').update({ ordem: k + 1 }).eq('id', ativas[k].id);
-        if (error) { alert('Erro ao reordenar: ' + error.message); await carregarRotinas(); renderRotinasGerenciar(); return; }
+        if (error) { alert('Não consegui mudar a ordem das rotinas: ' + erroEmPortugues(error) + '.'); await carregarRotinas(); renderRotinasGerenciar(); return; }
       }
     }
     rotinas.sort((a, b) => (a.ordem || 999) - (b.ordem || 999) || (a.titulo || '').localeCompare(b.titulo || ''));
@@ -1610,7 +1611,7 @@ export function initTarefas(userCfg) {
     if (act === 'excluir') {
       if (!confirm('Excluir a rotina “' + r.titulo + '”?')) return;
       const { error } = await supabase.from('rotinas').delete().eq('id', id);
-      if (error) { alert('Erro: ' + error.message); return; }
+      if (error) { alert('Não consegui excluir a rotina: ' + erroEmPortugues(error) + '.'); return; }
       await carregarRotinas();
       renderRotinasGerenciar();
     }
@@ -1618,7 +1619,7 @@ export function initTarefas(userCfg) {
 
   async function mutRotina(patch, id){
     const { error } = await supabase.from('rotinas').update(patch).eq('id', id);
-    if (error) { alert('Erro: ' + error.message); return; }
+    if (error) { alert('Não consegui salvar a rotina: ' + erroEmPortugues(error) + '.'); return; }
     await carregarRotinas();
     renderRotinasGerenciar();
   }
@@ -1638,9 +1639,9 @@ export function initTarefas(userCfg) {
       cliente_id: null, ativo: true, origem: 'manual'
     };
     const { error } = await supabase.from('tarefas_recorrentes').insert(payload);
-    if (error) { alert('Erro ao criar a recorrente: ' + error.message); return; }
+    if (error) { alert('Não consegui criar a tarefa recorrente: ' + erroEmPortugues(error) + '.'); return; }
     const { error: e2 } = await supabase.from('rotinas').update({ ativo: false }).eq('id', r.id);
-    if (e2) { alert('Recorrente criada, mas a rotina não pôde ser pausada: ' + e2.message); }
+    if (e2) { alert('A tarefa recorrente foi criada, mas a rotina não pôde ser pausada: ' + erroEmPortugues(e2) + '.'); }
     await carregarRotinas();
     renderRotinasGerenciar();
     alert('Tarefa recorrente criada; a rotina foi pausada.');

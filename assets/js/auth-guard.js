@@ -35,6 +35,8 @@ const aqui = () => window.location.pathname + window.location.search;
     try { const eu = session.user && session.user.email; const r = await import('./recentes.js'); r.montarRecentes(eu); r.registrarAqui(eu); } catch (e) { /* atalho: sem ele a tela segue igual */ }
     document.documentElement.style.visibility = 'visible';
     vigiarSessao(session.user && session.user.email);
+    // a conexão que cai (20/12/2026): o aviso embaixo à esquerda enquanto o computador está sem internet (assets/js/sem-internet.js)
+    import('./sem-internet.js').then(m => m.montarAvisoDeConexao()).catch(() => {});
     // o assistente do escritório: o mesmo balão em todas as telas com login (sem ele, a tela segue igual)
     import('./assistente-escritorio.js').then(m => m.iniciarAssistente({ email: session.user && session.user.email })).catch(() => {});
     // os atalhos do alto (23/10/2026): Onvio, Drive e webmail, com a lista guardada no banco (assets/js/atalhos.js)

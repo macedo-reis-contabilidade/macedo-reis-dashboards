@@ -615,6 +615,7 @@
     import { linkDaRotina, linkDeFora, linkParaGravar } from './assets/js/rotina-link.js';   // a tela da rotina (01/12/2026)
     import { carregarProvas, idsDoPgdas, textoDoChip, tituloDaProva, textoDaProva, textoDoDas } from './assets/js/receita-prova.js';   // o PGDAS segundo a Receita (09/12/2026)
     import { andamentoHtml } from './assets/js/andamento.js';   // o link do Drive no andamento: a guia do parcelamento (19/12/2026)
+    import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026)
 
     // ---- identidade visual por setor ----
     const SETOR_INFO = {
@@ -940,20 +941,25 @@
         if (loteModo === 'concluir') {
           const { error } = await supabase.from('tarefas').update({ status: 'concluida', concluida_em: new Date().toISOString(), concluida_por: usuarioEmail }).in('id', ids);
           // o erro do banco da 💰 faturável sem empresa (a cobrança vai pra empresa da tarefa): o lote inteiro volta atrás
-          if (error) { alert(/faturaveis/.test(error.message || '') ? 'Nenhuma foi concluída: uma das tarefas é 💰 faturável e não tem empresa. Abra ela, escolha a empresa (ou desmarque o Faturável) e conclua de novo.' : 'Erro ao concluir: ' + error.message); return; }
+          if (error) { alert(/faturaveis/.test(error.message || '') ? 'Nenhuma foi concluída: uma das tarefas é 💰 faturável e não tem empresa. Abra ela, escolha a empresa (ou desmarque o Faturável) e conclua de novo.' : 'Não consegui concluir as tarefas: ' + erroEmPortugues(error) + '. Nenhuma foi concluída: tente de novo.'); return; }
           window.dispatchEvent(new CustomEvent('mr:feito', { detail: { n: n } }));   // o assistente comemora
         }
         const texto = loteModo === 'concluir'
           ? (n === 1 ? 'Tarefa concluída pela Agenda.' : 'Tarefa concluída em lote pela Agenda (' + n + ' tarefas).') + (obs ? ' ' + obs : '')
           : obs + (n === 1 ? ' (registrado pela Agenda)' : ' (registrado em lote pela Agenda, ' + n + ' tarefas)');
         const { error: eh } = await supabase.from('tarefa_historico').insert(ids.map(id => ({ tarefa_id: id, descricao: texto, autor: usuarioEmail })));
-        if (eh) { alert('Histórico não gravado: ' + eh.message); }
+        if (eh) {
+          // registrar o andamento é só a linha do histórico: sem ela, a janela fica aberta com o texto, pra tentar de novo
+          if (loteModo !== 'concluir') { alert('Não consegui registrar o andamento: ' + erroEmPortugues(eh) + '. O texto ficou na janela: tente de novo.'); return; }
+          alert('As tarefas foram concluídas, mas a linha do histórico não foi gravada: ' + erroEmPortugues(eh) + '.');
+        }
         fecharLote();
         loteSel = new Set();
         if (modoBusca) { await recarregarCaches(); await executarBusca(termoBusca); }
         else await recarregarERenderizar();
       } finally {
         b.disabled = false;
+        b.textContent = (loteModo === 'concluir' ? 'Concluir ' : 'Registrar em ') + n;   // a janela que ficou aberta volta ao botão de antes
       }
     });
 
@@ -1075,7 +1081,7 @@
       const r = await alterarTarefas(supabase, ids, { prazo }, { autor: usuarioEmail, origem: ORIGEM_LOTE, mensagem: document.getElementById('lpObs').value });
       ctx.gravando = false;
       if (r.erro && !r.alteradas.length) {
-        msg.textContent = 'Não consegui mudar: ' + r.erro; msg.style.color = 'var(--err)';
+        msg.textContent = 'Não consegui mudar: ' + erroEmPortugues(r.erro) + '.'; msg.style.color = 'var(--err)';
         ctx.atualizar();
         return;
       }
@@ -1089,7 +1095,7 @@
         r.fechadas.length ? plural(r.fechadas.length, 'foi concluída no meio do caminho e ficou como estava', 'foram concluídas no meio do caminho e ficaram como estavam') : '',
         ...[...fichas.values()].map(f => plural(f.n, 'ficou', 'ficaram') + ' de fora: o prazo ' + (f.nome === 'alvará' ? 'do ' : 'da ') + f.nome + ' vem da ficha (mude em ' + f.tela + ')'),
         r.semHistorico ? 'a linha no histórico não foi gravada' : '',
-        r.erro ? 'parte não foi: ' + r.erro : ''
+        r.erro ? 'parte não foi: ' + erroEmPortugues(r.erro) : ''
       ].filter(Boolean);
       corpo.innerHTML = `<div><p style="margin:0; font-size:14px; color:var(--text);">${n ? '✓ ' + plural(n, 'prazo mudado', 'prazos mudados') + ' pra ' + esc(comDiaSem(prazo)) + '.' : 'Nenhum prazo mudou.'}</p>`
         + (fora.length ? `<p style="margin:8px 0 0; font-size:12.5px; color:var(--text-muted);">${esc(fora.join(' · '))}.</p>` : '')
@@ -1864,7 +1870,7 @@
       if (!b || !toastDesfazer) return;
       const fn = toastDesfazer; toastDesfazer = null; clearTimeout(toastTimer);
       b.disabled = true; b.textContent = 'Desfazendo…';
-      try { await fn(); } catch (err) { avisar('Não consegui desfazer: ' + ((err && err.message) || err)); }
+      try { await fn(); } catch (err) { avisar('Não consegui desfazer: ' + erroEmPortugues(err) + '.'); }
     });
 
     // a tarefa nos caches (a mesma tarefa vem em mais de uma lista: o dia, as lentes, o dia seguinte…)
@@ -1899,7 +1905,7 @@
       let r;
       try { r = await concluirTarefas(supabase, ts.map(t => t.id), { autor: usuarioEmail, historico: ts.length > 1 ? 'Tarefa concluída em lote pela Agenda (' + ts.length + ' tarefas).' : 'Tarefa concluída pela Agenda.' }); }
       finally { ocupado = false; }
-      if (r.erro && !r.concluidas.length) { avisar('Não consegui concluir: ' + r.erro); return; }
+      if (r.erro && !r.concluidas.length) { avisar('Não consegui concluir: ' + erroEmPortugues(r.erro) + '.'); return; }
       if (!r.concluidas.length) { avisar('Essa tarefa já tinha sido concluída.'); recarregarSilencioso(); return; }
       const agora = new Date().toISOString();
       r.concluidas.forEach(c => aplicarLocal(c.id, { status: 'concluida', concluida_em: agora, concluida_por: usuarioEmail }));
@@ -1913,7 +1919,7 @@
     }
     async function desfazerConclusaoDaTela(concluidas){
       const d = await desfazerConclusao(supabase, concluidas, { autor: usuarioEmail, historico: 'Conclusão desfeita na Agenda.' });
-      if (d.erro && !d.desfeitas.length) { avisar('Não consegui desfazer: ' + d.erro); return; }
+      if (d.erro && !d.desfeitas.length) { avisar('Não consegui desfazer: ' + erroEmPortugues(d.erro) + '.'); return; }
       const ok = new Set(d.desfeitas.map(String));
       concluidas.filter(c => ok.has(String(c.id))).forEach(c => aplicarLocal(c.id, { status: c.status_antes || 'pendente', concluida_em: null, concluida_por: null }));
       render();
@@ -1929,7 +1935,7 @@
       let r;
       try { r = await alterarTarefas(supabase, ids, { prazo }, { autor: usuarioEmail, origem: ORIGEM_ATALHO }); }
       finally { ocupado = false; }
-      if (r.erro && !r.alteradas.length) { avisar('Não consegui mudar o prazo: ' + r.erro); return; }
+      if (r.erro && !r.alteradas.length) { avisar('Não consegui mudar o prazo: ' + erroEmPortugues(r.erro) + '.'); return; }
       if (!r.alteradas.length) {
         const f = r.daFicha[0];
         avisar(f ? 'O prazo ' + (f.nome === 'alvará' ? 'do ' : 'da ') + f.nome + ' vem da ficha: mude em ' + f.tela + '.'
@@ -1943,7 +1949,7 @@
     }
     async function desfazerMudanca(alteradas, texto){
       const d = await desfazerAlteracao(supabase, alteradas, { autor: usuarioEmail, origem: ORIGEM_ATALHO });
-      if (d.erro && !d.desfeitas.length) { avisar('Não consegui desfazer: ' + d.erro); return; }
+      if (d.erro && !d.desfeitas.length) { avisar('Não consegui desfazer: ' + erroEmPortugues(d.erro) + '.'); return; }
       const ok = new Set(d.desfeitas.map(String));
       alteradas.filter(a => ok.has(String(a.id))).forEach(a => aplicarLocal(a.id, { ...a.antes }));
       render();
@@ -1958,7 +1964,7 @@
       const antes = t.descricao, nova = marcarItem(t.descricao, linha, !it.feito);
       aplicarLocal(id, { descricao: nova }); render();
       const { error } = await supabase.from('tarefas').update({ descricao: nova }).eq('id', id);
-      if (error) { aplicarLocal(id, { descricao: antes }); render(); avisar('Não consegui marcar o item: ' + error.message); }
+      if (error) { aplicarLocal(id, { descricao: antes }); render(); avisar('Não consegui marcar o item: ' + erroEmPortugues(error) + '.'); }
     }
     // concluir ou desfazer a rotina do dia
     async function alternarRotina(btn){
@@ -1968,7 +1974,7 @@
       const novoValor = estaFeita ? null : ymd(estado.cursor);
       const { error } = await supabase.from('rotinas').update({ ultima_execucao: novoValor, adiada_para: null }).eq('id', id);
       document.querySelectorAll(`.ag-rot-check[data-rotid="${CSS.escape(id)}"]`).forEach(b => { b.disabled = false; });
-      if (error) { avisar('Não consegui marcar a rotina: ' + error.message); return; }
+      if (error) { avisar('Não consegui marcar a rotina: ' + erroEmPortugues(error) + '.'); return; }
       if (novoValor) window.dispatchEvent(new CustomEvent('mr:feito', { detail: { n: 1 } }));   // o assistente comemora
       const r = cacheRotinas.find(x => String(x.id) === String(id)); if (r) { r.ultima_execucao = novoValor; r.adiada_para = null; }
       render();
@@ -2059,7 +2065,7 @@
         if (r.alteradas.length) {
           aplicarLocal(id, { prioridade: nova });
           avisar('Prioridade ' + PRIO_NOME[nova].toLowerCase() + '.', { desfazer: () => desfazerMudanca(r.alteradas, 'A prioridade voltou.') });
-        } else if (r.erro) avisar('Não consegui mudar a prioridade: ' + r.erro);
+        } else if (r.erro) avisar('Não consegui mudar a prioridade: ' + erroEmPortugues(r.erro) + '.');
       }
       render();
     }
@@ -2264,7 +2270,7 @@
       const btn = document.getElementById('dAddAnd'); btn.disabled = true; btn.textContent = 'Salvando…';
       const { error } = await supabase.from('tarefa_historico').insert({ tarefa_id: procAtual.id, descricao: txt, autor: usuarioEmail });
       btn.disabled = false; btn.textContent = 'Adicionar andamento';
-      if (error){ alert('Erro: ' + error.message); return; }
+      if (error){ alert('Não consegui adicionar o andamento: ' + erroEmPortugues(error) + '. O texto ficou no campo: tente de novo.'); return; }
       inp.value = '';
       await renderTimeline(procAtual.id);
     }
@@ -2340,7 +2346,7 @@
       if (raLinkTimer) await salvarLinkRotina();   // o link digitado agora vai junto
       if (!rotAdiando) return;
       const { error } = await supabase.from('rotinas').update({ adiada_para: valor }).eq('id', rotAdiando.id);
-      if (error) { alert('Erro ao adiar: ' + error.message); return; }
+      if (error) { alert('Não consegui adiar a rotina: ' + erroEmPortugues(error) + '.'); return; }
       rotAdiando.adiada_para = valor;
       document.getElementById('raOverlay').style.display = 'none';
       rotAdiando = null;
@@ -2396,7 +2402,7 @@
       const btn = document.getElementById('dSalvar'); btn.disabled = true;
       const { error } = await supabase.from('tarefas').update(patch).eq('id', procAtual.id);
       btn.disabled = false;
-      if (error){ alert('Erro ao salvar: ' + error.message); return; }
+      if (error){ alert('Não consegui salvar a tarefa: ' + erroEmPortugues(error) + '. O que você mudou ficou na tela: tente de novo.'); return; }
       if (statusMudou) await supabase.from('tarefa_historico').insert({ tarefa_id: procAtual.id, descricao: 'Status alterado para: ' + STATUS_LBL[novoStatus] + '.', autor: usuarioEmail });
       if (setorMudou) await supabase.from('tarefa_historico').insert({ tarefa_id: procAtual.id, descricao: 'Setor alterado de ' + (SETOR_INFO[procAtual.setor]||[procAtual.setor||'Geral'])[0] + ' para ' + (SETOR_INFO[patch.setor]||[patch.setor])[0] + '.', autor: usuarioEmail });
       fecharDetalhe();
@@ -2408,7 +2414,7 @@
       if (procAtual.faturavel && !procAtual.cliente_id) { alert(FATURAVEL_SEM_EMPRESA); return; }
       if (!confirm('Concluir esta tarefa?')) return;
       const { error } = await supabase.from('tarefas').update({ status:'concluida', concluida_em:new Date().toISOString(), concluida_por:usuarioEmail }).eq('id', procAtual.id);
-      if (error){ alert('Erro: '+error.message); return; }
+      if (error){ alert('Não consegui concluir a tarefa: ' + erroEmPortugues(error) + '.'); return; }
       window.dispatchEvent(new CustomEvent('mr:feito', { detail: { n: 1 } }));   // o assistente comemora
       await supabase.from('tarefa_historico').insert({ tarefa_id:procAtual.id, descricao:'Tarefa concluída.', autor:usuarioEmail });
       fecharDetalhe();
@@ -2418,7 +2424,7 @@
     async function reabrirTarefa(){
       if (!procAtual) return;
       const { error } = await supabase.from('tarefas').update({ status:'em_andamento', concluida_em:null, concluida_por:null }).eq('id', procAtual.id);
-      if (error){ alert('Erro: '+error.message); return; }
+      if (error){ alert('Não consegui reabrir a tarefa: ' + erroEmPortugues(error) + '.'); return; }
       await supabase.from('tarefa_historico').insert({ tarefa_id:procAtual.id, descricao:'Tarefa reaberta.', autor:usuarioEmail });
       fecharDetalhe();
       await recarregarERenderizar();
@@ -2428,7 +2434,7 @@
       if (!procAtual) return;
       if (!confirm('Excluir esta tarefa e toda a sua linha do tempo? Esta ação não pode ser desfeita.')) return;
       const { error } = await supabase.from('tarefas').delete().eq('id', procAtual.id);
-      if (error){ alert('Erro: '+error.message); return; }
+      if (error){ alert('Não consegui excluir a tarefa: ' + erroEmPortugues(error) + '.'); return; }
       fecharDetalhe();
       await recarregarERenderizar();
     }

@@ -675,6 +675,15 @@ a.dashboard-card:hover:not(.is-disabled), .dashboard-grid .dashboard-card:hover:
 .leitura-falha-txt b { display: block; font-size: 15px; color: var(--text); }
 .leitura-falha .btn { flex: none; }
 
+/* a conexão que cai (20/12/2026): o aviso de assets/js/sem-internet.js, embaixo à esquerda, longe do balão do assistente */
+.conexao-aviso { position: fixed; left: max(16px, env(safe-area-inset-left, 0px)); bottom: max(16px, env(safe-area-inset-bottom, 0px)); z-index: 8700; display: flex; align-items: flex-start; gap: 10px; max-width: min(440px, calc(100vw - 112px)); padding: 11px 16px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--warn) 60%, transparent); background: var(--surface); color: var(--text-2); font-size: 13.5px; line-height: 1.45; box-shadow: 0 12px 32px rgba(0, 0, 0, .28); }
+.conexao-aviso[hidden] { display: none; }
+.conexao-aviso b { color: var(--text); }
+.conexao-aviso svg { width: 20px; height: 20px; flex: none; margin-top: 1px; color: var(--warn); }
+.conexao-aviso[data-tipo="voltou"] { border-color: color-mix(in srgb, var(--ok) 60%, transparent); color: var(--text); }
+.conexao-aviso[data-tipo="voltou"] svg { color: var(--ok); }
+@media print { .conexao-aviso { display: none !important; } }
+
 .empty-mini {
   padding: 24px 20px;
   text-align: center;

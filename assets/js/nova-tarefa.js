@@ -14,6 +14,7 @@
 import { supabase } from './supabase.js';
 import { dataLocal } from './utils.js';
 import { criarTarefasAvulsas } from './tarefas-acoes.js';
+import { erroEmPortugues } from './erro-banco.js';   // o erro do banco em português (20/12/2026)
 
 export const SETORES = [
   ['clientes', 'Clientes'], ['dp', 'DP'], ['fiscal', 'Fiscal'], ['contabil', 'Contábil'],
@@ -164,7 +165,7 @@ async function salvar() {
       // a mesma criação do assistente do escritório (tarefas-acoes.js)
       const r = await criarTarefasAvulsas(supabase, { setor, titulo, descricao, responsavel, prazo: $('ntPrazo').value || null, prioridade: $('ntPri').value,
         faturavel: $('ntFat').checked, clientes: clis.map(c => c.id), autor, historico: cfg.historico || 'Tarefa cadastrada.' });
-      if (r.erro) { alert('Erro ao criar: ' + r.erro); return; }
+      if (r.erro) { alert('Não consegui criar a tarefa: ' + erroEmPortugues(r.erro) + '. O que você preencheu ficou na janela: tente de novo.'); return; }
       fechar(); await cfg.aoSalvar?.('tarefa', r.ids.length); return;
     }
     if (rep === 'anual' && !/^\d{2}-\d{2}$/.test($('ntAnual').value.trim())) { alert('Data anual no formato MM-DD, ex.: 01-15'); return; }
@@ -177,7 +178,7 @@ async function salvar() {
         dia_anual: rep === 'anual' ? mmdd : null,
         dia_util: (rep === 'mensal' || rep === 'anual') ? $('ntUtil').checked : false };
       const { error } = await supabase.from('rotinas').insert(rotina);
-      if (error) { alert('Erro ao criar a rotina: ' + error.message); return; }
+      if (error) { alert('Não consegui criar a rotina: ' + erroEmPortugues(error) + '. O que você preencheu ficou na janela: tente de novo.'); return; }
       fechar(); await cfg.aoSalvar?.('rotina', 1); return;
     }
     if (rep !== 'mensal' && rep !== 'anual') { alert('Repetição diária ou semanal por cliente ainda não existe. Escolha mensal/anual, ou tire os clientes pra virar rotina.'); return; }
@@ -185,7 +186,7 @@ async function salvar() {
       dia_vencimento: rep === 'mensal' ? diaMes : parseInt(mmdd.slice(3), 10),
       mes_vencimento: rep === 'anual' ? parseInt(mmdd.slice(0, 2), 10) : null }));
     const { data: rIns, error: rErr } = await supabase.from('tarefas_recorrentes').insert(regras).select('id, cliente_id');
-    if (rErr) { alert('Erro ao criar a recorrência: ' + rErr.message); return; }
+    if (rErr) { alert('Não consegui criar a tarefa recorrente: ' + erroEmPortugues(rErr) + '. O que você preencheu ficou na janela: tente de novo.'); return; }
     // primeira tarefa de cada regra: prazo na próxima ocorrência (a função diária pula regra+competência já existentes)
     let d = proximaOcorrencia(rep, diaMes, mmdd);
     if ($('ntUtil').checked) { while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1); }
@@ -194,11 +195,11 @@ async function salvar() {
     const competencia_fiscal = rep === 'anual' ? String(d.getFullYear()) : String(cf.getMonth() + 1).padStart(2, '0') + '/' + cf.getFullYear();   // mensal: mês anterior ao vencimento; anual: o ano
     const primeiras = (rIns || []).map(r => ({ cliente_id: r.cliente_id, setor, titulo, descricao, responsavel, prazo, status: 'pendente', prioridade: 'media', origem: 'recorrente', regra_id: r.id, competencia, competencia_fiscal }));
     const { data: tIns, error: tErr } = await supabase.from('tarefas').insert(primeiras).select('id');
-    if (tErr) { alert('Recorrência criada, mas a primeira tarefa falhou: ' + tErr.message); }
+    if (tErr) { alert('A tarefa recorrente foi criada, mas a primeira tarefa não: ' + erroEmPortugues(tErr) + '. Ela nasce sozinha na geração de todo dia, de madrugada.'); }
     else if (tIns?.length) await supabase.from('tarefa_historico').insert(tIns.map(t => ({ tarefa_id: t.id, descricao: `Primeira tarefa da recorrência ${rep} (${regras.length > 1 ? 'lote de ' + regras.length + ' clientes' : '1 cliente'}).`, autor })));
     fechar(); await cfg.aoSalvar?.('recorrente', regras.length);
   } catch (e) {
-    alert('Falha inesperada: ' + e.message);
+    alert('Não consegui criar: ' + erroEmPortugues(e) + '. O que você preencheu ficou na janela: tente de novo.');
   } finally {
     btn.disabled = false;
   }

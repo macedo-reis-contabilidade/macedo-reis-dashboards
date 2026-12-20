@@ -331,6 +331,7 @@
     import { vincularObrigacoes, pessoaDaEquipe, alterarTarefas, desfazerAlteracao, tarefaDaObrigacao } from './assets/js/tarefas-acoes.js';
     import { saiuDaEquipe } from './assets/js/equipe.js';
     import { avisoDaLeitura, ouvirTentar } from './assets/js/leitura-falha.js';
+    import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026)
 
     const user = await getCurrentUser();
     if (user) { const nome = user.user_metadata?.full_name || user.email?.split('@')[0] || 'Usuário'; const el = document.getElementById('userName'); if (el) el.textContent = nome; const av = document.getElementById('userAvatar'); if (av) av.textContent = nome.charAt(0).toUpperCase(); }
@@ -579,7 +580,7 @@
       const novo = sw.checked;
       const v = vinculos.find(x => x.id === id);
       const { error } = await supabase.from('cliente_obrigacoes').update({ ativo: novo }).eq('id', id);
-      if (error) { sw.checked = !novo; alert('Erro: ' + error.message); return; }
+      if (error) { sw.checked = !novo; alert('Não consegui ' + (novo ? 'ligar' : 'desligar') + ' o vínculo: ' + erroEmPortugues(error) + '.'); return; }
       v.ativo = novo;
       atualizarContadores();
       render();
@@ -756,7 +757,7 @@
       let erroTarefa = null;
       if (criarTarefa && r) {
         const { data, error } = await supabase.from('tarefas').insert(ctx.ocorrencias.map(o => tarefaDaObrigacao(r, v, o.anoOcc, o.M))).select('obrigacao_id, cliente_id, competencia');
-        if (error) erroTarefa = error.message;
+        if (error) erroTarefa = erroEmPortugues(error);
         else (data || []).filter(t => t.competencia === document.getElementById('mesRef').value).forEach(t => { statusMes[t.obrigacao_id + '|' + t.cliente_id] = 'pendente'; });
       }
       btn.disabled = false; salvandoVinc = false;
@@ -764,7 +765,7 @@
       atualizarContadores();
       render();
       atualizarGeradas();
-      if (erroTarefa) alert('O vínculo foi gravado, mas a tarefa do mês não: ' + erroTarefa + ' — gere pelo "Gerar rotinas do mês".');
+      if (erroTarefa) alert('O vínculo foi gravado, mas a tarefa do mês não: ' + erroTarefa + '. Gere pelo "Gerar rotinas do mês".');
     }
 
     // ===================== PRAZO DO MÊS (20/10/2026, pedido da Thalia) =====================
@@ -814,7 +815,7 @@
       const { data, error } = await supabase.todasLinhas(() => supabase.from('tarefas').select('id, cliente_id, prazo, responsavel, status, clientes(nome_principal)')
         .eq('obrigacao_id', r.id).in('competencia', chaves).order('id'));
       if (przCtx !== ctx) return;
-      if (error) { corpo.textContent = 'Não consegui ler as tarefas do mês: ' + error.message; return; }
+      if (error) { corpo.textContent = 'Não consegui ler as tarefas do mês: ' + erroEmPortugues(error) + '. Feche e abra de novo pra tentar.'; return; }
       const todas = data || [];
       const abertas = todas.filter(t => t.status !== 'concluida')
         .sort((a, b) => String(a.clientes?.nome_principal || '').localeCompare(String(b.clientes?.nome_principal || '')));
@@ -946,7 +947,7 @@
         .select('id, competencia, nome_arquivo, drive_file_url, drive_file_id, subido_por, criado_em, enviado_em, enviado_para')
         .eq('cliente_id', guiaCtx.v.cliente_id).eq('obrigacao_id', guiaCtx.r.id)
         .order('criado_em', { ascending: false }).limit(50);
-      if (error) { el.innerHTML = '<span class="gen-err">Erro ao listar: ' + error.message + '</span>'; return; }
+      if (error) { el.innerHTML = '<span class="gen-err">Não consegui ler as guias arquivadas: ' + escR(erroEmPortugues(error)) + '.</span>'; return; }
       guiasCache = data || [];
       renderGuias();
     }
@@ -1023,7 +1024,7 @@
       const txt = inp.value.trim();
       if (!txt) { alert('Escreva o andamento.'); return; }
       const { error } = await supabase.from('tarefa_historico').insert({ tarefa_id: utTarefa.id, descricao: txt, autor: user ? user.email : null });
-      if (error) { alert('Erro: ' + error.message); return; }
+      if (error) { alert('Não consegui adicionar o andamento: ' + erroEmPortugues(error) + '. O texto ficou no campo: tente de novo.'); return; }
       inp.value = '';
       renderTimelineUT();
     });
@@ -1041,7 +1042,7 @@
       if (!concl) patch.status = novoStatus;
       const statusMudou = !concl && utTarefa.status !== novoStatus;
       const { error } = await supabase.from('tarefas').update(patch).eq('id', utTarefa.id);
-      if (error) { alert('Erro ao salvar: ' + error.message); return; }
+      if (error) { alert('Não consegui salvar a tarefa: ' + erroEmPortugues(error) + '.'); return; }
       if (statusMudou) await supabase.from('tarefa_historico').insert({ tarefa_id: utTarefa.id, descricao: 'Status alterado para: ' + STATUS_LBL_UT[novoStatus] + '.', autor: user ? user.email : null });
       Object.assign(utTarefa, patch);
       renderUT();
@@ -1052,7 +1053,7 @@
       if (!utTarefa) return;
       const patch = { status: 'concluida', concluida_em: new Date().toISOString(), concluida_por: user ? user.email : null };
       const { error } = await supabase.from('tarefas').update(patch).eq('id', utTarefa.id);
-      if (error) { alert('Erro: ' + error.message); return; }
+      if (error) { alert('Não consegui concluir a tarefa: ' + erroEmPortugues(error) + '.'); return; }
       await supabase.from('tarefa_historico').insert({ tarefa_id: utTarefa.id, descricao: 'Tarefa concluída.', autor: user ? user.email : null });
       Object.assign(utTarefa, patch);
       statusMes[utTarefa.obrigacao_id + '|' + utTarefa.cliente_id] = 'concluida';
@@ -1065,7 +1066,7 @@
       if (!utTarefa) return;
       const patch = { status: 'em_andamento', concluida_em: null, concluida_por: null };
       const { error } = await supabase.from('tarefas').update(patch).eq('id', utTarefa.id);
-      if (error) { alert('Erro: ' + error.message); return; }
+      if (error) { alert('Não consegui reabrir a tarefa: ' + erroEmPortugues(error) + '.'); return; }
       await supabase.from('tarefa_historico').insert({ tarefa_id: utTarefa.id, descricao: 'Tarefa reaberta.', autor: user ? user.email : null });
       Object.assign(utTarefa, patch);
       statusMes[utTarefa.obrigacao_id + '|' + utTarefa.cliente_id] = 'em_andamento';
@@ -1078,7 +1079,7 @@
       if (!utTarefa) return;
       if (!confirm('Excluir a tarefa deste mês? A guia arquivada não é afetada.')) return;
       const { error } = await supabase.from('tarefas').delete().eq('id', utTarefa.id);
-      if (error) { alert('Erro: ' + error.message); return; }
+      if (error) { alert('Não consegui excluir a tarefa: ' + erroEmPortugues(error) + '.'); return; }
       if (guiaCtx) delete statusMes[guiaCtx.r.id + '|' + guiaCtx.v.cliente_id];
       utTarefa = null;
       render();
@@ -1096,7 +1097,7 @@
       btn.disabled = true;
       const { data, error } = await supabase.from('tarefas').insert(tarefaDaObrigacao(r, v, ano, mes)).select('*').single();
       btn.disabled = false;
-      if (error) { alert('Erro: ' + error.message); return; }
+      if (error) { alert('Não consegui criar a tarefa do mês: ' + erroEmPortugues(error) + '.'); return; }
       utTarefa = data;
       statusMes[utTarefa.obrigacao_id + '|' + utTarefa.cliente_id] = 'pendente';
       render();
@@ -1161,7 +1162,7 @@
         const { data, error } = await supabase.functions.invoke('arquivar-guia', {
           body: { acao: 'baixar', drive_file_id: envCtx.g.drive_file_id }
         });
-        if (error) throw new Error(error.message || 'erro na função');
+        if (error) throw new Error(erroEmPortugues(error));
         if (data?.error) throw new Error(data.error);
         const bytes = Uint8Array.from(atob(data.base64), c => c.charCodeAt(0));
         const blob = new Blob([bytes], { type: data.mime || 'application/pdf' });
@@ -1172,7 +1173,7 @@
         URL.revokeObjectURL(a.href);
         st.innerHTML = '<span class="gen-ok">✓ Baixada — pronta pra anexar.</span>';
       } catch (e) {
-        st.innerHTML = '<span class="gen-err">✗ ' + (e.message || e) + '</span>';
+        st.innerHTML = '<span class="gen-err">✗ ' + escR(erroEmPortugues(e)) + '.</span>';
       }
     });
 
@@ -1206,7 +1207,7 @@
       };
       const { error } = await supabase.from('guias_arquivadas').update(payload).eq('id', envCtx.g.id);
       btn.disabled = false;
-      if (error) { document.getElementById('envStatus').innerHTML = '<span class="gen-err">✗ ' + error.message + '</span>'; return; }
+      if (error) { document.getElementById('envStatus').innerHTML = '<span class="gen-err">✗ Não consegui gravar o envio: ' + escR(erroEmPortugues(error)) + '.</span>'; return; }
       Object.assign(envCtx.g, payload);
       renderGuias();
       fecharEnvio();
@@ -1255,13 +1256,13 @@
             subido_por: user ? user.email : null
           }
         });
-        if (error) throw new Error(error.message || 'erro na função');
+        if (error) throw new Error(erroEmPortugues(error));
         if (data?.error) throw new Error(data.error);
         st.innerHTML = '<span class="gen-ok">✓ Arquivada no Drive:</span> <a href="' + data.file_url + '" target="_blank" rel="noopener" style="color:var(--brand-light);">abrir arquivo</a>' +
           (data.registro_ok ? '' : ' <span class="gen-err">(salvou no Drive, mas o registro no sistema falhou: ' + (data.registro_erro || '?') + ')</span>');
         carregarGuias();
       } catch (e) {
-        st.innerHTML = '<span class="gen-err">✗ ' + (e.message || e) + '</span>';
+        st.innerHTML = '<span class="gen-err">✗ ' + escR(erroEmPortugues(e)) + '.</span>';
       }
       enviandoGuia = false;
       gdDrop.classList.remove('is-off');
@@ -1314,7 +1315,7 @@
         payload = { dia_prazo_override: novo };
       }
       const { error } = await supabase.from('cliente_obrigacoes').update(payload).eq('id', v.id);
-      if (error) { alert('Erro ao salvar: ' + error.message); render(); return; }
+      if (error) { alert('Não consegui salvar o vínculo: ' + erroEmPortugues(error) + '.'); render(); return; }
       // trocou o responsável: as tarefas abertas deste vínculo vão junto — só as que estavam com o responsável
       // anterior (ou sem ninguém); tarefa repassada à mão pra outra pessoa fica como está
       let aviso = '';
@@ -1323,7 +1324,7 @@
           .eq('cliente_id', v.cliente_id).eq('obrigacao_id', v.obrigacao_id).neq('status', 'concluida');
         qt = v.responsavel ? qt.eq('responsavel', v.responsavel) : qt.is('responsavel', null);
         const { data: foram, error: et } = await qt.select('id');
-        if (et) alert('O responsável do vínculo foi salvo, mas as tarefas abertas dele não foram atualizadas: ' + et.message);
+        if (et) alert('O responsável do vínculo foi salvo, mas as tarefas abertas dele não foram atualizadas: ' + erroEmPortugues(et) + '.');
         else if (foram && foram.length) aviso = '✓ ' + foram.length + ' tarefa' + (foram.length > 1 ? 's abertas foram' : ' aberta foi') + ' junto';
       }
       Object.assign(v, payload);
@@ -1379,10 +1380,10 @@
           .eq('setor', 'fiscal').neq('status', 'concluida').not('obrigacao_id', 'is', null);
         q2 = de ? q2.eq('responsavel', de) : q2.is('responsavel', null);
         const { error: e2 } = await q2;
-        msgTarefas = e2 ? ' · tarefas: erro (' + e2.message + ')' : ' · tarefas pendentes atualizadas';
+        msgTarefas = e2 ? ' · as tarefas abertas não mudaram (' + erroEmPortugues(e2) + ')' : ' · tarefas pendentes atualizadas';
       }
       btn.disabled = false; btn.textContent = 'Renomear';
-      if (e1) { document.getElementById('renInfo').textContent = 'Erro: ' + e1.message; return; }
+      if (e1) { document.getElementById('renInfo').textContent = 'Não consegui trocar: ' + erroEmPortugues(e1) + '.'; return; }
       vinculos.forEach(v => { if ((v.responsavel || '') === de) v.responsavel = para; });
       preencherRespList();
       render();
@@ -1460,10 +1461,11 @@
       if (!occ.length) { elPlano.textContent = 'Nenhuma obrigação dispara para este mês.'; planoAtual = null; return; }
 
       const chaves = [...new Set(occ.map(o => o.anoOcc + '-' + pad(o.M)))];
-      const { data: exist, error } = await supabase.from('tarefas')
-        .select('obrigacao_id, cliente_id, competencia')
-        .in('competencia', chaves).not('obrigacao_id', 'is', null);
-      if (error) { elPlano.textContent = 'Erro ao consultar tarefas existentes: ' + error.message; return; }
+      // todas as que já existem: o banco entrega mil por leitura, e a que ficasse de fora nasceria de novo, repetida (a regra 2g)
+      const { data: exist, error } = await supabase.todasLinhas(() => supabase.from('tarefas')
+        .select('id, obrigacao_id, cliente_id, competencia')
+        .in('competencia', chaves).not('obrigacao_id', 'is', null).order('id'));
+      if (error) { elPlano.textContent = 'Não consegui ler as tarefas que já existem: ' + erroEmPortugues(error) + '. Nada foi gerado: feche e tente de novo.'; return; }
       const jaTem = new Set((exist || []).map(t => t.obrigacao_id + '|' + t.cliente_id + '|' + t.competencia));
 
       const porRegra = {};
@@ -1514,7 +1516,7 @@
         log.scrollTop = log.scrollHeight;
       }
       if (erro) {
-        log.insertAdjacentHTML('beforeend', '<div class="gen-err">✗ Erro após ' + feito + ' criadas: ' + erro.message + '</div>');
+        log.insertAdjacentHTML('beforeend', '<div class="gen-err">✗ Parou depois de ' + feito + ' criadas: ' + escR(erroEmPortugues(erro)) + '. Gere de novo: as que já existem não se repetem.</div>');
       } else {
         log.insertAdjacentHTML('beforeend', '<div><b>Concluído:</b> <span class="gen-ok">' + feito + ' tarefa(s) criada(s)</span> — já visíveis em Tarefas e na Agenda.</div>');
       }

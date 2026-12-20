@@ -809,6 +809,7 @@
     import { carregarReceita, htmlDaReceita } from '../assets/js/receita-ficha.js';
     import { carregarDominio, htmlDoDominio } from '../assets/js/dominio-ficha.js';
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from '../assets/js/leitura-falha.js';   // a leitura que falha (20/12/2026, a regra 2f)
+    import { erroEmPortugues } from '../assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026)
     import {
       bindMask, maskCNPJ, maskCPF, maskTelefone, maskCEP,
       formatCNPJ, formatCPF, formatDocumento, formatTelefone,
@@ -1803,7 +1804,7 @@
       const { data: resp, error } = await supabase.functions.invoke('registrar-processo-drive', {
         body: { acao: 'criar_pasta_cliente', cliente_id: clienteId, nome_cliente: nome }
       });
-      if (error) throw new Error(error.message || 'Falha ao chamar a função do Drive.');
+      if (error) throw new Error(erroEmPortugues(error));
       if (resp?.error) throw new Error(msgDrive(resp.error));
       if (!resp?.folder_url) throw new Error('A função do Drive não devolveu a pasta.');
       cliente.drive_folder_id = resp.folder_id || null;
@@ -1829,7 +1830,7 @@
           (resp.subpastas_falharam > 0 ? ` (${resp.subpastas_falharam} subpasta(s) não criada(s))` : '');
         status.style.color = 'var(--success)';
       } catch (e) {
-        status.textContent = 'Não deu: ' + (e.message || e);
+        status.textContent = 'Não deu: ' + erroEmPortugues(e) + '.';
         status.style.color = 'var(--danger)';
       }
       btn.disabled = false;
@@ -1853,7 +1854,7 @@
           (resp.subpastas_falharam > 0 ? ` (${resp.subpastas_falharam} subpasta(s) não criada(s))` : '');
         status.style.color = 'var(--success)';
       } catch (e) {
-        status.textContent = 'Erro ao localizar/criar a pasta: ' + (e.message || e);
+        status.textContent = 'Não consegui achar ou criar a pasta: ' + erroEmPortugues(e) + '.';
         status.style.color = 'var(--danger)';
       }
       btn.disabled = false;
@@ -1963,7 +1964,7 @@
       let res;
       if (socioEditId) res = await supabase.from('socios').update(payload).eq('id', socioEditId).select().single();
       else res = await supabase.from('socios').insert(payload).select().single();
-      if (res.error) { alert('Erro ao salvar sócio: ' + res.error.message); return; }
+      if (res.error) { alert('Não consegui salvar o sócio: ' + erroEmPortugues(res.error) + '. O que você preencheu ficou na janela: tente de novo.'); return; }
       if (socioEditId) socios = socios.map(s => s.id === socioEditId ? res.data : s);
       else socios.push(res.data);
       renderSocios();
@@ -1973,7 +1974,7 @@
     async function removeSocio(id) {
       if (!confirm('Remover este sócio?')) return;
       const { error } = await supabase.from('socios').delete().eq('id', id);
-      if (error) { alert('Erro ao remover: ' + error.message); return; }
+      if (error) { alert('Não consegui remover o sócio: ' + erroEmPortugues(error) + '.'); return; }
       socios = socios.filter(s => s.id !== id);
       renderSocios();
     }
@@ -2012,7 +2013,7 @@
       let res;
       if (contatoEditId) res = await supabase.from('contatos').update(payload).eq('id', contatoEditId).select().single();
       else res = await supabase.from('contatos').insert(payload).select().single();
-      if (res.error) { alert('Erro ao salvar contato: ' + res.error.message); return; }
+      if (res.error) { alert('Não consegui salvar o contato: ' + erroEmPortugues(res.error) + '. O que você preencheu ficou na janela: tente de novo.'); return; }
       if (contatoEditId) contatos = contatos.map(c => c.id === contatoEditId ? res.data : c);
       else contatos.push(res.data);
       renderContatos();
@@ -2022,7 +2023,7 @@
     async function removeContato(id) {
       if (!confirm('Remover este contato?')) return;
       const { error } = await supabase.from('contatos').delete().eq('id', id);
-      if (error) { alert('Erro ao remover: ' + error.message); return; }
+      if (error) { alert('Não consegui remover o contato: ' + erroEmPortugues(error) + '.'); return; }
       contatos = contatos.filter(c => c.id !== id);
       renderContatos();
     }
@@ -2102,7 +2103,7 @@
       const { error: errUpdate } = await supabase.from('clientes').update(payload).eq('id', clienteId);
       if (errUpdate) {
         restaurarBotoes();
-        showError('Erro ao salvar: ' + errUpdate.message);
+        showError('Não consegui salvar a ficha: ' + erroEmPortugues(errUpdate) + '. O que você mudou ficou na tela: tente de novo.');
         return;
       }
       Object.assign(cliente, payload);
@@ -2126,7 +2127,7 @@
     // Devolve null no sucesso ou o texto do que falhou (setor por setor).
     async function salvarSetores(setoresSel, dataInicio) {
       const { data: atuais, error: errLer } = await supabase.from('servicos_contratados').select('id, setor, ativo').eq('cliente_id', clienteId);
-      if (errLer) return 'não consegui ler os setores atuais (' + errLer.message + ').';
+      if (errLer) return 'não consegui ler os setores atuais (' + erroEmPortugues(errLer) + ').';
       const porSetor = Object.fromEntries((atuais || []).map(s => [s.setor, s]));
       const falhas = [];
       const rotulo = v => { const cb = document.querySelector('#setoresGroup input[value="' + v + '"]'); const t = cb && cb.parentElement.querySelector('span:last-child'); return t ? t.textContent : v; };
@@ -2137,12 +2138,12 @@
         const { error } = ex
           ? await supabase.from('servicos_contratados').update({ ativo: true, data_inicio: dataInicio, data_fim: null }).eq('id', ex.id)
           : await supabase.from('servicos_contratados').insert({ cliente_id: clienteId, setor, ativo: true, data_inicio: dataInicio });
-        if (error) falhas.push(rotulo(setor) + ' (' + error.message + ')');
+        if (error) falhas.push(rotulo(setor) + ' (' + erroEmPortugues(error) + ')');
       }
       for (const s of (atuais || [])) {
         if (setoresSel.includes(s.setor)) continue;
         const { error } = await supabase.from('servicos_contratados').delete().eq('id', s.id);
-        if (error) falhas.push('remover ' + rotulo(s.setor) + ' (' + error.message + ')');
+        if (error) falhas.push('remover ' + rotulo(s.setor) + ' (' + erroEmPortugues(error) + ')');
       }
       return falhas.length ? 'falhou em: ' + falhas.join('; ') + '.' : null;
     }
@@ -2171,7 +2172,7 @@
       if (error) {
         btn.disabled = false;
         btn.textContent = 'Excluir definitivamente';
-        alert('Erro ao excluir: ' + error.message);
+        alert('Não consegui excluir a empresa: ' + erroEmPortugues(error) + '.');
         return;
       }
       window.location.href = 'index.html';
@@ -2497,7 +2498,7 @@
           campo.value = campo.value.trim() ? (campo.value.trim() + '\n\n' + txt) : txt;
         }
       } catch (err) {
-        res.innerHTML = `<div class="proc-warn">Não consegui comparar: ${err.message || err}</div>`;
+        res.innerHTML = `<div class="proc-warn">Não consegui comparar: ${escH(erroEmPortugues(err))}.</div>`;
       } finally {
         btn.disabled = false;
       }
@@ -2660,7 +2661,7 @@
         else atzStatus('O documento confere com o cadastro — nenhuma diferença encontrada.' + conf, 'var(--success)');
       } catch (err) {
         if (gen !== atzGen) return;
-        atzStatus('Não consegui ler o documento: ' + (err.message || err), 'var(--warning)');
+        atzStatus('Não consegui ler o documento: ' + erroEmPortugues(err) + '.', 'var(--warning)');
       } finally {
         if (gen === atzGen) btn.disabled = false;
       }
@@ -2713,7 +2714,7 @@
         atzStatus(difs.total ? difs.total + ' diferença(s) entre a Receita e o cadastro — marque o que quer aplicar.' : 'A Receita confere com o cadastro — nenhuma diferença.', difs.total ? '' : 'var(--success)');
       } catch (err) {
         if (gen !== atzGen) return;
-        atzStatus('Não consegui consultar a Receita: ' + (err.message || err), 'var(--warning)');
+        atzStatus('Não consegui consultar a Receita: ' + erroEmPortugues(err) + '.', 'var(--warning)');
       } finally { if (gen === atzGen) btn.disabled = false; }
     });
 
@@ -2942,7 +2943,7 @@
 
       if (Object.keys(cliPayload).length) {
         const { error } = await supabase.from('clientes').update(cliPayload).eq('id', clienteId);
-        if (error) erros.push('Cliente: ' + error.message);
+        if (error) erros.push('Cliente: ' + erroEmPortugues(error));
         else {
           Object.assign(cliente, cliPayload);
           atzRefletirNoForm(cliPayload);
@@ -2952,17 +2953,17 @@
       }
       for (const item of socInserir) {
         const { data, error } = await supabase.from('socios').insert(item.payload).select().single();
-        if (error) erros.push('Incluir sócio ' + (item.payload.nome || '') + ': ' + error.message);
+        if (error) erros.push('Incluir sócio ' + (item.payload.nome || '') + ': ' + erroEmPortugues(error));
         else { socios.push(data); aplicadas++; okCbs.push(item.cb); }
       }
       for (const [id, info] of Object.entries(socAtualizar)) {
         const { data, error } = await supabase.from('socios').update(info.campos).eq('id', id).select().single();
-        if (error) erros.push('Alterar sócio: ' + error.message);
+        if (error) erros.push('Alterar sócio: ' + erroEmPortugues(error));
         else { socios = socios.map(s => s.id === id ? data : s); aplicadas += Object.keys(info.campos).length; info.cbs.forEach(cb => okCbs.push(cb)); }
       }
       for (const item of socRemover) {
         const { error } = await supabase.from('socios').delete().eq('id', item.id);
-        if (error) erros.push('Remover sócio: ' + error.message);
+        if (error) erros.push('Remover sócio: ' + erroEmPortugues(error));
         else { socios = socios.filter(s => s.id !== item.id); aplicadas++; okCbs.push(item.cb); }
       }
       renderSocios();
@@ -3019,7 +3020,7 @@
         const { data: dr, error: derr } = await supabase.functions.invoke('registrar-processo-drive', {
           body: { drive_folder_url: cliente?.drive_folder_url || null, nome_processo: pastaNome, arquivos, cliente_id: clienteId, nome_cliente: nomeCliente }
         });
-        if (derr) throw new Error('Drive: ' + (derr.message || derr));
+        if (derr) throw new Error('no Drive, ' + erroEmPortugues(derr));
         if (dr?.error === 'NAO_ACHEI_PASTA') {
           procStatus('Não encontrei a pasta deste cliente em "Clientes Ativos". Crie/vincule a pasta na seção "Pasta no Drive" e tente de novo.', 'var(--danger)');
           btn.disabled = false; return;
@@ -3063,7 +3064,7 @@
         procStatus(`Pronto: ${diffAplicado.aplicadas ? diffAplicado.aplicadas + ' alteração(ões) no cadastro; ' : ''}${driveMsg}; registro no Societário + ${abertas} tarefa(s) aberta(s).`, 'var(--success)');
         setTimeout(fecharProc, 2600);
       } catch (e) {
-        procStatus('Erro: ' + (e.message || e), 'var(--danger)');
+        procStatus('Não consegui registrar o processo: ' + erroEmPortugues(e) + '.', 'var(--danger)');
       } finally {
         btn.disabled = false;
       }

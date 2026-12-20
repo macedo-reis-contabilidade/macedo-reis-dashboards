@@ -1,0 +1,41 @@
+// O erro do banco em português (assets/js/erro-banco.js, 20/12/2026): as mensagens que o Postgres, o PostgREST e o
+// navegador devolvem em inglês viram uma frase que a pessoa entende; a das nossas funções, já em português, fica.
+// Rodar com: node tests/erro-banco.test.mjs
+import { erroEmPortugues } from '../assets/js/erro-banco.js';
+
+let falhas = 0;
+const chk = (nome, cond, extra) => { if (!cond) falhas++; console.log((cond ? '  ✓ ' : '  ✗ ') + nome + (!cond && extra !== undefined ? ' → ' + JSON.stringify(extra) : '')); };
+const ve = (erro, esperado) => { const r = erroEmPortugues(erro); return r === esperado ? true : (console.log('      veio: ' + JSON.stringify(r)), false); };
+
+console.log('O erro do banco em português:');
+chk('a rede que caiu (o fetch do navegador)', ve({ message: 'TypeError: Failed to fetch' }, 'a internet ou o sistema não respondeu')
+  && ve({ message: 'NetworkError when attempting to fetch resource.' }, 'a internet ou o sistema não respondeu')
+  && ve({ message: 'Load failed' }, 'a internet ou o sistema não respondeu')
+  && ve(new Error('fetch failed'), 'a internet ou o sistema não respondeu')
+  && ve({ name: 'FunctionsFetchError', message: 'Failed to send a request to the Edge Function' }, 'a internet ou o sistema não respondeu'));
+chk('a função que respondeu com erro (o supabase-js não traz o porquê)', ve({ name: 'FunctionsHttpError', message: 'Edge Function returned a non-2xx status code' }, 'o sistema recusou'));
+chk('o banco que demorou (57014)', ve({ code: '57014', message: 'canceling statement due to statement timeout' }, 'o sistema demorou demais pra responder'));
+chk('a sessão vencida', ve({ code: 'PGRST301', message: 'JWT expired' }, 'a sessão terminou: entre de novo')
+  && ve({ message: 'invalid JWT' }, 'a sessão terminou: entre de novo'));
+chk('a regra de acesso (42501, a política da tabela)', ve({ code: '42501', message: 'new row violates row-level security policy for table "tarefas"' }, 'este login não tem permissão pra isso')
+  && ve({ message: 'permission denied for table clientes' }, 'este login não tem permissão pra isso'));
+chk('o repetido (23505)', ve({ code: '23505', message: 'duplicate key value violates unique constraint "x_key"' }, 'isso já está gravado (ficaria repetido)'));
+chk('o ligado a outro registro (23503)', ve({ code: '23503', message: 'update or delete on table "a" violates foreign key constraint' }, 'outro registro do sistema depende disso'));
+chk('o campo obrigatório (23502)', ve({ code: '23502', message: 'null value in column "cliente_id" of relation "faturaveis" violates not-null constraint' }, 'falta preencher um campo obrigatório'));
+chk('a regra do valor (23514)', ve({ code: '23514', message: 'new row for relation "x" violates check constraint "y"' }, 'o sistema recusou um dos valores: confira os campos'));
+chk('o texto comprido demais (22001)', ve({ code: '22001', message: 'value too long for type character varying(120)' }, 'um dos textos passou do tamanho que o sistema aceita'));
+chk('a data ou o número no formato errado', ve({ code: '22P02', message: 'invalid input syntax for type uuid: "abc"' }, 'um valor está num formato que o sistema não aceita (uma data ou um número)')
+  && ve({ code: '22008', message: 'date/time field value out of range: "2026-02-31"' }, 'um valor está num formato que o sistema não aceita (uma data ou um número)'));
+chk('o registro que sumiu (PGRST116)', ve({ code: 'PGRST116', message: 'JSON object requested, multiple (or no) rows returned' }, 'o registro não existe mais (pode ter sido apagado)'));
+chk('a coluna que o sistema não tem (a tela antiga no cache)', ve({ code: 'PGRST204', message: "Could not find the 'x' column of 'tarefas' in the schema cache" }, 'o sistema mudou: recarregue a página'));
+chk('a mensagem das nossas funções, em português, fica (sem o ponto final)', ve({ code: 'P0001', message: 'Hoje já foram 4 leituras pedidas: a próxima é a das 7h de amanhã.' }, 'Hoje já foram 4 leituras pedidas: a próxima é a das 7h de amanhã')
+  && ve({ code: '42501', message: 'Só os sócios veem o fechamento do mês.' }, 'Só os sócios veem o fechamento do mês')
+  && ve({ code: '22023', message: 'A empresa não está no Controle das contabilidades' }, 'A empresa não está no Controle das contabilidades'));
+chk('a técnica com acento no nome da tabela não passa por português', ve({ code: '42501', message: 'permission denied for relation "sessões"' }, 'este login não tem permissão pra isso'));
+chk('o que não se conhece: a frase geral, com o código', ve({ code: 'XX000', message: 'internal error' }, 'o sistema recusou (código XX000)')
+  && ve({ message: 'something odd' }, 'o sistema recusou'));
+chk('sem erro nenhum', ve(null, 'o sistema não respondeu') && ve(undefined, 'o sistema não respondeu') && ve('', 'o sistema não respondeu'));
+chk('o texto solto (o erro que já é uma frase)', ve('Failed to fetch', 'a internet ou o sistema não respondeu') && ve('Não deu: a empresa saiu.', 'Não deu: a empresa saiu'));
+
+console.log(falhas ? '\n' + falhas + ' falha(s).' : '\nTudo certo.');
+process.exit(falhas ? 1 : 0);

@@ -153,6 +153,7 @@
     import { EQUIPE, nomePorEmail } from './assets/js/equipe.js';
     import { assistenteDaTela } from './assets/js/assistente-escritorio.js';
     import { avisoDaLeitura, ouvirTentar } from './assets/js/leitura-falha.js';
+    import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026)
     import { SITUACOES, AGUARDANDO, NOMES_MES, mesValido, somaMes, mesesEntre, rotuloMes, mesPorExtenso, dataBR, ultimoFechavel, mapaDosMeses,
       estadoDoMes, resumoDaEmpresa, textoDasFaixas, textoDeMeses, mesesAteAqui, linhasParaMarcar, desfazerDe, dominioPorMes, textoDoDominio,
       dicaDoDominio, avisosDaEmpresa, limparPendencia, rotuloAguardando, textoDaPendencia, ordenarPendencias, nomeDaEmpresa, semAcento,
@@ -438,7 +439,7 @@
     async function incluir(id, campos) {
       const linha = { cliente_id: id, faz: campos.faz, motivo: campos.motivo || null, inicio: campos.inicio, fim: null, responsavel: 'Adaini', observacao: null };
       const { error } = await supabase.from('contabil_empresas').insert(linha);
-      if (error) { $('erroGeral').textContent = 'Não consegui incluir: ' + error.message; return; }
+      if (error) { $('erroGeral').textContent = 'Não consegui incluir: ' + erroEmPortugues(error) + '.'; return; }
       $('erroGeral').textContent = '';
       st.empresas.set(id, { ...linha, criado_por: EU, atualizado_por: EU });
       mostrarAviso(nomeDe(id) + (campos.faz ? ' entrou no controle a partir de ' + rotuloMes(campos.inicio) + '.' : ' ficou como "não fazemos".'), null);
@@ -659,10 +660,10 @@
       if (situacao) {
         try { linhas = linhasParaMarcar(id, meses, situacao, dia); } catch (e) { return e.message; }
         const { error } = await supabase.from('contabil_meses').upsert(linhas, { onConflict: 'cliente_id,competencia' });
-        if (error) return 'Não consegui gravar: ' + error.message;
+        if (error) return 'Não consegui gravar: ' + erroEmPortugues(error) + '.';
       } else {
         const { error } = await supabase.from('contabil_meses').delete().eq('cliente_id', id).in('competencia', meses);
-        if (error) return 'Não consegui gravar: ' + error.message;
+        if (error) return 'Não consegui gravar: ' + erroEmPortugues(error) + '.';
       }
       if (!st.meses.has(id)) st.meses.set(id, new Map());
       const m = st.meses.get(id), agora = new Date().toISOString();
@@ -678,8 +679,8 @@
       st.desfazer = null;
       $('toastDesfazer').disabled = true;
       const { apagar, voltar } = desfazerDe(d.id, d.meses, d.antes);
-      if (apagar.length) { const { error } = await supabase.from('contabil_meses').delete().eq('cliente_id', d.id).in('competencia', apagar); if (error) { mostrarAviso('Não consegui desfazer: ' + error.message, null); return; } }
-      if (voltar.length) { const { error } = await supabase.from('contabil_meses').upsert(voltar, { onConflict: 'cliente_id,competencia' }); if (error) { mostrarAviso('Não consegui desfazer: ' + error.message, null); return; } }
+      if (apagar.length) { const { error } = await supabase.from('contabil_meses').delete().eq('cliente_id', d.id).in('competencia', apagar); if (error) { mostrarAviso('Não consegui desfazer: ' + erroEmPortugues(error) + '.', null); return; } }
+      if (voltar.length) { const { error } = await supabase.from('contabil_meses').upsert(voltar, { onConflict: 'cliente_id,competencia' }); if (error) { mostrarAviso('Não consegui desfazer: ' + erroEmPortugues(error) + '.', null); return; } }
       const m = mesesDe(d.id);
       apagar.forEach(c => m.delete(c));
       voltar.forEach(l => m.set(l.competencia, d.antes.get(l.competencia)));
@@ -833,7 +834,7 @@
       $('pAdd').disabled = true;
       const { data, error } = await supabase.from('contabil_pendencias').insert({ cliente_id: id, ...r.valor }).select().single();
       $('pAdd').disabled = false;
-      if (error) { $('pErro').textContent = 'Não consegui gravar: ' + error.message; return; }
+      if (error) { $('pErro').textContent = 'Não consegui gravar: ' + erroEmPortugues(error) + '.'; return; }
       $('pErro').textContent = '';
       if (!st.pend.has(id)) st.pend.set(id, []);
       st.pend.get(id).push({ ...(data || {}), cliente_id: id, ...r.valor, id: (data && data.id) || ('tmp' + Date.now()), criado_por: EU, criado_em: new Date().toISOString(), resolvida_em: null });
@@ -848,7 +849,7 @@
       cb.disabled = true;
       const { error } = await supabase.from('contabil_pendencias').update({ resolvida_em: resolver ? agora : null }).eq('id', p.id);
       cb.disabled = false;
-      if (error) { cb.checked = !resolver; $('pErro').textContent = 'Não consegui gravar: ' + error.message; return; }
+      if (error) { cb.checked = !resolver; $('pErro').textContent = 'Não consegui gravar: ' + erroEmPortugues(error) + '.'; return; }
       p.resolvida_em = resolver ? agora : null; p.resolvida_por = resolver ? EU : null;
       redesenharEmpresa(id);
     });
@@ -857,7 +858,7 @@
       const id = st.aberta, lista = st.pend.get(id) || [], p = lista.find(q => q.id === x.dataset.apagar); if (!p) return;
       if (!confirm('Apagar a pendência "' + p.texto.slice(0, 80) + '"? Pra quando ela se resolveu, marque a caixa em vez de apagar.')) return;
       const { error } = await supabase.from('contabil_pendencias').delete().eq('id', p.id);
-      if (error) { $('pErro').textContent = 'Não consegui apagar: ' + error.message; return; }
+      if (error) { $('pErro').textContent = 'Não consegui apagar: ' + erroEmPortugues(error) + '.'; return; }
       lista.splice(lista.indexOf(p), 1);
       redesenharEmpresa(id);
     });
@@ -872,7 +873,7 @@
       const emp = st.empresas.get(id), v = $('eObs').value.trim() || null;
       if ((emp.observacao || null) === v) return;
       const { error } = await supabase.from('contabil_empresas').update({ observacao: v }).eq('cliente_id', id);
-      if (error) { $('eObsStatus').textContent = 'Não consegui gravar a observação: ' + error.message; return; }
+      if (error) { $('eObsStatus').textContent = 'Não consegui gravar a observação: ' + erroEmPortugues(error) + '.'; return; }
       emp.observacao = v;
       if (st.aberta === id) $('eObsStatus').textContent = 'Gravada.';
     }
@@ -892,7 +893,7 @@
       $('eSalvarCtl').disabled = true;
       const { error } = await supabase.from('contabil_empresas').update(campos).eq('cliente_id', id);
       $('eSalvarCtl').disabled = false;
-      if (error) { $('eCtlErro').textContent = 'Não consegui gravar: ' + error.message; return; }
+      if (error) { $('eCtlErro').textContent = 'Não consegui gravar: ' + erroEmPortugues(error) + '.'; return; }
       Object.assign(st.empresas.get(id), campos);
       redesenharEmpresa(id);
       $('eCtlStatus').textContent = 'Controle salvo.';
