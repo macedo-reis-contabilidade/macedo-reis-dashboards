@@ -414,6 +414,11 @@ async function recadoDoDia() {
     }
     // a semana que fecha (de sexta às 15h a domingo) ou que fechou (segunda): uma vez por semana, no lugar do recado da tela
     if (await semanaFechada()) return;
+    // as novidades do sistema que entraram desde a última visita à Ajuda: uma vez por leva, conferidas uma vez por dia
+    if (!guardado.ler(base + 'novidades')) {
+      guardado.gravar(base + 'novidades', '1');
+      if (await novidadesDoSistema()) return;
+    }
     if (guardado.ler(base + caminho)) return;
     guardado.gravar(base + caminho, '1');
     const [r, v] = await Promise.all([cfg.dica ? cfg.dica().catch(() => null) : null, vigiaDaTela()]);
@@ -441,6 +446,21 @@ async function semanaFechada() {
   if (!r) return false;
   if (r.melhor) api.reagir();
   mostrarRecado({ texto: r.texto, ms: 16000 });
+  return true;
+}
+// as novidades do sistema (20/12/2026, assets/js/novidades.js): a Ajuda e o card dela no Painel marcam o que entrou desde a
+// última visita de cada um, mas quem não abre a Ajuda não fica sabendo. A carinha diz quantas entraram e a mais recente,
+// com o "Ver as novidades", uma vez por leva (a leva contada fica em mr_novidades_avisadas:<e-mail>; o card novo que entra
+// depois faz outra leva). Na própria Ajuda, nunca. A página da Ajuda que não abre: nada. Devolve true quando mostrou
+async function novidadesDoSistema() {
+  if (!api || caminho === 'ajuda.html') return false;
+  const nv = await import('./novidades.js').catch(() => null);
+  if (!nv) return false;
+  const lista = await nv.novidadesDaAjuda().catch(() => []);
+  const r = nv.recadoDasNovas(lista, nv.lerVisto(email), nv.lerVisto(email, null, nv.CHAVE_AVISADO));
+  if (!r) return false;
+  nv.gravarVisto(email, r.avisado, null, nv.CHAVE_AVISADO);
+  mostrarRecado({ texto: r.texto, botoes: [{ rotulo: r.k === 1 ? 'Ver na Ajuda' : 'Ver as novidades', acao: () => location.assign(new URL('ajuda.html', RAIZ).href) }], ms: 18000 });
   return true;
 }
 // na sexta, com a tela aberta desde antes das 15h, a semana fechada chega às 15h (cada aba num instante um pouco diferente,

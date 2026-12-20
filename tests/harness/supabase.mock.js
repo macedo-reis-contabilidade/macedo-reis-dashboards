@@ -216,8 +216,11 @@ function entregar(tabela, evento, linha) {
 }
 window.__mockEmitir = (tabela, evento, linha) => entregar(tabela, evento, copia(linha));
 window.__mockCanais = CANAIS;
-let ONLINE = [];
-window.__mockOnline = emails => { ONLINE = emails.slice(); CANAIS.forEach(c => c.ouvintes.filter(o => o.tipo === 'presence').forEach(o => o.cb({}))); };
+let ONLINE = [], METAS = {};
+// metas (20/12/2026, o "digitando…" do chat): o que a presença de cada um leva ({ e-mail: [meta, …] }); sem ele, [{}]
+window.__mockOnline = (emails, metas) => { ONLINE = emails.slice(); METAS = metas || {}; CANAIS.forEach(c => c.ouvintes.filter(o => o.tipo === 'presence').forEach(o => o.cb({}))); };
+// o que esta aba mandou na presença (o track), na ordem
+window.__mockTracks = [];
 // o canal guarda quem ouve a situação dele (o subscribe): o servidor encerrar a ligação é window.__mockFecharCanal(começo
 // do nome) — sai da lista e avisa "CLOSED", como a biblioteca; o removeChannel faz o mesmo (26/10/2026, o religar do chat)
 window.__mockFecharCanal = prefixo => {
@@ -232,8 +235,8 @@ function canal(nome, opcoes) {
     on(tipo, filtro, cb) { c.ouvintes.push({ tipo, filtro: filtro || {}, cb }); return c; },
     // como o Supabase: o canal que ouve uma tabela que o banco não tem (a do window.__mockErroTabela) não entra, CHANNEL_ERROR
     subscribe(cb) { c.status = cb || null; setTimeout(() => { if (!cb || c.removido) return; const sem = window.__mockErroTabela && c.ouvintes.some(o => o.tipo === 'postgres_changes' && window.__mockErroTabela[o.filtro.table]); cb(sem ? 'CHANNEL_ERROR' : 'SUBSCRIBED'); }, 10); return c; },
-    async track(meta) { c.eu = (opcoes && opcoes.config && opcoes.config.presence && opcoes.config.presence.key) || 'eu'; setTimeout(() => c.ouvintes.filter(o => o.tipo === 'presence').forEach(o => o.cb({})), 10); return 'ok'; },
-    presenceState() { const s = {}; [...ONLINE, ...(c.eu ? [c.eu] : [])].forEach(e => { s[e] = [{}]; }); return s; },
+    async track(meta) { c.eu = (opcoes && opcoes.config && opcoes.config.presence && opcoes.config.presence.key) || 'eu'; c.meta = meta || {}; window.__mockTracks.push(copia(c.meta)); setTimeout(() => c.ouvintes.filter(o => o.tipo === 'presence').forEach(o => o.cb({})), 10); return 'ok'; },
+    presenceState() { const s = {}; ONLINE.forEach(e => { s[e] = Array.isArray(METAS[e]) ? METAS[e] : [{}]; }); if (c.eu) s[c.eu] = [c.meta || {}]; return s; },
     async unsubscribe() { return 'ok'; } };
   CANAIS.push(c);
   return c;
@@ -329,5 +332,6 @@ export async function getCurrentUser(){ return comNomeDaEquipe(AUTH_LIGADO() ? q
 export async function signOut(){}
 // o assistente do escritório (assets/js/assistente-escritorio.js) mostra um recado do dia na primeira tela: nos testes de
 // tela ele ficaria por cima dos cliques — aqui fica quieto, salvo no teste dele (window.__assistenteRecados = true); a semana
-// fechada (semana-fechada.js, de sexta às 15h até segunda) também, salvo no teste dela (window.__semanaFechada = true)
-(() => { const g = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { const s = String(k); if (!window.__assistenteRecados && s.startsWith('mr_assistente_dia:')) return '1'; if (!window.__semanaFechada && s.startsWith('mr_semana_fechada:')) return '1'; return g.call(this, k); }; })();
+// fechada (semana-fechada.js, de sexta às 15h até segunda) também, salvo no teste dela (window.__semanaFechada = true); e o
+// recado das novidades da Ajuda (novidades.js, a leva já contada lá na frente), salvo no teste dele (window.__novidadesAviso)
+(() => { const g = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { const s = String(k); if (!window.__assistenteRecados && s.startsWith('mr_assistente_dia:')) return '1'; if (!window.__semanaFechada && s.startsWith('mr_semana_fechada:')) return '1'; if (!window.__novidadesAviso && s.startsWith('mr_novidades_avisadas:')) return '{"dia":"2999-12-31","n":999}'; return g.call(this, k); }; })();

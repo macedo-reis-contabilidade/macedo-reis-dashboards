@@ -4,7 +4,7 @@
 // tests/harness/novidades.py.
 // Rodar com: node tests/novidades.test.mjs
 import { readFileSync } from 'node:fs';
-import { dataDoTitulo, comAno, titulosDaAjuda, quantasNovas, vistoDe, vistoValido, fraseDasNovas, lerVisto, gravarVisto,
+import { dataDoTitulo, comAno, titulosDaAjuda, quantasNovas, vistoDe, vistoValido, fraseDasNovas, lerVisto, gravarVisto, recadoDasNovas, CHAVE_AVISADO,
   novidadesDaAjuda, CHAVE_VISTO, DIAS_NA_PRIMEIRA } from '../assets/js/novidades.js';
 
 const RAIZ = new URL('../', import.meta.url);
@@ -67,6 +67,25 @@ chk('o guardado quebrado ou fora do formato é como nada', lerVisto('adaini@mace
 const fechado = { getItem() { throw new Error('bloqueado'); }, setItem() { throw new Error('bloqueado'); } };
 chk('o navegador que não guarda: sem erro', lerVisto('a@b', fechado) === null && gravarVisto('a@b', { dia: '2026-12-19', n: 1 }, fechado) === false);
 chk('não grava a visita fora do formato nem sem e-mail', !gravarVisto('a@b', { dia: 'x', n: 1 }, ls) && !gravarVisto('', { dia: '2026-12-19', n: 1 }, ls));
+
+console.log('o recado da carinha (uma vez por leva)');
+const T = comAno(['19/12 · O "digitando…" no chat da equipe', '19/12 · Outra', '18/12 · Mais uma?', '15/12 · D', '01/12 · F'], dia(2026, 12, 19));
+const r1 = recadoDasNovas(T, null, null, dia(2026, 12, 19));
+chk('na primeira vez: as dos últimos 7 dias e a mais recente, com o ponto', r1 && r1.k === 4
+  && r1.texto === 'Entraram 4 novidades no sistema nos últimos 7 dias. A mais recente: O "digitando…" no chat da equipe.', r1);
+chk('a leva contada é o dia da mais nova e quantas dele', r1 && JSON.stringify(r1.avisado) === '{"dia":"2026-12-19","n":2}');
+chk('a mesma leva de novo: nada', recadoDasNovas(T, null, r1.avisado, dia(2026, 12, 19)) === null);
+const r2 = recadoDasNovas(T, { dia: '2026-12-15', n: 1 }, null);
+chk('depois de uma visita à Ajuda: desde a visita', r2 && r2.texto === 'Desde a sua última visita à Ajuda, entraram 3 novidades no sistema. A mais recente: O "digitando…" no chat da equipe.', r2);
+const T2 = comAno(['20/12 · Card novo!', '19/12 · O "digitando…" no chat da equipe', '19/12 · Outra'], dia(2026, 12, 20));
+const r3 = recadoDasNovas(T2, { dia: '2026-12-19', n: 2 }, { dia: '2026-12-19', n: 2 });
+chk('um card novo depois da leva contada: no singular, sem pôr outro ponto', r3 && r3.k === 1 && r3.texto === 'Novidade no sistema: Card novo!', r3);
+chk('a Ajuda vista depois da leva: nada', recadoDasNovas(T2, { dia: '2026-12-20', n: 1 }, { dia: '2026-12-19', n: 2 }) === null);
+chk('a leva contada fora do formato conta como nenhuma', recadoDasNovas(T2, { dia: '2026-12-19', n: 2 }, { dia: 'x', n: 1 }) !== null);
+chk('sem novidade, ou sem a lista: nada', recadoDasNovas(T, { dia: '2026-12-19', n: 2 }, null) === null && recadoDasNovas([], null, null) === null && recadoDasNovas(null, null, null) === null);
+chk('a leva guardada em outra marca, no mesmo formato da visita', gravarVisto('Samuel@MacedoeReis.com.br', { dia: '2026-12-19', n: 2 }, ls, CHAVE_AVISADO)
+  && guardado.has(CHAVE_AVISADO + 'samuel@macedoereis.com.br') && lerVisto('samuel@macedoereis.com.br', ls) === null
+  && JSON.stringify(lerVisto('samuel@macedoereis.com.br', ls, CHAVE_AVISADO)) === '{"dia":"2026-12-19","n":2}');
 
 console.log('o Painel lê a página da Ajuda');
 let pedido = null;

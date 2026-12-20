@@ -1436,6 +1436,8 @@ a.as-botao-link { text-decoration:underline; text-underline-offset:2px; }
 .ch-cab-quem { flex:1; min-width:0; display:flex; flex-direction:column; gap:1px; }
 .ch-cab-quem b { font-weight:600; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .ch-cab-quem small { font-size:11.5px; color:var(--text-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+/* o "digitando…" (20/12/2026): na linha da conversa, no lugar da última mensagem, e no topo dela, no lugar do "online" */
+.ch-linha-baixo small.ch-digitando, .ch-cab-quem small.ch-digitando { color:var(--brand-light); font-style:italic; }
 .ch-icone { flex:none; width:32px; height:32px; border-radius:9px; border:none; background:transparent; color:var(--text-muted); cursor:pointer; display:inline-flex; align-items:center; justify-content:center; }
 .ch-icone:hover { background:var(--fill-2); color:var(--text); }
 .ch-icone:focus-visible, .ch-clipe:focus-within { outline:2px solid var(--accent); outline-offset:2px; }

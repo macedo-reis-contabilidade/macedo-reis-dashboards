@@ -17,6 +17,7 @@ import { nomeDe, iniciais, outroDa, tituloDaConversa, previaDaUltima, horaDaList
   REACOES_RAPIDAS, reacaoValida, reacaoNova, resumoDasReacoes, quemReagiu,
   tarefaDaMensagem, cortarTitulo, textoDaTarefaFeita, MAX_TITULO_TAREFA, lerIds, alternarFixada, MAX_FIXADAS } from '../assets/js/chat-equipe.js';
 import { textoDoDia } from '../assets/js/busca-geral.js';
+import { quemDigita, textoDigitando, mesmoDigitando, DIGITANDO_MS, DIGITANDO_SINAL_MS } from '../assets/js/chat-equipe.js';
 import { feriado } from '../assets/js/rescisao-datas.js';
 import { GRUPOS, nomeDoEmoji, buscarEmojis, MAIOR_EMOJI as MAX_EMOJI } from '../assets/js/emojis.js';
 import { escapeHtml } from '../assets/js/assistente.js';
@@ -383,6 +384,36 @@ console.log('A mensagem que vira tarefa (20/12/2026):');
     [tx('tarefa', 1, { prazo: HOJE, responsavel: 'Samuel' }), tx('tarefa', 1, { prazo: '2026-12-25', responsavel: 'Thalia' }), tx('tarefa', 1, { prazo: '2026-12-23', responsavel: 'Diego' })].join(' | '));
   chk('o aviso: várias empresas, a rotina e a recorrente',
     tx('tarefa', 3, { ids: ['a', 'b', 'c'] }) === 'Virou 3 tarefas, uma por empresa.' && tx('rotina', 1) === 'Virou uma rotina.' && tx('recorrente', 2) === 'Virou uma tarefa recorrente.');
+}
+
+console.log('\nO "digitando…" (20/12/2026):');
+{
+  const AGORA = 1_800_000_000_000;
+  const est = {
+    [EU]: [{ desde: 'x', digitando: 'c-th', ate: AGORA + 4000 }],                        // eu mesmo: não conta
+    [TH]: [{ desde: 'x' }, { desde: 'y', digitando: 'c-th', ate: AGORA + 5000 }],          // a Thalia, numa das abas
+    [VI]: [{ desde: 'x', digitando: 'c-g1', ate: AGORA + 2000 }],
+    [AD]: [{ desde: 'x', digitando: 'c-g1', ate: AGORA - 5000 }],                          // o sinal que venceu
+    'diego@macedoereis.com.br': [{ digitando: 'c-g1', ate: AGORA + 60000 }],               // o relógio adiantado demais
+    'x@macedoereis.com.br': [{ digitando: 123, ate: AGORA + 1000 }, { digitando: 'c-1', ate: 'agora' }, null]   // fora do formato
+  };
+  const m = quemDigita(est, EU, AGORA);
+  chk('quem escreve em cada conversa, sem quem olha', [...m.keys()].sort().join() === 'c-g1,c-th' && [...m.get('c-th')].join() === TH && [...m.get('c-g1')].join() === VI, JSON.stringify([...m].map(([c, s]) => [c, [...s]])));
+  chk('o sinal que venceu, o do relógio adiantado demais e o fora do formato ficam de fora', !m.get('c-g1').has(AD) && !m.get('c-g1').has('diego@macedoereis.com.br') && ![...m.values()].some(s => s.has('x@macedoereis.com.br')));
+  chk('a folga do relógio atrasado: 1,5 s depois do "ate" ainda vale; 2 s, não', quemDigita({ [TH]: [{ digitando: 'c', ate: AGORA - 1400 }] }, EU, AGORA).size === 1 && quemDigita({ [TH]: [{ digitando: 'c', ate: AGORA - 2000 }] }, EU, AGORA).size === 0);
+  chk('o e-mail com maiúscula é o mesmo de quem olha', quemDigita({ 'Financeiro@MacedoeReis.com.br': [{ digitando: 'c', ate: AGORA + 1000 }] }, EU, AGORA).size === 0);
+  chk('sem presença, ninguém', quemDigita(null, EU).size === 0 && quemDigita({}, EU).size === 0);
+  chk('a dois: "digitando…"', textoDigitando(new Set([TH])) === 'digitando…');
+  chk('no grupo, quem', textoDigitando(new Set([TH]), { grupo: true }) === 'Thalia está digitando…'
+    && textoDigitando(new Set([VI, TH]), { grupo: true }) === 'Thalia e Vitória estão digitando…'
+    && textoDigitando(new Set([VI, TH, AD]), { grupo: true }) === '3 pessoas estão digitando…', textoDigitando(new Set([VI, TH]), { grupo: true }));
+  chk('ninguém: nada', textoDigitando(new Set()) === '' && textoDigitando(null) === '');
+  chk('o sinal vale 6 s e vai de 3 em 3 s', DIGITANDO_MS === 6000 && DIGITANDO_SINAL_MS === 3000);
+  const A = new Map([['c-th', new Set([TH])], ['c-g1', new Set([VI, AD])]]);
+  chk('os mesmos nas mesmas conversas: nada muda na tela (o sinal renovado)', mesmoDigitando(A, new Map([['c-g1', new Set([AD, VI])], ['c-th', new Set([TH])]])) && mesmoDigitando(new Map(), new Map()));
+  chk('outra pessoa, outra conversa ou uma a menos: muda', !mesmoDigitando(A, new Map([['c-th', new Set([TH])], ['c-g1', new Set([VI])]]))
+    && !mesmoDigitando(A, new Map([['c-th', new Set([VI])], ['c-g1', new Set([VI, AD])]])) && !mesmoDigitando(A, new Map([['c-th', new Set([TH])]]))
+    && !mesmoDigitando(A, new Map([['c-th', new Set([TH])], ['c-x', new Set([VI, AD])]])) && !mesmoDigitando(A, null));
 }
 
 console.log(falhas ? '\n' + falhas + ' falha(s).' : '\nTudo certo.');

@@ -96,24 +96,44 @@ export function fraseDasNovas(k, visto) {
   return quantas + ' desde a sua última visita, marcada' + (k === 1 ? '' : 's') + ' com Novo.';
 }
 
-const chave = email => CHAVE_VISTO + String(email || '').trim().toLowerCase();
+const chave = (email, prefixo = CHAVE_VISTO) => prefixo + String(email || '').trim().toLowerCase();
 
-// a leitura e a gravação da visita: o navegador que não guarda (janela anônima, armazenamento bloqueado) fica sem a conta
-export function lerVisto(email, armazem) {
+// a leitura e a gravação da visita: o navegador que não guarda (janela anônima, armazenamento bloqueado) fica sem a conta.
+// prefixo: a outra marca do mesmo formato (o que a carinha já avisou, CHAVE_AVISADO)
+export function lerVisto(email, armazem, prefixo = CHAVE_VISTO) {
   try {
     const ls = armazem || globalThis.localStorage;
     if (!email || !ls) return null;
-    const v = JSON.parse(ls.getItem(chave(email)) || 'null');
+    const v = JSON.parse(ls.getItem(chave(email, prefixo)) || 'null');
     return vistoValido(v) ? { dia: v.dia, n: v.n } : null;
   } catch (e) { return null; }
 }
-export function gravarVisto(email, visto, armazem) {
+export function gravarVisto(email, visto, armazem, prefixo = CHAVE_VISTO) {
   try {
     const ls = armazem || globalThis.localStorage;
     if (!email || !ls || !vistoValido(visto)) return false;
-    ls.setItem(chave(email), JSON.stringify({ dia: visto.dia, n: visto.n }));
+    ls.setItem(chave(email, prefixo), JSON.stringify({ dia: visto.dia, n: visto.n }));
     return true;
   } catch (e) { return false; }
+}
+
+// o recado da carinha (20/12/2026, assets/js/assistente-escritorio.js): quem não abre a Ajuda também fica sabendo do que
+// entrou. Uma vez por leva: avisado = a leva que a carinha já contou ({ dia, n }, o formato da visita, guardado em
+// CHAVE_AVISADO); sem card novo além dela, nada. A conta é a da visita: as novas desde a última visita à Ajuda (na primeira
+// vez, as dos últimos 7 dias), com a mais recente pelo título. Devolve { k, texto, avisado } ou null
+export const CHAVE_AVISADO = 'mr_novidades_avisadas:';
+export function recadoDasNovas(lista, visto, avisado, hoje = new Date()) {
+  if (!Array.isArray(lista) || !lista.length) return null;
+  const k = quantasNovas(lista, visto, hoje);
+  if (!k) return null;
+  if (vistoValido(avisado) && !quantasNovas(lista, avisado, hoje)) return null;
+  const tit = String(lista[0].titulo || '').trim();
+  if (!tit) return null;
+  const ponto = /[.!?…]$/.test(tit) ? '' : '.';
+  const texto = k === 1 ? 'Novidade no sistema: ' + tit + ponto
+    : (vistoValido(visto) ? 'Desde a sua última visita à Ajuda, entraram ' + k + ' novidades no sistema.'
+      : 'Entraram ' + k + ' novidades no sistema nos últimos ' + DIAS_NA_PRIMEIRA + ' dias.') + ' A mais recente: ' + tit + ponto;
+  return { k, texto, avisado: vistoDe(lista) };
 }
 
 // o Painel: lê a página da Ajuda (o navegador guarda a página entre uma leitura e outra) e devolve a lista

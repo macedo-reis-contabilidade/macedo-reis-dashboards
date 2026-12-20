@@ -253,6 +253,48 @@ export const BIPE = Object.freeze({ notas: Object.freeze([Object.freeze([880, 0,
 // ligação — o login venceu com o computador dormindo, a aba parada —, a tela ficava o resto do dia conferindo a cada
 // minuto): logo na primeira, depois cada vez mais devagar, até 1 minuto
 export const esperaParaReligar = n => [2000, 5000, 15000, 30000, 60000][Math.max(0, Math.min(4, Math.floor(Number(n) || 0)))];
+// o "digitando…" (20/12/2026, estilo WhatsApp): enquanto alguém escreve numa conversa, a presença dele no canal
+// "chat:online" leva { digitando: <id da conversa>, ate: <instante> } — cada aba manda de DIGITANDO_SINAL_MS em
+// DIGITANDO_SINAL_MS, no máximo, e, parada a escrita (ou enviada a mensagem), manda a presença sem ele. O sinal vale até o
+// `ate` (o relógio de quem escreve: com uma folga de um lado e um teto do outro, pra o relógio um pouco errado de um
+// computador não deixar o aviso preso nem sumir na hora). O id da conversa não diz nada a quem não é dela (o banco não
+// mostra a conversa a quem não participa)
+export const DIGITANDO_MS = 6000;
+export const DIGITANDO_SINAL_MS = 3000;
+// quem está escrevendo em cada conversa (Map conversa → Set de e-mails), pelo presenceState() do canal: sem quem olha
+export function quemDigita(estado, eu, agora = Date.now()) {
+  const m = new Map(), meu = String(eu || '').toLowerCase();
+  for (const [email, metas] of Object.entries(estado && typeof estado === 'object' ? estado : {})) {
+    const e = String(email).toLowerCase();
+    if (!e || e === meu) continue;
+    for (const meta of Array.isArray(metas) ? metas : []) {
+      const c = meta && typeof meta.digitando === 'string' && meta.digitando.length <= 80 ? meta.digitando : null;
+      const ate = Number(meta && meta.ate);
+      if (!c || !Number.isFinite(ate) || ate < agora - 1500 || ate > agora + DIGITANDO_MS + 9000) continue;
+      if (!m.has(c)) m.set(c, new Set());
+      m.get(c).add(e);
+    }
+  }
+  return m;
+}
+// os mesmos que escrevem nas mesmas conversas (o sinal renovado de 3 em 3 s não muda nada na tela)
+export function mesmoDigitando(a, b) {
+  if (!(a instanceof Map) || !(b instanceof Map) || a.size !== b.size) return false;
+  for (const [c, quem] of a) {
+    const outro = b.get(c);
+    if (!outro || outro.size !== quem.size || [...quem].some(e => !outro.has(e))) return false;
+  }
+  return true;
+}
+// o que a linha da conversa e o topo dela dizem: a dois, "digitando…"; no grupo, quem
+export function textoDigitando(emails, { grupo = false } = {}) {
+  const nomes = [...(emails || [])].map(nomeDe).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  if (!nomes.length) return '';
+  if (!grupo) return 'digitando…';
+  if (nomes.length === 1) return nomes[0] + ' está digitando…';
+  if (nomes.length === 2) return nomes[0] + ' e ' + nomes[1] + ' estão digitando…';
+  return nomes.length + ' pessoas estão digitando…';
+}
 // os avisos deste computador (o sininho do rodapé, 26/10/2026): o que está certo e o que falta, em palavras.
 // permissao: a do navegador pro aviso do Windows ('granted', 'denied', 'default'; 'sem' = o navegador não tem), bipe: ligado
 // neste computador, caiu: a ligação ao vivo caiu (o chat confere a cada minuto até ela voltar)
@@ -530,7 +572,9 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
     pronto: false, erro: '', caiu: false, confirmarApagar: null, menu: false, emojis: false, abaEmoji: null, respondendo: null,
     painelAvisos: false, teste: null,
     // as reações (07/12/2026): a mensagem com a barra do "Reagir" aberta; a do painel inteiro aberto pra reagir (o "+"); a busca
-    reagindo: null, emojiPara: null, buscaEmoji: ''
+    reagindo: null, emojiPara: null, buscaEmoji: '',
+    // o "digitando…" (20/12/2026): a presença lida por último e quem está escrevendo em cada conversa (quemDigita)
+    presenca: {}, presencaLida: false, digitando: new Map()
   };
   const urls = new Map();   // os links assinados dos arquivos (valem 1 hora)
   const citadas = new Map();   // as mensagens citadas que não estão na página aberta (null = não achou)
@@ -893,6 +937,11 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
     if (!st.pronto && !st.erro) { ul.innerHTML = '<li class="ch-carregando">Abrindo o chat…</li>'; return; }
     if (st.erro && !st.convs.size) { ul.innerHTML = '<li class="ch-carregando">' + escapeHtml(st.erro) + ' <button type="button" class="as-botao as-botao-link" data-ch="tentar">Tentar de novo</button></li>'; return; }
     const termo = normal(st.busca), marc = new Set(marcadas());
+    // o foco num botão da lista fica no mesmo botão depois de desenhar de novo (a lista se redesenha com mensagem nova,
+    // com quem fica online e com quem escreve: sem isso, quem anda pela lista com o teclado perdia o lugar)
+    const focado = ul.contains(document.activeElement) ? document.activeElement : null;
+    const attrFoco = focado ? (focado.hasAttribute('data-conversa') ? 'data-conversa' : focado.hasAttribute('data-pessoa') ? 'data-pessoa' : null) : null;
+    const valorFoco = attrFoco ? focado.getAttribute(attrFoco) : null;
     const linhas = linhasDaLista([...st.convs.values()], st.pessoas, eu, fixadas()).filter(l => {
       if (!termo) return true;
       const c = l.conversa;
@@ -909,15 +958,20 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
       // marcada como não lida, sem mensagem nova: o ponto no lugar do número (com mensagem nova, vale o número)
       const marcada = !n && marc.has(c.conversa_id);
       const previa = previaDaUltima(c, eu);
+      const dig = !ehAvisos(c) && st.digitando.has(c.conversa_id) ? textoDigitando(st.digitando.get(c.conversa_id), { grupo: c.tipo === 'grupo' }) : '';
       return '<li><button type="button" class="ch-linha' + (n || marcada ? ' ch-tem-novas' : '') + (atual ? ' ch-atual' : '') + (l.fixada ? ' ch-fixada' : '') + '" data-conversa="' + escapeHtml(c.conversa_id) + '"'
         + (atual ? ' aria-current="true"' : '') + ' aria-label="' + escapeHtml(titulo + (online ? ', online' : '') + (n ? ', ' + n + (n === 1 ? ' mensagem nova' : ' mensagens novas') : '')
-          + (marcada ? ', marcada como não lida' : '') + (l.fixada ? ', fixada no alto' : '') + (c.silenciada ? ', silenciada' : '') + '. ' + previa) + '">'
+          + (marcada ? ', marcada como não lida' : '') + (l.fixada ? ', fixada no alto' : '') + (c.silenciada ? ', silenciada' : '') + '. ' + (dig ? dig + ' ' : '') + previa) + '">'
         + avatar(titulo, { grupo: c.tipo === 'grupo', online, escritorio: c.chave === 'escritorio', avisos: ehAvisos(c) })
         + '<span class="ch-linha-txt"><span class="ch-linha-topo"><b>' + escapeHtml(titulo) + '</b><time>' + escapeHtml(horaDaLista(c.ultima_autor ? c.ultima_em : null)) + '</time></span>'
-        + '<span class="ch-linha-baixo"><small>' + escapeHtml(previa) + '</small>' + (c.silenciada ? '<span class="ch-mudo" title="Silenciada: sem aviso">' + ICONE.sinoMudo + '</span>' : '')
+        + '<span class="ch-linha-baixo">' + (dig ? '<small class="ch-digitando">' + escapeHtml(dig) + '</small>' : '<small>' + escapeHtml(previa) + '</small>') + (c.silenciada ? '<span class="ch-mudo" title="Silenciada: sem aviso">' + ICONE.sinoMudo + '</span>' : '')
         + (l.fixada ? '<span class="ch-fixa" title="Fixada no alto da lista">' + ICONE.alfinete + '</span>' : '')
         + (n ? '<span class="ch-n">' + (n > 99 ? '99+' : n) + '</span>' : marcada ? '<span class="ch-n ch-n-marca" title="Marcada como não lida"></span>' : '') + '</span></span></button></li>';
     }).join('') || '<li class="ch-carregando">' + (termo ? 'Ninguém com “' + escapeHtml(st.busca.trim()) + '”.' : 'Nenhuma conversa ainda.') + '</li>';
+    if (valorFoco) {
+      const volta = [...ul.querySelectorAll('[' + attrFoco + ']')].find(b => b.getAttribute(attrFoco) === valorFoco);
+      if (volta) volta.focus({ preventScroll: true });
+    }
     desenharAvisos();
   }
   // a busca nas mensagens (3 letras ou mais): as conversas de que participo
@@ -950,7 +1004,11 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
     if (!c) return;
     cabNome.textContent = tituloDaConversa(c, eu);
     aplicarSoLer();
+    cabSub.classList.remove('ch-digitando');
     if (ehAvisos(c)) { cabSub.textContent = 'Só pra ler' + (c.silenciada ? ' · silenciada' : ''); return; }
+    // alguém escrevendo nela (20/12/2026): no lugar do "online" e de quem está no grupo
+    const dig = st.digitando.has(c.conversa_id) ? textoDigitando(st.digitando.get(c.conversa_id), { grupo: c.tipo === 'grupo' }) : '';
+    if (dig) { cabSub.textContent = dig; cabSub.classList.add('ch-digitando'); return; }
     const o = outroDa(c, eu);
     if (o) cabSub.textContent = st.online.has(o) ? 'online' : 'fora do sistema agora';
     else {
@@ -1339,6 +1397,8 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
   // ---------- enviar ----------
   const ajustar = () => { ta.style.height = 'auto'; ta.style.height = Math.min(120, ta.scrollHeight + 2) + 'px'; };
   ta.addEventListener('input', ajustar);
+  ta.addEventListener('input', aoDigitar);
+  ta.addEventListener('blur', pararDeDigitar);
   ta.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); enviar(); } });
   q('.ch-entrada').addEventListener('submit', ev => { ev.preventDefault(); enviar(); });
   function adicionarArquivos(lista) {
@@ -1516,6 +1576,7 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
       m = { id, conversa_id: conversaId, autor: eu, texto: texto || null, anexos: pendentes.map(p => ({ nome: p.nome, tamanho: p.tamanho, tipo: p.tipo })), criada_em: new Date().toISOString(), apagada_em: null, responde_a: respondeA, _enviando: true, _pendentes: pendentes };
       st.msgs.push(m);
       ta.value = ''; ajustar(); st.pendentes = []; desenharPendentes(); fecharEmojis(); st.respondendo = null; desenharRespondendo();
+      pararDeDigitar();
     } else { m._enviando = true; m._erro = null; }
     desenharMensagens({ fim: true });
     try {
@@ -1893,6 +1954,50 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
     // a presença fechada (fora da lista da biblioteca) volta junto; com erro, a biblioteca tenta sozinha
     if (online && online.state === 'closed') ligarPresenca();
   }
+  // o "digitando…" (20/12/2026): o sinal desta aba (a conversa e quando foi mandado) e, enquanto alguém aparece
+  // escrevendo, a conferência de 1,5 em 1,5 s (o sinal vence sozinho, mesmo sem presença nova: a aba de quem escrevia fechou)
+  const desdeOnline = new Date().toISOString();
+  let sinal = { conversa: null, em: 0 }, timerParar = null, timerDigitando = null;
+  // quem escreve, só nas conversas que são minhas (o canal é de todos: o resto não muda nada aqui)
+  function digitandoAgora() {
+    const m = quemDigita(st.presenca, eu);
+    for (const c of [...m.keys()]) if (!st.convs.has(c)) m.delete(c);
+    return m;
+  }
+  function conferirDigitando() {
+    clearTimeout(timerDigitando);
+    if (!st.digitando.size) return;
+    timerDigitando = setTimeout(() => {
+      const novo = digitandoAgora();
+      const igual = mesmoDigitando(novo, st.digitando);
+      st.digitando = novo;
+      if (!igual) { desenharLista(); if (st.vista === 'conversa') desenharCabecalho(); }
+      conferirDigitando();
+    }, 1500);
+  }
+  async function sinalDigitando(conversa) {
+    const o = online;
+    if (!o || typeof o.track !== 'function') return;
+    const agora = Date.now();
+    if (conversa) {
+      if (sinal.conversa === conversa && agora - sinal.em < DIGITANDO_SINAL_MS) return;
+      sinal = { conversa, em: agora };
+      try { await o.track({ desde: desdeOnline, digitando: conversa, ate: agora + DIGITANDO_MS }); } catch (e) { /* sem presença */ }
+    } else {
+      if (!sinal.conversa) return;
+      sinal = { conversa: null, em: 0 };
+      try { await o.track({ desde: desdeOnline }); } catch (e) { /* sem presença */ }
+    }
+  }
+  // quem escreve: o sinal enquanto há texto na conversa aberta; parou de escrever por 4 s, apagou tudo ou saiu da caixa, sai
+  function aoDigitar() {
+    const c = conv(st.aberta);
+    clearTimeout(timerParar);
+    if (!c || ehAvisos(c) || !ta.value.trim()) { sinalDigitando(null); return; }
+    sinalDigitando(c.conversa_id);
+    timerParar = setTimeout(() => sinalDigitando(null), 4000);
+  }
+  function pararDeDigitar() { clearTimeout(timerParar); sinalDigitando(null); }
   // quem está com o sistema aberto: o canal privado "chat:online" (só com login)
   function ligarPresenca() {
     try {
@@ -1902,10 +2007,19 @@ export function montarChatEquipe({ supabase, email, el, ctl }) {
         if (o !== online) return;
         let s = {};
         try { s = o.presenceState() || {}; } catch (e) { s = {}; }
-        st.online = new Set(Object.keys(s).map(k => k.toLowerCase()));
-        desenharLista(); if (st.vista === 'conversa') desenharCabecalho(); if (st.vista === 'grupo') desenharGrupo();
-        try { ctl.status(); } catch (e) { /* sem balão */ }
-      }).subscribe(async status => { if (o === online && status === 'SUBSCRIBED') { try { await o.track({ desde: new Date().toISOString() }); } catch (e) { /* sem presença */ } } });
+        // a tela só se desenha de novo quando muda o que ela mostra: quem está online ou quem escreve nas minhas
+        // conversas (o sinal de quem escreve volta de 3 em 3 s, e a lista desenhada de novo a cada um piscaria)
+        const on = new Set(Object.keys(s).map(k => k.toLowerCase()));
+        st.presenca = s;
+        const dig = digitandoAgora();
+        const mudou = !st.presencaLida || on.size !== st.online.size || [...on].some(e => !st.online.has(e)) || !mesmoDigitando(dig, st.digitando);
+        st.presencaLida = true; st.online = on; st.digitando = dig;
+        if (mudou) {
+          desenharLista(); if (st.vista === 'conversa') desenharCabecalho(); if (st.vista === 'grupo') desenharGrupo();
+          try { ctl.status(); } catch (e) { /* sem balão */ }
+        }
+        conferirDigitando();
+      }).subscribe(async status => { if (o === online && status === 'SUBSCRIBED') { sinal = { conversa: null, em: 0 }; try { await o.track({ desde: desdeOnline }); } catch (e) { /* sem presença */ } } });
     } catch (e) { online = null; }
   }
   async function ligarTempoReal() {
