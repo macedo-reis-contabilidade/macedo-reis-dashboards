@@ -319,8 +319,8 @@ def boletos(b, base, tema, erros):
     # sem conseguir ler as saídas, nada é gerado (senão entraria boleto de quem já saiu)
     p.evaluate("() => { window.__mockErroTabela = { carteira_info: 'permission denied for table carteira_info' }; }")
     p.click('#btnGerar')
-    p.wait_for_function("() => /Erro ao gerar/.test(document.getElementById('msg').textContent)", timeout=8000)
-    ok(do_mes(p, '2026-11') == '' and 'permission denied' in p.inner_text('#msg'), '4. sem ler as saídas da Carteira, a geração para sem gravar nada: ' + p.inner_text('#msg'))
+    p.wait_for_function("() => /Não consegui gerar o mês/.test(document.getElementById('msg').textContent)", timeout=8000)
+    ok(do_mes(p, '2026-11') == '' and 'saídas da carteira' in p.inner_text('#msg') and 'não tem permissão' in p.inner_text('#msg'), '4. sem ler as saídas da Carteira, a geração para sem gravar nada: ' + p.inner_text('#msg'))
     p.evaluate("() => { window.__mockErroTabela = null; }")
 
     p.click('#btnGerar')

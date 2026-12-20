@@ -380,7 +380,8 @@ async function gerarMes(){
     // saiu da carteira antes do mês = não cobra mais (cinto e suspensório automático); com a saída dentro do mês da
     // competência, ou marcada pra frente, o boleto ainda nasce (saiuAntesDoMes, acima). A leitura que falha para a geração:
     // sem as saídas, entraria boleto de quem já saiu
-    await carregarSaidas();
+    try { await carregarSaidas(); }
+    catch(e){ throw new Error('não consegui ler as saídas da carteira ('+erroEmPortugues(e)+'), e sem elas entraria boleto de quem já saiu'); }
     // fonte viva: a última competência anterior à selecionada
     let fonte = {}, fonteComp = null;
     // a leitura do mês de antes que falha para a geração (19/12/2026): sem ela, todo boleto nasceria com o valor da base,

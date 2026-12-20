@@ -840,6 +840,13 @@ def main():
         pa.fill('#f_atividades_0_presIrpj', '8'); pa.fill('#f_atividades_0_presCsll', '12')
         pa.wait_for_function("() => document.querySelector('#trilha li:nth-child(1)').dataset.estado === 'feita'", timeout=4000)
         pa.click('#trilha button[data-fase="0"]')
+        # a conta da segunda presunção pode chegar depois da trilha (com a máquina ocupada, a suíte inteira rodando): espera
+        # a missão com as duas, em vez de ler na hora
+        try:
+            pa.wait_for_function("""() => { const m = document.querySelector('#fase .ct-m[data-id="presuncao"]');
+              return !!m && m.dataset.estado === 'feita' && m.textContent.includes('8% no IRPJ e 12% na CSLL'); }""", timeout=6000)
+        except Exception:
+            pass
         mp = texto(pa, '#fase .ct-m[data-id="presuncao"]')
         ok('A conta usou: Serviços, 8% no IRPJ e 12% na CSLL sobre R$ 960.000.' in mp and pa.get_attribute('#fase .ct-m[data-id="presuncao"]', 'data-estado') == 'feita', f'a presunção digitada (8 e 12) fecha a missão ({mp[:110]}…)')
         ok(varrer(pa) == [], 'e nada do Simples na tela da construtora do Presumido')
