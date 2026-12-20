@@ -462,7 +462,9 @@ def main(fotos=False):
         print('8. A página Integrações e o card do Painel')
         p = contexto()
         p.goto(base + 'integracoes.html')
-        p.wait_for_function("() => !document.querySelector('.card-status.st-load') && document.getElementById('domLigadas').textContent !== '…'", timeout=10000)
+        # e a tela à vista: o auth-guard esconde a página (visibility) até conferir a sessão, e o innerText do que está
+        # escondido é vazio — com o computador ocupado, os números chegavam antes (20/12/2026, a falha intermitente)
+        p.wait_for_function("() => !document.querySelector('.card-status.st-load') && document.getElementById('domLigadas').textContent !== '…' && getComputedStyle(document.documentElement).visibility !== 'hidden'", timeout=10000)
         cards = p.evaluate("() => [...document.querySelectorAll('.dashboard-card')].map(c => ({ href: c.getAttribute('href'), titulo: c.querySelector('h3').textContent, traz: [...c.querySelectorAll('.ih-traz li')].map(l => l.textContent), fatos: c.querySelector('.ih-fatos').innerText.replace(/\\s+/g, ' '), selo: c.querySelector('.card-status').textContent, classe: c.querySelector('.card-status').className, cor: c.style.getPropertyValue('--cor') }))")
         ok([c['href'] for c in cards] == ['integracao-dominio.html', 'integracao-receita.html'] and len(cards[0]['traz']) == 5 and len(cards[1]['traz']) == 5, 'os dois cards, cada um com o que traz')
         ok('Última leitura hoje às 07h12' in cards[0]['fatos'] and 'Empresas da carteira ligadas 13 de 14' in cards[0]['fatos'] and cards[0]['selo'] == 'Em dia' and 'st-clear' in cards[0]['classe'], f'o Domínio: a última leitura, as ligadas e em dia ({cards[0]["fatos"]})')

@@ -1900,6 +1900,7 @@
     // SÓCIOS / CONTATOS / SALVAR / EXCLUIR
     // ============================================================
     function renderSocios() {
+      pintarRelance();   // os sócios mudaram: o "Falta no cadastro" da faixa do alto acompanha
       const wrap = document.getElementById('sociosList');
       if (socios.length === 0) { wrap.innerHTML = '<div class="empty-mini">Nenhum sócio cadastrado.</div>'; return; }
       wrap.innerHTML = socios.map(s => `
@@ -2154,6 +2155,7 @@
         return;
       }
       Object.assign(cliente, payload);
+      pintarRelance();   // o que falta no cadastro, de novo (a faixa do alto)
       document.getElementById('bcNome').textContent = nome;
       document.getElementById('pageTitle').textContent = nome;
       atualizaDriveTopo();
@@ -3214,12 +3216,22 @@
     // a empresa num relance (20/12/2026, assets/js/ficha-relance.js): a faixa do alto, com o que pede atenção nela em
     // todo o sistema. Só lê; a fonte que falha não vira "nada" (a faixa diz o que não veio, com o Tentar de novo)
     const rlFaixa = document.getElementById('rlFaixa');
+    let relanceLido = null;   // a última leitura ({ lido, tarefas }): o cadastro muda aqui, sem ler de novo o resto
     async function mostrarRelance(){
       const [lido, tarefas] = await Promise.all([lerRelance(supabase, clienteId), contarTarefasDaEmpresa()]);
+      relanceLido = { lido, tarefas };
+      pintarRelance();
+    }
+    // desenha com a última leitura e o cadastro de agora (o que falta nele: depois de salvar a ficha ou mexer nos sócios)
+    function pintarRelance(){
+      if (!relanceLido || !cliente) return;
+      const { lido, tarefas } = relanceLido;
       const falhas = (tarefas ? [] : ['as tarefas']).concat(lido.falhas);
-      const html = htmlDoRelance(chipsDoRelance({ ...lido.dados, tarefas }, { hoje: hojeLocal(), clienteId, falhas }), falhas);
+      const html = htmlDoRelance(chipsDoRelance({ ...lido.dados, tarefas, cadastro: { cliente, socios } }, { hoje: hojeLocal(), clienteId, falhas }), falhas);
+      const foco = rlFaixa.contains(document.activeElement) ? document.activeElement.dataset.rl : null;
       rlFaixa.innerHTML = html;
       rlFaixa.hidden = !html;
+      if (foco) { const de = rlFaixa.querySelector(`[data-rl="${foco}"]`); if (de) de.focus(); }
     }
     rlFaixa.addEventListener('click', ev => {
       const b = ev.target.closest('[data-rl-acao]');
@@ -3229,6 +3241,17 @@
       if (acao === 'historico') { document.getElementById('tabHistorico').click(); return; }
       // o cartão do vigia, só com os avisos desta empresa (o assistente do canto da tela abre)
       if (acao === 'vigia') { window.dispatchEvent(new CustomEvent('mr:ver-vigia', { detail: { cliente_id: clienteId } })); return; }
+      // o que falta no cadastro: o primeiro campo (ou a seção dos sócios), aqui na ficha
+      if (acao === 'cadastro') {
+        const el = document.getElementById(b.dataset.rlAlvo || '');
+        if (!el) return;
+        if (document.getElementById('paneDados').style.display === 'none') document.getElementById('tabDados').click();
+        const secao = el.tagName === 'SECTION';
+        el.scrollIntoView({ block: secao ? 'start' : 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+        const alvo = secao ? el.querySelector('h2') : el;
+        if (alvo) { if (secao) alvo.tabIndex = -1; alvo.focus({ preventScroll: true }); }
+        return;
+      }
       if (acao === 'receita') {
         const sec = document.getElementById('sectionReceita');
         if (!sec || sec.hidden) return;

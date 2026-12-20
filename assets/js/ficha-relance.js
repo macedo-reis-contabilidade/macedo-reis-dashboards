@@ -2,8 +2,8 @@
 // MACEDO & REIS — A empresa num relance (20/12/2026, nas melhorias que o Samuel pediu: "coisas mais úteis da tua parte,
 // até novidades mesmo, melhorias"; o "ligar as coisas" da regra 2d). A faixa do alto da ficha da empresa
 // (clientes/editar.html): o que está atrasado, vencendo ou pedindo atenção nela, em todo o sistema — as tarefas, o vigia,
-// a carteira, o certificado digital, os alvarás, a Receita, a contabilidade e a transição —, cada um com o caminho pra
-// tela dele, já na empresa. Só lê, sem DDL.
+// a carteira, o certificado digital, os alvarás, a Receita, a contabilidade, a transição e o que falta no cadastro —,
+// cada um com o caminho pra tela dele, já na empresa. Só lê, sem DDL.
 //  • A leitura (lerRelance): consultas pequenas, todas da empresa, ao mesmo tempo; a que falha não vira "nada" (a regra
 //    2f): o chip dela não aparece, e a faixa diz o que não veio, com o Tentar de novo.
 //  • Os chips (chipsDoRelance, puro): o vermelho (err) e o amarelo (warn) primeiro, depois a informação (info); sem
@@ -178,6 +178,41 @@ export function chipsDasTransicoes(lista, hoje) {
   });
 }
 
+const juntar = l => (l.length <= 1 ? l.join('') : l.slice(0, -1).join(', ') + ' e ' + l[l.length - 1]);
+
+/**
+ * O que falta no cadastro da empresa, do que outras telas usam (os sócios no kit de boas-vindas, no distrato e no limite
+ * do Simples com as empresas dos sócios; o e-mail, o telefone e o endereço no contrato; o regime e o CNAE nas obrigações
+ * e no Comparativo; a pasta do Drive nas guias e nos XML): [{ alvo, nome }], na ordem do que mais pesa — o alvo é o id do
+ * campo (ou da seção) na ficha. Em 20/12/2026, das 108 empresas PJ da carteira, 93 estavam sem sócio no cadastro, 67 sem
+ * o e-mail e 16 sem o endereço (o pedido do Samuel de 19/12: "muitas empresas ainda estão com dados incompletos").
+ */
+export function faltasNoCadastro(cliente, socios) {
+  if (!cliente) return [];
+  const vazio = v => v == null || String(v).trim() === '';
+  const pj = cliente.tipo_pessoa === 'PJ';
+  const out = [];
+  if (pj && !(socios || []).length) out.push({ alvo: 'sectionSocios', nome: 'os sócios' });
+  if (vazio(cliente.email_principal)) out.push({ alvo: 'email_principal', nome: 'o e-mail' });
+  if (vazio(cliente.telefone_principal)) out.push({ alvo: 'telefone_principal', nome: 'o telefone' });
+  if (vazio(cliente.logradouro) || vazio(cliente.cidade)) out.push({ alvo: vazio(cliente.logradouro) ? 'logradouro' : 'cidade', nome: 'o endereço' });
+  if (pj && vazio(cliente.regime_tributario)) out.push({ alvo: 'regime_tributario', nome: 'o regime' });
+  if (pj && vazio(cliente.cnae_principal)) out.push({ alvo: 'cnae_principal', nome: 'o CNAE' });
+  if (pj && vazio(cliente.drive_folder_url)) out.push({ alvo: 'drive_folder_url', nome: 'a pasta do Drive' });
+  return out;
+}
+
+/** O chip do cadastro incompleto: o que falta (até três pelo nome) e o clique leva ao primeiro, na ficha. */
+export function chipsDoCadastro(cad) {
+  const f = cad ? faltasNoCadastro(cad.cliente, cad.socios) : [];
+  if (!f.length) return [];
+  const nomes = f.map(x => x.nome);
+  const lista = nomes.length <= 3 ? juntar(nomes) : nomes.slice(0, 2).join(', ') + ' e mais ' + (nomes.length - 2);
+  const verbo = nomes.length === 1 && !/^(os|as) /.test(nomes[0]) ? 'Falta ' : 'Faltam ';
+  return [{ tom: 'info', chave: 'cadastro', acao: 'cadastro', alvo: f[0].alvo, texto: 'Cadastro sem ' + lista,
+    titulo: verbo + juntar(nomes) + '. Leva ao primeiro, aqui na ficha.' }];
+}
+
 const PESO = { err: 0, warn: 1, info: 2 };
 /** O que entra na ficha não lida (a leitura que falhou), pelo nome da fonte. */
 export const NOMES_DAS_FONTES = { tarefas: 'as tarefas', vigia: 'o vigia', carteira: 'a carteira', certificados: 'os certificados', alvaras: 'os alvarás',
@@ -185,14 +220,15 @@ export const NOMES_DAS_FONTES = { tarefas: 'as tarefas', vigia: 'o vigia', carte
 
 /**
  * Os chips da empresa, na ordem da faixa: o vermelho, o amarelo e a informação (na mesma cor, na ordem das fontes).
- * dados = { tarefas, vigia, carteira, certificados, alvaras, receita, contabil, transicoes } (null = não lido); com tudo
- * lido e nada vermelho nem amarelo, o verde vem primeiro.
+ * dados = { tarefas, vigia, carteira, certificados, alvaras, receita, contabil, transicoes, cadastro: { cliente, socios } }
+ * (null = não lido); com tudo lido e nada vermelho nem amarelo, o verde vem primeiro.
  */
 export function chipsDoRelance(dados, { hoje, clienteId, falhas = [] } = {}) {
   const d = dados || {};
   const resto = [
     ...chipsDaCarteira(d.carteira, hoje), ...chipsDosCertificados(d.certificados, hoje), ...chipsDosAlvaras(d.alvaras, hoje),
-    ...chipsDaReceita(d.receita, hoje), ...chipsDaContabilidade(d.contabil, hoje, clienteId), ...chipsDasTransicoes(d.transicoes, hoje)
+    ...chipsDaReceita(d.receita, hoje), ...chipsDaContabilidade(d.contabil, hoje, clienteId), ...chipsDasTransicoes(d.transicoes, hoje),
+    ...chipsDoCadastro(d.cadastro)
   ];
   // o aviso do vigia que outro chip já mostra sai da conta do vigia (e o urgente das pendências deixa o chip vermelho)
   const doVigia = [];
@@ -217,7 +253,7 @@ export function htmlDoRelance(chips, falhas = []) {
   const itens = (chips || []).map(c => {
     const at = `class="rl-chip rl-${esc(c.tom)}" data-rl="${esc(c.chave)}"` + (c.titulo ? ` title="${esc(c.titulo)}"` : '');
     if (c.href) return `<li><a ${at} href="${esc(c.href)}">${esc(c.texto)}</a></li>`;
-    if (c.acao) return `<li><button type="button" ${at} data-rl-acao="${esc(c.acao)}">${esc(c.texto)}</button></li>`;
+    if (c.acao) return `<li><button type="button" ${at} data-rl-acao="${esc(c.acao)}"${c.alvo ? ` data-rl-alvo="${esc(c.alvo)}"` : ''}>${esc(c.texto)}</button></li>`;
     return `<li><span ${at}>${esc(c.texto)}</span></li>`;
   });
   if (falhas.length) {

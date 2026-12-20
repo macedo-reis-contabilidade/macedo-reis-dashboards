@@ -5,7 +5,8 @@
 // Rodar com: node tests/ficha-relance.test.mjs
 import {
   chipsDasTarefas, chipsDoVigia, chipsDaCarteira, chipsDosCertificados, chipsDosAlvaras, chipsDaReceita, chipsDaContabilidade,
-  chipsDasTransicoes, chipsDoRelance, htmlDoRelance, lerRelance, nomeDoAlvara, mesAno, diasEntre, somarDias, NOMES_DAS_FONTES
+  chipsDasTransicoes, chipsDoRelance, htmlDoRelance, lerRelance, nomeDoAlvara, mesAno, diasEntre, somarDias, NOMES_DAS_FONTES,
+  faltasNoCadastro, chipsDoCadastro
 } from '../assets/js/ficha-relance.js';
 
 let falhas = 0;
@@ -91,6 +92,22 @@ igual('a entrada em andamento, com o dia', textos(chipsDasTransicoes([{ id: 't1'
 igual('a que passou da previsão é amarela', chipsDasTransicoes([{ id: 't1', tipo: 'entrada', status: 'em_andamento', inicio: '2026-08-01', previsao_fim: '2026-10-30' }], HOJE)[0].tom, 'warn');
 igual('a concluída fica de fora', chipsDasTransicoes([{ id: 't1', tipo: 'entrada', status: 'concluida', inicio: '2026-08-01' }], HOJE), []);
 igual('o link abre a transição', chipsDasTransicoes([{ id: 't9', tipo: 'saida', status: 'em_andamento', inicio: '2026-12-10', previsao_fim: '2027-01-09' }], HOJE)[0].href, '../comercial-transicao.html?transicao=t9');
+
+console.log('O que falta no cadastro:');
+const PJ = { tipo_pessoa: 'PJ', email_principal: 'a@b.c', telefone_principal: '51999990000', logradouro: 'Rua X', cidade: 'Três Coroas',
+  regime_tributario: 'Simples Nacional', cnae_principal: '4712-1/00', drive_folder_url: 'https://drive.google.com/drive/folders/x' };
+igual('completo, nada', faltasNoCadastro(PJ, [{ nome: 'S' }]), []);
+igual('na ordem do que mais pesa: os sócios primeiro', faltasNoCadastro({ ...PJ, email_principal: ' ', drive_folder_url: null }, []).map(f => f.nome),
+  ['os sócios', 'o e-mail', 'a pasta do Drive']);
+igual('o endereço leva ao campo que falta', [faltasNoCadastro({ ...PJ, logradouro: '' }, [{}])[0].alvo, faltasNoCadastro({ ...PJ, cidade: '' }, [{}])[0].alvo], ['logradouro', 'cidade']);
+igual('a pessoa física não tem sócio, regime, CNAE nem pasta cobrados', faltasNoCadastro({ tipo_pessoa: 'PF', email_principal: 'a@b.c', telefone_principal: '1', logradouro: 'R', cidade: 'C' }, []), []);
+igual('o chip: até três pelo nome, levando ao primeiro', (() => { const c = chipsDoCadastro({ cliente: { ...PJ, email_principal: null }, socios: [] })[0]; return [c.tom, c.texto, c.acao, c.alvo]; })(),
+  ['info', 'Cadastro sem os sócios e o e-mail', 'cadastro', 'sectionSocios']);
+igual('com mais de três, "e mais N"; o título diz todos', (() => { const c = chipsDoCadastro({ cliente: { tipo_pessoa: 'PJ' }, socios: [] })[0]; return [c.texto, c.titulo]; })(),
+  ['Cadastro sem os sócios, o e-mail e mais 5', 'Faltam os sócios, o e-mail, o telefone, o endereço, o regime, o CNAE e a pasta do Drive. Leva ao primeiro, aqui na ficha.']);
+igual('um só, no singular; os sócios, no plural', [chipsDoCadastro({ cliente: { ...PJ, email_principal: null }, socios: [{}] })[0].titulo.startsWith('Falta o e-mail.'), chipsDoCadastro({ cliente: PJ, socios: [] })[0].titulo.startsWith('Faltam os sócios.')], [true, true]);
+igual('sem o cadastro, nada', [chipsDoCadastro(null), chipsDoCadastro({ cliente: null, socios: [] })], [[], []]);
+chk('o botão leva o alvo', htmlDoRelance(chipsDoCadastro({ cliente: { ...PJ, email_principal: null }, socios: [{}] }), []).includes('data-rl-alvo="email_principal"'));
 
 console.log('A faixa:');
 const dados = { tarefas: { abertas: 3, atrasadas: 0 }, vigia: [{ regra: 'receita_pendencia', gravidade: 'media' }], carteira: { entrada: '2024-03-01' },

@@ -10,7 +10,7 @@ Confere:
      contabilidade do ano passado aberta, a carteira e a transição;
   2. os links levam à tela de cada um, já na empresa (o certificado, o alvará, o Controle, a transição);
   3. as ações: a tarefa abre o Histórico, o vigia abre o cartão do vigia só com os avisos desta empresa, a Receita
-     leva à seção dela, aqui embaixo, com o foco no título;
+     leva à seção dela, aqui embaixo, com o foco no título, e o que falta no cadastro leva aos sócios;
   4. a empresa sem nada: só o verde "Nada atrasado nem vencendo";
   5. a leitura que falha: sem o verde, o aviso do que não veio e o Tentar de novo, que lê de novo;
   6. a tela dos Alvarás com ?a=<id> abre o alvará (o link da faixa);
@@ -46,9 +46,13 @@ def A(i, regra, titulo, grav, cliente, ref=None):
 DADOS = {
     'clientes': [
         {'id': 'c9', 'nome_principal': 'EMPRESA DO RELANCE LTDA (teste)', 'documento': '22222222000191', 'status': 'ativo', 'tipo_pessoa': 'PJ', 'regime_tributario': 'Simples Nacional'},
-        {'id': 'c8', 'nome_principal': 'EMPRESA TRANQUILA LTDA (teste)', 'documento': '33333333000181', 'status': 'ativo', 'tipo_pessoa': 'PJ', 'regime_tributario': 'Simples Nacional'},
+        {'id': 'c8', 'nome_principal': 'EMPRESA TRANQUILA LTDA (teste)', 'documento': '33333333000181', 'status': 'ativo', 'tipo_pessoa': 'PJ', 'regime_tributario': 'Simples Nacional',
+         'email_principal': 'contato@tranquila.teste', 'telefone_principal': '51999990000', 'logradouro': 'Rua do Teste', 'numero': '1', 'cidade': 'Três Coroas', 'uf': 'RS',
+         'cnae_principal': '4712-1/00', 'drive_folder_url': 'https://drive.google.com/drive/folders/teste'},
     ],
     'tarefas': [T('rt1', 'Entregar a EFD (teste)', 'c9', '2026-12-15'), T('rt2', 'Conferir o PGDAS (teste)', 'c9', '2026-12-28')],
+    'socios': [{'id': 'so8', 'cliente_id': 'c8', 'nome': 'SÓCIA DA TRANQUILA (teste)', 'cpf': None, 'participacao_percentual': 100, 'qualificacao': 'Sócia administradora',
+                'eh_administrador': True, 'telefone': None, 'email': None}],
     'carteira_info': [{'id': 'ci9', 'cliente_id': 'c9', 'entrada': '2024-03-01', 'saida': None}],
     'vigia_achados': [A('r1', 'alvara_vencendo', 'Alvará de Localização da EMPRESA DO RELANCE vencido (teste)', 'alta', 'c9', 'alv9'),
                       A('r2', 'receita_pendencia', 'Parcelamento em atraso na Receita da EMPRESA DO RELANCE (teste)', 'alta', 'c9'),
@@ -113,7 +117,8 @@ def main():
         txt = [c['tom'] + ': ' + c['texto'] for c in chips]
         esperado = ['rl-err: 1 tarefa atrasada', 'rl-err: 1 aviso do vigia', 'rl-err: Alvará de Localização vencido', 'rl-err: 2 pendências na Receita',
                     'rl-warn: Certificado A1 vence em 8 dias', 'rl-warn: Alvará dos Bombeiros vencido',
-                    'rl-warn: Contabilidade de 2025 ainda aberta', 'rl-info: Na carteira desde 03/2024', 'rl-info: Transição (Entrada): dia 14 de 90']
+                    'rl-warn: Contabilidade de 2025 ainda aberta', 'rl-info: Na carteira desde 03/2024', 'rl-info: Transição (Entrada): dia 14 de 90',
+                    'rl-info: Cadastro sem os sócios, o e-mail e mais 4']
         ok(txt == esperado, f'1. os chips na ordem: o vermelho, o amarelo e a informação; o aviso do vigia que outro chip já mostra sai da conta, e o urgente das pendências deixa o chip vermelho ({txt})')
         tv = p.get_attribute('#rlFaixa [data-rl="vigia"]', 'title') or ''
         ok('DAS sem pagar, segundo a Receita' in tv and 'Alvarás' not in tv, f'1. o título do vigia diz a regra que sobrou ({tv!r})')
@@ -142,6 +147,11 @@ def main():
         foco = p.evaluate("() => document.activeElement && document.activeElement.closest('#sectionReceita') ? document.activeElement.textContent : null")
         topo = p.evaluate("() => document.getElementById('sectionReceita').getBoundingClientRect().top")
         ok(p.is_visible('#paneDados') and foco == 'Receita' and 0 <= topo < 200, f'3. a Receita volta pros Dados e leva à seção, com o foco no título ({foco!r}, topo {topo:.0f})')
+        p.click('#rlFaixa button[data-rl-acao="cadastro"]')
+        p.wait_for_timeout(900)
+        foco = p.evaluate("() => document.activeElement && document.activeElement.closest('#sectionSocios') ? document.activeElement.textContent.trim() : null")
+        ok(foco == 'Sócios' and 'Faltam os sócios, o e-mail, o telefone, o endereço, o CNAE e a pasta do Drive.' in (p.get_attribute('#rlFaixa [data-rl="cadastro"]', 'title') or ''),
+           f'3. o cadastro leva à seção dos sócios, com tudo o que falta no título ({foco!r})')
         p.click('#rlFaixa button[data-rl-acao="vigia"]')
         p.wait_for_selector('.as-cartao-vigia li.as-vigia-item', timeout=8000)
         itens = p.eval_on_selector_all('.as-cartao-vigia li.as-vigia-item', 'ls => ls.map(l => l.textContent)')
