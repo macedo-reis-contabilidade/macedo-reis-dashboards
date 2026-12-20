@@ -136,18 +136,19 @@
           <div class="ad-nota" id="lkMsg"></div>
         </div>
         <div class="ad-funil" id="adFunil">
-          <button class="ad-fc on" data-f="abertas"><span class="n" id="fAbe">0</span><span class="l">Abertas</span></button>
-          <button class="ad-fc" data-f="respondida"><span class="n" id="fRec">0</span><span class="l">Recebidas — a registrar</span></button>
-          <button class="ad-fc" data-f="em_registro"><span class="n" id="fReg">0</span><span class="l">Em registro</span></button>
-          <button class="ad-fc" data-f="registrada"><span class="n" id="fFei">0</span><span class="l">Registradas</span></button>
-          <button class="ad-fc" data-f="cancelada"><span class="n" id="fCan">0</span><span class="l">Canceladas</span></button>
-          <button class="ad-fc" data-f="todas"><span class="n" id="fTod">0</span><span class="l">Todas</span></button>
+          <button class="ad-fc on" data-f="abertas"><span class="n" id="fAbe">–</span><span class="l">Abertas</span></button>
+          <button class="ad-fc" data-f="respondida"><span class="n" id="fRec">–</span><span class="l">Recebidas — a registrar</span></button>
+          <button class="ad-fc" data-f="em_registro"><span class="n" id="fReg">–</span><span class="l">Em registro</span></button>
+          <button class="ad-fc" data-f="registrada"><span class="n" id="fFei">–</span><span class="l">Registradas</span></button>
+          <button class="ad-fc" data-f="cancelada"><span class="n" id="fCan">–</span><span class="l">Canceladas</span></button>
+          <button class="ad-fc" data-f="todas"><span class="n" id="fTod">–</span><span class="l">Todas</span></button>
         </div>
         <div class="toolbar">
           <div class="toolbar-filters">
             <input type="text" id="adBusca" class="input input-search" placeholder="Buscar funcionário ou empresa…">
           </div>
         </div>
+        <div id="adFalha"></div>
         <table class="ad-tabela">
           <thead><tr><th>Funcionário · empresa</th><th>Início</th><th class="oculta-m">Documentos</th><th class="oculta-m">Responsável</th><th>Situação</th></tr></thead>
           <tbody id="adLista"></tbody>
@@ -238,6 +239,7 @@
 
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+    import { avisoDaLeitura, ouvirTentar } from './assets/js/leitura-falha.js';   // a leitura que falha (19/12/2026, a regra 2f)
     import { hojeLocal, formatDocumento, formatTelefone } from './assets/js/utils.js';   // dia no fuso local (toISOString é UTC)
     import { opcoesDe, condicaoDe, problemaDoModelo, arquivosDoItem } from './assets/js/admissao-form.js';   // o que é obrigatório no link (17/11/2026)
 
@@ -825,22 +827,29 @@
     document.querySelectorAll('.ad-aba').forEach(b => b.addEventListener('click', () => mostrarAba(b.dataset.aba)));
 
     // ---------- início ----------
-    (async () => {
+    // a leitura que falha (19/12/2026, a regra 2f do CLAUDE.md): os números do funil ficam com o traço e o aviso tem o
+    // "Tentar de novo", no lugar do erro do banco em inglês
+    async function iniciar() {
       try {
-        await getCurrentUser().then(u => { usuario = (u && u.email) || ''; });
-        await carregarModelo();
-        pintarLink();
-        await carregar();
+        if (!usuario) await getCurrentUser().then(u => { usuario = (u && u.email) || ''; });
+        // o modelo do formulário (o link) e a lista vêm juntos: a lista não depende do modelo
+        await Promise.all([carregarModelo().then(pintarLink), carregar()]);
       } catch (e) {
-        $('adVazio').hidden = false;
-        $('adVazio').textContent = 'Não foi possível carregar as admissões: ' + (e.message || e) + '.';
-        return;
+        $('adFalha').innerHTML = avisoDaLeitura('as admissões', true);
+        return false;
       }
+      $('adFalha').innerHTML = '';
+      return true;
+    }
+    function depoisDeLer() {
       const qs = new URLSearchParams(location.search);
       if (qs.get('aba') === 'formulario') mostrarAba('form');
       const alvo = qs.get('admissao');
-      if (alvo && admissoes.some(a => a.id === alvo)) { filtro = 'todas'; render(); abrirFicha(alvo); }
-    })();
+      if (alvo && admissoes.some(x => x.id === alvo)) { filtro = 'todas'; render(); abrirFicha(alvo); }
+    }
+    ouvirTentar($('adFalha'), async () => { if (await iniciar()) depoisDeLer(); });
+    window.addEventListener('online', async () => { if ($('adFalha').innerHTML && await iniciar()) depoisDeLer(); });
+    (async () => { if (await iniciar()) depoisDeLer(); })();
   </script>
 </body>
 </html>

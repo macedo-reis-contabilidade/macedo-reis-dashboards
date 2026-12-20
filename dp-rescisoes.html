@@ -125,18 +125,19 @@
           <div class="rs-nota" id="lkMsg"></div>
         </div>
         <div class="rs-funil" id="rsFunil">
-          <button class="rs-fc on" data-f="abertas"><span class="n" id="fAbe">0</span><span class="l">Abertas</span></button>
-          <button class="rs-fc" data-f="recebida"><span class="n" id="fRec">0</span><span class="l">Recebidas — a calcular</span></button>
-          <button class="rs-fc" data-f="em_andamento"><span class="n" id="fAnd">0</span><span class="l">Em andamento</span></button>
-          <button class="rs-fc" data-f="concluida"><span class="n" id="fCon">0</span><span class="l">Concluídas</span></button>
-          <button class="rs-fc" data-f="cancelada"><span class="n" id="fCan">0</span><span class="l">Canceladas</span></button>
-          <button class="rs-fc" data-f="todas"><span class="n" id="fTod">0</span><span class="l">Todas</span></button>
+          <button class="rs-fc on" data-f="abertas"><span class="n" id="fAbe">–</span><span class="l">Abertas</span></button>
+          <button class="rs-fc" data-f="recebida"><span class="n" id="fRec">–</span><span class="l">Recebidas — a calcular</span></button>
+          <button class="rs-fc" data-f="em_andamento"><span class="n" id="fAnd">–</span><span class="l">Em andamento</span></button>
+          <button class="rs-fc" data-f="concluida"><span class="n" id="fCon">–</span><span class="l">Concluídas</span></button>
+          <button class="rs-fc" data-f="cancelada"><span class="n" id="fCan">–</span><span class="l">Canceladas</span></button>
+          <button class="rs-fc" data-f="todas"><span class="n" id="fTod">–</span><span class="l">Todas</span></button>
         </div>
         <div class="toolbar">
           <div class="toolbar-filters">
             <input type="text" id="rsBusca" class="input input-search" placeholder="Buscar funcionário ou empresa…">
           </div>
         </div>
+        <div id="rsFalha"></div>
         <table class="rs-tabela">
           <thead><tr><th>Funcionário · empresa</th><th class="oculta-m">Caso</th><th>Pagar até</th><th class="oculta-m">Responsável</th><th>Situação</th></tr></thead>
           <tbody id="rsLista"></tbody>
@@ -229,6 +230,7 @@
 
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+    import { avisoDaLeitura, ouvirTentar } from './assets/js/leitura-falha.js';   // a leitura que falha (19/12/2026, a regra 2f)
     import { hojeLocal, formatDocumento } from './assets/js/utils.js';   // dia no fuso local (toISOString é UTC)
     import { PERGUNTAS, calcularRescisao, resumoDatas, resumoCaso, perguntaData, fmtData, diaSemana, pedeDescontoExperiencia } from './assets/js/rescisao-datas.js';
     import { fgts13NaRescisao } from './assets/js/rescisao-fgts13.js';
@@ -683,22 +685,29 @@
     document.querySelectorAll('.rs-aba').forEach(b => b.addEventListener('click', () => mostrarAba(b.dataset.aba)));
 
     // ---------- início ----------
-    (async () => {
+    // a leitura que falha (19/12/2026, a regra 2f do CLAUDE.md): os números do funil ficam com o traço e o aviso tem o
+    // "Tentar de novo", no lugar do erro do banco em inglês
+    async function iniciar() {
       try {
-        await getCurrentUser().then(u => { usuario = (u && u.email) || ''; });
-        await carregarModelo();
-        pintarLink();
-        await carregar();
+        if (!usuario) await getCurrentUser().then(u => { usuario = (u && u.email) || ''; });
+        // o modelo do formulário (o link) e a lista vêm juntos: a lista não depende do modelo
+        await Promise.all([carregarModelo().then(pintarLink), carregar()]);
       } catch (e) {
-        $('rsVazio').hidden = false;
-        $('rsVazio').textContent = 'Não foi possível carregar as rescisões: ' + (e.message || e) + '.';
-        return;
+        $('rsFalha').innerHTML = avisoDaLeitura('as rescisões', true);
+        return false;
       }
+      $('rsFalha').innerHTML = '';
+      return true;
+    }
+    function depoisDeLer() {
       const qs = new URLSearchParams(location.search);
       if (qs.get('aba') === 'formulario') mostrarAba('form');
       const alvo = qs.get('rescisao');
-      if (alvo && rescisoes.some(r => r.id === alvo)) { filtro = 'todas'; render(); abrirFicha(alvo); }
-    })();
+      if (alvo && rescisoes.some(x => x.id === alvo)) { filtro = 'todas'; render(); abrirFicha(alvo); }
+    }
+    ouvirTentar($('rsFalha'), async () => { if (await iniciar()) depoisDeLer(); });
+    window.addEventListener('online', async () => { if ($('rsFalha').innerHTML && await iniciar()) depoisDeLer(); });
+    (async () => { if (await iniciar()) depoisDeLer(); })();
   </script>
 </body>
 </html>

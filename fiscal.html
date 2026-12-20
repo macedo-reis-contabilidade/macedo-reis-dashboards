@@ -179,6 +179,7 @@
     import { empresasDaConferencia } from './assets/js/destda.js';
     import { competenciaPadrao, limitesDoMes } from './assets/js/nfse-tomadas.js';
 
+    pintar();   // os números não dependem de quem entrou: vão junto com a leitura do login
     const user = await getCurrentUser();
     if (user) { const nome = user.user_metadata?.full_name || user.email?.split('@')[0] || 'Usuário'; const el = document.getElementById('userName'); if (el) el.textContent = nome; const av = document.getElementById('userAvatar'); if (av) av.textContent = nome.charAt(0).toUpperCase(); }
     const btnOut = document.getElementById('btnLogout');
@@ -191,71 +192,83 @@
       el.classList.remove('st-load');
     }
 
-    async function pintar(){
-      try {
-        const { count: abertas } = await supabase.from('tarefas')
-          .select('id', { count: 'exact', head: true })
-          .eq('setor', 'fiscal').is('obrigacao_id', null).neq('status', 'concluida');
-        setBadge('fiscal-tarefas.html', (abertas ?? 0) + ' abertas');
-
-        const { count: vinc } = await supabase.from('cliente_obrigacoes')
-          .select('id', { count: 'exact', head: true }).eq('ativo', true);
-        setBadge('fiscal-obrigacoes.html', (vinc ?? 0) + ' vínculos');
-
-        // a Conferência SEDIF/DeSTDA: quantas empresas ela confere — as da obrigação e, desde 27/11/2026, as do Simples
-        // da carteira de hoje (a regra da tela, empresasDaConferencia); a leitura que falha deixa o "—"
-        const { data: obsDestda } = await supabase.from('obrigacoes_fiscais').select('id, nome').ilike('nome', '%destda%');
-        const idsDestda = (obsDestda || []).filter(o => /destda/i.test(o.nome || '')).map(o => o.id);
-        const [vDestda, kDestda, cDestda] = await Promise.all([
-          idsDestda.length ? supabase.from('cliente_obrigacoes').select('cliente_id').in('obrigacao_id', idsDestda).eq('ativo', true) : { data: [] },
-          supabase.from('carteira_info').select('cliente_id, entrada, saida'),
-          supabase.from('clientes').select('id, regime_tributario, tipo_pessoa').eq('regime_tributario', 'Simples Nacional')
-        ]);
-        const erroDestda = vDestda.error || kDestda.error || cDestda.error;
-        const empDestda = erroDestda ? null : empresasDaConferencia({ vinculadas: (vDestda.data || []).map(v => v.cliente_id),
-          carteira: kDestda.data || [], clientes: cDestda.data || [], hoje: hojeLocal() }).length;
-        setBadge('fiscal-destda.html', empDestda == null ? '—' : empDestda + (empDestda === 1 ? ' empresa' : ' empresas'));
-
-        // as NFS-e tomadas (08/12/2026) e as prestadas (09/12/2026): quantas notas da competência que a tela abre (o mês
-        // passado), sem as canceladas; a leitura que falha, "—"
-        const limNfse = limitesDoMes(competenciaPadrao(hojeLocal()));
-        const contarNfse = tipo => supabase.from('nf_documentos').select('id', { count: 'exact', head: true })
-          .eq('modelo', 'nfse').eq('tipo', tipo).neq('status', 'cancelada').gte('data_competencia', limNfse.de).lte('data_competencia', limNfse.ate);
-        const [tNfse, pNfse] = await Promise.all([contarNfse('entrada'), contarNfse('saida')]);
-        setBadge('fiscal-nfse-tomadas.html', tNfse.error ? '—' : (tNfse.count ?? 0) + (tNfse.count === 1 ? ' nota' : ' notas'));
-        setBadge('fiscal-nfse-prestadas.html', pNfse.error ? '—' : (pNfse.count ?? 0) + (pNfse.count === 1 ? ' nota' : ' notas'));
-
-        const { count: rtPend } = await supabase.from('rt_casos')
-          .select('id', { count: 'exact', head: true }).eq('decisao', 'pendente');
-        setBadge('fiscal-reforma.html', (rtPend ?? 0) + ' sem decisão');
-
-        // o Analisador de notas (17/12/2026): a data da tabela oficial do cClassTrib que ele usa (a leitura que falha, "—")
-        const { data: rtc, error: eRtc } = await supabase.from('rt_cclasstrib').select('base_data').limit(1);
-        const baseRtc = !eRtc && rtc && rtc[0] && String(rtc[0].base_data || '');
-        setBadge('fiscal-analisador.html', baseRtc ? 'tabela de ' + baseRtc.slice(8, 10) + '/' + baseRtc.slice(5, 7) : '—');
-
-        // o Comparativo tributário: quantos estudos gravados (sem a tabela ainda, "—")
-        const { count: estudos, error: eEst } = await supabase.from('comparativos').select('id', { count: 'exact', head: true });
-        setBadge('fiscal-comparativo.html', eEst ? '—' : (estudos ?? 0) + (estudos === 1 ? ' estudo' : ' estudos'));
-
-        const { count: regAbertas } = await supabase.from('regularizacoes')
-          .select('id', { count: 'exact', head: true }).neq('status', 'regularizado').neq('status', 'sem_acordo');
-        setBadge('fiscal-regularizacao.html', (regAbertas ?? 0) + ' em aberto');
-
-        const { count: hoje } = await supabase.from('tarefas')
-          .select('id', { count: 'exact', head: true })
-          .eq('setor', 'fiscal').eq('prazo', hojeLocal()).is('obrigacao_id', null).neq('status', 'concluida');
-        if (hoje) {
-          const card = document.querySelector('a[href="fiscal-tarefas.html"]');
-          const pill = document.createElement('span');
-          pill.className = 'badge-hoje'; pill.textContent = hoje + ' hoje';
-          card.appendChild(pill);
-        }
-        ['fiscal-clientes.html','fiscal-relatorios.html']
-          .forEach(h => setBadge(h, '—'));
-      } catch (e) { console.error(e); }
+    // os números dos cards vêm todos ao mesmo tempo (19/12/2026, nas melhorias gerais: antes, um depois do outro), e cada um
+    // com o seu traço quando a leitura falha (a regra 2f do CLAUDE.md), sem derrubar os outros e nunca com o zero
+    function pintar(){
+      const cada = fs => Promise.all(fs.map(f => Promise.resolve().then(f).catch(e => console.error(e))));
+      const n = (r, um, varios) => r.error ? '—' : (r.count ?? 0) + ' ' + ((r.count ?? 0) === 1 ? um : varios);
+      return cada([
+        async () => {
+          const r = await supabase.from('tarefas')
+            .select('id', { count: 'exact', head: true })
+            .eq('setor', 'fiscal').is('obrigacao_id', null).neq('status', 'concluida');
+          setBadge('fiscal-tarefas.html', n(r, 'aberta', 'abertas'));
+        },
+        async () => {
+          const r = await supabase.from('cliente_obrigacoes')
+            .select('id', { count: 'exact', head: true }).eq('ativo', true);
+          setBadge('fiscal-obrigacoes.html', n(r, 'vínculo', 'vínculos'));
+        },
+        async () => {
+          // a Conferência SEDIF/DeSTDA: quantas empresas ela confere — as da obrigação e, desde 27/11/2026, as do Simples
+          // da carteira de hoje (a regra da tela, empresasDaConferencia); a leitura que falha deixa o "—"
+          const [{ data: obsDestda, error: eObs }, kDestda, cDestda] = await Promise.all([
+            supabase.from('obrigacoes_fiscais').select('id, nome').ilike('nome', '%destda%'),
+            supabase.from('carteira_info').select('cliente_id, entrada, saida'),
+            supabase.from('clientes').select('id, regime_tributario, tipo_pessoa').eq('regime_tributario', 'Simples Nacional')
+          ]);
+          const idsDestda = (obsDestda || []).filter(o => /destda/i.test(o.nome || '')).map(o => o.id);
+          const vDestda = idsDestda.length ? await supabase.from('cliente_obrigacoes').select('cliente_id').in('obrigacao_id', idsDestda).eq('ativo', true) : { data: [] };
+          const erroDestda = eObs || vDestda.error || kDestda.error || cDestda.error;
+          const empDestda = erroDestda ? null : empresasDaConferencia({ vinculadas: (vDestda.data || []).map(v => v.cliente_id),
+            carteira: kDestda.data || [], clientes: cDestda.data || [], hoje: hojeLocal() }).length;
+          setBadge('fiscal-destda.html', empDestda == null ? '—' : empDestda + (empDestda === 1 ? ' empresa' : ' empresas'));
+        },
+        async () => {
+          // as NFS-e tomadas (08/12/2026) e as prestadas (09/12/2026): quantas notas da competência que a tela abre (o mês
+          // passado), sem as canceladas; a leitura que falha, "—"
+          const limNfse = limitesDoMes(competenciaPadrao(hojeLocal()));
+          const contarNfse = tipo => supabase.from('nf_documentos').select('id', { count: 'exact', head: true })
+            .eq('modelo', 'nfse').eq('tipo', tipo).neq('status', 'cancelada').gte('data_competencia', limNfse.de).lte('data_competencia', limNfse.ate);
+          const [tNfse, pNfse] = await Promise.all([contarNfse('entrada'), contarNfse('saida')]);
+          setBadge('fiscal-nfse-tomadas.html', n(tNfse, 'nota', 'notas'));
+          setBadge('fiscal-nfse-prestadas.html', n(pNfse, 'nota', 'notas'));
+        },
+        async () => {
+          const r = await supabase.from('rt_casos')
+            .select('id', { count: 'exact', head: true }).eq('decisao', 'pendente');
+          setBadge('fiscal-reforma.html', n(r, 'sem decisão', 'sem decisão'));
+        },
+        async () => {
+          // o Analisador de notas (17/12/2026): a data da tabela oficial do cClassTrib que ele usa (a leitura que falha, "—")
+          const { data: rtc, error: eRtc } = await supabase.from('rt_cclasstrib').select('base_data').limit(1);
+          const baseRtc = !eRtc && rtc && rtc[0] && String(rtc[0].base_data || '');
+          setBadge('fiscal-analisador.html', baseRtc ? 'tabela de ' + baseRtc.slice(8, 10) + '/' + baseRtc.slice(5, 7) : '—');
+        },
+        async () => {
+          // o Comparativo tributário: quantos estudos gravados (sem a tabela ainda, "—")
+          const r = await supabase.from('comparativos').select('id', { count: 'exact', head: true });
+          setBadge('fiscal-comparativo.html', n(r, 'estudo', 'estudos'));
+        },
+        async () => {
+          const r = await supabase.from('regularizacoes')
+            .select('id', { count: 'exact', head: true }).neq('status', 'regularizado').neq('status', 'sem_acordo');
+          setBadge('fiscal-regularizacao.html', n(r, 'em aberto', 'em aberto'));
+        },
+        async () => {
+          const { count: hoje } = await supabase.from('tarefas')
+            .select('id', { count: 'exact', head: true })
+            .eq('setor', 'fiscal').eq('prazo', hojeLocal()).is('obrigacao_id', null).neq('status', 'concluida');
+          if (hoje) {
+            const card = document.querySelector('a[href="fiscal-tarefas.html"]');
+            const pill = document.createElement('span');
+            pill.className = 'badge-hoje'; pill.textContent = hoje + ' hoje';
+            card.appendChild(pill);
+          }
+        },
+        () => ['fiscal-clientes.html','fiscal-relatorios.html'].forEach(h => setBadge(h, '—')),
+      ]);
     }
-    pintar();
   </script>
 </body>
 </html>

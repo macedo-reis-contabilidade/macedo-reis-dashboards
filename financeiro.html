@@ -112,6 +112,7 @@
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
     import { hojeLocal } from './assets/js/utils.js';   // dia no fuso local (toISOString é UTC)
 
+    pintar();   // os números não dependem de quem entrou: vão junto com a leitura do login
     const user = await getCurrentUser();
     if (user) { const nome = user.user_metadata?.full_name || user.email?.split('@')[0] || 'Usuário'; const el = document.getElementById('userName'); if (el) el.textContent = nome; const av = document.getElementById('userAvatar'); if (av) av.textContent = nome.charAt(0).toUpperCase(); }
     const btnOut = document.getElementById('btnLogout');
@@ -124,40 +125,47 @@
       el.classList.remove('st-load');
     }
 
-    async function pintar(){
-      try {
-        const pad = n => String(n).padStart(2, '0');
-        const hoje = new Date();
-        const compAtual = hoje.getFullYear() + '-' + pad(hoje.getMonth() + 1);
-
-        const { count: abertas } = await supabase.from('tarefas')
-          .select('id', { count: 'exact', head: true })
-          .eq('setor', 'financeiro').neq('status', 'concluida');
-        setBadge('financeiro-tarefas.html', (abertas ?? 0) + ' abertas');
-
-        const { count: aEmitir } = await supabase.from('cobrancas_mensais')
-          .select('id', { count: 'exact', head: true })
-          .eq('competencia', compAtual).eq('status', 'a_emitir');
-        setBadge('financeiro-boletos.html', (aEmitir ?? 0) + ' a emitir');
-
-        const { count: aFaturar } = await supabase.from('faturaveis')
-          .select('id', { count: 'exact', head: true })
-          .eq('status', 'a_faturar');
-        setBadge('financeiro-faturaveis.html', (aFaturar ?? 0) + ' a faturar');
-
-        const { count: vencemHoje } = await supabase.from('tarefas')
-          .select('id', { count: 'exact', head: true })
-          .eq('setor', 'financeiro').eq('prazo', hojeLocal()).neq('status', 'concluida');
-        if (vencemHoje) {
-          const card = document.querySelector('a[href="financeiro-tarefas.html"]');
-          const pill = document.createElement('span');
-          pill.className = 'badge-hoje'; pill.textContent = vencemHoje + ' hoje';
-          card.appendChild(pill);
-        }
-        ['financeiro-relatorios.html'].forEach(h => setBadge(h, '—'));
-      } catch (e) { console.error(e); }
+    // os números dos cards vêm todos ao mesmo tempo (19/12/2026, nas melhorias gerais: antes, um depois do outro), e cada um
+    // com o seu traço quando a leitura falha (a regra 2f do CLAUDE.md), sem derrubar os outros e nunca com o zero
+    function pintar(){
+      const cada = fs => Promise.all(fs.map(f => Promise.resolve().then(f).catch(e => console.error(e))));
+      const n = (r, um, varios) => r.error ? '—' : (r.count ?? 0) + ' ' + ((r.count ?? 0) === 1 ? um : varios);
+      return cada([
+        async () => {
+          const r = await supabase.from('tarefas')
+            .select('id', { count: 'exact', head: true })
+            .eq('setor', 'financeiro').neq('status', 'concluida');
+          setBadge('financeiro-tarefas.html', n(r, 'aberta', 'abertas'));
+        },
+        async () => {
+          const pad = x => String(x).padStart(2, '0');
+          const hoje = new Date();
+          const compAtual = hoje.getFullYear() + '-' + pad(hoje.getMonth() + 1);
+          const r = await supabase.from('cobrancas_mensais')
+            .select('id', { count: 'exact', head: true })
+            .eq('competencia', compAtual).eq('status', 'a_emitir');
+          setBadge('financeiro-boletos.html', n(r, 'a emitir', 'a emitir'));
+        },
+        async () => {
+          const r = await supabase.from('faturaveis')
+            .select('id', { count: 'exact', head: true })
+            .eq('status', 'a_faturar');
+          setBadge('financeiro-faturaveis.html', n(r, 'a faturar', 'a faturar'));
+        },
+        async () => {
+          const { count: vencemHoje } = await supabase.from('tarefas')
+            .select('id', { count: 'exact', head: true })
+            .eq('setor', 'financeiro').eq('prazo', hojeLocal()).neq('status', 'concluida');
+          if (vencemHoje) {
+            const card = document.querySelector('a[href="financeiro-tarefas.html"]');
+            const pill = document.createElement('span');
+            pill.className = 'badge-hoje'; pill.textContent = vencemHoje + ' hoje';
+            card.appendChild(pill);
+          }
+        },
+        () => ['financeiro-relatorios.html'].forEach(h => setBadge(h, '—')),
+      ]);
     }
-    pintar();
   </script>
 </body>
 </html>

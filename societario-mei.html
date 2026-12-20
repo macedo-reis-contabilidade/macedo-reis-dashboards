@@ -49,10 +49,10 @@
       <div id="linkStatus" class="mm-status" role="status" aria-live="polite"></div>
 
       <div class="fa-focus">
-        <button class="fa-focus-card fc-danger" data-f="afazer"><span class="fc-num" id="cAfazer">0</span><span class="fc-lbl">A fazer</span></button>
-        <button class="fa-focus-card" data-f="aberta"><span class="fc-num" id="cAberta">0</span><span class="fc-lbl">Abertas</span></button>
-        <button class="fa-focus-card" data-f="cancelada"><span class="fc-num" id="cCancelada">0</span><span class="fc-lbl">Canceladas</span></button>
-        <button class="fa-focus-card" data-f="todos"><span class="fc-num" id="cTodos">0</span><span class="fc-lbl">Todos</span></button>
+        <button class="fa-focus-card fc-danger" data-f="afazer"><span class="fc-num" id="cAfazer">–</span><span class="fc-lbl">A fazer</span></button>
+        <button class="fa-focus-card" data-f="aberta"><span class="fc-num" id="cAberta">–</span><span class="fc-lbl">Abertas</span></button>
+        <button class="fa-focus-card" data-f="cancelada"><span class="fc-num" id="cCancelada">–</span><span class="fc-lbl">Canceladas</span></button>
+        <button class="fa-focus-card" data-f="todos"><span class="fc-num" id="cTodos">–</span><span class="fc-lbl">Todos</span></button>
       </div>
 
       <div class="toolbar">
@@ -101,6 +101,7 @@
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
     import { SITUACOES, rotuloSituacao, respostasDoPedido, formatarCpf } from './assets/js/mei-abertura.js';
+    import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (19/12/2026, a regra 2f)
 
     const COLS = 'id, criado_em, situacao, nome, cpf, telefone, email, pedido, alertas, atividade, cnaes_sugeridos, cnpj, drive_pasta_url, arquivos, responsavel, tarefa_id, observacoes, concluida_em, concluida_por, atualizado_em';
     const $ = id => document.getElementById(id);
@@ -132,10 +133,12 @@
       if (pedido && pedidos.some(p => p.id === pedido)) abrir(pedido);
     })();
     $('btnLogout').addEventListener('click', signOut);
+    ouvirTentar($('lista'), () => carregar());
 
     async function carregar() {
-      const { data, error } = await supabase.from('aberturas_mei').select(COLS).order('criado_em', { ascending: false });
-      if (error) { $('lista').innerHTML = '<p class="mm-erro">Não consegui carregar os pedidos: ' + esc(error.message) + '</p>'; return; }
+      const { data, error } = await semRejeitar(supabase.from('aberturas_mei').select(COLS).order('criado_em', { ascending: false }));
+      // a leitura que falha (19/12/2026, a regra 2f do CLAUDE.md): os números ficam com o traço, e o aviso tem o "Tentar de novo"
+      if (error) { $('lista').innerHTML = avisoDaLeitura('os pedidos', true); return; }
       pedidos = data || [];
       contar(); marcarFiltro(); render();
     }

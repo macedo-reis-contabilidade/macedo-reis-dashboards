@@ -159,6 +159,7 @@
     import { padraoDoGrupo, comOsDiasInformados } from './assets/js/jornada-6x1.js';
     import { anoDoDecimo, prazosDoDecimo, tipoDaTarefaDecimo, anoDaTarefa, parteDaTarefa, parteOpcional, RX_SEGUNDA, RX_INSS, quandoTexto,
       fmtDiaCurto, temporadaDoFimDeAno, ehFimDeAno, fimDeAnoDaTarefa } from './assets/js/dp-anuais.js';
+    pintar();   // os números não dependem de quem entrou: vão junto com a leitura do login
     const user = await getCurrentUser();
     if (user) { const nome = user.user_metadata?.full_name || user.email?.split('@')[0] || 'Usuário'; const el = document.getElementById('userName'); if (el) el.textContent = nome; const av = document.getElementById('userAvatar'); if (av) av.textContent = nome.charAt(0).toUpperCase(); }
     const btnOut = document.getElementById('btnLogout');
@@ -167,24 +168,31 @@
       const el = document.querySelector(`.card-status[data-mod="${href}"]`);
       if (el) { el.textContent = texto; el.classList.remove('st-load'); }
     }
-    async function pintar(){
-      try {
-        const { count } = await supabase.from('tarefas').select('id', { count: 'exact', head: true })
-          .eq('setor', 'dp').neq('status', 'concluida');
-        setBadge('dp-tarefas.html', (count ?? 0) + ' abertas');
-        const { count: hoje } = await supabase.from('tarefas').select('id', { count: 'exact', head: true })
-          .eq('setor', 'dp').eq('prazo', hojeLocal()).neq('status', 'concluida');
-        if (hoje) {
-          const card = document.querySelector('a[href="dp-tarefas.html"]');
-          const pill = document.createElement('span');
-          pill.className = 'badge-hoje'; pill.textContent = hoje + ' hoje';
-          card.appendChild(pill);
-        }
-        {
+    // os números dos cards vêm todos ao mesmo tempo (19/12/2026, nas melhorias gerais: antes, um depois do outro), e cada um
+    // com o seu traço quando a leitura falha (a regra 2f do CLAUDE.md), sem derrubar os outros e nunca com o zero
+    function pintar(){
+      const cada = fs => Promise.all(fs.map(f => Promise.resolve().then(f).catch(e => console.error(e))));
+      return cada([
+        async () => {
+          const { count, error } = await supabase.from('tarefas').select('id', { count: 'exact', head: true })
+            .eq('setor', 'dp').neq('status', 'concluida');
+          setBadge('dp-tarefas.html', error ? '—' : (count ?? 0) + ((count ?? 0) === 1 ? ' aberta' : ' abertas'));
+        },
+        async () => {
+          const { count: hoje } = await supabase.from('tarefas').select('id', { count: 'exact', head: true })
+            .eq('setor', 'dp').eq('prazo', hojeLocal()).neq('status', 'concluida');
+          if (hoje) {
+            const card = document.querySelector('a[href="dp-tarefas.html"]');
+            const pill = document.createElement('span');
+            pill.className = 'badge-hoje'; pill.textContent = hoje + ' hoje';
+            card.appendChild(pill);
+          }
+        },
+        async () => {
           const { data: ads, error: eAd } = await supabase.from('admissoes').select('status').in('status', ['aguardando_empresa', 'respondida', 'em_registro']);
           if (eAd) setBadge('dp-admissoes.html', '—');
           else {
-            setBadge('dp-admissoes.html', (ads || []).length + ' abertas');
+            setBadge('dp-admissoes.html', (ads || []).length + ((ads || []).length === 1 ? ' aberta' : ' abertas'));
             const resp = (ads || []).filter(a => a.status === 'respondida').length;
             if (resp) {
               const card = document.querySelector('a[href="dp-admissoes.html"]');
@@ -193,12 +201,12 @@
               card.appendChild(pill);
             }
           }
-        }
-        {
+        },
+        async () => {
           const { data: rs, error: eRs } = await supabase.from('rescisoes').select('status').in('status', ['recebida', 'em_andamento']);
           if (eRs) setBadge('dp-rescisoes.html', '—');
           else {
-            setBadge('dp-rescisoes.html', (rs || []).length + ' abertas');
+            setBadge('dp-rescisoes.html', (rs || []).length + ((rs || []).length === 1 ? ' aberta' : ' abertas'));
             const rec = (rs || []).filter(r => r.status === 'recebida').length;
             if (rec) {
               const card = document.querySelector('a[href="dp-rescisoes.html"]');
@@ -207,18 +215,19 @@
               card.appendChild(pill);
             }
           }
-        }
-        {
+        },
+        async () => {
           // a Folha de pagamento: os funcionários dos recibos frios que seguem na empresa (sem saída, ou saída de hoje em diante)
           const { data: fs, error: eFs } = await supabase.from('folha_funcionarios').select('id, saida');
           if (eFs) setBadge('dp-folha.html', '—');
           else { const n = (fs || []).filter(f => !f.saida || f.saida >= hojeLocal()).length; setBadge('dp-folha.html', n + (n === 1 ? ' funcionário' : ' funcionários')); }
-        }
-        {
+        },
+        async () => {
           // a Escala 6x1: as empresas com gente em 6 dias por semana no Domínio, com os dias que o escritório informou no
           // plano quando o Domínio não os tem (a mesma conta da tela)
           const { data: js, error: eJs } = await supabase.from('dominio_jornadas').select('codigo, cliente_id, jornada, tipo, tipo_escala, semana, min_semana, min_maior_dia, ciclo_dias, ciclo_trabalho, horas_semana, forma, controle, categoria, unidade, empregados');
-          if (eJs || !(js || []).length) setBadge('dp-jornada.html', 'até 16/12');
+          // sem a jornada no banco, o traço (até 19/12/2026 o selo dizia "até 16/12", a data da etapa das 42 h, que já passou)
+          if (eJs || !(js || []).length) setBadge('dp-jornada.html', '—');
           else {
             const { data: pls } = await supabase.from('jornada_planos').select('cliente_id, simulacao');
             const diasDe = new Map((pls || []).map(pl => [String(pl.cliente_id), pl.simulacao && pl.simulacao.dias]));
@@ -227,8 +236,8 @@
             const seis = [...porEmpresa].filter(([k, gs]) => comOsDiasInformados(gs, diasDe.get(k)).some(g => padraoDoGrupo(g).escala === '6x1')).length;
             setBadge('dp-jornada.html', seis + (seis === 1 ? ' empresa em 6x1' : ' empresas em 6x1'));
           }
-        }
-        {
+        },
+        async () => {
           // o 13º (15/12/2026): as tarefas da 2ª parcela do ano com a 2ª parcela ou o INSS sem o check; perto do prazo, o selo dele
           const hoje = hojeLocal(), ano = anoDoDecimo(hoje);
           const { data: ts, error: eT } = await supabase.from('tarefas').select('id, cliente_id, titulo, descricao, status, prazo, competencia, concluida_em')
@@ -246,8 +255,8 @@
               card.appendChild(pill);
             }
           }
-        }
-        {
+        },
+        async () => {
           // as férias (15/12/2026): as de fim de ano por fazer na temporada (o pagamento vencido no selo do alto); sem elas,
           // as empresas com férias vencidas no Domínio
           const hoje = hojeLocal(), temp = temporadaDoFimDeAno(hoje);
@@ -268,8 +277,8 @@
               card.appendChild(pill);
             }
           }
-        }
-        {
+        },
+        async () => {
           // as convenções (15/12/2026, dentro da Folha de pagamento): as vencidas, senão as que vencem em 60 dias, senão as
           // vigentes (a conta da tela, pelo fim da vigência)
           const { data: cs, error: eC } = await supabase.from('convencoes').select('vigencia_fim');
@@ -283,11 +292,10 @@
               : perto ? perto + (perto === 1 ? ' vence em 60 dias' : ' vencem em 60 dias')
               : vig + (vig === 1 ? ' vigente' : ' vigentes'));
           }
-        }
-        ["dp-relatorios.html", "dp-custo.html"].forEach(h => setBadge(h, '—'));
-      } catch (e) { console.error(e); }
+        },
+        () => ["dp-relatorios.html", "dp-custo.html"].forEach(h => setBadge(h, '—')),
+      ]);
     }
-    pintar();
   </script>
 </body>
 </html>

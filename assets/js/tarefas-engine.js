@@ -20,6 +20,7 @@ import { EQUIPE as EQUIPE_ATUAL, saiuDaEquipe } from './equipe.js';
 import { corDaPessoa, inicialDaPessoa } from './cores-pessoas.js';   // cada pessoa com a sua cor (13/11/2026)
 import { linkDaRotina, linkDeFora, linkParaGravar } from './rotina-link.js';   // a tela da rotina (01/12/2026)
 import { andamentoHtml } from './andamento.js';   // o link do Drive no andamento: a guia do parcelamento (19/12/2026)
+import { avisoDaLeitura, ouvirTentar, semRejeitar } from './leitura-falha.js';   // a leitura que falha (19/12/2026, a regra 2f)
 
 const CSS = `
   /* o visual da Agenda nova (24/11/2026): as listas em pílulas, os grupos em cartão, o progresso em champanhe e as
@@ -259,11 +260,11 @@ export function initTarefas(userCfg) {
     ${listaResp}
 
     ${MODO_ROTINAS ? '' : `<div class="fa-focus">
-      <button class="fa-focus-card fc-danger" data-periodo="atrasadas" aria-pressed="false"><span class="fc-num" id="cAtras">0</span><span class="fc-lbl">Atrasadas</span></button>
-      <button class="fa-focus-card" data-periodo="hoje" aria-pressed="false"><span class="fc-num" id="cHoje">0</span><span class="fc-lbl">Vencem hoje</span></button>
-      <button class="fa-focus-card" data-periodo="7dias" aria-pressed="false"><span class="fc-num" id="c7">0</span><span class="fc-lbl">Próximos 7 dias</span></button>
-      <button class="fa-focus-card is-active" data-periodo="mes" aria-pressed="true"><span class="fc-num" id="cMes">0</span><span class="fc-lbl">Este mês</span></button>
-      <button class="fa-focus-card" data-periodo="todas" aria-pressed="false"><span class="fc-num" id="cTodas">0</span><span class="fc-lbl">Todas</span></button>
+      <button class="fa-focus-card fc-danger" data-periodo="atrasadas" aria-pressed="false"><span class="fc-num" id="cAtras">–</span><span class="fc-lbl">Atrasadas</span></button>
+      <button class="fa-focus-card" data-periodo="hoje" aria-pressed="false"><span class="fc-num" id="cHoje">–</span><span class="fc-lbl">Vencem hoje</span></button>
+      <button class="fa-focus-card" data-periodo="7dias" aria-pressed="false"><span class="fc-num" id="c7">–</span><span class="fc-lbl">Próximos 7 dias</span></button>
+      <button class="fa-focus-card is-active" data-periodo="mes" aria-pressed="true"><span class="fc-num" id="cMes">–</span><span class="fc-lbl">Este mês</span></button>
+      <button class="fa-focus-card" data-periodo="todas" aria-pressed="false"><span class="fc-num" id="cTodas">–</span><span class="fc-lbl">Todas</span></button>
     </div>`}
 
     <div class="toolbar te-toolbar"${MODO_ROTINAS ? ' style="justify-content:flex-end;"' : ''}>
@@ -489,7 +490,15 @@ export function initTarefas(userCfg) {
   const em7Str = toYMD(em7D);
   const anoMes = hojeStr.slice(0,7);
 
+  // a lista só aparece com quem entrou já conhecido: o concluir e o check da rotina gravam quem fez (o usuarioEmail)
+  let quemConhecido;
+  const esperaQuem = new Promise(r => { quemConhecido = r; });
+
   (async () => {
+    // sem a trava da direção, a lista começa a vir junto com a leitura de quem entrou, não depois dela (19/12/2026: uma ida
+    // ao banco a menos até a lista aparecer); a lista das empresas (o "Nova tarefa") vem junto com as tarefas
+    const carregarTudo = () => Promise.all([carregarClientesSelect(), carregarTarefas(), carregarRotinas()]);
+    const cedo = !Array.isArray(C.restritoA) && !MODO_ROTINAS ? carregarTudo() : null;
     const user = await getCurrentUser();
     if (user) {
       usuarioEmail = user.email;
@@ -499,6 +508,7 @@ export function initTarefas(userCfg) {
       if (un) un.textContent = n;
       if (ua) ua.textContent = n.charAt(0).toUpperCase();
     }
+    quemConhecido();
     // trava por e-mail (painel da direção): fora da lista, a tela vira "Acesso restrito" — mesma
     // tela de gestao.html — e nada é carregado; dentro da lista, o esqueleto (escondido até aqui) aparece
     if (Array.isArray(C.restritoA) && C.restritoA.map(e => String(e).toLowerCase()).includes(String(user?.email || '').toLowerCase())) raiz.style.display = '';
@@ -512,8 +522,7 @@ export function initTarefas(userCfg) {
       return;
     }
     if (MODO_ROTINAS) { await carregarRotinas(); return; }
-    await carregarClientesSelect();
-    await Promise.all([carregarTarefas(), carregarRotinas()]);
+    await (cedo || carregarTudo());
   })();
 
   const elLogout = $('btnLogout');
@@ -710,11 +719,18 @@ export function initTarefas(userCfg) {
   // (21/09/2026) "Gerar tarefas do mês" saiu: as recorrentes mensais e anuais nascem sozinhas pela função gerar_tarefas_recorrentes (pg_cron, diária).
 
   // ==================== TAREFAS: carga, filtros, render ====================
+  // a leitura que falha não vira lista vazia nem zero (19/12/2026, a regra 2f do CLAUDE.md): os números ficam com o traço até
+  // a primeira leitura que dá certo, e a lista que já estava na tela fica, com o aviso de que pode estar desatualizada
+  let tarefasLidas = false, tarefasFalhou = false;
+  const oQueSeLe = (fem ? 'as ' : 'os ') + C.item + 's';
   async function carregarTarefas() {
+    if (MODO_ROTINAS) return;   // a tela só das rotinas não tem a lista das tarefas (o aviso do assistente, mr:tarefas-mudaram, chega aqui também)
     let q = supabase.from('tarefas').select('*, clientes(nome_principal)').eq('setor', SETOR);
     if (C.filtroObrigacaoNull) q = q.is('obrigacao_id', null);
-    const { data, error } = await q.order('prazo', { ascending: true, nullsFirst: false });
-    if (error) { elGrupos.innerHTML = '<div style="text-align:center;color:var(--danger);padding:40px;">Erro ao carregar: ' + esc(error.message) + '</div>'; return; }
+    const { data, error } = await semRejeitar(q.order('prazo', { ascending: true, nullsFirst: false }));
+    await esperaQuem;
+    if (error) { tarefasFalhou = true; render(); return; }
+    tarefasFalhou = false; tarefasLidas = true;
     tarefas = data || [];
     // quem saiu do escritório não vira opção (as tarefas antigas dela continuam na lista, com o nome)
     const resps = [...new Set(tarefas.map(t => t.responsavel).filter(r => r && !saiuDaEquipe(r)))].sort();
@@ -742,6 +758,11 @@ export function initTarefas(userCfg) {
   function noBusca(t){ const s = searchInput.value.toLowerCase().trim(); if(!s) return true; return (t.titulo+' '+(t.clientes?.nome_principal||'')+' '+(t.responsavel||'')).toLowerCase().includes(s); }
 
   function atualizarFoco(){
+    if (!tarefasLidas) {
+      ['cAtras', 'cHoje', 'c7', 'cMes', 'cTodas'].forEach(id => { $(id).textContent = '–'; });
+      $('cAtras').parentElement.classList.remove('tem');
+      return;
+    }
     const af = tarefas.filter(t => t.status !== 'concluida');
     const nAtras = af.filter(t => t.prazo && t.prazo < hojeStr).length;
     $('cAtras').textContent = nAtras;
@@ -754,6 +775,20 @@ export function initTarefas(userCfg) {
 
   function render() {
     atualizarFoco();
+    if (!tarefasLidas) {   // nada chegou ainda: com a falha, o aviso; sem ela, segue o "Carregando"
+      if (tarefasFalhou) elGrupos.innerHTML = avisoDaLeitura(oQueSeLe, true);
+      return;
+    }
+    desenharGrupos();
+    if (tarefasFalhou) elGrupos.insertAdjacentHTML('afterbegin', avisoDaLeitura(oQueSeLe, false));
+  }
+  // o "Tentar de novo"; e a internet que volta, ou a tela que volta pra frente, tentam sozinhas
+  ouvirTentar(elGrupos, () => carregarTarefas());
+  const tentarSozinha = () => { if (tarefasFalhou && !document.hidden && !loteRodando) carregarTarefas(); };
+  window.addEventListener('online', tentarSozinha);
+  document.addEventListener('visibilitychange', tentarSozinha);
+
+  function desenharGrupos() {
     const vis = tarefas.filter(t => noPeriodo(t) && noStatus(t) && noResp(t) && noBusca(t));
 
     if (vis.length === 0) {
@@ -1304,6 +1339,7 @@ export function initTarefas(userCfg) {
   async function carregarRotinas(){
     const { data, error } = await supabase.from('rotinas').select('*').eq('setor', SETOR)
       .order('ordem', { ascending: true }).order('titulo', { ascending: true });
+    await esperaQuem;   // o check da rotina grava quem fez
     rotinasErro = error ? error.message : null;
     if (error) {
       $('teRotFaixa').innerHTML = '<div class="te-rot-faixa" style="color:var(--err);">Erro ao carregar as rotinas: ' + esc(error.message) + '</div>';

@@ -21,6 +21,12 @@ Confere:
      rotina ainda."; com o banco de volta, o "Tentar de novo" traz a lista;
   9. a Transição: "Não consegui ler as transições agora.", não "Nenhuma transição ainda"; o "Tentar de novo" traz a lista;
  10. a Reforma Tributária: "Não consegui ler os casos agora.", não "Nenhum cliente neste filtro";
+ 11. as Tarefas de um setor (a do Fiscal): os números com o traço, não com zero, e o aviso com o "Tentar de novo"; com o
+     banco de volta, a lista e os números; a releitura que falha depois deixa a lista, com o aviso;
+ 12. o Atendimento: "Não consegui ler as conversas agora.", e os números das abas com o traço, não "Minhas 0";
+ 13. as Admissões, as Rescisões e as aberturas de MEI: o aviso com o "Tentar de novo" e os números com o traço;
+ 14. os painéis dos setores: o card da leitura que falhou fica com o traço, nunca com o zero, e os outros seguem;
+ 15. os números dos painéis vêm todos juntos, não um depois do outro (o Fiscal tinha 10 idas ao banco em fila);
 e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -212,6 +218,98 @@ def main():
         p.wait_for_function("() => { const v = document.getElementById('rtVazio'); return v && !v.hidden; }", timeout=8000)
         t = texto(p, '#rtVazio')
         ok(t.startswith('Não consegui ler os casos agora.'), f'10. o aviso, não "Nenhum cliente neste filtro" ({t[:90]})')
+        p.close()
+
+        print('11. As Tarefas de um setor (a do Fiscal)')
+        p = nova_pagina(b, erro="{ tarefas: 'sem rede (teste)' }")
+        p.goto(base + 'fiscal-tarefas.html')
+        p.wait_for_selector('#grupos .leitura-falha', timeout=8000)
+        t = texto(p, '#grupos')
+        ok('Não consegui ler as tarefas agora.' in t and 'Nenhuma tarefa' not in t, f'11. o aviso, não "Nenhuma tarefa ainda" ({t[:90]})')
+        nums = [texto(p, '#' + i) for i in ('cAtras', 'cHoje', 'c7', 'cMes', 'cTodas')]
+        ok(nums == ['–'] * 5, f'11. os números com o traço, não com zero ({nums})')
+        ok(p.get_attribute('#grupos .leitura-falha', 'role') == 'alert', '11. o aviso é lido pelo leitor de tela')
+        p.evaluate('() => { window.__mockErroTabela = null; }')
+        p.click('#grupos [data-tentar-leitura]')
+        p.wait_for_selector('#grupos details.fa-grupo', timeout=8000)
+        nums = [texto(p, '#' + i) for i in ('cAtras', 'cHoje', 'c7', 'cMes', 'cTodas')]
+        ok(all(x.isdigit() for x in nums) and not p.query_selector('#grupos .leitura-falha'), f'11. com o banco de volta, a lista e os números ({nums})')
+        antes = texto(p, '#grupos')
+        p.evaluate("() => { window.__mockErroTabela = { tarefas: 'sem rede (teste)' }; window.dispatchEvent(new CustomEvent('mr:tarefas-mudaram')); }")
+        p.wait_for_selector('#grupos .leitura-falha', timeout=6000)
+        t = texto(p, '#grupos')
+        ok('Não consegui atualizar a lista agora.' in t and p.query_selector('#grupos details.fa-grupo') is not None, '11. a releitura que falha deixa a lista, com o aviso')
+        nums2 = [texto(p, '#' + i) for i in ('cAtras', 'cHoje', 'c7', 'cMes', 'cTodas')]
+        ok(nums2 == nums, f'11. e os números de antes ({nums2})')
+        p.evaluate("() => { window.__mockErroTabela = null; window.dispatchEvent(new Event('online')); }")
+        p.wait_for_function("() => !document.querySelector('#grupos .leitura-falha')", timeout=6000)
+        ok(True, '11. a internet que volta tenta de novo sozinha e o aviso some')
+        p.close()
+
+        print('12. O Atendimento')
+        p = nova_pagina(b, erro="{ atend_conversas: 'sem rede (teste)' }")
+        p.goto(base + 'atendimento.html')
+        p.wait_for_selector('#falha .leitura-falha', timeout=8000)
+        t = texto(p, '#falha')
+        ok('Não consegui ler as conversas agora.' in t, f'12. o aviso ({t[:80]})')
+        nums = [texto(p, '#' + i) for i in ('nMinhas', 'nFila', 'nTodas')]
+        ok(nums == ['–'] * 3, f'12. os números das abas com o traço, não "Minhas 0" ({nums})')
+        ok(p.eval_on_selector('#vazio', 'v => v.hidden'), '12. e nada de "Nenhuma conversa"')
+        p.evaluate('() => { window.__mockErroTabela = null; }')
+        p.click('#falha [data-tentar-leitura]')
+        p.wait_for_function("() => !document.querySelector('#falha .leitura-falha')", timeout=6000)
+        nums = [texto(p, '#' + i) for i in ('nMinhas', 'nFila', 'nTodas')]
+        ok(all(x.isdigit() for x in nums), f'12. com o banco de volta, os números ({nums})')
+        p.close()
+
+        print('13. As Admissões, as Rescisões e as aberturas de MEI')
+        for tela, tabela, lugar, oque, ids in (('dp-admissoes.html', 'admissoes', '#adFalha', 'as admissões', ('fAbe', 'fRec', 'fTod')),
+                                               ('dp-rescisoes.html', 'rescisoes', '#rsFalha', 'as rescisões', ('fAbe', 'fRec', 'fTod')),
+                                               ('societario-mei.html', 'aberturas_mei', '#lista', 'os pedidos', ('cAfazer', 'cAberta', 'cTodos'))):
+            p = nova_pagina(b, erro="{ " + tabela + ": 'sem rede (teste)' }")
+            p.goto(base + tela)
+            p.wait_for_selector(lugar + ' .leitura-falha', timeout=8000)
+            t = texto(p, lugar)
+            ok(('Não consegui ler ' + oque + ' agora.') in t and 'sem rede' not in t, f'13. {tela}: o aviso, sem o erro do banco ({t[:80]})')
+            nums = [texto(p, '#' + i) for i in ids]
+            ok(nums == ['–'] * 3, f'13. {tela}: os números com o traço, não com zero ({nums})')
+            p.evaluate('() => { window.__mockErroTabela = null; }')
+            p.click(lugar + ' [data-tentar-leitura]')
+            p.wait_for_function("l => !document.querySelector(l + ' .leitura-falha')", arg=lugar, timeout=6000)
+            nums = [texto(p, '#' + i) for i in ids]
+            ok(all(x.isdigit() for x in nums), f'13. {tela}: com o banco de volta, os números ({nums})')
+            p.close()
+
+        print('14. Os painéis dos setores')
+        p = nova_pagina(b, erro="{ tarefas: 'sem rede (teste)', precificacoes: 'sem rede (teste)' }")
+        espera_selo = "h => { const s = document.querySelector('.card-status[data-mod=\"' + h + '\"]'); return s && !s.classList.contains('st-load'); }"
+        for tela, sel in (('dp.html', 'dp-tarefas.html'), ('fiscal.html', 'fiscal-tarefas.html'), ('comercial.html', 'comercial-tarefas.html')):
+            p.goto(base + tela)
+            p.wait_for_function(espera_selo, arg=sel, timeout=8000)
+            ok(texto(p, '.card-status[data-mod="' + sel + '"]') == '—', f'14. {tela}: o card das tarefas com o traço, não "0 abertas" ({texto(p, ".card-status[data-mod=\"" + sel + "\"]")})')
+            ok(not p.query_selector('a[href="' + sel + '"] .badge-hoje'), f'14. {tela}: e sem o "N hoje"')
+        p.wait_for_function(espera_selo, arg='comercial-precificacao.html', timeout=8000)
+        ok(texto(p, '.card-status[data-mod="comercial-precificacao.html"]') == '—', '14. comercial.html: a Precificação com o traço, não "0 em aberto"')
+        p.wait_for_function(espera_selo, arg='comercial-carteira.html', timeout=8000)
+        cart = texto(p, '.card-status[data-mod="comercial-carteira.html"]')
+        ok(cart.endswith('ativos') or cart.endswith('ativo'), f'14. comercial.html: a Carteira, que leu, segue com o número ({cart})')
+        p.close()
+
+        print('15. Os números dos painéis vêm juntos')
+        p = b.new_page(viewport={'width': 1500, 'height': 1000})
+        p.on('pageerror', lambda e: ERROS.append(str(e)))
+        p.add_init_script("(() => { const g = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return String(k).startsWith('mr_tour_') ? 'ok' : g.call(this, k); }; })()")
+        # cada consulta ao banco falso demora 150 ms; o getter anota quando cada uma saiu
+        p.add_init_script("window.__saidas = []; Object.defineProperty(window, '__mockDelay', { configurable: true, get() { window.__saidas.push(performance.now()); return 150; }, set(v) {} });")
+        for tela in ('fiscal.html', 'dp.html', 'comercial.html'):
+            p.goto(base + tela)
+            p.wait_for_function("() => [...document.querySelectorAll('.card-status')].every(s => !s.classList.contains('st-load'))", timeout=12000)
+            p.wait_for_timeout(400)
+            saidas = p.evaluate('() => window.__saidas.slice().sort((a, b) => a - b)')
+            ondas, ini = 0, -1e9
+            for x in saidas:
+                if x >= ini + 135: ondas += 1; ini = x
+            ok(ondas <= 5, f'15. {tela}: os números vêm em {ondas} {"ida" if ondas == 1 else "idas"} ao banco (antes, um depois do outro: o Fiscal levava 10)')
         p.close()
         b.close()
     srv.shutdown()

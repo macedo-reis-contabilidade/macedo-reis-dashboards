@@ -110,6 +110,7 @@
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
     import { hojeLocal } from './assets/js/utils.js';   // dia no fuso local (toISOString é UTC)
+    pintar();   // os números não dependem de quem entrou: vão junto com a leitura do login
     const user = await getCurrentUser();
     if (user) { const nome = user.user_metadata?.full_name || user.email?.split('@')[0] || 'Usuário'; const el = document.getElementById('userName'); if (el) el.textContent = nome; const av = document.getElementById('userAvatar'); if (av) av.textContent = nome.charAt(0).toUpperCase(); }
     const btnOut = document.getElementById('btnLogout');
@@ -118,37 +119,48 @@
       const el = document.querySelector(`.card-status[data-mod="${href}"]`);
       if (el) { el.textContent = texto; el.classList.remove('st-load'); }
     }
-    async function pintar(){
-      try {
-        const { count } = await supabase.from('tarefas').select('id', { count: 'exact', head: true })
-          .eq('setor', 'societario').neq('status', 'concluida');
-        setBadge('societario-tarefas.html', (count ?? 0) + ' abertas');
-        const { count: hoje } = await supabase.from('tarefas').select('id', { count: 'exact', head: true })
-          .eq('setor', 'societario').eq('prazo', hojeLocal()).neq('status', 'concluida');
-        if (hoje) {
-          const card = document.querySelector('a[href="societario-tarefas.html"]');
-          const pill = document.createElement('span');
-          pill.className = 'badge-hoje'; pill.textContent = hoje + ' hoje';
-          card.appendChild(pill);
-        }
-        ["societario-alvaras.html", "societario-relatorios.html"].forEach(h => setBadge(h, '—'));
-      } catch (e) { console.error(e); }
-      // certificados digitais: quantos clientes avisar agora (a regra do vigia, assets/js/certificados.js)
-      try {
-        const { etapaDoAviso } = await import('./assets/js/certificados.js');
-        const { data, error } = await supabase.from('certificados_digitais').select('id, validade, acompanhar, avisado_em');
-        if (error) throw error;
-        const n = (data || []).filter(c => etapaDoAviso(c, hojeLocal())).length;
-        setBadge('societario-certificados.html', n ? n + ' a avisar' : 'nenhum a avisar');
-      } catch (e) { setBadge('societario-certificados.html', '—'); }
-      // aberturas de MEI: os pedidos a fazer (recebidos ou em andamento)
-      try {
-        const { count, error } = await supabase.from('aberturas_mei').select('id', { count: 'exact', head: true }).in('situacao', ['recebida', 'em_andamento']);
-        if (error) throw error;
-        setBadge('societario-mei.html', count ? count + ' a fazer' : 'nenhum a fazer');
-      } catch (e) { setBadge('societario-mei.html', '—'); }
+    // os números dos cards vêm todos ao mesmo tempo (19/12/2026, nas melhorias gerais: antes, um depois do outro), e cada um
+    // com o seu traço quando a leitura falha (a regra 2f do CLAUDE.md), sem derrubar os outros e nunca com o zero
+    function pintar(){
+      const cada = fs => Promise.all(fs.map(f => Promise.resolve().then(f).catch(e => console.error(e))));
+      const n = (r, um, varios) => r.error ? '—' : (r.count ?? 0) + ' ' + ((r.count ?? 0) === 1 ? um : varios);
+      return cada([
+        async () => {
+          const r = await supabase.from('tarefas').select('id', { count: 'exact', head: true })
+            .eq('setor', 'societario').neq('status', 'concluida');
+          setBadge('societario-tarefas.html', n(r, 'aberta', 'abertas'));
+        },
+        async () => {
+          const { count: hoje } = await supabase.from('tarefas').select('id', { count: 'exact', head: true })
+            .eq('setor', 'societario').eq('prazo', hojeLocal()).neq('status', 'concluida');
+          if (hoje) {
+            const card = document.querySelector('a[href="societario-tarefas.html"]');
+            const pill = document.createElement('span');
+            pill.className = 'badge-hoje'; pill.textContent = hoje + ' hoje';
+            card.appendChild(pill);
+          }
+        },
+        () => ["societario-alvaras.html", "societario-relatorios.html"].forEach(h => setBadge(h, '—')),
+        async () => {
+          // certificados digitais: quantos clientes avisar agora (a regra do vigia, assets/js/certificados.js)
+          try {
+            const [{ etapaDoAviso }, { data, error }] = await Promise.all([import('./assets/js/certificados.js'),
+              supabase.from('certificados_digitais').select('id, validade, acompanhar, avisado_em')]);
+            if (error) throw error;
+            const k = (data || []).filter(c => etapaDoAviso(c, hojeLocal())).length;
+            setBadge('societario-certificados.html', k ? k + ' a avisar' : 'nenhum a avisar');
+          } catch (e) { setBadge('societario-certificados.html', '—'); }
+        },
+        async () => {
+          // aberturas de MEI: os pedidos a fazer (recebidos ou em andamento)
+          try {
+            const { count, error } = await supabase.from('aberturas_mei').select('id', { count: 'exact', head: true }).in('situacao', ['recebida', 'em_andamento']);
+            if (error) throw error;
+            setBadge('societario-mei.html', count ? count + ' a fazer' : 'nenhum a fazer');
+          } catch (e) { setBadge('societario-mei.html', '—'); }
+        },
+      ]);
     }
-    pintar();
   </script>
 </body>
 </html>

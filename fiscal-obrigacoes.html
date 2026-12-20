@@ -350,16 +350,17 @@
     document.getElementById('mesRef').value = hoje.getFullYear() + '-' + pad(hoje.getMonth() + 1);
 
     async function carregar(){
+      // as tarefas do mês (o que já foi feito) vêm junto com as obrigações e os vínculos (19/12/2026: antes, depois deles)
       const [{ data: rs, error: e1 }, { data: vs, error: e2 }] = await Promise.all([
         supabase.from('obrigacoes_fiscais').select('*').order('nome'),
         // em lotes: o banco entrega no máximo mil linhas por consulta e os vínculos crescem (594 em 30/09/2026)
-        supabase.todasLinhas(() => supabase.from('cliente_obrigacoes').select('id, cliente_id, obrigacao_id, responsavel, dia_prazo_override, ativo, clientes(nome_principal)').order('id'))
+        supabase.todasLinhas(() => supabase.from('cliente_obrigacoes').select('id, cliente_id, obrigacao_id, responsavel, dia_prazo_override, ativo, clientes(nome_principal)').order('id')),
+        carregarStatusMes()
       ]);
       if (e1 || e2) { document.getElementById('listaObr').textContent = 'Erro ao carregar: ' + (e1 || e2).message; return; }
       regras = rs || []; vinculos = vs || [];
       atualizarContadores();
       preencherRespList();
-      await carregarStatusMes();
       render();
       atualizarGeradas();
     }

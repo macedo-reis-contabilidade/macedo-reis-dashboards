@@ -181,13 +181,14 @@
       <div class="at-grade" id="grade">
         <section class="at-lista" aria-label="Conversas">
           <div class="at-abas" role="tablist" aria-label="Quais conversas">
-            <button role="tab" id="aba-minhas" data-aba="minhas" aria-selected="false">Minhas<span class="at-n" id="nMinhas">0</span></button>
-            <button role="tab" id="aba-fila" data-aba="fila" aria-selected="false">Fila<span class="at-n" id="nFila">0</span></button>
-            <button role="tab" id="aba-todas" data-aba="todas" aria-selected="false">Abertas<span class="at-n" id="nTodas">0</span></button>
+            <button role="tab" id="aba-minhas" data-aba="minhas" aria-selected="false">Minhas<span class="at-n" id="nMinhas">–</span></button>
+            <button role="tab" id="aba-fila" data-aba="fila" aria-selected="false">Fila<span class="at-n" id="nFila">–</span></button>
+            <button role="tab" id="aba-todas" data-aba="todas" aria-selected="false">Abertas<span class="at-n" id="nTodas">–</span></button>
             <button role="tab" id="aba-encerradas" data-aba="encerradas" aria-selected="false">Encerradas</button>
           </div>
           <div class="at-setores" id="setores" role="group" aria-label="Setor"></div>
           <input type="search" id="busca" class="input input-search" placeholder="Buscar por nome, telefone ou empresa…" aria-label="Buscar conversa">
+          <div id="falha"></div>
           <ul class="at-itens" id="itens" aria-label="Lista de conversas"></ul>
           <p class="at-vazio" id="vazio" hidden></p>
         </section>
@@ -258,6 +259,7 @@
       caminhoDoAnexo, conferirAnexos, ehImagem, tamanhoDoAnexo, linkDoDrive } from './assets/js/atendimento.js';
     import { BIPE, horaCurta, horaDaLista, rotuloDoDia, linkificar, esperaParaReligar } from './assets/js/chat-equipe.js';
     import { buscarEmpresas } from './assets/js/tarefas-acoes.js';
+    import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (19/12/2026, a regra 2f)
 
     const $ = id => document.getElementById(id);
     const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
@@ -283,6 +285,9 @@
     const links = new Map();                    // o link assinado das miniaturas, por caminho: { url, vale } (o link vale 1 hora)
     let pendente = null;          // a resposta que não foi: { id, texto } (o "Tentar de novo" manda o mesmo id)
     let aoVivo = false;
+    // a leitura que falha (19/12/2026, a regra 2f do CLAUDE.md): os números com o traço até a primeira leitura que dá certo, e a
+    // lista que já estava fica, com o aviso; nunca o "Nenhuma conversa" no lugar de "não consegui ler"
+    let conversasLidas = false, leituraFalhou = false;
 
     // ---------- quem entrou ----------
     (async () => {
@@ -306,9 +311,10 @@
     // ---------- o banco ----------
     async function carregar() {
       const desde = new Date(Date.now() - 30 * 864e5).toISOString();
-      const { data, error } = await supabase.from('atend_conversas').select(COLS_CONV)
-        .or('situacao.neq.encerrada,ultima_em.gte.' + desde).order('ultima_em', { ascending: false }).limit(500);
-      if (error) { $('vazio').hidden = false; $('vazio').textContent = 'Não consegui carregar as conversas: ' + error.message; return; }
+      const { data, error } = await semRejeitar(supabase.from('atend_conversas').select(COLS_CONV)
+        .or('situacao.neq.encerrada,ultima_em.gte.' + desde).order('ultima_em', { ascending: false }).limit(500));
+      if (error) { leituraFalhou = true; return; }
+      leituraFalhou = false; conversasLidas = true;
       conversas = data || [];
       await carregarUltimas(conversas.map(c => c.id));
       await carregarEmpresas(conversas.map(c => c.cliente_id));
@@ -346,7 +352,8 @@
     function render() {
       if (!eu || !aba) return;
       const n = contagens(conversas, eu, filtro);
-      [['minhas', 'nMinhas'], ['fila', 'nFila'], ['todas', 'nTodas']].forEach(([a, id]) => { $(id).textContent = n[a]; $(id).classList.toggle('tem', n[a] > 0); });
+      [['minhas', 'nMinhas'], ['fila', 'nFila'], ['todas', 'nTodas']].forEach(([a, id]) => { $(id).textContent = conversasLidas ? n[a] : '–'; $(id).classList.toggle('tem', conversasLidas && n[a] > 0); });
+      $('falha').innerHTML = leituraFalhou ? avisoDaLeitura('as conversas', !conversasLidas) : '';
       document.querySelectorAll('.at-abas button').forEach(b => b.setAttribute('aria-selected', b.dataset.aba === aba ? 'true' : 'false'));
       $('setores').hidden = aba === 'minhas';
       $('setores').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.f === filtro ? 'true' : 'false'));
@@ -365,7 +372,7 @@
           + '</button></li>';
       }).join('');
       $('itens').querySelectorAll('.at-item').forEach(b => b.addEventListener('click', () => abrir(b.dataset.id)));
-      const vazio = !itens.length;
+      const vazio = !itens.length && conversasLidas;   // sem nada lido, o aviso diz que não conseguiu, e não "Nenhuma conversa"
       $('vazio').hidden = !vazio;
       if (vazio) $('vazio').textContent = q ? 'Nenhuma conversa com essa busca.'
         : aba === 'minhas' ? 'Nenhuma conversa com você agora. As da fila dos seus setores estão em Fila.'
@@ -776,6 +783,8 @@
       if (!$('simulador').hidden) pintarSimulador();
     }
     setInterval(() => { if (!document.hidden) recarregar(); }, 5 * 60000);
+    ouvirTentar($('falha'), () => recarregar());
+    window.addEventListener('online', () => { if (leituraFalhou) recarregar(); });
     setInterval(() => { if (!aoVivo && !document.hidden) recarregar(); }, 60000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) recarregar(); });
 

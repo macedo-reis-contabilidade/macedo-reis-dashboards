@@ -99,6 +99,7 @@
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
     import { hojeLocal } from './assets/js/utils.js';   // dia no fuso local (toISOString é UTC)
+    pintar();   // os números não dependem de quem entrou: vão junto com a leitura do login
     const user = await getCurrentUser();
     if (user) { const nome = user.user_metadata?.full_name || user.email?.split('@')[0] || 'Usuário'; const el = document.getElementById('userName'); if (el) el.textContent = nome; const av = document.getElementById('userAvatar'); if (av) av.textContent = nome.charAt(0).toUpperCase(); }
     const btnOut = document.getElementById('btnLogout');
@@ -107,28 +108,37 @@
       const el = document.querySelector(`.card-status[data-mod="${href}"]`);
       if (el) { el.textContent = texto; el.classList.remove('st-load'); }
     }
-    async function pintar(){
-      try {
-        const { count } = await supabase.from('tarefas').select('id', { count: 'exact', head: true })
-          .eq('setor', 'contabil').neq('status', 'concluida');
-        setBadge('contabil-tarefas.html', (count ?? 0) + ' abertas');
-        const { count: hoje } = await supabase.from('tarefas').select('id', { count: 'exact', head: true })
-          .eq('setor', 'contabil').eq('prazo', hojeLocal()).neq('status', 'concluida');
-        if (hoje) {
-          const card = document.querySelector('a[href="contabil-tarefas.html"]');
-          const pill = document.createElement('span');
-          pill.className = 'badge-hoje'; pill.textContent = hoje + ' hoje';
-          card.appendChild(pill);
-        }
-        setBadge('contabil-relatorios.html', '—');
-        // o controle das contabilidades: as pendências abertas (o que falta pra fechar)
-        const { count: pend, error: ePend } = await supabase.from('contabil_pendencias').select('id', { count: 'exact', head: true }).is('resolvida_em', null);
-        const elPend = document.querySelector('.card-status[data-mod="contabil-controle.html"]');
-        if (ePend) setBadge('contabil-controle.html', '—');
-        else { setBadge('contabil-controle.html', pend ? pend + (pend === 1 ? ' pendência' : ' pendências') : 'sem pendência'); if (elPend) elPend.classList.add(pend ? 'st-open' : 'st-clear'); }
-      } catch (e) { console.error(e); }
+    // os números dos cards vêm todos ao mesmo tempo (19/12/2026, nas melhorias gerais: antes, um depois do outro), e cada um
+    // com o seu traço quando a leitura falha (a regra 2f do CLAUDE.md), sem derrubar os outros e nunca com o zero
+    function pintar(){
+      const cada = fs => Promise.all(fs.map(f => Promise.resolve().then(f).catch(e => console.error(e))));
+      const n = (r, um, varios) => r.error ? '—' : (r.count ?? 0) + ' ' + ((r.count ?? 0) === 1 ? um : varios);
+      return cada([
+        async () => {
+          const r = await supabase.from('tarefas').select('id', { count: 'exact', head: true })
+            .eq('setor', 'contabil').neq('status', 'concluida');
+          setBadge('contabil-tarefas.html', n(r, 'aberta', 'abertas'));
+        },
+        async () => {
+          const { count: hoje } = await supabase.from('tarefas').select('id', { count: 'exact', head: true })
+            .eq('setor', 'contabil').eq('prazo', hojeLocal()).neq('status', 'concluida');
+          if (hoje) {
+            const card = document.querySelector('a[href="contabil-tarefas.html"]');
+            const pill = document.createElement('span');
+            pill.className = 'badge-hoje'; pill.textContent = hoje + ' hoje';
+            card.appendChild(pill);
+          }
+        },
+        () => setBadge('contabil-relatorios.html', '—'),
+        async () => {
+          // o controle das contabilidades: as pendências abertas (o que falta pra fechar)
+          const { count: pend, error: ePend } = await supabase.from('contabil_pendencias').select('id', { count: 'exact', head: true }).is('resolvida_em', null);
+          const elPend = document.querySelector('.card-status[data-mod="contabil-controle.html"]');
+          if (ePend) setBadge('contabil-controle.html', '—');
+          else { setBadge('contabil-controle.html', pend ? pend + (pend === 1 ? ' pendência' : ' pendências') : 'sem pendência'); if (elPend) elPend.classList.add(pend ? 'st-open' : 'st-clear'); }
+        },
+      ]);
     }
-    pintar();
   </script>
 </body>
 </html>
