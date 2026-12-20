@@ -114,6 +114,20 @@
     .vo-item .vv-dia { color:var(--brand-light); font-size:11.5px; border:1px solid rgba(91,130,166,.4); border-radius:999px; padding:2px 8px; white-space:nowrap; }
     .vo-resp-l { display:block; font-size:12.5px; color:var(--text-muted); margin:12px 0 5px; }
     .vo-foot { display:flex; justify-content:flex-end; gap:10px; padding:14px 22px; border-top:1px solid var(--line); }
+    /* os sócios da Receita (20/12/2026, assets/js/cadastro-faltas.js): a sociedade sem sócio no cadastro traz o quadro da Receita */
+    .sr-vazio { display:flex; flex-direction:column; align-items:center; gap:10px; }
+    .sr-nota { font-size:12.5px; color:var(--text-muted); line-height:1.45; }
+    .sr-painel { display:flex; flex-direction:column; gap:10px; padding:14px 16px; border:1px solid var(--border); border-radius:var(--radius); background:var(--surface-2); }
+    .sr-titulo { font-weight:600; color:var(--text); font-size:14px; }
+    .sr-lista { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px; }
+    .sr-item { display:flex; align-items:baseline; gap:6px 10px; flex-wrap:wrap; cursor:pointer; font-size:13.5px; }
+    .sr-item input { margin:0; align-self:center; }
+    .sr-nome { font-weight:600; color:var(--text); overflow-wrap:anywhere; }
+    .sr-qual { font-size:12.5px; color:var(--text-muted); }
+    .sr-acoes { display:flex; gap:8px; flex-wrap:wrap; }
+    .sr-erro { color:var(--err); font-size:13px; }
+    .sr-ok { margin:0 0 10px; padding:9px 12px; border-radius:var(--radius); background:color-mix(in srgb, var(--ok) 14%, transparent); border:1px solid color-mix(in srgb, var(--ok) 40%, transparent); color:var(--text); font-size:13px; line-height:1.45; }
+    .sr-ok:focus { outline:2px solid var(--ok); outline-offset:2px; }
   </style>
 </head>
 <body>
@@ -840,6 +854,7 @@
     import { carregarReceita, htmlDaReceita } from '../assets/js/receita-ficha.js';
     import { carregarDominio, htmlDoDominio } from '../assets/js/dominio-ficha.js';
     import { lerRelance, chipsDoRelance, htmlDoRelance } from '../assets/js/ficha-relance.js';   // a empresa num relance (20/12/2026)
+    import { precisaDeSocios, lerQsaDaReceita, textoDoErroDaReceita } from '../assets/js/cadastro-faltas.js';   // os sócios da Receita (20/12/2026)
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from '../assets/js/leitura-falha.js';   // a leitura que falha (20/12/2026, a regra 2f)
     import { erroEmPortugues, erroDaFuncao } from '../assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026)
     import {
@@ -1902,7 +1917,7 @@
     function renderSocios() {
       pintarRelance();   // os sócios mudaram: o "Falta no cadastro" da faixa do alto acompanha
       const wrap = document.getElementById('sociosList');
-      if (socios.length === 0) { wrap.innerHTML = '<div class="empty-mini">Nenhum sócio cadastrado.</div>'; return; }
+      if (socios.length === 0) { wrap.innerHTML = htmlDosSociosDaReceita(); return; }
       wrap.innerHTML = socios.map(s => `
         <div class="list-item">
           <div class="list-item-info">
@@ -1947,6 +1962,89 @@
       wrap.querySelectorAll('[data-edit-contato]').forEach(b => b.addEventListener('click', () => openContatoDialog(b.dataset.editContato)));
       wrap.querySelectorAll('[data-remove-contato]').forEach(b => b.addEventListener('click', () => removeContato(b.dataset.removeContato)));
     }
+
+    // os sócios da Receita (20/12/2026, assets/js/cadastro-faltas.js; em 20/12, 61 das 74 sociedades da carteira estavam
+    // sem sócio no cadastro): a sociedade sem ninguém aqui traz o quadro de sócios e administradores da Receita (a
+    // BrasilAPI, a consulta do "Consultar CNPJ na Receita" do Registrar processo), marca quem entra e inclui num clique.
+    // O CPF a Receita mascara, e a participação ela não diz: cada um se completa pelo lápis
+    let sr = { estado: 'parado', lista: [], msg: '' };   // parado | lendo | lista | vazio | erro | gravando
+    const rotuloIncluir = n => (n === 0 ? 'Incluir os marcados' : n === 1 ? 'Incluir o marcado' : 'Incluir os ' + n + ' marcados');
+    function htmlDosSociosDaReceita() {
+      if (!cliente || !precisaDeSocios(cliente) || !ehCnpj(normalizarDocumento(cliente.documento))) return '<div class="empty-mini">Nenhum sócio cadastrado.</div>';
+      if (sr.estado === 'parado') return `<div class="empty-mini sr-vazio"><div>Nenhum sócio cadastrado.</div>
+        <button type="button" class="btn btn-ghost btn-sm" data-sr="trazer">🔎 Trazer o quadro de sócios da Receita</button>
+        <div class="sr-nota">O nome e a qualificação de cada um, pra você marcar quem entra. O CPF a Receita não mostra.</div></div>`;
+      if (sr.estado === 'lendo') return '<div class="empty-mini sr-vazio" aria-busy="true"><div><span class="spinner"></span> Consultando a Receita…</div></div>';
+      if (sr.estado === 'vazio' || sr.estado === 'erro') return `<div class="empty-mini sr-vazio"><div${sr.estado === 'erro' ? ' role="alert"' : ''}>${escH(sr.msg)}</div>
+        <button type="button" class="btn btn-ghost btn-sm" data-sr="trazer">${sr.estado === 'erro' ? 'Tentar de novo' : 'Consultar de novo'}</button></div>`;
+      const n = sr.lista.filter(s => s.marcado).length, gravando = sr.estado === 'gravando';
+      return `<div class="sr-painel" role="group" aria-labelledby="srTitulo">
+        <div class="sr-titulo" id="srTitulo">Na Receita, ${sr.lista.length === 1 ? '1 pessoa' : sr.lista.length + ' pessoas'} no quadro de sócios e administradores</div>
+        <ul class="sr-lista">${sr.lista.map((s, i) => `<li><label class="sr-item"><input type="checkbox" data-sr-i="${i}"${s.marcado ? ' checked' : ''}${gravando ? ' disabled' : ''}>
+          <span class="sr-nome">${escH(s.nome)}</span>${s.qualificacao ? `<span class="sr-qual">${escH(s.qualificacao)}</span>` : ''}</label></li>`).join('')}</ul>
+        <div class="sr-nota">A Receita mascara o CPF e não diz a participação: depois de incluir, complete cada um pelo lápis (o CPF, o RG, o endereço).</div>
+        ${sr.msg ? `<div class="sr-erro" role="alert">${escH(sr.msg)}</div>` : ''}
+        <div class="sr-acoes">
+          <button type="button" class="btn btn-primary btn-sm" data-sr="incluir"${!n || gravando ? ' disabled' : ''}>${gravando ? 'Incluindo…' : rotuloIncluir(n)}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-sr="cancelar"${gravando ? ' disabled' : ''}>Cancelar</button>
+        </div></div>`;
+    }
+    const sociosList = document.getElementById('sociosList');
+    function focarNosSocios(sel) {
+      const el = sociosList.querySelector(sel);
+      if (!el) return;
+      if (!el.matches('button, input')) el.tabIndex = -1;
+      el.focus();
+    }
+    sociosList.addEventListener('change', ev => {
+      const cb = ev.target.closest('[data-sr-i]');
+      if (!cb) return;
+      const s = sr.lista[+cb.dataset.srI];
+      if (s) s.marcado = cb.checked;
+      // só o botão muda (desenhar de novo tiraria o foco da caixa)
+      const n = sr.lista.filter(x => x.marcado).length, b = sociosList.querySelector('[data-sr="incluir"]');
+      if (b) { b.disabled = !n; b.textContent = rotuloIncluir(n); }
+    });
+    sociosList.addEventListener('click', async ev => {
+      const b = ev.target.closest('[data-sr]');
+      if (!b || b.disabled) return;
+      const acao = b.dataset.sr;
+      if (acao === 'cancelar') { sr = { estado: 'parado', lista: [], msg: '' }; renderSocios(); focarNosSocios('[data-sr="trazer"]'); return; }
+      if (acao === 'trazer') {
+        sr = { estado: 'lendo', lista: [], msg: '' };
+        renderSocios();
+        const r = await lerQsaDaReceita(normalizarDocumento(cliente.documento));
+        if (socios.length || sr.estado !== 'lendo') return;   // alguém incluiu um sócio enquanto lia
+        if (!r.ok) sr = { estado: 'erro', lista: [], msg: textoDoErroDaReceita(r) };
+        else if (!r.socios.length) sr = { estado: 'vazio', lista: [], msg: 'A Receita não tem ninguém no quadro de sócios desta empresa.' };
+        else sr = { estado: 'lista', lista: r.socios.map(s => ({ ...s, marcado: true })), msg: '' };
+        renderSocios();
+        focarNosSocios(sr.estado === 'lista' ? '#srTitulo' : '[data-sr="trazer"]');
+        return;
+      }
+      if (acao === 'incluir') {
+        const marcados = sr.lista.filter(s => s.marcado);
+        if (!marcados.length) return;
+        sr.estado = 'gravando'; sr.msg = '';
+        renderSocios();
+        const linhas = marcados.map(s => ({ cliente_id: clienteId, nome: s.nome, qualificacao: s.qualificacao, eh_administrador: s.eh_administrador }));
+        const { data, error } = await semRejeitar(supabase.from('socios').insert(linhas).select());
+        if (error) {
+          sr.estado = 'lista';
+          sr.msg = 'Não consegui incluir: ' + erroEmPortugues(error) + '. Os marcados ficaram aqui: tente de novo.';
+          renderSocios();
+          focarNosSocios('[data-sr="incluir"]');
+          return;
+        }
+        const novos = data || [];
+        socios.push(...novos);
+        socios.sort((a, c) => String(a.nome || '').localeCompare(String(c.nome || ''), 'pt-BR'));
+        sr = { estado: 'parado', lista: [], msg: '' };
+        renderSocios();
+        sociosList.insertAdjacentHTML('afterbegin', `<p class="sr-ok" role="status">${novos.length === 1 ? '1 sócio incluído' : novos.length + ' sócios incluídos'} pelo quadro da Receita. Complete o CPF, o RG e o endereço de cada um pelo lápis.</p>`);
+        focarNosSocios('.sr-ok');
+      }
+    });
 
     const dialogSocio = document.getElementById('dialogSocio');
     function openSocioDialog(id = null) {
@@ -3248,8 +3346,10 @@
         if (document.getElementById('paneDados').style.display === 'none') document.getElementById('tabDados').click();
         const secao = el.tagName === 'SECTION';
         el.scrollIntoView({ block: secao ? 'start' : 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-        const alvo = secao ? el.querySelector('h2') : el;
-        if (alvo) { if (secao) alvo.tabIndex = -1; alvo.focus({ preventScroll: true }); }
+        // na seção dos sócios sem ninguém, o foco vai pro "Trazer o quadro de sócios da Receita" (o que resolve)
+        const botao = secao ? el.querySelector('[data-sr="trazer"]') : null;
+        const alvo = botao || (secao ? el.querySelector('h2') : el);
+        if (alvo) { if (secao && !botao) alvo.tabIndex = -1; alvo.focus({ preventScroll: true }); }
         return;
       }
       if (acao === 'receita') {

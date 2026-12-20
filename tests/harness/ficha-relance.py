@@ -150,8 +150,8 @@ def main():
         p.click('#rlFaixa button[data-rl-acao="cadastro"]')
         p.wait_for_timeout(900)
         foco = p.evaluate("() => document.activeElement && document.activeElement.closest('#sectionSocios') ? document.activeElement.textContent.trim() : null")
-        ok(foco == 'Sócios' and 'Faltam os sócios, o e-mail, o telefone, o endereço, o CNAE e a pasta do Drive.' in (p.get_attribute('#rlFaixa [data-rl="cadastro"]', 'title') or ''),
-           f'3. o cadastro leva à seção dos sócios, com tudo o que falta no título ({foco!r})')
+        ok(foco == '🔎 Trazer o quadro de sócios da Receita' and 'Faltam os sócios, o e-mail, o telefone, o endereço, o CNAE e a pasta do Drive.' in (p.get_attribute('#rlFaixa [data-rl="cadastro"]', 'title') or ''),
+           f'3. o cadastro leva à seção dos sócios, no "Trazer o quadro de sócios da Receita", com tudo o que falta no título ({foco!r})')
         p.click('#rlFaixa button[data-rl-acao="vigia"]')
         p.wait_for_selector('.as-cartao-vigia li.as-vigia-item', timeout=8000)
         itens = p.eval_on_selector_all('.as-cartao-vigia li.as-vigia-item', 'ls => ls.map(l => l.textContent)')

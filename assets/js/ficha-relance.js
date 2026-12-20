@@ -15,6 +15,7 @@ import { vencido as alvaraVencido, venceAte as alvaraVenceAte, emRenovacao, enca
 import { resumoDaEmpresa, textoDeMeses } from './contabil-controle.js';
 import { prazoDaTransicao, rotuloDoTipo } from './transicao-tipos.js';
 import { rotuloDaRegra } from './vigia.js';
+import { faltasNoCadastro, textoDasFaltas, fraseDasFaltas } from './cadastro-faltas.js';
 
 /** Quantos dias antes o alvará, a procuração da Receita e o certificado entram como "vencendo" (o certificado, pelo
  *  AVISO_DIAS de certificados.js, que também é 30). */
@@ -178,40 +179,15 @@ export function chipsDasTransicoes(lista, hoje) {
   });
 }
 
-const juntar = l => (l.length <= 1 ? l.join('') : l.slice(0, -1).join(', ') + ' e ' + l[l.length - 1]);
-
-/**
- * O que falta no cadastro da empresa, do que outras telas usam (os sócios no kit de boas-vindas, no distrato e no limite
- * do Simples com as empresas dos sócios; o e-mail, o telefone e o endereço no contrato; o regime e o CNAE nas obrigações
- * e no Comparativo; a pasta do Drive nas guias e nos XML): [{ alvo, nome }], na ordem do que mais pesa — o alvo é o id do
- * campo (ou da seção) na ficha. Em 20/12/2026, das 108 empresas PJ da carteira, 93 estavam sem sócio no cadastro, 67 sem
- * o e-mail e 16 sem o endereço (o pedido do Samuel de 19/12: "muitas empresas ainda estão com dados incompletos").
- */
-export function faltasNoCadastro(cliente, socios) {
-  if (!cliente) return [];
-  const vazio = v => v == null || String(v).trim() === '';
-  const pj = cliente.tipo_pessoa === 'PJ';
-  const out = [];
-  if (pj && !(socios || []).length) out.push({ alvo: 'sectionSocios', nome: 'os sócios' });
-  if (vazio(cliente.email_principal)) out.push({ alvo: 'email_principal', nome: 'o e-mail' });
-  if (vazio(cliente.telefone_principal)) out.push({ alvo: 'telefone_principal', nome: 'o telefone' });
-  if (vazio(cliente.logradouro) || vazio(cliente.cidade)) out.push({ alvo: vazio(cliente.logradouro) ? 'logradouro' : 'cidade', nome: 'o endereço' });
-  if (pj && vazio(cliente.regime_tributario)) out.push({ alvo: 'regime_tributario', nome: 'o regime' });
-  if (pj && vazio(cliente.cnae_principal)) out.push({ alvo: 'cnae_principal', nome: 'o CNAE' });
-  if (pj && vazio(cliente.drive_folder_url)) out.push({ alvo: 'drive_folder_url', nome: 'a pasta do Drive' });
-  return out;
-}
-
-/** O chip do cadastro incompleto: o que falta (até três pelo nome) e o clique leva ao primeiro, na ficha. */
+/** O chip do cadastro incompleto (as regras em cadastro-faltas.js): o que falta, até três pelo nome, e o clique leva ao
+ *  primeiro, aqui na ficha. */
 export function chipsDoCadastro(cad) {
   const f = cad ? faltasNoCadastro(cad.cliente, cad.socios) : [];
   if (!f.length) return [];
-  const nomes = f.map(x => x.nome);
-  const lista = nomes.length <= 3 ? juntar(nomes) : nomes.slice(0, 2).join(', ') + ' e mais ' + (nomes.length - 2);
-  const verbo = nomes.length === 1 && !/^(os|as) /.test(nomes[0]) ? 'Falta ' : 'Faltam ';
-  return [{ tom: 'info', chave: 'cadastro', acao: 'cadastro', alvo: f[0].alvo, texto: 'Cadastro sem ' + lista,
-    titulo: verbo + juntar(nomes) + '. Leva ao primeiro, aqui na ficha.' }];
+  return [{ tom: 'info', chave: 'cadastro', acao: 'cadastro', alvo: f[0].alvo, texto: 'Cadastro sem ' + textoDasFaltas(f),
+    titulo: fraseDasFaltas(f) + ' Leva ao primeiro, aqui na ficha.' }];
 }
+export { faltasNoCadastro };
 
 const PESO = { err: 0, warn: 1, info: 2 };
 /** O que entra na ficha não lida (a leitura que falhou), pelo nome da fonte. */

@@ -53,6 +53,11 @@
     .chk-pasta { display:flex; align-items:center; gap:7px; font-size:13.5px; color:var(--text-muted); cursor:pointer; white-space:nowrap; user-select:none; }
     .chk-pasta input { accent-color:var(--brand-primary); }
     .lnk-pasta { margin-right:10px; text-decoration:none; font-size:15px; }
+    /* o cadastro incompleto da carteira (20/12/2026, assets/js/cadastro-faltas.js) */
+    .cf-resumo { margin:-4px 0 16px; padding:11px 14px; border:1px solid var(--line); border-radius:10px; background:var(--fill-1); font-size:13.5px; line-height:1.55; color:var(--text-2); }
+    .cf-resumo b { color:var(--text); }
+    .cf-resumo .cf-como { display:block; margin-top:4px; color:var(--text-muted); font-size:12.5px; }
+    .cf-falta { color:var(--warn); }
   </style>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <script type="module" src="../assets/js/auth-guard.js"></script>
@@ -106,6 +111,10 @@
             <option value="em_transicao">Em transição</option>
             <option value="prospect">Prospect</option>
           </select>
+          <select id="filterCadastro" class="select" aria-label="O cadastro das empresas da carteira" title="As empresas de hoje da carteira com algo faltando no cadastro">
+            <option value="">Todo o cadastro</option>
+            <option value="incompleto">Carteira: cadastro incompleto</option>
+          </select>
           <label class="chk-pasta"><input type="checkbox" id="filterSemPasta"> Sem pasta no Drive</label>
         </div>
         <div style="display:flex; gap:10px; flex-wrap:wrap;">
@@ -132,6 +141,7 @@
         </div>
       </div>
 
+      <div id="cfResumo" class="cf-resumo" role="status" hidden></div>
       <div id="clFalha"></div>
       <div class="table-wrap" id="tableWrap">
         <table class="table">
@@ -224,6 +234,7 @@
     import { formatDocumento, normalizarDocumento, formatDate, STATUS_LABELS } from '../assets/js/utils.js';
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from '../assets/js/leitura-falha.js';   // a leitura que falha (a regra 2f)
     import { erroEmPortugues, erroDaFuncao } from '../assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026)
+    import { ITENS as ITENS_DO_CADASTRO, faltasNoCadastro, textoDasFaltas, contarFaltas, textoDasContas } from '../assets/js/cadastro-faltas.js';   // o cadastro incompleto (20/12/2026)
 
     const tbody = document.getElementById('tbody');
     const searchInput = document.getElementById('searchInput');
@@ -257,7 +268,7 @@
     // lista de antes na tela, que fica), e a internet que volta tenta de novo sozinha
     let clientesLidos = false;
     async function loadClientes() {
-      const { data, error } = await semRejeitar(supabase.todosClientes('id, tipo_pessoa, nome_principal, nome_fantasia, documento, status, cidade, uf, created_at, cnae_principal, cnaes_secundarios, drive_folder_id, drive_folder_url'));
+      const { data, error } = await semRejeitar(supabase.todosClientes('id, tipo_pessoa, nome_principal, nome_fantasia, documento, status, cidade, uf, created_at, cnae_principal, cnaes_secundarios, drive_folder_id, drive_folder_url, email_principal, telefone_principal, logradouro, regime_tributario, natureza_juridica'));
       const falha = document.getElementById('clFalha');
       if (error) {
         if (clientesLidos) falha.innerHTML = avisoDaLeitura('os clientes', false);
@@ -270,8 +281,62 @@
       render();
     }
     ouvirTentar(document.getElementById('clFalha'), loadClientes);
-    ouvirTentar(tbody, loadClientes);
-    window.addEventListener('online', () => { if (document.querySelector('#clFalha .leitura-falha, #tbody .leitura-falha')) loadClientes(); });
+    // o Tentar de novo da lista: o dos clientes ou, com eles lidos, o da carteira e dos sócios (o filtro do cadastro, abaixo)
+    ouvirTentar(tbody, () => (clientesLidos && doCadastroFalhou ? lerDoCadastro() : loadClientes()));
+    window.addEventListener('online', () => {
+      if (document.querySelector('#clFalha .leitura-falha, #tbody .leitura-falha')) loadClientes();
+      if (doCadastroFalhou && filterCadastro.value) lerDoCadastro();
+    });
+
+    // o cadastro incompleto da carteira (20/12/2026, assets/js/cadastro-faltas.js; o "muitas empresas ainda estão com dados
+    // incompletos no seu cadastro" do Samuel, de 19/12): as empresas de hoje da carteira com algo faltando, ou sem um item,
+    // com o que falta embaixo do nome. A carteira e os sócios são lidos na primeira vez que o filtro é escolhido; a leitura
+    // que falha não vira "nenhuma" (a regra 2f): a lista dá lugar ao aviso, com o Tentar de novo
+    const filterCadastro = document.getElementById('filterCadastro');
+    ITENS_DO_CADASTRO.forEach(i => filterCadastro.add(new Option('Carteira: ' + i.filtro.charAt(0).toLowerCase() + i.filtro.slice(1), i.chave)));
+    const COMO_RESOLVER = {
+      socios: 'Na ficha de cada uma, o "Trazer o quadro de sócios da Receita" põe os nomes num clique; o CPF e os documentos, pelo lápis de cada sócio.',
+      endereco: 'O "Puxar dados da Receita", aqui em cima, preenche o endereço vazio pelo da Receita; o resto, na ficha.',
+      cnae: 'O "Puxar dados da Receita", aqui em cima, preenche o CNAE vazio pelo da Receita.',
+      drive: 'Marque "Sem pasta no Drive" pra localizar ou criar as pastas dos listados de uma vez.',
+      incompleto: 'Na ficha, a faixa do alto diz o que falta e leva ao primeiro campo. O endereço e o CNAE vazios vêm da Receita pelo "Puxar dados da Receita", aqui em cima.'
+    };
+    let doCadastro = null;   // { naCarteira: Set, nSocios: Map } — null: ainda não lido
+    let doCadastroLendo = null, doCadastroFalhou = false;
+    function lerDoCadastro() {
+      if (doCadastroLendo) return doCadastroLendo;
+      doCadastroFalhou = false;
+      doCadastroLendo = (async () => {
+        const [car, soc] = await Promise.all([
+          semRejeitar(supabase.todasLinhas(() => supabase.from('carteira_info').select('cliente_id, entrada, saida').order('cliente_id'))),
+          semRejeitar(supabase.todasLinhas(() => supabase.from('socios').select('id, cliente_id').order('id')))
+        ]);
+        doCadastroLendo = null;
+        if (car.error || soc.error) { doCadastroFalhou = true; render(); return; }
+        const hoje = hojeLocal();
+        const naCarteira = new Set((car.data || []).filter(c => c.entrada && (!c.saida || String(c.saida).slice(0, 10) > hoje)).map(c => c.cliente_id));
+        const nSocios = new Map();
+        (soc.data || []).forEach(x => nSocios.set(x.cliente_id, (nSocios.get(x.cliente_id) || 0) + 1));
+        doCadastro = { naCarteira, nSocios };
+        render();
+      })();
+      return doCadastroLendo;
+    }
+    const faltasDe = c => faltasNoCadastro(c, doCadastro ? (doCadastro.nSocios.get(c.id) || 0) : 0);
+    function pintarResumo(modo, listados) {
+      const el = document.getElementById('cfResumo');
+      if (!modo || !doCadastro) { el.hidden = true; el.innerHTML = ''; return; }
+      const daCarteira = allClientes.filter(c => doCadastro.naCarteira.has(c.id));
+      const comFalta = daCarteira.filter(c => faltasDe(c).length);
+      const item = ITENS_DO_CADASTRO.find(i => i.chave === modo);
+      const frase = modo === 'incompleto'
+        ? `<b>${comFalta.length}</b> das ${daCarteira.length} empresas da carteira com o cadastro incompleto` + (comFalta.length ? ': ' + esc(textoDasContas(contarFaltas(comFalta.map(faltasDe)))) + '.' : '.')
+        : `<b>${listados}</b> das ${daCarteira.length} empresas da carteira ${esc(item.filtro.charAt(0).toLowerCase() + item.filtro.slice(1))}.`;
+      const como = COMO_RESOLVER[modo] || 'Na ficha, a faixa do alto diz o que falta e leva ao campo.';
+      el.innerHTML = frase + `<span class="cf-como">${esc(como)}</span>`;
+      el.hidden = false;
+    }
+    filterCadastro.addEventListener('change', () => { if (filterCadastro.value && !doCadastro) lerDoCadastro(); render(); });
 
     // só URL http(s) de verdade conta como pasta: texto solto gravado no campo não pode
     // nem virar link nem esconder o cliente do filtro "Sem pasta" (o lote conserta ele)
@@ -287,11 +352,23 @@
       const tipo = filterTipo.value;
       const status = filterStatus.value;
       const soSemPasta = document.getElementById('filterSemPasta').checked;
+      const modoCadastro = filterCadastro.value;
+      if (modoCadastro && !doCadastro) {
+        pintarResumo('', 0);
+        tbody.innerHTML = doCadastroFalhou ? '<tr><td colspan="7">' + avisoDaLeitura('a carteira e os sócios', true) + '</td></tr>'
+          : '<tr class="loading-row"><td colspan="7"><span class="spinner"></span>Lendo a carteira…</td></tr>';
+        return;
+      }
 
       const filtered = allClientes.filter(c => {
         if (tipo && c.tipo_pessoa !== tipo) return false;
         if (status && c.status !== status) return false;
         if (soSemPasta && (temPasta(c) || c.tipo_pessoa !== 'PJ')) return false; // pasta no Drive é coisa de empresa
+        if (modoCadastro) {
+          if (!doCadastro.naCarteira.has(c.id)) return false;
+          const f = faltasDe(c);
+          if (modoCadastro === 'incompleto' ? !f.length : !f.some(x => x.chave === modoCadastro)) return false;
+        }
         if (search) {
           const cnaes = `${c.cnae_principal || ''} ${Array.isArray(c.cnaes_secundarios) ? c.cnaes_secundarios.join(' ') : ''}`;
           const haystack = norm(`${c.nome_principal} ${c.nome_fantasia || ''} ${c.documento} ${cnaes}`);
@@ -302,6 +379,7 @@
 
       // o lote de pastas age sobre o que está listado agora, com o filtro ativo
       listadosSemPasta = soSemPasta ? filtered : [];
+      pintarResumo(modoCadastro, filtered.length);
       document.getElementById('btnPastas').style.display = soSemPasta && filtered.length ? 'inline-flex' : 'none';
 
       if (filtered.length === 0) {
@@ -328,6 +406,7 @@
             <div class="table-name">${esc(c.nome_principal)}</div>
             ${c.nome_fantasia ? `<div class="table-sub">${esc(c.nome_fantasia)}</div>` : ''}
             ${cnaeMatchHtml(c, search)}
+            ${modoCadastro ? `<div class="table-sub cf-falta">Cadastro sem ${esc(textoDasFaltas(faltasDe(c)))}</div>` : ''}
           </td>
           <td data-label="Documento">${esc(formatDocumento(c.documento))}</td>
           <td data-label="Tipo">${esc(c.tipo_pessoa)}</td>
