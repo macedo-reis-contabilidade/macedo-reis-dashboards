@@ -154,17 +154,17 @@
 
       // contagem por setor
       const hojePorSetor = {}, abertasPorSetor = {};
-      const { data: ts } = await supabase.from('tarefas').select('setor, responsavel')
-        .in('setor', todosSetores).eq('prazo', HOJE).neq('status', 'concluida');
-      (ts || []).forEach(t => { if (ehMeu(t.responsavel)) hojePorSetor[t.setor] = (hojePorSetor[t.setor] || 0) + 1; });
-
-      const { data: rs } = await supabase.from('rotinas').select('setor, ultima_execucao, responsavel, periodicidade, dia_semana, dia_mes, dia_anual')
-        .in('setor', todosSetores).eq('ativo', true);
-      (rs || []).forEach(r => { if (pendenteHoje(r) && ehMeu(r.responsavel)) hojePorSetor[r.setor] = (hojePorSetor[r.setor] || 0) + 1; });
-
-      const { data: ab } = await supabase.from('tarefas').select('setor, responsavel')
-        .in('setor', todosSetores).neq('status', 'concluida');
-      (ab || []).forEach(t => { if (ehMeu(t.responsavel)) abertasPorSetor[t.setor] = (abertasPorSetor[t.setor] || 0) + 1; });
+      // as três leituras ao mesmo tempo (eram uma depois da outra); a que falha (19/12/2026) deixa o card sem número:
+      // contar a lista vazia como zero dizia "Em dia" quando a internet ou o sistema não tinha respondido
+      const [rTs, rRs, rAb] = await Promise.all([
+        supabase.from('tarefas').select('setor, responsavel').in('setor', todosSetores).eq('prazo', HOJE).neq('status', 'concluida'),
+        supabase.from('rotinas').select('setor, ultima_execucao, responsavel, periodicidade, dia_semana, dia_mes, dia_anual').in('setor', todosSetores).eq('ativo', true),
+        supabase.from('tarefas').select('setor, responsavel').in('setor', todosSetores).neq('status', 'concluida')
+      ]);
+      const leituraFalhou = !!(rTs.error || rRs.error || rAb.error);
+      (rTs.data || []).forEach(t => { if (ehMeu(t.responsavel)) hojePorSetor[t.setor] = (hojePorSetor[t.setor] || 0) + 1; });
+      (rRs.data || []).forEach(r => { if (pendenteHoje(r) && ehMeu(r.responsavel)) hojePorSetor[r.setor] = (hojePorSetor[r.setor] || 0) + 1; });
+      (rAb.data || []).forEach(t => { if (ehMeu(t.responsavel)) abertasPorSetor[t.setor] = (abertasPorSetor[t.setor] || 0) + 1; });
 
       // agrega por grupo e pinta: selo "hoje" + rodapé (abertas / em dia)
       hrefs.forEach(href => {
@@ -172,7 +172,7 @@
         const membros = GRUPOS[href];
         const h = membros.reduce((acc, s) => acc + (hojePorSetor[s] || 0), 0);
         const n = membros.reduce((acc, s) => acc + (abertasPorSetor[s] || 0), 0);
-        if (h) {
+        if (h && !leituraFalhou) {
           const pill = document.createElement('span');
           pill.className = 'badge-hoje';
           pill.textContent = h + ' hoje';
@@ -180,7 +180,8 @@
         }
         const st = card.querySelector('.card-status');
         if (st) {
-          if (n > 0) { st.textContent = n + (n === 1 ? ' aberta' : ' abertas'); st.className = 'badge card-status st-open'; }
+          if (leituraFalhou) { st.textContent = '—'; st.className = 'badge card-status st-load'; st.title = 'Não consegui ler as tarefas agora.'; }
+          else if (n > 0) { st.textContent = n + (n === 1 ? ' aberta' : ' abertas'); st.className = 'badge card-status st-open'; }
           else { st.textContent = 'Em dia'; st.className = 'badge card-status st-clear'; }
         }
       });

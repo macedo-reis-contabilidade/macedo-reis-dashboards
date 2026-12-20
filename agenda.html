@@ -217,6 +217,12 @@
     .ag-aviso-dia h2 { margin:0; font-family:var(--font-display); font-size:21px; font-weight:600; color:var(--text); }
     .ag-aviso-dia p { margin:4px 0 0; font-size:15px; color:var(--text-2); }
     .ag-vazio { padding:14px 16px; text-align:center; color:var(--text-muted); font-size:13.5px; background:var(--fill-1); border:1px dashed var(--line-strong); border-radius:14px; }
+    /* a leitura que falhou (19/12/2026): no lugar do "Nada marcado", o aviso e o "Tentar de novo" */
+    .ag-falha { display:flex; align-items:center; flex-wrap:wrap; gap:10px 16px; padding:14px 18px; margin-bottom:14px; border-radius:16px; border:1px solid color-mix(in srgb, var(--err) 45%, transparent); background:color-mix(in srgb, var(--err) 9%, transparent); color:var(--text); }
+    .ag-falha > svg { width:22px; height:22px; flex:none; color:var(--err); }
+    .ag-falha-txt { flex:1 1 240px; min-width:0; font-size:14px; line-height:1.45; color:var(--text-2); }
+    .ag-falha-txt b { display:block; font-size:15px; color:var(--text); }
+    .ag-falha .btn { flex:none; }
 
     /* as rotinas no celular: no lugar da coluna, logo depois do "Comece por aqui" */
     .ag-rot-cel { display:none; flex-direction:column; gap:10px; }
@@ -607,7 +613,7 @@
     import { alterarTarefas, desfazerAlteracao, concluirTarefas, desfazerConclusao } from './assets/js/tarefas-acoes.js';
     import { feriado } from './assets/js/rescisao-datas.js';
     import { linkDaRotina, linkDeFora, linkParaGravar } from './assets/js/rotina-link.js';   // a tela da rotina (01/12/2026)
-    import { carregarProvas, textoDoChip, tituloDaProva, textoDaProva, textoDoDas } from './assets/js/receita-prova.js';   // o PGDAS segundo a Receita (09/12/2026)
+    import { carregarProvas, idsDoPgdas, textoDoChip, tituloDaProva, textoDaProva, textoDoDas } from './assets/js/receita-prova.js';   // o PGDAS segundo a Receita (09/12/2026)
     import { andamentoHtml } from './assets/js/andamento.js';   // o link do Drive no andamento: a guia do parcelamento (19/12/2026)
 
     // ---- identidade visual por setor ----
@@ -698,19 +704,23 @@
     // as colunas das tarefas que a tela usa (regra 3: coluna nova entra aqui) — o 💰, a competência e as fichas de origem
     // (admissão, rescisão, alvará: o prazo de algumas vem de lá)
     const CAMPOS_TAREFA = 'id, titulo, descricao, setor, responsavel, prazo, status, prioridade, cliente_id, proposta_id, hora, transicao_id, posicao, obrigacao_id, origem, faturavel, competencia_fiscal, admissao_id, rescisao_id, alvara_id, clientes(nome_principal, documento), concluida_em, concluida_por';
+    // A leitura que falha (19/12/2026): antes, a que voltava com erro (a internet que caiu, o servidor que não respondeu)
+    // virava uma lista vazia, e a Agenda dizia "Nada marcado pra hoje" ou "Dia zerado". Agora a parte que falhou fica
+    // com o que já estava na tela, e a tela avisa, com o "Tentar de novo" (avisoDaFalha). As três leituras do período
+    // vão ao mesmo tempo (eram uma depois da outra).
+    let falha = { periodo: false, foco: false }, lendo = false, rotinasLidas = false, focoLido = false;
+    const semRejeitar = q => Promise.resolve(q).then(r => r || { data: null, error: { message: 'sem resposta' } }, e => ({ data: null, error: e || { message: 'falhou' } }));
     async function carregarDados(ini, fim){
       const iniS = ymd(ini), fimS = ymd(fim);
-      const { data: ts } = await supabase.from('tarefas')
-        .select(CAMPOS_TAREFA)
-        .gte('prazo', iniS).lte('prazo', fimS);
-      cacheTarefas = ts || [];
-      cacheRange = [iniS, fimS];
-      const { data: rs } = await supabase.from('rotinas').select('*').eq('ativo', true);
-      cacheRotinas = rs || [];
-      const { data: sp } = await supabase.from('tarefas')
-        .select(CAMPOS_TAREFA)
-        .is('prazo', null).neq('status', 'concluida');
-      cacheSemPrazo = sp || [];
+      const [rT, rR, rS] = await Promise.all([
+        semRejeitar(supabase.from('tarefas').select(CAMPOS_TAREFA).gte('prazo', iniS).lte('prazo', fimS)),
+        semRejeitar(supabase.from('rotinas').select('*').eq('ativo', true)),
+        semRejeitar(supabase.from('tarefas').select(CAMPOS_TAREFA).is('prazo', null).neq('status', 'concluida'))
+      ]);
+      if (!rT.error) { cacheTarefas = rT.data || []; cacheRange = [iniS, fimS]; }
+      if (!rR.error) { cacheRotinas = rR.data || []; rotinasLidas = true; }
+      if (!rS.error) cacheSemPrazo = rS.data || [];
+      falha.periodo = !!(rT.error || rR.error || rS.error);
     }
     // ---- faixa de foco: atrasadas / hoje / 7 dias / este mês, respeitando setor e responsável ----
     let cacheFoco = [];
@@ -718,11 +728,12 @@
       const hoje = hojeMeiaNoite();
       const fimMes = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0);
       const lim = ymd(addDias(hoje, 7) > fimMes ? addDias(hoje, 7) : fimMes);
-      const { data } = await supabase.from('tarefas')
+      const { data, error } = await semRejeitar(supabase.from('tarefas')
         .select(CAMPOS_TAREFA)
         .neq('status', 'concluida').not('prazo', 'is', null).lte('prazo', lim)
-        .order('prazo', { ascending: true }).limit(2000);
-      cacheFoco = data || [];
+        .order('prazo', { ascending: true }).limit(2000));
+      if (!error) { cacheFoco = data || []; focoLido = true; }
+      falha.foco = !!error;
     }
     // ---------- ordem das listas (foco e busca) — pedido da Adaini, 18/09 ----------
     const ORDENS = { prazo_cliente: 'Prazo, depois cliente A–Z', prazo_titulo: 'Prazo, depois título A–Z', cliente: 'Cliente A–Z', titulo: 'Título A–Z' };
@@ -759,12 +770,14 @@
     }
     function atualizarFoco(){
       const b = bucketsFoco();
-      document.getElementById('fcAtras').textContent = b.atrasadas.length;
-      document.getElementById('fcHoje').textContent = b.hoje.length;
-      document.getElementById('fc7').textContent = b['7dias'].length;
-      document.getElementById('fcMes').textContent = b.mes.length;
+      // sem as listas lidas nenhuma vez (a leitura falhou), o traço: zero diria que não há nada atrasado
+      const n = k => (focoLido ? b[k].length : '–');
+      document.getElementById('fcAtras').textContent = n('atrasadas');
+      document.getElementById('fcHoje').textContent = n('hoje');
+      document.getElementById('fc7').textContent = n('7dias');
+      document.getElementById('fcMes').textContent = n('mes');
       document.querySelectorAll('#agFoco .fa-focus-card').forEach(c => { const on = c.dataset.foco === estado.foco; c.classList.toggle('is-active', on); c.setAttribute('aria-pressed', String(on)); });
-      document.querySelector('#agFoco [data-foco="atrasadas"]').classList.toggle('tem', b.atrasadas.length > 0);   // o número vermelho só quando há atrasada
+      document.querySelector('#agFoco [data-foco="atrasadas"]').classList.toggle('tem', focoLido && b.atrasadas.length > 0);   // o número vermelho só quando há atrasada
     }
     const FOCO_LBL = { atrasadas: '⚠ Atrasadas', hoje: 'Vencem hoje', '7dias': 'Próximos 7 dias', mes: 'Este mês' };
     function renderFoco(){
@@ -823,7 +836,7 @@
     // setores e outras pessoas. As consultas vêm sem filtro (até BUSCA_MAX) pra dizer quantos ficaram de fora, e trocar
     // o setor ou o responsável com a busca aberta só redesenha.
     const BUSCA_MAX = 1000;
-    let modoBusca = false, cacheBusca = [], termoBusca = '', buscaTimer = null, buscaCheia = false, buscaVisiveis = [];
+    let modoBusca = false, cacheBusca = [], termoBusca = '', buscaTimer = null, buscaCheia = false, buscaVisiveis = [], buscaFalhou = false;
 
     async function executarBusca(termo){
       const t = termo.replace(/[,()]/g, ' ').trim();
@@ -840,6 +853,8 @@
           .select('*, clientes(nome_principal, nome_fantasia, documento)')
           .in('cliente_id', ids).limit(BUSCA_MAX);
       }
+      // a busca que falhou diz que falhou, e não "nada encontrado" (19/12/2026)
+      buscaFalhou = !!(porTexto.error || cli.error || porCliente.error);
       buscaCheia = (porTexto.data || []).length >= BUSCA_MAX || (porCliente.data || []).length >= BUSCA_MAX;
       const mapa = new Map();
       [...(porTexto.data || []), ...(porCliente.data || [])].forEach(x => mapa.set(x.id, x));
@@ -1233,6 +1248,31 @@
     }
     let semPrazoAberto = null;   // lido do navegador no primeiro desenho
 
+    // ---- a leitura que falhou (19/12/2026): o aviso no lugar do "Nada marcado" e do "Dia zerado" ----
+    // o período da tela (a semana do dia aberto, na visão Dia) e as rotinas já lidos: sem eles, a lista não diz nada do dia
+    function periodoLido(){
+      const [i, f] = rangeAtual().map(ymd);
+      return rotinasLidas && !!cacheRange && cacheRange[0] === i && cacheRange[1] === f;
+    }
+    const CARREGANDO = '<div class="ag-vazio"><span class="spinner"></span> Carregando…</div>';
+    // nunca = o que a tela pede nunca chegou; senão, o que está na tela é da leitura de antes e pode estar desatualizado
+    function avisoDaFalha(nunca, busca = false){
+      const t = busca ? 'Não consegui buscar agora.' : nunca ? 'Não consegui ler a Agenda agora.' : 'Não consegui atualizar a Agenda agora.';
+      const d = busca && !nunca ? 'A lista abaixo pode estar incompleta.' : nunca ? 'A internet ou o sistema não respondeu. Nada se perdeu: tente de novo.' : 'O que está na tela pode estar desatualizado.';
+      return `<div class="ag-falha" role="alert">${IC.alerta}<div class="ag-falha-txt"><b>${t}</b>${d}</div>`
+        + '<button type="button" class="btn btn-primary btn-sm" data-ag-tentar>Tentar de novo</button></div>';
+    }
+    document.getElementById('agConteudo').addEventListener('click', e => {
+      const b = e.target.closest('[data-ag-tentar]');
+      if (!b) return;
+      b.disabled = true; b.textContent = 'Tentando…';
+      if (modoBusca) executarBusca(termoBusca); else recarregarERenderizar();
+    });
+    // a internet voltou, ou a tela voltou pra frente: com uma leitura que falhou, tenta de novo sozinha
+    function tentarDeNovoSozinha(){ if ((falha.periodo || falha.foco) && !lendo && !document.hidden) recarregarSilencioso(); }
+    window.addEventListener('online', tentarDeNovoSozinha);
+    document.addEventListener('visibilitychange', tentarDeNovoSozinha);
+
     function render(){
       const c = document.getElementById('agConteudo');
       // as sem-prazo moram fora do conteúdo (sobrevivem ao innerHTML); na visão Dia entram na coluna da lista
@@ -1241,17 +1281,26 @@
       renderSemPrazo();
       atualizarCabecalho();
       atualizarFoco();
-      if (modoBusca) { c.innerHTML = renderBusca(); wireBusca(); return; }
+      if (modoBusca) {
+        if (buscaFalhou && !cacheBusca.length) { c.innerHTML = avisoDaFalha(true, true); return; }
+        c.innerHTML = (buscaFalhou ? avisoDaFalha(false, true) : '') + renderBusca(); wireBusca(); return;
+      }
       if (estado.foco) {
-        c.innerHTML = renderFoco();
+        // as listas de todas as datas que nunca chegaram: o aviso, e não "Nada aqui"
+        if (!focoLido) { c.innerHTML = lendo || !falha.foco ? CARREGANDO : avisoDaFalha(true); return; }
+        c.innerHTML = (falha.foco ? avisoDaFalha(false) : '') + renderFoco();
         document.getElementById('agFocoLimpar')?.addEventListener('click', () => { estado.foco = null; render(); });
         document.querySelectorAll('[data-bstask]').forEach(el => el.addEventListener('click', () => abrirDetalhe(el.dataset.bstask)));
         wireLote(ordenarLista(bucketsFoco()[estado.foco] || [])); wireOrdem();
         return;
       }
+      // o período da tela que não chegou: "Carregando…" enquanto lê (o filtro que muda antes da primeira leitura também
+      // desenha a tela), e o aviso quando a leitura falhou
+      if (!periodoLido()) { c.innerHTML = lendo || !falha.periodo ? CARREGANDO : avisoDaFalha(true); return; }
       if (estado.view==='dia') c.innerHTML = renderDia();
       else if (estado.view==='semana') c.innerHTML = renderSemana();
       else c.innerHTML = renderMes();
+      if (falha.periodo || falha.foco) c.insertAdjacentHTML('afterbegin', avisoDaFalha(false));
       ligarInteracoes();
       if (estado.view==='dia') { c.querySelector('.ag-dia-col')?.prepend(sp); montarSeuDia(); }
     }
@@ -1619,8 +1668,8 @@
       const el = document.getElementById('sdAtras');
       if (!el) return;
       const pessoa = estado.resp || meuNome();
-      el.hidden = !pessoa;
-      if (!pessoa) { el.innerHTML = ''; return; }
+      el.hidden = !pessoa || !focoLido;
+      if (!pessoa || !focoLido) { el.innerHTML = ''; return; }
       const eu = norm(pessoa) === norm(meuNome());
       const atr = atrasadasDe(pessoa).sort((a, b) => cmpTxt(String(a.prazo), String(b.prazo)) || (PRIO_ORDEM[prioDe(a)] - PRIO_ORDEM[prioDe(b)]));
       const n = atr.length;
@@ -1700,6 +1749,7 @@
     const nTarefas = (n, resto) => (n === 1 ? '1 tarefa ' + resto.replace(/^(\S+)s /, '$1 ') : n + ' tarefas ' + resto);
     function fraseDoDiaAberto(){
       const d = estado.cursor;
+      if (!periodoLido()) return lendo || !falha.periodo ? 'Lendo as tarefas…' : 'Não consegui ler a Agenda agora.';
       if (estado.view === 'semana') {
         const seg = segundaDaSemana(d), ini = ymd(seg), fim = ymd(addDias(seg, 6));
         const n = cacheTarefas.filter(t => t.prazo >= ini && t.prazo <= fim && t.status !== 'concluida' && passaFiltro(t)).length;
@@ -1743,7 +1793,7 @@
     function pintarTira(){
       const el = document.getElementById('agSemana');
       if (!el) return;
-      if (estado.view !== 'dia') { el.hidden = true; el.innerHTML = ''; return; }
+      if (estado.view !== 'dia' || !periodoLido()) { el.hidden = true; el.innerHTML = ''; return; }
       el.hidden = false;
       const dias = diasUteisDaSemana();
       if (diaSemanaISO(estado.cursor) > 5) dias.push(new Date(estado.cursor));
@@ -2390,15 +2440,21 @@
     async function recarregarERenderizar(){
       const c = document.getElementById('agConteudo');
       { const sp = document.getElementById('agSemPrazo'); if (sp && sp.parentElement !== c.parentElement) c.before(sp); } // tira as sem-prazo da coluna antes de limpar
-      c.innerHTML = '<div class="ag-vazio"><span class="spinner"></span> Carregando…</div>';
-      await recarregarCaches();
+      c.innerHTML = CARREGANDO;
+      // o que der errado na leitura vira o aviso da tela, nunca o "Carregando…" pra sempre
+      try { await recarregarCaches(); } catch (e) { falha.periodo = true; }
       render();
     }
     // o que a tela guarda: o período aberto, a faixa de foco (e as atrasadas) e, na visão Dia, os próximos dias
     async function recarregarCaches(){
       const [ini, fim] = rangeAtual();
-      await Promise.all([carregarDados(ini, fim), estado.view === 'dia' ? carregarProxDias() : null, carregarFoco()]);
-      provas = await carregarProvas(supabase, [...cacheTarefas, ...cacheSemPrazo, ...cacheFoco, ...(proxDias.tarefas || []), ...cacheLink, ...cacheBusca]);
+      lendo = true;
+      try {
+        // junto com as tarefas, as obrigações do PGDAS (a etiqueta da Receita precisa delas, e eram lidas só depois)
+        await Promise.all([carregarDados(ini, fim), estado.view === 'dia' ? carregarProxDias().catch(() => {}) : null, carregarFoco(), idsDoPgdas(supabase).catch(() => {})]);
+        // a etiqueta do PGDAS segundo a Receita: sem ela, a Agenda segue igual
+        try { provas = await carregarProvas(supabase, [...cacheTarefas, ...cacheSemPrazo, ...cacheFoco, ...(proxDias.tarefas || []), ...cacheLink, ...cacheBusca]); } catch (e) { /* segue sem as etiquetas novas */ }
+      } finally { lendo = false; }
     }
     // o assistente do escritório concluiu, criou ou desfez tarefas: a agenda se atualiza
     window.addEventListener('mr:tarefas-mudaram', async () => {
@@ -2434,6 +2490,8 @@
 
     // ---- init ----
     (async () => {
+      // as tarefas começam a vir junto com quem entrou: as leituras não dependem do login (o filtro entra ao desenhar)
+      const primeiraLeitura = recarregarCaches().catch(() => { falha.periodo = true; });
       const user = await getCurrentUser();
       usuarioEmail = user?.email || null;
       carregarDestaques();   // as notícias da coluna "Seu dia" chegam por conta própria (a agenda não espera por elas)
@@ -2449,7 +2507,8 @@
         estado.resp = FILTRO_PESSOAL[email];
         document.getElementById('fResp').value = estado.resp;
       }
-      await recarregarERenderizar();
+      await primeiraLeitura;
+      render();
     })();
     document.getElementById('btnLogout').addEventListener('click', signOut);
       // ---------- nova tarefa: formulário único (assets/js/nova-tarefa.js), o mesmo das telas de Tarefas ----------

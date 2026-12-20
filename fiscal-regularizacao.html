@@ -202,8 +202,12 @@
     getCurrentUser().then(u => { if (!u) return; const nome = u.user_metadata?.full_name || (u.email || '').split('@')[0] || 'Usuário'; $('userName').textContent = nome; $('userAvatar').textContent = nome.charAt(0).toUpperCase(); });
     $('btnLogout').onclick = () => signOut();
 
+    // a leitura que falha (19/12/2026): fica o que estava, com o aviso no lugar do "Nenhum caso neste filtro"
+    let leituraFalhou = false;
     async function load() {
-      const { data: regs } = await supabase.from('regularizacoes').select('*').order('total_debitos', { ascending: false });
+      const { data: regs, error: eRegs } = await supabase.from('regularizacoes').select('*').order('total_debitos', { ascending: false });
+      leituraFalhou = !!eRegs;
+      if (eRegs) { render(); return; }
       casos = regs || [];
       const ids = casos.map(c => c.cliente_id);
       if (ids.length) {
@@ -260,7 +264,8 @@
           '<td class="oculta-m">' + (pend ? '<span class="rg-mini p">' + pend + ' pendente(s)</span>' : '') + (feitos ? '<span class="rg-mini ok">' + feitos + ' encaminhado(s)</span>' : '') + '</td>' +
           '<td><select class="rg-status st-caso" data-id="' + c.id + '">' + STATUS.map(s => '<option value="' + s[0] + '"' + (c.status === s[0] ? ' selected' : '') + '>' + s[1] + '</option>').join('') + '</select></td></tr>';
       }).join('');
-      $('rgVazio').hidden = vis.length > 0;
+      $('rgVazio').hidden = vis.length > 0 && !leituraFalhou;
+      $('rgVazio').textContent = leituraFalhou ? (casos.length ? 'Não consegui atualizar a lista agora: ela pode estar desatualizada. Recarregue a página pra tentar de novo.' : 'Não consegui ler os casos agora. Recarregue a página pra tentar de novo.') : 'Nenhum caso neste filtro.';
 
       document.querySelectorAll('.st-caso').forEach(sel => {
         sel.onclick = e => e.stopPropagation();

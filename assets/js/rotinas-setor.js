@@ -153,18 +153,26 @@ export function initRotinasSetor(cfg) {
     await carregar();
   })();
 
+  // a leitura que falha (19/12/2026): fica o que já estava na tela, com o aviso e o "Tentar de novo" — antes a lista
+  // vazia dizia "Nenhuma rotina ainda.", e quem lia podia criar de novo uma rotina que já existe
+  let falhou = false;
   async function carregar() {
-    const { data: rs } = await supabase.from('rotinas_modelo').select('*').eq('setor', SETOR).eq('ativo', true).order('nome');
-    rotinas = (rs || []).map(r => ({ ...r, avulsa: false }));
-    const ids = rotinas.map(r => r.id);
-    vinculos = [];
+    const { data: rs, error: e1 } = await supabase.from('rotinas_modelo').select('*').eq('setor', SETOR).eq('ativo', true).order('nome');
+    if (e1) { falhou = true; renderLista(); renderPainel(); return; }
+    const novas = (rs || []).map(r => ({ ...r, avulsa: false }));
+    const ids = novas.map(r => r.id);
+    let novosV = [];
     if (ids.length) {
-      const { data: vs } = await supabase.from('tarefas_recorrentes').select('*, clientes(nome_principal)').in('modelo_id', ids).eq('ativo', true);
-      vinculos = vs || [];
+      const { data: vs, error: e2 } = await supabase.from('tarefas_recorrentes').select('*, clientes(nome_principal)').in('modelo_id', ids).eq('ativo', true);
+      if (e2) { falhou = true; renderLista(); renderPainel(); return; }
+      novosV = vs || [];
     }
     // regras do setor sem rotina (criadas pela Nova tarefa ou pela Análise fiscal): agrupadas pelo título, como rotinas
     // "avulsas"; o rótulo diz de onde vieram (origem 'analise' em todas = da Análise fiscal)
-    const { data: soltas } = await supabase.from('tarefas_recorrentes').select('*, clientes(nome_principal)').eq('setor', SETOR).is('modelo_id', null).eq('ativo', true);
+    const { data: soltas, error: e3 } = await supabase.from('tarefas_recorrentes').select('*, clientes(nome_principal)').eq('setor', SETOR).is('modelo_id', null).eq('ativo', true);
+    if (e3) { falhou = true; renderLista(); renderPainel(); return; }
+    falhou = false;
+    rotinas = novas; vinculos = novosV;
     const porTitulo = {};
     (soltas || []).forEach(v => { (porTitulo[v.titulo] = porTitulo[v.titulo] || []).push(v); });
     Object.entries(porTitulo).forEach(([titulo, vs]) => {
@@ -183,11 +191,15 @@ export function initRotinasSetor(cfg) {
   }
 
   function renderLista() {
-    $('rvRotinas').innerHTML = rotinas.length ? rotinas.map(r => {
+    const aviso = falhou ? `<div class="rv-vazio" role="alert" style="color:var(--err)">${rotinas.length ? 'Não consegui atualizar a lista agora: ela pode estar desatualizada.' : 'Não consegui ler as tarefas recorrentes agora.'}`
+      + ' <button type="button" class="btn btn-ghost btn-sm" data-rv-tentar style="margin-top:6px">Tentar de novo</button></div>' : '';
+    $('rvRotinas').innerHTML = aviso + (rotinas.length ? rotinas.map(r => {
       const n = vinculos.filter(v => v.modelo_id === r.id).length;
       return `<button class="rv-item ${r.id === sel ? 'on' : ''}" data-r="${esc(r.id)}"><span>${esc(r.nome)}${r.avulsa ? ` <span class="dim" style="font-size:11px">· ${r.daAnalise ? 'da Análise fiscal' : 'criada pela Nova tarefa'}</span>` : ''}</span><span class="n">${n}</span></button>`;
-    }).join('') : '<div class="rv-vazio">Nenhuma rotina ainda.</div>';
+    }).join('') : (falhou ? '' : '<div class="rv-vazio">Nenhuma rotina ainda.</div>'));
     $('rvRotinas').querySelectorAll('[data-r]').forEach(b => b.addEventListener('click', () => { sel = b.dataset.r; marcados = new Set(); renderLista(); renderPainel(); }));
+    const tentar = $('rvRotinas').querySelector('[data-rv-tentar]');
+    if (tentar) tentar.addEventListener('click', () => { tentar.disabled = true; tentar.textContent = 'Tentando…'; carregar(); });
   }
 
   const mes6 = m => ((m + 5) % 12) + 1;
@@ -199,7 +211,7 @@ export function initRotinasSetor(cfg) {
 
   function renderPainel() {
     const r = rotinas.find(x => x.id === sel);
-    if (!r) { $('rvPainel').innerHTML = '<div class="rv-vazio">Escolha uma rotina à esquerda.</div>'; return; }
+    if (!r) { $('rvPainel').innerHTML = `<div class="rv-vazio">${falhou && !rotinas.length ? 'Sem a lista das rotinas, nada a mostrar aqui.' : 'Escolha uma rotina à esquerda.'}</div>`; return; }
     const vs = vinculos.filter(v => v.modelo_id === r.id).sort((a, b) => (a.clientes?.nome_principal || '').localeCompare(b.clientes?.nome_principal || '', 'pt-BR'));
     const n = [...marcados].filter(id => vs.some(v => v.id === id)).length;
     $('rvPainel').innerHTML = `

@@ -815,11 +815,15 @@
     getCurrentUser().then(u => { if (!u) return; usuarioEmail = u.email || ''; const nome = u.user_metadata?.full_name || (u.email || '').split('@')[0] || 'Usuário'; $('userName').textContent = nome; $('userAvatar').textContent = nome.charAt(0).toUpperCase(); });
     $('btnLogout').onclick = () => signOut();
 
+    // a leitura que falha (19/12/2026): fica o que estava, com o aviso no lugar do "Nenhum cliente neste filtro"
+    let leituraFalhou = false;
     async function load() {
-      const [{ data: rows }, { data: prm }] = await Promise.all([
+      const [{ data: rows, error: eCasos }, { data: prm }] = await Promise.all([
         supabase.from('rt_casos').select('*'),
         supabase.from('rt_parametros').select('chave, valor')
       ]);
+      leituraFalhou = !!eCasos;
+      if (eCasos) { render(); return; }
       casos = rows || [];
       (prm || []).forEach(p => {
         if (p.chave === 'aliq_ref_2027' && p.valor) {
@@ -1066,7 +1070,8 @@
             '<option value="por_fora"' + (c.decisao === 'por_fora' ? ' selected' : '') + '>Por fora</option></select></td>' +
           '<td><span class="rt-st">' + escapeHtml(etapaDe(c)) + '</span></td></tr>';
       }).join('');
-      $('rtVazio').hidden = vis.length > 0;
+      $('rtVazio').hidden = vis.length > 0 && !leituraFalhou;
+      $('rtVazio').textContent = leituraFalhou ? (casos.length ? 'Não consegui atualizar a lista agora: ela pode estar desatualizada. Recarregue a página pra tentar de novo.' : 'Não consegui ler os casos agora. Recarregue a página pra tentar de novo.') : 'Nenhum cliente neste filtro.';
       $('rtCkAll').checked = vis.length > 0 && vis.every(c => sel.has(c.id));
 
       document.querySelectorAll('#rtLista tr').forEach(tr => tr.onclick = () => abrirFicha(tr.dataset.id));

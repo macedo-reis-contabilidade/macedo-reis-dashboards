@@ -333,7 +333,20 @@
 
     // ---------- lista ----------
     async function carregarLista(){
-      const { data } = await supabase.from('transicoes').select('*, transicao_empresas(cliente_id)').order('criado_em', { ascending: false });
+      const { data, error } = await supabase.from('transicoes').select('*, transicao_empresas(cliente_id)').order('criado_em', { ascending: false });
+      const vazia = document.getElementById('listaVazia');
+      if (error) {
+        // a leitura que falha (19/12/2026): fica o que já estava na tela, com o aviso e o "Tentar de novo" — antes, a lista
+        // vazia dizia "Nenhuma transição ainda" e convidava a criar uma
+        vazia.setAttribute('role', 'alert');
+        vazia.innerHTML = (transicoes.length ? 'Não consegui atualizar a lista agora: ela pode estar desatualizada.' : 'Não consegui ler as transições agora.')
+          + ' <button type="button" class="btn btn-ghost btn-sm" id="trTentar">Tentar de novo</button>';
+        vazia.style.display = 'block';
+        document.getElementById('trTentar').addEventListener('click', e => { e.currentTarget.disabled = true; carregarLista(); });
+        return;
+      }
+      vazia.removeAttribute('role');
+      vazia.textContent = 'Nenhuma transição ainda — clique em "+ Nova transição" pra inaugurar.';
       transicoes = data || [];
       const ids = transicoes.map(t => t.id);
       let progresso = {};
