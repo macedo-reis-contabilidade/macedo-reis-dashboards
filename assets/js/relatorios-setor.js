@@ -9,6 +9,7 @@
 // =====================================================================
 import { supabase, getCurrentUser, signOut } from './supabase.js';
 import { formatDate, hojeLocal } from './utils.js';
+import { avisoDaLeitura, ouvirTentar } from './leitura-falha.js';
 
 const CSS = `
     .fa-focus { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:22px; }
@@ -97,10 +98,10 @@ export function initRelatoriosSetor(cfg) {
       </div>
 
       <div class="fa-focus">
-        <div class="fa-focus-card"><span class="fc-num" id="statTotal">0</span><span class="fc-lbl">No filtro</span></div>
-        <div class="fa-focus-card fc-ok"><span class="fc-num" id="statOk">0</span><span class="fc-lbl">Concluídas</span></div>
-        <div class="fa-focus-card fc-pend"><span class="fc-num" id="statPend">0</span><span class="fc-lbl">Pendentes</span></div>
-        <div class="fa-focus-card fc-danger"><span class="fc-num" id="statAtr">0</span><span class="fc-lbl">Atrasadas</span></div>
+        <div class="fa-focus-card"><span class="fc-num" id="statTotal">—</span><span class="fc-lbl">No filtro</span></div>
+        <div class="fa-focus-card fc-ok"><span class="fc-num" id="statOk">—</span><span class="fc-lbl">Concluídas</span></div>
+        <div class="fa-focus-card fc-pend"><span class="fc-num" id="statPend">—</span><span class="fc-lbl">Pendentes</span></div>
+        <div class="fa-focus-card fc-danger"><span class="fc-num" id="statAtr">—</span><span class="fc-lbl">Atrasadas</span></div>
       </div>
 
       <div class="toolbar">
@@ -120,6 +121,7 @@ export function initRelatoriosSetor(cfg) {
         </div>
       </div>
 
+      <div id="relFalha"></div>
       <div class="table-wrap">
         <table class="table">
           <thead>
@@ -163,24 +165,40 @@ export function initRelatoriosSetor(cfg) {
     return 'pendente';
   }
 
+  // Todas as tarefas do setor, em lotes de mil (19/12/2026: a consulta de uma vez parava nas mil mais recentes pelo prazo, e
+  // o relatório do Fiscal, com quase 3 mil, ficava sem as competências mais antigas e com os números errados). A leitura que
+  // falha não vira "Nada registrado ainda" (a regra 2f): o aviso com o "Tentar de novo" e os números com o traço.
+  let lidas = false;
+  const relFalha = document.getElementById('relFalha');
+  ouvirTentar(relFalha, () => load());
+  window.addEventListener('online', () => { if (relFalha.innerHTML) load(); });
   async function load() {
-    const { data, error } = await supabase
+    const { data, error } = await supabase.todasLinhas(() => supabase
       .from('tarefas')
       .select('id, titulo, competencia, prazo, concluida_em, concluida_por, cliente_id, clientes(nome_principal)')
       .eq('setor', SETOR)
-      .order('prazo', { ascending: false, nullsFirst: false });
+      .order('prazo', { ascending: false, nullsFirst: false })
+      .order('id'));
 
     if (error) {
-      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--err);padding:40px;">Erro ao carregar: ${esc(error.message)}</td></tr>`;
+      console.error(error);
+      relFalha.innerHTML = avisoDaLeitura('as tarefas do setor', !lidas);
+      if (!lidas) tbody.innerHTML = '';
       return;
     }
+    relFalha.innerHTML = '';
+    lidas = true;
     all = data || [];
     const comps = [...new Set(all.map(t => t.competencia).filter(Boolean))].sort().reverse();
+    const atual = filterCompetencia.value;
+    filterCompetencia.querySelectorAll('option[value]:not([value=""])').forEach(o => o.remove());
     comps.forEach(c => { const o = document.createElement('option'); o.value = c; o.textContent = compLabel(c); filterCompetencia.appendChild(o); });
+    if (atual && comps.includes(atual)) filterCompetencia.value = atual;
     render();
   }
 
   function render() {
+    if (!lidas) return;   // sem a leitura, o aviso fica no lugar
     const busca = searchInput.value.toLowerCase().trim();
     const comp = filterCompetencia.value;
     const sit = filterSituacao.value;

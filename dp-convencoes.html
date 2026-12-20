@@ -36,10 +36,10 @@
       </div>
 
       <div class="fa-focus">
-        <button class="fa-focus-card is-active" data-filtro="todas"><span class="fc-num" id="cTodas">0</span><span class="fc-lbl">Todas</span></button>
-        <button class="fa-focus-card" data-filtro="vigente"><span class="fc-num" id="cVig">0</span><span class="fc-lbl">Vigentes</span></button>
-        <button class="fa-focus-card" data-filtro="vencendo"><span class="fc-num" id="cVenc60">0</span><span class="fc-lbl">Vencem em 60 dias</span></button>
-        <button class="fa-focus-card fc-danger" data-filtro="vencida"><span class="fc-num" id="cVenc">0</span><span class="fc-lbl">Vencidas</span></button>
+        <button class="fa-focus-card is-active" data-filtro="todas"><span class="fc-num" id="cTodas">—</span><span class="fc-lbl">Todas</span></button>
+        <button class="fa-focus-card" data-filtro="vigente"><span class="fc-num" id="cVig">—</span><span class="fc-lbl">Vigentes</span></button>
+        <button class="fa-focus-card" data-filtro="vencendo"><span class="fc-num" id="cVenc60">—</span><span class="fc-lbl">Vencem em 60 dias</span></button>
+        <button class="fa-focus-card fc-danger" data-filtro="vencida"><span class="fc-num" id="cVenc">—</span><span class="fc-lbl">Vencidas</span></button>
       </div>
 
       <div class="toolbar">
@@ -54,6 +54,7 @@
         </div>
       </div>
 
+      <div id="cvFalha"></div>
       <div id="lista">
         <div class="loading-row" style="padding:40px;text-align:center;"><span class="spinner"></span>Carregando convenções…</div>
       </div>
@@ -144,6 +145,7 @@
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
     import { formatDate } from './assets/js/utils.js';
     import { montarAbasDaFolha } from './assets/js/folha-abas.js';
+    import { avisoDaLeitura, ouvirTentar } from './assets/js/leitura-falha.js';
 
     // as abas da Folha (15/12/2026): as convenções ficam dentro da Folha de pagamento, com os recibos dos frios, o 13º e
     // as férias (assets/js/folha-abas.js)
@@ -188,12 +190,25 @@
     searchInput.addEventListener('input', render);
 
     // ---------- carregar / status ----------
+    // A leitura que falha não vira lista vazia (19/12/2026, a regra 2f): o aviso com o "Tentar de novo" e os números com o
+    // traço; o que já estava na tela fica, com o aviso de desatualizado
+    let convLidas = false;
+    const cvFalha = document.getElementById('cvFalha');
+    ouvirTentar(cvFalha, () => carregar());
+    window.addEventListener('online', () => { if (cvFalha.innerHTML) carregar(); });
     async function carregar(){
       const { data, error } = await supabase
         .from('convencoes')
         .select('*, convencao_pisos(*)')
         .order('created_at', { ascending: false });
-      if (error) { elLista.innerHTML = '<div style="text-align:center;color:var(--danger);padding:40px;">Erro ao carregar: ' + error.message + '</div>'; return; }
+      if (error) {
+        console.error(error);
+        cvFalha.innerHTML = avisoDaLeitura('as convenções', !convLidas);
+        if (!convLidas) elLista.innerHTML = '';
+        return;
+      }
+      cvFalha.innerHTML = '';
+      convLidas = true;
       convencoes = data || [];
       render();
     }
@@ -216,6 +231,7 @@
     }
 
     function render(){
+      if (!convLidas) return;   // sem a leitura, o aviso fica no lugar (nunca "nenhuma convenção")
       atualizarFocos();
       const s = searchInput.value.toLowerCase().trim();
       const vis = convencoes.filter(c => {

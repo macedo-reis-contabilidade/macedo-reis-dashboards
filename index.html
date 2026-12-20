@@ -478,7 +478,8 @@
       const [rTs, rRs, rAb] = await Promise.all([
         supabase.from('tarefas').select('setor, responsavel').in('setor', todosSetores).eq('prazo', HOJE).neq('status', 'concluida'),
         supabase.from('rotinas').select('setor, ultima_execucao, responsavel, periodicidade, dia_semana, dia_mes, dia_anual').in('setor', todosSetores).eq('ativo', true),
-        supabase.from('tarefas').select('setor, responsavel').in('setor', todosSetores).neq('status', 'concluida')
+        // as abertas de todos os setores, de mil em mil (20/12/2026): de uma vez, a conta parava nas mil primeiras sem avisar
+        supabase.todasLinhas(() => supabase.from('tarefas').select('setor, responsavel').in('setor', todosSetores).neq('status', 'concluida').order('id'))
       ]);
       const leituraFalhou = !!(rTs.error || rRs.error || rAb.error);
       (rTs.data || []).forEach(t => { if (ehMeu(t.responsavel)) hojePorSetor[t.setor] = (hojePorSetor[t.setor] || 0) + 1; });

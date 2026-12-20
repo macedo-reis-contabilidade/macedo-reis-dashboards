@@ -710,12 +710,16 @@
     // vão ao mesmo tempo (eram uma depois da outra).
     let falha = { periodo: false, foco: false }, lendo = false, rotinasLidas = false, focoLido = false;
     const semRejeitar = q => Promise.resolve(q).then(r => r || { data: null, error: { message: 'sem resposta' } }, e => ({ data: null, error: e || { message: 'falhou' } }));
+    // Todas as linhas, de mil em mil (20/12/2026): o banco entrega no máximo mil por leitura, e o mês já passa disso
+    // (novembro de 2026 teve 985 tarefas com prazo; a visão Mês lê as semanas inteiras): a leitura de uma vez parava
+    // nas mil primeiras sem avisar, e o resto do mês sumia da tela
+    const todas = montar => semRejeitar(supabase.todasLinhas(montar));
     async function carregarDados(ini, fim){
       const iniS = ymd(ini), fimS = ymd(fim);
       const [rT, rR, rS] = await Promise.all([
-        semRejeitar(supabase.from('tarefas').select(CAMPOS_TAREFA).gte('prazo', iniS).lte('prazo', fimS)),
+        todas(() => supabase.from('tarefas').select(CAMPOS_TAREFA).gte('prazo', iniS).lte('prazo', fimS).order('prazo').order('id')),
         semRejeitar(supabase.from('rotinas').select('*').eq('ativo', true)),
-        semRejeitar(supabase.from('tarefas').select(CAMPOS_TAREFA).is('prazo', null).neq('status', 'concluida'))
+        todas(() => supabase.from('tarefas').select(CAMPOS_TAREFA).is('prazo', null).neq('status', 'concluida').order('id'))
       ]);
       if (!rT.error) { cacheTarefas = rT.data || []; cacheRange = [iniS, fimS]; }
       if (!rR.error) { cacheRotinas = rR.data || []; rotinasLidas = true; }
@@ -728,10 +732,10 @@
       const hoje = hojeMeiaNoite();
       const fimMes = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0);
       const lim = ymd(addDias(hoje, 7) > fimMes ? addDias(hoje, 7) : fimMes);
-      const { data, error } = await semRejeitar(supabase.from('tarefas')
+      const { data, error } = await todas(() => supabase.from('tarefas')
         .select(CAMPOS_TAREFA)
         .neq('status', 'concluida').not('prazo', 'is', null).lte('prazo', lim)
-        .order('prazo', { ascending: true }).limit(2000));
+        .order('prazo', { ascending: true }).order('id'));
       if (!error) { cacheFoco = data || []; focoLido = true; }
       falha.foco = !!error;
     }

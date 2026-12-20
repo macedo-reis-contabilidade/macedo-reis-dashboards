@@ -312,6 +312,10 @@
     let encItens = null;   // o que ainda está ligado no escritório (saída): null = conferindo
     let usuarioEmail = null;
 
+    // a lista e o cadastro começam junto com a leitura de quem entrou (20/12/2026: eram uma depois da outra); o cadastro,
+    // que só serve pra escolher a empresa na Nova transição e no Editar, não segura a lista
+    supabase.todosClientes('id, nome_principal, cidade').then(r => { if (r && r.data && (r.data.length || !r.error)) clientes = r.data; }, () => {});
+    const cedoLista = carregarLista();
     (async () => {
       const user = await getCurrentUser();
       usuarioEmail = user?.email || null;
@@ -321,9 +325,7 @@
         document.getElementById('userName').textContent = nome;
         document.getElementById('userAvatar').textContent = nome.charAt(0).toUpperCase();
       }
-      const { data: cl } = await supabase.todosClientes('id, nome_principal, cidade');
-      clientes = cl || [];
-      await carregarLista();
+      await cedoLista;
       const tid = new URLSearchParams(location.search).get('transicao');
       if (tid) abrirDetalhe(tid);
     })();
@@ -351,7 +353,8 @@
       const ids = transicoes.map(t => t.id);
       let progresso = {};
       if (ids.length) {
-        const { data: ts } = await supabase.from('tarefas').select('transicao_id, status').in('transicao_id', ids);
+        // de mil em mil: as tarefas das transições já passam de 300, e a leitura de uma vez para nas mil primeiras
+        const { data: ts } = await supabase.todasLinhas(() => supabase.from('tarefas').select('transicao_id, status').in('transicao_id', ids).order('id'));
         (ts || []).forEach(t => {
           const p = progresso[t.transicao_id] = progresso[t.transicao_id] || { total: 0, feitas: 0 };
           p.total++; if (t.status === 'concluida') p.feitas++;

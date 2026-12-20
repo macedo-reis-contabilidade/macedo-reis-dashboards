@@ -428,19 +428,19 @@
       <!-- etapas: filtram a lista; "Todos" à parte. O "›" é desenho (aria-hidden) -->
       <div class="rt-etapas" id="rtFunil" role="group" aria-label="Etapas da campanha — filtram a lista">
         <div class="rt-et-seq">
-          <button type="button" class="fa-focus-card" data-f="triado" aria-pressed="false"><span class="fc-num" id="fTri">0</span> <span class="fc-lbl">Triado</span></button>
+          <button type="button" class="fa-focus-card" data-f="triado" aria-pressed="false"><span class="fc-num" id="fTri">—</span> <span class="fc-lbl">Triado</span></button>
           <span class="rt-et-sep" aria-hidden="true">›</span>
-          <button type="button" class="fa-focus-card" data-f="validado" aria-pressed="false"><span class="fc-num" id="fVal">0</span> <span class="fc-lbl">Perfil validado</span></button>
+          <button type="button" class="fa-focus-card" data-f="validado" aria-pressed="false"><span class="fc-num" id="fVal">—</span> <span class="fc-lbl">Perfil validado</span></button>
           <span class="rt-et-sep" aria-hidden="true">›</span>
-          <button type="button" class="fa-focus-card" data-f="simulado" aria-pressed="false"><span class="fc-num" id="fSim">0</span> <span class="fc-lbl">Simulado</span></button>
+          <button type="button" class="fa-focus-card" data-f="simulado" aria-pressed="false"><span class="fc-num" id="fSim">—</span> <span class="fc-lbl">Simulado</span></button>
           <span class="rt-et-sep" aria-hidden="true">›</span>
-          <button type="button" class="fa-focus-card" data-f="decidido" aria-pressed="false"><span class="fc-num" id="fDec">0</span> <span class="fc-lbl">Decidido</span></button>
+          <button type="button" class="fa-focus-card" data-f="decidido" aria-pressed="false"><span class="fc-num" id="fDec">—</span> <span class="fc-lbl">Decidido</span></button>
           <span class="rt-et-sep" aria-hidden="true">›</span>
-          <button type="button" class="fa-focus-card" data-f="comunicado" aria-pressed="false"><span class="fc-num" id="fCom">0</span> <span class="fc-lbl">Comunicado</span></button>
+          <button type="button" class="fa-focus-card" data-f="comunicado" aria-pressed="false"><span class="fc-num" id="fCom">—</span> <span class="fc-lbl">Comunicado</span></button>
           <span class="rt-et-sep" aria-hidden="true">›</span>
-          <button type="button" class="fa-focus-card" data-f="opcao_registrada" aria-pressed="false"><span class="fc-num" id="fOpc">0</span> <span class="fc-lbl">Por fora registrada</span></button>
+          <button type="button" class="fa-focus-card" data-f="opcao_registrada" aria-pressed="false"><span class="fc-num" id="fOpc">—</span> <span class="fc-lbl">Por fora registrada</span></button>
         </div>
-        <button type="button" class="fa-focus-card rt-et-todos is-active" data-f="todos" aria-pressed="true"><span class="fc-num" id="fTod">0</span> <span class="fc-lbl">Todos</span></button>
+        <button type="button" class="fa-focus-card rt-et-todos is-active" data-f="todos" aria-pressed="true"><span class="fc-num" id="fTod">—</span> <span class="fc-lbl">Todos</span></button>
       </div>
 
       <div class="rt-filtros">
@@ -1028,6 +1028,11 @@
       $('fTod').textContent = casos.length;
       // etapa sem ninguém fica mais apagada (não some)
       $('rtFunil').querySelectorAll('.fa-focus-card').forEach(b => b.classList.toggle('is-zero', !(b.dataset.f === 'todos' ? casos.length : cont[b.dataset.f])));
+      // nada lido (a regra 2f, 19/12/2026): os números com o traço e as legendas do painel fora — nunca "0 sem decisão"
+      if (leituraFalhou && !casos.length) {
+        ['fTri', 'fVal', 'fSim', 'fDec', 'fCom', 'fOpc', 'fTod', 'pnPend', 'pnSim'].forEach(id => { $(id).textContent = '—'; });
+        $('pnDecLeg').hidden = true; $('pnQuebra').hidden = true; $('pnSimLeg').hidden = true;
+      }
 
       const vis = casos.filter(c => {
         if (filtroStatus !== 'todos' && c.status !== filtroStatus) return false;

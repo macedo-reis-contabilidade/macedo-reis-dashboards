@@ -217,6 +217,7 @@
     } from './assets/js/jornada-6x1.js';
     import { DIAS, escalasDaEmpresa, garantias, diasDoGrupo, diasPorExtenso } from './assets/js/jornada-escalas.js';
     import { relatorioJornadaPdf } from './assets/js/jornada-6x1-pdf.js';
+    import { avisoDaLeitura, ouvirTentar } from './assets/js/leitura-falha.js';
 
     const $ = id => document.getElementById(id);
     const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -248,28 +249,32 @@
     const naoExiste = e => e && (e.code === '42P01' || e.code === 'PGRST205' || /does not exist|Could not find the table/i.test(e.message || ''));
 
     async function carregar() {
-      const { data: cart, error: eC } = await supabase.from('carteira_info').select('cliente_id, saida').or('saida.is.null,saida.gt.' + hoje);
-      if (eC) throw eC;
-      const naCarteira = new Set((cart || []).filter(c => !c.saida || c.saida > hoje).map(c => String(c.cliente_id)));
+      // as quatro leituras ao mesmo tempo (eram uma depois da outra, 20/12/2026) e os meses do Domínio de mil em mil
+      // (o banco entrega no máximo mil por leitura, e os três meses já passam de 700 linhas)
+      const desde = (() => { const d = new Date(hoje + 'T12:00:00'); d.setMonth(d.getMonth() - 2); return d.toISOString().slice(0, 7); })();
+      const [rc, rj, rm, rp] = await Promise.all([
+        supabase.from('carteira_info').select('cliente_id, saida').or('saida.is.null,saida.gt.' + hoje),
+        supabase.from('dominio_jornadas').select('codigo, cliente_id, jornada, tipo, tipo_escala, semana, min_semana, min_maior_dia, ciclo_dias, ciclo_trabalho, horas_semana, horas_mes, forma, controle, categoria, unidade, empregados, afastados, compensa_sabado, superior, superior_teto, salarios, dados_ate'),
+        // quem tem funcionário no Domínio (o mês mais recente com o número): a lista vale mesmo antes da jornada chegar
+        supabase.todasLinhas(() => supabase.from('dominio_mensal').select('codigo, cliente_id, competencia, funcionarios_ativos').gte('competencia', desde).not('cliente_id', 'is', null).order('codigo').order('competencia')),
+        supabase.from('jornada_planos').select('cliente_id, situacao, escolha, responsavel, simulacao, observacao, conversado_em, definido_em, aditivo_em, esocial_em, atualizado_em, atualizado_por')
+      ]);
+      if (rc.error) throw rc.error;
+      const naCarteira = new Set((rc.data || []).filter(c => !c.saida || c.saida > hoje).map(c => String(c.cliente_id)));
 
       let jornadas = [];
-      const rj = await supabase.from('dominio_jornadas').select('codigo, cliente_id, jornada, tipo, tipo_escala, semana, min_semana, min_maior_dia, ciclo_dias, ciclo_trabalho, horas_semana, horas_mes, forma, controle, categoria, unidade, empregados, afastados, compensa_sabado, superior, superior_teto, salarios, dados_ate');
       if (rj.error) { if (naoExiste(rj.error)) jornadasOk = false; else throw rj.error; } else jornadas = rj.data || [];
       dadosAte = jornadas.reduce((m, j) => (!m || j.dados_ate > m) ? j.dados_ate : m, null);
 
-      // quem tem funcionário no Domínio (o mês mais recente com o número): a lista vale mesmo antes da jornada chegar
-      const desde = (() => { const d = new Date(hoje + 'T12:00:00'); d.setMonth(d.getMonth() - 2); return d.toISOString().slice(0, 7); })();
-      const { data: mensal, error: eM } = await supabase.from('dominio_mensal').select('cliente_id, competencia, funcionarios_ativos').gte('competencia', desde).not('cliente_id', 'is', null);
-      if (eM) throw eM;
+      if (rm.error) throw rm.error;
       const funcMes = new Map();
-      for (const m of mensal || []) {
+      for (const m of rm.data || []) {
         const k = String(m.cliente_id), atual = funcMes.get(k);
         if (m.funcionarios_ativos == null) continue;
         if (!atual || m.competencia > atual.competencia) funcMes.set(k, { competencia: m.competencia, n: m.funcionarios_ativos });
       }
 
       let planos = [];
-      const rp = await supabase.from('jornada_planos').select('cliente_id, situacao, escolha, responsavel, simulacao, observacao, conversado_em, definido_em, aditivo_em, esocial_em, atualizado_em, atualizado_por');
       if (rp.error) { if (naoExiste(rp.error)) planosOk = false; else throw rp.error; } else planos = rp.data || [];
       const planoDe = new Map(planos.map(p => [String(p.cliente_id), p]));
 
@@ -747,15 +752,25 @@
     $('btnLogout').addEventListener('click', signOut);
 
     desenharDatas();
-    try {
-      await carregar();
-      desenharAviso();
-      desenharLista();
-      const p = new URLSearchParams(location.search).get('empresa');
-      if (p && empresas.some(e => e.id === p)) abrir(p);
-    } catch (e) {
-      $('lista').innerHTML = '<tr><td colspan="5" style="color:var(--danger)">Não consegui ler: ' + esc(e.message || e) + '</td></tr>';
+    // a leitura que falha (20/12/2026, a regra 2f): o aviso com o "Tentar de novo" no lugar da lista, os números com o
+    // traço; a internet que volta tenta de novo sozinha
+    let falhou = false, abriuEmpresa = false;
+    async function abrirTela() {
+      try {
+        await carregar();
+        falhou = false;
+        desenharAviso();
+        desenharLista();
+        const p = new URLSearchParams(location.search).get('empresa');
+        if (!abriuEmpresa && p && empresas.some(e => e.id === p)) { abriuEmpresa = true; abrir(p); }
+      } catch (e) {
+        falhou = true;
+        $('lista').innerHTML = '<tr><td colspan="5">' + avisoDaLeitura('as empresas e as jornadas', true) + '</td></tr>';
+      }
     }
+    ouvirTentar($('lista'), abrirTela);
+    window.addEventListener('online', () => { if (falhou) abrirTela(); });
+    abrirTela();
   </script>
 </body>
 </html>

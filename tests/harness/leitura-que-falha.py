@@ -33,6 +33,13 @@ Confere:
  18. a Carteira de clientes: o aviso, e não a tabela vazia;
  19. as rotinas: nas Tarefas de um setor, o aviso na faixa das rotinas de hoje, com a lista das tarefas no lugar; na
      tela só das rotinas (a da direção), o aviso na lista;
+ 20. os Boletos: o mês que não abre não mostra o mês de antes nem "Nenhuma cobrança", o Gerar mês espera a lista, e o
+     cadastro que não vem nunca vira "(cliente removido)";
+ 21 a 26. as Obrigações fiscais, os Alvarás, os Certificados digitais, os Relatórios dos setores (e, com 1.500 tarefas,
+     o relatório lê todas), as Convenções, a Reforma e a Regularização: o aviso e os números com o traço, nunca zero;
+ 27. mais de mil tarefas (o banco entrega no máximo mil por leitura): a Agenda, as Tarefas de um setor e o card de
+     Setores no Painel contam todas, não as mil primeiras;
+ 28. a Escala 6x1: o aviso com o "Tentar de novo" no lugar da lista, e não a mensagem do banco;
 e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -460,6 +467,129 @@ def main():
         p.wait_for_function("() => (document.getElementById('tbody').textContent || '').includes('EMPRESA DO BOLETO')", timeout=8000)
         ok(not p.query_selector('#boFalha .leitura-falha'), '20. com o banco de volta, o cadastro e a grade com o nome')
         p.close()
+
+        # 21 a 26: a tela que não lê diz que não leu, com os números com o traço (nunca zero), e o "Tentar de novo" lê
+        def sem_ler(n, nome, pagina, erro, falha, frase, numeros, depois):
+            q = nova_pagina(b, erro=erro)
+            dialogos = []
+            q.on('dialog', lambda d: (dialogos.append(d.message), d.dismiss()))
+            q.goto(base + pagina)
+            q.wait_for_selector(falha + ' .leitura-falha', timeout=8000)
+            t = texto(q, falha)
+            ok(frase in t, f'{n}. {nome}: o aviso ({t[:60]})')
+            nums = [texto(q, '#' + i) for i in numeros]
+            ok(all(x == '—' for x in nums), f'{n}. os números com o traço, não zero ({nums})')
+            ok(not dialogos, f'{n}. sem a janela de alerta ({dialogos[:1]})')
+            q.evaluate('() => { window.__mockErroTabela = null; }')
+            q.click(falha + ' [data-tentar-leitura]')
+            q.wait_for_function("s => !document.querySelector(s + ' .leitura-falha')", arg=falha, timeout=8000)
+            nums = [texto(q, '#' + i) for i in numeros]
+            ok(all(x != '—' for x in nums) and depois(q), f'{n}. com o banco de volta, o aviso some e os números voltam ({nums})')
+            return q
+
+        print('21. As Obrigações fiscais')
+        q = sem_ler(21, 'Obrigações fiscais', 'fiscal-obrigacoes.html', "{ obrigacoes_fiscais: 'sem rede (teste)' }", '#obFalha',
+                    'Não consegui ler as obrigações e os vínculos agora.', ['qRegras', 'qVinculos', 'qClientes'],
+                    lambda q: q.eval_on_selector('#listaObr', 'el => el.textContent.trim().length > 0'))
+        q.close()
+        q = nova_pagina(b, erro="{ tarefas: 'sem rede (teste)' }")
+        q.goto(base + 'fiscal-obrigacoes.html')
+        q.wait_for_selector('#obFalha .leitura-falha', timeout=8000)
+        ok(texto(q, '#qGeradas') == '—', f'21. sem as tarefas do mês, o aviso, e as geradas com o traço ({texto(q, "#qGeradas")})')
+        q.close()
+
+        print('22. Os Alvarás')
+        q = sem_ler(22, 'Alvarás', 'societario-alvaras.html', "{ alvaras: 'sem rede (teste)' }", '#alFalha',
+                    'Não consegui ler os alvarás agora.', ['cVenc', 'cProx', 'cVig', 'cTodos', 'cBomb'], lambda q: True)
+        q.close()
+
+        print('23. Os Certificados digitais')
+        q = sem_ler(23, 'Certificados', 'societario-certificados.html', "{ certificados_digitais: 'sem rede (teste)' }", '#cdFalha',
+                    'Não consegui ler os certificados agora.', ['cAvisar', 'cProx', 'cVenc', 'cEmDia', 'cTodos'], lambda q: True)
+        q.close()
+
+        print('24. Os Relatórios dos setores')
+        q = sem_ler(24, 'Relatórios', 'fiscal-relatorios.html', "{ tarefas: 'sem rede (teste)' }", '#relFalha',
+                    'Não consegui ler as tarefas do setor agora.', ['statTotal', 'statOk', 'statPend', 'statAtr'],
+                    lambda q: 'Nada registrado' not in texto(q, '#relFalha'))
+        q.close()
+        # mais de mil tarefas: o relatório lê todas, em lotes (antes, parava nas mil de prazo mais recente)
+        q = b.new_page(viewport={'width': 1400, 'height': 900})
+        q.on('pageerror', lambda e: ERROS.append(str(e)))
+        q.add_init_script("""(() => { let db; Object.defineProperty(window, '__mockDb', { configurable: true, get() { return db; }, set(v) { db = v;
+          v.tarefas = Array.from({ length: 1500 }, (_, i) => ({ id: 't' + i, setor: 'fiscal', titulo: 'Tarefa ' + i, competencia: i < 1200 ? '11/2026' : '01/2025',
+            prazo: i < 1200 ? '2026-12-10' : '2025-02-10', concluida_em: '2026-12-01T12:00:00Z', concluida_por: 'Thalia', cliente_id: null })); } }); })();""")
+        q.goto(base + 'fiscal-relatorios.html')
+        q.wait_for_function("() => document.getElementById('statTotal').textContent === '1500'", timeout=8000)
+        comps = q.eval_on_selector_all('#filterCompetencia option', 'os => os.map(o => o.value)')
+        ok('01/2025' in comps, f'24. com 1.500 tarefas, o relatório lê todas, com as competências antigas ({comps})')
+        q.close()
+
+        print('25. As Convenções')
+        q = sem_ler(25, 'Convenções', 'dp-convencoes.html', "{ convencoes: 'sem rede (teste)' }", '#cvFalha',
+                    'Não consegui ler as convenções agora.', ['cTodas', 'cVig', 'cVenc60', 'cVenc'], lambda q: True)
+        q.close()
+
+        print('26. A Reforma e a Regularização, sem os casos')
+        q = nova_pagina(b, erro="{ rt_casos: 'sem rede (teste)' }")
+        q.goto(base + 'fiscal-reforma.html')
+        q.wait_for_function("() => (document.getElementById('rtVazio').textContent || '').includes('Não consegui ler os casos')", timeout=8000)
+        nums = [texto(q, '#' + i) for i in ('fTri', 'fDec', 'fTod', 'pnPend', 'pnSim')]
+        ok(all(x == '—' for x in nums) and not q.is_visible('#pnDecLeg'), f'26. na Reforma, os números com o traço, nunca "0 sem decisão" ({nums})')
+        q.close()
+        q = nova_pagina(b, erro="{ regularizacoes: 'sem rede (teste)' }")
+        q.goto(base + 'fiscal-regularizacao.html')
+        q.wait_for_function("() => (document.getElementById('rgVazio').textContent || '').includes('Não consegui ler os casos')", timeout=8000)
+        nums = [texto(q, '#' + i) for i in ('fLev', 'fTod')]
+        ok(all(x == '—' for x in nums) and 'R$ 0,00' not in texto(q, '#rgResumo'), f'26. na Regularização, o traço e sem "R$ 0,00 débitos levantados" ({nums})')
+        q.close()
+
+        print('27. Mais de mil tarefas')
+        # 1.200 tarefas abertas do DP pra hoje, do Samuel, além das do mock: o banco falso, como o de verdade, entrega no
+        # máximo mil por leitura (antes, a Agenda, as Tarefas do setor e o card de Setores paravam nas mil primeiras)
+        MUITAS = """(() => { const ant = Object.getOwnPropertyDescriptor(window, '__mockDb'); let db;
+          Object.defineProperty(window, '__mockDb', { configurable: true, get() { return db; }, set(v) { if (ant && ant.set) ant.set(v); db = v;
+            const x = new Date(), h = x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+            for (let i = 0; i < 1200; i++) v.tarefas.push({ id: 'mm' + i, titulo: 'Tarefa em massa ' + i, setor: 'dp', responsavel: 'Samuel', prazo: h,
+              status: 'pendente', prioridade: 'media', cliente_id: null, proposta_id: null, hora: null, transicao_id: null, posicao: 500, clientes: null,
+              concluida_em: null, concluida_por: null, obrigacao_id: null, origem: null });
+          } }); })();"""
+        num = lambda t: int(''.join(c for c in t if c.isdigit()) or 0)
+        q = nova_pagina(b); q.add_init_script(MUITAS)
+        q.goto(base + 'agenda.html')
+        q.wait_for_function("() => /^[0-9]+$/.test((document.getElementById('fcHoje').textContent || '').trim())", timeout=15000)
+        n = num(texto(q, '#fcHoje'))
+        ok(n >= 1202, f'27. a Agenda conta todas as que vencem hoje, não as mil primeiras ({n})')
+        q.wait_for_function("() => /Faltam [0-9]+ tarefas/.test(document.getElementById('agFrase').textContent || '')", timeout=15000)
+        fr = texto(q, '#agFrase')
+        ok(num(fr.split('tarefas')[0]) >= 1202, f'27. e a frase do dia também ("{fr}")')
+        q.close()
+        q = nova_pagina(b); q.add_init_script(MUITAS)
+        q.goto(base + 'dp-tarefas.html')
+        q.wait_for_function("() => /^[0-9]+$/.test((document.getElementById('cHoje') || {}).textContent || '')", timeout=15000)
+        n = num(texto(q, '#cHoje'))
+        ok(n >= 1200, f'27. as Tarefas do DP contam todas as de hoje ({n})')
+        q.close()
+        q = nova_pagina(b); q.add_init_script(MUITAS)
+        q.goto(base + 'index.html')
+        q.wait_for_function("() => /abert/.test(document.querySelector('a.dashboard-card[href=\"setores.html\"] .card-status')?.textContent || '')", timeout=15000)
+        t = texto(q, 'a.dashboard-card[href="setores.html"] .card-status')
+        ok(num(t) >= 1200, f'27. o card de Setores no Painel conta todas as abertas ({t})')
+        q.close()
+
+        print('28. A Escala 6x1')
+        q = nova_pagina(b, erro="{ dominio_mensal: 'sem rede (teste)' }")
+        q.goto(base + 'dp-jornada.html')
+        q.wait_for_selector('#lista .leitura-falha', timeout=8000)
+        t = texto(q, '#lista')
+        ok('Não consegui ler as empresas e as jornadas agora.' in t and 'sem rede' not in t, f'28. o aviso, e não a mensagem do banco ({t[:70]})')
+        nums = [texto(q, '#focos [data-foco="' + f + '"] .fc-num') for f in ('seis', 'horas', 'todas')]
+        ok(all(x == '—' for x in nums), f'28. os números com o traço ({nums})')
+        q.evaluate('() => { window.__mockErroTabela = null; }')
+        q.click('#lista [data-tentar-leitura]')
+        q.wait_for_function("() => !document.querySelector('#lista .leitura-falha')", timeout=8000)
+        ok(texto(q, '#focos [data-foco="todas"] .fc-num').isdigit(), '28. com o banco de volta, a lista e os números')
+        q.close()
         b.close()
     srv.shutdown()
 

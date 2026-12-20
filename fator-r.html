@@ -217,7 +217,7 @@
     // ---------------- dados ----------------
     let empresas = [];                 // fr_empresas ativas + inativas
     const lancPorEmpresa = new Map();  // empresa_id -> Map(competencia -> lancamento)
-    let clientesCache = null;
+    let clientesCache = null, clientesLidos = [];   // o cadastro da "Nova empresa": o cache só com a leitura inteira; o que veio, sempre
 
     // a leitura que falha não vira "Nenhuma empresa cadastrada ainda" nem os zeros dos cards (19/12/2026, a regra 2f): o aviso,
     // com o Tentar de novo; o que já estava na tela fica
@@ -800,12 +800,15 @@
         await carregarTudo(); renderCadastro();
       }));
       if (!clientesCache) {
-        const { data } = await supabase.from('clientes').select('id, nome_principal, documento, data_abertura').order('nome_principal');
-        clientesCache = data || [];
-        el('cadLista').innerHTML = clientesCache.map(c => '<option value="' + (c.nome_principal || '').replace(/"/g, '&quot;') + '">' + (c.documento || '') + '</option>').join('');
+        // o cadastro inteiro, de mil em mil (20/12/2026): de uma vez, a lista parava nas mil primeiras pelo nome, e as
+        // empresas do fim do alfabeto não apareciam pra escolher; a leitura que falha é tentada de novo na próxima vez
+        const { data, error } = await supabase.todosClientes('id, nome_principal, documento, data_abertura');
+        clientesLidos = data || [];
+        if (!error) clientesCache = clientesLidos;
+        el('cadLista').innerHTML = clientesLidos.map(c => '<option value="' + escHtml(c.nome_principal || '') + '">' + escHtml(c.documento || '') + '</option>').join('');
       }
       el('cadBusca').oninput = () => {
-        const c = clientesCache.find(x => x.nome_principal === el('cadBusca').value);
+        const c = clientesLidos.find(x => x.nome_principal === el('cadBusca').value);
         if (c) {
           el('cadNome').value = c.nome_principal || '';
           el('cadDoc').value = c.documento || '';

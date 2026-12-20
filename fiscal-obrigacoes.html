@@ -36,10 +36,10 @@
       </div>
 
       <div class="fa-focus">
-        <div class="fa-focus-card"><span class="fc-num" id="qRegras">0</span><span class="fc-lbl">Regras ativas</span></div>
-        <div class="fa-focus-card"><span class="fc-num" id="qVinculos">0</span><span class="fc-lbl">Vínculos ativos</span></div>
-        <div class="fa-focus-card"><span class="fc-num" id="qClientes">0</span><span class="fc-lbl">Clientes vinculados</span></div>
-        <a href="fiscal-tarefas.html" class="fa-focus-card" style="text-decoration:none;color:inherit;" title="Abrir o módulo Tarefas"><span class="fc-num" id="qGeradas">0</span><span class="fc-lbl">Tarefas geradas no mês →</span></a>
+        <div class="fa-focus-card"><span class="fc-num" id="qRegras">—</span><span class="fc-lbl">Regras ativas</span></div>
+        <div class="fa-focus-card"><span class="fc-num" id="qVinculos">—</span><span class="fc-lbl">Vínculos ativos</span></div>
+        <div class="fa-focus-card"><span class="fc-num" id="qClientes">—</span><span class="fc-lbl">Clientes vinculados</span></div>
+        <a href="fiscal-tarefas.html" class="fa-focus-card" style="text-decoration:none;color:inherit;" title="Abrir o módulo Tarefas"><span class="fc-num" id="qGeradas">—</span><span class="fc-lbl">Tarefas geradas no mês →</span></a>
       </div>
 
       <div class="obr-toolbar">
@@ -58,6 +58,7 @@
         <button class="btn btn-primary" id="btnGerar">Gerar rotinas do mês</button>
       </div>
 
+      <div id="obFalha"></div>
       <div id="listaObr">Carregando…</div>
 
     </main>
@@ -329,6 +330,7 @@
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
     import { vincularObrigacoes, pessoaDaEquipe, alterarTarefas, desfazerAlteracao, tarefaDaObrigacao } from './assets/js/tarefas-acoes.js';
     import { saiuDaEquipe } from './assets/js/equipe.js';
+    import { avisoDaLeitura, ouvirTentar } from './assets/js/leitura-falha.js';
 
     const user = await getCurrentUser();
     if (user) { const nome = user.user_metadata?.full_name || user.email?.split('@')[0] || 'Usuário'; const el = document.getElementById('userName'); if (el) el.textContent = nome; const av = document.getElementById('userAvatar'); if (av) av.textContent = nome.charAt(0).toUpperCase(); }
@@ -349,33 +351,52 @@
     const hoje = new Date();
     document.getElementById('mesRef').value = hoje.getFullYear() + '-' + pad(hoje.getMonth() + 1);
 
+    // A leitura que falha não vira lista vazia (19/12/2026, a regra 2f): sem as obrigações, os vínculos ou as tarefas do mês,
+    // o aviso com o "Tentar de novo" (os números com o traço); o que já estava na tela fica, com o aviso de desatualizado
+    let obrLidas = false;
+    const obFalha = document.getElementById('obFalha');
+    function falhou(oque){
+      if (obrLidas) { obFalha.innerHTML = avisoDaLeitura(oque, false); return; }
+      obFalha.innerHTML = avisoDaLeitura(oque, true);
+      document.getElementById('listaObr').innerHTML = '';
+    }
+    ouvirTentar(obFalha, () => carregar());
+    window.addEventListener('online', () => { if (obFalha.innerHTML) carregar(); });
+
     async function carregar(){
       // as tarefas do mês (o que já foi feito) vêm junto com as obrigações e os vínculos (19/12/2026: antes, depois deles)
-      const [{ data: rs, error: e1 }, { data: vs, error: e2 }] = await Promise.all([
+      const [{ data: rs, error: e1 }, { data: vs, error: e2 }, okMes] = await Promise.all([
         supabase.from('obrigacoes_fiscais').select('*').order('nome'),
         // em lotes: o banco entrega no máximo mil linhas por consulta e os vínculos crescem (594 em 30/09/2026)
         supabase.todasLinhas(() => supabase.from('cliente_obrigacoes').select('id, cliente_id, obrigacao_id, responsavel, dia_prazo_override, ativo, clientes(nome_principal)').order('id')),
         carregarStatusMes()
       ]);
-      if (e1 || e2) { document.getElementById('listaObr').textContent = 'Erro ao carregar: ' + (e1 || e2).message; return; }
+      if (e1 || e2 || !okMes) { console.error(e1 || e2 || 'as tarefas do mês'); falhou('as obrigações e os vínculos'); return false; }
+      obFalha.innerHTML = '';
+      obrLidas = true;
       regras = rs || []; vinculos = vs || [];
       atualizarContadores();
       preencherRespList();
       render();
       atualizarGeradas();
+      return true;
     }
 
     // o assistente mudou obrigações das empresas (quem cuida, o dia, desligou — 30/10/2026): a tela recarrega
     window.addEventListener('mr:obrigacoes-mudaram', () => carregar());
 
+    // o que já foi feito no mês; devolve se leu (sem ler, o mês de antes fica: a tela avisa, nunca "tudo pendente")
     async function carregarStatusMes(){
-      statusMes = {};
       const comp = document.getElementById('mesRef').value;
-      if (!comp) return;
-      const { data } = await supabase.todasLinhas(() => supabase.from('tarefas')
+      if (!comp) { statusMes = {}; return true; }
+      const { data, error } = await supabase.todasLinhas(() => supabase.from('tarefas')
         .select('obrigacao_id, cliente_id, status')
         .eq('competencia', comp).not('obrigacao_id', 'is', null).order('id'));
-      (data || []).forEach(t => { statusMes[t.obrigacao_id + '|' + t.cliente_id] = t.status; });
+      if (error) { console.error(error); return false; }
+      const novo = {};
+      (data || []).forEach(t => { novo[t.obrigacao_id + '|' + t.cliente_id] = t.status; });
+      statusMes = novo;
+      return true;
     }
 
     function concluidoNoMes(v){
@@ -411,9 +432,9 @@
     async function atualizarGeradas(){
       const mes = document.getElementById('mesRef').value;
       if (!mes) return;
-      const { count } = await supabase.from('tarefas').select('id', { count: 'exact', head: true })
+      const { count, error } = await supabase.from('tarefas').select('id', { count: 'exact', head: true })
         .eq('competencia', mes).not('obrigacao_id', 'is', null);
-      document.getElementById('qGeradas').textContent = count ?? 0;
+      document.getElementById('qGeradas').textContent = error ? '—' : (count ?? 0);
     }
 
     function chipsDe(r){
@@ -443,6 +464,7 @@
     }
 
     function render(){
+      if (!obrLidas) return;   // sem a leitura, o aviso fica no lugar (nunca a lista vazia)
       visao === 'cliente' ? renderClientes() : renderObrigacoes();
     }
 
@@ -1379,7 +1401,9 @@
     document.getElementById('genConfirmar').addEventListener('click', executarPlano);
     document.getElementById('mesRef').addEventListener('change', async () => {
       atualizarGeradas();
-      await carregarStatusMes();
+      // o mês que não abre: nada das marcas do mês de antes (o aviso, e a lista sai até ler)
+      if (!(await carregarStatusMes())) { statusMes = {}; obrLidas = false; falhou('as tarefas de ' + document.getElementById('mesRef').value.split('-').reverse().join('/')); return; }
+      obFalha.innerHTML = '';
       render();
     });
     document.querySelectorAll('#segFiltro button').forEach(b => b.addEventListener('click', () => {
@@ -1510,8 +1534,8 @@
       { el: '#segFiltro', titulo: 'Foco no que falta', texto: 'Pendentes do mês esconde quem já foi concluído (e os vínculos desligados). A obrigação zerada não some: desce pro grupo ✓ Sem pendência no mês, com o + Vincular cliente à mão. Troque pra Todos pra rever ou reabrir alguém: os feitos aparecem com o ✓ verde.' },
       { el: '#btnGerar', titulo: 'Gerar rotinas do mês', texto: 'Sempre mostra o plano antes: o que vai criar e o que já existe. Nada é criado sem confirmação — e rodar de novo não duplica.' }
     ];
-    carregar().then(() => {
-      if (window.MRTour) MRTour.iniciar(PASSOS_TOUR, 'obrigacoes_v1', new URLSearchParams(location.search).has('tour'), user ? (user.id || user.email) : '');
+    carregar().then(ok => {
+      if (ok && window.MRTour) MRTour.iniciar(PASSOS_TOUR, 'obrigacoes_v1', new URLSearchParams(location.search).has('tour'), user ? (user.id || user.email) : '');
     });
   </script>
 

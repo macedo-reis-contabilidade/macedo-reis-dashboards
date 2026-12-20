@@ -725,9 +725,14 @@ export function initTarefas(userCfg) {
   const oQueSeLe = (fem ? 'as ' : 'os ') + C.item + 's';
   async function carregarTarefas() {
     if (MODO_ROTINAS) return;   // a tela só das rotinas não tem a lista das tarefas (o aviso do assistente, mr:tarefas-mudaram, chega aqui também)
-    let q = supabase.from('tarefas').select('*, clientes(nome_principal)').eq('setor', SETOR);
-    if (C.filtroObrigacaoNull) q = q.is('obrigacao_id', null);
-    const { data, error } = await semRejeitar(q.order('prazo', { ascending: true, nullsFirst: false }));
+    // todas as do setor, de mil em mil (20/12/2026): o banco entrega no máximo mil por leitura, e a lista de uma vez
+    // parava nas mil primeiras pelo prazo, sem avisar — as mais novas sumiam (o DP já tem 742)
+    const montar = () => {
+      let q = supabase.from('tarefas').select('*, clientes(nome_principal)').eq('setor', SETOR);
+      if (C.filtroObrigacaoNull) q = q.is('obrigacao_id', null);
+      return q.order('prazo', { ascending: true, nullsFirst: false }).order('id');
+    };
+    const { data, error } = await semRejeitar(supabase.todasLinhas(montar));
     await esperaQuem;
     if (error) { tarefasFalhou = true; render(); return; }
     tarefasFalhou = false; tarefasLidas = true;

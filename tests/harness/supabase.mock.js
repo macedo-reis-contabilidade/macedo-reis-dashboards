@@ -143,7 +143,15 @@ function q(table){
       console.log('MOCK UPDATE', table, data.length); emitir(table, 'UPDATE', data);
     }
     if (self._del) { data.forEach(r => rows.splice(rows.indexOf(r), 1)); console.log('MOCK DELETE', table, data.length); }
-    return (self._out = { data: self._head ? null : copia(data), error:null, count: data.length });
+    // como o banco de verdade (19/12/2026): a leitura recebe o pedaço do range (o todasLinhas lê em lotes de mil) e, sem
+    // ele, no máximo mil linhas (o max-rows do PostgREST: a consulta de uma vez parava nas mil primeiras sem avisar); o count
+    // é o de todas, e o update e o delete valem pra todas as que casam
+    let pedaco = data;
+    if (!self._ins && !self._patch && !self._del) {
+      if (self._range) pedaco = pedaco.slice(self._range[0], self._range[1] + 1);
+      if (pedaco.length > 1000) pedaco = pedaco.slice(0, 1000);
+    }
+    return (self._out = { data: self._head ? null : copia(pedaco), error:null, count: data.length });
   };
   const chain = new Proxy(self, { get(t, k){
     if (k==='then') return (res, rej) => responder(executar()).then(res, rej);
@@ -178,6 +186,7 @@ function q(table){
       if (termos.length && termos.every(Boolean)) (self._f ||= []).push(['or', termos.map(m => [m[1], m[2], m[3]])]);
       return chain;
     };
+    if (k==='range') return (de, ate) => { self._range = [de, ate]; return chain; };
     if (k==='single' || k==='maybeSingle') return () => { const out = executar(); return responder({ data: out.error ? null : ((out.data || [])[0] ?? null), error: out.error }); };
     return () => chain;
   }});

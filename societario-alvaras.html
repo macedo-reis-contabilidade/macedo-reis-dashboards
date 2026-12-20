@@ -36,14 +36,14 @@
       </div>
 
       <div class="fa-focus">
-        <button class="fa-focus-card fc-danger" data-f="vencidos" aria-pressed="false"><span class="fc-num" id="cVenc">0</span><span class="fc-lbl">Vencidos</span></button>
-        <button class="fa-focus-card" data-f="prox30" aria-pressed="false"><span class="fc-num" id="cProx">0</span><span class="fc-lbl">Vencem em 30 dias</span></button>
-        <button class="fa-focus-card" data-f="vigentes" aria-pressed="false"><span class="fc-num" id="cVig">0</span><span class="fc-lbl">Vigentes</span></button>
-        <button class="fa-focus-card" data-f="renovacao" aria-pressed="false"><span class="fc-num" id="cRenov">0</span><span class="fc-lbl">Em renovação</span></button>
-        <button class="fa-focus-card" data-f="encaminhados" aria-pressed="false"><span class="fc-num" id="cEnc">0</span><span class="fc-lbl">Encaminhados (1ª vez)</span></button>
-        <button class="fa-focus-card" data-f="aconfirmar" aria-pressed="false"><span class="fc-num" id="cAConf">0</span><span class="fc-lbl">A confirmar</span></button>
-        <button class="fa-focus-card is-active" data-f="todos" aria-pressed="true"><span class="fc-num" id="cTodos">0</span><span class="fc-lbl">Todos</span></button>
-        <button class="fa-focus-card fc-bomb" data-f="bombeiros" aria-pressed="false"><span class="fc-num" id="cBomb">0</span><span class="fc-lbl">Bombeiros (só avisar)</span></button>
+        <button class="fa-focus-card fc-danger" data-f="vencidos" aria-pressed="false"><span class="fc-num" id="cVenc">—</span><span class="fc-lbl">Vencidos</span></button>
+        <button class="fa-focus-card" data-f="prox30" aria-pressed="false"><span class="fc-num" id="cProx">—</span><span class="fc-lbl">Vencem em 30 dias</span></button>
+        <button class="fa-focus-card" data-f="vigentes" aria-pressed="false"><span class="fc-num" id="cVig">—</span><span class="fc-lbl">Vigentes</span></button>
+        <button class="fa-focus-card" data-f="renovacao" aria-pressed="false"><span class="fc-num" id="cRenov">—</span><span class="fc-lbl">Em renovação</span></button>
+        <button class="fa-focus-card" data-f="encaminhados" aria-pressed="false"><span class="fc-num" id="cEnc">—</span><span class="fc-lbl">Encaminhados (1ª vez)</span></button>
+        <button class="fa-focus-card" data-f="aconfirmar" aria-pressed="false"><span class="fc-num" id="cAConf">—</span><span class="fc-lbl">A confirmar</span></button>
+        <button class="fa-focus-card is-active" data-f="todos" aria-pressed="true"><span class="fc-num" id="cTodos">—</span><span class="fc-lbl">Todos</span></button>
+        <button class="fa-focus-card fc-bomb" data-f="bombeiros" aria-pressed="false"><span class="fc-num" id="cBomb">—</span><span class="fc-lbl">Bombeiros (só avisar)</span></button>
       </div>
 
       <div class="toolbar">
@@ -58,6 +58,7 @@
       <div id="avisoRep" class="alv-rep-aviso" role="status" hidden></div>
       <div id="notaAba" class="alv-nota" hidden></div>
       <div id="outraAba" class="alv-outra" role="status" hidden></div>
+      <div id="alFalha"></div>
       <div id="lista"></div>
       <div id="vazio" class="empty-state" hidden>Nenhum alvará neste filtro.</div>
     </main>
@@ -191,6 +192,7 @@
     // as abas (11/12/2026, pedido da Adaini): os dos Bombeiros numa aba só deles, fora do Todos e dos outros números do alto,
     // e o primeiro alvará encaminhado (ainda não emitido) na aba Encaminhados (1ª vez)
     import { ehDosBombeiros, STATUS, naAba, contarAbas, etiquetasDaLinha, encaminhado as ehEncaminhado, vencido as estaVencido } from './assets/js/alvaras-abas.js';
+    import { avisoDaLeitura, ouvirTentar } from './assets/js/leitura-falha.js';
 
     const TIPOS = [
       'Alvará de Funcionamento',
@@ -274,12 +276,25 @@
       });
     }
 
+    // A leitura que falha não vira lista vazia (19/12/2026, a regra 2f): o aviso com o "Tentar de novo" e os números com o
+    // traço; o que já estava na tela fica, com o aviso de desatualizado
+    let alvarasLidos = false;
+    const alFalha = document.getElementById('alFalha');
+    ouvirTentar(alFalha, () => carregar());
+    window.addEventListener('online', () => { if (alFalha.innerHTML) carregar(); });
     async function carregar(){
       const { data, error } = await supabase
         .from('alvaras')
         .select('*, clientes(nome_principal)')
         .order('vencimento', { ascending: true, nullsFirst: false });
-      if (error) { elLista.innerHTML = '<p style="color:var(--err);">Erro ao carregar: '+escapeHtml(error.message)+'</p>'; return; }
+      if (error) {
+        console.error(error);
+        alFalha.innerHTML = avisoDaLeitura('os alvarás', !alvarasLidos);
+        if (!alvarasLidos) elLista.innerHTML = '';
+        return false;
+      }
+      alFalha.innerHTML = '';
+      alvarasLidos = true;
       alvaras = data || [];
       dobro = emDobro(alvaras);
       if (filtro === 'repetidos' && !dobro.size) voltarParaTodos();
@@ -343,6 +358,7 @@
     }
 
     function render(){
+      if (!alvarasLidos) return;   // sem a leitura, o aviso fica no lugar (nunca "nenhum alvará")
       const q = searchInput.value.trim().toLowerCase();
       renderAvisoRep();
       renderNotas(q);

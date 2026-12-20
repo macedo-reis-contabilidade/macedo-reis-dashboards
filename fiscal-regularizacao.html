@@ -97,12 +97,12 @@
       <div class="rg-resumo" id="rgResumo"></div>
 
       <div class="fa-focus" id="rgFunil">
-        <button class="fa-focus-card" data-f="levantamento"><span class="fc-num" id="fLev">0</span><span class="fc-lbl">Levantamento</span></button>
-        <button class="fa-focus-card" data-f="apresentado"><span class="fc-num" id="fApr">0</span><span class="fc-lbl">Apresentado</span></button>
-        <button class="fa-focus-card" data-f="aprovado_cliente"><span class="fc-num" id="fAcl">0</span><span class="fc-lbl">Aprovado pelo cliente</span></button>
-        <button class="fa-focus-card" data-f="parcelado"><span class="fc-num" id="fPar">0</span><span class="fc-lbl">Parcelado</span></button>
-        <button class="fa-focus-card" data-f="regularizado"><span class="fc-num" id="fReg">0</span><span class="fc-lbl">Regularizado</span></button>
-        <button class="fa-focus-card is-active" data-f="todos"><span class="fc-num" id="fTod">0</span><span class="fc-lbl">Todos</span></button>
+        <button class="fa-focus-card" data-f="levantamento"><span class="fc-num" id="fLev">—</span><span class="fc-lbl">Levantamento</span></button>
+        <button class="fa-focus-card" data-f="apresentado"><span class="fc-num" id="fApr">—</span><span class="fc-lbl">Apresentado</span></button>
+        <button class="fa-focus-card" data-f="aprovado_cliente"><span class="fc-num" id="fAcl">—</span><span class="fc-lbl">Aprovado pelo cliente</span></button>
+        <button class="fa-focus-card" data-f="parcelado"><span class="fc-num" id="fPar">—</span><span class="fc-lbl">Parcelado</span></button>
+        <button class="fa-focus-card" data-f="regularizado"><span class="fc-num" id="fReg">—</span><span class="fc-lbl">Regularizado</span></button>
+        <button class="fa-focus-card is-active" data-f="todos"><span class="fc-num" id="fTod">—</span><span class="fc-lbl">Todos</span></button>
       </div>
 
       <div class="toolbar">
@@ -246,6 +246,11 @@
       base.forEach(c => { if (cont[c.status] != null) cont[c.status]++; });
       $('fLev').textContent = cont.levantamento; $('fApr').textContent = cont.apresentado; $('fAcl').textContent = cont.aprovado_cliente;
       $('fPar').textContent = cont.parcelado; $('fReg').textContent = cont.regularizado; $('fTod').textContent = base.length;
+      // nada lido (a regra 2f, 19/12/2026): os números com o traço e sem o resumo — nunca "R$ 0,00 débitos levantados"
+      if (leituraFalhou && !casos.length) {
+        ['fLev', 'fApr', 'fAcl', 'fPar', 'fReg', 'fTod'].forEach(id => { $(id).textContent = '—'; });
+        $('rgResumo').innerHTML = '';
+      }
 
       const vis = base.filter(c => {
         if (filtroStatus !== 'todos' && c.status !== filtroStatus) return false;

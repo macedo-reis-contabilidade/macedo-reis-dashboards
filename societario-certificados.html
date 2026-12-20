@@ -41,12 +41,12 @@
       </div>
 
       <div class="fa-focus">
-        <button class="fa-focus-card fc-danger" data-f="avisar"><span class="fc-num" id="cAvisar">0</span><span class="fc-lbl">Avisar agora</span></button>
-        <button class="fa-focus-card" data-f="vence30"><span class="fc-num" id="cProx">0</span><span class="fc-lbl">Vencem em 30 dias</span></button>
-        <button class="fa-focus-card" data-f="vencido"><span class="fc-num" id="cVenc">0</span><span class="fc-lbl">Vencidos</span></button>
-        <button class="fa-focus-card" data-f="emdia"><span class="fc-num" id="cEmDia">0</span><span class="fc-lbl">Em dia</span></button>
-        <button class="fa-focus-card" data-f="parado"><span class="fc-num" id="cParado">0</span><span class="fc-lbl">Não acompanha</span></button>
-        <button class="fa-focus-card" data-f="todos"><span class="fc-num" id="cTodos">0</span><span class="fc-lbl">Todos</span></button>
+        <button class="fa-focus-card fc-danger" data-f="avisar"><span class="fc-num" id="cAvisar">—</span><span class="fc-lbl">Avisar agora</span></button>
+        <button class="fa-focus-card" data-f="vence30"><span class="fc-num" id="cProx">—</span><span class="fc-lbl">Vencem em 30 dias</span></button>
+        <button class="fa-focus-card" data-f="vencido"><span class="fc-num" id="cVenc">—</span><span class="fc-lbl">Vencidos</span></button>
+        <button class="fa-focus-card" data-f="emdia"><span class="fc-num" id="cEmDia">—</span><span class="fc-lbl">Em dia</span></button>
+        <button class="fa-focus-card" data-f="parado"><span class="fc-num" id="cParado">—</span><span class="fc-lbl">Não acompanha</span></button>
+        <button class="fa-focus-card" data-f="todos"><span class="fc-num" id="cTodos">—</span><span class="fc-lbl">Todos</span></button>
       </div>
 
       <div class="toolbar">
@@ -58,6 +58,7 @@
         </div>
       </div>
 
+      <div id="cdFalha"></div>
       <div id="lista"></div>
       <div id="vazio" class="empty-state" hidden>Nenhum certificado neste filtro.</div>
     </main>
@@ -143,6 +144,7 @@
     import { nomePorEmail } from './assets/js/equipe.js';
     import { situacao, etapaDoAviso, prazoEmPalavras, mensagemDoAviso, numeroWhats, ordenar, fmtData, diaDoAviso,
       certificadorasDe, grafiaDaCertificadora, faltaNoCadastro } from './assets/js/certificados.js';
+    import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';
 
     const HOJE = hojeLocal();
     const COLS = 'id, cliente_id, titular, tipo, certificadora, validade, acompanhar, avisado_em, avisado_por, observacao, atualizado_em';
@@ -157,6 +159,9 @@
     function escapeHtml(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m])); }
 
     (async () => {
+      // o cadastro e os certificados começam a vir junto com a leitura de quem entrou (19/12/2026: eram um depois do outro)
+      const cedoCli = carregarClientes();
+      const cedoCerts = lerCerts();
       const user = await getCurrentUser();
       if (user) {
         quem = nomePorEmail(user.email) || user.user_metadata?.full_name || user.email || null;
@@ -164,8 +169,8 @@
         $('userName').textContent = n;
         $('userAvatar').textContent = n.charAt(0).toUpperCase();
       }
-      await carregarClientes();
-      await carregar();
+      await cedoCli;
+      await carregar(cedoCerts);
       const pedido = new URLSearchParams(location.search).get('c');
       if (pedido && certs.some(c => c.id === pedido)) abrirDetalhe(pedido);
     })();
@@ -182,9 +187,22 @@
       ['nCliente', 'dCliente'].forEach(id => { $(id).insertAdjacentHTML('beforeend', opcoes.join('')); });
     }
 
-    async function carregar() {
-      const { data, error } = await supabase.from('certificados_digitais').select(COLS);
-      if (error) { elLista.innerHTML = '<p class="cd-erro">Não consegui carregar os certificados: ' + escapeHtml(error.message) + '</p>'; return; }
+    // A leitura que falha não vira lista vazia (19/12/2026, a regra 2f): o aviso com o "Tentar de novo" e os números com o
+    // traço; o que já estava na tela fica, com o aviso de desatualizado
+    let certsLidos = false;
+    function lerCerts() { return semRejeitar(supabase.from('certificados_digitais').select(COLS)); }
+    ouvirTentar($('cdFalha'), () => carregar());
+    window.addEventListener('online', () => { if ($('cdFalha').innerHTML) carregar(); });
+    async function carregar(lido) {
+      const { data, error } = await (lido || lerCerts());
+      if (error) {
+        console.error(error);
+        $('cdFalha').innerHTML = avisoDaLeitura('os certificados', !certsLidos);
+        if (!certsLidos) { elLista.innerHTML = ''; elVazio.hidden = true; }
+        return;
+      }
+      $('cdFalha').innerHTML = '';
+      certsLidos = true;
       certs = data || [];
       sugerirCertificadoras();
       contar();
@@ -236,6 +254,7 @@
     }
 
     function render() {
+      if (!certsLidos) return;   // sem a leitura, o aviso fica no lugar (nunca "Nenhum certificado")
       const q = busca.value.trim().toLowerCase();
       let itens = certs.filter(noFiltro[filtro] || noFiltro.todos);
       if (q) itens = itens.filter(c => (c.titular + ' ' + nomeEmpresa(c) + ' ' + (c.certificadora || '') + ' ' + (c.observacao || '')).toLowerCase().includes(q));
