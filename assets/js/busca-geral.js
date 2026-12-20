@@ -25,6 +25,7 @@
 import { PAINEIS } from './modulos.js';
 import { lerRecentes, FICHA, textoDoQuando, paginaDe } from './recentes.js';
 import { acharNoCadastro, detalheDoCadastro, nomeDoCadastro, carregarCadastro } from './cliente-cadastro.js';
+import { nomePorEmail } from './equipe.js';
 
 const RAIZ = new URL('../../', import.meta.url);   // a raiz do site (este arquivo mora em assets/js/)
 
@@ -333,7 +334,7 @@ async function fazer(id, ctx) {
   if (id === 'nova-tarefa') {
     try {
       const { abrirNovaTarefa } = await import('./nova-tarefa.js');
-      abrirNovaTarefa({ setor: setorDaPagina(onde().aqui), usuarioEmail: ctx.email || null, historico: 'Tarefa criada pela busca geral.',
+      abrirNovaTarefa({ setor: setorDaPagina(onde().aqui), responsavel: nomePorEmail(ctx.email || ''), usuarioEmail: ctx.email || null, historico: 'Tarefa criada pela busca geral.',
         aoSalvar: async (tipo, n) => {
           avisarFeito(textoDoCriado(tipo, n));
           try { window.dispatchEvent(new CustomEvent('mr:tarefas-mudaram')); } catch (e) { /* segue */ }

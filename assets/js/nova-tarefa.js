@@ -212,6 +212,8 @@ function fechar() { if (el) el.classList.remove('is-open'); }
  * @param {object} opts
  *   setor        setor pré-selecionado (ex.: 'contabil'); padrão 'geral'
  *   responsaveis lista de nomes pro select; padrão equipe do escritório
+ *   responsavel  quem já vem escolhido (20/12/2026: a Agenda e a busca geral mandam quem entrou, ou a pessoa do filtro);
+ *                fora da lista, ou sem ele, "— ninguém ainda —", como antes
  *   usuarioEmail autor do histórico
  *   historico    texto do histórico da tarefa criada (padrão 'Tarefa cadastrada.')
  *   aoSalvar     async (tipo, quantidade) chamado depois de salvar — 'tarefa' | 'rotina' | 'recorrente'
@@ -219,7 +221,9 @@ function fechar() { if (el) el.classList.remove('is-open'); }
 export function abrirNovaTarefa(opts = {}) {
   montar(); cfg = opts; clis = [];
   const resp = $('ntResp');
-  resp.innerHTML = '<option value="">— ninguém ainda —</option>' + (opts.responsaveis || EQUIPE_PADRAO).map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
+  const nomes = opts.responsaveis || EQUIPE_PADRAO;
+  resp.innerHTML = '<option value="">— ninguém ainda —</option>' + nomes.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
+  resp.value = opts.responsavel && nomes.includes(opts.responsavel) ? opts.responsavel : '';
   ['ntTitulo', 'ntCliBusca', 'ntDesc', 'ntAnual'].forEach(id => $(id).value = '');
   $('ntSetor').value = SETORES.some(([v]) => v === opts.setor) ? opts.setor : 'geral';
   $('ntPrazo').value = ymd(new Date());

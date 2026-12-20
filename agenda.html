@@ -359,9 +359,26 @@
     .ag-lote-barra .btn-sm { height:30px; padding:0 12px; font-size:12px; border-radius:8px; }
     .ag-lote-barra .btn-sm:disabled { opacity:.45; cursor:default; }
 
+    /* anotar uma tarefa (20/12/2026): a linha em cima da lista do dia, alinhada com ela (a coluna da esquerda) */
+    .ag-anotar-linha { display:grid; grid-template-columns:minmax(0,1fr) minmax(300px,384px); gap:28px; margin:0 0 26px; }
+    .ag-anotar-linha[hidden] { display:none; }
+    .ag-anotar { display:flex; align-items:center; gap:14px; min-width:0; min-height:58px; padding:9px 10px 9px 16px; border:1.5px dashed color-mix(in srgb, var(--brand-light) 45%, transparent); border-radius:16px; background:transparent; transition:border-color .15s, background .15s; }
+    .ag-anotar:hover { border-color:var(--brand-light); }
+    .ag-anotar:focus-within { border-style:solid; border-color:var(--brand-light); background:var(--surface); }
+    .ag-anotar-mais { flex:none; width:26px; height:26px; display:grid; place-items:center; border-radius:50%; border:2px solid currentColor; color:var(--brand-light); }
+    .ag-anotar-mais svg { width:13px; height:13px; }
+    .ag-anotar-in { flex:1 1 auto; min-width:0; height:38px; padding:0; border:0; background:transparent; color:var(--text); font:inherit; font-size:15px; font-weight:600; outline:none; }
+    .ag-anotar-in::placeholder { color:var(--text-muted); font-weight:500; opacity:1; }
+    .ag .ag-anotar-in:focus-visible { outline:none; }   /* o foco é a borda da linha inteira (o :focus-within) */
+    .ag-anotar .ag-anotar-ok { flex:none; height:36px; padding:0 16px; font-size:13.5px; border-radius:var(--ag-r); }
+    .ag-anotar-in:placeholder-shown + .ag-anotar-ok { display:none; }
+    .ag-anotar.gravando { opacity:.65; }
+    .ag-card.ag-recem { animation:ag-recem 2s ease-out; }
+    @keyframes ag-recem { 0%, 40% { box-shadow:inset 0 0 0 2px var(--sol); } 100% { box-shadow:inset 0 0 0 2px transparent; } }
+
     @media (max-width:1240px) { .ag-cab { align-items:flex-start; } }
     @media (max-width:860px) {
-      .ag-dia-layout { grid-template-columns:1fr; }
+      .ag-dia-layout, .ag-anotar-linha { grid-template-columns:1fr; }
       .ag-rot-cel { display:flex; }
       .ag-pilulas { margin:0 -40px; padding:0 40px 4px; scroll-padding-inline:40px; }
       #sdRotinas { display:none; }
@@ -382,6 +399,8 @@
       .ag-busca { flex-basis:100%; max-width:none; }
       .ag-toolbar .select { flex:1 1 140px; min-width:0; }
       .ag-dia-col { gap:26px; }
+      .ag-anotar-linha { margin-bottom:22px; }
+      .ag-anotar { gap:10px; padding-left:12px; }
       .ag-foco-card { gap:14px; padding:18px; border-radius:20px; }
       .ag-foco-card .ag-card-titulo { font-size:19px; }
       .ag-subgrade { grid-template-columns:minmax(0,1fr); }
@@ -536,6 +555,16 @@
 
       <div class="ag-semprazo" id="agSemPrazo"></div>
 
+      <!-- anotar uma tarefa (20/12/2026): escreve e o Enter grava no dia aberto (hoje ou depois), da pessoa do filtro de
+           responsável. Fica fora do #agConteudo: o que está digitado e o foco não se perdem quando a lista se redesenha -->
+      <div class="ag-anotar-linha" id="agAnotarLinha" hidden>
+        <form class="ag-anotar" id="agAnotar" novalidate>
+          <span class="ag-anotar-mais" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></span>
+          <input type="text" id="agAnotarTxt" class="ag-anotar-in" maxlength="300" autocomplete="off" enterkeyhint="done" placeholder="Anotar uma tarefa pra hoje" aria-label="Anotar uma tarefa pra hoje">
+          <button type="submit" class="btn btn-primary ag-anotar-ok" id="agAnotarOk">Anotar</button>
+        </form>
+      </div>
+
       <div id="agConteudo">
         <div class="ag-vazio"><span class="spinner"></span> Carregando…</div>
       </div>
@@ -647,7 +676,8 @@
     import { comMaiusculas, saudacaoDaHora } from './assets/js/painel-dia.js';
     import { montarChecklist, rotuloDoProgresso, itensDoChecklist, marcarItem } from './assets/js/checklist.js';
     import { lerNoticias, destaquesPraMim, CAMPOS_LEVES, ROTULO_SETOR, ROTULO_RELEVANCIA, setoresDe, dataCurta, quando } from './assets/js/noticias.js';
-    import { alterarTarefas, desfazerAlteracao, concluirTarefas, desfazerConclusao } from './assets/js/tarefas-acoes.js';
+    import { alterarTarefas, desfazerAlteracao, concluirTarefas, desfazerConclusao, criarTarefasAvulsas, excluirTarefasCriadas } from './assets/js/tarefas-acoes.js';
+    import { textoDoCriado } from './assets/js/busca-geral.js';   // o aviso da tarefa nova criada (20/12/2026)
     import { feriado } from './assets/js/rescisao-datas.js';
     import { linkDaRotina, linkDeFora, linkParaGravar } from './assets/js/rotina-link.js';   // a tela da rotina (01/12/2026)
     import { carregarProvas, idsDoPgdas, textoDoChip, tituloDaProva, textoDaProva, textoDoDas } from './assets/js/receita-prova.js';   // o PGDAS segundo a Receita (09/12/2026)
@@ -1336,6 +1366,7 @@
       renderSemPrazo();
       atualizarCabecalho();
       atualizarFoco();
+      pintarAnotar();
       if (modoBusca) {
         if (buscaFalhou && !cacheBusca.length) { c.innerHTML = avisoDaFalha(true, true); return; }
         c.innerHTML = (buscaFalhou ? avisoDaFalha(false, true) : '') + renderBusca(); wireBusca(); return;
@@ -1357,7 +1388,7 @@
       else c.innerHTML = renderMes();
       if (falha.periodo || falha.foco) c.insertAdjacentHTML('afterbegin', avisoDaFalha(false));
       ligarInteracoes();
-      if (estado.view==='dia') { c.querySelector('.ag-dia-col')?.prepend(sp); montarSeuDia(); }
+      if (estado.view==='dia') { c.querySelector('.ag-dia-col')?.prepend(sp); montarSeuDia(); marcarRecem(c); }
     }
 
     // ===================== O DIA (24/11/2026, a Direção A "Foco", pedido do Samuel) =====================
@@ -2031,6 +2062,70 @@
     const tirarFechadas = () => { cacheFoco = cacheFoco.filter(t => t.status !== 'concluida'); proxDias.tarefas = proxDias.tarefas.filter(t => t.status !== 'concluida'); };
     // depois de desfazer: lê de novo, sem o "Carregando…" (as listas de todas as datas recebem a tarefa de volta)
     async function recarregarSilencioso(){ try { await recarregarCaches(); } catch (e) { /* segue com o que tem */ } render(); }
+
+    // ===================== ANOTAR UMA TAREFA (20/12/2026, nas melhorias que o Samuel pediu) =====================
+    // A linha em cima da lista do dia: escreve e o Enter grava a tarefa no dia aberto (hoje ou depois; no dia que passou a
+    // linha some), da pessoa do filtro de responsável (sem filtro, de quem entrou), no setor do filtro (sem filtro, "geral"),
+    // com a prioridade média, pela regra de tarefas-acoes.js (criarTarefasAvulsas), a mesma da Nova tarefa; a empresa, a
+    // hora e a descrição ficam pro Abrir. Gravada, ela aparece na lista (com o contorno no champanhe, uma vez), o campo fica
+    // vazio e com o foco (pra anotar a próxima) e o aviso de baixo tem o "Desfazer" (que tira a tarefa, se ninguém mexeu).
+    // O campo mora fora do #agConteudo: o que está digitado e o foco não se perdem quando a lista se redesenha.
+    const anotarLinha = document.getElementById('agAnotarLinha'), anotarForm = document.getElementById('agAnotar');
+    const anotarIn = document.getElementById('agAnotarTxt'), anotarOk = document.getElementById('agAnotarOk');
+    let anotando = false, recemAnotada = null;
+    const diaDoAnotar = () => (ymd(estado.cursor) > HOJE_STR ? ymd(estado.cursor) : HOJE_STR);
+    const pessoaDoAnotar = () => estado.resp || meuNome() || null;
+    function quandoDoAnotar(s){
+      if (s === HOJE_STR) return 'hoje';
+      const d = new Date(s + 'T12:00:00');
+      return nomeDoDia(d) === 'amanhã' ? 'amanhã' : DIA_LONGO[d.getDay()] + ', ' + ddmm(s);
+    }
+    const rotuloDoAnotar = () => 'Anotar uma tarefa ' + (outraPessoa() ? doDa(outraPessoa()) + ' ' : '') + 'pra ' + quandoDoAnotar(diaDoAnotar());
+    function pintarAnotar(){
+      const ver = !modoBusca && !estado.foco && estado.view === 'dia' && ymd(estado.cursor) >= HOJE_STR && periodoLido() && !!usuarioEmail;
+      anotarLinha.hidden = !ver;
+      if (!ver) return;
+      const r = rotuloDoAnotar();
+      if (anotarIn.placeholder !== r) { anotarIn.placeholder = r; anotarIn.setAttribute('aria-label', r); }
+    }
+    // a tarefa acabou de ser anotada: o contorno uma vez (sem o movimento, nada)
+    function marcarRecem(c){
+      if (!recemAnotada) return;
+      const el = c.querySelector(`[data-taskid="${CSS.escape(recemAnotada)}"]`);
+      recemAnotada = null;
+      if (el) el.classList.add('ag-recem');
+    }
+    anotarIn.addEventListener('keydown', e => {
+      if (e.key !== 'Escape') return;
+      if (anotarIn.value) { e.preventDefault(); anotarIn.value = ''; } else anotarIn.blur();
+    });
+    anotarForm.addEventListener('submit', async e => {
+      e.preventDefault();
+      const titulo = anotarIn.value.replace(/\s+/g, ' ').trim();
+      if (!titulo || anotando || !usuarioEmail) return;
+      const prazo = diaDoAnotar(), quando = quandoDoAnotar(prazo), responsavel = pessoaDoAnotar();
+      anotando = true; anotarForm.classList.add('gravando'); anotarIn.readOnly = true; anotarOk.disabled = true;
+      let r;
+      try {
+        r = await criarTarefasAvulsas(supabase, { setor: estado.setor || 'geral', titulo, responsavel, prazo, prioridade: 'media',
+          autor: usuarioEmail, historico: 'Tarefa anotada na Agenda.' });
+      } catch (err) { r = { ids: [], erro: err }; }
+      anotando = false; anotarForm.classList.remove('gravando'); anotarIn.readOnly = false; anotarOk.disabled = false;
+      if (r.erro || !r.ids.length) {
+        avisar('Não consegui anotar: ' + erroEmPortugues(r.erro) + '. O texto ficou no campo pra tentar de novo.');
+        return;
+      }
+      if (anotarIn.value.replace(/\s+/g, ' ').trim() === titulo) anotarIn.value = '';   // o que foi digitado durante a gravação fica
+      recemAnotada = r.ids[0];
+      await recarregarSilencioso();
+      const ids = r.ids;
+      avisar('Anotada pra ' + quando + (responsavel && outraPessoa() ? ', na agenda ' + doDa(responsavel) : '') + '.', { desfazer: async () => {
+        const d = await excluirTarefasCriadas(supabase, ids);
+        if (d.erro) throw d.erro;
+        await recarregarSilencioso();
+        avisar(d.excluidas.length ? 'Tirei a tarefa anotada.' : 'Ela já tinha mudado: ficou como está.');
+      } });
+    });
 
     // o dia acabou de ficar zerado por um clique aqui: a carinha do assistente comemora (uma vez por tela), com a sequência.
     // No mesmo recado, o que mais o clique conquistou (20/12/2026): as atrasadas de quem entrou que acabaram e a semana que
@@ -2834,8 +2929,9 @@
       // ---------- nova tarefa: formulário único (assets/js/nova-tarefa.js), o mesmo das telas de Tarefas ----------
     document.getElementById('btnNovaAv').addEventListener('click', async () => {
       const au = await getCurrentUser();
-      abrirNovaTarefa({ setor: 'geral', responsaveis: EQUIPE, usuarioEmail: au?.email || null, historico: 'Tarefa criada pela Agenda.',
-        aoSalvar: async () => { location.reload(); } });
+      // salva, a Agenda lê de novo sem recarregar a página (20/12/2026: antes, location.reload) e o aviso de baixo diz o que entrou
+      abrirNovaTarefa({ setor: 'geral', responsaveis: EQUIPE, responsavel: estado.resp || meuNome() || '', usuarioEmail: au?.email || null, historico: 'Tarefa criada pela Agenda.',
+        aoSalvar: async (tipo, n) => { carregarSequencia(true); await recarregarSilencioso(); avisar(textoDoCriado(tipo, n)); } });
     });
       // ---------- filtros que lembram de você ----------
     {
