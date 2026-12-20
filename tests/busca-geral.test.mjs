@@ -4,7 +4,8 @@
 // Rodar com: node tests/busca-geral.test.mjs
 import { readFileSync, existsSync } from 'node:fs';
 import { catalogoDeTelas, acharTelas, recentesDaBusca, normalizar, TELAS_DO_PAINEL, PALAVRAS, ACOES, acharAcoes, setorDaPagina, textoDoCriado, acaoDeFixar, fixasDaBusca,
-  acharTarefas, linhaDaTarefa, textoDoPrazo, hojeEmBrasilia, MIN_TAREFA, anotarDaBusca, textoDoDia, linhaDoAnotar, textoDoAnotado, MIN_PALAVRAS_ANOTAR } from '../assets/js/busca-geral.js';
+  acharTarefas, linhaDaTarefa, textoDoPrazo, hojeEmBrasilia, MIN_TAREFA, anotarDaBusca, textoDoDia, linhaDoAnotar, textoDoAnotado, MIN_PALAVRAS_ANOTAR,
+  perguntaDaBusca, linhaDaPergunta } from '../assets/js/busca-geral.js';
 import { PAINEIS } from '../assets/js/modulos.js';
 
 const RAIZ = new URL('../', import.meta.url);
@@ -167,6 +168,20 @@ const la = linhaDoAnotar(an, { hoje: H, setor: 'dp', feriado: fer });
 chk('a linha: o título e pra quando, com o feriado e o setor', la.acao === 'anotar' && la.nome === 'Anotar: Ligar pro contador' && la.det === 'uma tarefa sua pra sexta-feira, 25/12, que é feriado, no DP', la);
 chk('no Geral (a Agenda, o Painel), sem o setor; sem a conta dos feriados, sem o feriado', linhaDoAnotar(an, { hoje: H, setor: 'geral' }).det === 'uma tarefa sua pra sexta-feira, 25/12');
 chk('o aviso', textoDoAnotado(an, { hoje: H, feriado: fer }) === 'Anotada pra sexta-feira, 25/12, que é feriado.' && textoDoAnotado({ prazo: H }, { hoje: H }) === 'Anotada pra hoje.');
+
+console.log('perguntar ao assistente daqui (20/12/2026)');
+const pg = t => perguntaDaBusca(t) && perguntaDaBusca(t).pergunta;
+chk('o "?" no fim é pergunta', pg('tem boleto da Adega pra emitir?') === 'tem boleto da Adega pra emitir?' && pg('a DCTF de novembro foi entregue ?') === 'a DCTF de novembro foi entregue ?');
+chk('o começo que pergunta, sem o "?"', ['quais boletos vencem amanhã', 'Quanto falta pagar do empréstimo', 'quantas tarefas a Thalia tem', 'quem cuida da folha', 'quando vence o DAS',
+  'onde fica o relatório do Fator R', 'como troco a senha', 'por que o boleto não saiu', 'porquê ficou atrasada', 'o que tenho pra hoje', 'Cadê a guia do FGTS'].every(t => pg(t) === t));
+chk('o que não é pergunta segue pro anotar', ['ligar pro contador sexta', 'conferir o caixa', 'tem que ligar pro cliente', 'quadro de sócios',
+  'quantidade de notas da Arsenal', 'ondem de serviço', 'comoção'].every(t => pg(t) === null));
+chk('uma palavra só não é pergunta (a busca de "como" acha a Ajuda)', pg('como') === null && pg('quais?') === null && pg('') === null && pg(null) === null);
+chk('espaço a mais some; o texto vai até 500 letras', pg('  quais   boletos?  ') === 'quais boletos?' && pg('quais ' + 'x'.repeat(600)).length === 500);
+const lp = linhaDaPergunta({ pergunta: 'quais boletos vencem amanhã?' });
+chk('a linha', lp.acao === 'perguntar' && lp.nome === 'Perguntar ao assistente: quais boletos vencem amanhã?' && lp.det === 'ele lê o sistema e responde no balão do canto', lp);
+chk('a pergunta comprida, cortada na linha', linhaDaPergunta({ pergunta: 'q'.repeat(90) }).nome.endsWith('q'.repeat(80) + '…'));
+chk('a ação: "assistente" e "perguntar"', ids(acharAcoes('assistente')) === 'assistente' && ids(acharAcoes('perguntar')) === 'assistente' && ids(acharAcoes('ia')) === 'assistente');
 
 console.log(falhas ? `\n${falhas} FALHA(S)` : '\nTudo certo.');
 process.exit(falhas ? 1 : 0);

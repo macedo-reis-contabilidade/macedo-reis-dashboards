@@ -24,6 +24,11 @@
 //     sexta). Vem depois de tudo o que a busca achou e antes da Ajuda: sem nada achado, é a primeira, e o Enter anota.
 //     Enquanto o cadastro e as tarefas estão lendo, ela não aparece (o Enter não anota o nome da empresa que ia aparecer).
 //     Anotada, o aviso embaixo tem o "Abrir" (a tarefa na Agenda) e o "Desfazer" (tira a tarefa que segue pendente).
+//   - perguntar (20/12/2026, perguntaDaBusca): o que tem cara de pergunta (o "?" no fim, ou começa por qual, quais,
+//     quanto, quem, quando, onde, como, por que, o que, cadê) vira a linha "Perguntar ao assistente: …", no lugar do
+//     anotar ("quais boletos vencem amanhã" não é uma tarefa): o Enter abre o balão do assistente na aba dele e manda a
+//     pergunta (o evento "mr:perguntar", que o assistente-escritorio.js atende). E a ação "Perguntar ao assistente", achada
+//     por "assistente" e "perguntar", só abre o balão.
 // As setas andam, o Enter abre (com o Ctrl, em outra aba), o Esc fecha; o clique é um link de verdade (o botão do meio e
 // o Ctrl+clique abrem em outra aba). A busca só lê, fora a tarefa que ela anota; o resto, quem grava é o formulário da
 // tarefa nova. O que vem do banco (o nome da empresa) entra como texto.
@@ -147,6 +152,9 @@ export const ACOES = [
   // o sistema como aplicativo (20/12/2026, aplicativo.js): a janela do navegador pergunta; sem o pedido dele, o aviso diz onde
   // fica o Instalar no menu. Já no aplicativo, não aparece
   { id: 'aplicativo', nome: 'Instalar o sistema como aplicativo', det: 'uma janela própria, com o número das mensagens novas no ícone da barra de tarefas', palavras: 'app aplicativo programa instalar janela icone desktop', href: '' },
+  // o balão do assistente, na aba dele (20/12/2026: o assistente lê o sistema todo; a pergunta digitada aqui vai direto,
+  // perguntaDaBusca)
+  { id: 'assistente', nome: 'Perguntar ao assistente', det: 'ele lê o sistema e responde no balão do canto: boletos, prazos, empresas', palavras: 'assistente perguntar pergunta duvida ia carinha balao', href: '' },
   // só na tela que pode ser fixada (fixarAqui): o nome e o que acontece vêm de acaoDeFixar
   { id: 'fixar', nome: '', det: '', palavras: 'fixar fixa atalho atalhos painel favorito favoritos tirar desafixar soltar', href: '' },
 ];
@@ -268,6 +276,22 @@ export function linhaDoAnotar(a, { hoje, setor = 'geral', feriado = null } = {})
   const fer = typeof feriado === 'function' && feriado(a.prazo);
   const no = NOME_DO_SETOR[setor] ? ', no ' + NOME_DO_SETOR[setor] : '';
   return { acao: 'anotar', nome: 'Anotar: ' + a.titulo, det: 'uma tarefa sua pra ' + textoDoDia(a.prazo, hoje) + (fer ? ', que é feriado' : '') + no };
+}
+// ---------- perguntar ao assistente daqui (20/12/2026) ----------
+// o que tem cara de pergunta vai pro assistente do escritório, no lugar do anotar: o "?" no fim, ou o começo com qual,
+// quais, quanto(s), quem, quando, onde, como, por que, o que ou cadê (sem acento: "porquê", "cadê"). Duas palavras ou mais.
+// { pergunta } (até 500 letras) ou null
+const INICIO_DE_PERGUNTA = /^(qual|quais|quant[oa]s?|quem|quando|onde|aonde|como|por ?que|o ?que|cade)( |$)/;
+export function perguntaDaBusca(digitado) {
+  const texto = String(digitado == null ? '' : digitado).replace(/\s+/g, ' ').trim();
+  if (texto.split(' ').filter(w => /[\p{L}\p{N}]/u.test(w)).length < MIN_PALAVRAS_ANOTAR) return null;
+  if (!/\?$/.test(texto) && !INICIO_DE_PERGUNTA.test(normalizar(texto))) return null;
+  return { pergunta: texto.slice(0, 500) };
+}
+// a linha da busca: "Perguntar ao assistente: quais boletos vencem amanhã?"
+export function linhaDaPergunta(p) {
+  const t = String((p && p.pergunta) || '');
+  return { acao: 'perguntar', nome: 'Perguntar ao assistente: ' + (t.length > 80 ? t.slice(0, 80) + '…' : t), det: 'ele lê o sistema e responde no balão do canto' };
 }
 // o aviso de quando foi anotada
 export function textoDoAnotado(a, { hoje, feriado = null } = {}) {
@@ -526,8 +550,16 @@ function reabrirComErro(ctx, digitado, texto) {
 async function fazer(id, ctx) {
   // o tema e o anotar devolvem o foco pra onde estava; as outras levam o foco pra onde abrem
   const anotar = id === 'anotar' && ui ? { a: ui.anotar, digitado: ui.input.value } : null;
+  const pergunta = id === 'perguntar' && ui && ui.pergunta ? ui.pergunta.pergunta : null;
   fechar(id === 'tema' || id === 'anotar' || id === 'aplicativo');
   if (anotar) { anotarAgora(ctx, anotar.a, anotar.digitado); return; }
+  // a pergunta (ou só o balão, na ação "Perguntar ao assistente"): quem atende é o assistente-escritorio.js
+  if (id === 'perguntar' || id === 'assistente') {
+    const d = { pergunta: pergunta || '' };
+    try { window.dispatchEvent(new CustomEvent('mr:perguntar', { detail: d })); } catch (e) { /* segue */ }
+    if (!d.atendido) avisarFeito('O assistente não abriu nesta tela. Recarregue a tela e tente de novo.');
+    return;
+  }
   if (id === 'tema') { try { (await import('./theme.js')).alternarTema(); } catch (e) { /* sem o tema */ } return; }
   if (id === 'senha') { window.location.href = hrefDaAcao({ id }); return; }
   if (id === 'atrasadas') return pedir('mr:revisar-atrasadas', {}, 'agenda.html');
@@ -678,8 +710,12 @@ function desenhar(ctx) {
   const achou = grupos.reduce((n, g) => n + g.itens.length, 0);
   // anotar (20/12/2026): o texto de duas palavras ou mais vira uma tarefa, depois de tudo o que foi achado; enquanto o
   // cadastro e as tarefas estão lendo, não (o Enter não anota o nome da empresa que ia aparecer)
+  // perguntar (20/12/2026): o que tem cara de pergunta vai pro assistente, no lugar do anotar (sem esperar as leituras:
+  // não grava nada)
   ui.anotar = null;
-  if (temTexto && ctx.email && ctx.supabase && !ctx.lendo && !ctx.lendoTarefas) {
+  ui.pergunta = temTexto && ctx.email ? perguntaDaBusca(q) : null;
+  if (ui.pergunta) grupos.push({ titulo: 'Perguntar', itens: [{ ...linhaDaPergunta(ui.pergunta), href: 'index.html', semLink: true }] });
+  else if (temTexto && ctx.email && ctx.supabase && !ctx.lendo && !ctx.lendoTarefas) {
     const hoje = hojeEmBrasilia();
     ui.anotar = anotarDaBusca(q, hoje);
     if (ui.anotar) grupos.push({ titulo: 'Anotar', itens: [{ ...linhaDoAnotar(ui.anotar, { hoje, setor: setorDaPagina(onde().aqui), feriado: ctx.feriado }), href: 'agenda.html', semLink: true }] });
@@ -736,7 +772,7 @@ function desenhar(ctx) {
     texto = 'Não consegui ler ' + (semEmp && semTar ? 'o cadastro das empresas nem as tarefas' : semEmp ? 'o cadastro das empresas' : 'as tarefas')
       + ' agora: só ' + (semEmp && semTar ? 'as telas' : semEmp ? 'as telas e as tarefas' : 'as telas e as empresas') + '.' + (achou ? '' : ' Nada com esse nome no resto.');
   } else if (!achou) {
-    texto = 'Nenhuma tela, empresa ou tarefa aberta com "' + q.trim().slice(0, 60) + '".' + (ui.anotar ? ' O Enter anota como tarefa sua.' : '');
+    texto = 'Nenhuma tela, empresa ou tarefa aberta com "' + q.trim().slice(0, 60) + '".' + (ui.anotar ? ' O Enter anota como tarefa sua.' : ui.pergunta ? ' O Enter pergunta ao assistente.' : '');
   }
   if (ui.erroAnotar) { if (ui.erroAnotar.q === q) texto = ui.erroAnotar.texto; else ui.erroAnotar = null; }
   ui.nota.textContent = texto;
@@ -748,7 +784,7 @@ function marcar(i, rolar) {
   const ops = ui.lista.querySelectorAll('.bu-op');
   ops.forEach((a, k) => a.setAttribute('aria-selected', k === i ? 'true' : 'false'));
   ui.ativo = i;
-  if (ui.dicaEnter) { const t = ui.itens[i] && ui.itens[i].acao === 'anotar' ? 'Enter anota' : 'Enter abre'; if (ui.dicaEnter.textContent !== t) ui.dicaEnter.textContent = t; }
+  if (ui.dicaEnter) { const ac = ui.itens[i] && ui.itens[i].acao; const t = ac === 'anotar' ? 'Enter anota' : ac === 'perguntar' ? 'Enter pergunta' : 'Enter abre'; if (ui.dicaEnter.textContent !== t) ui.dicaEnter.textContent = t; }
   const a = ops[i];
   if (a) {
     ui.input.setAttribute('aria-activedescendant', a.id);

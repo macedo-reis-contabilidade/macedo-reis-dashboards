@@ -392,6 +392,65 @@ def main():
         ok(p.input_value('#buBusca') == 'mandar o informe amanhã' and 'O texto ficou aqui' in nota, f'a gravação que falha abre a busca de novo, com o texto e o porquê ({nota!r})')
         p.close(); cx.close()
 
+        print('11. Perguntar ao assistente daqui')
+        RESP = """window.__chamadas = []; window.__demora = 0;
+          window.__mockInvoke = async (nome, opts) => { window.__chamadas.push({ nome, body: JSON.parse(JSON.stringify(opts.body || {})) });
+            await new Promise(r => setTimeout(r, window.__demora || 0));
+            const ev = o => 'data: ' + JSON.stringify(o) + '\\n\\n';
+            return { data: ev({ tipo: 'resposta', texto: 'Resposta pra: ' + opts.body.pergunta }), error: null }; };"""
+        cx = contexto(b, erros=erros, antes=RESP)
+        p = abrir(cx, base, 'financeiro-boletos.html')
+        perguntas = lambda: p.evaluate("() => (window.__chamadas || []).filter(c => c.nome === 'assistente').map(c => c.body.pergunta)")
+        # o balão começa na aba do chat da equipe: a pergunta volta pra aba do assistente
+        p.evaluate("() => window.dispatchEvent(new CustomEvent('mr:abrir-aba', { detail: { aba: 'equipe' } }))"); p.wait_for_timeout(300)
+        p.click('.as-acao[data-a="fechar"]') if p.is_visible('.as-acao[data-a="fechar"]') else None
+        p.keyboard.press('Control+k'); p.wait_for_timeout(150)
+        digitar(p, 'quais boletos vencem amanhã?'); p.wait_for_timeout(250)
+        g = grupos(p); o = opcoes(p)
+        ok('Anotar' not in g and g[-2:] == ['Perguntar', 'Ajuda'] and o and o[0][0] == 'Perguntar ao assistente: quais boletos vencem amanhã?' and o[0][2] == 'true',
+           f'a pergunta vai pro assistente, no lugar do anotar, e é a marcada ({g}, {o[:1]})')
+        ok(o and o[0][1] == 'ele lê o sistema e responde no balão do canto', f'com o que acontece ({o[:1]})')
+        nota = p.inner_text('.bu-nota') if p.is_visible('.bu-nota') else ''
+        dica = p.eval_on_selector_all('.bu-pe span', 'els => els.map(e => e.textContent)')
+        ok(nota.endswith('O Enter pergunta ao assistente.') and 'Enter pergunta' in dica, f'a nota e a dica de baixo dizem que o Enter pergunta ({nota!r}, {dica})')
+        p.keyboard.press('Enter')
+        p.wait_for_function("() => (window.__chamadas || []).some(c => c.nome === 'assistente')", timeout=6000)
+        ok(not aberta(p) and perguntas() == ['quais boletos vencem amanhã?'], f'o Enter fecha a busca e manda a pergunta ao assistente ({perguntas()})')
+        p.wait_for_function("() => (document.querySelector('.as-painel:not([hidden]) .as-lista') || {}).innerText && document.querySelector('.as-painel .as-lista').innerText.includes('Resposta pra: quais boletos')", timeout=6000)
+        aba = p.evaluate("() => { const a = document.querySelector('.as-aba[aria-selected=\"true\"]'); return a ? a.dataset.aba : 'assistente'; }")
+        ok(aba == 'assistente', f'o balão abre na aba do assistente, com a resposta ({aba})')
+        # com outra pergunta no ar, a nova fica na caixa, pra mandar depois
+        p.evaluate('() => { window.__demora = 2500; }')
+        p.fill('.as-entrada textarea', 'quantas tarefas eu tenho hoje'); p.press('.as-entrada textarea', 'Enter')
+        p.wait_for_timeout(200)
+        p.keyboard.press('Control+k'); p.wait_for_timeout(150)
+        digitar(p, 'quem cuida da folha da padaria'); p.wait_for_timeout(200)
+        o = opcoes(p)
+        ok(o and o[0][0] == 'Perguntar ao assistente: quem cuida da folha da padaria', f'a pergunta sem o "?" também ({o[:1]})')
+        p.keyboard.press('Enter'); p.wait_for_timeout(300)
+        caixa = p.input_value('.as-entrada textarea')
+        ok(perguntas() == ['quais boletos vencem amanhã?', 'quantas tarefas eu tenho hoje'] and caixa == 'quem cuida da folha da padaria',
+           f'com outra pergunta no ar, a nova fica na caixa, sem mandar ({perguntas()}, {caixa!r})')
+        p.wait_for_timeout(2600)
+        p.evaluate('() => { window.__demora = 0; }')
+        # a ação, achada por "assistente": só abre o balão
+        p.click('.as-acao[data-a="fechar"]') if p.is_visible('.as-acao[data-a="fechar"]') else None
+        p.keyboard.press('Control+k'); p.wait_for_timeout(150)
+        digitar(p, 'assistente'); p.wait_for_timeout(200)
+        o = opcoes(p)
+        acao = [x for x in o if x[0] == 'Perguntar ao assistente']
+        ok(len(acao) == 1, f'a ação "Perguntar ao assistente" ({[x[0] for x in o]})')
+        n0 = len(perguntas())
+        p.click('#buLista .bu-op:has(.bu-n:text-is("Perguntar ao assistente"))'); p.wait_for_timeout(300)
+        ok(not aberta(p) and p.is_visible('.as-painel') and len(perguntas()) == n0, 'a ação abre o balão, sem mandar nada')
+        # "como" sozinho segue achando a Ajuda; "ligar pro contador amanhã" segue anotando
+        p.click('.as-acao[data-a="fechar"]') if p.is_visible('.as-acao[data-a="fechar"]') else None
+        p.keyboard.press('Control+k'); p.wait_for_timeout(150)
+        digitar(p, 'ligar pro contador amanhã'); p.wait_for_timeout(300)
+        ok('Perguntar' not in grupos(p) and 'Anotar' in grupos(p), f'o que não é pergunta segue no anotar ({grupos(p)})')
+        p.keyboard.press('Escape')
+        p.close(); cx.close()
+
         b.close()
     srv.shutdown()
     ok(not erros, 'nenhum erro de JavaScript' + ('' if not erros else ': ' + ' | '.join(erros[:4])))

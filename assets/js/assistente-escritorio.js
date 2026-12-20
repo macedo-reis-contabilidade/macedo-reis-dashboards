@@ -569,6 +569,20 @@ function ligarVida() {
   });
   // a Agenda pede a revisão das atrasadas (o "Revisar com o assistente" da coluna Seu dia): de quem está no filtro, senão
   // de quem entrou. Marca "atendido" pra Agenda não cair na lista dela
+  // a busca geral pergunta (20/12/2026: o Ctrl+K com "quais boletos vencem amanhã?", ou a ação "Perguntar ao assistente"):
+  // o balão abre na aba do assistente e, com a pergunta, manda; com outra no ar, ela fica na caixa, pra mandar depois.
+  // Marca "atendido"
+  window.addEventListener('mr:perguntar', ev => {
+    if (!api || !ev || !ev.detail) return;
+    ev.detail.atendido = true;
+    const p = String(ev.detail.pergunta || '').trim().slice(0, 500);
+    api.mostrarAba('assistente');
+    api.abrir();
+    if (!p) return;
+    if (!api.ocupado) { api.enviar(p); return; }
+    const ta = api.raiz.querySelector('.as-entrada textarea');
+    if (ta) { ta.value = p; ta.dispatchEvent(new Event('input', { bubbles: true })); ta.focus(); }
+  });
   window.addEventListener('mr:revisar-atrasadas', ev => {
     const pessoa = (ev && ev.detail && ev.detail.pessoa) || nomePessoa;
     if (!api || !pessoa) return;
