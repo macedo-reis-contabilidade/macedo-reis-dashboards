@@ -430,6 +430,16 @@
     .ag-wk-item .t { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .ag-wk-item[draggable="true"] { cursor:grab; }
     .ag-wk-item.arrastando { opacity:.45; }
+    /* a tarefa abre no clique (20/12/2026): o realce no hover e no foco; a aberta de um dia que passou, em vermelho */
+    .ag-wk-item[role="button"]:hover { background:var(--fill-2); }
+    .ag-wk-item.atrasada .t { color:var(--err); }
+    .ag-wk-item[role="button"]:focus-visible, .ag-mo-chip[role="button"]:focus-visible, .ag-grade-dia:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+    /* o número do dia, um botão (o teclado chega nele) com a cara do texto de antes */
+    .ag-grade-dia { display:block; background:none; border:0; padding:0; margin:0; font:inherit; color:inherit; text-align:inherit; cursor:pointer; border-radius:6px; }
+    /* as rotinas diárias de hoje, numa linha */
+    .ag-wk-rot, .ag-mo-rot { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--text-dim); font-size:11.5px; font-weight:600; margin-top:6px; }
+    .ag-mo-rot { font-size:10.5px; margin-top:3px; }
+    .ag-wk-rot.on, .ag-mo-rot.on { color:var(--sol); }
     .ag-semana.recebe .ag-wk-col[data-pode] { border-style:dashed; border-color:var(--brand-light); }
     .ag-semana.recebe .ag-wk-col.alvo { border-style:solid; border-color:var(--brand-primary); background:color-mix(in srgb, var(--brand-primary) 18%, var(--surface)); }
 
@@ -443,6 +453,9 @@
     .ag-mo-day { font-family:var(--font-display); font-size:15px; color:var(--text-2); font-weight:600; margin-bottom:4px; }
     .ag-mo-cell.hoje .ag-mo-day { color:var(--text); }
     .ag-mo-chip { display:block; font-size:11px; line-height:1.5; color:var(--text); margin-bottom:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .ag-mo-chip[role="button"] { margin:0 -4px 3px; padding:0 4px; border-radius:5px; }
+    .ag-mo-chip[role="button"]:hover { background:var(--fill-2); }
+    .ag-mo-chip.atrasada { color:var(--err); }
     .ag-mo-chip.feita { opacity:.5; text-decoration:line-through; }
     .ag-mo-mais { font-size:10.5px; color:var(--text-muted); margin-top:2px; }
     @media (max-width:820px){
@@ -909,6 +922,37 @@
     }
     // escritório é seg–sex (fim de semana sem rotina); "adiada pra" manda — a regra é a de rotinas-dia.js
     function rotinasDoDia(d){ return cacheRotinas.filter(r => rotinaDoDia(r, d) && passaFiltro(r)); }
+    // as rotinas na Semana e no Mês (20/12/2026): o dia que passou não tem nenhuma (a feita dele não se sabe: só a
+    // última execução fica guardada); a que não é diária, e a adiada pra este dia, aparece pelo nome; as diárias, só
+    // hoje, numa linha com quantas estão feitas (nos outros dias são as mesmas de todo dia, e escondiam as tarefas)
+    const PERIODO_DA_ROTINA = { semanal: 'semanal', mensal: 'mensal', anual: 'anual' };
+    const ehDiaria = (r, d) => (r.periodicidade || 'diaria') === 'diaria' && r.adiada_para !== ymd(d);
+    function rotinasDaGrade(d){
+      const s = ymd(d);
+      if (s < HOJE_STR) return { eventos: [], diarias: [] };
+      const rs = rotinasDoDia(d);
+      return { eventos: rs.filter(r => !ehDiaria(r, d)), diarias: s === HOJE_STR ? rs.filter(r => ehDiaria(r, d)) : [] };
+    }
+    const tituloDaRotina = (r, d) => (r.adiada_para === ymd(d) ? 'Rotina adiada pra este dia: ' : 'Rotina ' + (PERIODO_DA_ROTINA[r.periodicidade] || 'diária') + ': ') + rotuloRotina(r);
+    // a linha das diárias de hoje: "↻ 1 de 2 rotinas", com os nomes no title
+    function linhaDasDiarias(rs, d, cls){
+      if (!rs.length) return '';
+      const feitas = rs.filter(r => rotinaFeita(r, d)).length;
+      const txt = `${feitas} de ${rs.length} ${rs.length === 1 ? 'rotina' : 'rotinas'}`;
+      const nomes = rs.map(r => rotuloRotina(r) + (rotinaFeita(r, d) ? ' (feita)' : '')).join(', ');
+      return `<div class="${cls}${feitas === rs.length ? ' on' : ''}" title="${escA('Rotinas de hoje: ' + nomes)}">↻ ${txt}</div>`;
+    }
+    // a tarefa na Semana e no Mês abre na janela dela (o resto da caixa do dia abre o dia); a aberta de um dia que
+    // passou vem como atrasada
+    function atributosDaTarefaNaGrade(t, d){
+      const aberta = t.status !== 'concluida', atrasada = aberta && ymd(d) < HOJE_STR;
+      const nome = (t.titulo || '—') + (t.competencia_fiscal ? ' · ' + t.competencia_fiscal : '');
+      return { aberta, atrasada, nome,
+        attrs: ` data-grade-tarefa="${escA(t.id)}" tabindex="0" role="button" aria-label="${escA('Abrir a tarefa: ' + nome + (atrasada ? ' (atrasada)' : aberta ? '' : ' (concluída)'))}" title="${escA((atrasada ? 'Atrasada · ' : '') + nome)}"` };
+    }
+    // abertas primeiro (pela prioridade), as concluídas no fim
+    const ordemNaGrade = (a, b) => ((a.status === 'concluida') - (b.status === 'concluida')) || ((PRIO_ORDEM[norm(a.prioridade)] ?? 1) - (PRIO_ORDEM[norm(b.prioridade)] ?? 1));
+    const botaoDoDiaNaGrade = (d, html) => `<button type="button" class="ag-grade-dia" data-grade-dia="${ymd(d)}" aria-label="${escA('Abrir o dia: ' + DIA_LONGO[d.getDay()] + ', ' + d.getDate() + ' de ' + MES_NOME[d.getMonth()])}">${html}</button>`;
 
     // ---- busca global (todas as datas) ----
     // A busca acha em qualquer data, mas mostra só o que passa no filtro de setor e de responsável (o mesmo
@@ -2339,6 +2383,14 @@
       if (card && !String(window.getSelection ? window.getSelection() : '').trim()) abrirDetalhe(card.dataset.taskid);
     });
     document.getElementById('agSemana').addEventListener('click', ev => { const b = ev.target.closest('[data-sddia]'); if (b) irParaDia(b.dataset.sddia); });
+    // na Semana e no Mês, a tarefa abre pelo teclado também (o Enter e o espaço); o número do dia é um botão de verdade
+    document.getElementById('agConteudo').addEventListener('keydown', ev => {
+      if ((ev.key !== 'Enter' && ev.key !== ' ') || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+      const t = ev.target instanceof Element && ev.target.matches('[data-grade-tarefa]') ? ev.target : null;
+      if (!t) return;
+      ev.preventDefault();
+      abrirDetalhe(t.dataset.gradeTarefa);
+    });
     // os botões da tela vazia (vazio.js, 20/12/2026). Os filtros mudam pelo próprio seletor (o change grava o filtro
     // desta pessoa e lê a sequência de novo), e o foco vai pro controle que mudou: o botão some com a lista nova
     function trocarFiltro(id, v){
@@ -2506,19 +2558,23 @@
       let html = '<div class="ag-semana">';
       for (let i=0;i<7;i++){
         const d = addDias(seg,i);
-        const ts = tarefasDoDia(d), rs = rotinasDoDia(d);
+        const ts = tarefasDoDia(d).sort(ordemNaGrade), { eventos, diarias } = rotinasDaGrade(d);
         const ehHoje = ymd(d)===HOJE_STR;
         html += `<div class="ag-wk-col ${ehHoje?'hoje':''}" data-goto="${ymd(d)}">
-          <div class="ag-wk-head">${DOW[i]}<span class="dnum">${d.getDate()}</span></div>`;
-        ts.sort((a,b)=>(PRIO_ORDEM[norm(a.prioridade)]??1)-(PRIO_ORDEM[norm(b.prioridade)]??1));
-        ts.forEach(t => {
-          // a aberta se arrasta pra outra coluna (20/12/2026): o prazo muda (arrastarProDia); o título inteiro no title
-          const aberta = t.status !== 'concluida', nome = (t.titulo || '—') + (t.competencia_fiscal ? ' · ' + t.competencia_fiscal : '');
-          html += `<div class="ag-wk-item ${classePrio(t.prioridade)} ${aberta?'':'feita'}"${aberta ? ` data-taskid="${escA(t.id)}" draggable="true"` : ''} title="${escA(nome)}">${dot(t.setor)}<span class="t">${esc(t.titulo)||'—'}${t.competencia_fiscal ? ' · ' + esc(t.competencia_fiscal) : ''}</span></div>`;
-        });
-        rs.forEach(r => {
-          html += `<div class="ag-wk-item"><span class="setor-dot" style="background:var(--text-muted);"></span><span class="t">↻ ${esc(rotuloRotina(r))}</span></div>`;
-        });
+          <div class="ag-wk-head">${botaoDoDiaNaGrade(d, `${DOW[i]}<span class="dnum">${d.getDate()}</span>`)}</div>`;
+        const tarefa = t => {
+          // a aberta se arrasta pra outra coluna (20/12/2026): o prazo muda (arrastarProDia); o título inteiro no title;
+          // o clique abre a tarefa, e a do dia que passou vem como atrasada
+          const g = atributosDaTarefaNaGrade(t, d);
+          return `<div class="ag-wk-item ${classePrio(t.prioridade)}${g.aberta ? '' : ' feita'}${g.atrasada ? ' atrasada' : ''}"${g.aberta ? ` data-taskid="${escA(t.id)}" draggable="true"` : ''}${g.attrs}>${dot(t.setor)}<span class="t">${esc(t.titulo)||'—'}${t.competencia_fiscal ? ' · ' + esc(t.competencia_fiscal) : ''}</span></div>`;
+        };
+        html += ts.filter(t => t.status !== 'concluida').map(tarefa).join('');
+        html += eventos.map(r => {
+          const f = ehHoje && rotinaFeita(r, d);
+          return `<div class="ag-wk-item${f ? ' feita' : ''}" data-rotina="${escA(r.id)}" title="${escA(tituloDaRotina(r, d))}"><span class="setor-dot" style="background:var(--text-muted);"></span><span class="t">↻ ${esc(rotuloRotina(r))}</span></div>`;
+        }).join('');
+        html += ts.filter(t => t.status === 'concluida').map(tarefa).join('');
+        html += linhaDasDiarias(diarias, d, 'ag-wk-rot');
         html += `</div>`;
       }
       return html + '</div>';
@@ -2535,15 +2591,23 @@
         const cur = addDias(inicioGrade, i);
         const fora = cur.getMonth() !== d.getMonth();
         const ehHoje = ymd(cur)===HOJE_STR;
-        const ts = tarefasDoDia(cur), rs = rotinasDoDia(cur);
-        const itens = [];
-        ts.sort((a,b)=>(PRIO_ORDEM[norm(a.prioridade)]??1)-(PRIO_ORDEM[norm(b.prioridade)]??1));
-        ts.forEach(t => itens.push({txt:(t.titulo||'—') + (t.competencia_fiscal ? ' · ' + t.competencia_fiscal : ''), setor:t.setor, feita:t.status==='concluida'}));
-        rs.forEach(r => itens.push({txt:'↻ '+rotuloRotina(r), setor:r.setor, feita:false}));
-        let chips = itens.slice(0,3).map(it => `<div class="ag-mo-chip ${it.feita?'feita':''}">${dot(it.setor)} ${esc(it.txt)}</div>`).join('');
+        const ts = tarefasDoDia(cur).sort(ordemNaGrade), { eventos, diarias } = rotinasDaGrade(cur);
+        // as abertas, as rotinas que não são diárias (de hoje em diante) e as concluídas no fim; a tarefa abre no
+        // clique, e a aberta de um dia que passou vem em vermelho (20/12/2026)
+        const tarefa = t => {
+          const g = atributosDaTarefaNaGrade(t, cur);
+          return `<div class="ag-mo-chip${g.aberta ? '' : ' feita'}${g.atrasada ? ' atrasada' : ''}"${g.attrs}>${dot(t.setor)} ${esc(g.nome)}</div>`;
+        };
+        const itens = [
+          ...ts.filter(t => t.status !== 'concluida').map(tarefa),
+          ...eventos.map(r => `<div class="ag-mo-chip${ehHoje && rotinaFeita(r, cur) ? ' feita' : ''}" data-rotina="${escA(r.id)}" title="${escA(tituloDaRotina(r, cur))}">${dot(r.setor)} ${esc('↻ ' + rotuloRotina(r))}</div>`),
+          ...ts.filter(t => t.status === 'concluida').map(tarefa)
+        ];
+        let chips = itens.slice(0,3).join('');
         if (itens.length>3) chips += `<div class="ag-mo-mais">+${itens.length-3} mais</div>`;
+        chips += linhaDasDiarias(diarias, cur, 'ag-mo-rot');
         html += `<div class="ag-mo-cell ${fora?'fora':''} ${ehHoje?'hoje':''}" data-goto="${ymd(cur)}">
-          <div class="ag-mo-day">${cur.getDate()}</div>${chips}</div>`;
+          <div class="ag-mo-day">${botaoDoDiaNaGrade(cur, String(cur.getDate()))}</div>${chips}</div>`;
         if (i>=34 && cur.getMonth()!==d.getMonth() && diaSemanaISO(cur)===7) break;
       }
       return html + '</div>';
@@ -2552,7 +2616,12 @@
     // ---- interações pós-render ----
     // os cliques do dia moram no ouvinte do conteúdo (acima); aqui, o clique nos dias da Semana e do Mês e o arrastar
     function ligarInteracoes(){
-      document.querySelectorAll('[data-goto]').forEach(cel => cel.addEventListener('click', () => irParaDia(cel.dataset.goto)));
+      // na caixa do dia: a tarefa abre na janela dela, o resto abre o dia
+      document.querySelectorAll('[data-goto]').forEach(cel => cel.addEventListener('click', ev => {
+        const t = ev.target.closest('[data-grade-tarefa]');
+        if (t && cel.contains(t)) { abrirDetalhe(t.dataset.gradeTarefa); return; }
+        irParaDia(cel.dataset.goto);
+      }));
       if (estado.view === 'dia' && !estado.foco && !modoBusca) ligarArrastar();
       if (estado.view === 'semana' && !estado.foco && !modoBusca) ligarArrastarSemana();
     }
