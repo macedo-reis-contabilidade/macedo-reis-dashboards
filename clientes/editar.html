@@ -58,6 +58,10 @@
     .stab { padding:9px 16px; font-size:14px; color:var(--text-muted); background:none; border:none; border-bottom:2px solid transparent; margin-bottom:-1px; cursor:pointer; font-family:inherit; }
     .stab:hover { color:var(--brand-pale); }
     .stab.is-active { color:var(--brand-pale); border-bottom-color:var(--brand-primary); font-weight:600; }
+    /* quantas tarefas da empresa estão em aberto, no nome da aba (20/12/2026); em vermelho com alguma atrasada */
+    .stab-n { display:inline-block; min-width:20px; height:20px; padding:0 6px; margin-left:7px; border-radius:999px; background:var(--fill-3); color:var(--text-2); font-size:11.5px; font-weight:700; line-height:20px; text-align:center; vertical-align:1px; }
+    .stab-n[hidden] { display:none; }
+    .stab-n.atr { background:color-mix(in srgb, var(--err) 18%, transparent); color:var(--err); }
 
     /* histórico do cliente */
     .hist-resumo { display:flex; gap:10px; flex-wrap:wrap; margin:4px 0 16px; }
@@ -65,6 +69,10 @@
     .hist-stat b { color:var(--text); font-size:16px; margin-right:4px; }
     .hist-stat-open b { color:var(--text-2); }
     .hist-stat-done b { color:var(--ok); }
+    .hist-stat-atr b { color:var(--err); }
+    .hist-link { color:inherit; text-decoration:none; }
+    .hist-link:hover { color:var(--brand-pale); text-decoration:underline; }
+    .hist-atr { color:var(--err); font-weight:600; }
     .hist-secao { font-size:13px; font-weight:600; color:var(--brand-light); margin:18px 0 8px; }
     .hist-tbl { width:100%; border-collapse:collapse; font-size:13px; }
     .hist-tbl th { text-align:left; color:var(--text-muted); font-size:11px; text-transform:uppercase; letter-spacing:.04em; font-weight:600; padding:8px 10px; border-bottom:1px solid var(--fill-3); }
@@ -144,7 +152,7 @@
 
         <div class="subtabs">
           <button type="button" class="stab is-active" id="tabDados">Dados</button>
-          <button type="button" class="stab" id="tabHistorico">Histórico</button>
+          <button type="button" class="stab" id="tabHistorico">Histórico<span class="stab-n" id="histN" hidden></span></button>
         </div>
 
         <div id="paneDados">
@@ -1736,6 +1744,7 @@
       renderSocios();
       renderContatos();
       mostrarDominio();
+      contarTarefasDaEmpresa();
     }
 
     // ============================================================
@@ -3127,12 +3136,16 @@
     function chipSetor(s){ const i = SETOR_INFO[s] || [s || '—', '#8A93A6', 'var(--fill-2)']; return `<span class="setor-chip" style="color:${i[1]};background:${i[2]};border-color:${i[1]}55;">${i[0]}</span>`; }
     function escH(t){ return String(t == null ? '' : t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 
+    // o título abre a tarefa na Agenda (agenda.html?tarefa=, 20/12/2026: a regra 2d); a aberta com o prazo que passou, em vermelho
+    const linkDaTarefa = t => `<a class="hist-link" href="../agenda.html?tarefa=${encodeURIComponent(t.id)}" title="Abrir a tarefa na Agenda">${escH(t.titulo) || '—'}</a>`;
     function _tabelaHist(arr, concluida){
+      const hoje = hojeLocal();
       const rows = arr.map(t => {
         if (concluida) {
-          return `<tr><td>${escH(t.titulo) || '—'}</td><td>${chipSetor(t.setor)}</td><td>${escH(nomePorEmail(t.concluida_por)) || '—'}</td><td>${fmtH(t.concluida_em)}</td></tr>`;
+          return `<tr><td>${linkDaTarefa(t)}</td><td>${chipSetor(t.setor)}</td><td>${escH(nomePorEmail(t.concluida_por)) || '—'}</td><td>${fmtH(t.concluida_em)}</td></tr>`;
         }
-        return `<tr><td>${escH(t.titulo) || '—'}</td><td>${chipSetor(t.setor)}</td><td>${escH(t.responsavel) || '—'}</td><td>${t.prazo ? fmtH(t.prazo) : '—'}</td></tr>`;
+        const prazo = !t.prazo ? '—' : t.prazo < hoje ? `<span class="hist-atr">${fmtH(t.prazo)} · atrasada</span>` : fmtH(t.prazo);
+        return `<tr><td>${linkDaTarefa(t)}</td><td>${chipSetor(t.setor)}</td><td>${escH(t.responsavel) || '—'}</td><td>${prazo}</td></tr>`;
       }).join('');
       const head = concluida
         ? '<tr><th>Tarefa</th><th>Setor</th><th>Concluída por</th><th>Concluída em</th></tr>'
@@ -3155,6 +3168,24 @@
       document.getElementById('sectionDominio').hidden = !html;
     }
 
+    // quantas tarefas da empresa estão em aberto, no nome da aba Histórico (20/12/2026): visto da aba Dados, sem abrir a
+    // outra. Só o número (duas contagens); a leitura que falha deixa a aba sem o número (nunca zero)
+    function pintarContagem(abertas, atrasadas){
+      const n = document.getElementById('histN'), tab = document.getElementById('tabHistorico');
+      if (!n || !tab) return;
+      n.hidden = !abertas;
+      n.textContent = abertas ? String(abertas) : '';
+      n.classList.toggle('atr', !!atrasadas);
+      const rot = abertas ? `Histórico: ${abertas} ${abertas === 1 ? 'tarefa em aberto' : 'tarefas em aberto'}${atrasadas ? `, ${atrasadas} ${atrasadas === 1 ? 'atrasada' : 'atrasadas'}` : ''}` : '';
+      if (rot) { tab.setAttribute('aria-label', rot); tab.title = rot.replace(/^Histórico: /, ''); } else { tab.removeAttribute('aria-label'); tab.removeAttribute('title'); }
+    }
+    async function contarTarefasDaEmpresa(){
+      const conta = () => supabase.from('tarefas').select('id', { count: 'exact', head: true }).eq('cliente_id', clienteId).neq('status', 'concluida');
+      const [a, b] = await Promise.all([semRejeitar(conta()), semRejeitar(conta().lt('prazo', hojeLocal()))]);
+      if (a.error || b.error || typeof a.count !== 'number') return;
+      pintarContagem(a.count, b.count || 0);
+    }
+
     async function carregarHistorico(){
       const lista = document.getElementById('histLista');
       const resumo = document.getElementById('histResumo');
@@ -3170,10 +3201,13 @@
       const abertas = todas.filter(t => t.status !== 'concluida');
       abertas.sort((a, b) => String(a.prazo || '9999').localeCompare(String(b.prazo || '9999')));
       concl.sort((a, b) => String(b.concluida_em || '').localeCompare(String(a.concluida_em || '')));
+      const hoje = hojeLocal(), atrasadas = abertas.filter(t => t.prazo && t.prazo < hoje).length;
       resumo.innerHTML =
         `<span class="hist-stat"><b>${todas.length}</b> no total</span>` +
         `<span class="hist-stat hist-stat-open"><b>${abertas.length}</b> em aberto</span>` +
-        `<span class="hist-stat hist-stat-done"><b>${concl.length}</b> concluídas</span>`;
+        (atrasadas ? `<span class="hist-stat hist-stat-atr"><b>${atrasadas}</b> ${atrasadas === 1 ? 'atrasada' : 'atrasadas'}</span>` : '') +
+        `<span class="hist-stat hist-stat-done"><b>${concl.length}</b> ${concl.length === 1 ? 'concluída' : 'concluídas'}</span>`;
+      pintarContagem(abertas.length, atrasadas);
       let html = '';
       if (abertas.length) html += '<div class="hist-secao">Em aberto</div>' + _tabelaHist(abertas, false);
       if (concl.length)   html += '<div class="hist-secao">Concluídas</div>' + _tabelaHist(concl, true);
