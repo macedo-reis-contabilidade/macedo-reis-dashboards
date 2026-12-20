@@ -68,6 +68,10 @@
     .ag-wk.sel { border-color:var(--brand-primary); background:color-mix(in srgb, var(--brand-primary) 15%, var(--surface)); }
     .ag-wk.sel .ag-wk-d { color:var(--brand-light); }
     .ag-wk.hoje .ag-wk-d { color:var(--sol); }
+    /* arrastar a tarefa pra outro dia (20/12/2026): enquanto se arrasta, os dias que recebem ficam com a borda tracejada, e o
+       que está embaixo do ponteiro, cheio */
+    .ag-tira.recebe .ag-wk[data-pode] { border-style:dashed; border-color:var(--brand-light); }
+    .ag-tira.recebe .ag-wk.alvo { border-style:solid; border-color:var(--brand-primary); background:color-mix(in srgb, var(--brand-primary) 22%, var(--surface)); }
 
     /* ---------- a barra: navegação, visão, busca, filtros e a tarefa nova ---------- */
     .ag-toolbar { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:30px; }
@@ -402,6 +406,10 @@
     .ag-wk-item { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--text); padding:5px 7px; border-radius:8px; background:var(--fill-1); margin-bottom:4px; border-left:2px solid var(--pc, var(--text-muted)); }
     .ag-wk-item.feita { opacity:.5; text-decoration:line-through; }
     .ag-wk-item .t { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .ag-wk-item[draggable="true"] { cursor:grab; }
+    .ag-wk-item.arrastando { opacity:.45; }
+    .ag-semana.recebe .ag-wk-col[data-pode] { border-style:dashed; border-color:var(--brand-light); }
+    .ag-semana.recebe .ag-wk-col.alvo { border-style:solid; border-color:var(--brand-primary); background:color-mix(in srgb, var(--brand-primary) 18%, var(--surface)); }
 
     /* ---------- MÊS ---------- */
     .ag-mes { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:6px; }
@@ -2219,12 +2227,14 @@
       else if (a === 'voltar-ao-dia') { estado.foco = null; render(); document.querySelector('#agFoco .fa-focus-card')?.focus(); }
     });
 
-    // arrastar: muda a ordem dentro da prioridade e, solta noutra prioridade, muda a prioridade (com o "Desfazer")
+    // arrastar: muda a ordem dentro da prioridade e, solta noutra prioridade, muda a prioridade (com o "Desfazer"); solta num
+    // dos dias da semana lá em cima (20/12/2026), muda o prazo (arrastarProDia) e a ordem da lista fica como estava
     function ligarArrastar(){
       let arrastado = null;
       document.querySelectorAll('.ag-linha[draggable="true"]').forEach(card => {
         card.addEventListener('dragstart', e => {
           arrastado = card; card.classList.add('arrastando');
+          comecarArrasto(card.dataset.taskid, document.getElementById('agSemana'), '.ag-wk[data-sddia]', 'sddia');
           e.dataTransfer.effectAllowed = 'move';
           try { e.dataTransfer.setData('text/plain', card.dataset.taskid); } catch (x) { /* alguns navegadores não deixam */ }
         });
@@ -2237,9 +2247,104 @@
         card.addEventListener('dragend', () => {
           card.classList.remove('arrastando');
           const el = arrastado; arrastado = null;
+          if (acabarArrasto()) return;   // solta num dia: quem redesenha é o arrastarProDia
           if (el && el.closest('.ag-lista[data-prio]')) soltar(el, el.closest('.ag-lista[data-prio]'));
         });
       });
+    }
+    // na visão Semana, a tarefa aberta se arrasta pra outra coluna (20/12/2026)
+    function ligarArrastarSemana(){
+      const sem = document.querySelector('#agConteudo .ag-semana');
+      if (!sem) return;
+      sem.querySelectorAll('.ag-wk-item[draggable="true"]').forEach(it => {
+        it.addEventListener('dragstart', e => {
+          it.classList.add('arrastando');
+          comecarArrasto(it.dataset.taskid, sem, '.ag-wk-col[data-goto]', 'goto');
+          e.dataTransfer.effectAllowed = 'move';
+          try { e.dataTransfer.setData('text/plain', it.dataset.taskid); } catch (x) { /* alguns navegadores não deixam */ }
+        });
+        it.addEventListener('dragend', () => { it.classList.remove('arrastando'); acabarArrasto(); });
+      });
+    }
+
+    // soltar a tarefa num dia (20/12/2026): os dias da semana lá em cima (visão Dia) e as colunas da visão Semana. Recebe hoje
+    // e os dias depois, nunca o dia em que ela já está; enquanto se arrasta, os que recebem ficam marcados (data-pode)
+    let arrasto = null;   // a tarefa no ar: { id, prazo, solto } e onde estão os dias que a recebem
+    const podeReceber = dia => !!arrasto && !ocupado && !!dia && dia >= HOJE_STR && dia !== arrasto.prazo;
+    function marcarQuemRecebe(lugar, seletor, campo, ligado){
+      if (!lugar) return;
+      lugar.classList.toggle('recebe', ligado);
+      lugar.querySelectorAll(seletor).forEach(el => {
+        if (ligado && podeReceber(el.dataset[campo])) el.dataset.pode = '';
+        else { delete el.dataset.pode; el.classList.remove('alvo'); }
+      });
+    }
+    function comecarArrasto(id, lugar, seletor, campo){
+      const t = acharTarefa(id);
+      arrasto = { id, prazo: t ? t.prazo : null, solto: false, lugar, seletor, campo };
+      marcarQuemRecebe(lugar, seletor, campo, true);
+    }
+    // o arrasto acabou: devolve se ela foi solta num dia
+    function acabarArrasto(){
+      const a = arrasto; arrasto = null;
+      if (a) marcarQuemRecebe(a.lugar, a.seletor, a.campo, false);
+      return !!(a && a.solto);
+    }
+    function receberNoDia(lugar, seletor, campo){
+      if (!lugar) return;
+      const alvoDe = ev => { const el = ev.target instanceof Element ? ev.target.closest(seletor) : null; return el && lugar.contains(el) && podeReceber(el.dataset[campo]) ? el : null; };
+      lugar.addEventListener('dragover', ev => {
+        const alvo = alvoDe(ev);
+        if (!alvo) return;
+        ev.preventDefault();
+        try { ev.dataTransfer.dropEffect = 'move'; } catch (x) { /* segue */ }
+        lugar.querySelectorAll(seletor + '.alvo').forEach(el => { if (el !== alvo) el.classList.remove('alvo'); });
+        alvo.classList.add('alvo');
+      });
+      lugar.addEventListener('dragleave', ev => {
+        const alvo = ev.target instanceof Element ? ev.target.closest(seletor) : null;
+        if (alvo && !(ev.relatedTarget instanceof Node && alvo.contains(ev.relatedTarget))) alvo.classList.remove('alvo');
+      });
+      lugar.addEventListener('drop', ev => {
+        const alvo = alvoDe(ev);
+        if (!alvo) return;
+        ev.preventDefault();
+        alvo.classList.remove('alvo');
+        arrasto.solto = true;
+        // depois do dragend (que chega logo em seguida, ainda no mesmo passo): a lista que se redesenha agora tiraria a linha
+        // que está sendo arrastada, e o navegador não mandaria o dragend
+        const id = arrasto.id, dia = dataDoDia(alvo.dataset[campo]);
+        setTimeout(() => arrastarProDia(id, dia), 0);
+      });
+    }
+    receberNoDia(document.getElementById('agSemana'), '.ag-wk[data-sddia]', 'sddia');
+    receberNoDia(document.getElementById('agConteudo'), '.ag-wk-col[data-goto]', 'goto');
+    function dataDoDia(s){ const [y, m, d] = String(s).split('-').map(Number); return new Date(y, m - 1, d); }
+    // "hoje", "amanhã" ou "quarta-feira, 23 de dezembro"
+    const diaDoAviso = x => ymd(x) === HOJE_STR ? 'hoje' : nomeDoDia(x) === 'amanhã' ? 'amanhã' : DIA_LONGO[x.getDay()] + ', ' + x.getDate() + ' de ' + MES_NOME[x.getMonth()];
+    // a tarefa solta num dia: sai do lugar na hora e o prazo muda pela regra do "Passar pra amanhã" (alterarTarefas, a linha no
+    // histórico "pelo atalho da Agenda"), com o "Desfazer"; o que o banco não mudou volta pro dia de antes
+    async function arrastarProDia(id, alvo){
+      const t = acharTarefa(id), prazo = ymd(alvo);
+      if (!t || ocupado || t.prazo === prazo) { render(); return; }
+      const antes = t.prazo;
+      ocupado = true;
+      aplicarLocal(id, { prazo }); render();
+      let r;
+      try { r = await alterarTarefas(supabase, [id], { prazo }, { autor: usuarioEmail, origem: ORIGEM_ATALHO }); }
+      catch (e) { r = { alteradas: [], iguais: [], fechadas: [], daFicha: [], erro: e }; }
+      finally { ocupado = false; }
+      if (r.alteradas.length) {
+        render();
+        avisar('Foi pra ' + diaDoAviso(alvo) + (feriado(prazo) ? ', que é feriado' : '') + '.', { desfazer: () => desfazerMudanca(r.alteradas, 'Voltou pro dia de antes.') });
+        return;
+      }
+      if ((r.iguais || []).length) { render(); avisar('Ela já estava pra ' + diaDoAviso(alvo) + '.'); return; }   // alguém mudou antes
+      aplicarLocal(id, { prazo: antes }); render();
+      const f = (r.daFicha || [])[0];
+      if (r.erro) avisar('Não consegui mudar o prazo: ' + erroEmPortugues(r.erro) + '.');
+      else if (f) avisar('O prazo ' + (f.nome === 'alvará' ? 'do ' : 'da ') + f.nome + ' vem da ficha: mude em ' + f.tela + '.');
+      else { avisar('Nada mudou: ela foi concluída no meio do caminho.'); recarregarSilencioso(); }
     }
     async function soltar(el, lista){
       const id = el.dataset.taskid, t = acharTarefa(id);
@@ -2275,7 +2380,9 @@
           <div class="ag-wk-head">${DOW[i]}<span class="dnum">${d.getDate()}</span></div>`;
         ts.sort((a,b)=>(PRIO_ORDEM[norm(a.prioridade)]??1)-(PRIO_ORDEM[norm(b.prioridade)]??1));
         ts.forEach(t => {
-          html += `<div class="ag-wk-item ${classePrio(t.prioridade)} ${t.status==='concluida'?'feita':''}">${dot(t.setor)}<span class="t">${esc(t.titulo)||'—'}${t.competencia_fiscal ? ' · ' + esc(t.competencia_fiscal) : ''}</span></div>`;
+          // a aberta se arrasta pra outra coluna (20/12/2026): o prazo muda (arrastarProDia); o título inteiro no title
+          const aberta = t.status !== 'concluida', nome = (t.titulo || '—') + (t.competencia_fiscal ? ' · ' + t.competencia_fiscal : '');
+          html += `<div class="ag-wk-item ${classePrio(t.prioridade)} ${aberta?'':'feita'}"${aberta ? ` data-taskid="${escA(t.id)}" draggable="true"` : ''} title="${escA(nome)}">${dot(t.setor)}<span class="t">${esc(t.titulo)||'—'}${t.competencia_fiscal ? ' · ' + esc(t.competencia_fiscal) : ''}</span></div>`;
         });
         rs.forEach(r => {
           html += `<div class="ag-wk-item"><span class="setor-dot" style="background:var(--text-muted);"></span><span class="t">↻ ${esc(rotuloRotina(r))}</span></div>`;
@@ -2315,6 +2422,7 @@
     function ligarInteracoes(){
       document.querySelectorAll('[data-goto]').forEach(cel => cel.addEventListener('click', () => irParaDia(cel.dataset.goto)));
       if (estado.view === 'dia' && !estado.foco && !modoBusca) ligarArrastar();
+      if (estado.view === 'semana' && !estado.foco && !modoBusca) ligarArrastarSemana();
     }
 
     // ===================== MODAL DE DETALHE DA TAREFA =====================
