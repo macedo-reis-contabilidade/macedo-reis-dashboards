@@ -67,7 +67,8 @@ def main():
         print('[4] filtro sem resultado')
         p.select_option('#fSetor', 'dp'); p.select_option('#fResp', 'Thalia'); p.wait_for_timeout(300)
         corpo = p.inner_text('main')
-        ok(cont() == 0 and f'Nada com esse termo em DP · Thalia — há {total} resultado(s) em outros setores ou responsáveis' in corpo, '4. avisa que há resultados fora do filtro')
+        ok(cont() == 0 and f'Há {total} resultados noutros setores ou responsáveis.' in corpo and 'no filtro de agora' in corpo, '4. avisa que há resultados fora do filtro')
+        ok(p.locator('#agConteudo [data-vazio="busca-sem-filtro"]').count() == 1, '4. com o "Buscar sem os filtros" (a tela vazia, 20/12/2026)')
 
         print('[5] limpar')
         p.click('#agBuscaLimpar'); p.wait_for_timeout(400)

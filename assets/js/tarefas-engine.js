@@ -22,6 +22,7 @@ import { linkDaRotina, linkDeFora, linkParaGravar } from './rotina-link.js';   /
 import { andamentoHtml } from './andamento.js';   // o link do Drive no andamento: a guia do parcelamento (19/12/2026)
 import { avisoDaLeitura, ouvirTentar, semRejeitar } from './leitura-falha.js';   // a leitura que falha (19/12/2026, a regra 2f)
 import { erroEmPortugues } from './erro-banco.js';   // o erro do banco em português (20/12/2026)
+import { htmlDoVazio, vazioDasTarefas, periodosDepois } from './vazio.js';   // a lista vazia diz o porquê e o que fazer (20/12/2026)
 
 const CSS = `
   /* o visual da Agenda nova (24/11/2026): as listas em pílulas, os grupos em cartão, o progresso em champanhe e as
@@ -534,6 +535,23 @@ export function initTarefas(userCfg) {
     document.querySelectorAll('.fa-focus-card').forEach(x => { x.classList.toggle('is-active', x === c); x.setAttribute('aria-pressed', String(x === c)); });
     render();
   }));
+  // os botões da lista vazia (vazio.js): o foco vai pro controle que mudou, porque o botão some com a lista nova
+  elGrupos.addEventListener('click', e => {
+    const b = e.target.closest('[data-vazio]'); if (!b) return;
+    const a = b.dataset.vazio;
+    if (a === 'nova') { $('btnNova').click(); return; }
+    if (a === 'limpar-busca') { searchInput.value = ''; render(); searchInput.focus(); return; }
+    if (a === 'limpar-filtros') {
+      const mudouResp = !!filterResp.value;
+      filterResp.value = '';
+      if (filterStatus.value === 'concluida') filterStatus.value = 'afazer';
+      render(); (mudouResp ? filterResp : filterStatus).focus(); return;
+    }
+    if (a.startsWith('periodo:')) {
+      const c = document.querySelector('.fa-focus-card[data-periodo="' + a.slice(8) + '"]');
+      if (c) { c.click(); c.focus(); }
+    }
+  });
 
   // vários clientes por tarefa/regra (17/09/2026): o select só adiciona à lista de chips; ao salvar nasce uma linha por cliente
   const cliSel = { fCliente: [], qCliente: [] };
@@ -753,14 +771,15 @@ export function initTarefas(userCfg) {
     render();
   }
 
-  function noPeriodo(t){
-    if (periodo === 'todas') return true;
-    if (periodo === 'atrasadas') return t.prazo && t.prazo < hojeStr && t.status !== 'concluida';
-    if (periodo === 'hoje') return t.prazo === hojeStr;
-    if (periodo === '7dias') return t.prazo && t.prazo >= hojeStr && t.prazo <= em7Str;
-    if (periodo === 'mes') return !t.prazo || t.prazo.slice(0,7) === anoMes;
+  function noPeriodoDe(t, p){
+    if (p === 'todas') return true;
+    if (p === 'atrasadas') return t.prazo && t.prazo < hojeStr && t.status !== 'concluida';
+    if (p === 'hoje') return t.prazo === hojeStr;
+    if (p === '7dias') return t.prazo && t.prazo >= hojeStr && t.prazo <= em7Str;
+    if (p === 'mes') return !t.prazo || t.prazo.slice(0,7) === anoMes;
     return true;
   }
+  function noPeriodo(t){ return noPeriodoDe(t, periodo); }
   function noStatus(t){
     const v = filterStatus.value;
     if (v === 'concluida') return t.status === 'concluida';
@@ -811,10 +830,12 @@ export function initTarefas(userCfg) {
     const vis = tarefas.filter(t => noPeriodo(t) && noStatus(t) && noResp(t) && noBusca(t));
 
     if (vis.length === 0) {
-      elGrupos.innerHTML = '<div class="empty-state" style="padding:48px 24px;">'+
-        '<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>'+
-        '<h3>'+(tarefas.length===0?esc(C.emptyTitulo):'Nada neste recorte')+'</h3>'+
-        '<p>'+(tarefas.length===0?esc(C.emptyDica):'Ajuste a faixa de foco, o filtro ou a busca.')+'</p></div>';
+      // a lista vazia diz por quê e o que fazer (20/12/2026): o primeiro período depois deste que tem algo, com os mesmos
+      // filtros e a mesma busca, vira o botão "Ver…" (o "todas" cabe em todos, então sem ele não há nada em lugar nenhum)
+      const proximo = periodosDepois(periodo).find(p => tarefas.some(t => noPeriodoDe(t, p) && noStatus(t) && noResp(t) && noBusca(t))) || null;
+      elGrupos.innerHTML = htmlDoVazio(vazioDasTarefas({
+        total: tarefas.length, periodo, status: filterStatus.value, resp: filterResp.value, busca: searchInput.value, proximo,
+        item: C.item, fem: C.itemPluralFem, emptyTitulo: C.emptyTitulo, emptyDica: C.emptyDica, btnNova: C.btnNova }));
       return;
     }
 
@@ -1526,7 +1547,7 @@ export function initTarefas(userCfg) {
     const desatualizada = () => { if (rotinasErro) box.insertAdjacentHTML('afterbegin', avisoDaLeitura('as rotinas', false)); };
     if (!ativas.length && !inativas.length) {
       box.innerHTML = MODO_ROTINAS
-        ? '<div class="empty-state" style="padding:48px 24px;"><h3>Nenhuma rotina ainda</h3><p>Crie a primeira no botão ' + esc(C.btnNova) + '.</p></div>'
+        ? htmlDoVazio({ titulo: 'Nenhuma rotina ainda', texto: 'A rotina volta sozinha todo dia, semana ou mês, e aparece na faixa de hoje.', acoes: [{ rotulo: C.btnNova, acao: 'nova', principal: true }] })
         : '<div class="tl-empty" style="padding:16px 4px;">Nenhuma rotina no setor ainda — crie a primeira no botão abaixo.</div>';
       desatualizada();
       return;

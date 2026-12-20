@@ -632,6 +632,7 @@
     import { andamentoHtml } from './assets/js/andamento.js';   // o link do Drive no andamento: a guia do parcelamento (19/12/2026)
     import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026)
     import { lerSequencia, sequenciaDeDias, textoDaSequencia } from './assets/js/sequencia.js';   // os dias zerados seguidos (20/12/2026)
+    import { htmlDoVazio, vazioDoDia, vazioDoFoco, vazioDaBusca } from './assets/js/vazio.js';   // a lista vazia diz o porquê e o que fazer (20/12/2026)
 
     // ---- identidade visual por setor ----
     const SETOR_INFO = {
@@ -809,7 +810,7 @@
         <button class="btn btn-ghost btn-sm" id="agFocoLimpar" style="margin-left:4px;">Voltar ao dia</button>
         <span style="font-weight:400; font-size:12px; color:var(--text-dim);">tarefas abertas, de todas as datas, com os filtros de setor e responsável</span></div>`;
       html += loteBarra(itens);
-      if (!itens.length) html += '<div class="ag-vazio">Nada aqui.</div>';
+      if (!itens.length) html += htmlDoVazio(vazioDoFoco({ foco: estado.foco, eu: !!estado.resp && !outraPessoa(), filtros: filtrosDaTela() }));
       else html += '<div class="ag-lista">';
       itens.forEach(t => {
         const cli = t.clientes?.nome_principal ? `<span>${esc(t.clientes.nome_principal)}</span><span class="sep">·</span>` : '';
@@ -858,6 +859,9 @@
     // o setor ou o responsável com a busca aberta só redesenha.
     const BUSCA_MAX = 1000;
     let modoBusca = false, cacheBusca = [], termoBusca = '', buscaTimer = null, buscaCheia = false, buscaVisiveis = [], buscaFalhou = false;
+    // "Buscar sem os filtros" (a tela vazia da busca, 20/12/2026): só nesta busca, sem mexer no filtro de setor e de
+    // responsável que a pessoa deixou gravado; volta ao normal quando a busca acaba
+    let buscaSemFiltro = false;
 
     async function executarBusca(termo){
       const t = termo.replace(/[,()]/g, ' ').trim();
@@ -1189,21 +1193,19 @@
     function renderBusca(){
       const fData = p => p ? String(p).slice(0, 10).split('-').reverse().join('/') : 'Sem prazo';
       cacheBusca = ordenarLista(cacheBusca);
-      const visiveis = cacheBusca.filter(passaFiltro);
+      const visiveis = buscaSemFiltro ? cacheBusca : cacheBusca.filter(passaFiltro);
       buscaVisiveis = visiveis;
       const ocultas = cacheBusca.length - visiveis.length;
-      const filtro = [estado.setor ? (SETOR_INFO[estado.setor] || [estado.setor])[0] : '', estado.resp || ''].filter(Boolean);
+      const filtro = buscaSemFiltro ? [] : [estado.setor ? (SETOR_INFO[estado.setor] || [estado.setor])[0] : '', estado.resp || ''].filter(Boolean);
       const nota = (filtro.length
         ? `busca em todas as datas · só ${esc(filtro.join(' · '))}${ocultas ? ` · ${ocultas} de outros setores ou responsáveis ficaram de fora` : ''}`
-        : 'busca em todas as datas, setores e responsáveis')
+        : 'busca em todas as datas, setores e responsáveis' + (buscaSemFiltro && (estado.setor || estado.resp) ? ', sem os filtros da Agenda (só nesta busca)' : ''))
         + (buscaCheia ? ` · mostrando os ${BUSCA_MAX} primeiros, refine o termo` : '');
       let html = `<div class="ag-dia-secao">🔎 Resultados para "${esc(termoBusca)}" <span class="cont">${visiveis.length}</span>
         <button class="btn btn-ghost btn-sm" id="agBuscaLimpar" style="margin-left:12px;">Limpar busca</button>
         <span id="agBuscaNota" style="font-weight:400; font-size:11.5px; color:var(--text-dim); margin-left:10px;">${nota}</span></div>`;
       html += loteBarra(visiveis);
-      if (!visiveis.length) html += `<div class="ag-vazio">${ocultas
-        ? `Nada com esse termo em ${esc(filtro.join(' · '))} — há ${ocultas} resultado(s) em outros setores ou responsáveis (mude os filtros pra ver).`
-        : 'Nada encontrado com esse termo.'}</div>`;
+      if (!visiveis.length) html += htmlDoVazio(vazioDaBusca({ termo: termoBusca, ocultas }));
       else html += '<div class="ag-lista">';
       visiveis.forEach(t => {
         const concl = t.status === 'concluida';
@@ -1230,7 +1232,7 @@
     }
 
     function limparBusca(){
-      modoBusca = false; cacheBusca = []; termoBusca = ''; buscaCheia = false; buscaVisiveis = [];
+      modoBusca = false; cacheBusca = []; termoBusca = ''; buscaCheia = false; buscaVisiveis = []; buscaSemFiltro = false;
       document.getElementById('agBusca').value = '';
       render();
     }
@@ -1615,9 +1617,20 @@
       if (e.ehHoje && e.rotFaltam) return `<section class="ag-aviso-dia">${ok}<div><h2>${tarefas.length ? 'As tarefas de hoje acabaram.' : 'Nenhuma tarefa pra hoje.'}</h2>`
         + `<p>${e.rotFaltam === 1 ? 'Falta 1 rotina pra zerar o dia.' : 'Faltam ' + e.rotFaltam + ' rotinas pra zerar o dia.'}</p></div></section>`;
       if (tarefas.length) return `<section class="ag-aviso-dia">${ok}<div><h2>Tudo feito neste dia.</h2><p>${esc(e.passado ? 'Nenhuma tarefa ficou aberta.' : 'As tarefas deste dia já estão concluídas.')}</p></div></section>`;
-      if (rotinas.length) return '<div class="ag-vazio">Nenhuma tarefa neste dia, só as rotinas.</div>';
-      return `<div class="ag-vazio">Nada marcado pra ${e.ehHoje ? 'hoje' : 'este dia'}${estado.setor || estado.resp ? ' com os filtros de agora' : ''}.</div>`;
+      return htmlDoVazio(vazioDoDia({ ehHoje: e.ehHoje, rotinas: rotinas.length, setor: estado.setor ? nomeDoSetor(estado.setor) : '',
+        ocultas: ocultasPeloSetor(estado.cursor), outraPessoa: outraPessoa(), proximo: nomeDoDia(proximoDiaUtil(estado.cursor)) }));
     }
+    // a tela vazia (20/12/2026): o nome do setor, as tarefas do dia que o filtro de setor esconde (as do mesmo
+    // responsável) e o filtro de responsável quando é outra pessoa (o de quem entrou é o "seu dia")
+    const nomeDoSetor = s => (SETOR_INFO[s] || [s])[0];
+    function ocultasPeloSetor(d){
+      if (!estado.setor) return 0;
+      const s = ymd(d);
+      return cacheTarefas.filter(t => t.prazo === s && t.setor !== estado.setor && (!estado.resp || daPessoa(t, estado.resp))).length;
+    }
+    const outraPessoa = () => (estado.resp && norm(estado.resp) !== norm(meuNome() || '') ? estado.resp : '');
+    // o que restringe as listas de todas as datas e a busca, pra frase da tela vazia
+    const filtrosDaTela = () => [estado.setor ? 'o setor ' + nomeDoSetor(estado.setor) : '', outraPessoa() ? 'o responsável ' + outraPessoa() : ''].filter(Boolean);
 
     // ---- as rotinas: na coluna da direita e, no celular, logo depois do "Comece por aqui" ----
     function botaoDaRotina(r, d){
@@ -1893,7 +1906,7 @@
     function irParaDia(s){
       const [y, m, dd] = String(s).split('-').map(Number);
       estado.cursor = new Date(y, m - 1, dd); estado.view = 'dia'; estado.foco = null;
-      if (modoBusca) { modoBusca = false; cacheBusca = []; termoBusca = ''; buscaCheia = false; buscaVisiveis = []; document.getElementById('agBusca').value = ''; }
+      if (modoBusca) { modoBusca = false; cacheBusca = []; termoBusca = ''; buscaCheia = false; buscaVisiveis = []; buscaSemFiltro = false; document.getElementById('agBusca').value = ''; }
       marcarVisao();
       mostrarDia();
     }
@@ -2102,6 +2115,25 @@
       if (card && !String(window.getSelection ? window.getSelection() : '').trim()) abrirDetalhe(card.dataset.taskid);
     });
     document.getElementById('agSemana').addEventListener('click', ev => { const b = ev.target.closest('[data-sddia]'); if (b) irParaDia(b.dataset.sddia); });
+    // os botões da tela vazia (vazio.js, 20/12/2026). Os filtros mudam pelo próprio seletor (o change grava o filtro
+    // desta pessoa e lê a sequência de novo), e o foco vai pro controle que mudou: o botão some com a lista nova
+    function trocarFiltro(id, v){
+      const sel = document.getElementById(id);
+      if (!sel || sel.value === v) return false;
+      sel.value = v; sel.dispatchEvent(new Event('change'));
+      return sel;
+    }
+    document.getElementById('agConteudo').addEventListener('click', ev => {
+      const b = ev.target.closest('[data-vazio]'); if (!b) return;
+      const a = b.dataset.vazio;
+      if (a === 'nova') document.getElementById('btnNovaAv').click();
+      else if (a === 'proximo') { irParaDia(ymd(proximoDiaUtil(estado.cursor))); requestAnimationFrame(() => document.querySelector('#agSemana .ag-wk.sel')?.focus({ preventScroll: true })); }
+      else if (a === 'todos-setores') { const s = trocarFiltro('fSetor', ''); if (s) s.focus(); }
+      else if (a === 'limpar-filtros') { const r = trocarFiltro('fResp', estado.resp && !outraPessoa() ? estado.resp : ''), s = trocarFiltro('fSetor', ''); (s || r || document.getElementById('fSetor')).focus(); }
+      else if (a === 'limpar-busca') { limparBusca(); document.getElementById('agBusca').focus(); }
+      else if (a === 'busca-sem-filtro') { buscaSemFiltro = true; render(); document.getElementById('agBusca').focus(); }
+      else if (a === 'voltar-ao-dia') { estado.foco = null; render(); document.querySelector('#agFoco .fa-focus-card')?.focus(); }
+    });
 
     // arrastar: muda a ordem dentro da prioridade e, solta noutra prioridade, muda a prioridade (com o "Desfazer")
     function ligarArrastar(){
