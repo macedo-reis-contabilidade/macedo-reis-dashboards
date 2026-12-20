@@ -907,7 +907,14 @@
     }
     // o "+ tarefa" da raia: na entrada, a raia é o setor; na saída, a etapa (a tarefa nasce com a fase dela e o setor
     // padrão da etapa, que a janela da tarefa troca)
+    // uma de cada vez: dois cliques seguidos no "+ tarefa" criavam duas "Nova tarefa" (20/12/2026, a regra 2h)
+    let criandoTarefa = false;
     async function novaTarefa(chave){
+      if (criandoTarefa) return;
+      criandoTarefa = true;
+      try { await criarNovaTarefa(chave); } finally { criandoTarefa = false; }
+    }
+    async function criarNovaTarefa(chave){
       const etapa = atual.tipo === 'saida' ? ETAPAS_SAIDA.find(e => e.chave === chave) : null;
       const { data, error } = await supabase.from('tarefas').insert({
         setor: etapa ? etapa.setor : chave, tipo: 'tarefa', titulo: 'Nova tarefa', status: 'pendente',

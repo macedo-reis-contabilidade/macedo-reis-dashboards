@@ -1272,6 +1272,7 @@ function abrirRegras(id){
   alvo.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   if (campo) { campo.focus({ preventScroll: true }); campo.setSelectionRange(campo.value.length, campo.value.length); }
 }
+let salvandoRegra = false;   // uma gravação de regra por vez: dois cliques no Salvar da regra nova criavam duas (20/12/2026)
 $('regras').addEventListener('click', async ev => {
   const linha = ev.target.closest('.ds-regra'); if (!linha || linha.classList.contains('ds-regra-cab')) return;
   const k = Number(linha.dataset.k), r = regras[k], msg = linha.querySelector('.ds-regra-msg');
@@ -1283,7 +1284,7 @@ $('regras').addEventListener('click', async ev => {
     if (error) { aviso('Não consegui excluir a regra: ' + erroEmPortugues(error) + '.', 'err'); return; }
     regras.splice(k, 1); desenharRegras(); desenharConferencia(); return;
   }
-  if (!ev.target.closest('[data-salvar]')) return;
+  if (!ev.target.closest('[data-salvar]') || salvandoRegra) return;
   const valor = c => linha.querySelector('[data-campo="' + c + '"]');
   const nome = valor('nome').value.trim(), ncm = ncmDaRegra(valor('ncm').value), { ufs, invalidas } = lerUfs(valor('ufs').value);
   if (!nome) { aviso('Dê um nome à regra.', 'err'); valor('nome').focus(); return; }
@@ -1294,7 +1295,10 @@ $('regras').addEventListener('click', async ev => {
   const chave = t => palavrasDoNome(t).join(' '), nasDuas = nomes_fora.filter(t => nomes_entram.some(e => chave(e) === chave(t)));
   const dados = { nome, ncm, ufs, ativo: valor('ativo').checked, nomes_entram, nomes_fora, atualizado_em: new Date().toISOString() };
   const consulta = r.id ? supabase.from('destda_regras_st').update(dados).eq('id', r.id) : supabase.from('destda_regras_st').insert(dados);
-  const { data, error } = await consulta.select('id, nome, ncm, ufs, ativo, observacao, nomes_entram, nomes_fora');
+  salvandoRegra = true;
+  let data, error;
+  try { ({ data, error } = await consulta.select('id, nome, ncm, ufs, ativo, observacao, nomes_entram, nomes_fora')); }
+  finally { salvandoRegra = false; }
   if (error) { aviso('Não consegui salvar a regra: ' + erroEmPortugues(error) + '. O que você preencheu ficou aqui.', 'err'); return; }
   const salva = (data || [])[0] || { ...r, ...dados };
   regras[k] = salva;

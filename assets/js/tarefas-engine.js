@@ -622,10 +622,17 @@ export function initTarefas(userCfg) {
   const qPeriEl = $('qPeri');
   if (qPeriEl) qPeriEl.addEventListener('change', camposRecorrente);
 
+  // o Salvar fica desligado enquanto grava (20/12/2026, a regra 2h): dois cliques seguidos criavam a rotina nova duas vezes
+  // (a "Nova tarefa" das telas é a janela de nova-tarefa.js, que já se guardava; esta é a das rotinas)
   $('btnSalvar').addEventListener('click', async () => {
-    if (tipoNova === 'tarefa') return salvarTarefaNova();
-    if (tipoNova === 'recorrente') return salvarRecorrenteNova();
-    return salvarRotinaForm();
+    const b = $('btnSalvar');
+    if (b.disabled) return;
+    b.disabled = true;
+    try {
+      if (tipoNova === 'tarefa') return await salvarTarefaNova();
+      if (tipoNova === 'recorrente') return await salvarRecorrenteNova();
+      return await salvarRotinaForm();
+    } finally { b.disabled = false; }
   });
 
   async function salvarTarefaNova() {
@@ -1067,7 +1074,12 @@ export function initTarefas(userCfg) {
   $('detClose').addEventListener('click', fecharDetalhe);
   detOverlay.addEventListener('click', e => { if (e.target === detOverlay) fecharDetalhe(); });
   $('dAddAnd').addEventListener('click', addAndamento);
-  $('dSalvar').addEventListener('click', salvarDetalhe);
+  // desligado enquanto grava, como na Agenda: dois cliques seguidos gravavam a mudança e a linha do histórico duas vezes
+  $('dSalvar').addEventListener('click', async () => {
+    const b = $('dSalvar'); if (b.disabled) return;
+    b.disabled = true;
+    try { await salvarDetalhe(); } finally { b.disabled = false; }
+  });
   $('dBtnConcluir').addEventListener('click', concluirProc);
   $('dBtnReabrir').addEventListener('click', reabrirProc);
   $('dExcluir').addEventListener('click', excluirProc);

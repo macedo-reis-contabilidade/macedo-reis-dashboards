@@ -6,6 +6,8 @@
 // documentos do escritório anterior numa tarefa só (assets/js/transicao-kit.js).
 // ============================================================
 
+import { erroEmPortugues } from './erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
+
 export const ABERTO = '☐', FEITO = '☑';
 const RX = /^(\s*)([☐☑])\s?(.*)$/;
 const normal = s => String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -106,7 +108,7 @@ export function montarChecklist(lugar, { area, salvar, somenteLer = false }) {
           cb.checked = !marcado;
           li.classList.toggle('ck-feito', !marcado);
           conta();
-          st.textContent = 'não gravou: ' + ((e && e.message) || 'tente de novo');
+          st.textContent = 'não gravou (' + erroEmPortugues(e) + '): marque de novo';
         });
       });
     });

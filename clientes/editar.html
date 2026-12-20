@@ -1943,7 +1943,15 @@
     document.getElementById('btnAddSocio').addEventListener('click', () => openSocioDialog());
     document.getElementById('btnSocioCancelar').addEventListener('click', () => dialogSocio.close());
 
+    // o Salvar do sócio e o do contato ficam desligados enquanto gravam: dois cliques seguidos gravavam o sócio duas vezes
+    // (20/12/2026, a regra 2h)
     document.getElementById('btnSocioSalvar').addEventListener('click', async () => {
+      const botao = document.getElementById('btnSocioSalvar');
+      if (botao.disabled) return;
+      botao.disabled = true;
+      try { await salvarSocio(); } finally { botao.disabled = false; }
+    });
+    async function salvarSocio() {
       const nome = document.getElementById('socio_nome').value.trim();
       if (!nome) { alert('Informe o nome do sócio.'); return; }
       const payload = {
@@ -1969,7 +1977,7 @@
       else socios.push(res.data);
       renderSocios();
       dialogSocio.close();
-    });
+    }
 
     async function removeSocio(id) {
       if (!confirm('Remover este sócio?')) return;
@@ -2001,6 +2009,12 @@
     document.getElementById('btnContatoCancelar').addEventListener('click', () => dialogContato.close());
 
     document.getElementById('btnContatoSalvar').addEventListener('click', async () => {
+      const botao = document.getElementById('btnContatoSalvar');
+      if (botao.disabled) return;
+      botao.disabled = true;
+      try { await salvarContato(); } finally { botao.disabled = false; }
+    });
+    async function salvarContato() {
       const nome = document.getElementById('contato_nome').value.trim();
       if (!nome) { alert('Informe o nome do contato.'); return; }
       const payload = {
@@ -2018,7 +2032,7 @@
       else contatos.push(res.data);
       renderContatos();
       dialogContato.close();
-    });
+    }
 
     async function removeContato(id) {
       if (!confirm('Remover este contato?')) return;
@@ -2442,7 +2456,7 @@
         selP.innerHTML = '<option value="">Selecione…</option>' + subs.map(s =>
           `<option value="${escH(s.id)}">${escH(s.name)}${s.modifiedTime ? ' — ' + fmtData(s.modifiedTime) : ''}</option>`).join('');
       } catch (e) {
-        selP.innerHTML = `<option value="">Erro: ${escH(e.message || e)}</option>`;
+        selP.innerHTML = `<option value="">Não consegui listar os processos: ${escH(erroEmPortugues(e))}</option>`;
       }
     });
 
@@ -2459,7 +2473,7 @@
         if (!pdfs.length) { selA.innerHTML = '<option value="">Nenhum PDF nessa pasta</option>'; return; }
         selA.innerHTML = '<option value="">Selecione o contrato…</option>' + pdfs.map(p => `<option value="${escH(p.id)}">${escH(p.name)}</option>`).join('');
       } catch (err) {
-        selA.innerHTML = `<option value="">Erro: ${escH(err.message || err)}</option>`;
+        selA.innerHTML = `<option value="">Não consegui listar os arquivos: ${escH(erroEmPortugues(err))}</option>`;
       }
     });
 

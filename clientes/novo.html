@@ -716,7 +716,7 @@
           btn.disabled = true; btn.textContent = 'Vinculando…';
           const { error } = await supabase.from('cliente_obrigacoes')
             .insert(marcadas.map(oid => ({ cliente_id: clienteId, obrigacao_id: oid, responsavel: resp, ativo: true })));
-          if (error) alert('Cliente salvo, mas houve erro ao vincular: ' + error.message + '\nDá pra vincular depois em Fiscal → Obrigações.');
+          if (error) alert('A empresa foi salva, mas as obrigações não foram vinculadas: ' + erroEmPortugues(error) + '.\nDá pra vincular depois na ficha dela, pelo "Sugerir obrigações do regime", ou em Fiscal → Obrigações.');
           irParaEdicao();
         };
 

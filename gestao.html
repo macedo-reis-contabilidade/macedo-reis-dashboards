@@ -164,7 +164,14 @@
     }
     function fecharModal(){ overlay.classList.remove('is-open'); editandoId = null; ['gTitulo','gPrazo','gDescricao'].forEach(id=>document.getElementById(id).value=''); document.getElementById('gResp').value=''; }
 
+    // o Salvar fica desligado enquanto grava: dois cliques seguidos criavam a pauta duas vezes (20/12/2026, a regra 2h)
     document.getElementById('btnSalvar').addEventListener('click', async () => {
+      const botao = document.getElementById('btnSalvar');
+      if (botao.disabled) return;
+      botao.disabled = true;
+      try { await salvarPauta(); } finally { botao.disabled = false; }
+    });
+    async function salvarPauta() {
       const titulo = document.getElementById('gTitulo').value.trim();
       if (!titulo) { alert('Informe o título.'); return; }
       const campos = {
@@ -184,7 +191,7 @@
       if (error) { alert('Não consegui salvar: ' + erroEmPortugues(error) + '. O que você preencheu ficou na janela: tente de novo.'); return; }
       fecharModal();
       await carregar();
-    });
+    }
 
     // a leitura que falha (20/12/2026, a regra 2f): o aviso com o "Tentar de novo", e não a mensagem do banco; a lista que
     // já estava fica, e, sem nada lido, trocar de aba não diz "Sem pautas"

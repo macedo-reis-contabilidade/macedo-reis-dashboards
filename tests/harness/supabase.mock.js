@@ -160,6 +160,9 @@ function q(table){
     if (k==='delete') return () => { self._del = true; return chain; };
     if (k==='in') return (col, vals) => { (self._f ||= []).push(['in',col,vals]); return chain; };
     if (k==='insert') return (payload) => {
+      // a tabela que falha (window.__mockErroTabela) não grava nada, como o banco de verdade que recusa (20/12/2026: antes,
+      // a linha entrava e o erro voltava, e o "tente de novo" da tela parecia repetir o que não tinha entrado)
+      if (self._err) return chain;
       const arr = (Array.isArray(payload)?payload:[payload]).map(r => ({ id: 'n'+(seq++), ...r }));
       // o que o banco de verdade preenche sozinho (o chat: quem e quando), o teste preenche aqui
       if (typeof window.__mockAntesDeInserir === 'function') arr.forEach(r => window.__mockAntesDeInserir(table, r));
@@ -170,6 +173,7 @@ function q(table){
     // upsert (a geração do mês da tela Boletos): com ignoreDuplicates, quem já existe pela chave do onConflict fica como está;
     // sem ele, a linha que já existe é atualizada
     if (k==='upsert') return (payload, o = {}) => {
+      if (self._err) return chain;   // a tabela que falha não grava nada (acima, no insert)
       const cols = String(o.onConflict || 'id').split(',').map(s => s.trim());
       const novos = [];
       (Array.isArray(payload)?payload:[payload]).forEach(n => {

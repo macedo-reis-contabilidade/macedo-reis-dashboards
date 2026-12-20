@@ -468,7 +468,12 @@ function wireCatalogo(){
   $('catClose').addEventListener('click', fechar); $('catFechar').addEventListener('click', fechar);
   ov.addEventListener('click', e => { if (e.target === ov) fechar(); });
   $('catLimpar').addEventListener('click', limparCatForm);
-  $('catSalvar').addEventListener('click', salvarCat);
+  // desligado enquanto grava: dois cliques seguidos punham o serviço duas vezes no catálogo (20/12/2026, a regra 2h)
+  $('catSalvar').addEventListener('click', async () => {
+    const b = $('catSalvar'); if (b.disabled) return;
+    b.disabled = true;
+    try { await salvarCat(); } finally { b.disabled = false; }
+  });
   $('catLista').addEventListener('click', async e => {
     const b = e.target.closest('[data-cat]'); if (!b) return;
     const s = (catalogo || []).find(x => x.id === b.dataset.id); if (!s) return;

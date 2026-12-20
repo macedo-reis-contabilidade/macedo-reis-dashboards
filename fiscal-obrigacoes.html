@@ -1023,7 +1023,11 @@
       const inp = document.getElementById('utNovoAnd');
       const txt = inp.value.trim();
       if (!txt) { alert('Escreva o andamento.'); return; }
+      // desligado enquanto grava, como na Agenda: dois cliques seguidos gravavam o andamento duas vezes (20/12/2026)
+      const btn = document.getElementById('utAddAnd'); if (btn.disabled) return;
+      btn.disabled = true;
       const { error } = await supabase.from('tarefa_historico').insert({ tarefa_id: utTarefa.id, descricao: txt, autor: user ? user.email : null });
+      btn.disabled = false;
       if (error) { alert('Não consegui adicionar o andamento: ' + erroEmPortugues(error) + '. O texto ficou no campo: tente de novo.'); return; }
       inp.value = '';
       renderTimelineUT();

@@ -200,6 +200,9 @@
     const ST_DEB = [['pendente','Pendente'],['parcelado','Parcelado'],['pago','Pago'],['dispensado','Dispensado']];
 
     let casos = [], clientesMap = {}, debitosPor = {}, servicosPor = {}, filtroStatus = 'todos', busca = '', fichaId = null, filtroCampanha = null;
+    // as linhas novas que já entraram no banco nesta ficha, antes de ela ser lida de novo (o "tente de novo" depois de uma
+    // falha no meio, 20/12/2026): tiradas da ficha antes do tente de novo, saem do banco também
+    let gravadasNaFicha = { deb: new Set(), srv: new Set() };
 
     getCurrentUser().then(u => { if (!u) return; const nome = u.user_metadata?.full_name || (u.email || '').split('@')[0] || 'Usuário'; $('userName').textContent = nome; $('userAvatar').textContent = nome.charAt(0).toUpperCase(); });
     $('btnLogout').onclick = () => signOut();
@@ -369,6 +372,7 @@
       return ['Confirmar com o escritório a adesão ao plano de regularização;', 'O escritório efetua os parcelamentos junto aos órgãos e envia as guias;', 'Efetuar o pagamento das entradas previstas;', 'Manter em dia as parcelas e os tributos correntes — o descumprimento cancela os parcelamentos' + (ehExclusao(c) ? ' e reativa a exclusão.' : '.')].join('\n');
     }
     function abrirFicha(id) {
+      gravadasNaFicha = { deb: new Set(), srv: new Set() };
       fichaId = id;
       const c = casos.find(x => x.id === id); if (!c) return;
       const cli = clientesMap[c.cliente_id] || {};
@@ -402,13 +406,19 @@
     $('fiAddSrv').onclick = () => { $('fiServicos').insertAdjacentHTML('beforeend', linhaSrv({})); ligarRemocoes(); };
     $('fiFechar').onclick = () => $('ovFicha').classList.remove('on');
 
+    // o Gravar fica desligado enquanto grava, e o débito e o serviço novos ganham o id na linha da ficha assim que entram
+    // (20/12/2026, a regra 2h): dois cliques seguidos, ou o "tente de novo" depois de uma falha no meio, gravavam de novo
+    // as linhas novas que já tinham entrado, repetidas
     $('fiSalvar').onclick = async () => {
       const c = casos.find(x => x.id === fichaId); if (!c) return;
+      const botao = $('fiSalvar');
+      if (botao.disabled) return;
+      botao.disabled = true;
       $('fiMsg').style.color = 'var(--text-muted)'; $('fiMsg').textContent = 'Gravando…';
       try {
         const debRows = Array.from(document.querySelectorAll('#fiDebitos tr'));
         const srvRows = Array.from(document.querySelectorAll('#fiServicos tr'));
-        const debNovos = [], debUpd = [], debIds = [];
+        const debNovos = [], debNovosTr = [], debUpd = [], debIds = [];
         debRows.forEach((tr, i) => {
           const o = { regularizacao_id: fichaId, ordem: i + 1,
             orgao: tr.querySelector('.d-orgao').value.trim() || null,
@@ -422,9 +432,9 @@
           if (o.junto_anterior) { o.valor = null; o.condicao = null; o.entrada = null; }
           if (!o.descricao) return;
           if (tr.dataset.id) { debIds.push(tr.dataset.id); debUpd.push({ id: tr.dataset.id, ...o }); }
-          else debNovos.push(o);
+          else { debNovos.push(o); debNovosTr.push(tr); }
         });
-        const srvNovos = [], srvUpd = [], srvIds = [];
+        const srvNovos = [], srvNovosTr = [], srvUpd = [], srvIds = [];
         srvRows.forEach((tr, i) => {
           const o = { regularizacao_id: fichaId, ordem: i + 1,
             descricao: tr.querySelector('.s-desc').value.trim(),
@@ -433,7 +443,7 @@
             alternativo: tr.querySelector('.s-alt').checked };
           if (!o.descricao) return;
           if (tr.dataset.id) { srvIds.push(tr.dataset.id); srvUpd.push({ id: tr.dataset.id, ...o }); }
-          else srvNovos.push(o);
+          else { srvNovos.push(o); srvNovosTr.push(tr); }
         });
         const todosDeb = debUpd.concat(debNovos);
         const totalDeb = Math.round(todosDeb.reduce((a, d) => a + ((d.nao_soma ? 0 : d.valor) || 0), 0) * 100) / 100;
@@ -442,13 +452,23 @@
         const tinhaEntradas = (debitosPor[fichaId] || []).some(d => d.entrada != null);
         const entradaCaso = comEntrada.length ? { entrada_prevista: somaEntradas(comEntrada.map(d => ({ v: d.entrada, ns: d.nao_soma }))) }
           : tinhaEntradas ? { entrada_prevista: null } : {};
-        const antigosD = (debitosPor[fichaId] || []).map(d => d.id).filter(x => !debIds.includes(x));
-        const antigosS = (servicosPor[fichaId] || []).map(s => s.id).filter(x => !srvIds.includes(x));
+        const antigosD = [...new Set((debitosPor[fichaId] || []).map(d => d.id).concat([...gravadasNaFicha.deb]))].filter(x => !debIds.includes(x));
+        const antigosS = [...new Set((servicosPor[fichaId] || []).map(s => s.id).concat([...gravadasNaFicha.srv]))].filter(x => !srvIds.includes(x));
         for (const d of debUpd) { const { id, ...rest } = d; const { error } = await supabase.from('regularizacao_debitos').update(rest).eq('id', id); if (error) throw error; }
-        if (debNovos.length) { const { error } = await supabase.from('regularizacao_debitos').insert(debNovos); if (error) throw error; }
+        for (let i = 0; i < debNovos.length; i++) {
+          const { data, error } = await supabase.from('regularizacao_debitos').insert(debNovos[i]).select('id').single();
+          if (error) throw error;
+          debNovosTr[i].dataset.id = data.id;   // o "tente de novo" atualiza esta linha, em vez de criar outra
+          gravadasNaFicha.deb.add(data.id);
+        }
         if (antigosD.length) { const { error } = await supabase.from('regularizacao_debitos').delete().in('id', antigosD); if (error) throw error; }
         for (const s of srvUpd) { const { id, ...rest } = s; const { error } = await supabase.from('regularizacao_servicos').update(rest).eq('id', id); if (error) throw error; }
-        if (srvNovos.length) { const { error } = await supabase.from('regularizacao_servicos').insert(srvNovos); if (error) throw error; }
+        for (let i = 0; i < srvNovos.length; i++) {
+          const { data, error } = await supabase.from('regularizacao_servicos').insert(srvNovos[i]).select('id').single();
+          if (error) throw error;
+          srvNovosTr[i].dataset.id = data.id;
+          gravadasNaFicha.srv.add(data.id);
+        }
         if (antigosS.length) { const { error } = await supabase.from('regularizacao_servicos').delete().in('id', antigosS); if (error) throw error; }
         const { error: e2 } = await supabase.from('regularizacoes').update({
           status: $('fiStatus').value, obs_geral: $('fiObs').value.trim() || null,
@@ -463,6 +483,8 @@
         $('fiMsg').style.color = 'var(--ok)'; $('fiMsg').textContent = '✓ Gravado';
       } catch (err) {
         $('fiMsg').style.color = 'var(--err)'; $('fiMsg').textContent = 'Não consegui gravar: ' + erroEmPortugues(err) + '. O que você preencheu ficou na ficha: tente de novo.';
+      } finally {
+        botao.disabled = false;
       }
     };
 

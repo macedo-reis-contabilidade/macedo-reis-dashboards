@@ -410,7 +410,7 @@
           const { data: resp, error } = await supabase.functions.invoke('registrar-processo-drive', {
             body: { acao: 'criar_pasta_cliente', cliente_id: c.id, nome_cliente: c.nome_principal }
           });
-          if (error) throw new Error(error.message || 'falha na chamada');
+          if (error) throw new Error(erroEmPortugues(error));
           if (resp?.error) throw new Error(msgDrive(resp.error));
           if (!resp?.folder_url) throw new Error('resposta sem pasta');
           c.drive_folder_id = resp.folder_id || null;
@@ -601,7 +601,7 @@
         supabase.todosClientes(regra.COLUNAS_DO_LOTE, q => q.eq('tipo_pessoa', 'PJ')),
         supabase.todasLinhas(() => supabase.from('carteira_info').select('cliente_id, entrada, saida').order('cliente_id'))
       ]);
-      if (error || eCart) { parar('Erro ao listar as empresas: ' + ((error || eCart).message || 'sem detalhe')); return; }
+      if (error || eCart) { parar('Não consegui ler as empresas: ' + erroEmPortugues(error || eCart) + '. Nada foi mudado: tente de novo.'); return; }
       const hoje = hojeLocal();
       const daCarteira = new Set((cart || []).filter(ci => regra.naCarteiraHoje(ci, hoje)).map(ci => ci.cliente_id));
       const alvo = (pjs || []).filter(c => daCarteira.has(c.id));
@@ -623,7 +623,7 @@
             // lê a empresa de novo antes de gravar: o que alguém preencheu durante o lote não é sobrescrito
             const { data: atual, error: eLer } = await supabase.from('clientes').select(regra.COLUNAS_DO_LOTE).eq('id', c.id).maybeSingle();
             if (eLer || !atual){
-              n.falhas++; logLinha(`<span class="rcv-err">✗ ${esc(c.nome_principal)}: não consegui ler o cadastro de novo${eLer ? ' (' + esc(eLer.message) + ')' : ''}</span>`);
+              n.falhas++; logLinha(`<span class="rcv-err">✗ ${esc(c.nome_principal)}: não consegui ler o cadastro de novo${eLer ? ' (' + esc(erroEmPortugues(eLer)) + ')' : ''}</span>`);
             } else {
               const res = regra.preenchimentoPelaReceita(atual, r.dados);
               const extras = [];
@@ -633,7 +633,7 @@
               const avisoHtml = extras.length ? `<div class="rcv-warn">⚠ ${esc(c.nome_principal)}: ${extras.join(' · ')}</div>` : '';
               if (Object.keys(res.upd).length){
                 const { error: eUp } = await supabase.from('clientes').update(res.upd).eq('id', c.id);
-                if (eUp){ n.falhas++; logLinha(`<span class="rcv-err">✗ ${esc(c.nome_principal)}: erro ao salvar (${esc(eUp.message)})</span>`); }
+                if (eUp){ n.falhas++; logLinha(`<span class="rcv-err">✗ ${esc(c.nome_principal)}: não consegui gravar (${esc(erroEmPortugues(eUp))})</span>`); }
                 else { n.ok++; logLinha(`<span class="rcv-ok">✓ ${esc(c.nome_principal)}: ${esc(res.campos.join(', '))}</span>`); }
               } else {
                 n.semNada++;

@@ -11,6 +11,8 @@ Confere:
   4. a apresentação mostra a coluna Entrada e a caixa "Entrada prevista para regularizar" com a soma, sem a situação;
   5. caso antigo, sem a entrada dos débitos: a ficha mostra a entrada gravada antes, Salvar não a apaga e a
      apresentação sai sem a coluna Entrada;
+  6. o Gravar que falha no meio (os serviços) deixa o débito novo uma vez só, e o "tente de novo" não o repete; dois
+     cliques seguidos no Gravar gravam uma vez (20/12/2026);
 e nenhum erro de JavaScript.
 Termina com código 1 se alguma checagem falhar. Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -131,6 +133,34 @@ def main():
         ths = [txt(t).upper() for t in ap.locator('table').first.locator('th').all_inner_texts()]
         ok('ENTRADA' not in ths and 'R$ 840,44' in txt(ap.inner_text('.entrada')), f'5. a apresentação sem a coluna Entrada, com a entrada gravada na caixa ({ths})')
         ap.close()
+
+        print('6. O Gravar que falha no meio, e os dois cliques (20/12/2026)')
+        p.click('#fiFechar'); p.wait_for_timeout(200)
+        p.click('#rgLista tr[data-id="rg1"] td:first-child'); p.wait_for_timeout(400)
+        p.click('#fiAddDeb'); p.click('#fiAddSrv')
+        p.fill('#fiDebitos tr:last-child .d-desc', 'DÉBITO NOVO (TESTE)')
+        p.fill('#fiDebitos tr:last-child .d-valor', '1.000,00')
+        p.fill('#fiServicos tr:last-child .s-desc', 'SERVIÇO NOVO (TESTE)')
+        p.fill('#fiServicos tr:last-child .s-valor', '300,00')
+        conta = lambda t, d: p.evaluate("([t, d]) => window.__mockDb[t].filter(x => x.descricao === d).length", [t, d])
+        p.evaluate("() => { window.__mockErroTabela = { regularizacao_servicos: 'falhou' }; }")
+        p.click('#fiSalvar')
+        p.wait_for_function("() => /Não consegui gravar/.test(document.getElementById('fiMsg').textContent)", timeout=5000)
+        ok(conta('regularizacao_debitos', 'DÉBITO NOVO (TESTE)') == 1 and not p.is_disabled('#fiSalvar'),
+           '6. os serviços que não gravam: o débito novo entrou uma vez, a ficha diz que não gravou e o Gravar volta')
+        p.evaluate("() => { window.__mockErroTabela = null; }")
+        p.click('#fiSalvar')
+        p.wait_for_function("() => /Gravado/.test(document.getElementById('fiMsg').textContent)", timeout=5000)
+        nd, ns = conta('regularizacao_debitos', 'DÉBITO NOVO (TESTE)'), conta('regularizacao_servicos', 'SERVIÇO NOVO (TESTE)')
+        ok(nd == 1 and ns == 1, f'6. o "tente de novo" não repete o débito novo ({nd}) e grava o serviço ({ns})')
+        p.click('#fiAddDeb')
+        p.fill('#fiDebitos tr:last-child .d-desc', 'DÉBITO DO CLIQUE DUPLO (TESTE)')
+        p.evaluate("() => { window.__mockDelay = 200; }")
+        p.dblclick('#fiSalvar')
+        p.wait_for_function("() => !document.getElementById('fiSalvar').disabled && /Gravado/.test(document.getElementById('fiMsg').textContent)", timeout=8000)
+        p.evaluate("() => { window.__mockDelay = 0; }")
+        n2 = conta('regularizacao_debitos', 'DÉBITO DO CLIQUE DUPLO (TESTE)')
+        ok(n2 == 1, f'6. dois cliques seguidos no Gravar: o débito novo entra uma vez ({n2})')
         b.close()
     srv.shutdown()
     for e in erros: print('  ✗ erro de JavaScript:', e)
