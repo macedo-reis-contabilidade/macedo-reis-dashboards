@@ -3,6 +3,8 @@
 // Usando legacy anon key (JWT) — compatibilidade máxima com Auth
 // ============================================================
 
+import { comNomeDaEquipe } from './nome-da-conta.js';
+
 // supabase-js com a versão fixa. O "@2" sem versão pegava sempre a última publicada: em 15/10/2026, às 09:57, saiu a
 // 2.118.0 e o sistema inteiro parou de carregar. Troca de versão só de propósito, testando antes.
 // Primeiro o esm.sh; se ele falhar ou demorar mais de 10 s, o jsDelivr, com a mesma versão.
@@ -35,7 +37,9 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 // já a confere antes de a tela aparecer) e se renova sozinha; quem garante o acesso é o banco, pela regra de cada tabela
 export async function getCurrentUser() {
   const { data: { session } } = await supabase.auth.getSession();
-  return session ? session.user : null;
+  // com o nome da equipe (20/12/2026, assets/js/nome-da-conta.js): as contas de setor não têm o full_name, e a barra do
+  // alto mostrava "financeiro", "fiscal"
+  return session ? comNomeDaEquipe(session.user) : null;
 }
 
 export async function signOut() {

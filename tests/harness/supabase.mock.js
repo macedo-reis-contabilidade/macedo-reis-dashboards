@@ -1,3 +1,4 @@
+import { comNomeDaEquipe } from './nome-da-conta.js';
 // MOCK — dados inventados, só pro harness visual
 // dia no fuso local, como as telas (hojeLocal/dataLocal): com toISOString (UTC), das 21h à meia-noite as tarefas
 // inventadas "de hoje" nasciam com a data de amanhã e o harness mostrava outra coisa que de dia
@@ -323,7 +324,8 @@ supabase.functions = { invoke: async (nome, opts) => (typeof window.__mockInvoke
   : { data: null, error: { message: 'função ' + nome + ' fora do harness' } }) };
 // igual ao helper de verdade (assets/js/supabase.js): busca em lotes de mil até o fim
 supabase.todasLinhas = async function (montar) { const tudo = []; for (let i = 0; ; i += 1000) { const { data, error } = await montar().range(i, i + 999); if (error) return { data: tudo, error }; tudo.push(...(data || [])); if (!data || data.length < 1000) return { data: tudo, error: null }; } };
-export async function getCurrentUser(){ return AUTH_LIGADO() ? quemAgora().data.user : { email: EMAIL() }; }
+// com o nome da equipe, como o de verdade (assets/js/nome-da-conta.js, 20/12/2026)
+export async function getCurrentUser(){ return comNomeDaEquipe(AUTH_LIGADO() ? quemAgora().data.user : { email: EMAIL() }); }
 export async function signOut(){}
 // o assistente do escritório (assets/js/assistente-escritorio.js) mostra um recado do dia na primeira tela: nos testes de
 // tela ele ficaria por cima dos cliques — aqui fica quieto, salvo no teste dele (window.__assistenteRecados = true)
