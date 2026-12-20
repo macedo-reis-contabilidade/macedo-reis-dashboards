@@ -12,6 +12,8 @@ Confere:
      tarefa na Agenda; o clique abre a Agenda com a janela da tarefa;
   3. a empresa sem tarefa aberta: a aba sem número;
   4. a leitura das tarefas que falha: a aba sem número (nunca zero) e a ficha abre igual;
+  5. da tarefa pra ficha: a janela da tarefa, na Agenda e nas Tarefas de cada setor (o Fiscal, na raiz, e as dos
+     clientes, dentro de clientes/), com o "Abrir a ficha da empresa" que leva à ficha dela; sem empresa, sem o link;
 e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -27,7 +29,8 @@ TOUR = "(() => { const g = Storage.prototype.getItem; Storage.prototype.getItem 
 
 def T(id, titulo, cliente, prazo, **extra):
     t = {'id': id, 'titulo': titulo, 'setor': 'fiscal', 'responsavel': 'Thalia', 'prazo': prazo, 'status': 'pendente', 'prioridade': 'media',
-         'cliente_id': cliente, 'proposta_id': None, 'hora': None, 'transicao_id': None, 'posicao': 10, 'clientes': None,
+         'cliente_id': cliente, 'proposta_id': None, 'hora': None, 'transicao_id': None, 'posicao': 10,
+         'clientes': {'nome_principal': 'EMPRESA DAS TAREFAS LTDA (teste)'} if cliente == 'c9' else None,
          'concluida_em': None, 'concluida_por': None}
     t.update(extra)
     return t
@@ -37,10 +40,13 @@ TAREFAS = [
     T('ft2', 'Conferir o PGDAS (teste)', 'c9', '2026-12-28'),
     T('ft3', 'Sem prazo (teste)', 'c9', None),
     T('ft4', 'Já feita (teste)', 'c9', '2026-12-10', status='concluida', concluida_em='2026-12-11T10:00:00-03:00', concluida_por='fiscal@macedoereis.com.br'),
+    T('ft5', 'Sem empresa (teste)', None, '2026-12-28'),
+    T('ft6', 'Conferir o cadastro (teste)', 'c7', '2026-12-28', setor='clientes', clientes={'nome_principal': 'EMPRESA DO CADASTRO LTDA (teste)'}),
 ]
 CLIENTES = [
     {'id': 'c9', 'nome_principal': 'EMPRESA DAS TAREFAS LTDA (teste)', 'documento': '22222222000191', 'status': 'ativo', 'tipo_pessoa': 'PJ', 'regime_tributario': 'Simples Nacional'},
     {'id': 'c8', 'nome_principal': 'EMPRESA SEM TAREFAS LTDA (teste)', 'documento': '33333333000181', 'status': 'ativo', 'tipo_pessoa': 'PJ', 'regime_tributario': 'Simples Nacional'},
+    {'id': 'c7', 'nome_principal': 'EMPRESA DO CADASTRO LTDA (teste)', 'documento': '44444444000171', 'status': 'ativo', 'tipo_pessoa': 'PJ', 'regime_tributario': 'Simples Nacional'},
 ]
 SEMEAR = """
 (() => {
@@ -117,6 +123,40 @@ def main():
         p.wait_for_selector('#formArea:not([hidden])', timeout=10000)
         p.wait_for_timeout(600)
         ok(p.is_hidden('#histN') and p.input_value('#nome_principal') == 'EMPRESA DAS TAREFAS LTDA (teste)', '4. a aba sem número (nunca zero), e a ficha abre igual')
+        p.close()
+
+        print('5. Da tarefa pra ficha da empresa')
+        p = pagina()
+        p.goto(base + 'agenda.html?tarefa=ft2')
+        p.wait_for_selector('#detOverlay.is-open', timeout=10000)
+        href = p.get_attribute('#dFichaLink', 'href')
+        ok(p.is_visible('#dFichaLink') and href == 'clientes/editar.html?id=c9', f'5. na Agenda, o link da ficha da empresa ({href!r})')
+        p.click('#dFichaLink')
+        p.wait_for_selector('#formArea:not([hidden])', timeout=10000)
+        ok(p.input_value('#nome_principal') == 'EMPRESA DAS TAREFAS LTDA (teste)', '5. o clique abre a ficha')
+        p.goto(base + 'agenda.html?tarefa=ft5')
+        p.wait_for_selector('#detOverlay.is-open', timeout=10000)
+        ok(p.is_hidden('#dFichaLink'), '5. na Agenda, a tarefa sem empresa fica sem o link')
+        p.close()
+        for tela, id_, cli, nome in (('fiscal-tarefas.html', 'ft2', 'c9', 'EMPRESA DAS TAREFAS LTDA (teste)'),
+                                     ('clientes/clientes-tarefas.html', 'ft6', 'c7', 'EMPRESA DO CADASTRO LTDA (teste)')):
+            p = pagina()
+            p.goto(base + tela)
+            p.wait_for_selector(f'tr.fa-row-proc[data-id="{id_}"]', state='attached', timeout=10000)
+            p.evaluate(f"document.querySelector('tr.fa-row-proc[data-id=\"{id_}\"]').click()")
+            p.wait_for_selector('#detOverlay.is-open', timeout=6000)
+            href = p.get_attribute('#dFichaLink', 'href')
+            ok(p.is_visible('#dFichaLink') and href == base + 'clientes/editar.html?id=' + cli, f'5. em {tela}, o link da ficha ({href!r})')
+            p.click('#dFichaLink')
+            p.wait_for_selector('#formArea:not([hidden])', timeout=10000)
+            ok(p.input_value('#nome_principal') == nome, f'5. em {tela}, o clique abre a ficha da empresa da tarefa')
+            p.close()
+        p = pagina()
+        p.goto(base + 'fiscal-tarefas.html')
+        p.wait_for_selector('tr.fa-row-proc[data-id="ft5"]', state='attached', timeout=10000)
+        p.evaluate("document.querySelector('tr.fa-row-proc[data-id=\"ft5\"]').click()")
+        p.wait_for_selector('#detOverlay.is-open', timeout=6000)
+        ok(p.is_hidden('#dFichaLink'), '5. nas Tarefas, a sem empresa fica sem o link')
         p.close()
 
         b.close()

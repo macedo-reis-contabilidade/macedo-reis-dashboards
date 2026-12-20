@@ -508,6 +508,10 @@
     .det-doc-inline button:hover { background:rgba(138,174,200,.12); color:var(--text-2); }
     .det-empresa span { font-size:13px; color:var(--brand-light); }
     .det-empresa strong { color:var(--text); font-size:15px; }
+    /* a ficha da empresa da tarefa, a um clique (20/12/2026: a regra 2d) */
+    .det-ficha { align-self:flex-start; font-size:13px; color:var(--brand-light); text-decoration:none; }
+    .det-ficha:hover { text-decoration:underline; }
+    .det-ficha[hidden] { display:none; }
     .alv-conc-banner { background:rgba(63,176,122,.12); border:1px solid rgba(63,176,122,.35); color:var(--ok); border-radius:10px; padding:8px 12px; font-size:13px; }
     .alv-hr { border:none; border-top:1px solid var(--line); margin:8px 0 2px; }
     .alv-tl-head { font-weight:600; color:var(--text); font-size:15px; }
@@ -617,7 +621,7 @@
       <div class="fa-modal-head"><h3 id="dTipo">Tarefa</h3><button class="fa-modal-close" id="detClose">&times;</button></div>
       <div class="fa-modal-body">
         <div class="alv-conc-banner" id="dConcBanner" style="display:none;"></div>
-        <div class="det-empresa"><span>Empresa</span><strong id="dEmpresa"></strong><span id="dHora" class="t-hora" style="display:none;"></span><div id="dTransicao" style="display:none; margin:6px 0 0;"><a id="dTransLink" class="t-hora" style="text-decoration:none; cursor:pointer;" href="#">🔁 <span id="dTransNome">transição</span> — abrir sala →</a></div><span class="det-doc-inline" id="dDocWrap" style="display:none;"><span id="dDoc"></span><button id="dDocCopy" title="Copiar (só números)">📋</button></span></div>
+        <div class="det-empresa"><span>Empresa</span><strong id="dEmpresa"></strong><a id="dFichaLink" class="det-ficha" href="#" hidden>Abrir a ficha da empresa →</a><span id="dHora" class="t-hora" style="display:none;"></span><div id="dTransicao" style="display:none; margin:6px 0 0;"><a id="dTransLink" class="t-hora" style="text-decoration:none; cursor:pointer;" href="#">🔁 <span id="dTransNome">transição</span> — abrir sala →</a></div><span class="det-doc-inline" id="dDocWrap" style="display:none;"><span id="dDoc"></span><button id="dDocCopy" title="Copiar (só números)">📋</button></span></div>
         <div id="dPropWrap" style="display:none; margin:2px 0 4px;"><a id="dPropLink" href="#" style="color:var(--brand-light); font-size:13px; text-decoration:none;">📄 Ver proposta no módulo Precificação →</a></div>
         <div id="dAdmWrap" style="display:none; margin:2px 0 4px;"><a id="dAdmLink" href="#" style="color:var(--brand-light); font-size:13px; text-decoration:none;">🧾 Abrir a admissão no módulo Admissões →</a></div>
         <div id="dResWrap" style="display:none; margin:2px 0 4px;"><a id="dResLink" href="#" style="color:var(--brand-light); font-size:13px; text-decoration:none;">📤 Abrir a rescisão no módulo Rescisões →</a></div>
@@ -638,7 +642,7 @@
         <div class="fa-field-row">
           <label class="fa-field"><span>Hora <i style="font-style:normal;color:var(--text-dim);">(alimenta o 🕐)</i></span><input type="time" id="dHoraInp" class="input"></label>
           <label class="fa-field"><span>Setor</span><select id="dSetor" class="select"></select></label>
-          <label class="fa-field"><span>Faturável</span><label style="display:flex;align-items:center;gap:8px;height:34px;cursor:pointer;color:var(--text);font-size:13px;"><input type="checkbox" id="dFaturavel"> 💰 serviço avulso — ao concluir, gera "Faturar:" pro Samuel</label></label>
+          <div class="fa-field" style="grid-column:1 / -1"><span>Faturável</span><label style="display:flex;align-items:center;gap:8px;min-height:34px;cursor:pointer;color:var(--text);font-size:13px;line-height:1.35;"><input type="checkbox" id="dFaturavel" style="flex:none"> <span style="min-width:0">💰 serviço avulso — ao concluir, gera "Faturar:" pro Samuel</span></label></div>
         </div>
         <div class="fa-field-row">
           <label class="fa-field"><span>Prioridade</span><select id="dPrioridade" class="select"><option value="media">Média</option><option value="alta">Alta</option><option value="baixa">Baixa</option></select></label>
@@ -2701,6 +2705,7 @@
       document.getElementById('dTituloInp').value = t.titulo || '';
       document.getElementById('dHoraInp').value = t.hora ? String(t.hora).slice(0, 5) : '';
       detCli = { id: t.cliente_id || null, mudou: false };
+      linkDaFicha(t.cliente_id);
       document.getElementById('dCliBusca').value = '';
       document.getElementById('dCliRes').style.display = 'none';
       document.getElementById('dEmpresa').textContent = (t.clientes?.nome_principal || 'Interno (sem empresa)') + (t.competencia_fiscal ? ' · competência ' + t.competencia_fiscal : '');
@@ -2824,6 +2829,12 @@
 
     let detCli = { id: null, mudou: false };
     let detCliTimer = null;
+    // o "Abrir a ficha da empresa" acompanha a empresa escolhida na janela (sem empresa, some)
+    function linkDaFicha(id){
+      const a = document.getElementById('dFichaLink');
+      a.hidden = !id;
+      if (id) a.href = 'clientes/editar.html?id=' + encodeURIComponent(id);
+    }
     document.getElementById('dCliBusca').addEventListener('input', () => {
       clearTimeout(detCliTimer);
       detCliTimer = setTimeout(async () => {
@@ -2838,6 +2849,7 @@
         el.style.display = 'block';
         el.querySelectorAll('[data-id]').forEach(b => b.addEventListener('click', () => {
           detCli = { id: b.dataset.id, mudou: true };
+          linkDaFicha(b.dataset.id);
           document.getElementById('dEmpresa').textContent = (b.childNodes[0] && b.childNodes[0].textContent.trim()) || 'Empresa';
           document.getElementById('dCliBusca').value = '';
           el.style.display = 'none';
@@ -2847,6 +2859,7 @@
     document.getElementById('dCliTira').addEventListener('click', e => {
       e.preventDefault();
       detCli = { id: null, mudou: true };
+      linkDaFicha(null);
       document.getElementById('dEmpresa').textContent = 'Interno (sem empresa)';
     });
     let rotAdiando = null;

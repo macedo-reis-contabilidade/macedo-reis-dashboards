@@ -105,6 +105,9 @@ const CSS = `
   .det-empresa { display:flex; flex-direction:column; gap:2px; }
   .det-empresa span { font-size:13px; color:var(--brand-light); }
   .det-empresa strong { color:var(--text); font-size:15px; }
+  .det-ficha { align-self:flex-start; font-size:13px; color:var(--brand-light); text-decoration:none; }
+  .det-ficha:hover { text-decoration:underline; }
+  .det-ficha[hidden] { display:none; }
   .alv-conc-banner { background:rgba(63,176,122,.12); border:1px solid rgba(63,176,122,.35); color:var(--ok); border-radius:10px; padding:8px 12px; font-size:13px; }
   .alv-hr { border:none; border-top:1px solid var(--line); margin:8px 0 2px; }
   .alv-tl-head { font-weight:600; color:var(--text); font-size:15px; }
@@ -185,6 +188,8 @@ const CSS = `
   @media (max-width:560px){ .rt-item { flex-wrap:wrap; } .rt-acoes { width:100%; justify-content:flex-end; margin-top:4px; } }
 `;
 
+// a ficha da empresa, pelo endereço deste arquivo: as Tarefas dos clientes moram em clientes/ (20/12/2026)
+const FICHA_DA_EMPRESA = new URL('../../clientes/editar.html', import.meta.url).href;
 const SETOR_LBL = { clientes:'Clientes', dp:'DP', fiscal:'Fiscal', contabil:'Contábil', societario:'Societário', financeiro:'Financeiro', comercial:'Comercial', irpf:'IRPF', gestao:'Gestão', geral:'Geral' };
 const fmtBRL = n => 'R$ ' + (Number(n) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -377,7 +382,7 @@ export function initTarefas(userCfg) {
         <div class="fa-modal-head"><h3 id="dTipo">Tarefa</h3><button class="fa-modal-close" id="detClose">&times;</button></div>
         <div class="fa-modal-body">
           <div class="alv-conc-banner" id="dConcBanner" style="display:none;"></div>
-          <div class="det-empresa"><span>${esc(C.clienteLabel)}</span><strong id="dEmpresa"></strong></div>
+          <div class="det-empresa"><span>${esc(C.clienteLabel)}</span><strong id="dEmpresa"></strong><a id="dFichaLink" class="det-ficha" href="#" hidden>Abrir a ficha da empresa →</a></div>
           <div class="fa-field-row">
             <label class="fa-field"><span>Responsável</span><input type="text" id="dResp" class="input" list="teRespLista" autocomplete="off"></label>
             <label class="fa-field"><span>Prazo</span><input type="date" id="dPrazo" class="input"></label>
@@ -388,7 +393,7 @@ export function initTarefas(userCfg) {
           </div>
           <div class="fa-field-row">
             <label class="fa-field"><span>Setor <i style="font-style:normal;color:var(--text-dim);">(mudar tira a tarefa desta tela)</i></span><select id="dSetor" class="select"></select></label>
-            <label class="fa-field"><span>Faturável</span><label style="display:flex;align-items:center;gap:8px;height:38px;cursor:pointer;color:var(--text);font-size:13px;"><input type="checkbox" id="dFaturavel"> 💰 serviço avulso — ao concluir, gera "Faturar:" pro Samuel</label></label>
+            <div class="fa-field"><span>Faturável</span><label style="display:flex;align-items:center;gap:8px;min-height:38px;cursor:pointer;color:var(--text);font-size:13px;line-height:1.35;"><input type="checkbox" id="dFaturavel" style="flex:none"> <span style="min-width:0">💰 serviço avulso — ao concluir, gera "Faturar:" pro Samuel</span></label></div>
           </div>
           <label class="fa-field"><span>Descrição</span><textarea id="dDescricao" class="input" rows="2"></textarea></label>
           <div id="dChecklist" hidden></div>
@@ -1190,6 +1195,9 @@ export function initTarefas(userCfg) {
     const concl = t.status === 'concluida';
     $('dTipo').textContent = t.titulo || 'Tarefa';
     $('dEmpresa').textContent = (t.clientes?.nome_principal || C.semClienteDetalhe) + (t.competencia_fiscal ? ' · competência ' + t.competencia_fiscal : '');
+    // a ficha da empresa da tarefa, a um clique (20/12/2026: a regra 2d)
+    $('dFichaLink').hidden = !t.cliente_id;
+    if (t.cliente_id) $('dFichaLink').href = FICHA_DA_EMPRESA + '?id=' + encodeURIComponent(t.cliente_id);
     $('dResp').value = t.responsavel || '';
     $('dPrazo').value = t.prazo ? String(t.prazo).slice(0,10) : '';
     $('dPrioridade').value = t.prioridade || 'media';

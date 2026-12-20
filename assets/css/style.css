@@ -1582,6 +1582,9 @@ a.as-botao.ch-acao:hover { background:var(--fill-2); }
   .as-com-ajuda .as-recado { bottom:134px; }
   .as-painel, .as-painel.as-largo, .as-com-ajuda .as-painel, .as-com-ajuda .as-painel.as-largo { inset:0; width:100%; height:100%; border-radius:0; border:none; }
   .as-aberto .as-lancador { display:none; }
+  /* com uma janela aberta, a carinha e o recado saem do canto: no celular, o botão do fim da janela (o Concluir, o Salvar)
+     fica bem embaixo dela (20/12/2026); fechou a janela, ela volta */
+  .as-sob-janela:not(.as-aberto) .as-lancador, .as-sob-janela .as-recado { visibility:hidden; pointer-events:none; }
   .as-acao[data-a="largo"] { display:none; }
   /* a "?" do tour não fica por cima da conversa em tela cheia */
   html.as-painel-aberto .mrt-help, html.as-painel-aberto .mrt-menu { display:none; }

@@ -523,4 +523,7 @@ function ligarVida() {
   document.addEventListener('click', depois, true);
   document.addEventListener('keyup', depois, true);
   depois();
+  // a janela que a tela abre sozinha, pelo endereço (agenda.html?tarefa=, o link dos avisos do chat), abre sem clique
+  // nenhum: confere de novo depois que a tela carregou (20/12/2026)
+  setTimeout(conferir, 2500); setTimeout(conferir, 5000);
 }
