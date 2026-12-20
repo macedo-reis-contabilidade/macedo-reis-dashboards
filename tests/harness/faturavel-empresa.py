@@ -75,8 +75,8 @@ def main():
         ok(dialogos == [FRASE] and criadas == 0, f'1. 💰 sem empresa: a frase e nada gravado ({dialogos})')
         ok(p.is_visible('#ntTitulo') and p.input_value('#ntTitulo') == 'Serviço avulso sem empresa', '1. o formulário segue aberto, com o que foi digitado')
         p.uncheck('#ntFat'); consola.clear()
-        with p.expect_navigation(timeout=8000):   # criada, a Agenda recarrega
-            p.click('#ntSalvar')
+        p.click('#ntSalvar')   # criada, a Agenda lê de novo, sem recarregar a página (20/12/2026)
+        p.wait_for_function("() => (document.querySelector('#agToast span') || {}).textContent === 'Tarefa criada.'", timeout=8000)
         ins = [c for c in consola if c.startswith('MOCK INSERT tarefas') and 'Serviço avulso sem empresa' in c]
         ok(len(ins) == 1 and '"faturavel":false' in ins[0] and '"cliente_id":null' in ins[0], '1. sem o 💰, cria a tarefa interna, como antes')
         p.wait_for_selector('.ag-card[data-taskid="fat1"]', timeout=8000)
