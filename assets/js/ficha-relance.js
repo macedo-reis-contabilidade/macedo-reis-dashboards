@@ -1,0 +1,261 @@
+// ============================================================
+// MACEDO & REIS — A empresa num relance (20/12/2026, nas melhorias que o Samuel pediu: "coisas mais úteis da tua parte,
+// até novidades mesmo, melhorias"; o "ligar as coisas" da regra 2d). A faixa do alto da ficha da empresa
+// (clientes/editar.html): o que está atrasado, vencendo ou pedindo atenção nela, em todo o sistema — as tarefas, o vigia,
+// a carteira, o certificado digital, os alvarás, a Receita, a contabilidade e a transição —, cada um com o caminho pra
+// tela dele, já na empresa. Só lê, sem DDL.
+//  • A leitura (lerRelance): consultas pequenas, todas da empresa, ao mesmo tempo; a que falha não vira "nada" (a regra
+//    2f): o chip dela não aparece, e a faixa diz o que não veio, com o Tentar de novo.
+//  • Os chips (chipsDoRelance, puro): o vermelho (err) e o amarelo (warn) primeiro, depois a informação (info); sem
+//    nada atrasado nem vencendo, e tudo lido, o verde (ok) diz isso.
+//  • O desenho (htmlDoRelance): tudo escapado (o nome do alvará e do titular vêm do banco).
+// ============================================================
+import { situacao as situacaoDoCertificado, prazoEmPalavras, fmtData } from './certificados.js';
+import { vencido as alvaraVencido, venceAte as alvaraVenceAte, emRenovacao, encaminhado, ehDosBombeiros } from './alvaras-abas.js';
+import { resumoDaEmpresa, textoDeMeses } from './contabil-controle.js';
+import { prazoDaTransicao, rotuloDoTipo } from './transicao-tipos.js';
+import { rotuloDaRegra } from './vigia.js';
+
+/** Quantos dias antes o alvará, a procuração da Receita e o certificado entram como "vencendo" (o certificado, pelo
+ *  AVISO_DIAS de certificados.js, que também é 30). */
+export const DIAS_VENCENDO = 30;
+/** No máximo quantos chips de alvará e de certificado (os mais urgentes primeiro). */
+export const MAX_POR_TIPO = 3;
+/** As pendências da Receita valem do relatório de situação fiscal dos últimos 45 dias (a regra do vigia). */
+export const DIAS_DO_RELATORIO = 45;
+
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const dia = v => String(v || '').slice(0, 10);
+const diaValido = d => /^\d{4}-\d{2}-\d{2}$/.test(d);
+const utc = d => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10));
+/** Dias de a até b ('AAAA-MM-DD'); null se alguma não é data. */
+export const diasEntre = (a, b) => (diaValido(dia(a)) && diaValido(dia(b)) ? Math.round((utc(dia(b)) - utc(dia(a))) / 864e5) : null);
+/** A data mais n dias. */
+export const somarDias = (d, n) => new Date(utc(d) + n * 864e5).toISOString().slice(0, 10);
+/** 'AAAA-MM' (ou 'AAAA-MM-DD') em 'MM/AAAA'. */
+export const mesAno = v => { const m = /^(\d{4})-(\d{2})/.exec(String(v || '')); return m ? m[2] + '/' + m[1] : ''; };
+const plural = (n, um, varios) => n + ' ' + (n === 1 ? um : varios);
+/** "vence hoje", "vence amanhã", "vence em 12 dias" (sem o "venceu": o vencido tem o texto dele). */
+const venceEm = d => (d === 0 ? 'vence hoje' : d === 1 ? 'vence amanhã' : 'vence em ' + d + ' dias');
+/** O nome do alvará sem o que vem entre parênteses no fim ("Alvará Sanitário (Vigilância Sanitária)" vira "Alvará
+ *  Sanitário"); o dos Bombeiros (APPCI, AVCB…), "Alvará dos Bombeiros". */
+export const nomeDoAlvara = a => (a && ehDosBombeiros(a) ? 'Alvará dos Bombeiros'
+  : String((a && a.tipo) || '').replace(/\s*\([^)]*\)\s*$/, '').trim() || 'Alvará');
+
+/** As tarefas da empresa: { abertas, atrasadas } (as contagens da ficha). */
+export function chipsDasTarefas(t) {
+  if (!t || !(t.abertas > 0)) return [];
+  if (t.atrasadas > 0) {
+    return [{ tom: 'err', chave: 'tarefas', acao: 'historico', texto: plural(t.atrasadas, 'tarefa atrasada', 'tarefas atrasadas'),
+      titulo: plural(t.abertas, 'tarefa em aberto', 'tarefas em aberto') + ' nesta empresa. Abre o Histórico.' }];
+  }
+  return [{ tom: 'info', chave: 'tarefas', acao: 'historico', texto: plural(t.abertas, 'tarefa em aberto', 'tarefas em aberto'), titulo: 'Abre o Histórico.' }];
+}
+
+/** Os avisos abertos do vigia desta empresa (os que quem entrou pode ver: a regra do banco tira os dos sócios), fora os
+ *  que outro chip da faixa já mostra (cobertos: quantos ficaram de fora, pro título). */
+export function chipsDoVigia(lista, cobertos = 0) {
+  const l = (lista || []).filter(Boolean);
+  if (!l.length) return [];
+  const urgentes = l.filter(a => a.gravidade === 'alta').length;
+  const regras = [...new Set(l.map(a => rotuloDaRegra(a.regra)).filter(Boolean))];
+  const quais = regras.length ? regras.slice(0, 4).join(', ') + (regras.length > 4 ? ' e mais ' + (regras.length - 4) : '') + '. ' : '';
+  return [{ tom: urgentes ? 'err' : 'warn', chave: 'vigia', acao: 'vigia', texto: plural(l.length, 'aviso do vigia', 'avisos do vigia'),
+    titulo: (urgentes ? plural(urgentes, 'urgente', 'urgentes') + '. ' : '') + quais + (cobertos ? 'Fora os que já estão nesta faixa. ' : '')
+      + 'Abre o cartão do vigia desta empresa.' }];
+}
+
+/**
+ * As regras do vigia que outro chip da faixa já mostra, pelo mesmo assunto: com o chip na faixa, o aviso sai da conta do
+ * vigia (sem dizer a mesma coisa duas vezes). O alvará e o certificado, pelo id (o ref_id do aviso); a Receita, pelo
+ * chip — e o aviso urgente das pendências (o parcelamento em atraso, a intimação) deixa o chip vermelho, que só o vigia
+ * sabe a gravidade. Em 20/12/2026, 47 das empresas com aviso do vigia tinham o das pendências na Receita.
+ */
+export const COBERTAS = {
+  alvara_vencendo: { chave: 'alvara', porRef: true },
+  certificado_vencendo: { chave: 'certificado', porRef: true },
+  receita_pendencia: { chave: 'pendencias', urgente: true },
+  receita_autorizacao_vencendo: { chave: 'procuracao' },
+  receita_sem_autorizacao: { chave: 'procuracao' }
+};
+/** O chip da faixa que já mostra o aviso do vigia, ou null. */
+export function chipQueCobre(a, chips) {
+  const c = a && COBERTAS[a.regra];
+  if (!c) return null;
+  return (chips || []).find(x => x.chave === c.chave && (!c.porRef || (x.ref && String(x.ref) === String(a.ref_id)))) || null;
+}
+
+/** A carteira: a saída (marcada ou já passada) e, sem ela, desde quando. Sem a linha (a pessoa do IRPF), nada. */
+export function chipsDaCarteira(c, hoje) {
+  if (!c) return [];
+  const saida = dia(c.saida);
+  if (diaValido(saida) && saida <= hoje) return [{ tom: 'warn', chave: 'carteira', texto: 'Saiu da carteira em ' + fmtData(saida) }];
+  if (diaValido(saida)) return [{ tom: 'warn', chave: 'carteira', texto: 'Sai da carteira em ' + fmtData(saida), titulo: 'Até lá, segue na carteira.' }];
+  return diaValido(dia(c.entrada)) ? [{ tom: 'info', chave: 'carteira', texto: 'Na carteira desde ' + mesAno(c.entrada) }] : [];
+}
+
+/** Os certificados digitais acompanhados: o vencido e o que vence em 30 dias; sem eles, o próximo a vencer, como informação. */
+export function chipsDosCertificados(lista, hoje) {
+  const acomp = (lista || []).filter(c => c && c.acompanhar !== false && diaValido(dia(c.validade)))
+    .sort((a, b) => dia(a.validade).localeCompare(dia(b.validade)));
+  const chip = (c, tom, texto) => ({ tom, chave: 'certificado', ref: c.id, href: '../societario-certificados.html?c=' + encodeURIComponent(c.id), texto,
+    titulo: [c.titular, 'validade ' + fmtData(c.validade)].filter(Boolean).join(' · ') });
+  const nome = c => 'Certificado ' + (c.tipo === 'A1' || c.tipo === 'A3' ? c.tipo : 'digital');
+  const alertas = acomp.filter(c => ['vencido', 'vence30'].includes(situacaoDoCertificado(c, hoje)));
+  if (alertas.length) {
+    return alertas.slice(0, MAX_POR_TIPO).map(c => chip(c, situacaoDoCertificado(c, hoje) === 'vencido' ? 'err' : 'warn', nome(c) + ' ' + prazoEmPalavras(c, hoje)));
+  }
+  return acomp.length ? [chip(acomp[0], 'info', nome(acomp[0]) + ' até ' + fmtData(acomp[0].validade))] : [];
+}
+
+/** Os alvarás: o vencido (em renovação, amarelo), o que vence em 30 dias e o primeiro, encaminhado e ainda não emitido.
+ *  O dos Bombeiros nunca é vermelho: o escritório só avisa o cliente. */
+export function chipsDosAlvaras(lista, hoje) {
+  const em30 = somarDias(hoje, DIAS_VENCENDO);
+  const out = [];
+  const ord = (lista || []).filter(Boolean).slice().sort((a, b) => (dia(a.vencimento) || '9999').localeCompare(dia(b.vencimento) || '9999'));
+  for (const a of ord) {
+    const bomb = ehDosBombeiros(a);
+    const titulo = [a.vencimento ? 'Vencimento ' + fmtData(dia(a.vencimento)) : '', bomb ? 'Dos Bombeiros: o escritório só avisa o cliente.' : ''].filter(Boolean).join('. ');
+    const base = { chave: 'alvara', ref: a.id, href: '../societario-alvaras.html?a=' + encodeURIComponent(a.id), titulo };
+    if (alvaraVencido(a, hoje)) {
+      const renov = emRenovacao(a);
+      out.push({ ...base, tom: bomb || renov ? 'warn' : 'err', texto: nomeDoAlvara(a) + ' vencido' + (renov ? ', em renovação' : '') });
+    } else if (alvaraVenceAte(a, hoje, em30)) {
+      out.push({ ...base, tom: 'warn', texto: nomeDoAlvara(a) + ' ' + venceEm(diasEntre(hoje, a.vencimento)) });
+    } else if (encaminhado(a)) {
+      out.push({ ...base, tom: 'info', texto: nomeDoAlvara(a) + ' encaminhado, aguardando a emissão' });
+    }
+  }
+  return out.slice(0, MAX_POR_TIPO);
+}
+
+/** A Receita (pela ponte): a procuração vencida ou vencendo e as pendências do relatório de situação fiscal. A empresa
+ *  sem procuração não vira aviso (decisão do Samuel, 03/11/2026: o vigia também deixou de avisar). */
+export function chipsDaReceita(r, hoje) {
+  if (!r) return [];
+  const out = [];
+  const ate = dia(r.autorizacao_ate);
+  if (r.autorizacao === 'vencida' || (r.autorizacao === 'ativa' && diaValido(ate) && ate < hoje)) {
+    out.push({ tom: 'err', chave: 'procuracao', acao: 'receita', texto: 'Procuração da Receita vencida', titulo: diaValido(ate) ? 'Venceu em ' + fmtData(ate) + '.' : '' });
+  } else if (r.autorizacao === 'ativa' && diaValido(ate) && diasEntre(hoje, ate) <= DIAS_VENCENDO) {
+    out.push({ tom: 'warn', chave: 'procuracao', acao: 'receita', texto: 'Procuração da Receita ' + venceEm(diasEntre(hoje, ate)), titulo: 'Vence em ' + fmtData(ate) + '.' });
+  }
+  // as pendências do relatório dos últimos 45 dias (a regra do vigia, receita_pendencia): o mais antigo pode estar velho
+  const rel = dia(r.situacao_fiscal_em);
+  const recente = diaValido(rel) && diasEntre(rel, hoje) <= DIAS_DO_RELATORIO;
+  const n = recente && Array.isArray(r.pendencias) ? r.pendencias.length : 0;
+  if (n) {
+    out.push({ tom: 'warn', chave: 'pendencias', acao: 'receita', texto: plural(n, 'pendência na Receita', 'pendências na Receita'),
+      titulo: (diaValido(dia(r.situacao_fiscal_em)) ? 'No relatório de situação fiscal de ' + fmtData(dia(r.situacao_fiscal_em)) + '. ' : '') + 'Abre a seção da Receita, aqui embaixo.' });
+  }
+  return out;
+}
+
+/** A contabilidade (o Controle das contabilidades): o ano passado ainda aberto é o aviso; senão, até quando está feita. */
+export function chipsDaContabilidade(c, hoje, clienteId) {
+  const emp = c && c.empresa;
+  if (!emp || emp.faz === false) return [];
+  const r = resumoDaEmpresa(emp, c.meses || [], hoje);
+  if (r.encerrada) return [];
+  const href = '../contabil-controle.html?empresa=' + encodeURIComponent(clienteId);
+  const anoPassado = String(+String(hoje).slice(0, 4) - 1);
+  const feita = r.feitaAte ? 'Feita até ' + mesAno(r.feitaAte) + '. ' : 'Nenhum mês fechado ainda. ';
+  const abertos = r.faltam ? plural(r.faltam, 'mês a fechar', 'meses a fechar') + ' até ' + mesAno(r.alvo) + '.' : '';
+  if (r.abertos.some(m => m.startsWith(anoPassado + '-'))) {
+    return [{ tom: 'warn', chave: 'contabil', href, texto: 'Contabilidade de ' + anoPassado + ' ainda aberta', titulo: feita + abertos }];
+  }
+  if (!r.feitaAte) return [];
+  return [{ tom: 'info', chave: 'contabil', href, texto: 'Contabilidade feita até ' + mesAno(r.feitaAte), titulo: abertos }];
+}
+
+/** As transições em andamento da empresa (a de entrada, a de saída…), com o dia ou o que falta. */
+export function chipsDasTransicoes(lista, hoje) {
+  return (lista || []).filter(t => t && t.id && t.status !== 'concluida').map(t => {
+    const p = prazoDaTransicao(t, hoje);
+    return { tom: p.alerta ? 'warn' : 'info', chave: 'transicao', href: '../comercial-transicao.html?transicao=' + encodeURIComponent(t.id),
+      texto: 'Transição (' + rotuloDoTipo(t.tipo) + '): ' + p.cartao, titulo: t.titulo ? String(t.titulo) : '' };
+  });
+}
+
+const PESO = { err: 0, warn: 1, info: 2 };
+/** O que entra na ficha não lida (a leitura que falhou), pelo nome da fonte. */
+export const NOMES_DAS_FONTES = { tarefas: 'as tarefas', vigia: 'o vigia', carteira: 'a carteira', certificados: 'os certificados', alvaras: 'os alvarás',
+  receita: 'a Receita', contabil: 'a contabilidade', transicoes: 'as transições' };
+
+/**
+ * Os chips da empresa, na ordem da faixa: o vermelho, o amarelo e a informação (na mesma cor, na ordem das fontes).
+ * dados = { tarefas, vigia, carteira, certificados, alvaras, receita, contabil, transicoes } (null = não lido); com tudo
+ * lido e nada vermelho nem amarelo, o verde vem primeiro.
+ */
+export function chipsDoRelance(dados, { hoje, clienteId, falhas = [] } = {}) {
+  const d = dados || {};
+  const resto = [
+    ...chipsDaCarteira(d.carteira, hoje), ...chipsDosCertificados(d.certificados, hoje), ...chipsDosAlvaras(d.alvaras, hoje),
+    ...chipsDaReceita(d.receita, hoje), ...chipsDaContabilidade(d.contabil, hoje, clienteId), ...chipsDasTransicoes(d.transicoes, hoje)
+  ];
+  // o aviso do vigia que outro chip já mostra sai da conta do vigia (e o urgente das pendências deixa o chip vermelho)
+  const doVigia = [];
+  let cobertos = 0;
+  for (const a of (d.vigia || []).filter(Boolean)) {
+    const c = chipQueCobre(a, resto);
+    if (!c) { doVigia.push(a); continue; }
+    cobertos++;
+    if (a.gravidade === 'alta' && COBERTAS[a.regra].urgente) c.tom = 'err';
+  }
+  const todos = [...chipsDasTarefas(d.tarefas), ...chipsDoVigia(doVigia, cobertos), ...resto]
+    .map((c, i) => ({ ...c, i })).sort((a, b) => PESO[a.tom] - PESO[b.tom] || a.i - b.i).map(({ i, ...c }) => c);
+  if (!falhas.length && !todos.some(c => c.tom === 'err' || c.tom === 'warn')) {
+    todos.unshift({ tom: 'ok', chave: 'ok', texto: 'Nada atrasado nem vencendo',
+      titulo: 'Sem tarefa atrasada, aviso do vigia, certificado ou alvará vencendo, procuração vencida nem pendência na Receita.' });
+  }
+  return todos;
+}
+
+/** A faixa: os chips (link, botão ou texto) e, com leitura que falhou, o que não veio com o Tentar de novo. */
+export function htmlDoRelance(chips, falhas = []) {
+  const itens = (chips || []).map(c => {
+    const at = `class="rl-chip rl-${esc(c.tom)}" data-rl="${esc(c.chave)}"` + (c.titulo ? ` title="${esc(c.titulo)}"` : '');
+    if (c.href) return `<li><a ${at} href="${esc(c.href)}">${esc(c.texto)}</a></li>`;
+    if (c.acao) return `<li><button type="button" ${at} data-rl-acao="${esc(c.acao)}">${esc(c.texto)}</button></li>`;
+    return `<li><span ${at}>${esc(c.texto)}</span></li>`;
+  });
+  if (falhas.length) {
+    const nomes = falhas.length === 1 ? falhas[0] : falhas.slice(0, -1).join(', ') + ' e ' + falhas[falhas.length - 1];
+    itens.push(`<li class="rl-falha" role="alert"><span>Não consegui ler ${esc(nomes)} agora.</span> <button type="button" class="btn btn-ghost btn-sm" data-rl-acao="tentar">Tentar de novo</button></li>`);
+  }
+  return itens.length ? `<ul class="rl-lista">${itens.join('')}</ul>` : '';
+}
+
+/**
+ * As leituras da empresa, todas ao mesmo tempo, só as colunas da faixa: { dados, falhas } — dados com null no que não
+ * veio, falhas com o nome de cada fonte que falhou (a consulta que rejeita, como a rede que cai, também conta). As
+ * tarefas, a ficha já conta (o número da aba Histórico) e passa a contagem.
+ */
+export async function lerRelance(supabase, clienteId) {
+  const q = consulta => Promise.resolve().then(consulta).then(r => r, error => ({ data: null, error: error || new Error('falhou') }));
+  const [carteira, vigia, certificados, alvaras, receita, contabilEmp, contabilMeses, transicoes] = await Promise.all([
+    q(() => supabase.from('carteira_info').select('entrada, saida').eq('cliente_id', clienteId).order('entrada', { ascending: false, nullsFirst: false }).limit(1)),
+    q(() => supabase.from('vigia_achados').select('id, regra, gravidade, ref_id').eq('cliente_id', clienteId).eq('situacao', 'aberto').limit(200)),
+    q(() => supabase.from('certificados_digitais').select('id, titular, tipo, validade, acompanhar').eq('cliente_id', clienteId)),
+    q(() => supabase.from('alvaras').select('id, tipo, vencimento, status, orgao').eq('cliente_id', clienteId)),
+    q(() => supabase.from('receita_empresas').select('autorizacao, autorizacao_ate, pendencias, situacao_fiscal_em').eq('cliente_id', clienteId).limit(1)),
+    q(() => supabase.from('contabil_empresas').select('faz, inicio, fim').eq('cliente_id', clienteId).limit(1)),
+    q(() => supabase.from('contabil_meses').select('competencia, situacao').eq('cliente_id', clienteId)),
+    q(() => supabase.from('transicao_empresas').select('transicoes(id, titulo, tipo, status, inicio, previsao_fim, concluida_em)').eq('cliente_id', clienteId))
+  ]);
+  const ok = r => r && !r.error;
+  const um = r => (Array.isArray(r.data) ? r.data[0] || null : r.data || null);
+  const falhas = [];
+  const pega = (nome, r, f) => { if (ok(r)) return f(r); falhas.push(NOMES_DAS_FONTES[nome]); return null; };
+  const dados = {
+    vigia: pega('vigia', vigia, r => r.data || []),
+    carteira: pega('carteira', carteira, um),
+    certificados: pega('certificados', certificados, r => r.data || []),
+    alvaras: pega('alvaras', alvaras, r => r.data || []),
+    receita: pega('receita', receita, um),
+    contabil: ok(contabilEmp) && ok(contabilMeses) ? { empresa: um(contabilEmp), meses: contabilMeses.data || [] } : (falhas.push(NOMES_DAS_FONTES.contabil), null),
+    transicoes: pega('transicoes', transicoes, r => (r.data || []).map(l => l && l.transicoes).filter(Boolean))
+  };
+  return { dados, falhas };
+}

@@ -54,6 +54,10 @@ OLHAR = """() => {
   return { lado, fora, nome: un ? un.textContent.trim() : null, tela: location.pathname.split('/').pop() };
 }"""
 
+# a tela que só mostra o conteúdo com o endereço certo abre com ele (20/12/2026: a ficha sem o ?id= era só o "Cliente não
+# encontrado", e o "Salvar alterações" que passava da tela a 390 px não aparecia aqui)
+COM_ENDERECO = {'clientes/editar.html': 'clientes/editar.html?id=c1'}
+
 falhas = 0
 def ok(cond, msg):
     global falhas
@@ -78,7 +82,7 @@ def main():
             for t in telas:
                 p = ctx.new_page()
                 p.on('pageerror', lambda e, t=t: erros.append(f'{t}: {e}'))
-                p.goto(base + t, wait_until='load')
+                p.goto(base + COM_ENDERECO.get(t, t), wait_until='load')
                 # o nome no alto chega depois da sessão; a tela sem barra (os links públicos) não espera
                 try:
                     p.wait_for_function("() => { const u = document.getElementById('userName'); return !u || u.textContent.trim() !== 'Carregando…'; }", timeout=4000)

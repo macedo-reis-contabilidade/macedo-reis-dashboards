@@ -1095,7 +1095,9 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.65); backdrop-filter: blur(4px); 
   .form-actions { flex-direction: column-reverse; }
   .form-actions .btn { width: 100%; }
   .page-header-row { flex-direction: column; align-items: stretch; }
-  .page-header-actions { width: 100%; }
+  /* os botões do alto quebram linha quando não cabem (20/12/2026: na ficha da empresa, a 390 px, o "Salvar alterações"
+     passava 14 px da tela, com o Excluir e o Cancelar ao lado) */
+  .page-header-actions { width: 100%; flex-wrap: wrap; }
   .page-header-actions .btn { flex: 1; }
   .list-item { flex-direction: column; align-items: stretch; }
   .list-item-actions { justify-content: flex-end; }

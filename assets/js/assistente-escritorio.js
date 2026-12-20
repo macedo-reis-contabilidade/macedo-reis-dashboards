@@ -546,10 +546,14 @@ function ligarVida() {
   });
   // a abertura do Painel central pede o cartão do vigia (13/11/2026, o "N avisos do vigia"): os de quem entrou.
   // Marca "atendido"; sem o assistente, o Painel abre o endereço com ?vigia=meus
+  // Com o cliente_id (20/12/2026, a faixa "num relance" da ficha da empresa), os avisos daquela empresa, de todos — o
+  // recorte que o recado da ficha já usa (os dos sócios, a regra do banco tira de quem não é sócio)
   window.addEventListener('mr:ver-vigia', ev => {
     if (!api) return;
     if (ev && ev.detail) ev.detail.atendido = true;
-    abrirVigia({ ver: 'meus' }, 'O que o vigia achou pra você conferir:');
+    const cid = ev && ev.detail && ev.detail.cliente_id;
+    if (cid) abrirVigia({ ver: 'todos', cliente_id: String(cid) }, 'O que o vigia achou desta empresa:');
+    else abrirVigia({ ver: 'meus' }, 'O que o vigia achou pra você conferir:');
   });
   // com uma janela aberta, o balão fica discreto (menor e mais claro) pra não cobrir o canto dela, e a "?" do tour sai
   // (07/12/2026: no celular, a janela alta tem o Salvar bem no canto dela; o html.com-janela, no style.css)

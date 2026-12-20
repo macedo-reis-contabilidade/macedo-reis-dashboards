@@ -252,6 +252,9 @@
       const oOutro=document.createElement('option'); oOutro.value='__outro__'; oOutro.textContent='Outro…'; selT.appendChild(oOutro);
       await carregarClientes();
       await carregar();
+      // ?a=<id> abre o alvará (20/12/2026: o link da faixa "num relance" da ficha da empresa, com o vencido e o que vence)
+      const pedido = new URLSearchParams(location.search).get('a');
+      if (pedido && alvaras.some(a => a.id === pedido)) abrirDetalhe(pedido);
     })();
 
     document.getElementById('btnLogout').addEventListener('click', signOut);
