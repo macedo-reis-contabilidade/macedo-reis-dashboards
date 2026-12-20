@@ -89,16 +89,24 @@ export function vazioDasTarefas({ total = 0, periodo = 'mes', status = 'afazer',
 // todos os setores; o próximo dia útil leva pra frente (proximo: o nome dele, "amanhã", "segunda-feira")
 // ehHoje; rotinas = quantas rotinas o dia tem (o dia só com elas); setor = o nome do setor do filtro; ocultas = as
 // tarefas do dia que o filtro de setor esconde; outraPessoa = o filtro de responsável quando não é quem entrou
-export function vazioDoDia({ ehHoje = false, rotinas = 0, setor = '', ocultas = 0, outraPessoa = '', proximo = '', novaTarefa = true } = {}) {
+// atrasadas: as abertas com o prazo antes de hoje (com os filtros da tela), que ficam logo abaixo, em "Ficaram pra trás"
+// (20/12/2026): o dia de hoje sem nada marcado não é "livre" com elas lá, e o botão principal leva a elas
+export function vazioDoDia({ ehHoje = false, rotinas = 0, setor = '', ocultas = 0, outraPessoa = '', proximo = '', novaTarefa = true, atrasadas = 0 } = {}) {
   const quando = ehHoje ? 'hoje' : 'neste dia';
   const acoes = [];
   const peloSetor = !!(setor && ocultas > 0);
+  const comAtrasadas = ehHoje && atrasadas > 0 && !peloSetor;
   if (peloSetor) acoes.push({ rotulo: 'Ver todos os setores', acao: 'todos-setores' });
-  if (proximo) acoes.push({ rotulo: 'Ver ' + proximo, acao: 'proximo' });
+  if (comAtrasadas) acoes.push({ rotulo: 'Ver as que ficaram pra trás', acao: 'ver-atrasadas' });
+  else if (proximo) acoes.push({ rotulo: 'Ver ' + proximo, acao: 'proximo' });
   if (novaTarefa) acoes.push({ rotulo: 'Nova tarefa', acao: 'nova' });
   if (peloSetor)
     return { tipo: 'filtro', titulo: `Nada no setor ${setor} ${quando}`, texto: plural(ocultas, 'Há 1 tarefa noutro setor ' + quando + '.', 'Há # tarefas noutros setores ' + quando + '.'), acoes: comPrincipal(acoes) };
   const pra = outraPessoa ? ' pra ' + outraPessoa : '';
+  if (comAtrasadas) {
+    const titulo = rotinas > 0 ? `Hoje${pra}, só as rotinas` : (outraPessoa ? `Nada marcado${pra} hoje` : 'Nada marcado pra hoje');
+    return { tipo: 'vazio', titulo, texto: plural(atrasadas, 'Mas 1 tarefa ficou pra trás: ela está logo abaixo.', 'Mas # ficaram pra trás: estão logo abaixo.'), acoes: comPrincipal(acoes) };
+  }
   if (rotinas > 0)
     return { tipo: 'vazio', titulo: ehHoje ? `Hoje${pra}, só as rotinas` : `Neste dia${pra}, só as rotinas`, texto: '', acoes: comPrincipal(acoes) };
   const titulo = ehHoje ? (outraPessoa ? `Nada marcado${pra} hoje` : 'Nada marcado pra hoje') : `Nada marcado${pra} neste dia`;

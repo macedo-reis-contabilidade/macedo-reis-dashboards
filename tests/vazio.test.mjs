@@ -95,6 +95,17 @@ console.log('\nO dia da Agenda:');
   chk('o dia só com as rotinas, de outra pessoa', v.titulo === 'Neste dia pra Vitória, só as rotinas', v);
   v = vazioDoDia({ ehHoje: true, novaTarefa: false });
   chk('sem o próximo dia e sem a Nova tarefa, sem botão', v.acoes.length === 0, v);
+  // as que ficaram pra trás (20/12/2026): hoje sem nada, com atrasadas logo abaixo, não é dia livre
+  v = vazioDoDia({ ehHoje: true, proximo: 'amanhã', atrasadas: 61 });
+  chk('hoje sem nada e 61 atrasadas: sem o "dia livre", o botão principal leva a elas, sem o "Ver amanhã"', v.tipo === 'vazio' && v.titulo === 'Nada marcado pra hoje' && v.texto === 'Mas 61 ficaram pra trás: estão logo abaixo.' && acoes(v).join() === 'ver-atrasadas,nova' && principal(v) === 'ver-atrasadas' && rotulos(v)[0] === 'Ver as que ficaram pra trás', v);
+  v = vazioDoDia({ ehHoje: true, atrasadas: 1, outraPessoa: 'Vitória' });
+  chk('uma só, de outra pessoa', v.titulo === 'Nada marcado pra Vitória hoje' && v.texto === 'Mas 1 tarefa ficou pra trás: ela está logo abaixo.', v);
+  v = vazioDoDia({ ehHoje: true, rotinas: 2, atrasadas: 3 });
+  chk('só as rotinas e 3 atrasadas', v.titulo === 'Hoje, só as rotinas' && v.texto === 'Mas 3 ficaram pra trás: estão logo abaixo.', v);
+  v = vazioDoDia({ ehHoje: false, proximo: 'quarta-feira', atrasadas: 5 });
+  chk('noutro dia, as atrasadas não entram', v.titulo === 'Nada marcado neste dia' && acoes(v).join() === 'proximo,nova', v);
+  v = vazioDoDia({ ehHoje: true, setor: 'Fiscal', ocultas: 2, atrasadas: 4, proximo: 'amanhã' });
+  chk('o filtro de setor escondendo as de hoje vem primeiro', v.tipo === 'filtro' && acoes(v).join() === 'todos-setores,proximo,nova', v);
 }
 
 console.log('\nAs listas de todas as datas, na Agenda:');
