@@ -55,9 +55,13 @@ import { lerAchados, ignorarAchado, reabrirAchado, filtrarAchados, agruparAchado
 import { linkDoDrive, conversaDe, enviarMensagem, apagarMensagem, MAX_TEXTO } from './chat-equipe.js';
 import { resumoDoContrato, mesesDeInicio } from './contrato-ca.js';
 import { totalDoBoleto, centavos } from './boletos-conta-azul.js';
+import { erroEmPortugues } from './erro-banco.js';
 
 const RAIZ = new URL('../../', import.meta.url);   // a raiz do site (este arquivo mora em assets/js/)
 const PRAZO_DESFAZER = 10 * 60e3;   // o "Desfazer" vale por 10 minutos
+// o erro que chega na tela em português (20/12/2026, a regra 2h): as ações das tarefas (tarefas-acoes.js, que a função do
+// assistente também usa) devolvem a mensagem do banco como veio, em inglês; a frase que já é nossa fica como estava
+const pt = t => { const s0 = String(t == null ? '' : (typeof t === 'object' ? (t.message || '') : t)).trim(); const p0 = erroEmPortugues(t); return s0 && p0 === s0.replace(/[.\s]+$/, '') ? s0 : p0; };
 const pad = n => String(n).padStart(2, '0');
 const hojeISO = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
 const dataBR = iso => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : 'sem prazo');
@@ -216,7 +220,7 @@ function cartaoConcluir({ raiz, estado, salvar, ajuda, anunciar }) {
     const mensagem = msg.valor();
     ok.disabled = true; nao.disabled = true; msg.travar(true); ok.textContent = 'Concluindo…'; erro.hidden = true;
     const r = await concluirTarefas(supabase, marcados, { autor: ajuda.email || null, historico: 'Tarefa concluída pelo assistente do escritório.', mensagem });
-    if (r.erro && !r.concluidas.length) { erro.textContent = 'Não consegui concluir: ' + r.erro; erro.hidden = false; ok.disabled = false; nao.disabled = false; msg.travar(false); ok.textContent = 'Concluir ' + marcados.length; return; }
+    if (r.erro && !r.concluidas.length) { erro.textContent = 'Não consegui concluir: ' + pt(r.erro); erro.hidden = false; ok.disabled = false; nao.disabled = false; msg.travar(false); ok.textContent = 'Concluir ' + marcados.length; return; }
     salvar({ estado: 'feita', resultado: { concluidas: resumoConcluidas(r), ja: r.jaEstavam.length, semHistorico: !!r.semHistorico, ...(mensagem ? { mensagem } : {}), em: new Date().toISOString() } });
     if (r.concluidas.length) { avisarTelas('mr:feito', { n: r.concluidas.length }); avisarTelas('mr:tarefas-mudaram', { ids: r.concluidas.map(c => c.id) }); }
     anunciar(qtd(r.concluidas.length, 'tarefa concluída', 'tarefas concluídas') + '.');
@@ -236,7 +240,7 @@ function cartaoConcluir({ raiz, estado, salvar, ajuda, anunciar }) {
     if (!podeDesfazer(r.em)) { trocar(raiz, sub('Passou o tempo de desfazer por aqui: reabra a tarefa na Agenda ou na tela do setor.')); return; }
     b.disabled = true; b.textContent = 'Desfazendo…';
     const d = await desfazerConclusao(supabase, r.concluidas || [], { autor: ajuda.email || null, historico: 'Conclusão desfeita no assistente do escritório.' });
-    if (d.erro && !d.desfeitas.length) { b.disabled = false; b.textContent = 'Desfazer'; raiz.append(h('div', { class: 'as-cartao-erro', text: 'Não consegui desfazer: ' + d.erro })); return; }
+    if (d.erro && !d.desfeitas.length) { b.disabled = false; b.textContent = 'Desfazer'; raiz.append(h('div', { class: 'as-cartao-erro', text: 'Não consegui desfazer: ' + pt(d.erro) })); return; }
     salvar({ estado: 'desfeita', desfeito: { n: d.desfeitas.length, ficaram: d.ficaram.length } });
     if (d.desfeitas.length) avisarTelas('mr:tarefas-mudaram', { ids: d.desfeitas });
     anunciar('Desfeito.');
@@ -346,7 +350,7 @@ function cartaoAlterar({ raiz, estado, salvar, ajuda, anunciar }) {
     const mensagem = msg.valor();
     ok.disabled = true; nao.disabled = true; msg.travar(true); ok.textContent = 'Gravando…'; erro.hidden = true;
     const r = await alterarTarefas(supabase, marcados, mudar, { autor: ajuda.email || null, origem: ORIGEM, mensagem });
-    if (r.erro && !r.alteradas.length) { erro.textContent = 'Não consegui gravar: ' + r.erro; erro.hidden = false; ok.disabled = false; nao.disabled = false; msg.travar(false); ok.textContent = verbo + ' ' + marcados.length; return; }
+    if (r.erro && !r.alteradas.length) { erro.textContent = 'Não consegui gravar: ' + pt(r.erro); erro.hidden = false; ok.disabled = false; nao.disabled = false; msg.travar(false); ok.textContent = verbo + ' ' + marcados.length; return; }
     // os ids saem do estado (o resultado já diz quais mudaram): a conversa guarda o cartão, e 300 tarefas com o antes e o
     // depois de três campos passariam do tamanho que ela aceita
     salvar({ estado: 'feita', ids: [], resultado: { alteradas: resumoAlteradas(r), ficaram: r.fechadas.length + r.iguais.length + r.daFicha.length, semHistorico: !!r.semHistorico,
@@ -369,7 +373,7 @@ function cartaoAlterar({ raiz, estado, salvar, ajuda, anunciar }) {
     if (!podeDesfazer(r.em)) { trocar(raiz, sub('Passou o tempo de desfazer por aqui: mude a tarefa na Agenda ou na tela do setor.')); return; }
     b.disabled = true; b.textContent = 'Desfazendo…';
     const d = await desfazerAlteracao(supabase, r.alteradas || [], { autor: ajuda.email || null, origem: ORIGEM });
-    if (d.erro && !d.desfeitas.length) { b.disabled = false; b.textContent = 'Desfazer'; raiz.append(h('div', { class: 'as-cartao-erro', text: 'Não consegui desfazer: ' + d.erro })); return; }
+    if (d.erro && !d.desfeitas.length) { b.disabled = false; b.textContent = 'Desfazer'; raiz.append(h('div', { class: 'as-cartao-erro', text: 'Não consegui desfazer: ' + pt(d.erro) })); return; }
     salvar({ estado: 'desfeita', desfeito: { n: d.desfeitas.length, ficaram: d.ficaram.length } });
     if (d.desfeitas.length) avisarTelas('mr:tarefas-mudaram', { ids: d.desfeitas });
     anunciar('Desfeito.');
@@ -421,7 +425,7 @@ function cartaoRegistrar({ raiz, estado, salvar, ajuda, anunciar }) {
     ok.disabled = true; nao.disabled = true; msg.travar(true); ok.textContent = 'Registrando…'; erro.hidden = true;
     const r = await registrarNoHistorico(supabase, marcados, { autor: ajuda.email || null, mensagem, origem: ORIGEM });
     if (r.erro && !r.registradas.length) {
-      erro.textContent = 'Não consegui registrar: ' + r.erro; erro.hidden = false; ok.disabled = false; nao.disabled = false; msg.travar(false);
+      erro.textContent = 'Não consegui registrar: ' + pt(r.erro); erro.hidden = false; ok.disabled = false; nao.disabled = false; msg.travar(false);
       ok.textContent = marcados.length > 1 ? 'Registrar em ' + marcados.length : 'Registrar';
       return;
     }
@@ -444,7 +448,7 @@ function cartaoRegistrar({ raiz, estado, salvar, ajuda, anunciar }) {
     if (!podeDesfazer(r.em)) { trocar(raiz, sub('Passou o tempo de desfazer por aqui: a mensagem fica no histórico.')); return; }
     b.disabled = true; b.textContent = 'Desfazendo…';
     const d = await desfazerRegistro(supabase, r.registradas || [], { autor: ajuda.email || null });
-    if (d.erro && !d.desfeitas.length) { b.disabled = false; b.textContent = 'Desfazer'; raiz.append(h('div', { class: 'as-cartao-erro', text: 'Não consegui desfazer: ' + d.erro })); return; }
+    if (d.erro && !d.desfeitas.length) { b.disabled = false; b.textContent = 'Desfazer'; raiz.append(h('div', { class: 'as-cartao-erro', text: 'Não consegui desfazer: ' + pt(d.erro) })); return; }
     salvar({ estado: 'desfeita', desfeito: { n: d.desfeitas.length } });
     anunciar('Desfeito.');
     desenhar();
@@ -498,7 +502,7 @@ function cartaoPago({ raiz, estado, salvar, anunciar }) {
     if (!marcados.length) return;
     ok.disabled = true; nao.disabled = true; ok.textContent = 'Marcando…'; erro.hidden = true;
     const r = await marcarPagos(supabase, marcados);
-    if (r.erro && !r.pagos.length) { erro.textContent = 'Não consegui marcar: ' + r.erro; erro.hidden = false; ok.disabled = false; nao.disabled = false; ok.textContent = 'Marcar como pago'; return; }
+    if (r.erro && !r.pagos.length) { erro.textContent = 'Não consegui marcar: ' + pt(r.erro); erro.hidden = false; ok.disabled = false; nao.disabled = false; ok.textContent = 'Marcar como pago'; return; }
     salvar({ estado: 'feita', resultado: { pagos: r.pagos, ja: r.jaEstavam.length, em: new Date().toISOString() } });
     if (r.pagos.length) mudou(r.pagos.map(p => ({ id: p.id, status: 'pago' })));
     anunciar(qtd(r.pagos.length, 'boleto marcado', 'boletos marcados') + ' como pago.');
@@ -517,7 +521,7 @@ function cartaoPago({ raiz, estado, salvar, anunciar }) {
     if (!podeDesfazer(r.em)) { trocar(raiz, sub('Passou o tempo de desfazer por aqui: troque a situação na tela Boletos.')); return; }
     b.disabled = true; b.textContent = 'Desfazendo…';
     const d = await desfazerPagos(supabase, r.pagos || []);
-    if (d.erro && !d.desfeitos.length) { b.disabled = false; b.textContent = 'Desfazer'; raiz.append(h('div', { class: 'as-cartao-erro', text: 'Não consegui desfazer: ' + d.erro })); return; }
+    if (d.erro && !d.desfeitos.length) { b.disabled = false; b.textContent = 'Desfazer'; raiz.append(h('div', { class: 'as-cartao-erro', text: 'Não consegui desfazer: ' + pt(d.erro) })); return; }
     salvar({ estado: 'desfeita', desfeito: { n: d.desfeitos.length } });
     const antes = new Map((r.pagos || []).map(p => [p.id, p.status_antes]));
     if (d.desfeitos.length) mudou(d.desfeitos.map(id => ({ id, status: antes.get(id) || 'enviado' })));
@@ -573,7 +577,7 @@ function cartaoAvancar({ raiz, estado, salvar, anunciar }) {
     if (!marcados.length) return;
     ok.disabled = true; nao.disabled = true; ok.textContent = 'Marcando…'; erro.hidden = true;
     const r = await avancarBoletos(supabase, marcados, nova);
-    if (r.erro && !r.mudados.length) { erro.textContent = 'Não consegui marcar: ' + r.erro; erro.hidden = false; ok.disabled = false; nao.disabled = false; ok.textContent = 'Marcar como ' + um; return; }
+    if (r.erro && !r.mudados.length) { erro.textContent = 'Não consegui marcar: ' + pt(r.erro); erro.hidden = false; ok.disabled = false; nao.disabled = false; ok.textContent = 'Marcar como ' + um; return; }
     salvar({ estado: 'feita', resultado: { mudados: r.mudados, ja: r.jaEstavam.length, em: new Date().toISOString() } });
     if (r.mudados.length) mudou(r.mudados.map(b => ({ id: b.id, status: nova })));
     anunciar(qtd(r.mudados.length, 'boleto marcado', 'boletos marcados') + ' como ' + como(r.mudados.length) + '.');
@@ -592,7 +596,7 @@ function cartaoAvancar({ raiz, estado, salvar, anunciar }) {
     if (!podeDesfazer(r.em)) { trocar(raiz, sub('Passou o tempo de desfazer por aqui: troque a situação na tela Boletos.')); return; }
     b.disabled = true; b.textContent = 'Desfazendo…';
     const d = await voltarBoletos(supabase, r.mudados || [], nova);
-    if (d.erro && !d.desfeitos.length) { b.disabled = false; b.textContent = 'Desfazer'; raiz.append(h('div', { class: 'as-cartao-erro', text: 'Não consegui desfazer: ' + d.erro })); return; }
+    if (d.erro && !d.desfeitos.length) { b.disabled = false; b.textContent = 'Desfazer'; raiz.append(h('div', { class: 'as-cartao-erro', text: 'Não consegui desfazer: ' + pt(d.erro) })); return; }
     salvar({ estado: 'desfeita', desfeito: { n: d.desfeitos.length } });
     if (d.desfeitos.length) mudou(d.desfeitos.map(x => ({ id: x.id, status: x.status })));
     anunciar('Desfeito.');
@@ -632,7 +636,7 @@ function cartaoCriar({ raiz, estado, salvar, ajuda, anunciar }) {
       ok.disabled = true; nao.disabled = true; ok.textContent = 'Criando…'; erro.hidden = true;
       const dados = { titulo: tt, responsavel: resp.value || null, prazo: prazo.value || null, prioridade: prio.value, setor: setor.value, descricao: desc ? (desc.value.trim() || null) : null };
       const r = await criarTarefasAvulsas(supabase, { ...dados, clientes: empresa && !semEmpresa ? [empresa.id] : [], autor: ajuda.email || null, historico: 'Tarefa cadastrada pelo assistente do escritório.' });
-      if (r.erro || !r.ids.length) { erro.textContent = 'Não consegui criar: ' + (r.erro || 'o banco não devolveu a tarefa'); erro.hidden = false; ok.disabled = false; nao.disabled = false; ok.textContent = 'Criar tarefa'; return; }
+      if (r.erro || !r.ids.length) { erro.textContent = 'Não consegui criar: ' + (r.erro ? pt(r.erro) : 'o banco não devolveu a tarefa'); erro.hidden = false; ok.disabled = false; nao.disabled = false; ok.textContent = 'Criar tarefa'; return; }
       salvar({ estado: 'feita', resultado: { ids: r.ids, titulo: dados.titulo, responsavel: dados.responsavel, prazo: dados.prazo, em: new Date().toISOString() } });
       avisarTelas('mr:tarefas-mudaram', { ids: r.ids });
       try { ajuda.reagir && ajuda.reagir(); } catch (e) { /* sem carinha */ }
@@ -656,7 +660,7 @@ function cartaoCriar({ raiz, estado, salvar, ajuda, anunciar }) {
     if (!podeDesfazer(r.em)) { trocar(raiz, sub('Passou o tempo de desfazer por aqui: exclua a tarefa na Agenda.')); return; }
     b.disabled = true; b.textContent = 'Desfazendo…';
     const d = await excluirTarefasCriadas(supabase, r.ids || []);
-    if (d.erro) { b.disabled = false; b.textContent = 'Desfazer'; raiz.append(h('div', { class: 'as-cartao-erro', text: 'Não consegui desfazer: ' + d.erro })); return; }
+    if (d.erro) { b.disabled = false; b.textContent = 'Desfazer'; raiz.append(h('div', { class: 'as-cartao-erro', text: 'Não consegui desfazer: ' + pt(d.erro) })); return; }
     salvar({ estado: 'desfeita', desfeito: { n: d.excluidas.length } });
     if (d.excluidas.length) avisarTelas('mr:tarefas-mudaram', { ids: d.excluidas });
     anunciar('Desfeito.');
@@ -713,7 +717,7 @@ function cartaoLembrete({ raiz, estado, salvar, ajuda, anunciar }) {
       const r = await criarLembrete(supabase, { id: estado.idNovo, para: para.value, texto: texto.value, quando: q, repeticao: rep ? rep.value : 'uma_vez',
         tarefa_id: tarefa ? tarefa.id : null, antecedencia_min: comAntes ? Math.max(0, parseInt(antes.value, 10) || 0) : null });
       if (r.erro || !r.lembrete) {
-        erro.textContent = r.passou ? r.erro : 'Não consegui criar: ' + (r.erro || 'o banco não devolveu o lembrete');
+        erro.textContent = r.passou ? pt(r.erro) : 'Não consegui criar: ' + (r.erro ? pt(r.erro) : 'o banco não devolveu o lembrete');
         erro.hidden = false; ok.disabled = false; nao.disabled = false; ok.textContent = 'Criar lembrete'; if (r.passou) hora.focus(); return;
       }
       salvar({ estado: 'feita', resultado: { id: r.lembrete.id, para: para.value, quando: q, repeticao: rep ? rep.value : 'uma_vez', texto: texto.value.trim(), tarefa: tarefa ? tarefa.titulo : null, em: new Date().toISOString() } });
@@ -740,7 +744,7 @@ function cartaoLembrete({ raiz, estado, salvar, ajuda, anunciar }) {
     if (!podeDesfazer(r.em)) { trocar(raiz, sub('Passou o tempo de desfazer por aqui: pergunte "quais lembretes eu tenho?" e cancele lá.')); return; }
     b.disabled = true; b.textContent = 'Desfazendo…';
     const d = await cancelarLembretes(supabase, [r.id]);
-    if (d.erro) { b.disabled = false; b.textContent = 'Desfazer'; raiz.append(h('div', { class: 'as-cartao-erro', text: 'Não consegui desfazer: ' + d.erro })); return; }
+    if (d.erro) { b.disabled = false; b.textContent = 'Desfazer'; raiz.append(h('div', { class: 'as-cartao-erro', text: 'Não consegui desfazer: ' + pt(d.erro) })); return; }
     if (!d.ids.length) { trocar(raiz, sub('O lembrete já chegou: não deu pra desfazer.')); return; }
     salvar({ estado: 'desfeita' });
     anunciar('Desfeito.');
@@ -779,7 +783,7 @@ function cartaoLembretes({ raiz, estado, salvar, ajuda, anunciar }) {
   async function cancelar(ev, l) {
     const b = ev.currentTarget; b.disabled = true; b.textContent = 'Cancelando…';
     const d = await cancelarLembretes(supabase, [l.id]);
-    if (d.erro) { b.disabled = false; b.textContent = 'Cancelar'; raiz.append(h('div', { class: 'as-cartao-erro', text: 'Não consegui cancelar: ' + d.erro })); return; }
+    if (d.erro) { b.disabled = false; b.textContent = 'Cancelar'; raiz.append(h('div', { class: 'as-cartao-erro', text: 'Não consegui cancelar: ' + pt(d.erro) })); return; }
     if (d.ids.length) {
       salvar({ cancelados: { ...cancelados(), [l.id]: { em: new Date().toISOString(), texto: l.texto, hora: l.hora, para: l.para, criado_por: l.criado_por, repeticao: l.repeticao, tarefa: l.tarefa } } });
       anunciar('Lembrete cancelado.');
@@ -789,7 +793,7 @@ function cartaoLembretes({ raiz, estado, salvar, ajuda, anunciar }) {
   async function voltar(ev, l) {
     const b = ev.currentTarget; b.disabled = true; b.textContent = 'Desfazendo…';
     const d = await reativarLembretes(supabase, [l.id]);
-    if (d.erro) { b.disabled = false; b.textContent = 'Desfazer'; raiz.append(h('div', { class: 'as-cartao-erro', text: 'Não consegui desfazer: ' + d.erro })); return; }
+    if (d.erro) { b.disabled = false; b.textContent = 'Desfazer'; raiz.append(h('div', { class: 'as-cartao-erro', text: 'Não consegui desfazer: ' + pt(d.erro) })); return; }
     const c = { ...cancelados() }; delete c[l.id];
     salvar({ cancelados: c });
     if (d.ids.length) anunciar('Desfeito: o lembrete volta a valer.');
@@ -922,7 +926,7 @@ function cartaoRevisao({ raiz, estado, salvar, ajuda, anunciar }) {
     if (msg) msg.travar(true);
     erro.hidden = true;
     const r = await concluirTarefas(supabase, ids, { autor: ajuda.email || null, historico: 'Tarefa concluída na revisão das atrasadas (assistente do escritório).', mensagem });
-    if (r.erro && !r.concluidas.length) { erro.textContent = 'Não consegui concluir: ' + r.erro; erro.hidden = false; botoes.forEach(b => { b.disabled = false; }); if (msg) msg.travar(false); return; }
+    if (r.erro && !r.concluidas.length) { erro.textContent = 'Não consegui concluir: ' + pt(r.erro); erro.hidden = false; botoes.forEach(b => { b.disabled = false; }); if (msg) msg.travar(false); return; }
     const n = r.concluidas.length;
     // o grupo sai da revisão: as que ficaram (escolhendo quais) ainda não foram feitas
     salvar({ feitas: (estado.feitas || 0) + n, pulados: [...pulados(), g.chave],
@@ -941,7 +945,7 @@ function cartaoRevisao({ raiz, estado, salvar, ajuda, anunciar }) {
     if (msg) msg.travar(true);
     erro.hidden = true;
     const r = await alterarTarefas(supabase, ids, { prazo }, { autor: ajuda.email || null, origem: ORIGEM_REVISAO, mensagem });
-    if (r.erro && !r.alteradas.length) { erro.textContent = 'Não consegui remarcar: ' + r.erro; erro.hidden = false; botoes.forEach(b => { b.disabled = false; }); if (msg) msg.travar(false); return; }
+    if (r.erro && !r.alteradas.length) { erro.textContent = 'Não consegui remarcar: ' + pt(r.erro); erro.hidden = false; botoes.forEach(b => { b.disabled = false; }); if (msg) msg.travar(false); return; }
     const n = r.alteradas.length;
     salvar({ remarcadas: (estado.remarcadas || 0) + n, pulados: [...pulados(), g.chave],
       ultimo: { tipo: 'remarcar', rotulo: g.avulsas ? 'Avulsas' : g.rotulo, chave: g.chave, prazo, alteradas: resumoAlteradas(r),
@@ -1353,7 +1357,7 @@ async function resolverAchado(a, escolha, ajuda) {
     const e = escolha && typeof escolha === 'object' ? escolha : {};
     let d;
     try { d = await chamarVendas({ modo: 'contrato', itens: [{ cliente_id: String(a.ref_id), valor: e.valor, dia: e.dia, inicio: e.inicio, tipo: e.tipo }] }); }
-    catch (err) { return { erro: (err && err.message) || 'erro' }; }
+    catch (err) { return { erro: pt(err) }; }
     const r = d && Array.isArray(d.resultados) ? d.resultados[0] : null;
     if (!r) return { erro: 'O Conta Azul não disse o que fez: confira lá, em Vendas › Contratos.' };
     if (!r.ok) return { erro: r.erro ? r.erro.charAt(0).toUpperCase() + r.erro.slice(1) + '.' : 'O Conta Azul não aceitou.' };
@@ -1601,7 +1605,7 @@ function cartaoVigia({ raiz, estado, salvar, ajuda, anunciar }) {
     linha.replaceWith(caixa);
     const voltar = () => caixa.replaceWith(controlesDeResolver(a));
     const { data, error } = await supabase.from('perguntas_equipe').select('id, pergunta, opcoes, aceita_texto, situacao').eq('id', a.ref_id).maybeSingle();
-    if (error || !data) { caixa.replaceChildren(h('div', { class: 'as-cartao-erro', text: error ? 'Não consegui ler a pergunta: ' + error.message : 'A pergunta não existe mais.' }), botao('Voltar', voltar, 'link')); return; }
+    if (error || !data) { caixa.replaceChildren(h('div', { class: 'as-cartao-erro', text: error ? 'Não consegui ler a pergunta: ' + pt(error) : 'A pergunta não existe mais.' }), botao('Voltar', voltar, 'link')); return; }
     if (data.situacao !== 'aberta') { caixa.replaceChildren(h('div', { class: 'as-cartao-ok', text: '✓ Ela já foi respondida.' }), botao('Voltar', voltar, 'link')); return; }
     const opcoes = Array.isArray(data.opcoes) ? data.opcoes.filter(o => typeof o === 'string' && o.trim()) : [];
     let marcada = null;
@@ -1633,7 +1637,7 @@ function cartaoVigia({ raiz, estado, salvar, ajuda, anunciar }) {
     linha.replaceWith(caixa);
     const voltar = () => caixa.replaceWith(controlesDeResolver(a));
     let d;
-    try { d = await chamarVendas({ modo: 'contrato_prever', clientes: [String(a.ref_id)] }); } catch (e) { d = { erro: (e && e.message) || 'erro' }; }
+    try { d = await chamarVendas({ modo: 'contrato_prever', clientes: [String(a.ref_id)] }); } catch (e) { d = { erro: pt(e) }; }
     const it = d && !d.erro && Array.isArray(d.itens) ? d.itens[0] : null;
     if (!it) { caixa.replaceChildren(h('div', { class: 'as-cartao-erro', text: (d && d.erro) || 'A empresa não está no cadastro.' }), botao('Voltar', voltar, 'link')); return; }
     if (it.contrato_ativo) {
@@ -1706,7 +1710,7 @@ function cartaoVigia({ raiz, estado, salvar, ajuda, anunciar }) {
       boletos = data || [];
       nomes = await nomesDe(boletos.map(b => b.cliente_id));
     } catch (e) {
-      caixa.replaceChildren(h('div', { class: 'as-cartao-erro', text: 'Não consegui ler os boletos: ' + ((e && e.message) || 'erro') }), botao('Voltar', voltar, 'link'));
+      caixa.replaceChildren(h('div', { class: 'as-cartao-erro', text: 'Não consegui ler os boletos: ' + pt(e) }), botao('Voltar', voltar, 'link'));
       return;
     }
     if (!boletos.length) { caixa.replaceChildren(h('div', { class: 'as-cartao-ok', text: '✓ Não falta nenhum: o aviso some na conferência seguinte.' }), botao('Voltar', voltar, 'link')); return; }
@@ -1753,7 +1757,7 @@ function cartaoVigia({ raiz, estado, salvar, ajuda, anunciar }) {
     try {
       d = (await dadosParaCompetencia(supabase, [id], comp)).get(id) || null;
       if (d && !(d.valor > 0)) { const c = await dadosDaCobranca(supabase, id); if (c && c.valor > 0) d = { ...d, valor: c.valor, fonte: 'proposta' }; }
-    } catch (e) { d = { erro: (e && e.message) || 'erro' }; }
+    } catch (e) { d = { erro: pt(e) }; }
     if (!d || d.erro) { caixa.replaceChildren(h('div', { class: 'as-cartao-erro', text: 'Não consegui ler as cobranças: ' + ((d && d.erro) || 'erro') }), botao('Voltar', voltar, 'link')); return; }
     if (d.ja) { caixa.replaceChildren(h('div', { class: 'as-cartao-ok', text: '✓ Ela já está em ' + mesBR(comp) + ': some na conferência seguinte.' }), botao('Voltar', voltar, 'link')); return; }
     const valor = h('input', { type: 'text', inputmode: 'decimal', class: 'as-vigia-valor', 'aria-label': 'Valor do boleto, em reais', placeholder: '0,00', value: valorBR(d.valor) });
@@ -1778,7 +1782,7 @@ function cartaoVigia({ raiz, estado, salvar, ajuda, anunciar }) {
     const voltar = () => caixa.replaceWith(controlesDeResolver(a));
     const hoje = hojeISO(), mes = { ano: Number(hoje.slice(0, 4)), mes: Number(hoje.slice(5, 7)) };
     let p;
-    try { p = await tarefaDoMesDoVinculo(supabase, a.ref_id, mes); } catch (e) { p = { erro: (e && e.message) || 'erro' }; }
+    try { p = await tarefaDoMesDoVinculo(supabase, a.ref_id, mes); } catch (e) { p = { erro: pt(e) }; }
     // a obrigação que não vence neste mês ainda religa (só não cria a tarefa)
     if (p.erro && !p.obrigacao) { caixa.replaceChildren(h('div', { class: 'as-cartao-erro', text: p.erro }), botao('Voltar', voltar, 'link')); return; }
     if (p.vinculo && p.vinculo.ativo) { caixa.replaceChildren(h('div', { class: 'as-cartao-ok', text: '✓ Ela já está ligada de novo: some na conferência seguinte.' }), botao('Voltar', voltar, 'link')); return; }
@@ -1803,7 +1807,7 @@ function cartaoVigia({ raiz, estado, salvar, ajuda, anunciar }) {
     linha.replaceWith(caixa);
     const voltar = () => caixa.replaceWith(controlesDeResolver(a));
     let r;
-    try { r = await obrigacoesParaVincular(supabase, a.ref_id); } catch (e) { r = { erro: (e && e.message) || 'erro', opcoes: [] }; }
+    try { r = await obrigacoesParaVincular(supabase, a.ref_id); } catch (e) { r = { erro: pt(e), opcoes: [] }; }
     if (r.erro || !r.opcoes.length) {
       caixa.replaceChildren(h('div', { class: 'as-cartao-erro', text: r.erro || 'Nenhuma obrigação do regime dela está cadastrada: vincule na tela Obrigações fiscais.' }), botao('Voltar', voltar, 'link'));
       return;
@@ -1846,8 +1850,8 @@ function cartaoVigia({ raiz, estado, salvar, ajuda, anunciar }) {
     linha.replaceWith(caixa);
     const voltar = () => caixa.replaceWith(controlesDeResolver(a));
     let d;
-    try { d = await dadosDaCobranca(supabase, a.ref_id); } catch (e) { d = { erro: (e && e.message) || 'erro' }; }
-    if (d.erro) { caixa.replaceChildren(h('div', { class: 'as-cartao-erro', text: 'Não consegui ler a base de boletos: ' + d.erro }), botao('Voltar', voltar, 'link')); return; }
+    try { d = await dadosDaCobranca(supabase, a.ref_id); } catch (e) { d = { erro: pt(e) }; }
+    if (d.erro) { caixa.replaceChildren(h('div', { class: 'as-cartao-erro', text: 'Não consegui ler a base de boletos: ' + pt(d.erro) }), botao('Voltar', voltar, 'link')); return; }
     const valor = h('input', { type: 'number', class: 'as-vigia-valor', 'aria-label': 'Valor da cobrança, em reais', placeholder: '0,00' });
     valor.min = '0.01'; valor.step = '0.01';
     if (d.valor) valor.value = String(d.valor);
@@ -1873,9 +1877,9 @@ function cartaoVigia({ raiz, estado, salvar, ajuda, anunciar }) {
       if (campo.value.trim().length < 3) { lista.replaceChildren(sub('Digite pelo menos 3 letras.')); return; }
       lista.replaceChildren(sub('Buscando…'));
       let r;
-      try { r = await buscarEmpresas(supabase, campo.value, 6); } catch (e) { r = { empresas: [], erro: (e && e.message) || 'erro' }; }
+      try { r = await buscarEmpresas(supabase, campo.value, 6); } catch (e) { r = { empresas: [], erro: pt(e) }; }
       if (esta !== vez) return;   // a resposta de uma busca que já ficou pra trás
-      if (r.erro) { lista.replaceChildren(h('div', { class: 'as-cartao-erro', text: 'Não consegui buscar: ' + r.erro })); return; }
+      if (r.erro) { lista.replaceChildren(h('div', { class: 'as-cartao-erro', text: 'Não consegui buscar: ' + pt(r.erro) })); return; }
       if (!r.empresas.length) { lista.replaceChildren(sub('Nada encontrado no cadastro.')); return; }
       lista.replaceChildren(...r.empresas.map(c => {
         const b = h('button', { type: 'button', class: 'as-vigia-empresa' }, h('b', { text: c.nome_principal || 'Sem nome' }),
@@ -1901,7 +1905,7 @@ function cartaoVigia({ raiz, estado, salvar, ajuda, anunciar }) {
     if (li) li.querySelectorAll('.as-cartao-erro').forEach(x => x.remove());
     b.disabled = true; b.textContent = 'Gravando…';
     let r;
-    try { r = await resolverAchado(a, escolha, ajuda); } catch (e) { r = { erro: (e && e.message) || 'erro' }; }
+    try { r = await resolverAchado(a, escolha, ajuda); } catch (e) { r = { erro: pt(e) }; }
     if (r.erro) {
       b.disabled = false; b.replaceChildren(...conteudo);
       if (li) li.append(h('div', { class: 'as-cartao-erro', text: r.erro }));
@@ -1918,7 +1922,7 @@ function cartaoVigia({ raiz, estado, salvar, ajuda, anunciar }) {
     if (!x) { desenhar(); return; }
     b.disabled = true; b.textContent = 'Desfazendo…';
     let r;
-    try { r = await desfazerResolucao(x.desfazer, ajuda); } catch (e) { r = { erro: (e && e.message) || 'erro' }; }
+    try { r = await desfazerResolucao(x.desfazer, ajuda); } catch (e) { r = { erro: pt(e) }; }
     if (r.erro === NADA_VOLTOU) {
       // alguém mexeu depois: o "Desfazer" não tem mais o que voltar
       const rs = resolvidos(); delete rs[a.id];
@@ -1927,7 +1931,7 @@ function cartaoVigia({ raiz, estado, salvar, ajuda, anunciar }) {
       trocar(b.closest('li') || raiz, h('div', { class: 'as-cartao-sub', text: 'Nada voltou: depois daqui, isso mudou na tela ou por outra pessoa. Confira na tela.' }));
       return;
     }
-    if (r.erro) return falhou(b, 'Desfazer', 'Não consegui desfazer: ' + r.erro);
+    if (r.erro) return falhou(b, 'Desfazer', 'Não consegui desfazer: ' + pt(r.erro));
     const rs = resolvidos(); delete rs[a.id];
     salvar({ resolvidos: rs });
     desmarcarResolvidoAgora(email, String(a.id));
@@ -1943,7 +1947,7 @@ function cartaoVigia({ raiz, estado, salvar, ajuda, anunciar }) {
   const falhou = (b, rotulo, msg) => { b.disabled = false; b.textContent = rotulo; const li = b.closest('li'); if (li) li.append(h('div', { class: 'as-cartao-erro', text: msg })); };
   async function ignorar(a, b) {
     b.disabled = true; b.textContent = 'Ignorando…';
-    try { await ignorarAchado(supabase, a.id); } catch (e) { return falhou(b, 'Ignorar', 'Não consegui ignorar: ' + e.message); }
+    try { await ignorarAchado(supabase, a.id); } catch (e) { return falhou(b, 'Ignorar', 'Não consegui ignorar: ' + pt(e)); }
     salvar({ feitos: { ...feitos(), [a.id]: new Date().toISOString() } });
     anunciar('Ignorado. Dá pra desfazer por 10 minutos.');
     desenhar();
@@ -1951,7 +1955,7 @@ function cartaoVigia({ raiz, estado, salvar, ajuda, anunciar }) {
   async function reabrir(a, b) {
     const rotulo = b.textContent;
     b.disabled = true; b.textContent = 'Voltando…';
-    try { await reabrirAchado(supabase, a.id); } catch (e) { return falhou(b, rotulo, 'Não consegui: ' + e.message); }
+    try { await reabrirAchado(supabase, a.id); } catch (e) { return falhou(b, rotulo, 'Não consegui: ' + pt(e)); }
     const f = feitos(); delete f[a.id];
     salvar({ feitos: f });
     anunciar('Voltou pra lista.');
@@ -2026,7 +2030,7 @@ function cartaoReforma({ raiz, estado, salvar, ajuda, anunciar }) {
     if (!marcados.length) return;
     ok.disabled = true; nao.disabled = true; obs.disabled = true; ok.textContent = 'Incluindo…'; erro.hidden = true;
     const r = await incluirNaCampanha(supabase, marcados, { quem: quemPede(ajuda), observacao: obs.value });
-    if (r.erro && !r.incluidos.length) { erro.textContent = 'Não consegui incluir: ' + r.erro; erro.hidden = false; ok.disabled = false; nao.disabled = false; obs.disabled = false; ok.textContent = 'Incluir ' + marcados.length; return; }
+    if (r.erro && !r.incluidos.length) { erro.textContent = 'Não consegui incluir: ' + pt(r.erro); erro.hidden = false; ok.disabled = false; nao.disabled = false; obs.disabled = false; ok.textContent = 'Incluir ' + marcados.length; return; }
     salvar({ estado: 'feita', resultado: { incluidos: r.incluidos, ja: r.jaEstavam.length, ...(r.erro ? { erro: r.erro } : {}), em: new Date().toISOString() } });
     if (r.incluidos.length) { avisarTelas('mr:reforma-mudou', { ids: r.incluidos.map(c => c.id) }); try { ajuda.reagir && ajuda.reagir(); } catch (e) { /* sem carinha */ } }
     anunciar(qtd(r.incluidos.length, 'empresa incluída', 'empresas incluídas') + ' na campanha da Reforma.');
@@ -2037,7 +2041,7 @@ function cartaoReforma({ raiz, estado, salvar, ajuda, anunciar }) {
     const inc = Array.isArray(r.incluidos) ? r.incluidos : [];
     const linha = h('div', { class: 'as-cartao-feito' }, h('span', { class: 'as-cartao-ok', text: '✓ ' + (inc.length ? qtd(inc.length, 'empresa incluída', 'empresas incluídas') + ' na campanha da Reforma' : 'Nenhuma empresa entrou') + '.' }));
     if (r.ja) linha.append(h('span', { class: 'as-cartao-sub', text: qtd(r.ja, 'já estava', 'já estavam') + ' na campanha.' }));
-    if (r.erro) linha.append(h('span', { class: 'as-cartao-aviso', text: 'Parei no meio: ' + r.erro }));
+    if (r.erro) linha.append(h('span', { class: 'as-cartao-aviso', text: 'Parei no meio: ' + pt(r.erro) }));
     if (inc.length) linha.append(h('a', { class: 'as-botao as-botao-link', href: new URL('fiscal-reforma.html' + (inc.length === 1 && ID.test(String(inc[0].id)) ? '#caso-' + inc[0].id : ''), RAIZ).href,
       text: inc.length === 1 ? 'Abrir o caso' : 'Abrir a Reforma' }));
     if (inc.length && podeDesfazer(r.em)) linha.append(botao('Desfazer', desfazer, 'link'));
@@ -2048,7 +2052,7 @@ function cartaoReforma({ raiz, estado, salvar, ajuda, anunciar }) {
     if (!podeDesfazer(r.em)) { trocar(raiz, sub('Passou o tempo de desfazer por aqui: o caso fica na tela Reforma Tributária.')); return; }
     b.disabled = true; b.textContent = 'Desfazendo…';
     const d = await desfazerInclusaoCampanha(supabase, r.incluidos || []);
-    if (d.erro && !d.desfeitos.length) { b.disabled = false; b.textContent = 'Desfazer'; raiz.append(h('div', { class: 'as-cartao-erro', text: 'Não consegui desfazer: ' + d.erro })); return; }
+    if (d.erro && !d.desfeitos.length) { b.disabled = false; b.textContent = 'Desfazer'; raiz.append(h('div', { class: 'as-cartao-erro', text: 'Não consegui desfazer: ' + pt(d.erro) })); return; }
     salvar({ estado: 'desfeita', desfeito: { n: d.desfeitos.length, ficaram: d.ficaram } });
     if (d.desfeitos.length) avisarTelas('mr:reforma-mudou', { ids: d.desfeitos });
     anunciar('Desfeito.');
@@ -2111,7 +2115,7 @@ function cartaoCompetencia({ raiz, estado, salvar, ajuda, anunciar }) {
       linhas.forEach(l => { l.valor.disabled = true; l.venc.disabled = true; l.cx.disabled = true; });
       const r = await porNaCompetencia(supabase, comp, itens);
       if (r.erro && !r.postos.length) {
-        erro.textContent = 'Não consegui gravar: ' + r.erro; erro.hidden = false; ok.disabled = false; nao.disabled = false; atualizar();
+        erro.textContent = 'Não consegui gravar: ' + pt(r.erro); erro.hidden = false; ok.disabled = false; nao.disabled = false; atualizar();
         linhas.forEach(l => { l.valor.disabled = false; l.venc.disabled = false; l.cx.disabled = false; });
         return;
       }
@@ -2132,7 +2136,7 @@ function cartaoCompetencia({ raiz, estado, salvar, ajuda, anunciar }) {
     const linha = h('div', { class: 'as-cartao-feito' }, h('span', { class: 'as-cartao-ok', text: '✓ ' + (n ? qtd(n, 'boleto posto', 'boletos postos') + ' em ' + mesBR(comp) + ', a emitir' : 'Nenhum boleto entrou') + '.' }));
     if ((r.bases || []).length) linha.append(h('span', { class: 'as-cartao-sub', text: qtd(r.bases.length, 'empresa ganhou', 'empresas ganharam') + ' a base de cobrança.' }));
     if (r.ja) linha.append(h('span', { class: 'as-cartao-sub', text: qtd(r.ja, 'já estava', 'já estavam') + ' no mês.' }));
-    if (r.erro) linha.append(h('span', { class: 'as-cartao-aviso', text: 'Parei no meio: ' + r.erro }));
+    if (r.erro) linha.append(h('span', { class: 'as-cartao-aviso', text: 'Parei no meio: ' + pt(r.erro) }));
     if (n) linha.append(h('a', { class: 'as-botao as-botao-link', href: new URL('financeiro-boletos.html?competencia=' + comp, RAIZ).href, text: 'Abrir Boletos' }));
     if (n && podeDesfazer(r.em)) linha.append(botao('Desfazer', desfazer, 'link'));
     trocar(raiz, linha);
@@ -2142,7 +2146,7 @@ function cartaoCompetencia({ raiz, estado, salvar, ajuda, anunciar }) {
     if (!podeDesfazer(r.em)) { trocar(raiz, sub('Passou o tempo de desfazer por aqui: tire o boleto na tela Boletos.')); return; }
     b.disabled = true; b.textContent = 'Desfazendo…';
     const d = await desfazerPorNaCompetencia(supabase, { postos: r.postos || [], bases: r.bases || [] });
-    if (d.erro && !d.desfeitos.length) { b.disabled = false; b.textContent = 'Desfazer'; raiz.append(h('div', { class: 'as-cartao-erro', text: 'Não consegui desfazer: ' + d.erro })); return; }
+    if (d.erro && !d.desfeitos.length) { b.disabled = false; b.textContent = 'Desfazer'; raiz.append(h('div', { class: 'as-cartao-erro', text: 'Não consegui desfazer: ' + pt(d.erro) })); return; }
     salvar({ estado: 'desfeita', desfeito: { n: d.desfeitos.length, ficaram: d.ficaram } });
     if (d.desfeitos.length) avisarTelas('mr:boletos-mudaram', { mudancas: [], competencia: comp, novos: [] });
     anunciar('Desfeito.');
@@ -2202,7 +2206,7 @@ function cartaoObrigacoes({ raiz, estado, salvar, ajuda, anunciar }) {
     if (!marcados.length) return;
     ok.disabled = true; nao.disabled = true; ok.textContent = 'Gravando…'; erro.hidden = true;
     const r = await ajustarVinculos(supabase, marcados, mudar, { autor: ajuda.email || null, origem: ORIGEM });
-    if (r.erro && !r.vinculos.length) { erro.textContent = 'Não consegui mudar: ' + r.erro; erro.hidden = false; ok.disabled = false; nao.disabled = false; ok.textContent = 'Confirmar ' + marcados.length; return; }
+    if (r.erro && !r.vinculos.length) { erro.textContent = 'Não consegui mudar: ' + pt(r.erro); erro.hidden = false; ok.disabled = false; nao.disabled = false; ok.textContent = 'Confirmar ' + marcados.length; return; }
     salvar({ estado: 'feita', resultado: { vinculos: r.vinculos, tarefas: r.tarefas, ...(r.erro ? { erro: r.erro } : {}), em: new Date().toISOString() } });
     if (r.vinculos.length) avisarTelas('mr:obrigacoes-mudaram', { ids: r.vinculos.map(v => v.id) });
     if (r.tarefas.length) avisarTelas('mr:tarefas-mudaram', { ids: r.tarefas.map(t => t.id) });
@@ -2214,7 +2218,7 @@ function cartaoObrigacoes({ raiz, estado, salvar, ajuda, anunciar }) {
     const n = (r.vinculos || []).length, nt = (r.tarefas || []).length;
     const linha = h('div', { class: 'as-cartao-feito' }, h('span', { class: 'as-cartao-ok', text: '✓ ' + (n ? (mudar && mudar.desligar ? 'Desligada em ' : 'Mudou em ') + qtd(n, 'empresa', 'empresas') : 'Nada mudou') + '.' }));
     if (nt) linha.append(h('span', { class: 'as-cartao-sub', text: qtd(nt, 'tarefa aberta foi junto', 'tarefas abertas foram junto') + ' pra ' + ((mudar && mudar.responsavel) || 'quem assumiu') + '.' }));
-    if (r.erro) linha.append(h('span', { class: 'as-cartao-aviso', text: 'Parei no meio: ' + r.erro }));
+    if (r.erro) linha.append(h('span', { class: 'as-cartao-aviso', text: 'Parei no meio: ' + pt(r.erro) }));
     if (n) linha.append(h('a', { class: 'as-botao as-botao-link', href: new URL('fiscal-obrigacoes.html', RAIZ).href, text: 'Abrir Obrigações fiscais' }));
     if (n && podeDesfazer(r.em)) linha.append(botao('Desfazer', desfazer, 'link'));
     trocar(raiz, linha);
@@ -2224,7 +2228,7 @@ function cartaoObrigacoes({ raiz, estado, salvar, ajuda, anunciar }) {
     if (!podeDesfazer(r.em)) { trocar(raiz, sub('Passou o tempo de desfazer por aqui: volte na tela Obrigações fiscais.')); return; }
     b.disabled = true; b.textContent = 'Desfazendo…';
     const d = await desfazerAjusteVinculos(supabase, { vinculos: r.vinculos || [], tarefas: r.tarefas || [] }, { autor: ajuda.email || null, origem: ORIGEM });
-    if (d.erro && !d.vinculos) { b.disabled = false; b.textContent = 'Desfazer'; raiz.append(h('div', { class: 'as-cartao-erro', text: 'Não consegui desfazer: ' + d.erro })); return; }
+    if (d.erro && !d.vinculos) { b.disabled = false; b.textContent = 'Desfazer'; raiz.append(h('div', { class: 'as-cartao-erro', text: 'Não consegui desfazer: ' + pt(d.erro) })); return; }
     salvar({ estado: 'desfeita', desfeito: { n: d.vinculos, total: (r.vinculos || []).length, tarefas: d.tarefas.length } });
     avisarTelas('mr:obrigacoes-mudaram', { ids: (r.vinculos || []).map(v => v.id) });
     if (d.tarefas.length) avisarTelas('mr:tarefas-mudaram', { ids: d.tarefas });

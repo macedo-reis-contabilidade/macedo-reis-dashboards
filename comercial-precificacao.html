@@ -360,6 +360,7 @@
     // os planos do MEI pro WhatsApp (24/11/2026): as duas imagens (os planos com o recomendado e a lista completa) e a mensagem
     import { abrirPlanosMei } from './assets/js/mei-planos-janela.js';
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (19/12/2026, a regra 2f)
+    import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026)
     const escHtml = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));   // texto do banco nunca vira HTML (o nome que veio do formulário público, por exemplo)
     const user = await getCurrentUser();
     if (user) { const nome = user.user_metadata?.full_name || user.email?.split('@')[0] || 'Usuário'; const el = document.getElementById('userName'); if (el) el.textContent = nome; const av = document.getElementById('userAvatar'); if (av) av.textContent = nome.charAt(0).toUpperCase(); }
@@ -396,7 +397,7 @@
       } else if (editandoId) {
         st.style.color = 'var(--text-dim)'; st.textContent = 'salvando…';
         const { error } = await supabase.from('precificacoes').update({ respostas }).eq('id', editandoId);
-        if (error) { st.style.color = 'var(--err)'; st.textContent = 'erro: ' + error.message; return; }
+        if (error) { st.style.color = 'var(--err)'; st.textContent = 'não gravou: ' + erroEmPortugues(error); return; }
         st.style.color = 'var(--ok)'; st.textContent = 'salvo na proposta ✓';
       } else {
         st.style.color = 'var(--warn)'; st.textContent = 'guardado — salva a proposta pra fixar no banco';
@@ -690,7 +691,7 @@
       btn.disabled = false;
       atualizarBotoesSalvar();
       const msg = document.getElementById('prSalvoMsg');
-      msg.innerHTML = erro ? `<span style="color:var(--err);">✗ ${erro.message}</span>`
+      msg.innerHTML = erro ? `<span style="color:var(--err);">✗ Não consegui salvar a proposta: ${escHtml(erroEmPortugues(erro))}. O que você preencheu ficou na tela: tente de novo.</span>`
         : `<span style="color:var(--ok);">✓ ${atualizou ? 'Proposta atualizada' : 'Nova proposta salva'} — ${fmt(c.honorario)}/mês.</span>`;
     }
     document.getElementById('prSalvar').addEventListener('click', () => salvar(false));
@@ -1220,7 +1221,7 @@
                 }),
                 new Promise((_, rej) => setTimeout(() => rej(new Error('demorou demais')), 15000))
               ]);
-              if (eDrv) throw new Error(eDrv.message || 'falha na chamada');
+              if (eDrv) throw new Error(erroEmPortugues(eDrv));
               if (drv?.error) throw new Error(drv.error);
               pastaInfo = drv.origem === 'criada' ? ' Pasta criada no Drive.' : ' Pasta localizada no Drive.';
             } catch (eDrv2) {
@@ -1240,18 +1241,25 @@
           observacao: 'Aberta a partir da proposta fechada' + (p.honorario != null ? ' (honorário ' + fmt(p.honorario) + '/mês)' : '') + '.' + (clienteId ? '' : ' Cliente ainda sem cadastro — vincule a empresa na tela de transição quando o contrato social chegar.')
         }).select('id').single();
         if (eTr) throw eTr;
-        if (clienteId) await supabase.from('transicao_empresas').insert({ transicao_id: tr.id, cliente_id: clienteId });
+        const avisosTr = [];
+        if (clienteId) {
+          const { error: eEmp } = await supabase.from('transicao_empresas').insert({ transicao_id: tr.id, cliente_id: clienteId });
+          if (eEmp) avisosTr.push('a empresa não ficou ligada à transição (' + erroEmPortugues(eEmp) + '): ligue pelo ✎ Editar');
+        }
         // o kit (assets/js/transicao-kit.js): o que é só de quem tem funcionários entra conforme a proposta, e os documentos
         // do escritório anterior do DP viram uma tarefa só, com a lista
-        const { data: kit } = await supabase.from('transicao_kit').select('*').eq('tipo', tipo).eq('ativo', true).order('ordem');
-        const doKit = tarefasDoKit(kit, { inicio: hoje, teraFuncionarios: tera, transicaoId: tr.id, clienteId });
-        if (doKit.length) await supabase.from('tarefas').insert(doKit);
+        const { data: kit, error: eKitLer } = await supabase.from('transicao_kit').select('*').eq('tipo', tipo).eq('ativo', true).order('ordem');
+        const doKit = eKitLer ? [] : tarefasDoKit(kit, { inicio: hoje, teraFuncionarios: tera, transicaoId: tr.id, clienteId });
+        let eKit = eKitLer || null;
+        if (doKit.length) ({ error: eKit } = await supabase.from('tarefas').insert(doKit));
+        if (eKit) { doKit.length = 0; avisosTr.push('as tarefas do kit não entraram (' + erroEmPortugues(eKit) + '): crie pelo "Criar as tarefas do kit", na transição'); }
+        if (avisosTr.length) alert('A transição foi criada, mas ' + avisosTr.join('; e ') + '.');
         msg.style.color = 'var(--ok)';
         msg.textContent = '✓ Transição criada' + (doKit.length ? ' com ' + doKit.length + ' tarefa(s) do kit' : '') + (clienteId ? ' e cliente vinculado' : '') + '.' + pastaInfo + ' Abrindo a transição…';
         setTimeout(() => { location.href = 'comercial-transicao.html?transicao=' + tr.id; }, 1400);
       } catch (ex) {
         msg.style.color = 'var(--err)';
-        msg.textContent = 'Erro: ' + (ex && ex.message ? ex.message : ex);
+        msg.textContent = 'Não consegui criar a transição: ' + erroEmPortugues(ex) + '.';
         btn.disabled = false;
         travarFecharTrans(false);
       }
@@ -1574,7 +1582,7 @@
       atualizarBotoesMei();
       const m = document.getElementById('meiSalvoMsg');
       m.style.color = erro ? 'var(--err)' : 'var(--ok)';
-      m.textContent = erro ? ('Erro: ' + erro.message) : (atualizou ? 'Proposta MEI atualizada \u2713' : 'Proposta MEI salva \u2713');
+      m.textContent = erro ? ('Não consegui salvar a proposta MEI: ' + erroEmPortugues(erro) + '.') : (atualizou ? 'Proposta MEI atualizada \u2713' : 'Proposta MEI salva \u2713');
     }
     function atualizarBotoesMei(){
       const rev = !!(cart && cart.mei);
@@ -1638,7 +1646,7 @@
         const v = Number(inp.value);
         if (ok && !Number.isNaN(v)) {
           const { error } = await supabase.from(tab).update({ [campo]: v }).eq('id', id);
-          if (error) { alert('Erro ao salvar: ' + error.message); sp.textContent = atual; return; }
+          if (error) { alert('Não consegui salvar: ' + erroEmPortugues(error) + '.'); sp.textContent = atual; return; }
           const alvo = tab === 'mei_planos' ? meiPlanos : meiServicos;
           const row = alvo.find(x => x.id === id); if (row) row[campo] = v;
           sp.textContent = String(v);
@@ -1714,7 +1722,7 @@
           emLotes(l => supabase.from('fr_empresas').select('cliente_id').eq('ativo', true).in('cliente_id', l)),
           emLotes(l => supabase.from('regularizacoes').select('cliente_id, status').in('cliente_id', l)),
           emLotes(l => supabase.from('rt_casos').select('cliente_id, receita_mensal, rbt12, decisao').in('cliente_id', l)),
-          emLotes(l => supabase.from('cobrancas_mensais').select('cliente_id, competencia, valor, status').in('cliente_id', l)),
+          emLotes(l => supabase.todasLinhas(() => supabase.from('cobrancas_mensais').select('id, cliente_id, competencia, valor, status').in('cliente_id', l).order('id'))),
           emLotes(l => supabase.from('cobrancas_config').select('cliente_id, valor_base, ativo').in('cliente_id', l)),
           tudo(() => supabase.from('revisoes_honorario').select('*').order('id')),
           tudo(() => supabase.from('tarefas').select('cliente_id, origem').gte('created_at', dia(-90)).not('cliente_id', 'is', null).order('id')),
@@ -1722,7 +1730,7 @@
           tudo(() => supabase.from('ca_parcelas').select('natureza, fornecedor_cliente_nome, total, data_vencimento, categorias').eq('natureza', 'receita')
             .gte('data_vencimento', dia(-120)).lte('data_vencimento', dia(5)).order('id')).catch(() => []),
           // o faturamento do PGDAS, que a ponte da Receita lê (a última declaração com os 12 meses); sem ela, a Reforma
-          emLotes(l => supabase.from('receita_pgdas').select('cliente_id, competencia, receita_mes, receita_12_meses').not('receita_12_meses', 'is', null).in('cliente_id', l)).catch(() => []),
+          emLotes(l => supabase.todasLinhas(() => supabase.from('receita_pgdas').select('id, cliente_id, competencia, receita_mes, receita_12_meses').not('receita_12_meses', 'is', null).in('cliente_id', l).order('id'))).catch(() => []),
           // o que o Domínio diz (a ponte do PC do escritório, 02/11/2026): as notas, a folha e o pró-labore de cada mês e,
           // desde 05/11/2026, o faturamento (o do PGDAS vem antes) — de 50 em 50 clientes, que os 14 meses de 100 passariam
           // das 1.000 linhas de uma leitura
@@ -1758,7 +1766,7 @@
         desenharCarteira();
       } catch (e) {
         msg.style.display = 'block';
-        msg.textContent = 'Não consegui ler a carteira agora: ' + ((e && e.message) || e) + '. Tente de novo.';
+        msg.textContent = 'Não consegui ler a carteira agora: ' + erroEmPortugues(e) + '. Tente de novo.';
       }
     }
 
@@ -2031,8 +2039,8 @@
       if (erro) {
         if (cart === alvo) {
           revFoto = '';   // a próxima mudança (ou o "Tentar de novo") grava de novo
-          statusRevisao(alvo, '✗ A revisão não gravou: ' + escHtml(erro.message) + ' <button type="button" class="ct-revisar" data-rev="tentar">Tentar de novo</button>', 'var(--err)');
-        } else alert('A revisão de ' + alvo.linha.cliente.nome_principal + ' não gravou: ' + erro.message);
+          statusRevisao(alvo, '✗ A revisão não gravou: ' + escHtml(erroEmPortugues(erro)) + '. <button type="button" class="ct-revisar" data-rev="tentar">Tentar de novo</button>', 'var(--err)');
+        } else alert('A revisão de ' + alvo.linha.cliente.nome_principal + ' não gravou: ' + erroEmPortugues(erro) + '.');
         return { erro };
       }
       // a linha da Carteira acompanha (e a que está na lista agora, se a lista foi lida de novo)
@@ -2066,7 +2074,7 @@
       const agora = new Date().toISOString();
       const { error } = await supabase.from('revisoes_honorario').update({ status: novo, atualizado_em: agora }).eq('id', r.id);
       sel.disabled = false;
-      if (error) { sel.value = r.status; alert('Não consegui mudar a situação: ' + error.message); return; }
+      if (error) { sel.value = r.status; alert('Não consegui mudar a situação: ' + erroEmPortugues(error) + '.'); return; }
       Object.assign(r, { status: novo, atualizado_em: agora });
       desenharCarteira();
     }
@@ -2104,7 +2112,7 @@
       btn.disabled = true; msg.style.color = 'var(--text-muted)'; msg.textContent = 'Gravando…';
       const r = l.revisao, agora = new Date().toISOString();
       const { error } = await supabase.from('revisoes_honorario').update({ status: 'aceito', honorario_novo: valor, vigencia: mes, atualizado_em: agora }).eq('id', r.id);
-      if (error) { btn.disabled = false; msg.style.color = 'var(--err)'; msg.textContent = 'Não consegui gravar: ' + error.message; return; }
+      if (error) { btn.disabled = false; msg.style.color = 'var(--err)'; msg.textContent = 'Não consegui gravar: ' + erroEmPortugues(error) + '.'; return; }
       Object.assign(r, { status: 'aceito', honorario_novo: valor, vigencia: mes, atualizado_em: agora });
       let texto = '✓ Reajuste aceito: ' + fmt(valor) + '/mês a partir de ' + mesBR(mes) + '.';
       if (l.temCobranca) {

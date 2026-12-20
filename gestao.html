@@ -86,6 +86,7 @@
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
     import { formatDate } from './assets/js/utils.js';
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (a regra 2f)
+    import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
 
     const SETOR = 'gestao';
     const elLista = document.getElementById('lista');
@@ -180,7 +181,7 @@
           ...campos, setor: SETOR, tipo: modo, status: 'pendente', origem: 'avulsa', cliente_id: null
         }));
       }
-      if (error) { alert('Erro ao salvar: ' + error.message); return; }
+      if (error) { alert('Não consegui salvar: ' + erroEmPortugues(error) + '. O que você preencheu ficou na janela: tente de novo.'); return; }
       fecharModal();
       await carregar();
     });
@@ -271,7 +272,7 @@
         if (novo === 'concluida') { patch.concluida_em = new Date().toISOString(); patch.concluida_por = usuarioEmail; }
         else { patch.concluida_em = null; patch.concluida_por = null; }
         const { error } = await supabase.from('tarefas').update(patch).eq('id', id);
-        if (error) { alert('Erro: ' + error.message); return; }
+        if (error) { alert('Não consegui mudar a situação: ' + erroEmPortugues(error) + '.'); await carregar(); return; }
         await carregar();
       }));
     }
@@ -287,24 +288,26 @@
       if (act === 'toggle') {
         const novo = t.status === 'concluida' ? 'pendente' : 'concluida';
         const { error } = await supabase.from('tarefas').update({ status: novo }).eq('id', id);
-        if (error) { alert('Erro: ' + error.message); return; }
+        if (error) { alert('Não consegui ' + (novo === 'concluida' ? 'concluir' : 'reabrir') + ': ' + erroEmPortugues(error) + '. Tente de novo.'); return; }
         await carregar();
       } else if (act === 'virar') {
         // conversão sempre parte da pauta FRESCA do banco — nunca da foto da tela
         const { data: fresca, error: eF } = await supabase.from('tarefas').select('*').eq('id', id).single();
-        if (eF || !fresca) { alert('Erro ao ler a pauta antes de converter: ' + (eF?.message || 'pauta não encontrada')); return; }
+        if (eF || !fresca) { alert('Não consegui ler a pauta antes de converter: ' + (eF ? erroEmPortugues(eF) : 'ela não existe mais') + '. Nada foi criado.'); return; }
         const { error: e1 } = await supabase.from('tarefas').insert({
           setor: SETOR, tipo: 'tarefa', titulo: fresca.titulo, descricao: fresca.descricao,
           responsavel: fresca.responsavel, prazo: fresca.prazo || null, status: 'pendente', origem: 'avulsa', cliente_id: null
         });
-        if (e1) { alert('Erro ao criar tarefa: ' + e1.message); return; }
-        await supabase.from('tarefas').update({ status: 'concluida' }).eq('id', id);
-        alert('Pauta convertida em tarefa. Veja na aba Tarefas.');
+        if (e1) { alert('Não consegui criar a tarefa: ' + erroEmPortugues(e1) + '. Nada mudou: tente de novo.'); return; }
+        // a pauta convertida se conclui; se não der, a tela diz (converter de novo repetiria a tarefa — 20/12/2026)
+        const { error: eConc } = await supabase.from('tarefas').update({ status: 'concluida' }).eq('id', id);
+        alert(eConc ? 'A tarefa foi criada (veja na aba Tarefas), mas a pauta não foi concluída: ' + erroEmPortugues(eConc) + '. Conclua a pauta à mão: não converta de novo.'
+          : 'Pauta convertida em tarefa. Veja na aba Tarefas.');
         await carregar();
       } else if (act === 'excluir') {
         if (!confirm('Excluir este item?')) return;
         const { error } = await supabase.from('tarefas').delete().eq('id', id);
-        if (error) { alert('Erro: ' + error.message); return; }
+        if (error) { alert('Não consegui excluir: ' + erroEmPortugues(error) + '. Tente de novo.'); return; }
         await carregar();
       }
     }

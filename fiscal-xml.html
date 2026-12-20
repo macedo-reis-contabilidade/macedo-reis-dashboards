@@ -127,6 +127,7 @@
 
 <script type="module">
 import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
 import { formatDocumento, normalizarDocumento } from './assets/js/utils.js';
 import { importarLote } from './assets/js/importar-xml.js';
 
@@ -241,7 +242,7 @@ async function importar(){
     arquivos = []; renderArquivos();
     await carregarExistente();
   } catch (e) {
-    msg('Importação interrompida: ' + (e.message || e), 'err');
+    msg('A importação parou: ' + erroEmPortugues(e) + '. Solte os arquivos de novo: as notas que já entraram não entram outra vez.', 'err');
     $('progTxt').textContent = 'Interrompida' + (e.total ? ' — ' + e.lidos + ' de ' + e.total + ' arquivos lidos.' : '.');
   } finally {
     rodando = false; $('btnImportar').textContent = 'Importar'; atualizarBotao();
@@ -279,7 +280,7 @@ async function carregarExistente(){
     supabase.todasLinhas(() => supabase.from('nf_documentos').select('id, data_emissao, tipo, modelo, valor_total, status').eq('cliente_id', cliente.id).order('data_emissao').order('id')),
     supabase.from('nf_importacoes').select('*').eq('cliente_id', cliente.id).order('criado_em', { ascending: false }).limit(5)
   ]);
-  if (e1) { $('existeAnos').innerHTML = '<div class="xm-vazio msg-err">Erro: ' + esc(e1.message) + '</div>'; return; }
+  if (e1) { $('existeAnos').innerHTML = '<div class="xm-vazio msg-err">Não consegui ler as notas: ' + esc(erroEmPortugues(e1)) + '. Tente de novo.</div>'; return; }
   const grp = {};
   (docs || []).forEach(d => {
     const k = String(d.data_emissao).slice(0, 4) + '|' + d.tipo;
@@ -292,7 +293,7 @@ async function carregarExistente(){
       + linhas.map(g => `<tr><td>${g.ano}</td><td><span class="pill pill-${g.tipo}">${g.tipo === 'saida' ? 'Saída (vendas)' : 'Entrada (compras)'}</span></td><td class="num">${g.n}${g.serv ? ' <small style="color:var(--text-muted);">(' + g.serv + ' NFS-e)</small>' : ''}</td><td class="num">${BRL(g.valor)}</td><td class="num">${g.canc || '—'}</td></tr>`).join('')
       + `</tbody></table>`
     : '<div class="xm-vazio">Nenhuma nota importada pra este cliente ainda.</div>';
-  if (e2) { $('existeLotes').innerHTML = '<div class="xm-vazio msg-err">Erro: ' + esc(e2.message) + '</div>'; return; }
+  if (e2) { $('existeLotes').innerHTML = '<div class="xm-vazio msg-err">Não consegui ler os lotes: ' + esc(erroEmPortugues(e2)) + '. Tente de novo.</div>'; return; }
   $('existeLotes').innerHTML = (lotes || []).length
     ? `<table class="xm"><thead><tr><th>Quando</th><th>Quem</th><th class="num">Arquivos</th><th class="num">Novas</th><th class="num">Duplicadas</th><th class="num">Ignorados</th><th class="num">Erros</th><th></th></tr></thead><tbody>`
       + lotes.map(l => `<tr><td>${fmtDataHora(l.criado_em)}</td><td>${esc(l.usuario || '—')}</td><td class="num">${l.arquivos ?? 0}</td><td class="num">${l.notas_novas ?? 0}</td><td class="num">${l.notas_duplicadas ?? 0}</td><td class="num">${l.ignorados ?? 0}</td><td class="num">${(Array.isArray(l.erros) ? l.erros.filter(x => x.tipo === 'erro').length : 0)}</td><td><button class="btn-mini" data-desfazer="${esc(l.id)}" data-n="${l.notas_novas ?? 0}">Desfazer lote</button></td></tr>`).join('')
@@ -305,7 +306,7 @@ async function desfazerLote(id, n, btn){
   if (!confirm('Desfazer este lote? As ' + n + ' nota(s) que entraram por ele (e os itens) serão apagadas. Notas que já existiam antes não são tocadas.')) return;
   btn.disabled = true; btn.textContent = 'Desfazendo…';
   const { error } = await supabase.from('nf_documentos').delete().eq('importacao_id', id).eq('cliente_id', cliente.id);
-  if (error) { msg('Erro ao desfazer: ' + error.message, 'err'); btn.disabled = false; btn.textContent = 'Desfazer lote'; return; }
+  if (error) { msg('Não consegui desfazer o lote: ' + erroEmPortugues(error) + '. Tente de novo.', 'err'); btn.disabled = false; btn.textContent = 'Desfazer lote'; return; }
   await supabase.from('nf_importacoes').delete().eq('id', id);
   msg('Lote desfeito.', 'ok');
   await carregarExistente();

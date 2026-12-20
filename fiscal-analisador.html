@@ -186,6 +186,7 @@
 
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+    import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
     import { hojeLocal, formatDocumento } from './assets/js/utils.js';
     import { ligarBuscaNoCadastro, nomeDoCadastro, COLS_CADASTRO } from './assets/js/cliente-cadastro.js';
     import { importarLote, parseXml, expandirArquivos } from './assets/js/importar-xml.js';
@@ -375,7 +376,7 @@
         analisarFora();
       } catch (e) {
         progresso(0, 0);
-        msg('Não consegui ler os XML: ' + (e.message || e) + '.', 'err');
+        msg('Não consegui ler os XML: ' + erroEmPortugues(e) + '.', 'err');
       } finally {
         rodando = false; desenharArquivos();
       }
@@ -639,7 +640,7 @@
         await analisarAgora();
       } catch (e) {
         progresso(0, 0);
-        msg('Importação interrompida: ' + (e.message || e), 'err');
+        msg('A importação parou: ' + erroEmPortugues(e) + '. Solte os arquivos de novo: as notas que já entraram não entram outra vez.', 'err');
       } finally {
         rodando = false; desenharArquivos();
       }

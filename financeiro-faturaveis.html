@@ -188,6 +188,7 @@
 import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
 import { formatDate } from './assets/js/utils.js';
 import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (a regra 2f)
+import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
 
 const $ = id => document.getElementById(id);
 const BRL = n => 'R$ ' + (Number(n) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -336,7 +337,7 @@ async function onChange(e){
     const v = Number(e.target.value);
     if (!(v > 0)) { e.target.value = (Number(f.valor) || 0).toFixed(2); msg('O valor precisa ser maior que zero.', 'err'); return; }
     const { data: ok, error } = await supabase.from('faturaveis').update({ valor: v, atualizado_em: carimbo() }).eq('id', f.id).eq('status', 'a_faturar').select('id');
-    if (error) { msg('Erro ao salvar o valor: ' + error.message, 'err'); return; }
+    if (error) { msg('Não consegui salvar o valor: ' + erroEmPortugues(error) + '. Tente de novo.', 'err'); return; }
     if (!ok || !ok.length) { msg('Este item já saiu da fila em outra tela — recarregando.', 'err'); await carregar(); return; }
     f.valor = v; msg('Valor salvo ✓', 'ok'); render();
   }
@@ -388,12 +389,14 @@ async function incluirNoBoleto(f, comp, btn){
     extras.push({ faturavel_id: f.id, descricao: meu[0].descricao, valor: Number(meu[0].valor) || 0 });
     const { error: e1 } = await supabase.from('cobrancas_mensais').update({ itens_extras: extras }).eq('id', cob.id);
     if (e1) {
-      await supabase.from('faturaveis').update({ status: 'a_faturar', competencia_boleto: null, atualizado_em: carimbo() }).eq('id', f.id).eq('status', 'no_boleto');
-      throw new Error('não consegui gravar o item no boleto (' + e1.message + ') — o faturável voltou pra fila');
+      // o item não entrou no boleto: o faturável volta pra fila (e, se nem isso der, a tela diz — 20/12/2026)
+      const { error: eVolta } = await supabase.from('faturaveis').update({ status: 'a_faturar', competencia_boleto: null, atualizado_em: carimbo() }).eq('id', f.id).eq('status', 'no_boleto');
+      throw new Error('não consegui gravar o item no boleto (' + erroEmPortugues(e1) + ')'
+        + (eVolta ? '. Ele ficou marcado como no boleto sem estar nele: recarregue a página e use o Desfazer' : ': o item voltou pra fila, tente de novo'));
     }
     f.status = 'no_boleto'; f.competencia_boleto = comp; f.atualizado_em = carimbo(); f.valor = meu[0].valor; f.descricao = meu[0].descricao;
     msg('Incluído no boleto de ' + nomeMes(comp) + ' ✓', 'ok'); render();
-  } catch (ex) { msg('Erro: ' + (ex.message || ex), 'err'); }
+  } catch (ex) { msg('Não consegui incluir no boleto: ' + erroEmPortugues(ex) + '.', 'err'); }
   finally { setBusy(btn, false, 'Incluir no boleto de ' + nomeMes(comp)); }
 }
 
@@ -414,7 +417,7 @@ async function desfazer(f, btn){
     if (!ok || !ok.length) { await jaTratado(); return; }
     f.status = 'a_faturar'; f.competencia_boleto = null;
     msg('De volta à fila ✓', 'ok'); render();
-  } catch (ex) { msg('Erro: ' + (ex.message || ex), 'err'); setBusy(btn, false, 'Desfazer (volta pra fila)'); }
+  } catch (ex) { msg('Não consegui devolver à fila: ' + erroEmPortugues(ex) + '. Tente de novo.', 'err'); setBusy(btn, false, 'Desfazer (volta pra fila)'); }
 }
 
 async function lancar(f, btn){
@@ -422,7 +425,7 @@ async function lancar(f, btn){
   if (ref === null) return;
   setBusy(btn, true, 'Marcando…');
   const { data: ok, error } = await supabase.from('faturaveis').update({ status: 'lancado', referencia: ref.trim() || null, atualizado_em: carimbo() }).eq('id', f.id).eq('status', 'a_faturar').select('id');
-  if (error) { msg('Erro: ' + error.message, 'err'); setBusy(btn, false, 'Lançado no Conta Azul'); return; }
+  if (error) { msg('Não consegui marcar como lançado: ' + erroEmPortugues(error) + '. Tente de novo.', 'err'); setBusy(btn, false, 'Lançado no Conta Azul'); return; }
   if (!ok || !ok.length) { await jaTratado(); return; }
   f.status = 'lancado'; f.referencia = ref.trim() || null; f.atualizado_em = carimbo();
   msg('Marcado como lançado ✓', 'ok'); render();
@@ -434,7 +437,7 @@ async function descartar(f, btn){
   if (motivo === null) return;
   setBusy(btn, true, 'Descartando…');
   const { data: ok, error } = await supabase.from('faturaveis').update({ status: 'descartado', obs: motivo.trim() || null, atualizado_em: carimbo() }).eq('id', f.id).eq('status', 'a_faturar').select('id');
-  if (error) { msg('Erro: ' + error.message, 'err'); setBusy(btn, false, 'Descartar'); return; }
+  if (error) { msg('Não consegui descartar: ' + erroEmPortugues(error) + '. Tente de novo.', 'err'); setBusy(btn, false, 'Descartar'); return; }
   if (!ok || !ok.length) { await jaTratado(); return; }
   f.status = 'descartado'; f.obs = motivo.trim() || null;
   msg('Descartado.', 'ok'); render();
@@ -444,7 +447,7 @@ async function descartar(f, btn){
 async function carregarCatalogo(force){
   if (catalogo && !force) return catalogo;
   const { data, error } = await supabase.from('servicos_avulsos').select('*').order('nome');
-  if (error) { msg('Catálogo indisponível: ' + error.message, 'err'); return catalogo || []; }
+  if (error) { msg('Não consegui ler o catálogo de serviços: ' + erroEmPortugues(error) + '. Tente de novo.', 'err'); return catalogo || []; }
   catalogo = data || [];
   return catalogo;
 }
@@ -475,7 +478,7 @@ function wireCatalogo(){
     }
     if (b.dataset.cat === 'toggle') {
       const { error } = await supabase.from('servicos_avulsos').update({ ativo: !s.ativo }).eq('id', s.id);
-      if (error) { $('catMsg').textContent = 'Erro: ' + error.message; $('catMsg').className = 'msg-err'; return; }
+      if (error) { $('catMsg').textContent = 'Não consegui mudar o serviço: ' + erroEmPortugues(error) + '.'; $('catMsg').className = 'msg-err'; return; }
       s.ativo = !s.ativo; renderCatalogo();
     }
   });
@@ -503,7 +506,7 @@ async function salvarCat(){
     ? supabase.from('servicos_avulsos').update(payload).eq('id', catEditId)
     : supabase.from('servicos_avulsos').insert({ ...payload, ativo: true });
   const { error } = await q;
-  if (error) { m.textContent = 'Erro: ' + error.message; m.className = 'msg-err'; return; }
+  if (error) { m.textContent = 'Não consegui salvar o serviço: ' + erroEmPortugues(error) + '. O que você preencheu ficou aqui.'; m.className = 'msg-err'; return; }
   await carregarCatalogo(true); renderCatalogo();
   m.textContent = catEditId ? 'Serviço atualizado ✓' : 'Serviço adicionado ✓'; m.className = 'msg-ok';
   const keep = m.textContent; limparCatForm(); m.textContent = keep; m.className = 'msg-ok';
@@ -563,7 +566,7 @@ function wireManual(){
       destino: $('manDest').value === 'avulso' ? 'avulso' : 'boleto', status: 'a_faturar'
     });
     btn.disabled = false;
-    if (error) { m.textContent = 'Erro: ' + error.message; return; }
+    if (error) { m.textContent = 'Não consegui incluir: ' + erroEmPortugues(error) + '. O que você preencheu ficou na janela: tente de novo.'; return; }
     fechar();
     await carregar();
     msg('Faturável adicionado à fila ✓', 'ok');

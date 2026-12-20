@@ -240,6 +240,9 @@
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
     import { hojeLocal, dataLocal, formatDocumento } from './assets/js/utils.js';   // dia no fuso local (toISOString é UTC)
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (19/12/2026, a regra 2f)
+    import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
+    // pôr na carteira: a empresa que já está (a chave é a empresa) diz isso, e o resto em português
+    const erroAoPor = e => e && e.code === '23505' ? 'Essa empresa já está na carteira.' : 'Não consegui pôr a empresa na carteira: ' + erroEmPortugues(e) + '. Tente de novo.';
     const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));   // texto do banco nunca vira HTML (o nome que veio do formulário público, por exemplo)
     const user = await getCurrentUser();
     if (user) { const nome = user.user_metadata?.full_name || user.email?.split('@')[0] || 'Usuário'; const el = document.getElementById('userName'); if (el) el.textContent = nome; const av = document.getElementById('userAvatar'); if (av) av.textContent = nome.charAt(0).toUpperCase(); }
@@ -388,7 +391,7 @@
         const novo = r.inadimplente_desde ? null : hojeLocal();
         if (r.inadimplente_desde && !confirm('Marcar este cliente como em dia novamente?')) return;
         const { error } = await supabase.from('carteira_info').update({ inadimplente_desde: novo }).eq('cliente_id', r.cliente_id);
-        if (error) { alert('Erro: ' + error.message); return; }
+        if (error) { alert('Não consegui mudar a marca de inadimplente: ' + erroEmPortugues(error) + '.'); return; }
         r.inadimplente_desde = novo;
         render();
       }));
@@ -410,7 +413,7 @@
         if (salvar && novo !== r.clientes.regime_tributario) {
           const { error } = await supabase.from('clientes')
             .update({ regime_tributario: novo }).eq('id', r.cliente_id);
-          if (error) alert('Erro ao gravar no cadastro: ' + error.message);
+          if (error) alert('Não consegui gravar o regime no cadastro: ' + erroEmPortugues(error) + '.');
           else r.clientes.regime_tributario = novo;
         }
         preencherFiltros(); render(); renderAnalise();
@@ -437,7 +440,7 @@
           const novo = inp.value.trim() || null;
           const { data: gravada, error } = await supabase.from('carteira_info')
             .update({ [campo]: novo, atualizado_em: new Date().toISOString() }).eq('cliente_id', r.cliente_id).select(COLS_REGISTRO);
-          if (error) alert('Erro: ' + error.message);
+          if (error) alert('Não consegui gravar: ' + erroEmPortugues(error) + '. O campo voltou pro que estava.');
           else Object.assign(r, { [campo]: novo }, registroDe(gravada));   // a entrada mudada: o banco grava quando
         }
         preencherFiltros(); render(); renderAnalise();
@@ -467,7 +470,7 @@
       const patch = { saida: document.getElementById('saiData').value || null,
         motivo_saida: document.getElementById('saiMotivo').value, atualizado_em: new Date().toISOString() };
       const { data: gravada, error } = await supabase.from('carteira_info').update(patch).eq('cliente_id', saiCid).select(COLS_REGISTRO);
-      if (error) { alert('Erro: ' + error.message); return; }
+      if (error) { alert('Não consegui gravar a saída: ' + erroEmPortugues(error) + '. O que você preencheu ficou na janela: tente de novo.'); return; }
       Object.assign(r, patch, registroDe(gravada)); fecharSaida();
       if (saidaMarcada(r)) {
         // a saída marcada pra frente não oferece inativar o cadastro: até o dia ele segue cliente (tarefas, alvarás e
@@ -479,7 +482,7 @@
           // ponte inversa: saiu da carteira → oferecer a inativação no cadastro
           confirm('Inativar ' + nomeVis(r.clientes) + ' também no cadastro? (deixa de aparecer em tarefas, alvarás e campanhas)')) {
         const { error: eInat } = await supabase.from('clientes').update({ status: 'inativo' }).eq('id', r.cliente_id);
-        if (eInat) alert('A saída foi registrada, mas a inativação no cadastro falhou: ' + eInat.message);
+        if (eInat) alert('A saída foi registrada, mas não consegui inativar no cadastro: ' + erroEmPortugues(eInat) + '. Inative pela ficha da empresa.');
         else r.clientes.status = 'inativo';
       }
       render(); renderAnalise();
@@ -488,7 +491,7 @@
       const r = rows.find(x => x.cliente_id === saiCid);
       const patch = { saida: null, motivo_saida: null, atualizado_em: new Date().toISOString() };
       const { data: gravada, error } = await supabase.from('carteira_info').update(patch).eq('cliente_id', saiCid).select(COLS_REGISTRO);
-      if (error) { alert('Erro: ' + error.message); return; }
+      if (error) { alert('Não consegui limpar a saída: ' + erroEmPortugues(error) + '. Tente de novo.'); return; }
       Object.assign(r, patch, registroDe(gravada)); fecharSaida(); render(); renderAnalise();
     });
 
@@ -541,7 +544,7 @@
         const { data: drv, error } = await supabase.functions.invoke('registrar-processo-drive', {
           body: { acao: 'criar_pasta_cliente', cliente_id: clienteId, nome_cliente: nome }
         });
-        if (error) throw new Error(error.message || 'falha na chamada');
+        if (error) throw new Error(erroEmPortugues(error));
         // 'nome_processo é obrigatório' = edge implantada ainda é a v12, sem a ação nova
         if (drv?.error) throw new Error(drv.error === 'nome_processo é obrigatório' ? 'a função do Drive ainda não foi atualizada (deploy pendente)' : drv.error);
         const r = rows.find(x => x.cliente_id === clienteId);
@@ -571,19 +574,28 @@
       const btnCriar = el.querySelector('[data-criar]');
       if (btnCriar) btnCriar.addEventListener('click', async () => {
         if (!confirm('Criar o pré-cadastro "' + t.toUpperCase() + '" em transição, ainda sem CNPJ informado, e adicionar à carteira?\n\nQuando os dados chegarem (empresa vinda de outro escritório ou CNPJ recém-emitido), complete no cadastro do cliente.')) return;
+        // um clique por vez (20/12/2026: dois cliques seguidos criavam dois cadastros)
+        if (btnCriar.disabled) return;
+        btnCriar.disabled = true;
         const { data: novo, error: e1 } = await supabase.from('clientes')
           .insert({ nome_principal: t.toUpperCase(), tipo_pessoa: 'PJ', status: 'em_transicao' })
           .select('id').single();
-        if (e1) { alert('Erro ao criar o cadastro: ' + e1.message); return; }
+        if (e1) { btnCriar.disabled = false; alert('Não consegui criar o pré-cadastro: ' + erroEmPortugues(e1) + '. Tente de novo.'); return; }
         const { error: e2 } = await supabase.from('carteira_info').insert({ cliente_id: novo.id, entrada: document.getElementById('addEntrada').value || null });
-        if (e2) { alert('Cadastro criado, mas falhou ao pôr na carteira: ' + e2.message); return; }
+        if (e2) {
+          // o cadastro já existe: criar de novo o repetiria — a janela fecha e a busca acha a empresa pra pôr na carteira
+          addOverlay.classList.remove('is-open');
+          alert('O pré-cadastro ' + t.toUpperCase() + ' foi criado, mas não entrou na carteira: ' + erroEmPortugues(e2) + '. Procure a empresa pelo nome no "+ Adicionar" e ponha na carteira: não crie de novo.');
+          await carregar();
+          return;
+        }
         if (el.querySelector('[data-pasta]')?.checked) criarPastaDriveBg(novo.id, t.toUpperCase()); // em segundo plano — nunca segura o fluxo
         addOverlay.classList.remove('is-open');
         await carregar();
       });
       el.querySelectorAll('[data-add]').forEach(b => b.addEventListener('click', async () => {
         const { error } = await supabase.from('carteira_info').insert({ cliente_id: b.dataset.add, entrada: document.getElementById('addEntrada').value || null });
-        if (error) { alert('Erro: ' + error.message); return; }
+        if (error) { alert(erroAoPor(error)); return; }
         addOverlay.classList.remove('is-open');
         await carregar();
       }));
@@ -853,7 +865,7 @@
         if (!c) return;
         if (!confirm('Inativar ' + c.nome_principal + ' no cadastro?\n\nDeixa de aparecer em tarefas, alvarás e campanhas. Se voltar a ser cliente, reative no cadastro.')) return;
         const { error } = await supabase.from('clientes').update({ status: 'inativo' }).eq('id', c.id);
-        if (error) { alert('Erro ao inativar: ' + error.message); return; }
+        if (error) { alert('Não consegui inativar no cadastro: ' + erroEmPortugues(error) + '. Tente de novo.'); return; }
         foraCarteira = foraCarteira.filter(x => x.id !== c.id);
         renderFora();
         renderAnalise();
@@ -871,7 +883,7 @@
           <small>${esc([c.nome_fantasia, c.cidade].filter(Boolean).join(' · ')) || 'confirme a data de entrada e clique pra adicionar'}</small></button>`;
         res.querySelector('[data-add]').addEventListener('click', async () => {
           const { error } = await supabase.from('carteira_info').insert({ cliente_id: c.id, entrada: document.getElementById('addEntrada').value || null });
-          if (error) { alert('Erro: ' + error.message); return; }
+          if (error) { alert(erroAoPor(error)); return; }
           addOverlay.classList.remove('is-open');
           await carregar();
         });

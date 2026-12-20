@@ -11,6 +11,7 @@ import { ROTULOS, mesBR, proximoDiaUtil, tarefaDasNotas, juntarNaTarefa, tirarDa
 import { criarTarefasAvulsas, excluirTarefasCriadas } from './tarefas-acoes.js';
 import { nomePorEmail } from './equipe.js';
 import { somaDias } from './rescisao-datas.js';
+import { erroEmPortugues } from './erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const BRL = n => 'R$ ' + (Number(n) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -95,7 +96,7 @@ export async function abrirAdicionalAnual({ supabase, email, competencia, aoMuda
       desenhar();
     } catch (e) {
       ov.querySelector('#aaFechar').disabled = false;
-      corpo.innerHTML = '<p style="color:var(--err);font-size:13.5px;">' + esc(e.message) + '</p><button class="btn btn-ghost btn-sm" id="aaDeNovo">Tentar de novo</button>';
+      corpo.innerHTML = '<p style="color:var(--err);font-size:13.5px;">' + esc(erroEmPortugues(e)) + '</p><button class="btn btn-ghost btn-sm" id="aaDeNovo">Tentar de novo</button>';
       corpo.querySelector('#aaDeNovo').addEventListener('click', carregar);
     }
   }
@@ -278,7 +279,7 @@ export async function abrirAdicionalAnual({ supabase, email, competencia, aoMuda
       est.aviso = aviso;
       aoMudar();
     } catch (e) {
-      est.aviso = '<span style="color:var(--err)">' + esc(e.message) + '</span>' + (ok ? ' Antes disso, ' + plural(ok, 'venda foi lançada', 'vendas foram lançadas') + '.' : '');
+      est.aviso = '<span style="color:var(--err)">' + esc(erroEmPortugues(e)) + '</span>' + (ok ? ' Antes disso, ' + plural(ok, 'venda foi lançada', 'vendas foram lançadas') + '.' : '');
       if (ok) aoMudar();
     } finally {
       est.rodando = false;
@@ -293,14 +294,14 @@ export async function abrirAdicionalAnual({ supabase, email, competencia, aoMuda
       .map(i => ({ nome: i.nome, numero: i.lancada.numero, valor: i.valor }));
     const { titulo } = tarefaDasNotas({ competencia, vendas: [] });
     const { data: ja, error } = await supabase.from('tarefas').select('id, descricao, status').eq('setor', 'fiscal').eq('titulo', titulo);
-    if (error) return { erro: error.message };
+    if (error) return { erro: erroEmPortugues(error) };
     const { novas } = juntarNaTarefa((ja || []).map(x => x.descricao || '').join('\n'), vendas);
     if (!novas.length) return {};
     const aberta = (ja || []).find(x => x.status !== 'concluida');
     if (aberta) {
       const { descricao } = juntarNaTarefa(aberta.descricao, novas);
       const { error: e2 } = await supabase.from('tarefas').update({ descricao }).eq('id', aberta.id).neq('status', 'concluida');
-      if (e2) return { erro: e2.message };
+      if (e2) return { erro: erroEmPortugues(e2) };
       await supabase.from('tarefa_historico').insert({ tarefa_id: aberta.id, descricao: plural(novas.length, 'venda nova', 'vendas novas') + ' do honorário adicional anual na lista.', autor });
       return { juntou: novas.length };
     }
@@ -346,7 +347,7 @@ export async function abrirAdicionalAnual({ supabase, email, competencia, aoMuda
       est.aviso = aviso; desenhar();
     } catch (e) {
       est.rodando = false;
-      est.aviso = '<span style="color:var(--err)">' + esc(e.message) + '</span>';
+      est.aviso = '<span style="color:var(--err)">' + esc(erroEmPortugues(e)) + '</span>';
       desenhar();
     }
   }
@@ -366,7 +367,7 @@ export async function abrirAdicionalAnual({ supabase, email, competencia, aoMuda
       est.aviso = aviso; desenhar();
     } catch (e) {
       est.rodando = false;
-      est.aviso = '<span style="color:var(--err)">' + esc(e.message) + '</span>';
+      est.aviso = '<span style="color:var(--err)">' + esc(erroEmPortugues(e)) + '</span>';
       desenhar();
     }
   }

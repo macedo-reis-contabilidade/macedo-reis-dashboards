@@ -102,6 +102,7 @@
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
     import { SITUACOES, rotuloSituacao, respostasDoPedido, formatarCpf } from './assets/js/mei-abertura.js';
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (19/12/2026, a regra 2f)
+    import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
 
     const COLS = 'id, criado_em, situacao, nome, cpf, telefone, email, pedido, alertas, atividade, cnaes_sugeridos, cnpj, drive_pasta_url, arquivos, responsavel, tarefa_id, observacoes, concluida_em, concluida_por, atualizado_em';
     const $ = id => document.getElementById(id);
@@ -236,7 +237,7 @@
       $('fSugestao').innerHTML = '<p class="mm-dica">Lendo a descrição e procurando as ocupações do MEI…</p>';
       const { data, error } = await supabase.functions.invoke('mei-link', { body: { acao: 'sugerir', id } });
       b.disabled = false; b.textContent = 'Sugerir de novo';
-      const s = data && data.sugestao ? data.sugestao : { erro: (data && data.error) || (error && error.message) || 'Não consegui a sugestão agora.' };
+      const s = data && data.sugestao ? data.sugestao : { erro: (data && data.error) || (error ? 'Não consegui a sugestão agora: ' + erroEmPortugues(error) + '.' : 'Não consegui a sugestão agora.') };
       const p = pedidos.find(x => x.id === id);
       if (p && data && data.sugestao) p.cnaes_sugeridos = data.sugestao;
       if (atual && atual.id === id) { pintarSugestao(s); $('btnCopiarCnae').hidden = !textoDosCnaes(s); }
@@ -252,7 +253,7 @@
       const b = $('btnSalvar'); b.disabled = true;
       const { data, error } = await supabase.from('aberturas_mei').update(patch).eq('id', atual.id).select(COLS);
       b.disabled = false;
-      if (error) { $('fErro').textContent = 'Não consegui salvar: ' + error.message; return; }
+      if (error) { $('fErro').textContent = 'Não consegui salvar: ' + erroEmPortugues(error) + '. O que você mudou ficou na ficha: tente de novo.'; return; }
       const nova = (data && data[0]) || { ...atual, ...patch };
       const i = pedidos.findIndex(x => x.id === nova.id); if (i >= 0) pedidos[i] = nova;
       try { window.dispatchEvent(new CustomEvent('mr:tarefas-mudaram', { detail: { ids: nova.tarefa_id ? [nova.tarefa_id] : [] } })); } catch (e) { /* sem ouvinte */ }

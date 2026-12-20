@@ -187,6 +187,7 @@
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
     import { linhaDaEmpresa, ordenarLinhas, proximoPA, textoDoProLabore } from './assets/js/fator-r-monitor.js';
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (19/12/2026, a regra 2f)
+    import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
     import { hojeLocal } from './assets/js/utils.js';
     const escHtml = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));   // texto do banco nunca vira HTML (o nome que veio do formulário público, por exemplo)
 
@@ -485,7 +486,7 @@
         msg.textContent = 'Gravando…'; msg.style.color = '';
         try {
           const { error: eH } = await supabase.from('fr_lancamentos').upsert(regs, { onConflict: 'empresa_id,competencia' });
-          if (eH) { msg.style.color = 'var(--err)'; msg.textContent = 'Erro: ' + eH.message; return; }
+          if (eH) { msg.style.color = 'var(--err)'; msg.textContent = 'Não consegui gravar: ' + erroEmPortugues(eH) + '. Nada foi salvo: tente de novo.'; return; }
           if (consolidadas) alert(consolidadas + ' mês(es) tinham a folha em várias rubricas — o novo total foi consolidado na rubrica principal e as demais foram zeradas. Pro detalhe por rubrica, use a grade de competências.');
           await carregarTudo();
           renderEmpresa(e.id);
@@ -495,7 +496,7 @@
           setTimeout(() => { if (b2.innerHTML.includes('gravado(s)')) { b2.style.display = 'none'; b2.innerHTML = ''; } }, 4000);
         } catch (ex) {
           msg.style.color = 'var(--err)';
-          msg.textContent = 'Erro inesperado: ' + (ex && ex.message ? ex.message : ex) + ' — recarregue a página e confira se salvou.';
+          msg.textContent = 'Não consegui terminar: ' + erroEmPortugues(ex) + '. Recarregue a página e confira se salvou.';
         }
       };
       const atualizarBarra = () => {
@@ -622,7 +623,7 @@
         const { data, error } = await supabase.functions.invoke('extract-document', {
           body: { modo: 'fator_r', documents: docs }
         });
-        if (error || !data || data.error) { box.innerHTML = '<span class="fr-erro">Extração falhou: ' + escHtml(error?.message || data?.error || 'erro desconhecido') + '</span>'; return; }
+        if (error || !data || data.error) { box.innerHTML = '<span class="fr-erro">Não consegui ler o relatório: ' + escHtml(error ? erroEmPortugues(error) : (data?.error || 'a leitura não voltou')) + '. Tente de novo.</span>'; return; }
         const d = data.data || {};
         const brutos = Array.isArray(d.meses) ? d.meses.filter(m => /^\d{4}-\d{2}$/.test(m.competencia || '')) : [];
         const brutosCaixa = Array.isArray(d.meses_caixa) ? d.meses_caixa.filter(m => /^\d{4}-\d{2}$/.test(m.competencia || '')) : [];
@@ -725,7 +726,7 @@
             el('impMsg').className = 'fr-dim'; el('impMsg').textContent = 'Gravando…';
             try {
               const { error: eG } = await supabase.from('fr_lancamentos').upsert(regs, { onConflict: 'empresa_id,competencia' });
-              if (eG) { el('impMsg').className = 'fr-erro'; el('impMsg').textContent = 'Erro ao gravar: ' + eG.message + ' — nada foi salvo, tente de novo ou chame o Samuel.'; return; }
+              if (eG) { el('impMsg').className = 'fr-erro'; el('impMsg').textContent = 'Não consegui gravar: ' + erroEmPortugues(eG) + '. Nada foi salvo: tente de novo.'; return; }
               await carregarTudo();
               renderEmpresa(e.id);
               const bx = el('fichaImport');
@@ -734,7 +735,7 @@
               setTimeout(() => { bx.style.display = 'none'; bx.innerHTML = ''; }, 5000);
             } catch (ex) {
               el('impMsg').className = 'fr-erro';
-              el('impMsg').textContent = 'Erro inesperado ao gravar: ' + (ex && ex.message ? ex.message : ex) + ' — recarregue a página e confira se salvou antes de repetir.';
+              el('impMsg').textContent = 'Não consegui terminar de gravar: ' + erroEmPortugues(ex) + '. Recarregue a página e confira se salvou antes de repetir.';
             }
           };
         };
@@ -780,7 +781,7 @@
         });
         const { error } = await supabase.from('fr_lancamentos').upsert(reg, { onConflict: 'empresa_id,competencia' });
         const msg = el('msg-' + emp);
-        if (error) { msg.className = 'fr-erro'; msg.textContent = 'erro: ' + error.message; return; }
+        if (error) { msg.className = 'fr-erro'; msg.textContent = 'não gravou: ' + erroEmPortugues(error); return; }
         msg.className = 'fr-salvo'; msg.textContent = '✓ salvo';
         setTimeout(() => { msg.textContent = ''; }, 2500);
         await carregarTudo();
@@ -797,7 +798,7 @@
       el('cadCorpo').querySelectorAll('button[data-toggle]').forEach(b => b.addEventListener('click', async () => {
         const e = empresas.find(x => x.id === b.dataset.toggle);
         const { error } = await supabase.from('fr_empresas').update({ ativo: !e.ativo, atualizado_em: new Date().toISOString() }).eq('id', e.id);
-        if (error) { alert('Erro: ' + error.message); return; }
+        if (error) { alert('Não consegui ' + (e.ativo ? 'desativar' : 'reativar') + ' a empresa: ' + erroEmPortugues(error) + '.'); return; }
         await carregarTudo(); renderCadastro();
       }));
       if (!clientesCache) {
@@ -821,11 +822,16 @@
         const nome = el('cadNome').value.trim(), inicio = el('cadInicio').value;
         const msg = el('cadMsg');
         if (!nome || !inicio) { msg.className = 'fr-erro'; msg.textContent = 'Nome e início de atividade são obrigatórios.'; return; }
+        // um clique por vez (20/12/2026: dois cliques seguidos punham a empresa duas vezes)
+        const bCad = el('btnCadSalvar');
+        if (bCad.disabled) return;
+        bCad.disabled = true;
         const { error } = await supabase.from('fr_empresas').insert({
           nome, documento: el('cadDoc').value.trim() || null, inicio_atividade: inicio,
           cliente_id: el('cadBusca').dataset.clienteId || null
         });
-        if (error) { msg.className = 'fr-erro'; msg.textContent = 'Erro: ' + error.message; return; }
+        bCad.disabled = false;
+        if (error) { msg.className = 'fr-erro'; msg.textContent = 'Não consegui adicionar: ' + erroEmPortugues(error) + '. O que você preencheu ficou aqui: tente de novo.'; return; }
         msg.className = 'fr-salvo'; msg.textContent = '✓ adicionada';
         el('cadNome').value = ''; el('cadDoc').value = ''; el('cadInicio').value = ''; el('cadBusca').value = '';
         await carregarTudo(); renderCadastro();

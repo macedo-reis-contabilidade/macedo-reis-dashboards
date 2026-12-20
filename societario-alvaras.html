@@ -193,6 +193,7 @@
     // e o primeiro alvará encaminhado (ainda não emitido) na aba Encaminhados (1ª vez)
     import { ehDosBombeiros, STATUS, naAba, contarAbas, etiquetasDaLinha, encaminhado as ehEncaminhado, vencido as estaVencido } from './assets/js/alvaras-abas.js';
     import { avisoDaLeitura, ouvirTentar } from './assets/js/leitura-falha.js';
+    import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
 
     const TIPOS = [
       'Alvará de Funcionamento',
@@ -545,14 +546,14 @@
           filename: f.name
         })));
         const { data: resp, error } = await supabase.functions.invoke('extract-document', { body: { documents, modo: 'alvara' } });
-        if (error) throw new Error(error.message || 'Erro ao chamar a extração.');
+        if (error) throw new Error(erroEmPortugues(error));
         if (resp && resp.error) throw new Error(resp.error);
         const d = resp && resp.data ? resp.data : null;
         if (!d) throw new Error('A extração não retornou dados.');
         preencherAlvara(d);
       } catch (e) {
         aStatus.style.color = 'var(--danger)';
-        aStatus.textContent = 'Não consegui ler: ' + (e.message || e);
+        aStatus.textContent = 'Não consegui ler o documento: ' + erroEmPortugues(e) + '. Tente de novo, ou preencha à mão.';
       } finally {
         aBtnExtrair.disabled = false; aBtnExtrair.textContent = txt;
       }
@@ -618,7 +619,7 @@
       };
       const { data: ins, error } = await supabase.from('alvaras').insert(novo).select('id').single();
       btn.disabled = false; btn.textContent = 'Cadastrar alvará';
-      if (error) { alert('Erro ao salvar: ' + error.message); return; }
+      if (error) { alert('Não consegui cadastrar o alvará: ' + erroEmPortugues(error) + '. O que você preencheu ficou na janela: tente de novo.'); return; }
       await supabase.from('alvara_historico').insert({ alvara_id: ins.id, descricao: enc ? 'Cadastrado como o primeiro alvará da empresa: encaminhado, ainda não emitido.' : 'Alvará cadastrado.', autor: usuarioEmail });
       const selCli = document.getElementById('nCliente');
       const nomeCli = selCli.selectedOptions && selCli.selectedOptions[0] ? selCli.selectedOptions[0].textContent : '';
@@ -710,7 +711,7 @@
       btn.disabled = true; btn.innerHTML = '<span class="spinner spinner-sm"></span>';
       const { error } = await supabase.from('alvara_historico').insert({ alvara_id: alvAtual.id, descricao: txt, autor: usuarioEmail });
       btn.disabled = false; btn.textContent = 'Adicionar andamento';
-      if (error) { alert('Erro: ' + error.message); return; }
+      if (error) { alert('Não consegui registrar o andamento: ' + erroEmPortugues(error) + '. O texto ficou no campo: tente de novo.'); return; }
       document.getElementById('dNovoAnd').value = '';
       await carregarTimeline(alvAtual.id);
     });
@@ -738,7 +739,7 @@
         await supabase.from('alvara_historico').insert({ alvara_id: alvAtual.id, descricao: 'Status alterado para: ' + (STATUS[novoStatus] || novoStatus) + '.', autor: usuarioEmail });
       }
       btn.disabled = false; btn.textContent = 'Salvar alterações';
-      if (error) { alert('Erro ao salvar: ' + error.message); return; }
+      if (error) { alert('Não consegui salvar as alterações: ' + erroEmPortugues(error) + '. O que você mudou ficou na janela: tente de novo.'); return; }
       Object.assign(alvAtual, patch);
       ajustarDetalhe(alvAtual);
       await carregar();
@@ -771,7 +772,7 @@
         await supabase.from('alvara_historico').insert({ alvara_id: alvAtual.id, descricao: 'Renovado: vencimento ' + antiga + ' → ' + fmtData(novaData) + '.', autor: usuarioEmail });
       }
       btn.disabled = false; btn.textContent = rotuloRenovar(alvAtual);
-      if (error) { alert('Erro ao renovar: ' + error.message); return; }
+      if (error) { alert('Não consegui renovar: ' + erroEmPortugues(error) + '. Tente de novo.'); return; }
       Object.assign(alvAtual, patch);
       document.getElementById('dStatus').value = 'vigente';
       ajustarDetalhe(alvAtual);
@@ -805,7 +806,7 @@
         await supabase.from('alvara_historico').insert({ alvara_id: alvAtual.id, descricao: 'Alvará emitido: ' + partes.join(', ') + '.', autor: usuarioEmail });
       }
       btn.disabled = false; btn.textContent = 'Alvará emitido';
-      if (error) { alert('Erro ao salvar: ' + error.message); return; }
+      if (error) { alert('Não consegui marcar como emitido: ' + erroEmPortugues(error) + '. Tente de novo.'); return; }
       Object.assign(alvAtual, patch);
       document.getElementById('dStatus').value = 'vigente';
       ajustarDetalhe(alvAtual);
@@ -817,7 +818,7 @@
       if (!alvAtual) return;
       if (!confirm('Excluir este alvará e toda a sua linha do tempo? Esta ação não pode ser desfeita.')) return;
       const { error } = await supabase.from('alvaras').delete().eq('id', alvAtual.id);
-      if (error) { alert('Erro ao excluir: ' + error.message); return; }
+      if (error) { alert('Não consegui excluir: ' + erroEmPortugues(error) + '. Tente de novo.'); return; }
       fecharDet();
       await carregar();
     });

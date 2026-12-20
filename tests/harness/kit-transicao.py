@@ -18,6 +18,12 @@ Confere:
   7. Nova transição de saída: o campo vira "Tem funcionários?"; sem saber, o DP ganha "Documentos e acessos pro novo
      escritório" com os 8 que não dependem de funcionário e "Confirmar se a empresa tem funcionários"; Editar › Sim → a
      lista ganha os 5 de funcionários (13), a confirmação se conclui e o detalhe diz "com funcionários";
+  8. o kit que não se lê na criação (20/12/2026): a transição nasce, o aviso diz que as tarefas não entraram, a sala de
+     guerra mostra o "Criar as tarefas do kit", que cria as tarefas uma vez só;
+  9. dois cliques seguidos no Criar fazem uma transição só;
+ 10. Editar › Sim com o kit que não se lê: nada é salvo e a janela fica aberta; com as tarefas que não gravam: a confirmação
+     fica aberta e o campo volta pro que era; salvar de novo põe as tarefas, sem repetir;
+ 11. Precificação › Iniciar transição com o kit que não se lê: o aviso, e a mensagem não diz que as tarefas entraram;
 e nenhum erro de JavaScript.
 Termina com código 1 se alguma checagem falhar. Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -60,6 +66,9 @@ SEMEAR = """
     (v.precificacoes || (v.precificacoes = [])).push({ id: 'pp9', cliente_nome: 'PADARIA SEM FUNCIONÁRIOS LTDA', contato: null, cliente_id: null, origem: 'interna', status: 'apresentada',
       respostas: { A1: 'PADARIA SEM FUNCIONÁRIOS LTDA', C1: '0' }, resultado: null, honorario: 500, taxa_unica: null, observacao: null, criado_por: 'financeiro@macedoereis.com.br',
       criado_em: hoje + 'T09:00:00Z', atualizado_em: hoje + 'T09:00:00Z' });
+    v.precificacoes.push({ id: 'pp10', cliente_nome: 'MERCADO DO KIT FALHO LTDA', contato: null, cliente_id: null, origem: 'interna', status: 'apresentada',
+      respostas: { A1: 'MERCADO DO KIT FALHO LTDA', C1: '0' }, resultado: null, honorario: 600, taxa_unica: null, observacao: null, criado_por: 'financeiro@macedoereis.com.br',
+      criado_em: hoje + 'T09:30:00Z', atualizado_em: hoje + 'T09:30:00Z' });
     v.tarefas.push({ id: 'tl1', titulo: 'Juntar documentos da abertura', setor: 'dp', responsavel: 'Samuel', prazo: hoje, status: 'pendente', prioridade: 'media',
       descricao: LISTA, cliente_id: null, proposta_id: null, hora: null, transicao_id: null, posicao: 1, competencia: null, clientes: null, concluida_em: null, concluida_por: null });
   } });
@@ -205,6 +214,96 @@ def main():
            f'7. Sim: a lista ganhou os 5 de funcionários (13), sem tarefa nova ({[t["titulo"] for t in ts]})')
         ok(conf.get('status') == 'concluida', '7. a confirmação da saída se concluiu')
         ok('com funcionários' in p.inner_text('#detMeta'), '7. o detalhe diz "com funcionários"')
+        p.close()
+
+        print('8. O kit que não se lê na criação')
+        p = abrir(b, base, 'comercial-transicao.html', erros)
+        msgs = []
+        p.on('dialog', lambda d: msgs.append(d.message))
+        p.click('#btnNova'); p.wait_for_timeout(300)
+        p.fill('#nvTitulo', 'LOJA SEM KIT LTDA'); p.select_option('#nvTipo', 'entrada'); p.select_option('#nvFunc', '')
+        p.evaluate("() => { window.__mockErroTabela = { transicao_kit: 'TypeError: Failed to fetch' }; }")
+        p.click('#nvCriar'); p.wait_for_timeout(1500)
+        p.evaluate("() => { window.__mockErroTabela = null; }")
+        tid = p.evaluate("() => (window.__mockDb.transicoes.find(t => t.titulo === 'LOJA SEM KIT LTDA') || {}).id")
+        ok(bool(tid) and not tarefas_da(p, tid), '8. a transição nasce, sem as tarefas')
+        ok(any('A transição foi criada, mas as tarefas do kit não entraram (a internet ou o sistema não respondeu)' in m for m in msgs), f'8. o aviso diz que o kit não entrou, em português ({msgs})')
+        ok(p.is_visible('#trSemKit') and 'Criar as tarefas do kit' in p.inner_text('#trSemKit'), '8. a sala de guerra mostra o "Criar as tarefas do kit"')
+        p.click('#trCriarKit'); p.wait_for_timeout(1500)
+        ts = tarefas_da(p, tid)
+        titulos = sorted(t['titulo'] for t in ts)
+        ok(titulos == sorted(['Cadastro no Domínio', 'Vínculo das rotinas de DP no sistema', DOC, 'Confirmar se a empresa terá funcionários']), f'8. o botão cria as tarefas do kit ({titulos})')
+        ok(not p.is_visible('#trSemKit'), '8. com as tarefas, o aviso some')
+        p.evaluate("() => document.getElementById('trCriarKit').click()"); p.wait_for_timeout(800)
+        ok(len(tarefas_da(p, tid)) == len(ts), '8. o botão de novo não cria tarefa repetida')
+        lista = next((t for t in ts if t['titulo'] == DOC), {})
+        ok(p.locator(f'.tcard[data-tid="{lista.get("id")}"]').count() == 1, '8. os cartões aparecem na sala de guerra')
+
+        print('9. Dois cliques seguidos no Criar')
+        p.click('#btnVoltar'); p.wait_for_timeout(500)
+        p.click('#btnNova'); p.wait_for_timeout(300)
+        p.fill('#nvTitulo', 'LOJA DOIS CLIQUES LTDA'); p.select_option('#nvTipo', 'entrada'); p.select_option('#nvFunc', 'false')
+        p.evaluate("() => { window.__mockDelay = 250; }")
+        p.dblclick('#nvCriar'); p.wait_for_timeout(3000)
+        p.evaluate("() => { window.__mockDelay = 0; }")
+        n = p.evaluate("() => window.__mockDb.transicoes.filter(t => t.titulo === 'LOJA DOIS CLIQUES LTDA').length")
+        ok(n == 1, f'9. uma transição só ({n})')
+
+        print('10. Editar › Sim com o kit que não se lê e com as tarefas que não gravam')
+        p.click('#btnVoltar'); p.wait_for_timeout(500)
+        p.click('#btnNova'); p.wait_for_timeout(300)
+        p.fill('#nvTitulo', 'LOJA DO EDITAR LTDA'); p.select_option('#nvTipo', 'entrada'); p.select_option('#nvFunc', '')
+        p.click('#nvCriar'); p.wait_for_timeout(1500)
+        tid = p.evaluate("() => (window.__mockDb.transicoes.find(t => t.titulo === 'LOJA DO EDITAR LTDA') || {}).id")
+        msgs.clear()
+        p.click('#btnEditar'); p.wait_for_timeout(300)
+        p.select_option('#edtFunc', 'true')
+        p.evaluate("() => { window.__mockErroTabela = { transicao_kit: 'TypeError: Failed to fetch' }; }")
+        p.click('#edtSalvar'); p.wait_for_timeout(1200)
+        p.evaluate("() => { window.__mockErroTabela = null; }")
+        tr = p.evaluate("tid => window.__mockDb.transicoes.find(t => t.id === tid)", tid)
+        ts = tarefas_da(p, tid)
+        conf = next((t for t in ts if t['titulo'] == 'Confirmar se a empresa terá funcionários'), {})
+        ok(any('Não consegui ler o kit da transição' in m and 'Nada foi salvo' in m for m in msgs), f'10. o aviso: nada foi salvo ({msgs})')
+        ok(tr.get('tera_funcionarios') is None and conf.get('status') != 'concluida' and 'Cadastro no FGTS Digital' not in [t['titulo'] for t in ts],
+           '10. o campo não foi gravado, a confirmação segue aberta e nada entrou')
+        ok(p.is_visible('#edtSalvar'), '10. a janela fica aberta, com o que foi mudado')
+        msgs.clear()
+        p.evaluate("() => { window.__mockErroTabela = { tarefas: 'TypeError: Failed to fetch' }; }")
+        p.click('#edtSalvar'); p.wait_for_timeout(1500)
+        p.evaluate("() => { window.__mockErroTabela = null; }")
+        tr = p.evaluate("tid => window.__mockDb.transicoes.find(t => t.id === tid)", tid)
+        ts = tarefas_da(p, tid)
+        conf = next((t for t in ts if t['titulo'] == 'Confirmar se a empresa terá funcionários'), {})
+        ok(any('as tarefas de funcionários do kit não entraram' in m and 'voltou pro que era' in m for m in msgs), f'10. o aviso: as tarefas não entraram e o campo voltou ({msgs})')
+        ok(tr.get('tera_funcionarios') is None and conf.get('status') != 'concluida', '10. o campo voltou pro que era e a confirmação segue aberta')
+        if p.locator('#trDetFalha [data-tentar-leitura]').count() and p.is_visible('#trDetFalha [data-tentar-leitura]'):
+            p.click('#trDetFalha [data-tentar-leitura]'); p.wait_for_timeout(1200)
+        msgs.clear()
+        p.click('#btnEditar'); p.wait_for_timeout(300)
+        p.select_option('#edtFunc', 'true'); p.click('#edtSalvar'); p.wait_for_timeout(1500)
+        tr = p.evaluate("tid => window.__mockDb.transicoes.find(t => t.id === tid)", tid)
+        ts = tarefas_da(p, tid)
+        titulos = [t['titulo'] for t in ts]
+        conf = next((t for t in ts if t['titulo'] == 'Confirmar se a empresa terá funcionários'), {})
+        ok(tr.get('tera_funcionarios') is True and conf.get('status') == 'concluida' and titulos.count('Cadastro no FGTS Digital') == 1 and titulos.count(DOC) == 1,
+           f'10. de novo: as tarefas entram, sem repetir, e a confirmação se conclui ({titulos})')
+        p.close()
+
+        print('11. Precificação › Iniciar transição com o kit que não se lê')
+        p = abrir(b, base, 'comercial-precificacao.html', erros)
+        msgs = []
+        p.on('dialog', lambda d: msgs.append(d.message))
+        p.click('#prSeg button[data-v="props"]'); p.wait_for_timeout(700)
+        p.select_option('.st-sel[data-st="pp10"]', 'fechada'); p.wait_for_timeout(900)
+        p.select_option('#tpTipo', 'entrada')
+        p.evaluate("() => { window.__mockErroTabela = { transicao_kit: 'TypeError: Failed to fetch' }; }")
+        p.click('#tpConfirmar')
+        p.wait_for_function("() => /Transição criada/.test(document.getElementById('tpMsg').textContent)", timeout=5000)
+        tr = p.evaluate("() => window.__mockDb.transicoes.find(t => t.proposta_id === 'pp10')")
+        ok(bool(tr) and not tarefas_da(p, tr['id']), '11. a transição nasce, sem as tarefas')
+        ok(any('A transição foi criada, mas as tarefas do kit não entraram' in m and 'Criar as tarefas do kit' in m for m in msgs), f'11. o aviso leva ao "Criar as tarefas do kit" ({msgs})')
+        ok('tarefa(s) do kit' not in p.inner_text('#tpMsg'), '11. a mensagem não diz que as tarefas entraram')
         p.close()
 
         b.close()

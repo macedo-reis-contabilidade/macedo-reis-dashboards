@@ -411,6 +411,7 @@
 
   <script type="module">
     import { supabase, getCurrentUser, signOut } from '../assets/js/supabase.js';
+    import { erroEmPortugues } from '../assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026)
     import {
       bindMask, maskCNPJ, maskCPF, maskTelefone, maskCEP,
       onlyDigits, normalizarDocumento, cnpjValido, buscarCEP, ESTADOS_BR
@@ -540,7 +541,7 @@
 
       // evita duplicar pelo documento
       const { data: dup, error: errDup } = await supabase.from('clientes').select('id, nome_principal').eq('documento', docRaw).limit(1);
-      if (errDup) { restaurar(); showError('Erro ao verificar duplicidade: ' + errDup.message); return; }
+      if (errDup) { restaurar(); showError('Não consegui conferir se o cliente já existe: ' + erroEmPortugues(errDup) + '. Nada foi gravado: tente de novo.'); return; }
       if (dup && dup.length) { restaurar(); showError('Já existe um cliente com esse documento: ' + dup[0].nome_principal + '. Procure na lista para editá-lo.'); return; }
 
       const payload = {
@@ -587,7 +588,7 @@
       }
 
       const { data: novo, error: errIns } = await supabase.from('clientes').insert(payload).select('id').single();
-      if (errIns) { restaurar(); showError('Erro ao cadastrar: ' + errIns.message); return; }
+      if (errIns) { restaurar(); showError('Não consegui cadastrar: ' + erroEmPortugues(errIns) + '. O que você preencheu ficou na tela: tente de novo.'); return; }
 
       const setoresSel = Array.from(document.querySelectorAll('#setoresGroup input:checked')).map(c => c.value);
       if (setoresSel.length > 0) {
@@ -596,7 +597,7 @@
         const falhas = [];
         for (const setor of setoresSel) {
           const { error } = await supabase.from('servicos_contratados').insert({ cliente_id: novo.id, setor, ativo: true, data_inicio: payload.data_inicio_cliente });
-          if (error) falhas.push(setor + ' (' + error.message + ')');
+          if (error) falhas.push(setor + ' (' + erroEmPortugues(error) + ')');
         }
         if (falhas.length) alert('Cliente criado, mas os setores contratados não foram salvos: ' + falhas.join('; ') + '.\nMarque-os de novo na tela de edição do cliente.');
       }
@@ -616,7 +617,7 @@
           ...dadosPessoaisSocio(s)
         }));
         const { error: socErr } = await supabase.from('socios').insert(sociosPayload);
-        if (socErr) alert('Cliente criado, mas os sócios não foram salvos: ' + socErr.message + '\nCadastre-os na tela de edição do cliente.');
+        if (socErr) alert('O cliente foi criado, mas os sócios não foram salvos: ' + erroEmPortugues(socErr) + '.\nCadastre-os na ficha do cliente.');
       }
 
       // pasta no Drive só se a caixa estiver marcada (padrão: PJ sim, PF não). Localiza pelo
@@ -633,11 +634,11 @@
           }),
           new Promise((_, rej) => setTimeout(() => rej(new Error('o Drive demorou demais')), 15000))
         ]);
-        if (drErr) throw new Error(drErr.message || 'falha na chamada');
+        if (drErr) throw new Error(erroEmPortugues(drErr));
         // 'nome_processo é obrigatório' = edge implantada ainda é a v12, sem a ação nova
         if (dr?.error) throw new Error(dr.error === 'nome_processo é obrigatório' ? 'a função do Drive ainda não foi atualizada' : dr.error);
       } catch (eDrv) {
-        alert('Cliente cadastrado! Só não foi possível criar a pasta no Drive agora (' + (eDrv.message || eDrv) + ') — use "Localizar ou criar pasta" na ficha do cliente.');
+        alert('Cliente cadastrado! Só não foi possível criar a pasta no Drive agora (' + erroEmPortugues(eDrv) + ') — use "Localizar ou criar pasta" na ficha do cliente.');
       }
 
       // cliente criado → passo opcional de obrigações fiscais, depois edição
@@ -666,11 +667,12 @@
         const cidade = document.getElementById('cidade').value;
         if (tipo !== 'PJ' || !regime) { irParaEdicao(); return; }
 
-        const [{ data: regras }, { data: vincs }] = await Promise.all([
+        // todos os vínculos, de mil em mil (20/12/2026, a regra 2g); sem a leitura, a sugestão fica pra ficha
+        const [{ data: regras, error: eRegras }, { data: vincs, error: eVincs }] = await Promise.all([
           supabase.from('obrigacoes_fiscais').select('id, nome, dia_prazo, regimes_aplicaveis').eq('ativo', true).order('nome'),
-          supabase.from('cliente_obrigacoes').select('obrigacao_id, cliente_id, responsavel, ativo, clientes(regime_tributario)')
+          supabase.todasLinhas(() => supabase.from('cliente_obrigacoes').select('id, obrigacao_id, cliente_id, responsavel, ativo, clientes(regime_tributario)').order('id'))
         ]);
-        if (!regras || !regras.length) { irParaEdicao(); return; }
+        if (eRegras || eVincs || !regras || !regras.length) { irParaEdicao(); return; }
 
         const doRegime = (vincs || []).filter(v => v.ativo && normV(v.clientes?.regime_tributario) === normV(regime));
         const baseClientes = new Set(doRegime.map(v => v.cliente_id)).size || 1;

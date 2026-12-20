@@ -19,6 +19,7 @@ import { textoDoAndamento, textoDasOrigens } from './contabil-controle.js';
 import { fmtHoras } from './jornada-6x1.js';
 import { assistenteDaTela } from './assistente-escritorio.js';
 import { nomePorEmail } from './equipe.js';
+import { erroEmPortugues } from './erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
 import {
   dataBR, diaMes, mesBR, inteiro, dinheiro, plural, rotuloDoDia, emFechamento, ultimoMesFechado,
   lerSaude, TETO_MES, CONSULTAS, proximasConsultas, BLOCOS_DO_DOMINIO,
@@ -238,7 +239,7 @@ export async function initIntegracao(cfg) {
   const focosDe = DOMINIO ? focosDominio : focosReceita;
   const $ = id => document.getElementById(id);
   const st = { empresas: [], base: null, linhas: [], foco: 'todas', busca: '', ordem: { coluna: 'nome', sentido: 'asc' }, mes: null, meses: [],
-    visiveis: [], perfil: null, rolagem: 0, pedido: 0, veioDaLista: false, guias: { ano: 'todos', tipo: 'todas' } };
+    visiveis: [], perfil: null, rolagem: 0, pedido: 0, veioDaLista: false, guias: { ano: 'todos', tipo: 'todas' }, lida: false };
 
   // ---------- a estrutura da tela ----------
   if (!$('igCss')) { const s = document.createElement('style'); s.id = 'igCss'; s.textContent = ESTILO; document.head.appendChild(s); }
@@ -466,6 +467,7 @@ export async function initIntegracao(cfg) {
       + '<td class="ig-num" data-label="Guias pagas (12 meses)">' + gs + '</td></tr>';
   }
   function desenharLista() {
+    if (!st.lida) return;   // sem as empresas lidas, o aviso fica (nunca "Nenhuma empresa": a regra 2f)
     const filtradas = filtrar(st.linhas, focosDe, st.foco, st.busca);
     st.visiveis = ordenar(filtradas, C.tipo, st.ordem);
     document.querySelectorAll('#igCab th[data-col]').forEach(th => th.setAttribute('aria-sort', th.dataset.col === st.ordem.coluna ? (st.ordem.sentido === 'asc' ? 'ascending' : 'descending') : 'none'));
@@ -549,6 +551,7 @@ export async function initIntegracao(cfg) {
       + '<a class="btn btn-ghost btn-sm" href="' + outra[0] + '?empresa=' + encodeURIComponent(emp.id) + '">' + outra[1] + '</a></div></header>';
   }
   async function mostrarPerfil(id) {
+    if (!st.lida) return;   // sem a lista lida, "fora da carteira" seria mentira: fica o aviso da leitura (a regra 2f)
     const emp = st.empresas.find(e => e.id === id);
     const pedido = ++st.pedido;
     st.perfil = id; migalha(emp || { nome: 'Empresa' });
@@ -568,7 +571,7 @@ export async function initIntegracao(cfg) {
       $('igPerfil').innerHTML = cabDoPerfil(emp) + '<div class="ig-secoes">' + (DOMINIO ? perfilDominioHtml(emp, p) : perfilReceitaHtml(emp, p)) + '</div>';
     } catch (e) {
       if (pedido !== st.pedido) return;
-      $('igPerfil').innerHTML = cabDoPerfil(emp) + '<div class="ig-secoes">' + sec('Não consegui ler agora', '<p>' + esc((e && e.message) || e) + '</p><p><button type="button" class="btn btn-ghost btn-sm" id="igDeNovo">Tentar de novo</button></p>') + '</div>';
+      $('igPerfil').innerHTML = cabDoPerfil(emp) + '<div class="ig-secoes">' + sec('Não consegui ler agora', '<p>' + esc(erroEmPortugues(e)) + '.</p><p><button type="button" class="btn btn-ghost btn-sm" id="igDeNovo">Tentar de novo</button></p>') + '</div>';
     }
   }
 
@@ -763,22 +766,35 @@ export async function initIntegracao(cfg) {
 
   // ---------- a carga ----------
   const saudeP = lerSaude(supabase).then(s => s[C.tipo]).catch(() => null);
-  try {
-    st.empresas = await carregarCarteira(supabase, HOJE);
-    const ids = st.empresas.map(e => e.id);
-    st.base = DOMINIO ? await carregarListaDominio(supabase, ids) : await carregarListaReceita(supabase, ids);
-    if (DOMINIO) {
-      st.meses = mesesDoDominio(st.base.mensal);
-      const fechado = ultimoMesFechado(HOJE);
-      st.mes = st.meses.includes(fechado) ? fechado : (st.meses[0] || fechado);
-      if (!st.meses.length) st.meses = [st.mes];
-      desenharMeses();
+  // a lista: a leitura que falha diz o porquê e tem o Tentar de novo (20/12/2026, a regra 2f; antes, a mensagem do banco)
+  async function carregarLista() {
+    try {
+      const empresas = await carregarCarteira(supabase, HOJE);
+      const ids = empresas.map(e => e.id);
+      const base = DOMINIO ? await carregarListaDominio(supabase, ids) : await carregarListaReceita(supabase, ids);
+      st.empresas = empresas; st.base = base;
+      if (DOMINIO) {
+        st.meses = mesesDoDominio(st.base.mensal);
+        const fechado = ultimoMesFechado(HOJE);
+        st.mes = st.meses.includes(fechado) ? fechado : (st.meses[0] || fechado);
+        if (!st.meses.length) st.meses = [st.mes];
+        desenharMeses();
+      }
+      st.lida = true;
+      $('igVazio').className = 'ig-vazio';
+      refazerLinhas(); desenharFocos(); desenharLista();
+      return true;
+    } catch (e) {
+      $('igCorpo').innerHTML = ''; $('igTabWrap').hidden = true;
+      const v = $('igVazio'), b = document.createElement('button');
+      b.type = 'button'; b.className = 'btn btn-ghost btn-sm'; b.textContent = 'Tentar de novo';
+      b.addEventListener('click', async () => { b.disabled = true; b.textContent = 'Lendo…'; if (!(await carregarLista())) return; const id = idDoEndereco(); if (id) mostrarPerfil(id); });
+      v.hidden = false; v.className = 'ig-erro-geral';
+      v.replaceChildren(document.createTextNode('Não consegui ler as empresas: ' + erroEmPortugues(e) + '. '), b);
+      return false;
     }
-    refazerLinhas(); desenharFocos(); desenharLista();
-  } catch (e) {
-    $('igCorpo').innerHTML = ''; $('igTabWrap').hidden = true;
-    $('igVazio').hidden = false; $('igVazio').className = 'ig-erro-geral'; $('igVazio').textContent = 'Não consegui ler as empresas: ' + ((e && e.message) || e);
   }
+  await carregarLista();
   desenharHoje(await saudeP);
   if (DOMINIO) acompanhar();
   const pedida = idDoEndereco();

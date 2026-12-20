@@ -5,6 +5,7 @@
 // Precisa de DOMParser (navegador) e, para ZIP, de JSZip carregado na página (window.JSZip).
 
 import { normalizarDocumento } from './utils.js';
+import { erroEmPortugues } from './erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
 
 export const dig = s => String(s == null ? '' : s).replace(/\D/g, '');
 // CNPJ ALFANUMÉRICO (IN RFB 2.229/2024; os primeiros saíram em julho/2026): o CNPJ das notas mantém as letras (maiúsculas);
@@ -404,7 +405,7 @@ export async function importarLote({ supabase, cliente, clientes, arquivos, usua
       // lote registrado primeiro (os documentos apontam pra ele)
       const { data: imp, error: eImp } = await supabase.from('nf_importacoes')
         .insert({ cliente_id: g.cli.id, usuario, arquivos: total, notas_novas: 0, notas_duplicadas: 0, ignorados: 0, erros: [] }).select('id').single();
-      if (eImp) throw new Error('não consegui registrar o lote: ' + eImp.message);
+      if (eImp) throw new Error('não consegui registrar o lote: ' + erroEmPortugues(eImp));
       lotes.push({ id: imp.id, cliente_id: g.cli.id });
 
       const docs = [...g.porChave.values()];
@@ -415,7 +416,7 @@ export async function importarLote({ supabase, cliente, clientes, arquivos, usua
         progresso(lidos, total, 'Gravando notas ' + Math.min(i + 200, docs.length) + ' de ' + docs.length + nome + '…');
         const { data: ins, error } = await supabase.from('nf_documentos')
           .upsert(fatia, { onConflict: 'cliente_id,chave', ignoreDuplicates: true }).select('id, chave');
-        if (error) throw new Error('falha ao gravar notas: ' + error.message);
+        if (error) throw new Error('não consegui gravar as notas: ' + erroEmPortugues(error));
         (ins || []).forEach(x => idPorChave.set(x.chave, x.id));
         gNovas += (ins || []).length; gDup += fatia.length - (ins || []).length;
       }
@@ -425,7 +426,7 @@ export async function importarLote({ supabase, cliente, clientes, arquivos, usua
       for (let i = 0; i < itens.length; i += 500) {
         progresso(lidos, total, 'Gravando itens ' + Math.min(i + 500, itens.length) + ' de ' + itens.length + nome + '…');
         const { error } = await supabase.from('nf_itens').upsert(itens.slice(i, i + 500), { onConflict: 'documento_id,n_item', ignoreDuplicates: true });
-        if (error) throw new Error('falha ao gravar itens: ' + error.message);
+        if (error) throw new Error('não consegui gravar os itens: ' + erroEmPortugues(error));
         itensGravados += Math.min(500, itens.length - i);
       }
       // as que já estavam na base: os itens regravados com o que o XML traz (a mesma nota, os mesmos valores, mais a
@@ -434,7 +435,7 @@ export async function importarLote({ supabase, cliente, clientes, arquivos, usua
       const idDaBase = new Map();
       for (let i = 0; i < jaNaBase.length; i += 200) {
         const { data: ex, error } = await supabase.from('nf_documentos').select('id, chave').eq('cliente_id', g.cli.id).in('chave', jaNaBase.slice(i, i + 200).map(r => r.doc.chave));
-        if (error) throw new Error('falha ao conferir as notas que já estavam na base: ' + error.message);
+        if (error) throw new Error('não consegui conferir as notas que já estavam na base: ' + erroEmPortugues(error));
         (ex || []).forEach(x => idDaBase.set(x.chave, x.id));
       }
       const deNovo = [];
@@ -442,7 +443,7 @@ export async function importarLote({ supabase, cliente, clientes, arquivos, usua
       for (let i = 0; i < deNovo.length; i += 500) {
         progresso(lidos, total, 'Completando os itens das notas que já estavam na base' + nome + '…');
         const { error } = await supabase.from('nf_itens').upsert(deNovo.slice(i, i + 500), { onConflict: 'documento_id,n_item' });
-        if (error) throw new Error('falha ao completar os itens: ' + error.message);
+        if (error) throw new Error('não consegui completar os itens: ' + erroEmPortugues(error));
       }
       cancelNoLote += docs.filter(r => cancelamentos.has(r.doc.chave) && idPorChave.has(r.doc.chave)).length;
       await supabase.from('nf_importacoes').update(multi
@@ -461,13 +462,13 @@ export async function importarLote({ supabase, cliente, clientes, arquivos, usua
       let consulta = supabase.from('nf_documentos').select('id, chave, status').in('chave', fatia);
       if (!multi) consulta = consulta.eq('cliente_id', cliente.id);
       const { data: ex, error: eEx } = await consulta;
-      if (eEx) throw new Error('falha ao conferir cancelamentos: ' + eEx.message);
+      if (eEx) throw new Error('não consegui conferir os cancelamentos: ' + erroEmPortugues(eEx));
       const achadas = new Set((ex || []).map(x => x.chave));
       naoAchadas += fatia.filter(ch => !achadas.has(ch)).length;
       const pendentes = (ex || []).filter(x => x.status !== 'cancelada').map(x => x.id);
       if (!pendentes.length) continue;
       const { data: up, error } = await supabase.from('nf_documentos').update({ status: 'cancelada' }).in('id', pendentes).select('id');
-      if (error) throw new Error('falha ao aplicar cancelamentos: ' + error.message);
+      if (error) throw new Error('não consegui aplicar os cancelamentos: ' + erroEmPortugues(error));
       canceladas += (up || []).length;
     }
 
@@ -480,11 +481,16 @@ export async function importarLote({ supabase, cliente, clientes, arquivos, usua
       nfse: todas.filter(r => r.doc.modelo === 'nfse').length, importacao_id: multi ? null : (lotes[0] ? lotes[0].id : null), porCliente };
   } catch (e) {
     // lote atômico: falhou no meio, nada fica pela metade (nota sem itens seria "duplicada" pra sempre)
+    // (o desfazer que falha, como na internet que caiu, é dito: 20/12/2026 — antes, a mensagem dizia que tinha desfeito)
+    let desfeito = true;
     for (const l of lotes) {
-      await supabase.from('nf_documentos').delete().eq('importacao_id', l.id).eq('cliente_id', l.cliente_id);
-      await supabase.from('nf_importacoes').delete().eq('id', l.id);
+      const { error: eDoc } = await supabase.from('nf_documentos').delete().eq('importacao_id', l.id).eq('cliente_id', l.cliente_id);
+      const { error: eLote } = await supabase.from('nf_importacoes').delete().eq('id', l.id);
+      if (eDoc || eLote) desfeito = false;
     }
-    const err = new Error((e.message || String(e)) + (lotes.length ? ' — o lote foi desfeito, nada ficou pela metade; tente de novo.' : ''));
+    const err = new Error((e.message || String(e)) + (!lotes.length ? ''
+      : desfeito ? ' — o lote foi desfeito, nada ficou pela metade; tente de novo.'
+      : ' — e não consegui desfazer o lote: importe os mesmos arquivos de novo, que as notas que ficaram ganham os itens que faltam.'));
     err.lidos = lidos; err.total = total;
     throw err;
   }

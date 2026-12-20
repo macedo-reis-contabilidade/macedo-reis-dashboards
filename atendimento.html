@@ -260,6 +260,7 @@
     import { BIPE, horaCurta, horaDaLista, rotuloDoDia, linkificar, esperaParaReligar } from './assets/js/chat-equipe.js';
     import { buscarEmpresas } from './assets/js/tarefas-acoes.js';
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (19/12/2026, a regra 2f)
+    import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
 
     const $ = id => document.getElementById(id);
     const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
@@ -516,7 +517,7 @@
       if (!c) return;
       if (o === 'confirmar') {
         const { error } = await supabase.from('atend_numeros').update({ confirmado: true }).eq('id', el.dataset.id);
-        if (error) { $('cErro').textContent = 'Não consegui confirmar: ' + error.message; return; }
+        if (error) { $('cErro').textContent = 'Não consegui confirmar: ' + erroEmPortugues(error) + '. Tente de novo.'; return; }
         await carregarNumeros(c.telefone); pintarConversa();
       } else if (o === 'ligar') {
         await ligarEmpresa(c, { id: el.dataset.cliente, nome: (empresas.get(el.dataset.cliente) || {}).nome || '' });
@@ -547,7 +548,7 @@
       const ja = numerosTodos.find(n => n.cliente_id === cli.id);
       const r = ja ? await supabase.from('atend_numeros').update({ confirmado: true, ativo: true }).eq('id', ja.id)
         : await supabase.from('atend_numeros').insert({ telefone: c.telefone, cliente_id: cli.id, nome: c.contato_nome || null, confirmado: true, origem: 'conversa' });
-      if (r.error) $('cErro').textContent = 'A conversa ficou com a empresa, mas o número não foi guardado: ' + r.error.message;
+      if (r.error) $('cErro').textContent = 'A conversa ficou com a empresa, mas o número não foi guardado: ' + erroEmPortugues(r.error) + '.';
       painel = null;
       await carregarNumeros(c.telefone); pintarConversa();
     }
@@ -562,7 +563,7 @@
       let q = supabase.from('atend_conversas').update(m.patch).eq('id', c.id);
       if (acao !== 'vincular') { q = q.eq('situacao', c.situacao); q = c.responsavel ? q.eq('responsavel', c.responsavel) : q.is('responsavel', null); }
       const { data, error } = await q.select('id');
-      if (error) { $('cErro').textContent = 'Não consegui: ' + error.message; return false; }
+      if (error) { $('cErro').textContent = 'Não consegui: ' + erroEmPortugues(error) + '. Tente de novo.'; return false; }
       if (!data || !data.length) {
         $('cErro').textContent = 'Alguém mexeu nesta conversa agora. A tela já mostra como ela ficou.';
         await recarregarConversa(c.id); return false;
@@ -570,7 +571,7 @@
       Object.assign(c, m.patch);
       if (acao === 'assumir' || acao === 'reabrir') c.assumida_em = new Date().toISOString();
       const ev = await supabase.from('atend_eventos').insert({ conversa_id: c.id, ...m.evento });
-      if (ev.error) $('cErro').textContent = 'A mudança entrou, mas o registro dela (pras contas do atendimento) não: ' + ev.error.message;
+      if (ev.error) $('cErro').textContent = 'A mudança entrou, mas o registro dela (pras contas do atendimento) não: ' + erroEmPortugues(ev.error) + '.';
       if (acao === 'transferir') painel = null;
       await carregarEventos(c.id);
       render(); pintarConversa();

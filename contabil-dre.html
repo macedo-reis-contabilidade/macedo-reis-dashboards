@@ -129,6 +129,7 @@
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
     import { formatDocumento } from './assets/js/utils.js';
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (a regra 2f)
+    import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
 
     // o alto da tela (19/12/2026): o nome de quem entrou e o Sair, que aqui não faziam nada
     getCurrentUser().then(u => { if (!u) return; const nome = u.user_metadata?.full_name || (u.email || '').split('@')[0] || 'Usuário'; document.getElementById('userName').textContent = nome; document.getElementById('userAvatar').textContent = nome.charAt(0).toUpperCase(); }).catch(() => {});
@@ -282,7 +283,7 @@
         ? await supabase.from('dre_simples').update(reg).eq('id', dreId).select('id').single()
         : await supabase.from('dre_simples').insert({ ...reg, criado_por: user ? user.email : null }).select('id').single();
       $('btnSalvar').disabled = false;
-      if (r.error) { alert('Erro ao salvar: ' + r.error.message); return; }
+      if (r.error) { alert('Não consegui salvar o DRE: ' + erroEmPortugues(r.error) + '. O que você preencheu ficou na tela: tente de novo.'); return; }
       dreId = r.data.id; carregarSalvos();
     }
 
@@ -314,7 +315,7 @@
         observacao: $('inObs').value.trim() || null
       } });
       $('btnInsights').disabled = false; $('btnInsRegerar').disabled = false;
-      if (error || !data || !data.data) { $('insCorpo').innerHTML = '<div class="dre-carregando">Não foi possível gerar a leitura agora' + (error ? ': ' + escapeHtml(error.message || String(error)) : '') + '.</div>'; return; }
+      if (error || !data || !data.data) { $('insCorpo').innerHTML = '<div class="dre-carregando">Não foi possível gerar a leitura agora' + (error ? ': ' + escapeHtml(erroEmPortugues(error)) : '') + '.</div>'; return; }
       insights = { ...data.data, gerado_em: data.gerado_em || new Date().toISOString() };
       renderInsights();
       if (dreId) await supabase.from('dre_simples').update({ insights, atualizado_em: new Date().toISOString() }).eq('id', dreId);

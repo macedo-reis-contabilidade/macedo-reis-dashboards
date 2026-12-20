@@ -330,6 +330,7 @@ import { normalizarDocumento, hojeLocal } from './assets/js/utils.js';
 import { nomePorEmail } from './assets/js/equipe.js';
 import { importarLote } from './assets/js/importar-xml.js';
 import { avisoDaLeitura, ouvirTentar } from './assets/js/leitura-falha.js';
+import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
 import { conferirEmpresa, situacaoDaEmpresa, agruparNotas, mesAnterior, limitesDoMes, rotuloDoMes, lerUfs, ncmDaRegra, ncmFormatado, lerNomes, palavrasDoNome, ehQuatro, ALIQUOTA_INTERNA_RS, stRetido, stSemBase,
   entrouNoutroMes, saiuDoMes, viradaDoMes, problemaDaEntrada, entradaSugerida, chaveDaNota, datasDaLista, aplicarLista, faltamPorEmpresa, cnpjFormatado, digitos,
   empresasDaConferencia, semCompraNaDominio, MERCADORIA_NA_DOMINIO } from './assets/js/destda.js';
@@ -775,7 +776,7 @@ async function marcarSemNotas(id, botao){
   let { data, error } = await supabase.from('destda_sem_notas').insert({ cliente_id: id, competencia: alvo }).select(cols).single();
   // 23505: alguém marcou no mesmo instante; vale a marca dele
   if (error && error.code === '23505') ({ data, error } = await supabase.from('destda_sem_notas').select(cols).eq('cliente_id', id).eq('competencia', alvo).maybeSingle());
-  if (error || !data) { botao.disabled = false; msgEnt('Não consegui marcar' + (error ? ': ' + error.message : '.'), 'err'); return; }
+  if (error || !data) { botao.disabled = false; msgEnt('Não consegui marcar' + (error ? ': ' + erroEmPortugues(error) + '.' : '.') + ' Tente de novo.', 'err'); return; }
   if (!doMes || doMes.comp !== alvo) return;
   doMes.marcadas.set(id, data);
   desenharConferencia();
@@ -787,7 +788,7 @@ async function desmarcarSemNotas(id, botao){
   const alvo = doMes.comp, e = empresas.find(x => x.id === id);
   botao.disabled = true;
   const { error } = await supabase.from('destda_sem_notas').delete().eq('cliente_id', id).eq('competencia', alvo);
-  if (error) { botao.disabled = false; msgEnt('Não consegui desmarcar: ' + error.message, 'err'); return; }
+  if (error) { botao.disabled = false; msgEnt('Não consegui desmarcar: ' + erroEmPortugues(error) + '. Tente de novo.', 'err'); return; }
   if (!doMes || doMes.comp !== alvo) return;
   doMes.marcadas.delete(id);
   desenharConferencia();
@@ -1142,7 +1143,7 @@ async function gravarEntrada(voltar){
   let r;
   try { r = await q.select('id'); } catch (e) { r = { error: e }; }
   travarEntrada(false);
-  if (r.error) { $('eErro').textContent = 'Não consegui gravar: ' + (r.error.message || 'erro desconhecido') + '. Tente de novo.'; return; }
+  if (r.error) { $('eErro').textContent = 'Não consegui gravar: ' + erroEmPortugues(r.error) + '. Tente de novo.'; return; }
   const id = d.id;
   fecharEntrada();
   if (!r.data || !r.data.length) {
@@ -1208,7 +1209,7 @@ async function importar(){
     if (principal && principal[0] !== comp) { comp = principal[0]; $('mes').value = comp; }
     await carregarMes();
   } catch (e) {
-    msgImp('Importação interrompida: ' + (e.message || e), 'err');
+    msgImp('A importação parou: ' + erroEmPortugues(e) + '. Solte os arquivos de novo: as notas que já entraram não entram outra vez.', 'err');
     $('progTxt').textContent = 'Interrompida' + (e.total ? ' — ' + e.lidos + ' de ' + e.total + ' arquivos lidos.' : '.');
   } finally {
     rodando = false; $('btnImportar').textContent = 'Importar'; desenharArquivos();
@@ -1279,7 +1280,7 @@ $('regras').addEventListener('click', async ev => {
   if (ev.target.closest('[data-excluir]')) {
     if (!confirm('Excluir a regra "' + r.nome + '"? A conferência deixa de procurar esse NCM.')) return;
     const { error } = await supabase.from('destda_regras_st').delete().eq('id', r.id);
-    if (error) { aviso('Não excluí: ' + error.message, 'err'); return; }
+    if (error) { aviso('Não consegui excluir a regra: ' + erroEmPortugues(error) + '.', 'err'); return; }
     regras.splice(k, 1); desenharRegras(); desenharConferencia(); return;
   }
   if (!ev.target.closest('[data-salvar]')) return;
@@ -1294,7 +1295,7 @@ $('regras').addEventListener('click', async ev => {
   const dados = { nome, ncm, ufs, ativo: valor('ativo').checked, nomes_entram, nomes_fora, atualizado_em: new Date().toISOString() };
   const consulta = r.id ? supabase.from('destda_regras_st').update(dados).eq('id', r.id) : supabase.from('destda_regras_st').insert(dados);
   const { data, error } = await consulta.select('id, nome, ncm, ufs, ativo, observacao, nomes_entram, nomes_fora');
-  if (error) { aviso('Não salvei: ' + error.message, 'err'); return; }
+  if (error) { aviso('Não consegui salvar a regra: ' + erroEmPortugues(error) + '. O que você preencheu ficou aqui.', 'err'); return; }
   const salva = (data || [])[0] || { ...r, ...dados };
   regras[k] = salva;
   regras.sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'));

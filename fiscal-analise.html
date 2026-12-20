@@ -77,6 +77,7 @@
     import { formatDocumento, formatDate, hojeLocal } from './assets/js/utils.js';
     import { EQUIPE } from './assets/js/equipe.js';
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (20/12/2026, a regra 2f)
+    import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
 
     const params = new URLSearchParams(window.location.search);
     const clienteId = params.get('id');
@@ -194,7 +195,7 @@
       if (!analiseAtual) return;
       if (!confirm('Excluir esta análise? Esta ação não pode ser desfeita.')) return;
       const { error } = await supabase.from('fiscal_analises').delete().eq('id', analiseAtual.id);
-      if (error) { alert('Erro ao excluir: ' + error.message); return; }
+      if (error) { alert('Não consegui excluir a análise: ' + erroEmPortugues(error) + '. Tente de novo.'); return; }
       await carregarAnaliseMaisRecente();
     }
 
@@ -224,7 +225,7 @@
       try {
         const { data, error } = await supabase.functions.invoke('analise-fiscal', { body });
 
-        if (error) throw new Error(error.message || 'Erro na função');
+        if (error) throw new Error(erroEmPortugues(error));
         if (!data || data.ok === false) {
           throw new Error((data && data.erro) || 'A análise não retornou um resultado válido.');
         }
@@ -232,7 +233,7 @@
         // A função já gravou na tabela; recarrega a versão persistida
         await carregarAnaliseMaisRecente();
       } catch (e) {
-        resultado.innerHTML = `<div class="fa-empty" style="color:var(--danger)">Não foi possível gerar a análise: ${esc(e.message)}</div>`;
+        resultado.innerHTML = `<div class="fa-empty" style="color:var(--danger)">Não consegui gerar a análise: ${esc(erroEmPortugues(e))}. Tente de novo.</div>`;
       } finally {
         btnGerar.disabled = !analiseLida;   // (a releitura que falhou deixa o Gerar esperando o Tentar de novo)
         btnGerarLabel.textContent = analiseAtual ? 'Gerar nova análise' : 'Gerar análise';
@@ -454,7 +455,7 @@
         .update({ revisado: true, revisado_por: usuarioEmail, revisado_em: new Date().toISOString() })
         .eq('id', id);
       if (error) {
-        alert('Erro ao marcar como revisada: ' + error.message);
+        alert('Não consegui marcar como revisada: ' + erroEmPortugues(error) + '. Tente de novo.');
         return;
       }
       await carregarAnaliseMaisRecente();
@@ -556,14 +557,14 @@
       if (semMes.length) { alert('Escolha o mês de: ' + semMes.join(', ') + '. Nada foi gravado.'); return; }
 
       const { error: e1 } = await supabase.from('tarefas_recorrentes').insert(regras);
-      if (e1) { alert('Erro ao criar as regras: ' + e1.message); return; }
+      if (e1) { alert('Não consegui criar as regras: ' + erroEmPortugues(e1) + '. Nada foi gravado: tente de novo.'); return; }
       // a tarefa nasce pelo gerador do banco (o mesmo das Tarefas recorrentes): a ocorrência dos próximos 31 dias, no
       // mês certo, com a competência fiscal; as outras nascem sozinhas perto do vencimento
       const { data, error: e2 } = await supabase.rpc('gerar_tarefas_recorrentes', { p_hoje: hojeLocal() });
       recOverlay.classList.remove('is-open');
       const n = regras.length;
       const txtRegras = n + (n === 1 ? ' regra criada' : ' regras criadas') + ' em Tarefas recorrentes do Fiscal';
-      if (e2) { alert(txtRegras + '; as tarefas nascem sozinhas perto do vencimento (o gerador não respondeu agora: ' + e2.message + ').'); return; }
+      if (e2) { alert(txtRegras + '; as tarefas nascem sozinhas perto do vencimento (o gerador não respondeu agora: ' + erroEmPortugues(e2) + ').'); return; }
       const criadas = Array.isArray(data) && data[0] ? (data[0].criadas || 0) : 0;
       const txtTarefas = !criadas ? 'as tarefas nascem perto do vencimento'
         : (criadas === 1 ? '1 tarefa já está na agenda' : criadas + ' tarefas já estão na agenda')

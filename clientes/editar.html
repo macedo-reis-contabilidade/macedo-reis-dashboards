@@ -2558,10 +2558,13 @@
       const cidade = document.getElementById('cidade').value;
       const msg = document.getElementById('voMsg'); msg.textContent = ''; msg.style.color = '';
       if (cliente?.tipo_pessoa !== 'PJ' || !regime) { alert('Escolha o regime tributário (e salve) antes de sugerir obrigações.'); return; }
-      const [{ data: regras }, { data: vincs }] = await Promise.all([
+      // todos os vínculos, de mil em mil (20/12/2026, a regra 2g: já são uns 700, e os que ficassem de fora mudariam a conta
+      // de quantas empresas do regime têm cada obrigação, e as deste cliente sairiam como "não tem")
+      const [{ data: regras, error: eRegras }, { data: vincs, error: eVincs }] = await Promise.all([
         supabase.from('obrigacoes_fiscais').select('id, nome, dia_prazo, regimes_aplicaveis').eq('ativo', true).order('nome'),
-        supabase.from('cliente_obrigacoes').select('obrigacao_id, cliente_id, responsavel, ativo, clientes(regime_tributario)')
+        supabase.todasLinhas(() => supabase.from('cliente_obrigacoes').select('id, obrigacao_id, cliente_id, responsavel, ativo, clientes(regime_tributario)').order('id'))
       ]);
+      if (eRegras || eVincs) { alert('Não consegui ler as obrigações agora: ' + erroEmPortugues(eRegras || eVincs) + '. Tente de novo.'); return; }
       if (!regras || !regras.length) { alert('Não há obrigações cadastradas em Fiscal → Obrigações.'); return; }
       const jaTem = new Set((vincs || []).filter(v => v.cliente_id === clienteId && v.ativo).map(v => v.obrigacao_id));
       // as desligadas deste cliente aparecem na lista sem marcar: escolhida, a obrigação volta a ligar (20/10/2026 —

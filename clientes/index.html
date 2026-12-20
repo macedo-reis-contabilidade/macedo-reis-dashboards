@@ -223,6 +223,7 @@
     import { supabase, getCurrentUser, signOut } from '../assets/js/supabase.js';
     import { formatDocumento, normalizarDocumento, formatDate, STATUS_LABELS } from '../assets/js/utils.js';
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from '../assets/js/leitura-falha.js';   // a leitura que falha (a regra 2f)
+    import { erroEmPortugues } from '../assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026)
 
     const tbody = document.getElementById('tbody');
     const searchInput = document.getElementById('searchInput');
@@ -531,7 +532,7 @@
           if (novos.length > 0) { impAcao.textContent = `Importar ${novos.length} cliente${novos.length>1?'s':''}`; impAcao.disabled = false; }
           else { impAcao.textContent = 'Nada para importar'; impAcao.disabled = true; }
         } catch (err) {
-          impResumo.hidden = false; impResumo.innerHTML = `<span style="color:var(--err);">Erro ao ler o arquivo: ${err.message}</span>`;
+          impResumo.hidden = false; impResumo.innerHTML = `<span style="color:var(--err);">Não consegui ler o arquivo: ${esc(erroEmPortugues(err))}.</span>`;
           novosParaImportar = null; impAcao.textContent = 'Analisar arquivo'; impAcao.disabled = false;
         }
       } else {
@@ -543,8 +544,8 @@
           impAcao.textContent = 'Concluído';
           setTimeout(() => { fecharImp(); loadClientes(); }, 1300);
         } catch (err) {
-          impResumo.innerHTML = `<span style="color:var(--err);">Erro ao importar: ${err.message}</span>`;
-          impAcao.textContent = 'Tentar de novo'; impAcao.disabled = false;
+          impResumo.innerHTML = `<span style="color:var(--err);">Não consegui importar: ${esc(erroEmPortugues(err))}. Analise o arquivo de novo: quem já entrou não entra de novo.</span>`;
+          novosParaImportar = null; impAcao.textContent = 'Analisar de novo'; impAcao.disabled = false;
         }
       }
     });

@@ -317,6 +317,7 @@
     import { PESO_DA_PRECISAO, NIVEL_DA_PRECISAO } from './assets/js/comparativo-roteiro.js';
     import { textoDoInss } from './assets/js/comparativo-folha.js';
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (20/12/2026, a regra 2f)
+    import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
     import { assistenteDaTela } from './assets/js/assistente-escritorio.js';
     import { lerRelatorio, consolidar, lerPlanilha, perfilAtividade } from './assets/js/dominio-relatorios.js';
     import { paginasDoPdf, abasDaPlanilha, rotuloRel } from './assets/js/relatorios-arquivos.js';
@@ -1151,7 +1152,7 @@
           : await supabase.from('comparativos').insert({ ...linha, criado_por: usuario }).select('id').single();
         if (r.error) {
           if (erroSemTabela(r.error)) { st.semTabela = true; $('gravado').textContent = 'Os estudos ainda não ficam gravados: a gravação não foi liberada no banco.'; return; }
-          $('gravado').classList.add('ct-erro'); $('gravado').textContent = 'Não gravou: ' + (r.error.message || 'erro do banco') + '. A próxima mudança tenta de novo.'; return;
+          $('gravado').classList.add('ct-erro'); $('gravado').textContent = 'Não gravou: ' + erroEmPortugues(r.error) + '. A próxima mudança tenta de novo.'; return;
         }
         if (!st.estudoId && r.data) st.estudoId = r.data.id;
         st.gravadoEm = agora;

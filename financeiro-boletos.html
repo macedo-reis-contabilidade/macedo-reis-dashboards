@@ -200,6 +200,7 @@ import { vencimentoDaCompetencia, diaDoContrato, COMPETENCIA_ISO } from './asset
 import { SOCIOS } from './assets/js/equipe.js';
 import { somaExtras as somaDosExtras, extrasAtivos, totalDoBoleto, valorParaTotal, conferirMes, resumoDaConferencia, mesBR } from './assets/js/boletos-conta-azul.js';
 import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';
+import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
 
 const $ = id => document.getElementById(id);
 const BRL = n => 'R$ ' + (Number(n)||0).toLocaleString('pt-BR',{minimumFractionDigits:2, maximumFractionDigits:2});
@@ -479,7 +480,7 @@ async function gerarMes(){
     // o passo seguinte (05/11/2026): o que vence no Conta Azul no mês de cada empresa entra sozinho nos boletos que acabaram
     // de nascer (ainda sem ajuste à mão) — a janela abre com o que foi feito, pro Desfazer. Só os sócios (a função confere)
     if(novos.length && SOCIOS.includes(String(emailUsuario).toLowerCase())) abrirContaAzul({ aplicarEm: new Set(novos.map(n => n.cliente_id)) });
-  }catch(e){ msg('Erro ao gerar: '+(e.message||e)); }
+  }catch(e){ msg('Não consegui gerar o mês: '+erroEmPortugues(e)+'. Gere de novo: quem já tem boleto no mês não entra outra vez.'); }
   finally{ btn.disabled=false; btn.textContent='Gerar mês a partir da base'; }
 }
 
@@ -600,7 +601,7 @@ async function acertarDiaDaEmpresa(r){
   const { data: depois, error: e1 } = await supabase.from('cobrancas_mensais').select('id').eq('cliente_id', r.cliente_id).gt('competencia', r.competencia).limit(1);
   if(e1 || (depois && depois.length)) return;
   const { error } = await supabase.from('cobrancas_config').update({ dia_vencimento: novo }).eq('cliente_id', r.cliente_id);
-  if(error){ msg('O vencimento foi salvo, mas o dia da empresa nos próximos meses não: '+error.message); return; }
+  if(error){ msg('O vencimento foi salvo, mas o dia da empresa nos próximos meses não: '+erroEmPortugues(error)+'.'); return; }
   cfg.dia_vencimento = novo;
   msg('Vencimento salvo. '+(clientesMap[r.cliente_id]?.nome||'A empresa')+' passa a vencer no dia '+novo+' também nos próximos meses.');
 }
@@ -610,12 +611,12 @@ async function tirarExtra(r, i){
   const alvo = extrasDe(r)[i];
   if(!alvo || !alvo.ca_parcela_id || !r.id) return;
   const { data: viva, error: e0 } = await supabase.from('cobrancas_mensais').select('itens_extras, status').eq('id', r.id).maybeSingle();
-  if(e0 || !viva){ msg('Não consegui ler o boleto: '+((e0&&e0.message)||'tente de novo')); return; }
+  if(e0 || !viva){ msg('Não consegui ler o boleto: '+(e0 ? erroEmPortugues(e0) : 'ele não está mais no mês')+'. Tente de novo.'); return; }
   if(viva.status!=='a_emitir'){ msg('O boleto já não está a emitir: os extras não mudam mais.'); return; }
   const tirar = !alvo.ignorado;
   const extras = (Array.isArray(viva.itens_extras)?viva.itens_extras:[]).filter(Boolean).map(x => x.ca_parcela_id===alvo.ca_parcela_id ? (tirar ? { ...x, ignorado:true } : (({ ignorado, ...resto }) => resto)(x)) : x);
   const { error } = await supabase.from('cobrancas_mensais').update({ itens_extras: extras }).eq('id', r.id).eq('status','a_emitir');
-  if(error){ msg('Não consegui mudar o boleto: '+error.message); return; }
+  if(error){ msg('Não consegui mudar o boleto: '+erroEmPortugues(error)+'.'); return; }
   r.itens_extras = extras;
   render();
   msg((tirar ? 'Tirado do boleto: ' : 'De volta ao boleto: ')+(alvo.descricao||'item extra')+' ('+BRL(alvo.valor)+'). O boleto fica em '+BRL(totalLinha(r))+'.');
@@ -631,22 +632,29 @@ async function removerRow(r){
     +(extras.length>nAdic ? ' — os de Faturáveis voltam pra fila de lá' : '')
     +(nAdic ? (extras.length>nAdic ? '; o' : ' — o')+' honorário adicional anual continua lançado no Conta Azul (pra cobrar de novo, ponha a empresa no mês e use "Pôr no boleto as que faltam", em Honorário adicional anual)' : '')+'.' : '';
   if(!confirm('Remover '+nome+' deste mês?'+aviso)) return;
+  const avisosRemover = [];
   const deVez = confirm('Também PARAR DE COBRAR de vez?\n\nOK = não entra mais em nenhuma geração futura (sai da base de cobrança)\nCancelar = remove só deste mês');
+  // parar de cobrar vem antes de tirar do mês (20/12/2026): na ordem de antes, a base que não desativava deixava a empresa
+  // fora do mês e ainda na base, sem linha na grade pra tentar de novo, e o "Gerar mês" seguinte a trazia de volta
+  let desativou = false;
+  if(deVez){
+    const { error: e2 } = await supabase.from('cobrancas_config').update({ ativo:false }).eq('cliente_id', r.cliente_id);
+    if(e2){ msg('Não consegui parar a cobrança da empresa: '+erroEmPortugues(e2)+'. Nada foi removido: tente de novo.'); return; }
+    desativou = true;
+  }
   if(r.id){
     const { error } = await supabase.from('cobrancas_mensais').delete().eq('id',r.id);
-    if(error){ msg('Erro ao remover: '+error.message); return; }
+    if(error){ msg('Não consegui remover a empresa do mês: '+erroEmPortugues(error)+'.'+(desativou ? ' A cobrança dos próximos meses já parou: remova de novo pra tirar este mês.' : '')); return; }
     const ids = extras.map(x=>x.faturavel_id).filter(Boolean);
     if(ids.length){
       const { error: eF } = await supabase.from('faturaveis').update({ status:'a_faturar', competencia_boleto:null, atualizado_em:new Date().toISOString() }).in('id', ids).eq('status','no_boleto');
-      if(eF) msg('Cobrança removida, mas os extras não voltaram pra fila: '+eF.message);
+      if(eF) avisosRemover.push('os itens extras não voltaram pra fila dos Faturáveis ('+erroEmPortugues(eF)+'): lá, use o "Desfazer (volta pra fila)" de cada um');
     }
   }
-  if(deVez){
-    const { error: e2 } = await supabase.from('cobrancas_config').update({ ativo:false }).eq('cliente_id', r.cliente_id);
-    if(e2){ msg('Removida do mês, mas falhou ao desativar na base: '+e2.message); }
-  }
   rows=rows.filter(x=>x!==r);
-  render(); msg(deVez ? 'Empresa removida do mês e desativada da base de cobrança.' : 'Empresa removida do mês.');
+  // o que não deu fica na mensagem (20/12/2026: a de sucesso, escrita logo depois, escondia o aviso)
+  render(); msg((desativou ? 'Empresa removida do mês e desativada da base de cobrança.' : 'Empresa removida do mês.')
+    + (avisosRemover.length ? ' Mas '+avisosRemover.join('; e ')+'.' : ''));
 }
 
 // ---- autosave por linha ----
@@ -811,7 +819,7 @@ async function addEmpresa(id){
     const { data: c, error } = await supabase.from('cobrancas_config')
       .insert({ cliente_id:id, valor_base:0, dia_vencimento:10, canal:'whatsapp', contato_envio:'', destino:'', responsavel:'', ativo:true })
       .select('*').single();
-    if(error){ msg('Não consegui registrar a empresa na base de cobrança: '+error.message); }
+    if(error){ msg('Não consegui registrar a empresa na base de cobrança: '+erroEmPortugues(error)+'. Sem ela, o "Gerar mês" seguinte não a inclui: adicione de novo.'); }
     else { cfg=c; configMap[id]=c; }
   }
   const nova={
@@ -1036,11 +1044,11 @@ async function lerRetornoArquivo(f){
   let erroGrade='';
   if(emitir.length){
     const { error } = await supabase.from('cobrancas_mensais').update({ status:'emitido' }).in('id', emitir).eq('status','a_emitir');
-    if(error) erroGrade=error.message; else { feitos.emitido=emitir.length; rows.forEach(r=>{ if(emitir.includes(r.id)) r.status='emitido'; }); }
+    if(error) erroGrade=erroEmPortugues(error); else { feitos.emitido=emitir.length; rows.forEach(r=>{ if(emitir.includes(r.id)) r.status='emitido'; }); }
   }
   if(pagos.length){
     const { error } = await supabase.from('cobrancas_mensais').update({ status:'pago' }).in('id', pagos).neq('status','cancelado');
-    if(error) erroGrade=error.message; else { feitos.pago=pagos.length; rows.forEach(r=>{ if(pagos.includes(r.id)) r.status='pago'; }); }
+    if(error) erroGrade=erroEmPortugues(error); else { feitos.pago=pagos.length; rows.forEach(r=>{ if(pagos.includes(r.id)) r.status='pago'; }); }
   }
   inter.retorno={ nome:f.name, data:ret.data, casados, fora, feitos };
   if(erroGrade) inter.retornoMsg=['Li o retorno, mas não consegui atualizar a grade: '+erroGrade, 'err'];
@@ -1109,7 +1117,7 @@ async function salvarCfgInter(cfg){
   const { error } = inter.existe
     ? await supabase.from('configuracoes_escritorio').update({ valor, updated_at:new Date().toISOString() }).eq('chave', CHAVE_INTER)
     : await supabase.from('configuracoes_escritorio').insert({ chave:CHAVE_INTER, valor, descricao:DESC_INTER });
-  if(error){ inMsg('Não consegui guardar nas configurações: '+error.message, 'err'); return false; }
+  if(error){ inMsg('Não consegui guardar nas configurações: '+erroEmPortugues(error)+'.', 'err'); return false; }
   inter.existe=true; inter.cfg=cfg;
   return true;
 }
@@ -1185,7 +1193,7 @@ async function marcarEmitidosInter(){
   const g=inter.gerado; if(!g || !g.ids.length) return;
   const btn=$('inEmitidos'); if(btn) btn.disabled=true;
   const { error } = await supabase.from('cobrancas_mensais').update({ status:'emitido' }).in('id', g.ids).eq('status','a_emitir');
-  if(error){ inMsg('Não consegui marcar: '+error.message, 'err'); if(btn) btn.disabled=false; return; }
+  if(error){ inMsg('Não consegui marcar como emitidos: '+erroEmPortugues(error)+'. Tente de novo.', 'err'); if(btn) btn.disabled=false; return; }
   rows.forEach(r=>{ if(g.ids.includes(r.id) && r.status==='a_emitir') r.status='emitido'; });
   g.marcado=true;
   render(); renderInter();

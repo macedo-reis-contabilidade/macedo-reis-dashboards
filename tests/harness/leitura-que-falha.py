@@ -471,7 +471,7 @@ def main():
         ok(not p.query_selector('#boFalha .leitura-falha') and texto(p, '#total') != '—', f'20. com o banco de volta, a grade ({p.locator("#tbody tr").count()} linha), e o aviso some')
         p.evaluate("() => { window.__mockErroTabela = { cobrancas_mensais: 'sem rede (teste)' }; }")
         p.click('#btnGerar')
-        p.wait_for_function("() => (document.getElementById('msg').textContent || '').includes('Erro ao gerar')", timeout=5000)
+        p.wait_for_function("() => (document.getElementById('msg').textContent || '').includes('Não consegui gerar o mês')", timeout=5000)
         ok(p.evaluate('() => window.__mockDb.cobrancas_mensais.length') == 2, '20. sem ler os boletos do banco, o "Gerar mês" para, e não gera com os valores da base')
         p.evaluate("() => { window.__mockErroTabela = { cobrancas_mensais: 'sem rede (teste)' }; const c = document.getElementById('comp'); const [a, m] = c.value.split('-').map(Number); const d = new Date(a, m - 2, 1); c.value = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); c.dispatchEvent(new Event('change')); }")
         p.wait_for_selector('#boFalha .leitura-falha', timeout=8000)

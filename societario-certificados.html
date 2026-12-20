@@ -145,6 +145,7 @@
     import { situacao, etapaDoAviso, prazoEmPalavras, mensagemDoAviso, numeroWhats, ordenar, fmtData, diaDoAviso,
       certificadorasDe, grafiaDaCertificadora, faltaNoCadastro } from './assets/js/certificados.js';
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';
+    import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
 
     const HOJE = hojeLocal();
     const COLS = 'id, cliente_id, titular, tipo, certificadora, validade, acompanhar, avisado_em, avisado_por, observacao, atualizado_em';
@@ -312,7 +313,7 @@
       const btn = $('nSalvar'); btn.disabled = true;
       const { data, error } = await supabase.from('certificados_digitais').insert(novo).select(COLS).single();
       btn.disabled = false;
-      if (error) { $('nErro').textContent = 'Não consegui salvar: ' + error.message; return; }
+      if (error) { $('nErro').textContent = 'Não consegui salvar: ' + erroEmPortugues(error) + '. O que você preencheu ficou na janela.'; return; }
       fecharNovo();
       trocarLinha(data || novo);
     });
@@ -364,7 +365,7 @@
       btn.disabled = true;
       const { error } = await supabase.from('certificados_digitais').update({ ...patch, atualizado_em: new Date().toISOString() }).eq('id', atual.id);
       btn.disabled = false;
-      if (error) { $('dErro').textContent = 'Não consegui salvar: ' + error.message; return false; }
+      if (error) { $('dErro').textContent = 'Não consegui salvar: ' + erroEmPortugues(error) + '. O que você mudou ficou na janela.'; return false; }
       trocarLinha({ id: atual.id, ...patch });
       return true;
     }
@@ -386,7 +387,7 @@
       if (!atual) return;
       if (!confirm('Excluir o certificado de ' + atual.titular + '? Se ele só não precisa mais de aviso, desmarque "Acompanhar este certificado".')) return;
       const { error } = await supabase.from('certificados_digitais').delete().eq('id', atual.id);
-      if (error) { $('dErro').textContent = 'Não consegui excluir: ' + error.message; return; }
+      if (error) { $('dErro').textContent = 'Não consegui excluir: ' + erroEmPortugues(error) + '.'; return; }
       certs = certs.filter(c => c.id !== atual.id);
       fecharDet(); contar(); render();
     });
@@ -447,7 +448,7 @@
       const patch = { avisado_em: new Date().toISOString(), avisado_por: quem };
       const { error } = await supabase.from('certificados_digitais').update({ ...patch, atualizado_em: new Date().toISOString() }).eq('id', c.id);
       btn.disabled = false;
-      if (error) { $('aStatus').textContent = 'Não consegui registrar: ' + error.message; return; }
+      if (error) { $('aStatus').textContent = 'Não consegui registrar o aviso: ' + erroEmPortugues(error) + '. Tente de novo.'; return; }
       fecharAviso();
       trocarLinha({ id: c.id, ...patch });
     });

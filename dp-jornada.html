@@ -218,6 +218,7 @@
     import { DIAS, escalasDaEmpresa, garantias, diasDoGrupo, diasPorExtenso } from './assets/js/jornada-escalas.js';
     import { relatorioJornadaPdf } from './assets/js/jornada-6x1-pdf.js';
     import { avisoDaLeitura, ouvirTentar } from './assets/js/leitura-falha.js';
+    import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
 
     const $ = id => document.getElementById(id);
     const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -705,7 +706,7 @@
       if (Object.keys(dias).length) linha.simulacao.dias = dias;
       msg.textContent = 'Gravando…';
       const { data, error } = await supabase.from('jornada_planos').upsert(linha, { onConflict: 'cliente_id' }).select('cliente_id, situacao, escolha, responsavel, simulacao, observacao, conversado_em, definido_em, aditivo_em, esocial_em, atualizado_em, atualizado_por').single();
-      if (error) { msg.textContent = 'Não gravou: ' + (error.message || 'erro do banco') + '.'; return; }
+      if (error) { msg.textContent = 'Não gravou: ' + erroEmPortugues(error) + '. O que você preencheu ficou na ficha: tente de novo.'; return; }
       atual.plano = data || { ...linha };
       atual.digitados = ((atual.plano.simulacao || {}).grupos || []).map(g => ({ ...g, manual: true }));
       // a lista acompanha o que foi gravado (os dias informados e a convenção)

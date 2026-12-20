@@ -146,6 +146,7 @@
     import { formatDate } from './assets/js/utils.js';
     import { montarAbasDaFolha } from './assets/js/folha-abas.js';
     import { avisoDaLeitura, ouvirTentar } from './assets/js/leitura-falha.js';
+    import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
 
     // as abas da Folha (15/12/2026): as convenções ficam dentro da Folha de pagamento, com os recibos dos frios, o 13º e
     // as férias (assets/js/folha-abas.js)
@@ -160,6 +161,7 @@
     let editId = null;             // id da convenção em edição (null = nova)
     let arquivoFile = null;        // File anexado nesta sessão do modal
     let arquivoPathAtual = null;   // path já existente (ao editar, sem trocar arquivo)
+    let pdfEnviado = null;         // o PDF desta janela que já subiu (o Salvar de novo não sobe outra vez)
     let detAtual = null;
 
     function pad(n){ return String(n).padStart(2,'0'); }
@@ -308,7 +310,7 @@
     // ---------- modal novo/editar ----------
     const ovNovo = document.getElementById('ovNovo');
     function abrirNovo(){
-      editId = null; arquivoFile = null; arquivoPathAtual = null;
+      editId = null; arquivoFile = null; arquivoPathAtual = null; pdfEnviado = null;
       document.getElementById('mTitulo').textContent = 'Nova convenção';
       ['nCategoria','nRegistro','nSindLab','nSindPat','nAbrangencia','nVigIni','nVigFim','nDataBase','nReajuste','nBeneficios','nObs'].forEach(id => document.getElementById(id).value = '');
       document.getElementById('nArquivo').value = '';
@@ -348,9 +350,9 @@
         const b64 = await toBase64(arquivoFile);
         const documents = [{ media_type: arquivoFile.type || 'application/pdf', data: b64, filename: arquivoFile.name }];
         const { data: resp, error } = await supabase.functions.invoke('extract-document', { body: { documents, modo: 'convencao' } });
-        if (error) throw new Error(error.message || 'Erro na função');
+        if (error) throw new Error(erroEmPortugues(error));
         const d = resp && resp.data ? resp.data : null;
-        if (!d) throw new Error('A extração não retornou dados.');
+        if (!d) throw new Error('a leitura não trouxe os dados');
         preencher(d);
         const conf = d.confianca ? (' Confiança: ' + d.confianca + '.') : '';
         const obs = d.observacoes_extracao ? (' ' + d.observacoes_extracao) : '';
@@ -359,7 +361,7 @@
         st.textContent = 'Campos preenchidos — confira e ajuste antes de salvar. ' + nP + ' piso(s) lido(s).' + conf + obs;
       } catch (e) {
         st.style.color = 'var(--danger)';
-        st.textContent = 'Não consegui ler: ' + (e.message || e);
+        st.textContent = 'Não consegui ler a convenção: ' + erroEmPortugues(e) + '. Tente de novo.';
       } finally {
         btn.disabled = false; btn.textContent = 'Ler e preencher';
       }
@@ -391,11 +393,14 @@
         let arquivo_path = arquivoPathAtual;
         let arquivo_nome = null;
         if (arquivoFile) {
-          const path = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())) + '/' + safeName(arquivoFile.name);
-          const { error: upErr } = await supabase.storage.from('convencoes').upload(path, arquivoFile, { contentType: arquivoFile.type || 'application/pdf', upsert: false });
-          if (upErr) throw new Error('Falha ao enviar o PDF: ' + upErr.message);
-          arquivo_path = path;
-          arquivo_nome = arquivoFile.name;
+          if (!pdfEnviado || pdfEnviado.file !== arquivoFile) {
+            const path = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())) + '/' + safeName(arquivoFile.name);
+            const { error: upErr } = await supabase.storage.from('convencoes').upload(path, arquivoFile, { contentType: arquivoFile.type || 'application/pdf', upsert: false });
+            if (upErr) throw new Error('não consegui enviar o PDF (' + erroEmPortugues(upErr) + ')');
+            pdfEnviado = { file: arquivoFile, path, nome: arquivoFile.name };
+          }
+          arquivo_path = pdfEnviado.path;
+          arquivo_nome = pdfEnviado.nome;
         }
 
         const header = {
@@ -419,25 +424,30 @@
 
         if (editId) {
           const { error: upd } = await supabase.from('convencoes').update(header).eq('id', editId);
-          if (upd) throw new Error(upd.message);
-          await supabase.from('convencao_pisos').delete().eq('convencao_id', editId);
+          if (upd) throw new Error(erroEmPortugues(upd));
+          // os pisos de antes saem antes dos novos entrarem: sem conferir, os novos entravam junto com os de antes (20/12/2026)
+          const { error: eDel } = await supabase.from('convencao_pisos').delete().eq('convencao_id', editId);
+          if (eDel) throw Object.assign(new Error(erroEmPortugues(eDel)), { pisos: true });
         } else {
           header.created_by = usuarioEmail;
           const { data: ins, error: insErr } = await supabase.from('convencoes').insert(header).select('id').single();
-          if (insErr) throw new Error(insErr.message);
+          if (insErr) throw new Error(erroEmPortugues(insErr));
           convId = ins.id;
+          editId = convId;   // o Salvar de novo atualiza esta, em vez de criar outra (os pisos que não entraram, por exemplo)
         }
 
         if (pisos.length) {
           const rows = pisos.map(p => ({ convencao_id: convId, funcao: p.funcao, piso_salarial: p.piso_salarial, jornada: p.jornada, observacoes: p.observacoes }));
           const { error: pErr } = await supabase.from('convencao_pisos').insert(rows);
-          if (pErr) throw new Error('Convenção salva, mas houve erro nos pisos: ' + pErr.message);
+          if (pErr) throw Object.assign(new Error(erroEmPortugues(pErr)), { pisos: true });
         }
 
         fecharNovo();
         await carregar();
       } catch (e) {
-        alert('Erro ao salvar: ' + (e.message || e));
+        // a convenção gravada sem os pisos (e.pisos): o Salvar de novo atualiza a mesma, com os pisos da janela
+        alert((e && e.pisos ? 'A convenção foi salva, mas os pisos não: ' : 'Não consegui salvar: ') + erroEmPortugues(e)
+          + '. O que você preencheu ficou na janela: salve de novo.');
       } finally {
         btn.disabled = false; btn.textContent = 'Salvar convenção';
       }
@@ -478,7 +488,7 @@
         pdf.style.display = 'inline-flex';
         pdf.onclick = async () => {
           const { data, error } = await supabase.storage.from('convencoes').createSignedUrl(c.arquivo_path, 3600);
-          if (error || !data) { alert('Não consegui abrir o PDF: ' + (error?.message || 'erro')); return; }
+          if (error || !data) { alert('Não consegui abrir o PDF: ' + (error ? erroEmPortugues(error) : 'o link não veio') + '. Tente de novo.'); return; }
           window.open(data.signedUrl, '_blank');
         };
       } else {
@@ -511,7 +521,7 @@
       const c = detAtual;
       fecharDet();
       abrirNovo();
-      editId = c.id; arquivoFile = null; arquivoPathAtual = c.arquivo_path || null;
+      editId = c.id; arquivoFile = null; arquivoPathAtual = c.arquivo_path || null; pdfEnviado = null;
       document.getElementById('mTitulo').textContent = 'Editar convenção';
       document.getElementById('nCategoria').value = c.categoria || '';
       document.getElementById('nRegistro').value = c.numero_registro_mte || '';
@@ -535,7 +545,7 @@
       if (!confirm('Excluir esta convenção e todos os seus pisos? Esta ação não pode ser desfeita.')) return;
       const c = detAtual;
       const { error } = await supabase.from('convencoes').delete().eq('id', c.id);
-      if (error) { alert('Erro ao excluir: ' + error.message); return; }
+      if (error) { alert('Não consegui excluir: ' + erroEmPortugues(error) + '. Tente de novo.'); return; }
       if (c.arquivo_path) { try { await supabase.storage.from('convencoes').remove([c.arquivo_path]); } catch (e) {} }
       fecharDet();
       await carregar();
@@ -558,12 +568,12 @@
       try {
         const convencao = { categoria: detAtual.categoria, vigencia_fim: detAtual.vigencia_fim, data_base: detAtual.data_base, reajuste_percentual: detAtual.reajuste_percentual };
         const { data: resp, error } = await supabase.functions.invoke('extract-document', { body: { modo: 'consulta', pergunta, salario, convencao, pisos } });
-        if (error) throw new Error(error.message || 'Erro na função');
+        if (error) throw new Error(erroEmPortugues(error));
         const d = resp && resp.data ? resp.data : null;
-        if (!d) throw new Error('A consulta não retornou resultado.');
+        if (!d) throw new Error('a consulta não trouxe resposta');
         renderConsulta(d);
       } catch (e) {
-        out.innerHTML = '<div class="cq-empty" style="color:var(--danger);">Não consegui consultar: ' + escapeHtml(e.message || String(e)) + '</div>';
+        out.innerHTML = '<div class="cq-empty" style="color:var(--danger);">Não consegui consultar: ' + escapeHtml(erroEmPortugues(e)) + '. Tente de novo.</div>';
       } finally {
         btn.disabled = false; btn.textContent = 'Consultar';
       }

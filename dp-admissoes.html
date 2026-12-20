@@ -240,6 +240,7 @@
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
     import { avisoDaLeitura, ouvirTentar } from './assets/js/leitura-falha.js';   // a leitura que falha (19/12/2026, a regra 2f)
+    import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
     import { hojeLocal, formatDocumento, formatTelefone } from './assets/js/utils.js';   // dia no fuso local (toISOString é UTC)
     import { opcoesDe, condicaoDe, problemaDoModelo, arquivosDoItem } from './assets/js/admissao-form.js';   // o que é obrigatório no link (17/11/2026)
 
@@ -464,7 +465,7 @@
     async function gravarStatus(a, novo) {
       const p = patchStatus(a, novo);
       const { error } = await supabase.from('admissoes').update(p).eq('id', a.id);
-      if (error) { alert('Não foi possível mudar a situação: ' + error.message); return false; }
+      if (error) { alert('Não consegui mudar a situação: ' + erroEmPortugues(error) + '. Tente de novo.'); return false; }
       Object.assign(a, p);
       return true;
     }
@@ -620,7 +621,7 @@
       $('fiSalvar').disabled = true;
       const { error } = await supabase.from('admissoes').update(p).eq('id', a.id);
       $('fiSalvar').disabled = false;
-      if (error) { $('fiMsg').textContent = 'Não salvou: ' + error.message; $('fiMsg').classList.add('er'); return; }
+      if (error) { $('fiMsg').textContent = 'Não salvou: ' + erroEmPortugues(error) + '. O que você mudou ficou na ficha: tente de novo.'; $('fiMsg').classList.add('er'); return; }
       if (fichaCli) { nomesCli[fichaCli.id] = { nome_principal: fichaCli.nome_principal, nome_fantasia: fichaCli.nome_fantasia, documento: fichaCli.documento }; a.clientes = nomesCli[fichaCli.id]; }
       Object.assign(a, p);
       render();
@@ -804,7 +805,7 @@
       const quando = new Date().toISOString();
       const { error } = await supabase.from('admissao_modelos').update({ conteudo: clone(rascunho), atualizado_em: quando, atualizado_por: usuario || null }).eq('id', modelo.id);
       $('edSalvar').disabled = false;
-      if (error) { alert('Não salvou: ' + error.message); return; }
+      if (error) { alert('Não salvou: ' + erroEmPortugues(error) + '. Tente de novo.'); return; }
       modelo.conteudo = clone(rascunho); modelo.atualizado_em = quando; modelo.atualizado_por = usuario || null;
       marcarSujo(false); renderEditor(); pintarLink();
       $('edSujo').style.color = 'var(--ok)'; $('edSujo').textContent = 'Formulário salvo — o link já abre assim.';

@@ -407,6 +407,7 @@
       problemaDoRecibo, totaisDoMes, ordenarRecibos, ativoNoMes, rotuloDoEvento, GRAUS_INSALUBRIDADE, grauInsalubridade, salarioMinimo, tipoDoRecibo } from './assets/js/folha-recibos.js';
     import { VOLTAS } from './assets/js/dp-anuais.js';
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (20/12/2026, a regra 2f)
+    import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
     import { montarAbasDaFolha } from './assets/js/folha-abas.js';
     import { recibosPdf, nomeDoArquivo } from './assets/js/folha-recibos-pdf.js';
     import { lerResposta, conferirCartao, horasDoCartao, acharFuncionario, chaveDoNome, comprovantesDoCartao, atestadoDosComprovantes,
@@ -684,7 +685,7 @@
         ? await supabase.from('folha_funcionarios').update(f).eq('id', funcAtual.id).select(COLS_F).single()
         : await supabase.from('folha_funcionarios').insert({ ...f, cliente_id: empresa.id }).select(COLS_F).single();
       btn.disabled = false;
-      if (error) { $('fErro').textContent = 'Não consegui salvar: ' + error.message; return; }
+      if (error) { $('fErro').textContent = 'Não consegui salvar: ' + erroEmPortugues(error) + '. O que você preencheu ficou na janela.'; return; }
       const salvo = data || { ...funcAtual, ...f };
       const i = funcs.findIndex(x => x.id === salvo.id);
       if (i >= 0) funcs[i] = salvo; else funcs.push(salvo);
@@ -697,7 +698,7 @@
       if (!funcAtual) return;
       if (!confirm('Excluir ' + funcAtual.nome + ' do cadastro? Se ele só saiu da empresa, preencha a saída e salve.')) return;
       const { error } = await supabase.from('folha_funcionarios').delete().eq('id', funcAtual.id);
-      if (error) { $('fErro').textContent = 'Não consegui excluir: ' + error.message; return; }
+      if (error) { $('fErro').textContent = 'Não consegui excluir: ' + erroEmPortugues(error) + '.'; return; }
       funcs = funcs.filter(x => x.id !== funcAtual.id);
       fecharFunc();
       render();
@@ -974,7 +975,7 @@
         ? await supabase.from('folha_recibos').update(dados).eq('id', ed.id).select(COLS_R).single()
         : await supabase.from('folha_recibos').insert(dados).select(COLS_R).single();
       botoes.forEach(b => { b.disabled = false; });
-      if (error) { $('rErro').textContent = 'Não consegui salvar: ' + error.message; return; }
+      if (error) { $('rErro').textContent = 'Não consegui salvar o recibo: ' + erroEmPortugues(error) + '. O que você preencheu ficou na janela.'; return; }
       const salvo = data || { ...dados, id: ed.id };
       const i = recibos.findIndex(x => x.id === salvo.id);
       if (i >= 0) recibos[i] = salvo; else recibos.push(salvo);
@@ -988,7 +989,7 @@
       if (!ed || !ed.id) return;
       if (!confirm('Excluir este recibo de ' + ed.func.nome + '?')) return;
       const { error } = await supabase.from('folha_recibos').delete().eq('id', ed.id);
-      if (error) { $('rErro').textContent = 'Não consegui excluir: ' + error.message; return; }
+      if (error) { $('rErro').textContent = 'Não consegui excluir o recibo: ' + erroEmPortugues(error) + '.'; return; }
       recibos = recibos.filter(x => x.id !== ed.id);
       fecharRecibo(true);
       render();
@@ -1152,6 +1153,7 @@
     function textoDoErro(error, data) {
       const m = (data && data.error) || (error && error.message) || '';
       if (/non-2xx|FunctionsHttpError/i.test(m)) return 'a leitura com IA não respondeu: tente de novo em instantes';
+      if (error && !(data && data.error)) return erroEmPortugues(error);
       return m ? String(m).slice(0, 160) : 'a leitura com IA não respondeu';
     }
     async function lerPedaco(p) {
@@ -1420,7 +1422,7 @@
           tipo_valor: rec.r.tipo_valor, valor: rec.r.valor, horas_semana: rec.r.horas_semana, insalubridade: rec.r.insalubridade || 0, itens: itensParaGravar(rec.calc), arredondar: rec.r.arredondar,
           arredondamento: rec.calc.arredondamento / 100, total: rec.calc.total / 100, pagamento: null, observacao: 'Do cartão ponto (' + c.origem.arquivo + '), lido em ' + fmtData(HOJE) + '.' };
         const { data, error } = await supabase.from('folha_recibos').insert(dados).select(COLS_R).single();
-        if (error) { st.erro = 'não consegui gravar: ' + error.message; continue; }
+        if (error) { st.erro = 'não consegui gravar: ' + erroEmPortugues(error); continue; }
         recibos.push(data || { ...dados, id: 'novo' + feitos });
         st.marcado = false; st.erro = ''; feitos++;
       }
@@ -1542,12 +1544,12 @@
       let erro = null, feitos = 0, mudados = 0;
       if (novos.length) {
         const { data, error } = await supabase.from('folha_funcionarios').insert(novos).select(COLS_F);
-        if (error) erro = error.message; else { (data || []).forEach(f => funcs.push(f)); feitos = (data || []).length; }
+        if (error) erro = erroEmPortugues(error); else { (data || []).forEach(f => funcs.push(f)); feitos = (data || []).length; }
       }
       for (const i of marcados.filter(x => x.acao === 'atualizar')) {
         if (erro) break;
         const { data, error } = await supabase.from('folha_funcionarios').update({ valor: i.valor, tipo_valor: i.tipo_valor }).eq('id', i.func.id).select(COLS_F).single();
-        if (error) { erro = error.message; break; }
+        if (error) { erro = erroEmPortugues(error); break; }
         const k = funcs.findIndex(f => f.id === i.func.id); if (k >= 0) funcs[k] = data || { ...funcs[k], valor: i.valor, tipo_valor: i.tipo_valor };
         mudados++;
       }
