@@ -215,6 +215,7 @@
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
     import { nomePorEmail, SOCIOS } from './assets/js/equipe.js';
     import { dataPorExtenso, saudacaoDaHora, fraseDoDia, textoDoAnel, lerDia } from './assets/js/painel-dia.js';
+    import { lerSequencia, sequenciaDeDias, chipDaSequencia } from './assets/js/sequencia.js';   // os dias zerados seguidos (20/12/2026)
 
     const HOJE = new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD local
 
@@ -223,7 +224,7 @@
     // "meus" do cartão do vigia; as mensagens, o número da aba Equipe do balão (evento "mr:aba-contador").
     const $ = id => document.getElementById(id);
     // pessoa: o nome de quem entrou como está nas tarefas (o da equipe); nome: o da saudação; dia: undefined = lendo, null = não leu
-    const abertura = { email: '', pessoa: null, nome: '', socio: false, dia: undefined, vigia: 0, equipe: 0, lidoEm: 0, vez: 0 };
+    const abertura = { email: '', pessoa: null, nome: '', socio: false, dia: undefined, vigia: 0, equipe: 0, seq: null, lidoEm: 0, vez: 0 };
     const VOLTA_DO_ANEL = 2 * Math.PI * 30;
 
     function saudar() {
@@ -262,6 +263,12 @@
         aoClicar: () => pedir('mr:ver-vigia', {}, 'index.html?vigia=meus') }));
       if (abertura.equipe) chips.push(chip({ id: 'pnEquipe', n: abertura.equipe, um: 'mensagem da equipe', varios: 'mensagens da equipe', cor: 'var(--brand-light)',
         aoClicar: () => pedir('mr:abrir-aba', { aba: 'equipe' }) }));
+      // a sequência de dias zerados (20/12/2026, assets/js/sequencia.js): a partir de 2 dias, com o porquê no title
+      if (c && abertura.seq) {
+        const s = sequenciaDeDias({ tarefas: abertura.seq, pessoa: abertura.pessoa, hoje: HOJE, hojeTotal: c.total, hojeZerado: c.total > 0 && !c.faltam });
+        const cs = chipDaSequencia(s);
+        if (cs) { const el = chip({ id: 'pnSeq', n: cs.n, um: cs.um, varios: cs.varios, cor: 'var(--sol)', href: 'agenda.html' }); el.title = cs.title; chips.push(el); }
+      }
       const foco = document.activeElement && lugar.contains(document.activeElement) ? document.activeElement.id : null;
       lugar.replaceChildren(...chips);
       if (foco && $(foco)) $(foco).focus({ preventScroll: true });
@@ -300,10 +307,15 @@
     async function lerAbertura() {
       const vez = ++abertura.vez;
       abertura.lidoEm = Date.now();
+      // a sequência vem por conta própria (lê os últimos 4 meses): a abertura não espera por ela
+      const seqP = abertura.pessoa ? lerSequencia(supabase, { pessoa: abertura.pessoa, hoje: HOJE }) : Promise.resolve(null);
       const [dia, vigia] = abertura.pessoa ? await Promise.all([lerDia(supabase, { pessoa: abertura.pessoa, socio: abertura.socio }), contarVigia()]) : [null, 0];
       if (vez !== abertura.vez) return;   // outra leitura saiu depois desta: vale a mais nova
       abertura.dia = dia; abertura.vigia = vigia;
       desenharAbertura();
+      const seq = await seqP;
+      if (vez !== abertura.vez) return;
+      if (seq) { abertura.seq = seq; desenharAbertura(); }   // a que falha fica com a de antes (ou sem o número)
     }
     // o número das mensagens vem do balão (a aba Equipe); o que muda nas tarefas pelo assistente refaz a conta; e a tela
     // que ficou aberta em segundo plano confere de novo quando volta pra frente (a saudação e a data também)

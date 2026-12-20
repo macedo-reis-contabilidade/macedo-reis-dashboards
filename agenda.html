@@ -269,6 +269,21 @@
     .sd-dot.hoje .sd-dot-c { border-color:var(--sol); border-style:dashed; }
     .sd-zerados { margin:0; font-size:13px; font-weight:600; color:var(--sol); }
     .sd-zerados.nada { color:var(--text-muted); font-weight:500; }
+    /* a sequência de dias zerados (20/12/2026, assets/js/sequencia.js): o fogo e o número no champanhe (o que é pessoal);
+       sem sequência, o fogo apagado e o convite */
+    .sd-seq { display:flex; align-items:center; gap:12px; margin-top:2px; padding:10px 12px; border-radius:14px; background:var(--fill-2); background:color-mix(in srgb, var(--sol-forte) 9%, transparent); }
+    .sd-seq-ic { width:36px; height:36px; flex:none; border-radius:50%; display:grid; place-items:center; background:var(--fill-3); background:color-mix(in srgb, var(--sol-forte) 22%, transparent); color:var(--sol); }
+    .sd-seq-ic svg { width:20px; height:20px; }
+    .sd-seq-tx { min-width:0; }
+    .sd-seq-n { margin:0; font-size:13.5px; font-weight:700; line-height:1.3; color:var(--text); }
+    .sd-seq-n b { font-family:var(--font-display); font-size:22px; font-weight:600; line-height:1; letter-spacing:-.01em; color:var(--sol); font-variant-numeric:tabular-nums; }
+    .sd-seq-d { margin:3px 0 0; font-size:12.5px; line-height:1.4; color:var(--text-muted); }
+    .sd-seq.off { background:var(--fill-2); }
+    .sd-seq.off .sd-seq-ic { background:var(--fill-3); color:var(--text-dim); }
+    /* hoje entrou na conta agora (um clique aqui zerou o dia): o fogo pula uma vez */
+    .sd-seq.pulo .sd-seq-ic { animation:sdSeqPulo .6s cubic-bezier(.2,.8,.2,1) 1; }
+    @keyframes sdSeqPulo { 0% { transform:scale(.6); } 60% { transform:scale(1.15); } 100% { transform:scale(1); } }
+    @media (prefers-reduced-motion: reduce) { .sd-seq.pulo .sd-seq-ic { animation:none; } }
     .sd-rots { display:flex; flex-direction:column; gap:2px; margin-top:10px; }
     .sd-rot { display:flex; align-items:center; gap:12px; min-height:44px; padding:2px 6px 2px 10px; border-radius:12px; }
     .sd-rot:hover { background:var(--fill-2); }
@@ -616,6 +631,7 @@
     import { carregarProvas, idsDoPgdas, textoDoChip, tituloDaProva, textoDaProva, textoDoDas } from './assets/js/receita-prova.js';   // o PGDAS segundo a Receita (09/12/2026)
     import { andamentoHtml } from './assets/js/andamento.js';   // o link do Drive no andamento: a guia do parcelamento (19/12/2026)
     import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026)
+    import { lerSequencia, sequenciaDeDias, textoDaSequencia } from './assets/js/sequencia.js';   // os dias zerados seguidos (20/12/2026)
 
     // ---- identidade visual por setor ----
     const SETOR_INFO = {
@@ -1348,7 +1364,8 @@
       chev: svg('<path d="M6 9l6 6 6-6"/>').replace('<svg ', '<svg class="ag-chev" '),
       alerta: svg('<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.01"/>').replace('<svg ', '<svg class="ag-alerta" '),
       carinha: svg('<circle cx="12" cy="12" r="9"/><path d="M9 10.5v.01M15 10.5v.01M8.5 14.5q3.5 3 7 0"/>'),
-      ir: svg('<path d="M8 16L16 8M9.5 8H16v6.5"/>')
+      ir: svg('<path d="M8 16L16 8M9.5 8H16v6.5"/>'),
+      fogo: svg('<path d="M12 21.5c-3.6 0-6.5-2.6-6.5-6.4 0-3.1 1.8-5.1 3.6-6.8.2 1.7.9 2.9 2.1 3.6-.1-3.4 1.4-6.3 4.1-8.4-.2 2.8.9 4.6 2.4 6.3 1.2 1.4 1.8 2.9 1.8 5 0 4-3.3 6.7-7.5 6.7z"/><path d="M12 21.5c-1.6 0-2.8-1.1-2.8-2.7 0-1.4.8-2.5 2-3.4.1.9.5 1.5 1.1 1.8.1-1.1.6-2 1.4-2.7.2 1.3 1.5 2.1 1.5 3.7 0 1.9-1.4 3.3-3.2 3.3z"/>')
     };
     const CONFETE = '<svg class="ag-confete" viewBox="0 0 600 170" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><circle cx="150" cy="44" r="5" style="fill:var(--sol-forte)"/><circle cx="198" cy="112" r="3.5" style="fill:var(--brand-light)"/><rect x="232" y="30" width="9" height="9" rx="2" transform="rotate(24 236 34)" style="fill:var(--brand-primary)"/><circle cx="408" cy="38" r="4" style="fill:var(--brand-light)"/><rect x="376" y="104" width="8" height="8" rx="2" transform="rotate(-18 380 108)" style="fill:var(--sol-forte)"/><circle cx="456" cy="92" r="5.5" style="fill:var(--sol)"/><circle cx="112" cy="128" r="3" style="fill:var(--sol)"/><circle cx="494" cy="146" r="3" style="fill:var(--brand-primary)"/></svg>';
     const CARA = '<svg class="ag-cara" viewBox="0 0 104 104" aria-hidden="true"><circle cx="52" cy="52" r="48" style="fill:var(--sol-forte)"/><path d="M30 46q7-9 14 0M60 46q7-9 14 0" style="fill:none;stroke:var(--sol-tinta);stroke-width:5;stroke-linecap:round"/><path d="M32 62q20 22 40 0" style="fill:none;stroke:var(--sol-tinta);stroke-width:5.5;stroke-linecap:round"/></svg>';
@@ -1590,7 +1607,7 @@
       if (e.ehHoje && e.zerado) {
         const px = proxDias.base === ymd(estado.cursor) ? proxDias.dia : null;
         return `<section class="ag-zerado" aria-labelledby="agTitZerado">${CONFETE}${CARA}<h2 id="agTitZerado">Dia zerado.</h2>`
-          + `<p>${esc(('Tudo o que era de hoje está feito. ' + textoDoProximo()).trim())}</p><div class="ag-zerado-acoes">`
+          + `<p>${esc(('Tudo o que era de hoje está feito. ' + fraseDaSequencia() + textoDoProximo()).trim())}</p><div class="ag-zerado-acoes">`
           + (px ? `<button type="button" class="btn btn-primary" data-sddia="${ymd(px)}">Ver ${esc(nomeDoDia(px))}</button>` : '')
           + '<button type="button" class="btn ag-btn-q" id="agVerFeito">Ver o que foi feito</button></div></section>';
       }
@@ -1660,7 +1677,55 @@
       const rotulo = zerados.length ? 'Dias zerados nesta semana: ' + zerados.map(x => DIA_LONGO[new Date(x.s + 'T12:00:00').getDay()]).join(', ') : 'Nenhum dia zerado nesta semana';
       const frase = !comecou ? '' : zerados.length ? (zerados.length === 1 ? '1 dia zerado nesta semana' : zerados.length + ' dias zerados nesta semana') : 'Nenhum dia zerado nesta semana ainda.';
       el.innerHTML = `<h2 class="sd-t">Seu dia</h2><div class="sd-anel-linha">${anel}<div>${texto}</div></div>`
-        + `<div class="sd-semana"><div class="sd-dots" role="img" aria-label="${escA(rotulo)}">${dots}</div>${frase ? `<p class="sd-zerados${zerados.length ? '' : ' nada'}">${frase}</p>` : ''}</div>`;
+        + `<div class="sd-semana"><div class="sd-dots" role="img" aria-label="${escA(rotulo)}">${dots}</div>${frase ? `<p class="sd-zerados${zerados.length ? '' : ' nada'}">${frase}</p>` : ''}${blocoDaSequencia()}</div>`;
+    }
+
+    // ---- a sequência de dias zerados (20/12/2026, assets/js/sequencia.js): quantos dias seguidos a pessoa zerou o dia ----
+    // A pessoa é a do filtro de responsável (sem filtro, quem entrou), como as atrasadas. Os dias que passaram vêm de uma
+    // leitura só dela (os últimos 4 meses e hoje, de novo a cada 5 minutos, ao trocar a pessoa e quando o assistente muda
+    // tarefas); hoje é contado na hora, com o que está na tela: o que se conclui, desfaz ou adia aqui muda a conta sem
+    // ler o banco. A leitura que falha não mostra nada (nunca "0 dias").
+    let seq = { pessoa: null, tarefas: null, em: 0 }, seqVez = 0, seqLendo = false, seqHojeAntes = null;
+    const pessoaDaSequencia = () => estado.resp || meuNome();
+    async function carregarSequencia(forcar = false){
+      const pessoa = pessoaDaSequencia();
+      if (!pessoa) { seq = { pessoa: null, tarefas: null, em: 0 }; seqVez++; seqLendo = false; return; }
+      const mesma = !!seq.pessoa && norm(seq.pessoa) === norm(pessoa);
+      if (mesma && !forcar && (seqLendo || (seq.tarefas && Date.now() - seq.em < 5 * 60000))) return;
+      if (!mesma) { seq = { pessoa, tarefas: null, em: 0 }; seqHojeAntes = null; }
+      const vez = ++seqVez;
+      seqLendo = true;
+      const ts = await lerSequencia(supabase, { pessoa, hoje: HOJE_STR });
+      if (vez !== seqVez || norm(pessoaDaSequencia()) !== norm(pessoa)) return;   // outra leitura saiu depois desta
+      seqLendo = false;
+      if (ts) seq = { pessoa, tarefas: ts, em: Date.now() };
+      pintarDia();
+    }
+    // hoje, da pessoa: as tarefas de hoje (do período na tela, quando ele tem hoje; senão, da leitura da sequência) e as
+    // rotinas do dia; zerado = alguma coisa marcada e tudo feito
+    function hojeDaPessoa(pessoa){
+      const h = hojeMeiaNoite();
+      const fonte = cacheRange && cacheRange[0] <= HOJE_STR && HOJE_STR <= cacheRange[1] ? cacheTarefas : (seq.tarefas || []);
+      const ts = fonte.filter(t => t.prazo === HOJE_STR && daPessoa(t, pessoa));
+      const rs = cacheRotinas.filter(r => rotinaDoDia(r, h) && daPessoa(r, pessoa));
+      const total = ts.length + rs.length;
+      return { total, zerado: rotinasLidas && total > 0 && ts.every(t => t.status === 'concluida') && rs.every(r => rotinaFeita(r, h)) };
+    }
+    function sequenciaAgora(){
+      if (!seq.tarefas || !seq.pessoa) return null;
+      const h = hojeDaPessoa(seq.pessoa);
+      return sequenciaDeDias({ tarefas: seq.tarefas, pessoa: seq.pessoa, hoje: HOJE_STR, hojeTotal: h.total, hojeZerado: h.zerado });
+    }
+    function blocoDaSequencia(){
+      const s = sequenciaAgora();
+      if (!s) return '';
+      const t = textoDaSequencia(s, { eu: norm(seq.pessoa) === norm(meuNome()) });
+      const pulo = seqHojeAntes === false && s.hojeConta;   // hoje acabou de entrar na conta, por um clique aqui
+      seqHojeAntes = s.hojeConta;
+      const titulo = t.on ? `<b>${t.n}</b> ${esc(t.titulo)}` : esc(t.titulo);
+      return `<div class="sd-seq${t.on ? '' : ' off'}${pulo ? ' pulo' : ''}" role="group" aria-label="${escA('Sequência: ' + t.rotulo)}" title="${escA(s.desde ? 'Desde ' + ddmmaa(s.desde) + '.' : 'Os dias seguidos com tudo feito no prazo.')}">`
+        + `<span class="sd-seq-ic" aria-hidden="true">${IC.fogo}</span><div class="sd-seq-tx" aria-hidden="true"><p class="sd-seq-n">${titulo}</p>`
+        + (t.detalhe ? `<p class="sd-seq-d">${esc(t.detalhe)}</p>` : '') + '</div></div>';
     }
     function pintarRotinas(){
       const el = document.getElementById('sdRotinas');
@@ -1876,18 +1941,28 @@
     // a tarefa nos caches (a mesma tarefa vem em mais de uma lista: o dia, as lentes, o dia seguinte…)
     const caches = () => [cacheTarefas, cacheSemPrazo, cacheBusca, cacheFoco, proxDias.tarefas, cacheLink];
     function acharTarefa(id){ for (const c of caches()) { const t = c.find(x => String(x.id) === String(id)); if (t) return t; } return null; }
-    function aplicarLocal(id, patch){ caches().forEach(c => c.forEach(t => { if (String(t.id) === String(id)) Object.assign(t, patch); })); }
+    function aplicarLocal(id, patch){
+      caches().forEach(c => c.forEach(t => { if (String(t.id) === String(id)) Object.assign(t, patch); }));
+      (seq.tarefas || []).forEach(t => { if (String(t.id) === String(id)) Object.assign(t, patch); });   // a sequência acompanha
+    }
     const tirarFechadas = () => { cacheFoco = cacheFoco.filter(t => t.status !== 'concluida'); proxDias.tarefas = proxDias.tarefas.filter(t => t.status !== 'concluida'); };
     // depois de desfazer: lê de novo, sem o "Carregando…" (as listas de todas as datas recebem a tarefa de volta)
     async function recarregarSilencioso(){ try { await recarregarCaches(); } catch (e) { /* segue com o que tem */ } render(); }
 
-    // o dia acabou de ficar zerado por um clique aqui: a carinha do assistente comemora (uma vez por tela)
+    // o dia acabou de ficar zerado por um clique aqui: a carinha do assistente comemora (uma vez por tela), com a sequência
     let comemorou = false;
     function comemorarSeZerou(antes){
       const e = estadoDoDia(estado.cursor);
       if (comemorou || !e.ehHoje || !e.zerado || antes.zerado) return;
       comemorou = true;
-      try { window.dispatchEvent(new CustomEvent('mr:comemorar', { detail: { recado: true, texto: 'Dia zerado! Tudo o que era de hoje está feito.' } })); } catch (err) { /* sem o assistente, segue */ }
+      try { window.dispatchEvent(new CustomEvent('mr:comemorar', { detail: { recado: true, texto: ('Dia zerado! Tudo o que era de hoje está feito. ' + fraseDaSequencia()).trim() } })); } catch (err) { /* sem o assistente, segue */ }
+    }
+    // a sequência no "Dia zerado": só quando hoje já entrou na conta da pessoa (o dia todo dela, não só o do filtro)
+    function fraseDaSequencia(){
+      const s = sequenciaAgora();
+      if (!s || !s.hojeConta || s.dias < 2) return '';
+      const eu = norm(seq.pessoa) === norm(meuNome());
+      return 'São ' + s.dias + ' dias zerados seguidos' + (s.dias >= 3 && s.dias === s.recorde ? (eu ? ', o seu recorde recente' : ', o recorde recente') : '') + '. ';
     }
 
     const ORIGEM_ATALHO = 'atalho da Agenda';
@@ -2468,9 +2543,12 @@
     }
     // o assistente do escritório concluiu, criou ou desfez tarefas: a agenda se atualiza
     window.addEventListener('mr:tarefas-mudaram', async () => {
+      carregarSequencia(true);
       if (modoBusca) { await recarregarCaches(); await executarBusca(termoBusca); }
       else await recarregarERenderizar();
     });
+    // a tela que volta pra frente: a sequência lida há mais de 5 minutos é lida de novo
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) carregarSequencia(); });
 
     // ---- navegação ----
     function passo(dir){
@@ -2488,7 +2566,7 @@
       recarregarERenderizar();
     }));
     document.getElementById('fSetor').addEventListener('change', e => { estado.setor = e.target.value; render(); });
-    document.getElementById('fResp').addEventListener('change', e => { estado.resp = e.target.value; render(); });
+    document.getElementById('fResp').addEventListener('change', e => { estado.resp = e.target.value; render(); carregarSequencia(); });
 
     // ---- popular filtros ----
     function popularFiltros(){
@@ -2517,6 +2595,7 @@
         estado.resp = FILTRO_PESSOAL[email];
         document.getElementById('fResp').value = estado.resp;
       }
+      carregarSequencia();   // a sequência de dias zerados chega por conta própria (a agenda não espera por ela)
       await primeiraLeitura;
       render();
     })();
