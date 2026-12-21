@@ -459,7 +459,14 @@ function montar(ctx) {
     } else if (e.key === 'Enter') {
       e.preventDefault();
       const i = u.ativo >= 0 ? u.ativo : 0;
-      if (u.itens[i]) ir(u.itens[i], e.ctrlKey || e.metaKey, ctx);
+      const it = u.itens[i];
+      // o Enter dado enquanto o cadastro e as tarefas ainda leem, com só a Ajuda na lista, espera a leitura (21/12/2026:
+      // "padaria boletos" digitado depressa não vai parar na Ajuda); enterQueEsperava abre depois o que ela trouxer
+      if ((ctx.lendo || ctx.lendoTarefas) && (!it || String(it.href || '').startsWith('ajuda.html'))) {
+        ctx.enterPendente = { q: input.value, outraAba: e.ctrlKey || e.metaKey };
+        return;
+      }
+      if (it) ir(it, e.ctrlKey || e.metaKey, ctx);
     } else if (e.key === 'Escape') {
       e.preventDefault();   // o janelas.js respeita: fecha só a busca
       fechar();
@@ -656,7 +663,19 @@ function lerEmpresas(ctx) {
   carregarCadastro(ctx.supabase)
     .then(d => { ctx.dados = d; ctx.erro = false; })
     .catch(() => { ctx.erro = true; })
-    .finally(() => { ctx.lendo = false; if (ui && !ui.ov.hidden) desenhar(ctx); });
+    .finally(() => { ctx.lendo = false; if (ui && !ui.ov.hidden) desenhar(ctx); enterQueEsperava(ctx); });
+}
+
+// o Enter que esperou a leitura (acima, no teclado): com o cadastro e as tarefas lidos, abre a primeira linha, se a busca
+// segue aberta com o mesmo texto e a linha é uma tela, uma empresa ou uma tarefa (nunca o anotar nem o perguntar, que a
+// pessoa não viu quando deu o Enter: aí fica a lista, com a dica)
+function enterQueEsperava(ctx) {
+  const p = ctx.enterPendente;
+  if (!p || ctx.lendo || ctx.lendoTarefas) return;
+  ctx.enterPendente = null;
+  if (!ui || ui.ov.hidden || ui.input.value !== p.q) return;
+  const it = ui.itens[ui.ativo >= 0 ? ui.ativo : 0];
+  if (it && !it.acao) ir(it, p.outraAba, ctx);
 }
 
 // as tarefas abertas, uma vez por tela; de novo depois de 5 minutos ou de uma tarefa mudar (a leitura que falhou, na
@@ -672,7 +691,7 @@ function lerTarefas(ctx) {
       ctx.tarefas = r.data || []; ctx.tarefasEm = Date.now(); ctx.erroTarefas = false;
     })
     .catch(() => { ctx.erroTarefas = true; })
-    .finally(() => { ctx.lendoTarefas = false; if (ui && !ui.ov.hidden) desenhar(ctx); });
+    .finally(() => { ctx.lendoTarefas = false; if (ui && !ui.ov.hidden) desenhar(ctx); enterQueEsperava(ctx); });
 }
 
 // o item da Ajuda: a busca da Ajuda com o que foi digitado (até 80 letras no endereço)

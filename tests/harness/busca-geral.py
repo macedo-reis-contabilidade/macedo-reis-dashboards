@@ -13,7 +13,8 @@ Confere:
   4. uma empresa pelo nome (o nome com HTML entra como texto) e pelo CNPJ; o clique abre a ficha dela;
  4c. a empresa e a tela juntas (21/12/2026): "padaria boletos" põe em primeiro "Boletos · <a empresa>", marcada, com o
      nome como texto, e o Enter abre os Boletos já nela (?empresa=); "13 padaria", o 13º salário nela; a empresa ou a
-     tela sozinha, sem a linha;
+     tela sozinha, sem a linha; o Enter dado enquanto o cadastro ainda lê (o banco lento) espera e abre os Boletos, não
+     a Ajuda; e o Enter dado assim num texto que só anota não anota sozinho;
   5. o Esc fecha e o foco volta pro botão; o Esc com o foco fora do campo (o do janelas.js) e o clique fora também
      fecham; o Ctrl+K com a busca aberta fecha;
   6. o cadastro que não lê: as telas seguem, com o aviso;
@@ -182,6 +183,23 @@ def main():
             p.keyboard.press('Enter')
         p.wait_for_selector('.topbar-actions .tb-busca', timeout=8000)
         ok(p.url.endswith(f'financeiro-boletos.html?empresa={ID}'), f'o Enter abre os Boletos já na empresa ({p.url.split("/")[-1]})')
+        p.close(); cx.close()
+        # o banco lento: o Enter dado antes de o cadastro chegar espera por ele
+        cx = contexto(b, erros=erros, antes='window.__mockDelay = 900;')
+        p = abrir(cx, base, 'index.html')
+        p.click('.tb-busca'); p.fill('#buBusca', 'padaria boletos')
+        antes = opcoes(p)
+        with p.expect_navigation(timeout=10000):
+            p.keyboard.press('Enter')
+        p.wait_for_selector('.topbar-actions .tb-busca', timeout=8000)
+        ok([x[0] for x in antes][:1] == ['Procurar "padaria boletos" na Ajuda'] and p.url.endswith(f'financeiro-boletos.html?empresa={ID}'),
+           f'o Enter dado enquanto o cadastro lê espera e abre os Boletos, não a Ajuda ({[x[0] for x in antes][:1]}, {p.url.split("/")[-1]})')
+        p.click('.tb-busca'); p.wait_for_timeout(100)
+        p.fill('#buBusca', 'zzqq xxww'); p.keyboard.press('Enter')
+        p.wait_for_function("() => [...document.querySelectorAll('#buLista .bu-gt')].some(e => e.textContent === 'Anotar')", timeout=10000)
+        p.wait_for_timeout(300)
+        ficou = p.evaluate("() => [!document.querySelector('.bu-ov').hidden, location.pathname.split('/').pop(), document.querySelector('.bu-dica-enter, [data-dica-enter]') ? 1 : 0]")
+        ok(ficou[0] and ficou[1] == 'financeiro-boletos.html', f'o Enter dado assim num texto que só anota não anota sozinho: a busca fica aberta, com a linha ({ficou})')
         p.close(); cx.close()
 
         print('5. Fechar')
