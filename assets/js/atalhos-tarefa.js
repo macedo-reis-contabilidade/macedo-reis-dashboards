@@ -83,7 +83,8 @@ const REGRAS = [
     titulo: n => (n ? 'A procuração de ' + n + ' em Integrações › Receita' : 'Abrir Integrações › Receita') },
   { chave: 'contabil', forte: true, re: /\bcontabilidades?\b/, caminho: (t, c) => 'contabil-controle.html' + consulta({ empresa: c }),
     titulo: n => 'Abrir ' + (n ? n + ' no ' : 'o ') + 'Controle das contabilidades' },
-  { chave: 'contabil', re: /\bbalanc(o|ete)s?\b|\bdre\b|\brazao\b(?!\s+social)|\bextratos?\b|apuracao final|\bconciliac/,
+  // (o "extrato mensal da folha" é do DP, não da contabilidade)
+  { chave: 'contabil', re: /\bbalanc(o|ete)s?\b|\bdre\b|\brazao\b(?!\s+social)|\bextratos?\b(?!.*\bfolha\b)|apuracao final|\bconciliac/,
     caminho: (t, c) => 'contabil-controle.html' + consulta({ empresa: c }),
     titulo: n => 'Abrir ' + (n ? n + ' no ' : 'o ') + 'Controle das contabilidades' },
   { chave: 'destda', forte: true, re: /\bsedif\b|\bdestda\b|\bdifal\b/, caminho: t => 'fiscal-destda.html' + consulta({ mes: mesFiscal(t) }),
@@ -114,6 +115,9 @@ const REGRAS = [
     titulo: () => 'Abrir as Convenções coletivas' },
   { chave: 'comparativo', forte: true, re: /\bcomparativo\b/, caminho: (t, c) => 'fiscal-comparativo.html' + consulta({ cliente: c }),
     titulo: n => 'Abrir o Comparativo tributário' + (n ? ' de ' + n : '') },
+  // a escolha do regime (a "Opção tributária (SN / LP / LR)" da transição): o Comparativo é onde ela se estuda
+  { chave: 'comparativo', re: /opcao tributaria|regime tributario/, caminho: (t, c) => 'fiscal-comparativo.html' + consulta({ cliente: c }),
+    titulo: n => 'Estudar o regime' + (n ? ' de ' + n : '') + ' no Comparativo tributário' },
   { chave: 'reforma', forte: true, re: /reforma tributaria|\bibs\b|\bcbs\b/, caminho: () => 'fiscal-reforma.html', titulo: () => 'Abrir a Reforma Tributária' },
   { chave: 'fatorR', forte: true, re: /\bfator r\b/, caminho: () => 'fator-r.html', titulo: () => 'Abrir o Fator R' },
   // o IRPF dos clientes (a cópia do IRPF do sócio, na transição, é um documento a receber: fica de fora)

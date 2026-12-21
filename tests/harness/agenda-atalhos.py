@@ -59,6 +59,9 @@ TAREFAS = [
     T('x4', 'SEDIF/DESTDA', LOJ, origem='recorrente', obrigacao_id=OB2, competencia='2026-12', competencia_fiscal='11/2026'),
     # a das Tarefas do Fiscal (a tela do setor não mostra as tarefas das obrigações, que moram em Obrigações fiscais)
     T('x5', 'Conferir as retenções da DEISS', PAD, competencia_fiscal='11/2026'),
+    # duas de mesmo título nas Tarefas do Fiscal: a tela de que elas falam é a mesma (sem empresa), e vai uma vez só, em cima
+    T('x6', 'Estudar a Reforma Tributária', PAD),
+    T('x7', 'Estudar a Reforma Tributária', LOJ),
 ]
 CLIENTES = [{'id': k, 'nome_principal': v, 'nome_fantasia': None, 'documento': '0000000000000' + str(i), 'status': 'ativo', 'tipo_pessoa': 'PJ',
              'regime_tributario': 'Simples Nacional', 'cidade': 'Três Coroas', 'uf': 'RS'} for i, (k, v) in enumerate(NOMES.items())]
@@ -261,6 +264,24 @@ def main():
         p = nova()
         p.goto(base + 'fiscal-tarefas.html')
         p.wait_for_selector('tr.fa-row-proc[data-id="x5"]', state='attached', timeout=10000)
+        p.evaluate("() => document.querySelectorAll('details.fa-grupo').forEach(d => { d.open = true; })")
+        linha = p.evaluate(ATALHOS, 'tr.fa-row-proc[data-id="x5"]')
+        ok(linha == [['NFS-e tomadas', f'fiscal-nfse-tomadas.html?empresa={PAD}&competencia=2026-11', '']],
+           f'a linha da tarefa tem as NFS-e tomadas da empresa no mês, ao lado da empresa ({linha})')
+        grupo = p.evaluate("""() => { const d = [...document.querySelectorAll('details.fa-grupo')].find(g => g.querySelector('tr[data-id="x6"]'));
+          if (!d) return null; const ir = d.querySelector('.te-ir-grupo');
+          return { ir: ir ? [...ir.querySelectorAll('.tf-atalhos-t, a')].map(e => e.textContent.trim()).join(' ') : '',
+            hrefs: ir ? [...ir.querySelectorAll('a')].map(a => a.getAttribute('href').replace(location.origin + '/', '')) : [],
+            nasLinhas: d.querySelectorAll('tr.fa-row-proc a.tf-atalho').length }; }""")
+        ok(grupo is not None and grupo['ir'] == 'Ir para Reforma' and grupo['hrefs'] == ['fiscal-reforma.html'] and grupo['nasLinhas'] == 0,
+           f'o grupo de mesmo título: a tela das duas uma vez só, em cima da tabela, e nada repetido nas linhas ({grupo})')
+        p.evaluate("() => { window.__navegou = []; document.addEventListener('click', e => { const a = e.target.closest('a.tf-atalho'); if (a) { e.preventDefault(); window.__navegou.push(a.getAttribute('href')); } }, true); }")
+        p.click('tr.fa-row-proc[data-id="x5"] a.tf-atalho')
+        p.wait_for_timeout(300)
+        aberta = p.evaluate("() => document.getElementById('detOverlay').classList.contains('is-open')")
+        nav = p.evaluate("() => window.__navegou")
+        ok(not aberta and len(nav) == 1, f'o clique no atalho da linha vai pra tela, sem abrir a tarefa ({nav}, aberta={aberta})')
+        if FOTOS: p.screenshot(path=str(fotos / 'atalhos-tarefas-setor.png'), full_page=True)
         p.evaluate("() => { const tr = document.querySelector('tr.fa-row-proc[data-id=\"x5\"]'); const d = tr.closest('details'); if (d) d.open = true; tr.click(); }")
         p.wait_for_selector('#detOverlay.is-open', timeout=5000)
         te = p.evaluate(ATALHOS, '#dAtalhos')

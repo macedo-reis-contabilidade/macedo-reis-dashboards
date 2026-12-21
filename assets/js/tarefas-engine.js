@@ -24,7 +24,7 @@ import { avisoDaLeitura, ouvirTentar, semRejeitar } from './leitura-falha.js';  
 import { erroEmPortugues } from './erro-banco.js';   // o erro do banco em português (20/12/2026)
 import { htmlDoVazio, vazioDasTarefas, periodosDepois } from './vazio.js';   // a lista vazia diz o porquê e o que fazer (20/12/2026)
 import { montarFalarNoChat } from './chat-links.js';   // falar da tarefa no chat, com ela junto (20/12/2026)
-import { atalhosDaTarefa, htmlDosAtalhos } from './atalhos-tarefa.js';   // as telas de que a tarefa fala, a um clique (21/12/2026)
+import { atalhosDaTarefa, atalhosEmComum, semOsComuns, htmlDosAtalhos } from './atalhos-tarefa.js';   // as telas de que a tarefa fala, a um clique (21/12/2026)
 
 const CSS = `
   /* o visual da Agenda nova (24/11/2026): as listas em pílulas, os grupos em cartão, o progresso em champanhe e as
@@ -62,6 +62,11 @@ const CSS = `
   .fa-grupo-body { border-top:1px solid var(--line); padding:0; }
   .fa-grupo-body .table { margin:0; }
   .fa-grupo-body .table td { padding:12px 16px; border-bottom-color:var(--line); vertical-align:middle; }
+  /* as telas de que a tarefa fala (21/12/2026): as do grupo inteiro numa faixa em cima da tabela, alinhada com as empresas;
+     as de cada tarefa, na linha, depois da empresa */
+  .te-ir-grupo { display:flex; align-items:center; padding:8px 16px 8px 50px; background:var(--surface-2); border-bottom:1px solid var(--line); }
+  .te-ir { display:inline-block; margin-left:2px; }
+  @media (max-width:768px) { .te-ir-grupo { padding-left:42px; } }
   @media (max-width:640px) { .fa-grupo-head { flex-wrap:wrap; row-gap:4px; padding:10px 14px; } .fa-grupo-meta { order:3; flex-basis:100%; padding-left:26px; } }
 
   .fa-atrasada { color:var(--err); font-weight:600; }
@@ -869,14 +874,21 @@ export function initTarefas(userCfg) {
       else if (prazos.length > 1) prazoLbl = '· vários prazos';
       const aberto = gruposAbertos.has(titulo) ? 'open' : '';
       const abertas = itens.filter(t => t.status !== 'concluida').length;
+      // as telas de que a tarefa fala (21/12/2026): o que vale pro grupo inteiro (a mesma tela, no mesmo recorte) vai uma
+      // vez só, em cima da tabela; em cada linha, só o dela (a tela já na empresa da linha), até 2
+      const irDe = new Map(itens.map(t => [t.id, atalhosDaTarefa(t)]));
+      const abertasDoGrupo = itens.filter(t => t.status !== 'concluida');
+      const irComuns = abertasDoGrupo.length > 1 ? atalhosEmComum(abertasDoGrupo.map(t => irDe.get(t.id))) : [];
+      const irDoGrupo = htmlDosAtalhos(irComuns, { max: 4, rotulo: 'Ir para' });
       const linhas = itens.map(t => {
         const atrasada = t.prazo && t.prazo < hojeStr && t.status !== 'concluida';
         const cli = t.clientes?.nome_principal ? esc(t.clientes.nome_principal) : '<span style="color:var(--text-dim)">Interna</span>';
+        const ir = htmlDosAtalhos(semOsComuns(irDe.get(t.id), irComuns), { max: 2 });
         // caixa só em linha aberta: concluída não entra no lote
         const caixa = t.status === 'concluida' ? '' : '<input type="checkbox" class="fa-chk" data-sel="'+t.id+'" aria-label="Selecionar">';
         return '<tr class="fa-row-proc '+(t.status==='concluida'?'fa-row-done':'')+'" data-id="'+t.id+'">'+
           '<td class="fa-chk-td" data-label="">'+caixa+'</td>'+
-          '<td class="te-c-cli" data-label="'+escA(C.clienteLabel)+'">'+(t.faturavel ? '<span title="Faturável: ao concluir, gera a tarefa Faturar: pro Samuel">💰</span> ' : '')+cli+(rotuloDoProgresso(t.descricao) ? ' <small style="color:var(--text-muted);white-space:nowrap" title="Itens da lista feitos">'+rotuloDoProgresso(t.descricao)+'</small>' : '')+'</td>'+
+          '<td class="te-c-cli" data-label="'+escA(C.clienteLabel)+'">'+(t.faturavel ? '<span title="Faturável: ao concluir, gera a tarefa Faturar: pro Samuel">💰</span> ' : '')+cli+(rotuloDoProgresso(t.descricao) ? ' <small style="color:var(--text-muted);white-space:nowrap" title="Itens da lista feitos">'+rotuloDoProgresso(t.descricao)+'</small>' : '')+(ir ? ' <span class="te-ir">'+ir+'</span>' : '')+'</td>'+
           '<td class="te-c-resp" data-label="Responsável">'+(t.responsavel?chipPessoa(t.responsavel):'—')+'</td>'+
           '<td class="te-c-prazo" data-label="Prazo">'+(t.prazo?'<span class="'+(atrasada?'fa-atrasada':'')+'">'+formatDate(t.prazo)+'</span>':'—')+'</td>'+
           '<td class="te-c-st" data-label="Status">'+statusPill(t.status)+'</td></tr>';
@@ -889,7 +901,7 @@ export function initTarefas(userCfg) {
           '<span class="fa-grupo-meta">'+total+(total>1?' '+esc(C.grupoUnidade[1])+' ':' '+esc(C.grupoUnidade[0])+' ')+prazoLbl+'</span>'+
           '<span class="fa-grupo-prog'+(concl === total ? ' ok' : '')+'" title="'+concl+' de '+total+' '+(C.itemPluralFem ? 'concluídas' : 'concluídos')+'">'+progresso(concl, total)+concl+' de '+total+'</span>'+
         '</summary>'+
-        '<div class="fa-grupo-body"><div class="fa-lote" data-lote hidden></div><table class="table"><tbody>'+linhas+'</tbody></table></div>'+
+        '<div class="fa-grupo-body">'+(irDoGrupo ? '<div class="te-ir-grupo">'+irDoGrupo+'</div>' : '')+'<div class="fa-lote" data-lote hidden></div><table class="table"><tbody>'+linhas+'</tbody></table></div>'+
       '</details>';
     }).join('');
 
@@ -898,7 +910,8 @@ export function initTarefas(userCfg) {
       ligarLote(d);
     });
     elGrupos.querySelectorAll('tr.fa-row-proc').forEach(tr => {
-      tr.addEventListener('click', () => abrirDetalhe(tr.dataset.id));
+      // o atalho da linha vai pra tela dele, sem abrir a tarefa
+      tr.addEventListener('click', ev => { if (ev.target.closest('a')) return; abrirDetalhe(tr.dataset.id); });
     });
   }
 
