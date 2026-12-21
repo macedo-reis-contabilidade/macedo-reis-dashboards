@@ -22,6 +22,8 @@ Confere:
      do certificado com o "Abrir a ficha da empresa" (no certificado, ele acompanha a troca da empresa no seletor);
   7. as Tarefas do Fiscal: a janela da tarefa também tem o "Ir para";
   8. no celular, a Agenda com os atalhos não rola de lado;
+ 10. a ficha da empresa: o "Abrir em" abre as telas dela, por setor, cada uma já na empresa (as 15 de TELAS_NA_EMPRESA);
+     as setas andam, o Esc fecha com o foco de volta no botão, o clique fora fecha; pelo teclado, o foco vai pra primeira;
 e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -356,6 +358,44 @@ def main():
         ok(larg['doc'] <= larg['win'] and larg['pilula'] <= larg['win'] + 0.5, f'a tela não rola de lado ({larg})')
         if FOTOS: p.screenshot(path=str(fotos / 'atalhos-celular.png'), full_page=True)
         p.close()
+
+        print('10. O "Abrir em" da ficha da empresa')
+        p = nova()
+        p.goto(base + f'clientes/editar.html?id={PAD}')
+        p.wait_for_selector('#aeAbrir:not([hidden])', timeout=10000)
+        ok(p.get_attribute('#btnAbrirEm', 'aria-expanded') == 'false' and p.is_hidden('#aeMenu'), 'o botão, fechado')
+        p.click('#btnAbrirEm')
+        m = p.evaluate("""() => ({ aberto: !document.getElementById('aeMenu').hidden, exp: document.getElementById('btnAbrirEm').getAttribute('aria-expanded'),
+          grupos: [...document.querySelectorAll('#aeMenu .ae-gt')].map(e => e.textContent),
+          links: [...document.querySelectorAll('#aeMenu a.ae-l')].map(a => [a.textContent, a.getAttribute('href').replace(location.origin + '/', '')]),
+          caixa: (() => { const r = document.getElementById('aeMenu').getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right), window.innerWidth]; })() })""")
+        ok(m['aberto'] and m['exp'] == 'true', 'o clique abre')
+        ok(m['grupos'] == ['Comercial e financeiro', 'Fiscal', 'Integrações', 'Contábil', 'Departamento pessoal', 'Societário'], f'as telas por setor ({m["grupos"]})')
+        ok(len(m['links']) == 15 and all((f'?cliente={PAD}' in h or f'?empresa={PAD}' in h) for _, h in m['links']),
+           f'as 15 telas, cada uma já na empresa ({m["links"][:3]}…)')
+        ok(m['links'][:2] == [['Carteira de clientes', f'comercial-carteira.html?cliente={PAD}'], ['Boletos', f'financeiro-boletos.html?empresa={PAD}']]
+           and ['Obrigações fiscais', f'fiscal-obrigacoes.html?cliente={PAD}'] in m['links'], f'os nomes e os endereços ({m["links"][:3]})')
+        ok(m['caixa'][0] >= 0 and m['caixa'][1] <= m['caixa'][2], f'o menu cabe na tela ({m["caixa"]})')
+        if FOTOS: p.wait_for_timeout(300); p.screenshot(path=str(fotos / 'atalhos-ficha.png'))
+        p.click('h1#pageTitle')
+        ok(p.is_hidden('#aeMenu') and p.get_attribute('#btnAbrirEm', 'aria-expanded') == 'false', 'o clique fora fecha')
+        p.focus('#btnAbrirEm'); p.keyboard.press('Enter')
+        foco = p.evaluate("() => document.activeElement && document.activeElement.textContent")
+        p.keyboard.press('ArrowDown'); p.keyboard.press('ArrowDown')
+        foco2 = p.evaluate("() => document.activeElement && document.activeElement.textContent")
+        ok(foco == 'Carteira de clientes' and foco2 == 'Obrigações fiscais', f'pelo teclado, o foco na primeira, e as setas andam ({foco!r}, {foco2!r})')
+        p.keyboard.press('Escape')
+        ok(p.is_hidden('#aeMenu') and p.evaluate("() => document.activeElement && document.activeElement.id") == 'btnAbrirEm', 'o Esc fecha, com o foco de volta no botão')
+        p.close()
+        for larg in (390, 360):
+            p = nova(largura=larg, altura=800)
+            p.goto(base + f'clientes/editar.html?id={PAD}')
+            p.wait_for_selector('#aeAbrir:not([hidden])', timeout=10000)
+            p.click('#btnAbrirEm')
+            cel = p.evaluate("() => { const r = document.getElementById('aeMenu').getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right), window.innerWidth, document.documentElement.scrollWidth]; }")
+            ok(cel[0] >= 0 and cel[1] <= cel[2] and cel[3] <= cel[2], f'a {larg} px, o menu cabe e a tela não rola de lado ({cel})')
+            if FOTOS and larg == 390: p.wait_for_timeout(300); p.screenshot(path=str(fotos / 'atalhos-ficha-celular.png'))
+            p.close()
 
         b.close()
     srv.shutdown()

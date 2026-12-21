@@ -3,7 +3,7 @@
 // título viram as telas do sistema, já na empresa e no mês da tarefa. Os dados são inventados.
 // Rodar com: node tests/atalhos-tarefa.test.mjs
 import { atalhosDaTarefa, atalhosEmComum, semOsComuns, htmlDosAtalhos, hrefDoAtalho, linksDaDescricao, driveDaDescricao,
-  normalizar, mesFiscal, mesDaTarefa, tituloSemEmpresa, TELAS, RAIZ, TELAS_NA_EMPRESA, telaNaEmpresa } from '../assets/js/atalhos-tarefa.js';
+  normalizar, mesFiscal, mesDaTarefa, tituloSemEmpresa, TELAS, RAIZ, TELAS_NA_EMPRESA, telaNaEmpresa, telasDaEmpresa } from '../assets/js/atalhos-tarefa.js';
 import { PAINEIS } from '../assets/js/modulos.js';
 import { existsSync } from 'node:fs';
 
@@ -232,6 +232,13 @@ console.log('As telas que abrem numa empresa (a busca geral):');
     chk(href + ': o endereço já na empresa', telaNaEmpresa(href, EMP) === href + '?' + TELAS_NA_EMPRESA[href] + '=' + EMP && existsSync(new URL('../' + href, import.meta.url)));
   }
   chk('a tela que não abre numa empresa e o id que não é um id: nada', telaNaEmpresa('fator-r.html', EMP) === null && telaNaEmpresa('financeiro-boletos.html', 'x') === null && telaNaEmpresa('financeiro-boletos.html', null) === null);
+  // o "Abrir em" da ficha: todas as telas, uma vez cada, por setor, com o nome e o endereço já na empresa
+  const g = telasDaEmpresa(EMP), todas = g.flatMap(x => x.telas);
+  chk('o "Abrir em": as 15 telas, uma vez cada', todas.length === Object.keys(TELAS_NA_EMPRESA).length && new Set(todas.map(t => t.href.split('?')[0])).size === todas.length
+    && Object.keys(TELAS_NA_EMPRESA).every(h => todas.some(t => t.href === telaNaEmpresa(h, EMP))), todas.map(t => t.href));
+  chk('o "Abrir em": por setor, com o nome do card (a Obrigações diz de quê)', g.map(x => x.grupo).join('|') === 'Comercial e financeiro|Fiscal|Integrações|Contábil|Departamento pessoal|Societário'
+    && todas.every(t => t.nome && !t.nome.endsWith('.html')) && todas.some(t => t.nome === 'Obrigações fiscais') && todas.some(t => t.nome === 'Carteira de clientes'), g);
+  chk('o "Abrir em" sem o id: nada', telasDaEmpresa(null).length === 0 && telasDaEmpresa('c9').length === 0);
 }
 
 if (falhas) { console.log('\n' + falhas + ' falha(s)'); process.exit(1); }

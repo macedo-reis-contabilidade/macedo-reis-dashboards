@@ -66,6 +66,21 @@
        nela, em todo o sistema, cada chip com o caminho pra tela dele; o vermelho e o amarelo são de estado */
     .rl-faixa { margin:0 0 16px; }
     .rl-faixa[hidden] { display:none; }
+    /* o "Abrir em" (21/12/2026): as telas desta empresa, já nela, por setor */
+    .ae-abrir { position:relative; }
+    .ae-abrir[hidden] { display:none; }
+    #btnAbrirEm svg { margin-left:2px; transition:transform .15s; }
+    #btnAbrirEm[aria-expanded="true"] svg { transform:rotate(180deg); }
+    .ae-menu { position:absolute; left:0; top:calc(100% + 6px); z-index:60; width:min(290px, calc(100vw - 32px)); max-height:min(70vh, 560px); overflow-y:auto;
+      background:var(--surface); border:1px solid var(--line); border-radius:12px; box-shadow:0 14px 34px rgba(0,0,0,.32); padding:6px; display:grid; gap:4px; }
+    .ae-menu[hidden] { display:none; }
+    .ae-g { display:grid; gap:1px; }
+    .ae-g + .ae-g { border-top:1px solid var(--line); padding-top:4px; }
+    .ae-gt { font-size:12px; font-weight:600; color:var(--text-dim); padding:6px 10px 2px; }
+    .ae-l { display:block; padding:6px 10px; border-radius:8px; color:var(--text); text-decoration:none; font-size:14px; }
+    .ae-l:hover { background:var(--surface-2); }
+    .ae-l:focus-visible { background:var(--surface-2); outline:2px solid var(--brand-light); outline-offset:-2px; }
+    @media (prefers-reduced-motion: reduce) { #btnAbrirEm svg { transition:none; } }
     .rl-lista { list-style:none; margin:0; padding:0; display:flex; flex-wrap:wrap; gap:8px; }
     .rl-lista > li { min-width:0; max-width:100%; }
     .rl-chip { display:inline-flex; align-items:center; gap:7px; max-width:100%; padding:5px 12px 5px 10px; border-radius:999px; border:1px solid var(--line); background:var(--fill-1); color:var(--text); font:inherit; font-size:13px; line-height:1.35; text-decoration:none; text-align:left; }
@@ -169,6 +184,13 @@
               <p id="pageSub"></p>
             </div>
             <div class="page-header-actions">
+              <!-- o "Abrir em" (21/12/2026): as telas desta empresa, já nela (assets/js/atalhos-tarefa.js, telasDaEmpresa) -->
+              <div class="ae-abrir" id="aeAbrir" hidden>
+                <button type="button" class="btn btn-ghost" id="btnAbrirEm" aria-expanded="false" aria-controls="aeMenu">Abrir em
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <div class="ae-menu" id="aeMenu" hidden></div>
+              </div>
               <button class="btn btn-danger" id="btnExcluir">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/>
@@ -854,6 +876,7 @@
     import { carregarReceita, htmlDaReceita } from '../assets/js/receita-ficha.js';
     import { carregarDominio, htmlDoDominio } from '../assets/js/dominio-ficha.js';
     import { lerRelance, chipsDoRelance, htmlDoRelance } from '../assets/js/ficha-relance.js';   // a empresa num relance (20/12/2026)
+    import { telasDaEmpresa, RAIZ as RAIZ_DO_SITE } from '../assets/js/atalhos-tarefa.js';   // o "Abrir em" (21/12/2026)
     import { precisaDeSocios, lerQsaDaReceita, textoDoErroDaReceita } from '../assets/js/cadastro-faltas.js';   // os sócios da Receita (20/12/2026)
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from '../assets/js/leitura-falha.js';   // a leitura que falha (20/12/2026, a regra 2f)
     import { erroEmPortugues, erroDaFuncao } from '../assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026)
@@ -1725,6 +1748,7 @@
       document.title = `${displayName} — Macedo & Reis`;
       // a ficha aberta entra nos recentes do Painel central, com o nome da empresa (15/12/2026, assets/js/recentes.js)
       import('../assets/js/recentes.js').then(async m => m.registrarFicha(usuarioEmail || (await getCurrentUser())?.email, clienteId, cliente.nome_fantasia || cliente.nome_principal)).catch(() => {});
+      montarAbrirEm();
 
       document.getElementById('nome_principal').value = cliente.nome_principal || '';
       document.getElementById('lblNome').innerHTML = (cliente.tipo_pessoa === 'PJ' ? 'Razão social' : 'Nome completo') + '<span class="required-mark">*</span>';
@@ -3310,6 +3334,34 @@
       pintarContagem(a.count, b.count || 0);
       return { abertas: a.count, atrasadas: b.count || 0 };
     }
+
+    // o "Abrir em" (21/12/2026, o pedido do Samuel dos atalhos: "é sobre o sistema ser inteligente e gerar atalhos pra
+    // gente"): as telas desta empresa, por setor, cada uma já nela (telasDaEmpresa de atalhos-tarefa.js). Links de verdade
+    // (o Ctrl+clique abre noutra aba); o botão abre e fecha, o Esc e o clique fora fecham, as setas andam pelas telas
+    const aeAbrir = document.getElementById('aeAbrir'), aeMenu = document.getElementById('aeMenu'), btnAbrirEm = document.getElementById('btnAbrirEm');
+    function montarAbrirEm(){
+      const grupos = telasDaEmpresa(clienteId);
+      aeMenu.innerHTML = grupos.map(g => '<div class="ae-g" role="group" aria-label="' + escH(g.grupo) + '"><div class="ae-gt" aria-hidden="true">' + escH(g.grupo) + '</div>'
+        + g.telas.map(t => '<a class="ae-l" href="' + escH(new URL(t.href, RAIZ_DO_SITE).href) + '">' + escH(t.nome) + '</a>').join('') + '</div>').join('');
+      aeAbrir.hidden = !grupos.length;
+    }
+    function mostrarAbrirEm(abrir, focar = false){
+      aeMenu.hidden = !abrir;
+      btnAbrirEm.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+      if (abrir && focar) { const a = aeMenu.querySelector('.ae-l'); if (a) a.focus(); }
+    }
+    btnAbrirEm.addEventListener('click', ev => mostrarAbrirEm(aeMenu.hidden, ev.detail === 0));   // pelo teclado (detail 0), o foco vai pra primeira tela
+    document.addEventListener('click', ev => { if (!aeMenu.hidden && !aeAbrir.contains(ev.target)) mostrarAbrirEm(false); });
+    aeAbrir.addEventListener('focusout', ev => { if (!aeMenu.hidden && ev.relatedTarget && !aeAbrir.contains(ev.relatedTarget)) mostrarAbrirEm(false); });
+    aeAbrir.addEventListener('keydown', ev => {
+      if (aeMenu.hidden) return;
+      if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); mostrarAbrirEm(false); btnAbrirEm.focus(); return; }
+      if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return;
+      const links = [...aeMenu.querySelectorAll('.ae-l')];
+      const i = links.indexOf(document.activeElement);
+      const j = ev.key === 'ArrowDown' ? (i < 0 ? 0 : Math.min(i + 1, links.length - 1)) : (i <= 0 ? 0 : i - 1);
+      if (links[j]) { ev.preventDefault(); links[j].focus(); }
+    });
 
     // a empresa num relance (20/12/2026, assets/js/ficha-relance.js): a faixa do alto, com o que pede atenção nela em
     // todo o sistema. Só lê; a fonte que falha não vira "nada" (a faixa diz o que não veio, com o Tentar de novo)

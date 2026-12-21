@@ -64,6 +64,24 @@ export function telaNaEmpresa(href, id){
   return param && ehId(id) ? href + consulta({ [param]: id }) : null;
 }
 
+// as telas da empresa, por setor: o "Abrir em" da ficha da empresa (21/12/2026). O nome é o do card no painel
+// (modulos.js), menos a Obrigações, que na ficha diz de quê; o endereço, já na empresa
+const GRUPOS_DA_EMPRESA = [
+  ['Comercial e financeiro', ['comercial-carteira.html', 'financeiro-boletos.html']],
+  ['Fiscal', ['fiscal-obrigacoes.html', 'fiscal-nfse-tomadas.html', 'fiscal-nfse-prestadas.html', 'fiscal-comparativo.html']],
+  ['Integrações', ['integracao-receita.html', 'integracao-dominio.html']],
+  ['Contábil', ['contabil-controle.html']],
+  ['Departamento pessoal', ['dp-folha.html', 'dp-decimo-terceiro.html', 'dp-ferias.html', 'dp-jornada.html']],
+  ['Societário', ['societario-alvaras.html', 'societario-certificados.html']],
+];
+const NOME_NA_FICHA = { 'fiscal-obrigacoes.html': 'Obrigações fiscais' };
+export function telasDaEmpresa(id){
+  if (!ehId(id)) return [];
+  return GRUPOS_DA_EMPRESA.map(([grupo, hrefs]) => ({
+    grupo, telas: hrefs.map(h => ({ href: telaNaEmpresa(h, id), nome: NOME_NA_FICHA[h] || nomeDaPagina(h) || h })),
+  }));
+}
+
 // a ordem na tarefa: o que é dela (o alvará, a admissão, a proposta, o link da descrição) vem antes; depois a tela que o
 // título nomeia; as guias da obrigação; o documento do Drive; a tela que o título sugere; por último, a transição
 const ORDEM = { dela: 0, descricao: 1, nomeia: 2, guias: 3, drive: 4, sugere: 5, transicao: 6 };
