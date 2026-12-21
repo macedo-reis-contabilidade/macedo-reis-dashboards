@@ -77,3 +77,15 @@ Commit só deste arquivo (o registro preenchido) e `git push origin fila-21-12-p
 ## Registro de progresso
 | Data | Item | O que aconteceu |
 |---|---|---|
+| 21/12/2026 | 1 | Fila achada pelo plantão das 20h25. O ramo saiu da `main` (0ff750b). `tests/ponte-parcelas.test.py` (os casos de 1 a 10; o 10 é "a guia já emitida no mês: o \"não há\" das outras modalidades não é \"sem parcelamento\""), `tests/ponte-receita.test.py` e `tests/ponte.test.py`: "Tudo certo." nos três. |
+| 21/12/2026 | 2 | Instalada às 20h29, antes das 8h20 de 22/12, com código 0. A última linha do instalador: "py -3 -m ponte rodar --sem-enviar" (o lembrete de antes da primeira rodada). `ponte\receita\__init__.py` com `VERSAO = '0.5.3'`, `ponte\__init__.py` com `VERSAO = '0.11.1'`, e os 71 arquivos `.py` e `.sql` da cópia iguais aos da `main`. As tarefas como antes: a "Ponte Domínio" todo dia às 07:00, a "Ponte Domínio (pedidos)" de 5 em 5 minutos e a "Ponte Receita" de segunda a sexta às 08:30. |
+| 21/12/2026 | 3 | Das 20h29min37 às 20h29min44, **código 0**, nenhuma tarefa rodando antes. **O esperado**: nenhuma linha `[AVISO]`, nenhum `aviso sem_parcelamento` e "1 empresa(s) consultada(s): 0 guia(s) emitida(s), 0 aviso(s), 3 chamada(s)". O `parcelas.json` ficou como estava (o mesmo hash, a última mudança às 17h13min54). As linhas estão embaixo da tabela. |
+| 21/12/2026 | 4 | Commit só deste arquivo e push do ramo. |
+
+### As linhas da conferência (item 3)
+```
+20:29:38 receita: parcelamentos — ponte 0.5.3, produção, 21/12/2026 — sem enviar
+20:29:39 receita: parcelamentos — 1 empresa(s) na lista
+20:29:43 receita: parcelamentos — 1 empresa(s) consultada(s): 0 guia(s) emitida(s), 0 aviso(s), 3 chamada(s)
+20:29:43 receita: parcelamentos — --sem-enviar: nada foi mandado nem lembrado
+```
