@@ -99,3 +99,50 @@ Commit só deste arquivo (o registro preenchido) e `git push origin fila-21-12-p
 ## Registro de progresso
 | Data | Item | O que aconteceu |
 |---|---|---|
+| 21/12/2026 | 1 | Fila achada pelo plantão das 17h08. O ramo saiu da `main` (ed64330). `tests/ponte-receita.test.py`, `tests/ponte-parcelas.test.py` (os casos de 1 a 8) e `tests/ponte.test.py`: "Tudo certo." nos três. |
+| 21/12/2026 | 2 | Instalada às 17h13, código 0. A última linha do instalador: "py -3 -m ponte rodar --sem-enviar" (o lembrete de antes da primeira rodada). `ponte\receita\__init__.py` com `VERSAO = '0.5.0'`, `ponte\__init__.py` com `VERSAO = '0.11.1'`, `ponte\receita\parcelas.py` no lugar, e os 71 arquivos `.py` e `.sql` da cópia iguais aos da `main`. As tarefas como antes: a "Ponte Domínio" todo dia às 07:00, a "Ponte Domínio (pedidos)" de 5 em 5 minutos e a "Ponte Receita" de segunda a sexta às 08:30. |
+| 21/12/2026 | 3 | Das 17h13min19 às 17h13min34, **código 0**: "2 empresa(s) consultada(s): **8 guia(s) emitida(s)**, 7 aviso(s), 16 chamada(s)". Nenhuma linha de erro. As linhas inteiras estão embaixo da tabela. |
+| 21/12/2026 | 4 | Das 17h13min41 às 17h13min54, **código 0**: a função já está publicada. "1 empresa(s) na lista"; "1 empresa(s) consultada(s): **1 guia(s) emitida(s)**, 0 aviso(s), 5 chamada(s)" (a parcela 2026-12 do PARCSN, PDF de 158 KB); "**1 pacote(s) no sistema**", nenhum esperando. **Uma linha de aviso, pra olhar**: "(simples): PARCSN-ESP: a resposta veio sem a lista das parcelas; PERTSN: a resposta veio sem a lista das parcelas; RELPSN: a resposta veio sem a lista das parcelas" (a nota 1, embaixo). Conferir no sistema se o link da guia chegou ao andamento da tarefa do mês. |
+| 21/12/2026 | 5 | Commit só deste arquivo e push do ramo. |
+
+### As linhas da demonstração (item 3)
+```
+17:13:19 receita: parcelamentos — ponte 0.5.0, ambiente de demonstração do Serpro, 21/12/2026 — sem enviar
+17:13:19 receita: parcelamentos — 2 empresa(s) na lista
+17:13:27 receita: parcelamentos — 00000000000000: a guia da parcela 2023-10 do PARCSN foi emitida (R$ 441,83)
+17:13:27 receita: parcelamentos — 00000000000000: a guia da parcela 2023-10 do PARCSN-ESP foi emitida (R$ 3.469,73)
+17:13:27 receita: parcelamentos — 00000000000000: a guia da parcela 2023-10 do PERTSN foi emitida (R$ 429,71)
+17:13:27 receita: parcelamentos — 00000000000000: a guia da parcela 2023-10 do RELPSN foi emitida (R$ 788,26)
+17:13:34 receita: parcelamentos — 00000000000000: a guia da parcela 2023-10 do PARCMEI foi emitida (R$ 53,81)
+17:13:34 receita: parcelamentos — 00000000000000: a guia da parcela 2023-01 do PARCMEI-ESP foi emitida (R$ 16,14)
+17:13:34 receita: parcelamentos — 00000000000000: a guia da parcela 2023-06 do PERTMEI foi emitida (R$ 68,13)
+17:13:34 receita: parcelamentos — 00000000000000: a guia da parcela 2023-10 do RELPMEI foi emitida (R$ 59,48)
+17:13:34 receita: parcelamentos — 2 empresa(s) consultada(s): 8 guia(s) emitida(s), 7 aviso(s), 16 chamada(s)
+17:13:34 receita: parcelamentos —   00000000000000|mei: PARCMEI 2023-10, PDF de 134 KB
+17:13:34 receita: parcelamentos —   00000000000000|mei: PARCMEI-ESP 2023-01, PDF de 134 KB
+17:13:34 receita: parcelamentos —   00000000000000|mei: PERTMEI 2023-06, PDF de 133 KB
+17:13:34 receita: parcelamentos —   00000000000000|mei: RELPMEI 2023-10, PDF de 134 KB
+17:13:34 receita: parcelamentos —   00000000000000|mei: aviso em_atraso (PARCMEI) 2023-04, 2023-05, 2023-06, 2023-07, 2023-08, 2023-09
+17:13:34 receita: parcelamentos —   00000000000000|mei: aviso em_atraso (PARCMEI-ESP) 2022-03, 2022-04, 2022-05, 2022-06, 2022-07, 2022-08, 2022-09, 2022-10, 2022-11, 2022-12
+17:13:34 receita: parcelamentos —   00000000000000|mei: aviso em_atraso (RELPMEI) 2023-04, 2023-05, 2023-06, 2023-07, 2023-08, 2023-09
+17:13:34 receita: parcelamentos —   00000000000000|simples: PARCSN 2023-10, PDF de 159 KB
+17:13:34 receita: parcelamentos —   00000000000000|simples: PARCSN-ESP 2023-10, PDF de 160 KB
+17:13:34 receita: parcelamentos —   00000000000000|simples: PERTSN 2023-10, PDF de 134 KB
+17:13:34 receita: parcelamentos —   00000000000000|simples: RELPSN 2023-10, PDF de 135 KB
+17:13:34 receita: parcelamentos —   00000000000000|simples: aviso em_atraso (PARCSN) 2023-04, 2023-05, 2023-06, 2023-07, 2023-08, 2023-09
+17:13:34 receita: parcelamentos —   00000000000000|simples: aviso em_atraso (PARCSN-ESP) 2022-11, 2022-12, 2023-01, 2023-02, 2023-03, 2023-04, 2023-05, 2023-06, 2023-07, 2023-08, 2023-09
+17:13:34 receita: parcelamentos —   00000000000000|simples: aviso em_atraso (PERTSN) 2020-10, 2020-11, 2020-12, 2021-01, 2021-02, 2021-03, 2021-04, 2021-05, 2021-06, 2021-07, 2021-08, 2021-09, 2021-10, 2021-11, 2021-12, 2022-01, 2022-02, 2022-03, 2022-04, 2022-05, 2022-06, 2022-07, 2022-08, 2022-09, 2022-10, 2022-11, 2022-12, 2023-01, 2023-02, 2023-03, 2023-04, 2023-05, 2023-06, 2023-07, 2023-08, 2023-09
+17:13:34 receita: parcelamentos —   00000000000000|simples: aviso em_atraso (RELPSN) 2023-08, 2023-09
+17:13:34 receita: parcelamentos — --sem-enviar: nada foi mandado nem lembrado
+```
+
+### Notas do item 4
+1. **As modalidades sem parcelamento, na produção, vêm num formato que a ponte lê como erro.** As três que a empresa não
+   tem responderam sem mensagem conhecida e sem a `listaParcelas`, e o `ler_lista` devolve "erro" (o esperado era
+   "nenhum"). O log não guarda a resposta, então falta saber o que ela traz. Pelo código (lido, não testado), enquanto
+   for assim: a `descoberta` não fecha, e a empresa tem as quatro modalidades consultadas todo mês; no mês, as três
+   voltam a ser perguntadas em cada rodada, até 3 dias com erro (3 chamadas pagas por dia, por empresa), e aí o log diz
+   "a guia desta empresa fica pra mão neste mês", **mesmo com a guia já emitida e no sistema**. A empresa sem nenhum
+   parcelamento não ganha o aviso `sem_parcelamento`. A rodada das 8h30 de 22/12 passa pela lista inteira.
+2. O Python avisou, ao abrir um dos certificados: "PKCS#12 bundle could not be parsed as DER, falling back to parsing as
+   BER. In the future, this may become an exception". Hoje funciona; uma versão nova da biblioteca pode recusar.
