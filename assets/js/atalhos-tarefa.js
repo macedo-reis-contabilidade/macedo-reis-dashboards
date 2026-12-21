@@ -49,6 +49,21 @@ export const TELAS = {
   transicao: 'Transição', ficha: 'Ficha', mei: 'Pedido de MEI', drive: 'Drive',
 };
 
+// as telas que abrem já numa empresa pelo endereço, com o nome do parâmetro de cada uma (a mesma das regras abaixo: o
+// teste confere). A busca geral usa: "padaria boletos" abre os Boletos já na padaria (21/12/2026)
+export const TELAS_NA_EMPRESA = {
+  'comercial-carteira.html': 'cliente', 'financeiro-boletos.html': 'empresa', 'fiscal-obrigacoes.html': 'cliente',
+  'societario-alvaras.html': 'empresa', 'societario-certificados.html': 'empresa', 'integracao-dominio.html': 'empresa',
+  'integracao-receita.html': 'empresa', 'contabil-controle.html': 'empresa', 'fiscal-nfse-tomadas.html': 'empresa',
+  'fiscal-nfse-prestadas.html': 'empresa', 'fiscal-comparativo.html': 'cliente', 'dp-folha.html': 'cliente',
+  'dp-decimo-terceiro.html': 'empresa', 'dp-ferias.html': 'empresa', 'dp-jornada.html': 'empresa',
+};
+// o endereço de uma dessas telas já na empresa (null pra tela que não abre numa empresa, ou sem o id)
+export function telaNaEmpresa(href, id){
+  const param = TELAS_NA_EMPRESA[href];
+  return param && ehId(id) ? href + consulta({ [param]: id }) : null;
+}
+
 // a ordem na tarefa: o que é dela (o alvará, a admissão, a proposta, o link da descrição) vem antes; depois a tela que o
 // título nomeia; as guias da obrigação; o documento do Drive; a tela que o título sugere; por último, a transição
 const ORDEM = { dela: 0, descricao: 1, nomeia: 2, guias: 3, drive: 4, sugere: 5, transicao: 6 };

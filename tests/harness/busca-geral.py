@@ -11,6 +11,9 @@ Confere:
   2. digitar: os Boletos primeiro, marcados; a seta pra baixo anda; o Enter abre a tela marcada;
   3. na tela nova, o botão abre a busca com as abertas por último (o Painel central, sem a tela de agora, com a hora);
   4. uma empresa pelo nome (o nome com HTML entra como texto) e pelo CNPJ; o clique abre a ficha dela;
+ 4c. a empresa e a tela juntas (21/12/2026): "padaria boletos" põe em primeiro "Boletos · <a empresa>", marcada, com o
+     nome como texto, e o Enter abre os Boletos já nela (?empresa=); "13 padaria", o 13º salário nela; a empresa ou a
+     tela sozinha, sem a linha;
   5. o Esc fecha e o foco volta pro botão; o Esc com o foco fora do campo (o do janelas.js) e o clique fora também
      fecham; o Ctrl+K com a busca aberta fecha;
   6. o cadastro que não lê: as telas seguem, com o aviso;
@@ -153,6 +156,32 @@ def main():
         with p.expect_navigation(timeout=8000):
             p.click('#buLista .bu-op')
         ok(f'clientes/editar.html?id={ID}' in p.url, 'o clique abre a ficha da empresa')
+        p.close(); cx.close()
+
+        print('4c. A empresa e a tela juntas')
+        cx = contexto(b, erros=erros)
+        p = abrir(cx, base, 'index.html')
+        p.click('.tb-busca'); p.wait_for_timeout(150)
+        digitar(p, 'padaria boletos')
+        p.wait_for_function("() => [...document.querySelectorAll('#buLista .bu-gt')].some(e => e.textContent === 'Na empresa')", timeout=5000)
+        o = opcoes(p)
+        ok(grupos(p)[:1] == ['Na empresa'] and o and o[0][0] == 'Boletos · <img src=x onerror="window.__pego=1"> PADARIA DO TESTE LTDA' and o[0][2] == 'true'
+           and o[0][3].lstrip('/') == f'financeiro-boletos.html?empresa={ID}', f'"padaria boletos": os Boletos já na empresa, em primeiro e marcados ({grupos(p)[:2]}, {o[:1]})')
+        ok(o and o[0][1].startswith('já na empresa · ') and '12.345.678/0001-90' in o[0][1], f'embaixo, a empresa com o CNPJ ({o[0][1] if o else None!r})')
+        ok(p.evaluate('() => window.__pego === undefined && !document.querySelector("#buLista img")'), 'o nome da empresa entra como texto')
+        digitar(p, '13 padaria')
+        o = opcoes(p)
+        ok(o and o[0][0].startswith('13º salário · ') and o[0][3].lstrip('/') == f'dp-decimo-terceiro.html?empresa={ID}', f'"13 padaria": o 13º salário nela ({o[:1]})')
+        digitar(p, 'padaria')
+        ok('Na empresa' not in grupos(p) and 'Empresas' in grupos(p), f'a empresa sozinha: a ficha, sem a linha ({grupos(p)})')
+        digitar(p, 'boletos')
+        ok('Na empresa' not in grupos(p) and grupos(p)[:1] == ['Telas'], f'a tela sozinha: a tela, sem a linha ({grupos(p)})')
+        digitar(p, 'padaria boletos')
+        p.wait_for_timeout(100)
+        with p.expect_navigation(timeout=8000):
+            p.keyboard.press('Enter')
+        p.wait_for_selector('.topbar-actions .tb-busca', timeout=8000)
+        ok(p.url.endswith(f'financeiro-boletos.html?empresa={ID}'), f'o Enter abre os Boletos já na empresa ({p.url.split("/")[-1]})')
         p.close(); cx.close()
 
         print('5. Fechar')

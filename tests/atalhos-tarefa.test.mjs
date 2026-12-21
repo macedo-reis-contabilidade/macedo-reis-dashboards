@@ -3,7 +3,7 @@
 // título viram as telas do sistema, já na empresa e no mês da tarefa. Os dados são inventados.
 // Rodar com: node tests/atalhos-tarefa.test.mjs
 import { atalhosDaTarefa, atalhosEmComum, semOsComuns, htmlDosAtalhos, hrefDoAtalho, linksDaDescricao, driveDaDescricao,
-  normalizar, mesFiscal, mesDaTarefa, tituloSemEmpresa, TELAS, RAIZ } from '../assets/js/atalhos-tarefa.js';
+  normalizar, mesFiscal, mesDaTarefa, tituloSemEmpresa, TELAS, RAIZ, TELAS_NA_EMPRESA, telaNaEmpresa } from '../assets/js/atalhos-tarefa.js';
 import { PAINEIS } from '../assets/js/modulos.js';
 import { existsSync } from 'node:fs';
 
@@ -215,6 +215,23 @@ console.log('As telas existem e os meses:');
   chk('a competência fiscal vira o mês', mesFiscal({ competencia_fiscal: '11/2026' }) === '2026-11' && mesFiscal({ competencia_fiscal: '13/2026' }) === null && mesFiscal({}) === null);
   chk('o mês da tarefa só no formato', mesDaTarefa({ competencia: '2026-12' }) === '2026-12' && mesDaTarefa({ competencia: '2026-1' }) === null);
   chk('o normalizar: sem acento, o º e o ª', normalizar('13º SALÁRIO, 1ª reunião') === '13o salario, 1a reuniao');
+}
+
+console.log('As telas que abrem numa empresa (a busca geral):');
+{
+  // cada tela da lista: o parâmetro é o mesmo que a regra da tarefa usa (o título que a nomeia, com a empresa)
+  const pelosTitulos = { 'comercial-carteira.html': 'Carteira', 'financeiro-boletos.html': 'boletos', 'fiscal-obrigacoes.html': 'obrigações fiscais',
+    'societario-alvaras.html': 'alvará', 'societario-certificados.html': 'certificado', 'integracao-dominio.html': 'Domínio', 'integracao-receita.html': 'procuração',
+    'contabil-controle.html': 'contabilidade', 'fiscal-nfse-tomadas.html': 'NFS-e tomadas', 'fiscal-nfse-prestadas.html': 'NFS-e prestadas',
+    'fiscal-comparativo.html': 'comparativo', 'dp-folha.html': 'frios', 'dp-decimo-terceiro.html': '13º salário', 'dp-ferias.html': 'férias', 'dp-jornada.html': 'escala' };
+  chk('as mesmas telas', Object.keys(pelosTitulos).sort().join() === Object.keys(TELAS_NA_EMPRESA).sort().join(), Object.keys(TELAS_NA_EMPRESA));
+  for (const [href, tit] of Object.entries(pelosTitulos)) {
+    const a = atalhosDaTarefa(tarefa({ titulo: tit, setor: 'comercial' })).find(x => x.caminho.split('?')[0] === href);
+    const param = a && (/[?&](cliente|empresa)=/.exec(a.caminho) || [])[1];
+    chk(href + ': o parâmetro da regra é o da lista (' + TELAS_NA_EMPRESA[href] + ')', param === TELAS_NA_EMPRESA[href], a && a.caminho);
+    chk(href + ': o endereço já na empresa', telaNaEmpresa(href, EMP) === href + '?' + TELAS_NA_EMPRESA[href] + '=' + EMP && existsSync(new URL('../' + href, import.meta.url)));
+  }
+  chk('a tela que não abre numa empresa e o id que não é um id: nada', telaNaEmpresa('fator-r.html', EMP) === null && telaNaEmpresa('financeiro-boletos.html', 'x') === null && telaNaEmpresa('financeiro-boletos.html', null) === null);
 }
 
 if (falhas) { console.log('\n' + falhas + ' falha(s)'); process.exit(1); }

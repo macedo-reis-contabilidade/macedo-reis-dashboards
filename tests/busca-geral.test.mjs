@@ -5,7 +5,8 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { catalogoDeTelas, acharTelas, recentesDaBusca, normalizar, TELAS_DO_PAINEL, PALAVRAS, ACOES, acharAcoes, setorDaPagina, textoDoCriado, acaoDeFixar, fixasDaBusca,
   acharTarefas, linhaDaTarefa, textoDoPrazo, hojeEmBrasilia, MIN_TAREFA, anotarDaBusca, textoDoDia, linhaDoAnotar, textoDoAnotado, MIN_PALAVRAS_ANOTAR,
-  perguntaDaBusca, linhaDaPergunta } from '../assets/js/busca-geral.js';
+  perguntaDaBusca, linhaDaPergunta, acharNaEmpresa } from '../assets/js/busca-geral.js';
+import { TELAS_NA_EMPRESA } from '../assets/js/atalhos-tarefa.js';
 import { PAINEIS } from '../assets/js/modulos.js';
 
 const RAIZ = new URL('../', import.meta.url);
@@ -182,6 +183,36 @@ const lp = linhaDaPergunta({ pergunta: 'quais boletos vencem amanhã?' });
 chk('a linha', lp.acao === 'perguntar' && lp.nome === 'Perguntar ao assistente: quais boletos vencem amanhã?' && lp.det === 'ele lê o sistema e responde no balão do canto', lp);
 chk('a pergunta comprida, cortada na linha', linhaDaPergunta({ pergunta: 'q'.repeat(90) }).nome.endsWith('q'.repeat(80) + '…'));
 chk('a ação: "assistente" e "perguntar"', ids(acharAcoes('assistente')) === 'assistente' && ids(acharAcoes('perguntar')) === 'assistente' && ids(acharAcoes('ia')) === 'assistente');
+
+console.log('a empresa e a tela juntas (21/12/2026)');
+{
+  const ID = n => '11111111-2222-4333-8444-' + String(n).padStart(12, '0');
+  const lista = [
+    { id: ID(1), nome_principal: 'PADARIA DE TESTE LTDA', nome_fantasia: 'PÃO BOM', documento: '00000000000101', status: 'ativo' },
+    { id: ID(2), nome_principal: 'OFICINA DE TESTE LTDA', nome_fantasia: null, documento: '00000000000102', status: 'ativo' },
+    { id: ID(3), nome_principal: 'COMERCIO DE BOLETOS LTDA', nome_fantasia: null, documento: '00000000000103', status: 'ativo' },
+    { id: ID(4), nome_principal: 'PADARIA DA SERRA LTDA', nome_fantasia: null, documento: '00000000000104', status: 'ativo' },
+  ];
+  const nc = new Set([ID(4)]);
+  const ver = q => acharNaEmpresa(cat, lista, q, { naCarteira: nc }).map(a => a.t.href + ' ' + a.c.id.slice(-1) + ' ' + a.href);
+  chk('toda tela que abre numa empresa está na busca', Object.keys(TELAS_NA_EMPRESA).every(h => porHref.has(h)), Object.keys(TELAS_NA_EMPRESA).filter(h => !porHref.has(h)));
+  chk('"padaria boletos": os Boletos já em cada padaria, a da carteira primeiro', JSON.stringify(ver('padaria boletos')) === JSON.stringify([
+    'financeiro-boletos.html 4 financeiro-boletos.html?empresa=' + ID(4), 'financeiro-boletos.html 1 financeiro-boletos.html?empresa=' + ID(1)]), ver('padaria boletos'));
+  chk('a ordem das palavras não importa', JSON.stringify(ver('boletos padaria')) === JSON.stringify(ver('padaria boletos')));
+  chk('pelo fantasia e pelas palavras a mais da tela ("inter" é dos Boletos)', ver('pao bom inter').join() === 'financeiro-boletos.html 1 financeiro-boletos.html?empresa=' + ID(1), ver('pao bom inter'));
+  chk('o parâmetro de cada tela (a Carteira é ?cliente=)', ver('oficina carteira').join() === 'comercial-carteira.html 2 comercial-carteira.html?cliente=' + ID(2), ver('oficina carteira'));
+  chk('a palavra das duas telas ("nfse"): as duas', ver('oficina nfse').map(x => x.split(' ')[0]).join() === 'fiscal-nfse-tomadas.html,fiscal-nfse-prestadas.html', ver('oficina nfse'));
+  chk('o número curto da tela ("13")', ver('oficina 13').join() === 'dp-decimo-terceiro.html 2 dp-decimo-terceiro.html?empresa=' + ID(2), ver('oficina 13'));
+  chk('pelo CNPJ', ver('00000000000102 receita').join() === 'integracao-receita.html 2 integracao-receita.html?empresa=' + ID(2), ver('00000000000102 receita'));
+  chk('a palavra que liga não é tela ("padaria de teste" não é o 13º nem o Domínio)', !ver('padaria de teste').length && !ver('padaria das').length, ver('padaria de teste'));
+  chk('o painel não é tela ("fiscal" é o painel de muitas)', !ver('oficina fiscal').length, ver('oficina fiscal'));
+  chk('a empresa sozinha, a tela sozinha ou sem empresa que bata: nada', !ver('padaria').length && !ver('boletos').length && !ver('boletos xyzabc').length);
+  chk('a tela que não abre numa empresa não entra', !ver('oficina fator').length && !ver('oficina agenda').length, ver('oficina fator'));
+  chk('o nome da empresa com a palavra da tela também acha', ver('comercio boletos').join() === 'financeiro-boletos.html 3 financeiro-boletos.html?empresa=' + ID(3), ver('comercio boletos'));
+  chk('sem o cadastro, nada', !acharNaEmpresa(cat, [], 'padaria boletos').length && !acharNaEmpresa(cat, null, 'padaria boletos').length);
+  const muitas = Array.from({ length: 9 }, (_, i) => ({ id: ID(20 + i), nome_principal: 'LOJA ' + i + ' LTDA', documento: '0000000000020' + i, status: 'ativo' }));
+  chk('até 3 empresas por tela e 6 no todo', acharNaEmpresa(cat, muitas, 'loja boletos').length === 3 && acharNaEmpresa(cat, muitas, 'loja nfse').length === 6);
+}
 
 console.log(falhas ? `\n${falhas} FALHA(S)` : '\nTudo certo.');
 process.exit(falhas ? 1 : 0);
