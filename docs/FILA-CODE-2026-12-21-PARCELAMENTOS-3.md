@@ -72,3 +72,32 @@ Commit só deste arquivo (o registro preenchido) e `git push origin fila-21-12-p
 ## Registro de progresso
 | Data | Item | O que aconteceu |
 |---|---|---|
+| 21/12/2026 | 1 | Fila achada pelo plantão das 19h25. O ramo saiu da `main` (8dfa5f6). `tests/ponte-parcelas.test.py` (os casos de 1 a 9; o 9 é "a modalidade que a empresa não tem (o nome no meio da frase, ou a resposta vazia)"), `tests/ponte-receita.test.py` e `tests/ponte.test.py`: "Tudo certo." nos três. |
+| 21/12/2026 | 2 | Instalada às 19h29, código 0. A última linha do instalador: "py -3 -m ponte rodar --sem-enviar" (o lembrete de antes da primeira rodada). `ponte\receita\__init__.py` com `VERSAO = '0.5.2'`, `ponte\__init__.py` com `VERSAO = '0.11.1'`, e os 71 arquivos `.py` e `.sql` da cópia iguais aos da `main`. As tarefas como antes: a "Ponte Domínio" todo dia às 07:00, a "Ponte Domínio (pedidos)" de 5 em 5 minutos e a "Ponte Receita" de segunda a sexta às 08:30. |
+| 21/12/2026 | 3 | Das 19h29min37 às 19h29min42, **código 0**, nenhuma tarefa rodando antes. O `parcelas.json` ficou como estava (o mesmo hash, a última mudança às 17h13min54). **Nenhuma linha `[AVISO]`**: a 0.5.2 leu as três modalidades como "sem parcelamento". **Mas veio 1 aviso, e não 0**: "1 empresa(s) consultada(s): 0 guia(s) emitida(s), **1 aviso(s)**, 3 chamada(s)" e "`<CNPJ>|simples: aviso sem_parcelamento`". A empresa tem o PARCSN, com a guia de 12/2026 emitida às 17h13. A nota, embaixo. |
+| 21/12/2026 | 4 | Commit só deste arquivo e push do ramo. |
+
+### As linhas da conferência (item 3), com o CNPJ trocado por `<CNPJ>`
+```
+19:29:37 receita: parcelamentos — ponte 0.5.2, produção, 21/12/2026 — sem enviar
+19:29:38 receita: parcelamentos — 1 empresa(s) na lista
+19:29:42 receita: parcelamentos — 1 empresa(s) consultada(s): 0 guia(s) emitida(s), 1 aviso(s), 3 chamada(s)
+19:29:42 receita: parcelamentos —   <CNPJ>|simples: aviso sem_parcelamento
+19:29:42 receita: parcelamentos — --sem-enviar: nada foi mandado nem lembrado
+```
+
+### Nota do item 3: o aviso "sem parcelamento" na empresa que tem
+Em `_empresa` (`ponte/receita/parcelas.py`), o `tipos` só tem as modalidades perguntadas nesta rodada. O PARCSN já
+estava resolvido no mês (a guia emitida) e não foi perguntado. As três perguntadas responderam "nenhum", e
+`if tipos and not ativas and not erros` virou verdadeiro com uma modalidade ativa conhecida (lido no código, não
+testado à parte). Foi isso que deu o `aviso('sem_parcelamento')` e o `e['fim'] = True`. Aqui, com o `--sem-enviar`,
+nada foi mandado nem gravado. **Numa rodada que manda** (a das 8h30 de amanhã, se a empresa ainda não estiver resolvida
+no mês), o aviso iria pro sistema. Pelo `textoDoAviso` de `supabase/functions/ponte/parcelas.js`, ele vira esta linha no
+andamento da tarefa do mês: "A Receita não mostra parcelamento … ativo pra empresa (o ordinário, o especial, o Pert e o
+Relp). Se ele acabou, desligue esta obrigação da empresa em Obrigações fiscais." Isso **contradiz a guia já posta na
+mesma tarefa**.
+
+A empresa já tem a guia do mês no `parcelas.json`. Pelo código, a rodada de amanhã a consulta de novo, porque o `fim`
+não fechou às 17h13 (as três deram erro). O conserto provável é contar como ativas também as modalidades já resolvidas
+no mês, ou as conhecidas em `e['modalidades']`, antes de concluir "sem parcelamento". Fica com o Claude da sessão do
+Samuel.
