@@ -151,7 +151,7 @@
     .ag-pessoa-txt { font-size:12px; font-weight:600; color:var(--text-muted); }
     .ag-quando { flex:none; font-size:12.5px; font-weight:600; color:var(--text-dim); white-space:nowrap; }
     .ag-card.feita .ag-card-titulo { color:var(--text-dim); text-decoration:line-through; text-decoration-color:var(--text-dim); }
-    .ag-card.arrastando { opacity:.45; }
+    .ag-card.arrastando, .ag-lote.arrastando { opacity:.45; }
     .setor-chip { display:inline-flex; align-items:center; height:24px; padding:0 10px; border-radius:999px; font-size:11.5px; font-weight:700; line-height:1; white-space:nowrap; border:none; }
     .setor-dot { display:inline-block; width:8px; height:8px; border-radius:50%; flex:0 0 auto; }
 
@@ -1699,6 +1699,7 @@
     const lotesAbertos = new Map();   // o abre e fecha que a pessoa escolheu, nesta tela
     const lotesInteiros = new Set();  // os que ela pediu pra ver inteiros ("Mostrar as outras")
     let lotesNaTela = new Map();
+    let focoNaTela = null;   // a unidade do "Comece por aqui" (a ordem arrastada não a tira do primeiro lugar)
     const registrarLote = u => { const id = 'agL' + (lotesNaTela.size + 1); lotesNaTela.set(id, u); return id; };
     const chaveDeAbrir = u => (u.feito ? 'f|' : '') + u.chave;
 
@@ -1711,7 +1712,7 @@
       const barra = pv && !pv.todas ? `<div class="ag-lote-prova"><span>✓ ${esc(pv.deTotal)}</span>`
         + `<button type="button" class="btn btn-ghost btn-sm" data-lote-provadas="${id}" aria-label="${escA(pv.acao + ': ' + tit)}">${IC.check}Concluir ${pv.m === 1 ? 'essa' : 'essas ' + pv.m}</button></div>` : '';
       return `<div class="ag-lote prio-${p}${aberto ? ' aberto' : ''}" data-lote="${id}">`
-        + `<div class="ag-card ag-lote-cab">`
+        + `<div class="ag-card ag-lote-cab" draggable="true">`
         + `<button type="button" class="ag-ck prio-${p}" data-lote-concluir="${id}" aria-label="${escA((n === 1 ? 'Concluir a que falta: ' : 'Concluir as ' + n + ' que faltam: ') + tit)}">${IC.check}</button>`
         + `<button type="button" class="ag-lote-t" data-lote-alternar="${id}" aria-expanded="${aberto}" aria-controls="${id}-itens">`
         + `<span class="ag-card-titulo">${esc(tit)}</span><span class="ag-tag">${esc(quantasDoLote(u, total))}</span>${u.atras ? `<span class="ag-chip st-atras">${esc(u.venceram)}</span>` : ''}${chipDoLote(pv, n)}${chipAvisoDoLote(u, n, 'ag-chip st-pend')}<span class="ag-lote-fim">${u.atras ? '' : `${segmentos(feitos, total)}<span class="ag-lote-prog">${feitos} de ${total}</span>`}${IC.chev}</span></button>`
@@ -1917,6 +1918,7 @@
       const tarefas = tarefasDoDia(d), rotinas = rotinasDoDia(d);
       const U = unidadesDoDia(tarefas);
       lotesNaTela = new Map();
+      focoNaTela = U.abertas[0] || null;
       let html = U.abertas.length ? secaoFoco(U.abertas[0]) : painelDoDia(e, tarefas, rotinas);
       if (rotinas.length) html += rotinasCelular(rotinas, d);
       if (U.abertas.length > 1) html += secaoResto(U.abertas.slice(1));
@@ -2611,30 +2613,52 @@
       }
     });
 
-    // arrastar: muda a ordem dentro da prioridade e, solta noutra prioridade, muda a prioridade (com o "Desfazer"); solta num
-    // dos dias da semana lá em cima (20/12/2026), muda o prazo (arrastarProDia) e a ordem da lista fica como estava
+    // arrastar: a linha e o grupo (pelo cabeçalho) mudam de lugar dentro da prioridade e, soltos noutra prioridade, mudam
+    // a prioridade (com o "Desfazer"); soltos num dos dias da semana lá em cima (20/12/2026), mudam o prazo — a linha na
+    // hora (arrastarProDia), o grupo pela janela de mudar o prazo de várias, como o "Passar pra amanhã" dele — e a ordem da
+    // lista fica como estava. Até 21/12/2026 só a linha se arrastava, e só passava por cima de outra linha: o grupo não
+    // saía do lugar, nem dava pra pôr uma linha antes ou depois dele (o Samuel: "quando tento trocar uma linha simples por
+    // uma com mais itens, a com itens não se move")
+    const UNIDADE = '.ag-lista[data-prio] > .ag-linha[data-taskid], .ag-lista[data-prio] > .ag-lote[data-lote]';
+    // as tarefas de uma linha ou de um grupo da lista (do grupo, todas as que faltam, não só as que estão à vista)
+    function idsDaUnidade(el){
+      if (el.matches('.ag-lote')) { const u = lotesNaTela.get(el.dataset.lote); return u ? u.abertas.map(t => String(t.id)) : []; }
+      return el.dataset.taskid ? [String(el.dataset.taskid)] : [];
+    }
     function ligarArrastar(){
       let arrastado = null;
-      document.querySelectorAll('.ag-linha[draggable="true"]').forEach(card => {
-        card.addEventListener('dragstart', e => {
-          arrastado = card; card.classList.add('arrastando');
-          comecarArrasto(card.dataset.taskid, document.getElementById('agSemana'), '.ag-wk[data-sddia]', 'sddia');
+      // el = o que muda de lugar na lista (a linha, ou o grupo inteiro); alca = onde se pega (a linha, ou o cabeçalho do grupo)
+      const pegar = (el, alca) => {
+        alca.addEventListener('dragstart', e => {
+          arrastado = el; el.classList.add('arrastando');
+          const u = el.matches('.ag-lote') ? lotesNaTela.get(el.dataset.lote) : null;
+          comecarArrasto(u ? { lote: u } : { id: el.dataset.taskid }, document.getElementById('agSemana'), '.ag-wk[data-sddia]', 'sddia');
           e.dataTransfer.effectAllowed = 'move';
-          try { e.dataTransfer.setData('text/plain', card.dataset.taskid); } catch (x) { /* alguns navegadores não deixam */ }
+          try { e.dataTransfer.setData('text/plain', idsDaUnidade(el).join(',')); } catch (x) { /* alguns navegadores não deixam */ }
         });
-        card.addEventListener('dragover', e => {
-          if (!arrastado || arrastado === card) return;
-          if (card.closest('#agAtras') || arrastado.closest('#agAtras')) return;   // as que ficaram pra trás só vão pra um dia
+        alca.addEventListener('dragend', () => {
+          el.classList.remove('arrastando');
+          const x = arrastado; arrastado = null;
+          if (acabarArrasto()) return;   // solta num dia: quem redesenha é quem muda o prazo
+          const lista = x && x.closest('#agResto .ag-lista[data-prio]');
+          if (lista) soltar(x, lista);
+        });
+      };
+      document.querySelectorAll('.ag-linha[draggable="true"]').forEach(card => pegar(card, card));
+      document.querySelectorAll('.ag-lote > .ag-lote-cab[draggable="true"]').forEach(cab => pegar(cab.parentElement, cab));
+      // passando por cima de uma linha ou de um grupo do resto do dia, o arrastado vai pra antes dele (a metade de cima) ou
+      // pra depois (a de baixo); as que ficaram pra trás não entram aqui: só vão pra um dia
+      document.querySelectorAll('#agResto .ag-lista[data-prio]').forEach(lista => {
+        lista.addEventListener('dragover', e => {
+          if (!arrastado || arrastado.closest('#agAtras')) return;
+          const alvo = e.target instanceof Element ? e.target.closest(UNIDADE) : null;
+          if (!alvo) return;
           e.preventDefault();
-          const r = card.getBoundingClientRect();
-          card.parentNode.insertBefore(arrastado, (e.clientY - r.top) < r.height / 2 ? card : card.nextSibling);
+          if (alvo === arrastado) return;
+          const r = alvo.getBoundingClientRect();
+          alvo.parentNode.insertBefore(arrastado, (e.clientY - r.top) < r.height / 2 ? alvo : alvo.nextSibling);
         });
-        card.addEventListener('dragend', () => {
-          card.classList.remove('arrastando');
-          const el = arrastado; arrastado = null;
-          if (acabarArrasto()) return;   // solta num dia: quem redesenha é o arrastarProDia
-          if (el && el.closest('.ag-lista[data-prio]')) soltar(el, el.closest('.ag-lista[data-prio]'));
-        });
+        lista.addEventListener('drop', e => { if (arrastado) e.preventDefault(); });
       });
     }
     // na visão Semana, a tarefa aberta se arrasta pra outra coluna (20/12/2026)
@@ -2644,7 +2668,7 @@
       sem.querySelectorAll('.ag-wk-item[draggable="true"]').forEach(it => {
         it.addEventListener('dragstart', e => {
           it.classList.add('arrastando');
-          comecarArrasto(it.dataset.taskid, sem, '.ag-wk-col[data-goto]', 'goto');
+          comecarArrasto({ id: it.dataset.taskid }, sem, '.ag-wk-col[data-goto]', 'goto');
           e.dataTransfer.effectAllowed = 'move';
           try { e.dataTransfer.setData('text/plain', it.dataset.taskid); } catch (x) { /* alguns navegadores não deixam */ }
         });
@@ -2654,7 +2678,7 @@
 
     // soltar a tarefa num dia (20/12/2026): os dias da semana lá em cima (visão Dia) e as colunas da visão Semana. Recebe hoje
     // e os dias depois, nunca o dia em que ela já está; enquanto se arrasta, os que recebem ficam marcados (data-pode)
-    let arrasto = null;   // a tarefa no ar: { id, prazo, solto } e onde estão os dias que a recebem
+    let arrasto = null;   // a tarefa (ou o grupo) no ar: { id, lote, prazo, solto } e onde estão os dias que a recebem
     const podeReceber = dia => !!arrasto && !ocupado && !!dia && dia >= HOJE_STR && dia !== arrasto.prazo;
     function marcarQuemRecebe(lugar, seletor, campo, ligado){
       if (!lugar) return;
@@ -2664,9 +2688,12 @@
         else { delete el.dataset.pode; el.classList.remove('alvo'); }
       });
     }
-    function comecarArrasto(id, lugar, seletor, campo){
-      const t = acharTarefa(id);
-      arrasto = { id, prazo: t ? t.prazo : null, solto: false, lugar, seletor, campo };
+    // qual = { id } (uma tarefa) ou { lote } (um grupo: o prazo que não recebe é o das que faltam, quando é um só)
+    function comecarArrasto(qual, lugar, seletor, campo){
+      const lote = qual.lote || null, id = lote ? null : qual.id;
+      const ts = lote ? lote.abertas : [acharTarefa(id)].filter(Boolean);
+      const prazos = [...new Set(ts.map(t => t.prazo || ''))];
+      arrasto = { id, lote, prazo: prazos.length === 1 ? prazos[0] || null : null, solto: false, lugar, seletor, campo };
       marcarQuemRecebe(lugar, seletor, campo, true);
     }
     // o arrasto acabou: devolve se ela foi solta num dia
@@ -2697,9 +2724,10 @@
         alvo.classList.remove('alvo');
         arrasto.solto = true;
         // depois do dragend (que chega logo em seguida, ainda no mesmo passo): a lista que se redesenha agora tiraria a linha
-        // que está sendo arrastada, e o navegador não mandaria o dragend
-        const id = arrasto.id, dia = dataDoDia(alvo.dataset[campo]);
-        setTimeout(() => arrastarProDia(id, dia), 0);
+        // que está sendo arrastada, e o navegador não mandaria o dragend. O grupo abre a janela de mudar o prazo de várias,
+        // já no dia (a lista volta pra ordem de antes: no caminho até o dia, o grupo pode ter passado por cima de outras)
+        const id = arrasto.id, lote = arrasto.lote, dia = alvo.dataset[campo];
+        setTimeout(() => { if (lote) { render(); abrirPrazoLote(lote.abertas, { data: dia }); } else arrastarProDia(id, dataDoDia(dia)); }, 0);
       });
     }
     receberNoDia(document.getElementById('agSemana'), '.ag-wk[data-sddia]', 'sddia');
@@ -2732,23 +2760,38 @@
       else if (f) avisar('O prazo ' + (f.nome === 'alvará' ? 'do ' : 'da ') + f.nome + ' vem da ficha: mude em ' + f.tela + '.');
       else { avisar('Nada mudou: ela foi concluída no meio do caminho.'); recarregarSilencioso(); }
     }
+    // a ordem do resto do dia, depois de soltar: cada linha e cada grupo da lista ganha o seu lugar (10, 20, 30…; as de um
+    // grupo, o mesmo lugar, porque é o grupo que muda de lugar). Até 21/12/2026 só as linhas eram numeradas, e o grupo ficava
+    // onde a ordem antiga dele mandava, quase sempre no fim. O "Comece por aqui" da mesma prioridade fica na frente das
+    // outras (sem lugar, ou com um lugar depois do primeiro, ele cairia pra baixo da lista). Solto noutra prioridade, a linha
+    // ou o grupo muda de prioridade, com o "Desfazer"
     async function soltar(el, lista){
-      const id = el.dataset.taskid, t = acharTarefa(id);
-      if (!t) return;
+      const ids = idsDaUnidade(el), t = ids.length ? acharTarefa(ids[0]) : null;
+      if (!t) { render(); return; }
       const nova = lista.dataset.prio, velha = prioDe(t);
-      const ordem = [...lista.querySelectorAll(':scope > .ag-linha[data-taskid]')].map((x, i) => ({ id: x.dataset.taskid, posicao: (i + 1) * 10 }))
-        .filter(m => (acharTarefa(m.id) || {}).posicao !== m.posicao);
-      try {
-        await Promise.all(ordem.map(m => supabase.from('tarefas').update({ posicao: m.posicao }).eq('id', m.id)));
-        ordem.forEach(m => aplicarLocal(m.id, { posicao: m.posicao }));
-      } catch (e) { /* a ordem é conveniência: segue */ }
-      if (nova && nova !== velha) {
-        const r = await alterarTarefas(supabase, [id], { prioridade: nova }, { autor: usuarioEmail, origem: ORIGEM_ATALHO });
-        if (r.alteradas.length) {
-          aplicarLocal(id, { prioridade: nova });
-          avisar('Prioridade ' + PRIO_NOME[nova].toLowerCase() + '.', { desfazer: () => desfazerMudanca(r.alteradas, 'A prioridade voltou.') });
-        } else if (r.erro) avisar('Não consegui mudar a prioridade: ' + erroEmPortugues(r.erro) + '.');
+      const unidades = [...lista.children].filter(x => x.matches('.ag-linha[data-taskid], .ag-lote[data-lote]')).map(x => ({ ids: idsDaUnidade(x) }));
+      unidades.forEach((u, i) => { u.pos = (i + 1) * 10; });
+      if (focoNaTela && prioDe(focoNaTela.rep) === nova) {
+        const fids = focoNaTela.lote ? focoNaTela.abertas.map(x => String(x.id)) : [String(focoNaTela.t.id)];
+        if (fids.some(id => { const p = (acharTarefa(id) || {}).posicao; return p == null || p >= 10; })) unidades.unshift({ ids: fids, pos: 0 });
       }
+      const mudar = unidades.map(u => ({ pos: u.pos, ids: u.ids.filter(id => (acharTarefa(id) || {}).posicao !== u.pos) })).filter(m => m.ids.length);
+      const feitos = await Promise.all(mudar.map(m => supabase.from('tarefas').update({ posicao: m.pos }).in('id', m.ids)
+        .then(r => ({ ...m, erro: r.error }), erro => ({ ...m, erro }))));
+      let semOrdem = null;
+      feitos.forEach(m => { if (m.erro) semOrdem = semOrdem || m.erro; else m.ids.forEach(id => aplicarLocal(id, { posicao: m.pos })); });
+      const ordemFalhou = semOrdem ? ' Não consegui guardar a ordem: ' + erroEmPortugues(semOrdem) + '.' : '';
+      if (nova && nova !== velha) {
+        let r;
+        try { r = await alterarTarefas(supabase, ids, { prioridade: nova }, { autor: usuarioEmail, origem: ORIGEM_ATALHO }); }
+        catch (e) { r = { alteradas: [], erro: e }; }
+        if (r.alteradas.length) {
+          r.alteradas.forEach(a => aplicarLocal(a.id, { prioridade: nova }));
+          const n = r.alteradas.length, prio = PRIO_NOME[nova].toLowerCase();
+          avisar((n === 1 ? 'Prioridade ' + prio + '.' : 'As ' + n + ' foram pra prioridade ' + prio + '.') + ordemFalhou,
+            { desfazer: () => desfazerMudanca(r.alteradas, 'A prioridade voltou.') });
+        } else avisar((r.erro ? 'Não consegui mudar a prioridade: ' + erroEmPortugues(r.erro) + '.' : 'A prioridade não mudou: alguém mexeu antes.') + ordemFalhou);
+      } else if (ordemFalhou) avisar(ordemFalhou.trim());
       render();
     }
 
@@ -3323,7 +3366,7 @@
         { el: '#agSemana', titulo: 'A semana num olhar', texto: 'Cada dia diz quantas tarefas estão abertas. Os que já passaram dizem se foram zerados ou se ficou alguma atrasada. Clique num dia pra abrir, ou solte nele uma tarefa arrastada da lista pra mudar o prazo.' },
         ANOTAR,
         { el: '.ag-sec-foco', titulo: 'Comece por aqui', texto: 'A primeira do dia, pela prioridade. O círculo conclui, e o aviso que aparece embaixo tem o "Desfazer". "Passar pra amanhã" leva pro próximo dia útil.' },
-        { el: '#agResto', titulo: 'O resto do dia', texto: 'Separado por prioridade. As de mesmo título viram um grupo só, que abre e fecha. Arraste uma tarefa pra mudar a ordem, ou pra outra prioridade.' },
+        { el: '#agResto', titulo: 'O resto do dia', texto: 'Separado por prioridade. As de mesmo título viram um grupo só, que abre e fecha. Arraste uma tarefa, ou um grupo pelo cabeçalho, pra mudar a ordem, ou pra outra prioridade.' },
         ATRAS,
         { el: '#agSeuDia', titulo: 'Seu dia', texto: 'Quanto do dia já foi feito, os dias zerados da semana e a sequência, o placar da semana, as rotinas, as suas atrasadas (o assistente revisa com você) e as notícias do seu setor.' },
         { el: '#agFoco', titulo: 'As listas de todas as datas', texto: 'Atrasadas, as que vencem hoje, as dos próximos 7 dias e as do mês: marque várias pra concluir, registrar andamento ou mudar o prazo de uma vez.' },
