@@ -40,14 +40,19 @@
     .ag-mesano { font-family:var(--font-body); font-size:15px; font-weight:600; color:var(--text-muted); letter-spacing:0; }
     .ag-frase { margin:0; font-size:17px; line-height:1.5; max-width:62ch; color:var(--text-2); }
     .ag-oi { color:var(--sol); font-weight:700; }
-    .ag-foco { display:flex; flex-wrap:wrap; gap:6px; }
-    .ag-foco .fa-focus-card { display:inline-flex; align-items:center; gap:6px; height:32px; padding:0 13px; border-radius:999px; border:1px solid var(--line); background:var(--fill-1); color:var(--text-muted); font:inherit; font-size:13px; font-weight:600; cursor:pointer; white-space:nowrap; transition:background .15s, border-color .15s, color .15s; }
-    .ag-foco .fa-focus-card:hover { border-color:var(--line-strong); color:var(--text); }
+    /* o topo mais limpo (21/12/2026): a frase e as listas na mesma linha, e a lista em zero não aparece */
+    .ag-fala { display:flex; flex-wrap:wrap; align-items:center; gap:8px 18px; }
+    .ag-foco { display:flex; flex-wrap:wrap; gap:4px; }
+    .ag-foco .fa-focus-card[hidden] { display:none; }
+    .ag-foco .fa-focus-card { display:inline-flex; align-items:center; gap:5px; height:30px; padding:0 10px; border-radius:999px; border:1px solid transparent; background:transparent; color:var(--text-muted); font:inherit; font-size:13.5px; font-weight:500; cursor:pointer; white-space:nowrap; transition:background .15s, border-color .15s, color .15s; }
+    .ag-foco .fa-focus-card:hover { background:var(--fill-2); color:var(--text); }
     .ag-foco .fa-focus-card.is-active { background:color-mix(in srgb, var(--brand-primary) 18%, var(--surface)); border-color:var(--brand-primary); color:var(--text); }
-    .ag-foco .fc-num { font-size:14px; font-weight:800; color:var(--text); font-variant-numeric:tabular-nums; }
+    .ag-foco .fc-num { font-size:13.5px; font-weight:700; color:var(--text); font-variant-numeric:tabular-nums; }
+    .ag-foco .fa-focus-card.fc-danger.tem { color:var(--err); background:color-mix(in srgb, var(--err) 12%, transparent); }
     .ag-foco .fa-focus-card.fc-danger.tem .fc-num { color:var(--err); }
+    .ag-foco .fa-focus-card.fc-danger.tem.is-active { border-color:var(--err); }
     .ag-tira { display:flex; flex-wrap:wrap; gap:8px; }
-    .ag-wk { width:84px; height:92px; flex:none; display:flex; flex-direction:column; align-items:flex-start; justify-content:space-between; padding:10px 12px 11px; border-radius:14px; border:1px solid var(--line); background:var(--surface); color:var(--text); font:inherit; cursor:pointer; text-align:left; transition:border-color .15s, background .15s; }
+    .ag-wk { width:92px; height:92px; flex:none; display:flex; flex-direction:column; align-items:flex-start; justify-content:space-between; padding:10px 12px 11px; border-radius:14px; border:1px solid var(--line); background:var(--surface); color:var(--text); font:inherit; cursor:pointer; text-align:left; transition:border-color .15s, background .15s; }
     .ag-wk:hover { border-color:var(--line-strong); }
     .ag-wk-d { font-size:12px; font-weight:700; color:var(--text-muted); }
     .ag-wk-n { font-family:var(--font-display); font-size:27px; font-weight:600; line-height:1; }
@@ -65,6 +70,7 @@
     .ag-wk.atrasou .ag-wk-c { color:var(--err); }
     .ag-wk.atrasou .ag-wk-bar i { background:var(--err); }
     .ag-wk.livre .ag-wk-c { color:var(--text-dim); }
+    .ag-wk:not(.tem) .ag-wk-bar { visibility:hidden; }   /* sem nada aberto, sem a barrinha vazia */
     .ag-wk.sel { border-color:var(--brand-primary); background:color-mix(in srgb, var(--brand-primary) 15%, var(--surface)); }
     .ag-wk.sel .ag-wk-d { color:var(--brand-light); }
     .ag-wk.hoje .ag-wk-d { color:var(--sol); }
@@ -74,7 +80,7 @@
     .ag-tira.recebe .ag-wk.alvo { border-style:solid; border-color:var(--brand-primary); background:color-mix(in srgb, var(--brand-primary) 22%, var(--surface)); }
 
     /* ---------- a barra: navegação, visão, busca, filtros e a tarefa nova ---------- */
-    .ag-toolbar { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:30px; }
+    .ag-toolbar { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:22px; }
     .ag-nav { display:inline-flex; height:var(--ag-h); border:1px solid var(--border); border-radius:var(--ag-r); background:var(--surface); overflow:hidden; box-sizing:border-box; }
     .ag-nav button { height:100%; min-width:36px; padding:0; display:inline-flex; align-items:center; justify-content:center; background:none; border:none; border-right:1px solid var(--border); color:var(--text-2); cursor:pointer; font:inherit; }
     .ag-nav button:last-child { border-right:none; }
@@ -85,11 +91,17 @@
     .ag-view-btn { height:28px; padding:0 14px; border-radius:9px; border:none; background:transparent; color:var(--text-muted); font:inherit; font-size:13.5px; font-weight:600; cursor:pointer; }
     .ag-view-btn:hover { color:var(--text); }
     .ag-view-btn.is-active { background:var(--surface); color:var(--text); box-shadow:0 1px 3px rgba(0,0,0,.25); }
-    .ag-busca { position:relative; display:flex; flex:1 1 220px; min-width:180px; max-width:420px; }
-    .ag-busca svg { position:absolute; left:12px; top:50%; transform:translateY(-50%); width:16px; height:16px; color:var(--text-muted); pointer-events:none; }
+    /* a busca é a lupa, e abre no clique ou na tecla / (com texto, fica aberta); à direita, junto dos filtros */
+    .ag-busca { position:relative; display:flex; flex:0 1 var(--ag-h); min-width:var(--ag-h); max-width:420px; margin-left:auto; transition:flex-basis .18s ease; }
+    .ag-busca:focus-within, .ag-busca:has(.input:not(:placeholder-shown)) { flex-basis:380px; }
+    .ag-busca:not(:focus-within):not(:has(.input:not(:placeholder-shown))) .input { padding:0; color:transparent; cursor:pointer; }
+    .ag-busca:not(:focus-within):not(:has(.input:not(:placeholder-shown))) .input::placeholder { color:transparent; }
+    .ag-busca:not(:focus-within):not(:has(.input:not(:placeholder-shown))):hover svg { color:var(--text); }
+    .ag-busca svg { position:absolute; left:10px; top:50%; transform:translateY(-50%); width:16px; height:16px; color:var(--text-muted); pointer-events:none; }
     .ag-busca .input { height:var(--ag-h); padding:0 12px 0 38px; font-size:13.5px; border-radius:var(--ag-r); }
-    .ag-toolbar .select { height:var(--ag-h); width:auto; min-width:150px; padding:0 32px 0 12px; font-size:13.5px; font-weight:600; border-radius:var(--ag-r); }
-    .ag-toolbar .btn-primary { height:var(--ag-h); padding:0 16px; font-size:13.5px; border-radius:var(--ag-r); margin-left:auto; }
+    .ag-toolbar .select { height:var(--ag-h); width:auto; min-width:150px; padding:0 32px 0 12px; font-size:13.5px; font-weight:500; border-radius:var(--ag-r); }
+    .ag-toolbar .btn-primary { height:var(--ag-h); padding:0 16px; font-size:13.5px; border-radius:var(--ag-r); }
+    .ag-toolbar .btn-primary[hidden] { display:none; }
     .ag-toolbar .btn svg, .ag-foco-acoes .btn svg, .sd-acoes .btn svg, .ag-zerado .btn svg { width:16px; height:16px; flex:none; }
 
     /* ---------- o dia: a lista e a coluna "Seu dia" ---------- */
@@ -383,10 +395,10 @@
     .ag-anotar-linha[hidden] { display:none; }
     /* os atalhos da data na janela de mudar o prazo de várias (Hoje, Próximo dia útil): o escolhido, marcado */
     .lp-atalho[aria-pressed="true"] { border-color:var(--brand-light); color:var(--text); background:color-mix(in srgb, var(--brand-light) 16%, transparent); }
-    .ag-anotar { display:flex; align-items:center; gap:14px; min-width:0; min-height:58px; padding:9px 10px 9px 16px; border:1.5px dashed color-mix(in srgb, var(--brand-light) 45%, transparent); border-radius:16px; background:transparent; transition:border-color .15s, background .15s; }
-    .ag-anotar:hover { border-color:var(--brand-light); }
-    .ag-anotar:focus-within { border-style:solid; border-color:var(--brand-light); background:var(--surface); }
-    .ag-anotar-mais { flex:none; width:26px; height:26px; display:grid; place-items:center; border-radius:50%; border:2px solid currentColor; color:var(--brand-light); }
+    .ag-anotar { display:flex; align-items:center; gap:14px; min-width:0; min-height:58px; padding:9px 10px 9px 16px; border:1px solid var(--line); border-radius:16px; background:transparent; transition:border-color .15s, background .15s; }
+    .ag-anotar:hover { border-color:var(--line-strong); }
+    .ag-anotar:focus-within { border-color:var(--brand-light); background:var(--surface); }
+    .ag-anotar-mais { flex:none; width:26px; height:26px; display:grid; place-items:center; border-radius:50%; border:1.5px solid currentColor; color:var(--brand-light); }
     .ag-anotar-mais svg { width:13px; height:13px; }
     .ag-anotar-in { flex:1 1 auto; min-width:0; height:38px; padding:0; border:0; background:transparent; color:var(--text); font:inherit; font-size:15px; font-weight:600; outline:none; }
     .ag-anotar-in::placeholder { color:var(--text-muted); font-weight:500; opacity:1; }
@@ -410,6 +422,8 @@
       .ag-anotar-data { order:3; max-width:calc(100% - 36px); margin-left:36px; }
     }
     .ag-anotar.gravando { opacity:.65; }
+    .ag-anotar-det { flex:none; height:32px; padding:0 10px; border:0; border-radius:9px; background:transparent; color:var(--text-muted); font:inherit; font-size:13px; font-weight:500; cursor:pointer; }
+    .ag-anotar-det:hover { background:var(--fill-2); color:var(--text); }
     .ag-anotar-tecla { flex:none; min-width:24px; height:24px; padding:0 7px; display:grid; place-items:center; border:1px solid var(--line-strong); border-bottom-width:2px; border-radius:7px; color:var(--text-muted); font-family:inherit; font-size:12px; font-weight:600; line-height:1; }
     .ag-anotar:focus-within .ag-anotar-tecla, .ag-anotar-in:not(:placeholder-shown) ~ .ag-anotar-tecla { display:none; }
     @media (hover:none) { .ag-anotar-tecla { display:none; } }
@@ -422,7 +436,6 @@
       .ag-rot-cel { display:flex; }
       .ag-pilulas { margin:0 -40px; padding:0 40px 4px; scroll-padding-inline:40px; }
       #sdRotinas { display:none; }
-      .ag-toolbar .btn-primary { margin-left:0; }
     }
     @media (max-width:768px) { .ag-pilulas { margin:0 -20px; padding:0 20px 4px; scroll-padding-inline:20px; } }
     @media (max-width:640px) {
@@ -436,7 +449,7 @@
       .ag-wk { flex:1 1 0; width:auto; min-width:0; height:84px; padding:9px 8px 10px; border-radius:12px; }
       .ag-wk-n { font-size:22px; }
       .ag-wk-c { font-size:10.5px; }
-      .ag-busca { flex-basis:100%; max-width:none; }
+      .ag-busca:focus-within, .ag-busca:has(.input:not(:placeholder-shown)) { flex-basis:100%; max-width:none; }
       .ag-toolbar .select { flex:1 1 140px; min-width:0; }
       .ag-dia-col { gap:26px; }
       .ag-anotar-linha { margin-bottom:22px; }
@@ -578,6 +591,7 @@
             <span class="ag-data-txt" aria-hidden="true"><span class="ag-dow" id="agDow"></span><span class="ag-mesano" id="agMesAno"></span></span>
             <span class="ag-sr" id="agPeriodo">—</span>
           </h1>
+          <div class="ag-fala">
           <p class="ag-frase" id="agFrase"></p>
           <!-- as listas de todas as datas (a mesma faixa dos setores): clica pra ver a lista, clica de novo pra voltar ao dia -->
           <div class="ag-foco" id="agFoco" role="group" aria-label="Listas de tarefas abertas">
@@ -585,6 +599,7 @@
             <button type="button" class="fa-focus-card" data-foco="hoje" aria-pressed="false"><span class="fc-num" id="fcHoje">0</span><span class="fc-lbl">vencem hoje</span></button>
             <button type="button" class="fa-focus-card" data-foco="7dias" aria-pressed="false"><span class="fc-num" id="fc7">0</span><span class="fc-lbl">nos próximos 7 dias</span></button>
             <button type="button" class="fa-focus-card" data-foco="mes" aria-pressed="false"><span class="fc-num" id="fcMes">0</span><span class="fc-lbl">neste mês</span></button>
+          </div>
           </div>
         </div>
         <nav class="ag-tira" id="agSemana" aria-label="Dias da semana"></nav>
@@ -623,6 +638,7 @@
           <span class="ag-anotar-quebra" aria-hidden="true"></span>
           <span class="ag-anotar-data" id="agAnotarData" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17"/></svg><span id="agAnotarDataTxt"></span><button type="button" class="ag-anotar-sem" id="agAnotarSemData" aria-label="Não usar a data" title="Não usar a data">×</button></span>
           <span class="ag-sr" id="agAnotarVivo" aria-live="polite"></span>
+          <button type="button" class="ag-anotar-det" id="agAnotarDet" title="O formulário completo: empresa, responsável, prioridade, descrição e repetição">Detalhes</button>
           <button type="submit" class="btn btn-primary ag-anotar-ok" id="agAnotarOk">Anotar</button>
           <kbd class="ag-anotar-tecla" title="A tecla N leva pra cá" aria-hidden="true">N</kbd>
         </form>
@@ -974,6 +990,8 @@
       document.getElementById('fc7').textContent = n('7dias');
       document.getElementById('fcMes').textContent = n('mes');
       document.querySelectorAll('#agFoco .fa-focus-card').forEach(c => { const on = c.dataset.foco === estado.foco; c.classList.toggle('is-active', on); c.setAttribute('aria-pressed', String(on)); });
+      // atrasadas e vencem hoje só com alguma (o zero não é notícia); a lista aberta fica, pra dar pra fechar
+      ['atrasadas', 'hoje'].forEach(k => { document.querySelector(`#agFoco [data-foco="${k}"]`).hidden = focoLido && !b[k].length && estado.foco !== k; });
       document.querySelector('#agFoco [data-foco="atrasadas"]').classList.toggle('tem', focoLido && b.atrasadas.length > 0);   // o número vermelho só quando há atrasada
     }
     const FOCO_LBL = { atrasadas: '⚠ Atrasadas', hoje: 'Vencem hoje', '7dias': 'Próximos 7 dias', mes: 'Este mês' };
@@ -2186,7 +2204,7 @@
       }
       const e = estadoDoDia(d);
       if (e.ehHoje) {
-        if (e.zerado) return ('Dia zerado. ' + textoDoProximo({ resumido: true })).trim();
+        if (e.zerado) return 'Dia zerado.';   // o dia seguinte está nos dias da semana e na lista
         if (!e.abertas) return e.rotFaltam ? (e.total ? 'As tarefas acabaram. ' : 'Nenhuma tarefa pra hoje. ') + (e.rotFaltam === 1 ? 'Falta 1 rotina.' : 'Faltam ' + e.rotFaltam + ' rotinas.') : 'Nada marcado pra hoje.';
         return (e.abertas === 1 ? 'Falta 1 tarefa' : 'Faltam ' + e.abertas + ' tarefas') + (e.rotFaltam ? (e.rotFaltam === 1 ? ' e 1 rotina' : ' e ' + e.rotFaltam + ' rotinas') : '') + ' hoje.';
       }
@@ -2233,7 +2251,7 @@
         else { pal = e.passado ? '–' : 'livre'; cls = ' livre'; }
         const txt = num ? num + ' ' + pal : pal;
         const rot = (e.ehHoje ? 'Hoje, ' : '') + DIA_LONGO[d.getDay()] + ', ' + d.getDate() + ' de ' + MES_NOME[d.getMonth()] + ': ' + (txt === '–' ? 'nada marcado' : txt);
-        return `<button type="button" class="ag-wk${e.passado ? ' passado' : ''}${e.ehHoje ? ' hoje' : ''}${sel ? ' sel' : ''}${cls}" data-sddia="${ymd(d)}" aria-pressed="${sel}"${e.ehHoje ? ' aria-current="date"' : ''} aria-label="${escA(rot)}">`
+        return `<button type="button" class="ag-wk${e.passado ? ' passado' : ''}${e.ehHoje ? ' hoje' : ''}${sel ? ' sel' : ''}${e.abertas ? ' tem' : ''}${cls}" data-sddia="${ymd(d)}" aria-pressed="${sel}"${e.ehHoje ? ' aria-current="date"' : ''} aria-label="${escA(rot)}">`
           + `<span class="ag-wk-d">${e.ehHoje ? 'hoje' : DIA_CURTO[d.getDay()]}</span><span class="ag-wk-n">${d.getDate()}</span>`
           + `<span class="ag-wk-pe"><span class="ag-wk-c">${ico}${num ? `<b>${num}</b> ` : ''}<span class="ag-wk-p">${esc(pal)}</span></span><span class="ag-wk-bar"><i style="width:${e.abertas ? Math.round(e.abertas / max * 100) : 0}%"></i></span></span></button>`;
       }).join('');
@@ -2328,6 +2346,7 @@
     function pintarAnotar(){
       const ver = !modoBusca && !estado.foco && estado.view === 'dia' && ymd(estado.cursor) >= HOJE_STR && periodoLido() && !!usuarioEmail;
       anotarLinha.hidden = !ver;
+      document.getElementById('btnNovaAv').hidden = ver;   // um jeito só de criar: com a linha na tela, o formulário abre por ela
       if (!ver) return;
       const r = rotuloDoAnotar();
       if (anotarIn.placeholder !== r) { anotarIn.placeholder = r; anotarIn.setAttribute('aria-label', r); }
@@ -3326,12 +3345,18 @@
     })();
     document.getElementById('btnLogout').addEventListener('click', signOut);
       // ---------- nova tarefa: formulário único (assets/js/nova-tarefa.js), o mesmo das telas de Tarefas ----------
-    document.getElementById('btnNovaAv').addEventListener('click', async () => {
+    // com a linha de anotar na tela, o que já foi escrito nela (e a data do fim) vai pro formulário
+    document.getElementById('agAnotarDet').addEventListener('click', () => {
+      const v = anotarIn.value.replace(/\s+/g, ' ').trim(), lida = v ? dataDoAnotar() : null;
+      novaTarefa({ titulo: v ? comMaiuscula(lida ? lida.titulo : v) : '', prazo: lida ? lida.data : diaDoAnotar(), daLinha: !!v });
+    });
+    document.getElementById('btnNovaAv').addEventListener('click', () => novaTarefa());
+    async function novaTarefa({ titulo = '', prazo = '', daLinha = false } = {}){
       const au = await getCurrentUser();
       // salva, a Agenda lê de novo sem recarregar a página (20/12/2026: antes, location.reload) e o aviso de baixo diz o que entrou
-      abrirNovaTarefa({ setor: 'geral', responsaveis: EQUIPE, responsavel: estado.resp || meuNome() || '', usuarioEmail: au?.email || null, historico: 'Tarefa criada pela Agenda.',
-        aoSalvar: async (tipo, n) => { carregarSequencia(true); await recarregarSilencioso(); avisar(textoDoCriado(tipo, n)); } });
-    });
+      abrirNovaTarefa({ setor: 'geral', titulo, prazo, responsaveis: EQUIPE, responsavel: estado.resp || meuNome() || '', usuarioEmail: au?.email || null, historico: 'Tarefa criada pela Agenda.',
+        aoSalvar: async (tipo, n) => { if (daLinha) { anotarIn.value = ''; pintarDataDoAnotar(); } carregarSequencia(true); await recarregarSilencioso(); avisar(textoDoCriado(tipo, n)); } });
+    }
       // ---------- filtros que lembram de você ----------
     {
       const auF = await getCurrentUser();
