@@ -78,6 +78,8 @@
     .tcard.bloqueada { opacity:.55; }
     .tcard.andamento { border-color:rgba(82,180,198,.5); }
     .tcard.atrasada { border-color:rgba(208,135,112,.65); }
+    .tcard .tc-ir { margin-top:7px; }   /* as telas de que a tarefa fala (21/12/2026) */
+    .ed-atalhos { margin:-4px 0 12px; }
     .st-tag { display:inline-block; padding:0 7px; border-radius:999px; font-size:10.5px; border:1px solid var(--fill-3); color:var(--text-2); }
     .st-tag.ag { color:var(--warn); border-color:rgba(198,167,90,.5); }
     .st-tag.bl { color:var(--text-muted); }
@@ -258,6 +260,7 @@
     <div class="ov-caixa">
       <h3 id="edTituloModal" class="janela-topo">Tarefa da transição</h3>
       <label class="campo"><span>Título</span><input id="edTitulo"></label>
+      <div id="edAtalhos" class="ed-atalhos" hidden></div>
       <div class="duas">
         <label class="campo"><span>Responsável</span><input id="edResp" list="dlEquipe"></label>
         <label class="campo"><span>Prazo</span><input type="date" id="edPrazo"></label>
@@ -304,6 +307,7 @@
     import { datasPadrao, mensagemDoPedido, rotuloDoDia, avisoDaData } from './assets/js/transicao-pedido.js';
     // os tipos (12/11/2026): a cor de cada um, a contagem, as etapas da saída e o que ainda está ligado no escritório
     import { TIPOS, rotuloDoTipo, classeDoTipo, previsaoDoTipo, prazoDaTransicao, ETAPAS_SAIDA, etapaDaSaida, faseDaSaida, encerramentoDaSaida, secoesDaLista } from './assets/js/transicao-tipos.js';
+    import { atalhosDaTarefa, htmlDosAtalhos } from './assets/js/atalhos-tarefa.js';   // as telas de que a tarefa fala, a um clique (21/12/2026)
     const escHtml = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));   // texto do banco nunca vira HTML (o nome que veio do formulário público, por exemplo)
 
     const SETORES = [['societario','Societário'],['fiscal','Fiscal'],['dp','DP'],['contabil','Contábil'],['financeiro','Financeiro'],['comercial','Comercial']];
@@ -614,10 +618,13 @@
           : x.status === 'em_andamento' ? '<span class="st-tag an">em andamento</span>'
           : x.status === 'concluida' ? `<span class="st-tag">✓ ${fmtData(x.concluida_em ? x.concluida_em.slice(0, 10) : x.prazo)}</span>` : '';
         const setor = saida ? `<span class="st-tag">${escHtml(SETORES.find(z => z[0] === x.setor)?.[1] || x.setor || 'sem setor')}</span>` : '';
+        // as telas de que a tarefa fala (21/12/2026), até 2; a concluída, sem
+        const ir = x.status === 'concluida' ? '' : htmlDosAtalhos(atalhosDaTransicao(x), { max: 2 });
         return `<div class="tcard ${cls} ${atrasada ? 'atrasada' : ''}" data-tid="${escHtml(x.id)}">
           <div class="tt">${escHtml(x.titulo)}</div>
           <div class="mm">${atrasada ? '<span class="st-tag at">⚠ atrasada</span>' : ''}${tag}${x.prazo && x.status !== 'concluida' ? `<span class="st-tag">prazo ${fmtData(x.prazo)}</span>` : ''}${setor}${x.responsavel ? `<span class="st-tag">${escHtml(x.responsavel)}</span>` : ''}${rotuloDoProgresso(x.descricao) ? `<span class="st-tag" title="Itens da lista feitos">${rotuloDoProgresso(x.descricao)}</span>` : ''}</div>
           ${x.situacao ? `<div class="sit">${escHtml(x.situacao)}</div>` : ''}
+          ${ir ? `<div class="tc-ir">${ir}</div>` : ''}
         </div>`;
       };
       if (saida) {
@@ -642,7 +649,8 @@
           </div>`;
         }).join('');
       }
-      raias.querySelectorAll('[data-tid]').forEach(c => c.addEventListener('click', () => abrirTarefa(c.dataset.tid)));
+      // o atalho do cartão vai pra tela dele, sem abrir a tarefa
+      raias.querySelectorAll('[data-tid]').forEach(c => c.addEventListener('click', ev => { if (ev.target.closest('a')) return; abrirTarefa(c.dataset.tid); }));
       raias.querySelectorAll('[data-add]').forEach(b => b.addEventListener('click', () => novaTarefa(b.dataset.add)));
     }
 
@@ -881,9 +889,18 @@
 
     // ---------- edição de tarefa ----------
     const ovTarefa = document.getElementById('ovTarefa');
+    // as telas de que a tarefa fala (21/12/2026): "cadastrar em Alvarás", "(Obrigações fiscais)", "na ficha da empresa"…, já na
+    // empresa (a tarefa do kit sem empresa, com a da transição quando ela tem uma só), sem a transição, que já está aberta
+    function atalhosDaTransicao(x){
+      const unica = empresasAtual.length === 1 && empresasAtual[0].cliente_id ? empresasAtual[0] : null;
+      const t = x.cliente_id || !unica ? x : { ...x, cliente_id: unica.cliente_id, clientes: { nome_principal: unica.clientes?.nome_principal || null } };
+      return atalhosDaTarefa(t, { sem: ['transicao'] });
+    }
     function abrirTarefa(tid){
       tarefaEd = tarefasAtual.find(x => x.id === tid);
       if (!tarefaEd) return;
+      { const ir = atalhosDaTransicao(tarefaEd), lugar = document.getElementById('edAtalhos');
+        lugar.innerHTML = htmlDosAtalhos(ir, { rotulo: 'Ir para' }); lugar.hidden = !ir.length; }
       document.getElementById('edTituloModal').textContent = 'Tarefa da transição — ' + (SETORES.find(s => s[0] === tarefaEd.setor)?.[1] || tarefaEd.setor);
       document.getElementById('edTitulo').value = tarefaEd.titulo || '';
       document.getElementById('edResp').value = tarefaEd.responsavel || '';

@@ -103,7 +103,8 @@ const REGRAS = [
     titulo: (n, t) => 'Abrir as NFS-e tomadas' + (n ? ' de ' + n : '') + (mesFiscal(t) ? ' em ' + mesBR(mesFiscal(t)) : '') + ' (as retenções)' },
   { chave: 'obrigacoes', forte: true, re: /obrigacoes fiscais/, caminho: (t, c) => 'fiscal-obrigacoes.html' + consulta({ cliente: c }),
     titulo: n => (n ? 'Abrir as obrigações fiscais de ' + n : 'Abrir as Obrigações fiscais') },
-  { chave: 'decimo', forte: true, re: /\b13o\b|decimo terceiro/, caminho: (t, c) => 'dp-decimo-terceiro.html' + consulta({ empresa: c }),
+  // (o "13º" sozinho, como em "os eventos da folha de novembro e 13º" do eSocial, não é a tela do 13º salário)
+  { chave: 'decimo', forte: true, re: /\b13o sal|decimo terceiro/, caminho: (t, c) => 'dp-decimo-terceiro.html' + consulta({ empresa: c }),
     titulo: n => 'Abrir o 13º salário' + (n ? ' de ' + n : '') },
   { chave: 'ferias', forte: true, re: /\bferias\b/, caminho: (t, c) => 'dp-ferias.html' + consulta({ empresa: c }),
     titulo: n => 'Abrir as Férias' + (n ? ' de ' + n : '') },

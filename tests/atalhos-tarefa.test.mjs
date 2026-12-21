@@ -69,6 +69,8 @@ console.log('O DP, o contábil, o financeiro:');
 {
   let l = atalhosDaTarefa(tarefa({ titulo: '13° SALÁRIO 2° PARCELA E INSS (DEZEMBRO)', setor: 'dp', origem: 'recorrente' }));
   chk('o 13º (com o "°") abre o 13º salário da empresa', chaves(l) === 'decimo' && caminho(l, 'decimo') === 'dp-decimo-terceiro.html?empresa=' + EMP, l);
+  l = atalhosDaTarefa(tarefa({ titulo: 'eSocial: anotar os eventos recusados por CPF de dependente (folha de novembro e 13º)', setor: 'dp' }));
+  chk('o "13º" sozinho no meio do texto não é o 13º salário', !l.some(a => a.chave === 'decimo'), l);
   l = atalhosDaTarefa(tarefa({ titulo: 'FÉRIAS DE FIM DE ANO (DEZEMBRO)', setor: 'dp' }));
   chk('as férias', chaves(l) === 'ferias' && caminho(l, 'ferias') === 'dp-ferias.html?empresa=' + EMP, l);
   l = atalhosDaTarefa(tarefa({ titulo: 'CÁLCULO PRÓ LABORE, ENVIO ESOCIAL E EMISSÃO GUIA', setor: 'dp', origem: 'recorrente' }));
@@ -203,7 +205,7 @@ console.log('As telas existem e os meses:');
   // toda tela que uma regra pode abrir é um arquivo do site
   const todas = new Set();
   const exemplos = ['Carteira', 'boletos', 'cobrança', 'alvará', 'certificado', 'Domínio', 'PGDAS', 'procuração', 'contabilidade', 'balancete', 'SEDIF',
-    'NFS-e tomadas', 'NFS-E X', 'DEISS', 'obrigações fiscais', '13º', 'férias', 'escala', 'frios', 'convenção', 'comparativo', 'reforma tributária', 'fator r',
+    'NFS-e tomadas', 'NFS-E X', 'DEISS', 'obrigações fiscais', '13º salário', 'férias', 'escala', 'frios', 'convenção', 'comparativo', 'reforma tributária', 'fator r',
     'IRPF', 'reajuste', 'faturar', 'consultoria', 'reunião', 'rotinas contábeis', 'rotinas de dp', 'rotinas fiscais', 'senha'];
   for (const e of exemplos) atalhosDaTarefa(tarefa({ titulo: e, setor: 'comercial' })).forEach(a => todas.add(a.caminho.split(/[?#]/)[0]));
   const falta = [...todas].filter(p => !existsSync(new URL('../' + p, import.meta.url)));

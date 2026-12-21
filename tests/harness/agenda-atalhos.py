@@ -62,7 +62,13 @@ TAREFAS = [
     # duas de mesmo título nas Tarefas do Fiscal: a tela de que elas falam é a mesma (sem empresa), e vai uma vez só, em cima
     T('x6', 'Estudar a Reforma Tributária', PAD),
     T('x7', 'Estudar a Reforma Tributária', LOJ),
+    # a do kit da saída, sem empresa: na sala de guerra, ganha a da transição (a única)
+    T('x8', 'Alvarás (localização, sanitário, bombeiros e ambiental), se houver', None, setor='societario', origem='transicao', transicao_id=TX, prazo='2026-12-28'),
 ]
+TRANSICOES = [{'id': TX, 'titulo': NOMES[RF], 'tipo': 'saida', 'inicio': '2026-12-01', 'previsao_fim': '2026-12-31', 'tera_funcionarios': None, 'contato': None,
+               'observacao': None, 'padrinho': None, 'proposta_id': None, 'status': 'em_andamento', 'concluida_em': None, 'criado_em': '2026-12-01T12:00:00Z',
+               'transicao_empresas': [{'cliente_id': RF}]}]
+TRANSICAO_EMPRESAS = [{'transicao_id': TX, 'cliente_id': RF, 'clientes': {'nome_principal': NOMES[RF], 'cidade': 'Três Coroas'}}]
 CLIENTES = [{'id': k, 'nome_principal': v, 'nome_fantasia': None, 'documento': '0000000000000' + str(i), 'status': 'ativo', 'tipo_pessoa': 'PJ',
              'regime_tributario': 'Simples Nacional', 'cidade': 'Três Coroas', 'uf': 'RS'} for i, (k, v) in enumerate(NOMES.items())]
 CARTEIRA = [
@@ -106,10 +112,13 @@ SEMEAR = """
     v.cliente_obrigacoes = D.vinculos.map(x => ({ ...x }));
     v.alvaras = D.alvaras.map(a => ({ ...a }));
     v.certificados_digitais = D.certs.map(c => ({ ...c }));
+    v.transicoes = D.transicoes.map(t => ({ ...t }));
+    v.transicao_empresas = D.transicaoEmpresas.map(e => ({ ...e }));
   } });
 })();
 """ % json.dumps({'tarefas': TAREFAS, 'clientes': CLIENTES, 'carteira': CARTEIRA, 'boletos': BOLETOS, 'obrig': OBRIG,
-                  'vinculos': VINCULOS, 'alvaras': ALVARAS, 'certs': CERTS}, ensure_ascii=False)
+                  'vinculos': VINCULOS, 'alvaras': ALVARAS, 'certs': CERTS, 'transicoes': TRANSICOES,
+                  'transicaoEmpresas': TRANSICAO_EMPRESAS}, ensure_ascii=False)
 
 # os atalhos de um lugar: o texto e o endereço (a partir da raiz do site)
 ATALHOS = """(sel) => [...document.querySelectorAll(sel + ' a.tf-atalho')].map(a => [a.textContent.trim(),
@@ -289,7 +298,32 @@ def main():
            f'a janela da tarefa tem o "Ir para" com as NFS-e tomadas da empresa no mês ({te})')
         p.close()
 
-        print('8. No celular')
+        print('8. A sala de guerra da Transição')
+        p = nova()
+        p.goto(base + f'comercial-transicao.html?transicao={TX}')
+        p.wait_for_selector('.tcard[data-tid="x1"]', timeout=10000)
+        c1 = p.evaluate(ATALHOS, '.tcard[data-tid="x1"]')
+        ok([a[0] for a in c1] == ['Carteira', 'Boletos'] and c1[0][1] == f'comercial-carteira.html?cliente={RF}&saida=1',
+           f'o cartão da tarefa tem a Carteira (com a saída) e os Boletos, sem a transição, que já está aberta ({c1})')
+        c8 = p.evaluate(ATALHOS, '.tcard[data-tid="x8"]')
+        ok(c8 == [['Alvarás', f'societario-alvaras.html?empresa={RF}', '']], f'a tarefa do kit sem empresa ganha a da transição, a única ({c8})')
+        p.evaluate("() => { window.__navegou = []; document.addEventListener('click', e => { const a = e.target.closest('a.tf-atalho'); if (a) { e.preventDefault(); window.__navegou.push(a.getAttribute('href')); } }, true); }")
+        p.click('.tcard[data-tid="x1"] a.tf-atalho >> nth=0')
+        p.wait_for_timeout(300)
+        aberta = p.evaluate("() => document.getElementById('ovTarefa').classList.contains('aberto')")
+        nav = p.evaluate("() => window.__navegou")
+        ok(not aberta and len(nav) == 1, f'o clique no atalho do cartão vai pra tela, sem abrir a tarefa ({nav}, aberta={aberta})')
+        p.click('.tcard[data-tid="x1"] .tt')
+        p.wait_for_selector('#ovTarefa.aberto', timeout=5000)
+        ok(p.input_value('#edTitulo') == TAREFAS[0]['titulo'], 'o resto do cartão abre a tarefa, como antes')
+        ed = p.evaluate(ATALHOS, '#edAtalhos')
+        edr = p.evaluate("() => { const d = document.getElementById('edAtalhos'); return { hidden: d.hidden, t: (d.querySelector('.tf-atalhos-t') || {}).textContent || '' }; }")
+        ok(not edr['hidden'] and edr['t'] == 'Ir para' and [a[0] for a in ed] == ['Carteira', 'Boletos'],
+           f'a janela da tarefa tem o "Ir para" ({edr}, {[a[0] for a in ed]})')
+        if FOTOS: p.screenshot(path=str(fotos / 'atalhos-transicao.png'), full_page=True)
+        p.close()
+
+        print('9. No celular')
         p = nova(largura=390, altura=800)
         p.goto(base + 'agenda.html')
         p.wait_for_selector('[data-taskid="x2"] a.tf-atalho', timeout=10000)
