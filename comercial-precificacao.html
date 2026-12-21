@@ -51,6 +51,34 @@
     .pr-ob-aviso { margin-top:8px; padding:7px 10px; border-radius:8px; font-size:11.5px; color:var(--warn); border:1px solid rgba(198,167,90,.4); background:rgba(198,167,90,.08); }
     .pr-ob .pr-ob-inp { width:118px; padding:4px 8px; font-size:12px; text-align:right; }
     .pr-ob-soma2 { margin-top:0; padding-top:2px; border-top:none; }
+    /* as obrigações por regime (21/12/2026): o nome abre o detalhe; a janela é uma tabela com os três regimes */
+    .pr-ob-abre { background:none; border:0; padding:0; margin:0; font:inherit; color:inherit; text-align:left; cursor:pointer; min-width:0; }
+    .pr-ob-abre::before { content:'▸'; color:var(--text-dim); font-size:10px; margin-right:5px; }
+    .pr-ob-abre[aria-expanded="true"]::before { content:'▾'; }
+    .pr-ob-abre:hover .nome, .pr-ob-abre:focus-visible .nome { color:var(--text); text-decoration:underline; text-underline-offset:2px; }
+    .pr-ob-per { font-size:10.5px; color:var(--text-dim); }
+    .pr-ob-det { font-size:11.5px; color:var(--text-muted); padding:6px 0 8px 15px; border-bottom:1px solid var(--line); line-height:1.5; }
+    .pr-ob-det p { margin:0 0 4px; }
+    .pr-ob-det b { color:var(--text-2); font-weight:600; }
+    .pr-ob-det .pr-ob-base { color:var(--text-dim); font-size:11px; margin:0; }
+    .pr-obm-wrap { overflow-x:auto; margin:4px 0 14px; }
+    .pr-obm { width:100%; border-collapse:collapse; font-size:12.5px; min-width:760px; }
+    .pr-obm th, .pr-obm td { padding:6px 8px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+    .pr-obm thead th { font-size:11px; text-transform:uppercase; letter-spacing:.04em; color:var(--text-dim); font-weight:600; }
+    .pr-obm tbody th { font-weight:600; color:var(--text); white-space:nowrap; }
+    .pr-obm-ir { background:none; border:0; padding:0; font:inherit; color:var(--brand-light); cursor:pointer; text-align:left; }
+    .pr-obm-ir:hover, .pr-obm-ir:focus-visible { text-decoration:underline; text-underline-offset:2px; }
+    .pr-obm-e-obrigatoria { color:var(--text); font-weight:600; }
+    .pr-obm-e-condicional { color:var(--text-2); }
+    .pr-obm-e-facultativa { color:var(--text-muted); font-style:italic; }
+    .pr-obm-e-dispensada { color:var(--text-dim); }
+    .pr-obm-tit { display:block; font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--accent); margin:6px 0 6px; }
+    .pr-obm-det { border:1px solid var(--fill-3); border-radius:10px; padding:8px 12px; margin:6px 0; background:var(--fill-1); }
+    .pr-obm-det summary { cursor:pointer; font-weight:600; color:var(--text); font-size:13px; }
+    .pr-obm-det dl { display:grid; grid-template-columns:max-content minmax(0, 1fr); gap:4px 12px; margin:8px 0 2px; font-size:12px; line-height:1.5; }
+    .pr-obm-det dt { color:var(--text-dim); }
+    .pr-obm-det dd { margin:0; color:var(--text-2); }
+    .pr-obm-det dd b { color:var(--text); font-weight:600; }
     .pr-obs-orc { display:block; margin:12px 0 2px; }
     .pr-obs-orc span { display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px; }
     .pr-obs-orc i { font-style:normal; color:var(--text-dim); }
@@ -330,10 +358,10 @@
     <div style="max-width:1080px; margin:0 auto; background:var(--surface); border:1px solid var(--fill-3); border-radius:16px; padding:20px 22px; max-height:100%; overflow-y:auto; overscroll-behavior:contain;">
       <div class="janela-topo" style="top:-20px; display:flex; align-items:center; gap:10px; margin:-20px -22px 4px; padding:20px 22px 8px; border-radius:16px 16px 0 0;">
         <h3 style="margin:0; font-size:15px; color:var(--accent); text-transform:uppercase; letter-spacing:.05em;">Obrigações por regime</h3>
-        <span style="font-size:11.5px; color:var(--text-dim);">° = condicional (depende de resposta do bloco D)</span>
+        <span style="font-size:11.5px; color:var(--text-dim);">o que a lei exige, o prazo e a multa</span>
         <button id="modalObrigX" class="btn-mini" style="margin-left:auto;">✕ Fechar</button>
       </div>
-      <div id="modalObrigCorpo" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:14px;"></div>
+      <div id="modalObrigCorpo"></div>
     </div>
   </div>
   <script src="assets/js/tour.js"></script>
@@ -381,6 +409,9 @@
     import { abrirPlanosMei } from './assets/js/mei-planos-janela.js';
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (19/12/2026, a regra 2f)
     import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026)
+    // o que a lei exige de cada obrigação em cada regime, o prazo e a multa (21/12/2026, o pedido do Samuel de 20/12)
+    import { regraDa, chaveDaLinha, exigencia, quandoNo, multaEstimada, aplicaPelasRespostas, multaResumo, upfDoAno, siglaDoRegime,
+      EXIGE, ORDEM as ORDEM_OB, OBRIGACOES as OB_LEI, REGIMES as REGIMES_OB, MEI as MEI_OB, CONFERIDO_EM } from './assets/js/obrigacoes-regime.js';
     const escHtml = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));   // texto do banco nunca vira HTML (o nome que veio do formulário público, por exemplo)
     const user = await getCurrentUser();
     if (user) { const nome = user.user_metadata?.full_name || user.email?.split('@')[0] || 'Usuário'; const el = document.getElementById('userName'); if (el) el.textContent = nome; const av = document.getElementById('userAvatar'); if (av) av.textContent = nome.charAt(0).toUpperCase(); }
@@ -436,35 +467,42 @@
       return calcAtual;
     }
 
-    // ---------- obrigações do regime (lista da Thalia) ----------
+    // ---------- obrigações do regime ----------
+    // A lista e a pergunta de cada uma são as da tabela precificacao_obrigacoes (a lista da Thalia); o que a lei exige em cada
+    // regime, o prazo e a multa vêm de assets/js/obrigacoes-regime.js (a leitura das normas de 21/12/2026, o pedido do Samuel de
+    // 20/12: "o que é obrigatório, o que é sujeito a multa, o que é facultativo"). As colunas multa_* da tabela ficaram sem uso.
     let obrigacoes = [];
-    const fmtMulta = o => {
-      const tipo = o.efTipo || o.multa_tipo, val = (o.efValor != null ? o.efValor : Number(o.multa_valor || 0));
-      return tipo === 'fixa' ? fmt(val)
-        : tipo === 'faixa' ? fmt(Number(o.multa_valor)) + ' a ' + fmt(Number(o.multa_max))
-        : tipo === 'percentual' ? (o.multa_obs || 'percentual')
-        : tipo === 'municipal' ? 'varia por município'
-        : '—';
-    };
+    const obAbertas = new Set();   // as obrigações com o detalhe aberto no painel (seguem abertas quando o painel se redesenha)
+    const NOME_DO_REGIME_OB = { 'Simples Nacional': 'Simples', 'Lucro Presumido': 'Presumido', 'Lucro Real': 'Real' };
+    const contextoDasMultas = () => ({ receitaAnual: Number(fatAnual()) || 0, ano: new Date().getFullYear() });
+    const listaPt = l => l.length <= 1 ? (l[0] || '') : l.slice(0, -1).join(', ') + ' e ' + l[l.length - 1];
     function obrigacoesDoRegime(){
       const regime = String(respostas['A10'] || '').trim();
       if (!regime) return { regime: null };
       if (regime === 'MEI') return { regime, mei: true };
+      const ctx = contextoDasMultas();
       const lista = obrigacoes.filter(o => (o.regimes || []).includes(regime)).map(o => {
-        const st = !o.questao_id ? 'aplicavel'
+        // a DCTFWeb do Simples não tem pergunta: as respostas do bloco C (empregado, pró-labore) dizem se ela vale
+        const pelasRespostas = aplicaPelasRespostas(o.id, regime, respostas);
+        const st = pelasRespostas || (!o.questao_id ? 'aplicavel'
           : respostas[o.questao_id] === 'Sim' ? 'aplicavel'
           : respostas[o.questao_id] === 'Não' ? 'nao'
-          : 'pendente';
-        const manual = o.multa_tipo === 'municipal' ? Number(respostas['multa_' + o.id] || 0) : 0;
-        const efTipo = manual > 0 ? 'fixa' : o.multa_tipo;
-        const efValor = manual > 0 ? manual : Number(o.multa_valor || 0);
-        return { ...o, st, manual, efTipo, efValor };
+          : 'pendente');
+        const regra = regraDa(o.id);
+        const multa = multaEstimada(o.id, regime, ctx);
+        const manual = multa.tipo === 'municipal' ? Number(respostas['multa_' + o.id] || 0) : 0;
+        return { ...o, st, exige: exigencia(o.id, regime) || 'condicional', multa, manual,
+          responda: pelasRespostas ? 'C1 e C5' : o.questao_id,
+          minimo: manual > 0 ? manual : multa.minimo, soma: manual > 0 || multa.soma,
+          curto: manual > 0 ? fmt(manual) : multa.curto, formal: manual > 0 ? fmt(manual) + ' (informada)' : multa.formal,
+          quando: quandoNo(o.id, regime), prazo: regra ? regra.prazo : null, base: regra ? regra.base : null, nota: regra ? regra.nota : null };
       });
       const aplicaveis = lista.filter(o => o.st === 'aplicavel');
-      const somaMensal = aplicaveis.filter(o => o.efTipo === 'fixa' && o.periodicidade === 'mensal').reduce((s, o) => s + o.efValor, 0);
-      const somaAnual = aplicaveis.filter(o => o.efTipo === 'fixa' && o.periodicidade === 'anual').reduce((s, o) => s + o.efValor, 0);
-      const variaveis = aplicaveis.filter(o => ['faixa','percentual','municipal'].includes(o.efTipo));
-      return { regime, lista, aplicaveis, somaMensal, somaAnual, variaveis, pendentes: lista.filter(o => o.st === 'pendente') };
+      const soma = per => aplicaveis.filter(o => o.soma && o.periodicidade === per).reduce((t, o) => t + Number(o.minimo || 0), 0);
+      return { regime, ctx, lista, aplicaveis, somaMensal: soma('mensal'), somaAnual: soma('anual'),
+        variaveis: aplicaveis.filter(o => !o.soma && o.multa.tipo && !['parte', 'nenhuma'].includes(o.multa.tipo)),
+        pendentes: lista.filter(o => o.st === 'pendente'),
+        contraALei: lista.filter(o => o.exige === 'obrigatoria' && o.st === 'nao') };
     }
     function questaoVisivel(qd){
       if (respostas['A4'] === 'MEI') {
@@ -490,32 +528,54 @@
       if (regimeAtual === 'MEI') return false;
       return rgs.has(regimeAtual);
     }
+    const GRUPOS_EXIGE = [['obrigatoria', 'Obrigatórias'], ['condicional', 'Conforme a atividade'], ['facultativa', 'Facultativas']];
+    const detalheDaObrigacao = o => [
+      `<p><b>${escHtml(EXIGE[o.exige] || '')}.</b> ${escHtml(o.quando || '')}${o.st === 'nao' ? ' <i>A resposta diz que não se aplica a esta empresa.</i>' : ''}</p>`,
+      o.prazo ? `<p><b>Prazo:</b> ${escHtml(o.prazo)}</p>` : '',
+      `<p><b>Multa:</b> ${escHtml(o.manual > 0 ? 'Informada no estudo: ' + fmt(o.manual) + '. ' + (o.multa.longo || '') : (o.multa.longo || 'Sem a regra no sistema.'))}</p>`,
+      o.nota ? `<p>${escHtml(o.nota)}</p>` : '',
+      o.base ? `<p class="pr-ob-base">${escHtml(o.base)}</p>` : ''
+    ].join('');
     function renderObrigacoes(){
       const el = document.getElementById('prObrigacoes');
       if (!el) return;
-      if (respostas['A4'] === 'MEI') { el.innerHTML = '<div class="pr-ob-card"><h3>Obrigações do regime — MEI</h3><div class="pr-ob-nota">MEI entrega o DAS mensal e a DASN-SIMEI anual — sem as declarações das demais empresas. Pra montar plano, serviços e preço, use a <b>aba MEI</b> aqui do módulo.</div></div>'; return; }
+      if (respostas['A4'] === 'MEI') { el.innerHTML = '<div class="pr-ob-card"><h3>Obrigações do regime — MEI</h3><div class="pr-ob-nota">MEI entrega o DAS mensal e a DASN-SIMEI anual (até 31 de maio) — sem as declarações das demais empresas. Pra montar plano, serviços e preço, use a <b>aba MEI</b> aqui do módulo.</div></div>'; return; }
       const r = obrigacoesDoRegime();
       if (!r.regime) { el.innerHTML = '<div class="pr-ob-card"><h3>Obrigações do regime</h3><div class="pr-ob-nota">Responda o regime tributário (A10) pra ver as obrigações e multas.</div></div>'; return; }
       if (r.mei) { el.innerHTML = '<div class="pr-ob-card"><h3>Obrigações do regime — MEI</h3><div class="pr-ob-nota">MEI terá precificação específica — a lista de obrigações desse regime entra num segundo momento.</div></div>'; return; }
       const linha = o => {
-        const cel = (o.st === 'aplicavel' && o.multa_tipo === 'municipal')
-          ? `<input type="number" min="0" step="0.01" class="input pr-ob-inp" data-multa="${o.id}" placeholder="informar R$" value="${o.manual > 0 ? o.manual : ''}">`
-          : (o.st === 'nao' ? '' : fmtMulta(o));
-        return `<div class="pr-ob ${o.st === 'pendente' ? 'pend' : o.st === 'nao' ? 'na' : ''}"><span class="nome">${escHtml(o.nome)}${o.st === 'pendente' ? ` <small>(responda ${escHtml(o.questao_id)})</small>` : ''}</span><span class="multa">${cel}</span></div>`;
+        const cel = (o.st === 'aplicavel' && o.multa.tipo === 'municipal')
+          ? `<input type="number" min="0" step="0.01" class="input pr-ob-inp" data-multa="${escHtml(o.id)}" placeholder="informar R$" aria-label="Multa do município: ${escHtml(o.nome)}" value="${o.manual > 0 ? o.manual : ''}">`
+          : (o.st === 'nao' ? '' : escHtml(o.curto));
+        const aberta = obAbertas.has(o.id), det = 'obd-' + o.id;
+        return `<div class="pr-ob ${o.st === 'pendente' ? 'pend' : o.st === 'nao' ? 'na' : ''}"><button type="button" class="pr-ob-abre" data-ob="${escHtml(o.id)}" aria-expanded="${aberta}" aria-controls="${escHtml(det)}"><span class="nome">${escHtml(o.nome)} <span class="pr-ob-per">${o.periodicidade === 'anual' ? 'anual' : 'mensal'}</span>${o.st === 'pendente' ? ` <small>(responda ${escHtml(o.responda)})</small>` : ''}</span></button><span class="multa">${cel}</span></div>`
+          + `<div class="pr-ob-det" id="${escHtml(det)}"${aberta ? '' : ' hidden'}>${detalheDaObrigacao(o)}</div>`;
       };
-      const mensais = r.lista.filter(o => o.periodicidade === 'mensal');
-      const anuais = r.lista.filter(o => o.periodicidade === 'anual');
-      const nM = mensais.filter(o => o.st === 'aplicavel').length;
-      const nA = anuais.filter(o => o.st === 'aplicavel').length;
+      const ordem = (a, b) => (a.periodicidade === b.periodicidade ? 0 : a.periodicidade === 'mensal' ? -1 : 1) || (a.ordem || 0) - (b.ordem || 0);
+      const blocos = GRUPOS_EXIGE.map(([e, rot]) => {
+        const itens = r.lista.filter(o => o.exige === e).sort(ordem);
+        if (!itens.length) return '';
+        const n = itens.filter(o => o.st === 'aplicavel').length;
+        return `<div class="pr-ob-grupo">${rot} · ${n} aplicáve${n === 1 ? 'l' : 'is'}</div>${itens.map(linha).join('')}`;
+      }).join('');
+      const nomeRg = NOME_DO_REGIME_OB[r.regime] || r.regime;
       el.innerHTML = `<div class="pr-ob-card"><h3>Obrigações do regime — ${escHtml(r.regime)}</h3>
-        <div class="pr-ob-nota" style="margin:0 0 4px;">Ao lado de cada obrigação: a <b>multa</b> por atraso ou omissão.</div>
-        <div class="pr-ob-grupo">Mensais · ${nM} aplicáve${nM === 1 ? 'l' : 'is'}</div>${mensais.map(linha).join('')}
-        <div class="pr-ob-grupo">Anuais · ${nA} aplicáve${nA === 1 ? 'l' : 'is'}</div>${anuais.map(linha).join('')}
-        <div class="pr-ob-soma"><span>Multas fixas mensais</span><span id="obSomaM">${fmt(r.somaMensal)}</span></div>
-        <div class="pr-ob-soma pr-ob-soma2"><span>Multas fixas anuais</span><span id="obSomaA">${fmt(r.somaAnual)}</span></div>
-        ${r.variaveis.length ? `<div class="pr-ob-nota">+ ${r.variaveis.length} multa(s) de valor variável fora das somas: ${r.variaveis.map(o => escHtml(o.nome)).join(', ')}.</div>` : ''}
-        ${r.pendentes.length ? `<div class="pr-ob-aviso">⚠ Falta responder: ${r.pendentes.map(o => `${escHtml(o.questao_id)} (${escHtml(o.nome)})`).join(' · ')}</div>` : ''}
+        <div class="pr-ob-nota" style="margin:0 0 4px;">O que a lei exige no ${escHtml(nomeRg)} e, ao lado, a <b>multa</b> por atraso. Clique no nome pra ver quando vale, o prazo e a lei.</div>
+        ${blocos}
+        <div class="pr-ob-soma"><span>Multas mínimas · mensais</span><span id="obSomaM">${fmt(r.somaMensal)}</span></div>
+        <div class="pr-ob-soma pr-ob-soma2"><span>Multas mínimas · anuais</span><span id="obSomaA">${fmt(r.somaAnual)}</span></div>
+        <div class="pr-ob-nota">O mínimo de cada obrigação que se aplica, entregue com atraso. Nas declarações de tributos, a multa é de 2% ao mês sobre os tributos, até 20%.</div>
+        ${r.variaveis.length ? `<div class="pr-ob-nota">Fora das somas: ${r.variaveis.map(o => `${escHtml(o.nome)} (${escHtml(o.curto)})`).join(', ')}.</div>` : ''}
+        ${r.contraALei.length ? `<div class="pr-ob-aviso">⚠ A lei obriga no ${escHtml(nomeRg)}, e a resposta diz Não: ${r.contraALei.map(o => `${escHtml(o.questao_id)} (${escHtml(o.nome)})`).join(' · ')}. Confira (fica de fora a empresa inativa, por exemplo).</div>` : ''}
+        ${r.pendentes.length ? `<div class="pr-ob-aviso">⚠ Falta responder: ${r.pendentes.map(o => `${escHtml(o.responda)} (${escHtml(o.nome)})`).join(' · ')}</div>` : ''}
       </div>`;
+      el.querySelectorAll('[data-ob]').forEach(b => b.addEventListener('click', () => {
+        const id = b.dataset.ob, det = document.getElementById('obd-' + id);
+        const abrir = b.getAttribute('aria-expanded') !== 'true';
+        if (abrir) obAbertas.add(id); else obAbertas.delete(id);
+        b.setAttribute('aria-expanded', String(abrir));
+        if (det) det.hidden = !abrir;
+      }));
       el.querySelectorAll('[data-multa]').forEach(inp => {
         inp.addEventListener('input', () => {
           respostas['multa_' + inp.dataset.multa] = inp.value;
@@ -966,7 +1026,7 @@
         });
       y = maxYCol + 10;
 
-      // obrigações e multas do regime
+      // obrigações e multas do regime (o que a lei diz: assets/js/obrigacoes-regime.js, 21/12/2026)
       const ob = obrigacoesDoRegime();
       if (ob.regime && !ob.mei) {
         quebra(30); y += 10;
@@ -992,13 +1052,13 @@
         });
         y += altCard + 16;
 
-        // tabela de multas: faixa azul + grupos mensal/anual + zebra
-        const multas = ob.aplicaveis.filter(o => o.efTipo !== 'nd');
+        // tabela das multas: faixa azul + grupos mensal/anual + zebra; o texto é o formal (vai pro cliente)
+        const multas = ob.aplicaveis.filter(o => o.multa.tipo && o.multa.tipo !== 'nenhuma');
         if (multas.length) {
           quebra(22);
           doc.setFillColor(...AZUL).rect(MX, y - 10, MR - MX, 16, 'F');
           doc.setFont('helvetica','bold').setFontSize(8.5).setTextColor(255, 255, 255);
-          doc.text('EXPOSIÇÃO A MULTAS (ATRASO/OMISSÃO)', MX + 8, y + 1);
+          doc.text('EXPOSIÇÃO A MULTAS (ATRASO OU OMISSÃO)', MX + 8, y + 1);
           doc.text('MULTA', MR - 8, y + 1, { align: 'right' });
           y += 14;
           [['MENSAIS','mensal'],['ANUAIS','anual']].forEach(([rot, per]) => {
@@ -1014,15 +1074,15 @@
               if (i % 2 === 1) doc.setFillColor(...FUNDO).rect(MX, y - 9, MR - MX, 13, 'F');
               doc.setTextColor(...ESCURO);
               doc.text(o.nome, MX + 8, y);
-              doc.text(fmtMulta(o) + (o.manual > 0 ? ' \u2022' : (o.efTipo === 'fixa' && o.multa_obs ? ' *' : '')), MR - 8, y, { align: 'right' });
+              doc.text(o.formal, MR - 8, y, { align: 'right' });
               y += 13;
             });
           });
           y += 4;
 
-          // duas caixas de soma: custo mês | custo ano
+          // duas caixas de soma: as multas mínimas das mensais | das anuais
           quebra(50); y += 2;
-          [['MULTAS FIXAS MENSAIS', ob.somaMensal, '/ mês'], ['MULTAS FIXAS ANUAIS', ob.somaAnual, '/ ano']].forEach(([rot, val, suf], i) => {
+          [['MULTAS MÍNIMAS — OBRIGAÇÕES MENSAIS', ob.somaMensal, '/ mês'], ['MULTAS MÍNIMAS — OBRIGAÇÕES ANUAIS', ob.somaAnual, '/ ano']].forEach(([rot, val, suf], i) => {
             const x = MX + i * (cardW + 14);
             doc.setDrawColor(...AZUL).setLineWidth(1.5).roundedRect(x, y - 4, cardW, 38, 5, 5);
             doc.setFont('helvetica','bold').setFontSize(8).setTextColor(...ESCURO);
@@ -1032,17 +1092,21 @@
           });
           y += 48;
 
+          // as notas: o que as somas são, o que fica fora delas e a UPF-RS
           doc.setFont('helvetica','normal').setFontSize(8).setTextColor(...CINZA);
-          if (ob.variaveis.length) {
-            const t = doc.splitTextToSize('Fora das somas (valor variável): ' + ob.variaveis.map(o => `${o.nome} — ${fmtMulta(o)}`).join(' \u00b7 ') + '.', MR - MX);
+          const tributos = multas.filter(o => o.multa.tipo === 'tributos').map(o => o.nome);
+          const notas = ['Valores mínimos de cada obrigação entregue com atraso.' + (tributos.length
+            ? ' Nas declarações de tributos (' + listaPt(tributos) + '), a multa é de 2% ao mês sobre os tributos declarados, limitada a 20%, respeitado esse mínimo.' : '')];
+          if (ob.variaveis.length) notas.push('Fora das somas: ' + ob.variaveis.map(o => o.nome + ', ' + o.formal).join('; ') + '.'
+            + (ob.variaveis.some(o => ['receita_dia', 'dirbi'].includes(o.multa.tipo)) ? ' As multas proporcionais foram estimadas pelo faturamento informado no estudo.' : ''));
+          if (multas.some(o => o.multa.tipo === 'upf')) {
+            const u = upfDoAno(ob.ctx.ano);
+            notas.push('Multas estaduais em UPF-RS de ' + u.ano + ' (R$ ' + u.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 4 }) + ').');
+          }
+          notas.forEach(n => {
+            const t = doc.splitTextToSize(n, MR - MX);
             quebra(t.length * 10 + 2); doc.text(t, MX, y); y += t.length * 10 + 4;
-          }
-          ob.aplicaveis.filter(o => o.efTipo === 'fixa' && o.multa_obs && !(o.manual > 0)).forEach(o => {
-            quebra(11); doc.text(`* ${o.nome}: ${o.multa_obs}`, MX, y); y += 11;
           });
-          if (ob.aplicaveis.some(o => o.manual > 0)) {
-            quebra(11); doc.text('\u2022 multa municipal informada manualmente no estudo.', MX, y); y += 11;
-          }
         }
       }
 
@@ -1692,16 +1756,47 @@
 
     function abrirObrigPorRegime(){
       const corpo = document.getElementById('modalObrigCorpo');
-      const regimes = ['Simples Nacional', 'Lucro Presumido', 'Lucro Real'];
-      corpo.innerHTML = regimes.map(rg => {
-        const doRegime = obrigacoes.filter(o => (o.regimes || []).includes(rg));
-        const grupo = per => doRegime.filter(o => o.periodicidade === per)
-          .map(o => `<div class="pr-ob"><span class="nome">${escHtml(o.nome)}${o.questao_id ? ' <small style="color:var(--warn);">°</small>' : ''}</span><span class="multa">${fmtMulta(o)}</span></div>`).join('');
-        return `<div class="pr-ob-card"><h3>${rg}</h3>
-          <div class="pr-ob-grupo">Mensais · ${doRegime.filter(o => o.periodicidade === 'mensal').length}</div>${grupo('mensal')}
-          <div class="pr-ob-grupo">Anuais · ${doRegime.filter(o => o.periodicidade === 'anual').length}</div>${grupo('anual')}
-        </div>`;
-      }).join('');
+      const ctx = contextoDasMultas();
+      const naLista = new Set(obrigacoes.map(o => chaveDaLinha(o.id)));
+      const chaves = ORDEM_OB.filter(k => naLista.has(k));
+      const nomeDe = k => (obrigacoes.find(o => chaveDaLinha(o.id) === k) || {}).nome || OB_LEI[k].sigla;
+      const per = k => OB_LEI[k].periodicidade === 'anual' ? 'anual' : 'mensal';
+      const linhas = chaves.map(k => `<tr><th scope="row"><button type="button" class="pr-obm-ir" data-obm="${escHtml(k)}">${escHtml(nomeDe(k))}</button> <span class="pr-ob-per">${per(k)}</span></th>`
+        + REGIMES_OB.map(rg => { const e = exigencia(k, rg); return `<td class="pr-obm-e-${e}">${escHtml(EXIGE[e])}</td>`; }).join('')
+        + `<td>${escHtml(OB_LEI[k].prazo)}</td><td>${escHtml(multaResumo(k, ctx))}</td></tr>`).join('');
+      const detalhe = k => {
+        const r = OB_LEI[k];
+        const valem = REGIMES_OB.filter(rg => exigencia(k, rg) !== 'dispensada');
+        const longos = valem.map(rg => multaEstimada(k, rg, ctx).longo);
+        const umaMulta = longos.every(t => t === longos[0]);
+        const porRegime = REGIMES_OB.map(rg => {
+          const e = exigencia(k, rg), sigla = siglaDoRegime(rg);
+          const doRegime = typeof r.quando === 'object' ? (r.quando[sigla] || '') : (e === 'dispensada' ? '' : r.quando);
+          const multa = e !== 'dispensada' && !umaMulta ? ' Multa: ' + multaEstimada(k, rg, ctx).longo : '';
+          return `<dt>${NOME_DO_REGIME_OB[rg]}</dt><dd><b>${escHtml(EXIGE[e])}.</b> ${escHtml(doRegime)}${escHtml(multa)}</dd>`;
+        }).join('');
+        return `<details class="pr-obm-det" id="obm-${escHtml(k)}"><summary>${escHtml(nomeDe(k))} <span class="pr-ob-per">${per(k)}</span></summary><dl>${porRegime}`
+          + `<dt>Prazo</dt><dd>${escHtml(r.prazo)}</dd>`
+          + (umaMulta && longos.length ? `<dt>Multa</dt><dd>${escHtml(longos[0])}</dd>` : '')
+          + (r.nota ? `<dt>Nota</dt><dd>${escHtml(r.nota)}</dd>` : '')
+          + `<dt>Base</dt><dd>${escHtml(r.base)}</dd></dl></details>`;
+      };
+      const mei = `<div class="pr-obm-det"><b class="pr-obm-tit">MEI</b><dl>${MEI_OB.itens.map(i => `<dt>${escHtml(i.sigla)}</dt><dd>${escHtml(i.quando)}`
+        + `${i.prazo ? ' Prazo: ' + escHtml(i.prazo) : ''}${i.multa ? ' Multa: ' + escHtml(i.multa) : ''}</dd>`).join('')}<dt>Base</dt><dd>${escHtml(MEI_OB.base)}</dd></dl></div>`;
+      const u = upfDoAno(ctx.ano);
+      corpo.innerHTML = `<p class="pr-ob-nota" style="margin:0 0 6px;">O que a lei exige de cada obrigação no Simples, no Presumido e no Real (no RS), o prazo e a multa por atraso. "Conforme a atividade": vale quando a empresa tem a operação, e no questionário a resposta do bloco D decide. Clique na obrigação pra ver quando vale e a lei.</p>
+        <div class="pr-obm-wrap"><table class="pr-obm"><thead><tr><th>Obrigação</th><th>Simples</th><th>Presumido</th><th>Real</th><th>Prazo</th><th>Multa por atraso</th></tr></thead><tbody>${linhas}</tbody></table></div>
+        <b class="pr-obm-tit">O detalhe de cada uma</b>
+        ${chaves.map(detalhe).join('')}
+        ${mei}
+        <p class="pr-ob-nota">A leitura das normas pelo escritório em ${CONFERIDO_EM.split('-').reverse().join('/')}, não um parecer. As multas pela receita usam o faturamento do questionário${ctx.receitaAnual ? ' (' + fmt(ctx.receitaAnual) + ' por ano)' : ', ainda sem resposta'}. A UPF-RS de ${u.ano}: R$ ${u.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}${u.doAno ? '' : ' (a mais recente publicada)'}.</p>`;
+      corpo.querySelectorAll('[data-obm]').forEach(b => b.addEventListener('click', () => {
+        const d = document.getElementById('obm-' + b.dataset.obm);
+        if (!d) return;
+        d.open = true;
+        d.scrollIntoView({ block: 'center' });
+        const sm = d.querySelector('summary'); if (sm) sm.focus();
+      }));
       document.getElementById('modalObrig').style.display = 'block';
     }
     document.getElementById('btnObrigRegimes').addEventListener('click', abrirObrigPorRegime);
