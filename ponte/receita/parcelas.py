@@ -16,11 +16,13 @@ A resposta da Receita é lida pelo texto da mensagem, não pelo número do códi
 diferentes de uma modalidade pra outra (o ER_N009 do RELPSN é "não existe parcelamento", e o do RELPMEI, "não será
 possível utilizar o IC") — os textos são os das tabelas de mensagens do Serpro, na cópia da documentação da biblioteca
 pública MarlonSantosDev/serpro_integra_contador_api (bk.cursor/rules/, conferida em 19/12/2026). A produção não segue a
-tabela em tudo: na primeira rodada de verdade (21/12/2026), as modalidades que a empresa não tem vieram sem a lista e
-sem mensagem conhecida, e a 0.5.0 lia isso como erro (a descoberta não fechava e a empresa voltava a ser consultada todo
-dia). Desde a 0.5.1, a resposta boa que não traz nada (o 'dados' vazio e nenhuma mensagem além da de sucesso) é "sem
-parcelamento nessa modalidade", e a resposta sem a lista com outra coisa segue erro; as duas vão pro log com o formato
-do que veio (as mensagens sem os números e as chaves do 'dados', sem valores), pra a regra certa entrar.
+tabela em tudo: na primeira rodada de verdade (21/12/2026), as modalidades que a empresa não tem responderam "Não há
+parcelamento especial ativo para o contribuinte." (e "… PERT-SN ativo …", "… RELP-SN ativo …"), com o nome da
+modalidade no meio da frase da tabela, e a 0.5.0 lia isso como erro (a descoberta não fechava e a empresa voltava a ser
+consultada todo dia). Desde a 0.5.2, a regra 'nenhum' acha a frase com o nome no meio. E, desde a 0.5.1, a resposta boa
+que não traz nada (o 'dados' vazio e nenhuma mensagem além da de sucesso) também é "sem parcelamento nessa modalidade",
+e a resposta sem a lista com outra coisa segue erro; as duas vão pro log com o formato do que veio (as mensagens sem os
+números e as chaves do 'dados', sem valores), pra a regra certa entrar.
 
 Cada consulta e cada emissão é uma chamada paga (o teto_mes vale). Pra gastar pouco:
   - a empresa resolvida no mês (a guia de cada modalidade ativa emitida, ou o aviso dela) não é consultada de novo;
@@ -99,14 +101,16 @@ REGRAS = (
                 'utilize o sistema na web')),
     ('primeira', ('primeira parcela',)),
     ('encerrando', ('nao ha mais saldo devedor',)),
-    ('nenhum', ('nao ha parcelamento ativo', 'nao existe parcelamento')),
+    # a produção põe o nome da modalidade no meio (21/12/2026): "Não há parcelamento especial ativo para o
+    # contribuinte.", "… PERT-SN ativo …", "… RELP-SN ativo …" — o nome é de uma a três palavras entre os dois
+    ('nenhum', (re.compile(r'nao ha parcelamento( [a-z0-9-]+){0,3} ativo'), 'nao existe parcelamento')),
     ('esperar', ('so pode ser emitido a partir do dia',)),
     ('indisponivel', ('indisponivel para impressao',)),
     ('vazia', ('nao foram encontradas parcelas',)),
 )
-# a resposta boa que não traz nada (o 'dados' vazio, nenhuma mensagem além da de sucesso): é como a produção responde a
-# modalidade que a empresa não tem (a primeira rodada de verdade, 21/12/2026: a documentação mostrava o "não há
-# parcelamento ativo", e a produção não mandou nada) — lida como 'nenhum', com o formato no log
+# a resposta boa que não traz nada (o 'dados' vazio, nenhuma mensagem além da de sucesso) — lida como 'nenhum', com o
+# formato no log (a 0.5.1, antes de a conferência de 21/12/2026 mostrar que a produção manda o "não há parcelamento …
+# ativo" com o nome no meio, que a regra 'nenhum' acha desde a 0.5.2)
 SEM_PARCELAS = 'a resposta veio sem parcelas e sem aviso'
 # o tipo da resposta → o aviso que ele vira (a modalidade resolvida no mês)
 AVISO_DA_RESPOSTA = {'encerrando': 'encerrando', 'primeira': 'primeira_parcela', 'portal': 'so_no_portal'}
@@ -178,7 +182,7 @@ def classificar(r):
     textos = [normal(m.get('texto')) for m in r.mensagens]
     for tipo, trechos in REGRAS:
         for t in textos:
-            if any(x in t for x in trechos):
+            if any((x.search(t) if isinstance(x, re.Pattern) else x in t) for x in trechos):
                 return tipo, t
     if r.ok():
         return 'ok', ''

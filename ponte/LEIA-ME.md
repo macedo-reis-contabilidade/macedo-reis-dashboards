@@ -595,10 +595,13 @@ ainda não mostra é procurada de novo nos dias seguintes (3 dias ao todo) e dep
 mês corrente só pode ser emitido a partir do dia X": nada até o dia X; o erro do Serpro em 3 dias do mês deixa a
 guia daquela empresa pra mão (o log diz). Umas 100 a 150 chamadas por mês com as empresas de hoje.
 
-**A resposta vazia da produção** (21/12/2026, a 0.5.1): na primeira rodada de verdade, as modalidades que a empresa não
-tem vieram sem a lista e sem mensagem conhecida (a tabela do Serpro dizia "não há parcelamento ativo"), e a 0.5.0 lia
-isso como erro: a descoberta não fechava, a empresa voltava a ser consultada todo dia e, no terceiro, o log dizia que a
-guia ficava pra mão, mesmo com ela já emitida. Desde a 0.5.1, a resposta boa que não traz nada (o `dados` vazio, nulo,
+**A modalidade que a empresa não tem** (21/12/2026, a 0.5.1 e a 0.5.2): na primeira rodada de verdade, as modalidades
+que a empresa não tem vieram sem a lista e com o aviso "Não há parcelamento especial ativo para o contribuinte." (e
+"… PERT-SN ativo …", "… RELP-SN ativo …": o nome da modalidade no meio da frase da tabela do Serpro, "não há
+parcelamento ativo"), e a 0.5.0 lia isso como erro: a descoberta não fechava, a empresa voltava a ser consultada todo
+dia e, no terceiro, o log dizia que a guia ficava pra mão, mesmo com ela já emitida. Desde a 0.5.2, a regra de "sem
+parcelamento" acha a frase com o nome no meio (de uma a três palavras). E, desde a 0.5.1 (a conferência que trouxe a
+frase de verdade pro log), a resposta boa que não traz nada (o `dados` vazio, nulo,
 `{}`, `"null"` ou com a `listaParcelas` nula, sem mensagem ou só com a de sucesso) é "sem parcelamento nessa
 modalidade"; a que traz outra coisa sem a lista (um aviso que a ponte não conhece, outras chaves no `dados`) segue
 erro. As duas vão pro log com o formato do que veio — o HTTP, as mensagens sem os números de 5 caracteres ou mais e as

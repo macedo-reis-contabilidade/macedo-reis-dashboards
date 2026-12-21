@@ -18,9 +18,11 @@ Desde 19/12/2026 (o "pode escrever" do Samuel), a guia da parcela do mês dos pa
 emite (cada emissão, uma chamada paga) e o PDF vai pra pasta da empresa no Drive, com o link no andamento da tarefa
 (parcelas.py). Leia ponte/LEIA-ME.md.
 """
-VERSAO = '0.5.1'
-# a resposta vazia das modalidades que a empresa não tem (21/12/2026, 0.5.1): na produção, sem a lista e sem mensagem
-# conhecida — lida como "sem parcelamento" (era erro, e a empresa voltava a ser consultada todo dia), com o formato no log
+VERSAO = '0.5.2'
+# a modalidade que a empresa não tem (21/12/2026, 0.5.1 e 0.5.2): a produção responde "Não há parcelamento especial
+# ativo para o contribuinte." (o nome da modalidade no meio da frase da tabela), que a 0.5.0 lia como erro e a empresa
+# voltava a ser consultada todo dia — a 0.5.2 acha a frase com o nome no meio; a 0.5.1 lê a resposta vazia (sem a lista e
+# sem aviso) como "sem parcelamento" e escreve no log o formato da resposta que a ponte não reconhece
 # as guias dos parcelamentos (19/12/2026, 0.5.0): a parcela do mês de cada empresa com a obrigação da guia de
 # parcelamento do Simples ou do MEI (PARCSN, PARCSN-ESP, PERTSN, RELPSN e os do MEI: o PARCELASPARAGERAR e o GERARDAS),
 # no fim da rodada de produção e no receita parcelas — parcelas.py

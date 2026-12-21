@@ -28,9 +28,10 @@ montado aqui).
      para a rodada nem muda o código de saída
   8. o --falso (o sistema local, cada pacote pelo validarGuias) e a demonstração (os corpos dos cenários, nada guardado,
      nada mandado)
-  9. a produção de 21/12/2026: a modalidade que a empresa não tem vem sem a lista e sem aviso — sem parcelamento (a
-     descoberta fecha, com o formato no log); as quatro assim = o aviso "sem parcelamento"; o aviso que a ponte não
-     conhece segue erro (o texto no log, sem os números) e, no terceiro dia, só a modalidade dele fica pra mão
+  9. a produção de 21/12/2026: a modalidade que a empresa não tem — o "não há parcelamento … ativo" com o nome no meio
+     (a resposta de verdade) e a resposta sem a lista e sem aviso — é sem parcelamento (a descoberta fecha; a vazia, com
+     o formato no log); as quatro assim = o aviso "sem parcelamento"; o aviso que a ponte não conhece segue erro (o
+     texto no log, sem os números) e, no terceiro dia, só a modalidade dele fica pra mão
 Termina com código 1 se alguma checagem falhar.
 """
 import base64
@@ -339,6 +340,17 @@ def caso_regras():
     titulo('1. as regras puras: o que a Receita responde, a lista, a guia e o dia de esperar')
     c = lambda corpo, s=200: parcelas.classificar(resposta(corpo, s))[0]      # noqa: E731
     ok(c(msg('PARCSN-ESP', 'E001', E001)) == 'nenhum', 'o "não há parcelamento ativo" é nenhum')
+    # a produção (a conferência de 21/12/2026): o nome da modalidade no meio da frase
+    reais = [c(msg('PARCSN-ESP', 'E001', 'Não há parcelamento especial ativo para o contribuinte.')),
+             c(msg('PERTSN', 'E001', 'Não há parcelamento PERT-SN ativo para o contribuinte.')),
+             c(msg('RELPSN', 'D004', 'Não há parcelamento RELP-SN ativo para o contribuinte.')),
+             c(msg('PERTMEI', 'E001', 'Não há parcelamento PERT-MEI ativo para o contribuinte.')),
+             c(msg('PARCMEI-ESP', 'E001', 'Não há parcelamento especial do MEI ativo para o contribuinte.'))]
+    ok(reais == ['nenhum'] * 5,
+       f'"não há parcelamento especial / PERT-SN / RELP-SN ativo" (a produção, com o nome no meio) é nenhum ({reais})')
+    ok(c(msg('PERTSN', 'N003', 'Não há mais saldo devedor para os débitos incluídos no parcelamento.')) == 'encerrando'
+       and c(msg('PARCSN', 'X001', 'Não há parcelamento com débitos em aberto e a guia está ativa.')) != 'nenhum',
+       '  e só essa frase: "não há mais saldo devedor" segue encerrando; outra frase com as duas palavras longe não é nenhum')
     # o mesmo número, outra coisa: o ER_N009 do RELPSN é "não existe", o do RELPMEI é "não será possível utilizar o IC"
     ok(c(msg('RELPSN', 'N009', 'Não existe parcelamento para o numeroParcelamento informado.')) == 'nenhum'
        and c(msg('RELPMEI', 'N009', 'Não será possível utilizar o IC para este contribuinte. Utilize o sistema web.')) == 'portal'
@@ -634,7 +646,7 @@ def caso_teto(srp, sis):
 # ---------------------------------------------------------------- 9. a resposta vazia da produção
 
 def caso_resposta_vazia(srp, sis):
-    titulo('9. a produção de 21/12/2026: a modalidade que a empresa não tem vem vazia (sem a lista e sem aviso)')
+    titulo('9. a produção de 21/12/2026: a modalidade que a empresa não tem (o nome no meio da frase, ou a resposta vazia)')
     p = pasta_nova()
     escrever_config(p, sis)
     srp.zerar()
@@ -647,10 +659,20 @@ def caso_resposta_vazia(srp, sis):
                        (B, 'PARCSN'): {'lista': sucesso}, (B, 'PARCSN-ESP'): {'lista': sucesso},
                        (B, 'PERTSN'): {'lista': vazia}, (B, 'RELPSN'): {'lista': vazia},
                        (E, 'PARCSN'): {'lista': [202612]}, (E, 'PARCSN-ESP'): {'lista': novo},
-                       (E, 'PERTSN'): {'lista': vazia}, (E, 'RELPSN'): {'lista': vazia}}
-    sis.zerar(lista=[(A, 'simples'), (B, 'simples'), (E, 'simples')])
+                       (E, 'PERTSN'): {'lista': vazia}, (E, 'RELPSN'): {'lista': vazia},
+                       # C (o MEI), como a produção respondeu na conferência de 21/12/2026: o nome no meio da frase
+                       (C, 'PARCMEI'): {'lista': [202612]},
+                       (C, 'PARCMEI-ESP'): {'lista': msg('PARCMEI-ESP', 'E001', 'Não há parcelamento especial ativo para o contribuinte.')},
+                       (C, 'PERTMEI'): {'lista': msg('PERTMEI', 'E001', 'Não há parcelamento PERT-MEI ativo para o contribuinte.')},
+                       (C, 'RELPMEI'): {'lista': msg('RELPMEI', 'D004', 'Não há parcelamento RELP-MEI ativo para o contribuinte.')}}
+    sis.zerar(lista=[(A, 'simples'), (B, 'simples'), (C, 'mei'), (E, 'simples')])
     cod, saida = parcelas_cmd(p, srp)
     m = lembranca(p) or {}
+    c1 = m.get(f'{C}|mei', {})
+    ok([g['modalidade'] for x in sis.de(C) for g in x['corpo']['guias']] == ['PARCMEI'] and c1.get('fim')
+       and c1.get('descoberta') == '2026-12' and c1.get('modalidades') == ['PARCMEI'] and not c1.get('erros')
+       and f'{C} (mei)' not in saida,
+       f'C: a resposta de verdade ("não há parcelamento … ativo", o nome no meio) = sem parcelamento, sem aviso no log ({c1})')
     a = m.get(f'{A}|simples', {})
     ok(cod == 0 and [g['modalidade'] for x in sis.de(A) for g in x['corpo']['guias']] == ['PARCSN'] and a.get('fim')
        and a.get('descoberta') == '2026-12' and a.get('modalidades') == ['PARCSN'] and not a.get('erros'),
