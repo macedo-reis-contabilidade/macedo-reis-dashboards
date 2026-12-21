@@ -18,7 +18,10 @@ Desde 19/12/2026 (o "pode escrever" do Samuel), a guia da parcela do mês dos pa
 emite (cada emissão, uma chamada paga) e o PDF vai pra pasta da empresa no Drive, com o link no andamento da tarefa
 (parcelas.py). Leia ponte/LEIA-ME.md.
 """
-VERSAO = '0.5.2'
+VERSAO = '0.5.3'
+# a guia já emitida no mês (21/12/2026, 0.5.3): a modalidade já resolvida no mês conta como parcelamento da empresa, e o
+# "não há" das outras não vira o aviso "sem parcelamento" (a conferência da 0.5.2 no PC deu esse aviso pra empresa com a
+# guia do PARCSN emitida no mesmo dia); fora do mês da descoberta, a conhecida que acabou não faz perguntar as outras
 # a modalidade que a empresa não tem (21/12/2026, 0.5.1 e 0.5.2): a produção responde "Não há parcelamento especial
 # ativo para o contribuinte." (o nome da modalidade no meio da frase da tabela), que a 0.5.0 lia como erro e a empresa
 # voltava a ser consultada todo dia — a 0.5.2 acha a frase com o nome no meio; a 0.5.1 lê a resposta vazia (sem a lista e

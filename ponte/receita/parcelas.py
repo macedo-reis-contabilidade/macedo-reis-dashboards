@@ -19,7 +19,10 @@ pública MarlonSantosDev/serpro_integra_contador_api (bk.cursor/rules/, conferid
 tabela em tudo: na primeira rodada de verdade (21/12/2026), as modalidades que a empresa não tem responderam "Não há
 parcelamento especial ativo para o contribuinte." (e "… PERT-SN ativo …", "… RELP-SN ativo …"), com o nome da
 modalidade no meio da frase da tabela, e a 0.5.0 lia isso como erro (a descoberta não fechava e a empresa voltava a ser
-consultada todo dia). Desde a 0.5.2, a regra 'nenhum' acha a frase com o nome no meio. E, desde a 0.5.1, a resposta boa
+consultada todo dia). Desde a 0.5.2, a regra 'nenhum' acha a frase com o nome no meio, e, desde a 0.5.3, a modalidade
+já resolvida no mês (a guia emitida) conta como parcelamento da empresa: o "não há" das outras não vira o aviso "sem
+parcelamento" (a conferência da 0.5.2, no PC, deu esse aviso pra empresa que tinha a guia do PARCSN emitida no mesmo
+dia). E, desde a 0.5.1, a resposta boa
 que não traz nada (o 'dados' vazio e nenhuma mensagem além da de sucesso) também é "sem parcelamento nessa modalidade",
 e a resposta sem a lista com outra coisa segue erro; as duas vão pro log com o formato do que veio (as mensagens sem os
 números e as chaves do 'dados', sem valores), pra a regra certa entrar.
@@ -485,6 +488,11 @@ def _empresa(ctx, doc, fam, e):
         conhecidas = [m for m in e['modalidades'] if m in mods]
         completa = not e['descoberta'] or (int(mes[5:]) in MESES_DESCOBERTA and e['descoberta'] != mes)
         alvo = list(mods) if completa else [m for m in mods if m in conhecidas or m == ORDINARIA[fam]]
+        # as modalidades já resolvidas neste mês (a guia emitida, o aviso dado) não são perguntadas de novo, mas existem:
+        # a empresa tem parcelamento, e o "não há" das outras não vira o aviso "sem parcelamento" (21/12/2026: com a guia
+        # do PARCSN emitida às 17h13, as outras três responderam "não há" na conferência da 0.5.2, e a empresa ganhava o
+        # aviso, que iria pro andamento da tarefa ao lado da guia)
+        ja_no_mes = [m for m in mods if m in e['resolvidas']]
 
         def listar(lista):
             for m in lista:
@@ -494,9 +502,9 @@ def _empresa(ctx, doc, fam, e):
                 respostas[m] = ('erro', r.detalhe or r.motivo) if isinstance(r, servicos.Falta) else ler_lista(r)
 
         listar(alvo)
-        if not completa and respostas and all(t == 'nenhum' for t, _ in respostas.values()):
-            listar(mods)            # nenhuma das conhecidas respondeu ativa: as quatro, nesta mesma rodada
-            completa = True
+        if not completa and respostas and not ja_no_mes and all(t == 'nenhum' for t, _ in respostas.values()):
+            listar(mods)            # nenhuma das conhecidas respondeu ativa, nem foi resolvida no mês: as quatro, nesta
+            completa = True         # mesma rodada
         vazias = [m for m in mods if m in respostas and respostas[m][0] == 'nenhum'
                   and str(respostas[m][1]).startswith(SEM_PARCELAS)]
         if vazias:
@@ -518,7 +526,7 @@ def _empresa(ctx, doc, fam, e):
                 mods_erro.append(m)
         negadas = [m for m, t in tipos.items() if t == 'negado']
         ativas = [m for m in mods if tipos.get(m) in ATIVAS]
-        if tipos and not ativas and not erros:
+        if tipos and not ativas and not erros and not ja_no_mes:
             if negadas:
                 # a procuração não deixa consultar (nenhuma modalidade respondeu ativa): o aviso, e o mês acaba aqui
                 e['negado'] = True

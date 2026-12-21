@@ -595,7 +595,7 @@ ainda não mostra é procurada de novo nos dias seguintes (3 dias ao todo) e dep
 mês corrente só pode ser emitido a partir do dia X": nada até o dia X; o erro do Serpro em 3 dias do mês deixa a
 guia daquela empresa pra mão (o log diz). Umas 100 a 150 chamadas por mês com as empresas de hoje.
 
-**A modalidade que a empresa não tem** (21/12/2026, a 0.5.1 e a 0.5.2): na primeira rodada de verdade, as modalidades
+**A modalidade que a empresa não tem** (21/12/2026, a 0.5.1, a 0.5.2 e a 0.5.3): na primeira rodada de verdade, as modalidades
 que a empresa não tem vieram sem a lista e com o aviso "Não há parcelamento especial ativo para o contribuinte." (e
 "… PERT-SN ativo …", "… RELP-SN ativo …": o nome da modalidade no meio da frase da tabela do Serpro, "não há
 parcelamento ativo"), e a 0.5.0 lia isso como erro: a descoberta não fechava, a empresa voltava a ser consultada todo
@@ -606,7 +606,10 @@ frase de verdade pro log), a resposta boa que não traz nada (o `dados` vazio, n
 modalidade"; a que traz outra coisa sem a lista (um aviso que a ponte não conhece, outras chaves no `dados`) segue
 erro. As duas vão pro log com o formato do que veio — o HTTP, as mensagens sem os números de 5 caracteres ou mais e as
 chaves do `dados`, nunca os valores —, pra a regra certa entrar. E, com a guia de uma modalidade já emitida, o erro em
-3 dias deixa pra mão só as modalidades que deram erro.
+3 dias deixa pra mão só as modalidades que deram erro. Desde a 0.5.3, a modalidade já resolvida no mês (a guia
+emitida, o aviso dado) conta como parcelamento da empresa: o "não há" das outras não vira o aviso "sem parcelamento"
+(na conferência da 0.5.2, no PC, a empresa com a guia do PARCSN emitida às 17h13 ganhava esse aviso, que iria pro
+andamento da tarefa ao lado da guia), e, fora do mês da descoberta, a conhecida que acabou não faz perguntar as outras.
 
 **Quando:** no fim da rodada de produção de todo dia útil (`py -3 -m ponte receita rodar`, a tarefa "Ponte Receita",
 sem o `--so` e sem o `--empresas`), depois dos relatórios de situação fiscal; um erro nas guias não muda o código de

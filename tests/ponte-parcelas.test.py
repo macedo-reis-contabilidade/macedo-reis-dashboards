@@ -32,6 +32,9 @@ montado aqui).
      (a resposta de verdade) e a resposta sem a lista e sem aviso — é sem parcelamento (a descoberta fecha; a vazia, com
      o formato no log); as quatro assim = o aviso "sem parcelamento"; o aviso que a ponte não conhece segue erro (o
      texto no log, sem os números) e, no terceiro dia, só a modalidade dele fica pra mão
+ 10. a guia já emitida no mês (a conferência de 21/12/2026): com a guia do PARCSN já emitida, o "não há" das outras
+     modalidades não vira o aviso "sem parcelamento" e a empresa acaba o mês; fora do mês da descoberta, a conhecida que
+     acabou não faz perguntar as outras duas
 Termina com código 1 se alguma checagem falhar.
 """
 import base64
@@ -702,6 +705,61 @@ def caso_resposta_vazia(srp, sis):
        'no terceiro dia com erro: só a modalidade do erro fica pra mão (a guia do PARCSN já foi)')
 
 
+# ---------------------------------------------------------------- 10. a guia já emitida no mês
+DESCONHECIDO = 'Mensagem que a ponte ainda não conhece.'
+
+
+def caso_ja_emitida(srp, sis):
+    titulo('10. a guia já emitida no mês: o "não há" das outras modalidades não é "sem parcelamento" (a conferência de 21/12)')
+    # o caso do PC em 21/12/2026: às 17h13 a guia do PARCSN saiu e as outras três deram erro (a 0.5.0 não conhecia a
+    # frase); na conferência da 0.5.2, as três responderam "não há parcelamento … ativo" e a empresa ganhava o aviso
+    p = pasta_nova()
+    escrever_config(p, sis)
+    srp.zerar()
+    srp.modalidades = {(A, 'PARCSN'): {'lista': [202612]},
+                       (A, 'PARCSN-ESP'): {'lista': msg('PARCSN-ESP', 'X001', DESCONHECIDO)},
+                       (A, 'PERTSN'): {'lista': msg('PERTSN', 'X001', DESCONHECIDO)},
+                       (A, 'RELPSN'): {'lista': msg('RELPSN', 'X001', DESCONHECIDO)}}
+    sis.zerar(lista=[(A, 'simples')])
+    cod, saida = parcelas_cmd(p, srp)
+    a = (lembranca(p) or {}).get(f'{A}|simples', {})
+    ok(cod == 0 and [g['modalidade'] for x in sis.de(A) for g in x['corpo']['guias']] == ['PARCSN']
+       and a.get('resolvidas') == {'PARCSN': 'emitida'} and a.get('erros') == 1 and not a.get('fim'),
+       f'o primeiro dia: a guia do PARCSN e as outras três com erro; a empresa volta no dia seguinte ({a})')
+    srp.modalidades.update({(A, 'PARCSN-ESP'): {'lista': msg('PARCSN-ESP', 'E001', 'Não há parcelamento especial ativo para o contribuinte.')},
+                            (A, 'PERTSN'): {'lista': msg('PERTSN', 'E001', 'Não há parcelamento PERT-SN ativo para o contribuinte.')},
+                            (A, 'RELPSN'): {'lista': msg('RELPSN', 'D004', 'Não há parcelamento RELP-SN ativo para o contribuinte.')}})
+    srp.pedidos.clear()
+    sis.zerar(lista=[(A, 'simples')], hoje='2026-12-22')
+    cod, saida = parcelas_cmd(p, srp, hoje='2026-12-22')
+    a = (lembranca(p) or {}).get(f'{A}|simples', {})
+    ok(cod == 0 and srp.de(A) == [('PARCSN-ESP', 'Consultar'), ('PERTSN', 'Consultar'), ('RELPSN', 'Consultar')],
+       f'o segundo dia: só as três que faltam ({srp.de(A)})')
+    ok(not sis.de(A) and 'sem_parcelamento' not in saida and '0 aviso(s)' in saida,
+       f'  e nenhum aviso "sem parcelamento" (a guia do PARCSN já saiu no mês): nada vai pro sistema ({[x["corpo"]["avisos"] for x in sis.de(A)]})')
+    ok(a.get('fim') and a.get('descoberta') == '2026-12' and a.get('modalidades') == ['PARCSN'],
+       f'  a descoberta fecha e a empresa acaba o mês ({a})')
+    # fora do mês da descoberta (fevereiro): o PARCSN emitido e o RELPSN, que acabou, responde "não há" — sem perguntar as
+    # outras duas e sem o aviso
+    p2 = pasta_nova()
+    escrever_config(p2, sis)
+    srp.zerar()
+    srp.modalidades = {(A, 'PARCSN'): {'lista': [202701]}, (A, 'RELPSN'): {'lista': [202701]}}
+    sis.zerar(lista=[(A, 'simples')], mes='2027-01', hoje='2027-01-21')
+    parcelas_cmd(p2, srp, hoje='2027-01-21')
+    srp.modalidades = {(A, 'PARCSN'): {'lista': [202702]}, (A, 'RELPSN'): {'lista': msg('RELPSN', 'X001', DESCONHECIDO)}}
+    sis.zerar(lista=[(A, 'simples')], mes='2027-02', hoje='2027-02-22')
+    parcelas_cmd(p2, srp, hoje='2027-02-22')
+    srp.modalidades[(A, 'RELPSN')] = {'lista': msg('RELPSN', 'D004', 'Não há parcelamento RELP-SN ativo para o contribuinte.')}
+    srp.pedidos.clear()
+    sis.zerar(lista=[(A, 'simples')], mes='2027-02', hoje='2027-02-23')
+    cod, saida = parcelas_cmd(p2, srp, hoje='2027-02-23')
+    a = (lembranca(p2) or {}).get(f'{A}|simples', {})
+    ok(cod == 0 and srp.de(A) == [('RELPSN', 'Consultar')] and not sis.de(A) and 'sem_parcelamento' not in saida,
+       f'fevereiro: só o RELPSN, sem as outras duas e sem o aviso ({srp.de(A)})')
+    ok(a.get('fim') and a.get('modalidades') == ['PARCSN'], f'  o RELPSN sai das conhecidas e a empresa acaba o mês ({a})')
+
+
 # ---------------------------------------------------------------- 7. a rodada do dia
 
 def caso_rodada_do_dia(srp, sis):
@@ -780,7 +838,8 @@ def main():
         for caso in (lambda: caso_de_novo(srp, sis, caso_primeira_rodada(srp, sis)),
                      lambda: caso_respostas_do_sistema(srp, sis), lambda: caso_parcela_que_falta(srp, sis),
                      lambda: caso_teto(srp, sis), lambda: caso_rodada_do_dia(srp, sis),
-                     lambda: caso_falso_e_demonstracao(srp, sis), lambda: caso_resposta_vazia(srp, sis)):
+                     lambda: caso_falso_e_demonstracao(srp, sis), lambda: caso_resposta_vazia(srp, sis),
+                     lambda: caso_ja_emitida(srp, sis)):
             try:
                 caso()
             except Exception as e:
