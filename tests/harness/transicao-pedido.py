@@ -107,6 +107,9 @@ def main():
         print('6. A transição de CNPJ novo')
         p.goto(base + 'comercial-transicao.html?transicao=txn')
         p.wait_for_function("() => document.getElementById('detTitulo').textContent === 'ABERTURA TESTE LTDA'", timeout=8000)
+        # a tela só aparece depois que o auth-guard confere a sessão e carrega os atalhos (o html fica escondido até lá):
+        # com 4 testes rodando juntos, o título chegava antes e o "visível" dava falso (21/12/2026)
+        p.wait_for_function("() => document.documentElement.style.visibility === 'visible'", timeout=8000)
         ok(not p.is_visible('#btnPedirDocs') and p.is_visible('#btnEditar'), 'no CNPJ novo, sem o "Pedir documentos"')
 
         ok(not erros, f'sem erro de JavaScript ({erros[:3]})')

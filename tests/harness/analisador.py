@@ -335,6 +335,9 @@ def main():
         ok(p.input_value('#de') == '2026-09' and p.input_value('#ate') == '2026-11' and 'modo=' not in p.url, f'o período padrão e o endereço limpo ({p.url})')
         p.goto(base + 'fiscal-analisador.html?modo=fora')
         p.wait_for_function("() => /classificações/.test(document.getElementById('base').textContent)", timeout=8000)
+        # a tela só aparece depois que o auth-guard confere a sessão (o html fica escondido até lá): o "visível" logo
+        # depois da leitura podia dar falso com os testes rodando juntos (21/12/2026, o mesmo do transicao-pedido.py)
+        p.wait_for_function("() => document.documentElement.style.visibility === 'visible'", timeout=8000)
         ok(p.get_attribute('[data-modo="fora"]', 'aria-pressed') == 'true' and p.is_hidden('#empBox') and p.is_visible('#imp'), 'o ?modo=fora abre no modo da empresa que não é cliente')
 
         ok(not erros, 'nenhum erro de JavaScript' + (f': {erros}' if erros else ''))
