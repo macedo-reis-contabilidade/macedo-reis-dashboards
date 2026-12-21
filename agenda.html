@@ -133,6 +133,15 @@
     .ag-card-main { flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap:3px; }
     .ag-card-titulo { margin:0; font-size:15px; font-weight:600; line-height:1.35; color:var(--text); overflow-wrap:anywhere; }
     .ag-emp { font-size:11.5px; font-weight:600; letter-spacing:.02em; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    /* os atalhos da tarefa (21/12/2026, atalhos-tarefa.js): na linha da empresa, ela encolhe com as reticências e os atalhos
+       ficam; no item do grupo (o título é a empresa), do lado do título; os do grupo inteiro, em cima dos itens */
+    .ag-emp-linha { display:flex; align-items:center; gap:10px; min-width:0; }
+    .ag-emp-linha .ag-emp { flex:0 1 auto; min-width:0; }
+    .ag-ir { flex:none; display:inline-flex; vertical-align:1px; }
+    .ag-card-titulo .ag-ir { margin-left:8px; }
+    .ag-lote-ir { display:flex; align-items:center; padding:7px 16px 7px 58px; background:var(--surface-2); }
+    .ag-foco-ir { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; }
+    @media (max-width:640px){ .ag-lote-ir { padding-left:44px; } .ag-emp-linha { flex-wrap:wrap; gap:4px 10px; } }
     .ag-chip, .t-hora { display:inline-flex; align-items:center; gap:4px; height:22px; margin-left:8px; padding:0 8px; border-radius:999px; background:var(--fill-3); color:var(--text-2); font-size:12px; font-weight:700; line-height:1; white-space:nowrap; vertical-align:2px; }
     .ag-chip svg { width:13px; height:13px; }
     .ag-chip.st-espera { color:var(--warn); background:color-mix(in srgb, var(--warn) var(--ag-tinta), transparent); }
@@ -524,6 +533,7 @@
     .det-ficha { align-self:flex-start; font-size:13px; color:var(--brand-light); text-decoration:none; }
     .det-ficha:hover { text-decoration:underline; }
     .det-ficha[hidden] { display:none; }
+    .det-atalhos { margin:2px 0 4px; }
     .alv-conc-banner { background:rgba(63,176,122,.12); border:1px solid rgba(63,176,122,.35); color:var(--ok); border-radius:10px; padding:8px 12px; font-size:13px; }
     .alv-hr { border:none; border-top:1px solid var(--line); margin:8px 0 2px; }
     .alv-tl-head { font-weight:600; color:var(--text); font-size:15px; }
@@ -634,6 +644,7 @@
       <div class="fa-modal-body">
         <div class="alv-conc-banner" id="dConcBanner" style="display:none;"></div>
         <div class="det-empresa"><span>Empresa</span><strong id="dEmpresa"></strong><a id="dFichaLink" class="det-ficha" href="#" hidden>Abrir a ficha da empresa →</a><span id="dHora" class="t-hora" style="display:none;"></span><div id="dTransicao" style="display:none; margin:6px 0 0;"><a id="dTransLink" class="t-hora" style="text-decoration:none; cursor:pointer;" href="#">🔁 <span id="dTransNome">transição</span> — abrir sala →</a></div><span class="det-doc-inline" id="dDocWrap" style="display:none;"><span id="dDoc"></span><button id="dDocCopy" title="Copiar (só números)">📋</button></span></div>
+        <div id="dAtalhos" class="det-atalhos" hidden></div>
         <div id="dPropWrap" style="display:none; margin:2px 0 4px;"><a id="dPropLink" href="#" style="color:var(--brand-light); font-size:13px; text-decoration:none;">📄 Ver proposta no módulo Precificação →</a></div>
         <div id="dAdmWrap" style="display:none; margin:2px 0 4px;"><a id="dAdmLink" href="#" style="color:var(--brand-light); font-size:13px; text-decoration:none;">🧾 Abrir a admissão no módulo Admissões →</a></div>
         <div id="dResWrap" style="display:none; margin:2px 0 4px;"><a id="dResLink" href="#" style="color:var(--brand-light); font-size:13px; text-decoration:none;">📤 Abrir a rescisão no módulo Rescisões →</a></div>
@@ -747,6 +758,7 @@
     import { lerPlacar, comDelta, textoDoPlacar, passouAgora, chaveDoPassou, fraseDoPassou } from './assets/js/placar.js';   // o placar da semana (20/12/2026)
     import { htmlDoVazio, vazioDoDia, vazioDoFoco, vazioDaBusca } from './assets/js/vazio.js';   // a lista vazia diz o porquê e o que fazer (20/12/2026)
     import { montarFalarNoChat } from './assets/js/chat-links.js';   // falar da tarefa no chat, com ela junto (20/12/2026)
+    import { atalhosDaTarefa, atalhosEmComum, semOsComuns, htmlDosAtalhos } from './assets/js/atalhos-tarefa.js';   // as telas de que a tarefa fala (21/12/2026)
 
     // ---- identidade visual por setor ----
     const SETOR_INFO = {
@@ -883,8 +895,8 @@
     let cacheLink = [];   // a tarefa do link direto (?tarefa=<id>), que pode não estar no período na tela
     let cacheRange = null;   // o período que está em cacheTarefas (na visão Dia, a semana do dia aberto)
     // as colunas das tarefas que a tela usa (regra 3: coluna nova entra aqui) — o 💰, a competência e as fichas de origem
-    // (admissão, rescisão, alvará: o prazo de algumas vem de lá)
-    const CAMPOS_TAREFA = 'id, titulo, descricao, setor, responsavel, prazo, status, prioridade, cliente_id, proposta_id, hora, transicao_id, posicao, obrigacao_id, origem, faturavel, competencia_fiscal, admissao_id, rescisao_id, alvara_id, clientes(nome_principal, documento), concluida_em, concluida_por';
+    // (admissão, rescisão, alvará: o prazo de algumas vem de lá); o mês da tarefa (competencia), pros atalhos (21/12/2026)
+    const CAMPOS_TAREFA = 'id, titulo, descricao, setor, responsavel, prazo, status, prioridade, cliente_id, proposta_id, hora, transicao_id, posicao, obrigacao_id, origem, faturavel, competencia, competencia_fiscal, admissao_id, rescisao_id, alvara_id, clientes(nome_principal, documento), concluida_em, concluida_por';
     // A leitura que falha (19/12/2026): antes, a que voltava com erro (a internet que caiu, o servidor que não respondeu)
     // virava uma lista vazia, e a Agenda dizia "Nada marcado pra hoje" ou "Dia zerado". Agora a parte que falhou fica
     // com o que já estava na tela, e a tela avisa, com o "Tentar de novo" (avisoDaFalha). As três leituras do período
@@ -965,6 +977,8 @@
       document.querySelector('#agFoco [data-foco="atrasadas"]').classList.toggle('tem', focoLido && b.atrasadas.length > 0);   // o número vermelho só quando há atrasada
     }
     const FOCO_LBL = { atrasadas: '⚠ Atrasadas', hoje: 'Vencem hoje', '7dias': 'Próximos 7 dias', mes: 'Este mês' };
+    // os atalhos na linha das listas de todas as datas e da busca (21/12/2026): no fim da linha de baixo
+    const irNaLista = t => { const h = irDaTarefa(t); return h ? `<span class="ag-ir">${h}</span>` : ''; };
     function renderFoco(){
       const b = bucketsFoco(); const itens = ordenarLista(b[estado.foco] || []);
       const fData = p => p ? String(p).slice(0, 10).split('-').reverse().join('/') : 'Sem prazo';
@@ -983,7 +997,7 @@
           ${loteCheck(t)}
           <div class="ag-card-main">
             <div class="ag-card-titulo">${t.faturavel ? '💰 ' : ''}${esc(t.titulo) || '(sem título)'}${horaDaTarefa(t) ? `<span class="t-hora">🕐 ${horaDaTarefa(t)}</span>` : ''}${chipLista(t)}${t.competencia_fiscal ? `<span class="t-hora" title="Competência">comp. ${esc(t.competencia_fiscal)}</span>` : ''}${chipProva(t)}${atras}</div>
-            <div class="ag-card-meta"><b style="color:var(--brand-light);">${fData(t.prazo)}</b><span class="sep">·</span>${chip(t.setor)} ${cli} ${resp}</div>
+            <div class="ag-card-meta"><b style="color:var(--brand-light);">${fData(t.prazo)}</b><span class="sep">·</span>${chip(t.setor)} ${cli} ${resp}${irNaLista(t)}</div>
           </div>
         </div>`;
       });
@@ -1422,7 +1436,7 @@
           ${loteCheck(t)}
           <div class="ag-card-main">
             <div class="ag-card-titulo">${concl ? '✓ ' : ''}${esc(t.titulo) || '(sem título)'}${horaDaTarefa(t) ? `<span class="t-hora">🕐 ${horaDaTarefa(t)}</span>` : ''}${chipLista(t)}${t.competencia_fiscal ? `<span class="t-hora" title="Competência">comp. ${esc(t.competencia_fiscal)}</span>` : ''}${chipProva(t)}${t.transicao_id ? '<span class="t-hora" title="tarefa de transição">🔁</span>' : ''}</div>
-            <div class="ag-card-meta"><b style="color:var(--brand-light);">${fData(t.prazo)}</b><span class="sep">·</span>${chip(t.setor)} ${cli} ${resp}</div>
+            <div class="ag-card-meta"><b style="color:var(--brand-light);">${fData(t.prazo)}</b><span class="sep">·</span>${chip(t.setor)} ${cli} ${resp}${irNaLista(t)}</div>
           </div>
         </div>`;
       });
@@ -1434,7 +1448,7 @@
       document.getElementById('agBuscaLimpar')?.addEventListener('click', limparBusca);
       wireOrdem();
       document.querySelectorAll('[data-bstask]').forEach(el =>
-        el.addEventListener('click', () => abrirDetalhe(el.dataset.bstask)));
+        el.addEventListener('click', e => { if (!e.target.closest('a')) abrirDetalhe(el.dataset.bstask); }));   // o atalho é o atalho
       wireLote(buscaVisiveis);   // "Selecionar todas" e o lote valem só pro que está na tela
     }
 
@@ -1526,7 +1540,7 @@
         if (!focoLido) { c.innerHTML = lendo || !falha.foco ? CARREGANDO : avisoDaFalha(true); return; }
         c.innerHTML = (falha.foco ? avisoDaFalha(false) : '') + renderFoco();
         document.getElementById('agFocoLimpar')?.addEventListener('click', () => { estado.foco = null; render(); });
-        document.querySelectorAll('[data-bstask]').forEach(el => el.addEventListener('click', () => abrirDetalhe(el.dataset.bstask)));
+        document.querySelectorAll('[data-bstask]').forEach(el => el.addEventListener('click', e => { if (!e.target.closest('a')) abrirDetalhe(el.dataset.bstask); }));
         wireLote(ordenarLista(bucketsFoco()[estado.foco] || [])); wireOrdem();
         return;
       }
@@ -1647,6 +1661,16 @@
     }
     const quantasDoLote = (u, n) => (u.todas.every(t => t.clientes?.nome_principal) ? n + (n === 1 ? ' empresa' : ' empresas') : n + (n === 1 ? ' tarefa' : ' tarefas'));
 
+    // ---- os atalhos da tarefa (21/12/2026, o pedido do Samuel: "pq não por exemplo eu acessar a carteira por aí? na tarefa
+    // da agenda? é sobre o sistema ser inteligente e gerar atalhos pra gente"): as telas de que ela fala, já na empresa e no
+    // mês dela (atalhos-tarefa.js). Na linha, até dois; no grupo, o que é igual pra todas vai uma vez só, em cima ----
+    const ATALHOS_NA_LINHA = 2;
+    const irDaTarefa = (t, max = ATALHOS_NA_LINHA) => htmlDosAtalhos(atalhosDaTarefa(t), { max });
+    const comunsDoGrupo = u => (u.irComuns ||= atalhosEmComum(u.abertas.map(t => atalhosDaTarefa(t))));
+    const irDoItem = (u, t, max) => htmlDosAtalhos(semOsComuns(atalhosDaTarefa(t), comunsDoGrupo(u)), { max });
+    // a empresa e os atalhos numa linha (a empresa encolhe com as reticências; sem empresa, só os atalhos)
+    const linhaDaEmpresa = (emp, ir) => (emp || ir ? `<div class="ag-emp-linha">${emp ? `<div class="ag-emp">${esc(emp)}</div>` : ''}${ir ? `<span class="ag-ir">${ir}</span>` : ''}</div>` : '');
+
     // ---- os pedaços dos cartões ----
     const STATUS_CHIP = { em_andamento: ['', 'em andamento'], aguardando: ['st-espera', 'aguardando terceiro'], bloqueada: ['st-bloq', 'bloqueada'] };
     function chipsDaTarefa(t){
@@ -1680,7 +1704,7 @@
       const p = prioDe(t), tit = tituloSemEmpresa(t) || '(sem título)', emp = t.clientes?.nome_principal;
       return `<div class="ag-card ag-linha prio-${p}" data-taskid="${escA(t.id)}" data-prio="${p}" draggable="true">`
         + `<button type="button" class="ag-ck prio-${p}" data-concluir="${escA(t.id)}" aria-label="${escA('Concluir: ' + tit)}">${IC.check}</button>`
-        + `<div class="ag-card-main"><div class="ag-card-titulo">${esc(tit)}${chipsDaTarefa(t)}${atras ? chipVenceu(t) : ''}</div>${emp ? `<div class="ag-emp">${esc(emp)}</div>` : ''}</div>`
+        + `<div class="ag-card-main"><div class="ag-card-titulo">${esc(tit)}${chipsDaTarefa(t)}${atras ? chipVenceu(t) : ''}</div>${linhaDaEmpresa(emp, irDaTarefa(t))}</div>`
         + botoesDaLinha(t.id, tit)
         + `<div class="ag-card-meta">${chip(t.setor)}${avatar(t.responsavel)}</div></div>`;
     }
@@ -1688,9 +1712,10 @@
     function itemDoLote(u, t, { compacta = false } = {}){
       const p = prioDe(t), x = textoDoItem(u, t);
       const rot = u.faturar ? 'Faturar ' + x.main + (x.sub ? ', ' + x.sub : '') : tituloDoLote(u) + ', ' + x.main;
+      const ir = irDoItem(u, t, compacta ? 1 : ATALHOS_NA_LINHA);   // os atalhos só desta (os do grupo inteiro vão em cima)
       return `<div class="ag-card ag-item prio-${p}" data-taskid="${escA(t.id)}">`
         + `<button type="button" class="ag-ck ag-ck-s prio-${p}" data-concluir="${escA(t.id)}" aria-label="${escA('Concluir: ' + rot)}">${IC.check}</button>`
-        + `<div class="ag-card-main"><div class="ag-card-titulo">${esc(x.main)}${chipsDaTarefa(t)}${u.datasVarias ? chipVenceu(t) : ''}</div>${x.sub ? `<div class="ag-emp">${esc(x.sub)}</div>` : ''}</div>`
+        + `<div class="ag-card-main"><div class="ag-card-titulo">${esc(x.main)}${chipsDaTarefa(t)}${u.datasVarias ? chipVenceu(t) : ''}${ir ? `<span class="ag-ir">${ir}</span>` : ''}</div>${x.sub ? `<div class="ag-emp">${esc(x.sub)}</div>` : ''}</div>`
         + (compacta ? '' : botoesDaLinha(t.id, rot)) + '</div>';
     }
 
@@ -1703,6 +1728,8 @@
     const registrarLote = u => { const id = 'agL' + (lotesNaTela.size + 1); lotesNaTela.set(id, u); return id; };
     const chaveDeAbrir = u => (u.feito ? 'f|' : '') + u.chave;
 
+    // os atalhos iguais pra todas do grupo (a Conferência SEDIF/DeSTDA do mês): uma vez só, em cima das tarefas
+    const irDoGrupo = (u, cls) => { const h = htmlDosAtalhos(comunsDoGrupo(u), { rotulo: 'Ir para', max: 4 }); return h ? `<div class="${cls}">${h}</div>` : ''; };
     function blocoLote(u){
       const id = registrarLote(u), p = prioDe(u.rep), n = u.abertas.length, total = u.todas.length, feitos = u.feitas.length;
       const aberto = lotesAbertos.has(chaveDeAbrir(u)) ? lotesAbertos.get(chaveDeAbrir(u)) : n <= 5;
@@ -1718,7 +1745,7 @@
         + `<span class="ag-card-titulo">${esc(tit)}</span><span class="ag-tag">${esc(quantasDoLote(u, total))}</span>${u.atras ? `<span class="ag-chip st-atras">${esc(u.venceram)}</span>` : ''}${chipDoLote(pv, n)}${chipAvisoDoLote(u, n, 'ag-chip st-pend')}<span class="ag-lote-fim">${u.atras ? '' : `${segmentos(feitos, total)}<span class="ag-lote-prog">${feitos} de ${total}</span>`}${IC.chev}</span></button>`
         + `<div class="ag-acoes"><button type="button" class="ag-ico" data-lote-adiar="${id}" aria-label="${escA(rotuloAdiar() + ': ' + (n === 1 ? 'a que falta' : 'as ' + n + ' que faltam') + ' de ' + tit)}" title="${escA(rotuloAdiar())}">${IC.adiar}</button></div>`
         + `<div class="ag-card-meta">${chip(u.rep.setor)}${pessoasDoLote(u.abertas)}</div></div>`
-        + `<div class="ag-lote-itens" id="${id}-itens"${aberto ? '' : ' hidden'}>${barra}${vis.map(t => itemDoLote(u, t)).join('')}`
+        + `<div class="ag-lote-itens" id="${id}-itens"${aberto ? '' : ' hidden'}>${irDoGrupo(u, 'ag-lote-ir')}${barra}${vis.map(t => itemDoLote(u, t)).join('')}`
         + (n > vis.length ? `<button type="button" class="ag-mais" data-lote-mais="${id}">Mostrar as outras ${n - vis.length}</button>` : '') + '</div></div>';
     }
 
@@ -1750,7 +1777,7 @@
           + `<article class="ag-card ag-foco-card prio-${p}" data-taskid="${escA(t.id)}">`
           + `<button type="button" class="ag-ck ag-ck-g prio-${p}" data-concluir="${escA(t.id)}" aria-label="${escA('Concluir: ' + tit)}">${IC.check}</button>`
           + `<div class="ag-foco-corpo"><div class="ag-foco-tags">${tags}</div><div class="ag-card-titulo">${esc(tit)}</div>`
-          + (emp ? `<div class="ag-emp">${esc(emp)}</div>` : '') + (itens.length ? listaDoFoco(t, itens) : '')
+          + linhaDaEmpresa(emp, irDaTarefa(t, 4)) + (itens.length ? listaDoFoco(t, itens) : '')
           + `<div class="ag-foco-acoes"><button type="button" class="btn btn-primary" data-concluir="${escA(t.id)}">${IC.check}Concluir</button>`
           + `<button type="button" class="btn btn-ghost" data-adiar="${escA(t.id)}">${IC.adiar}${esc(rotuloAdiar())}</button>`
           + `<button type="button" class="btn ag-btn-q" data-abrir="${escA(t.id)}">${IC.abrir}Abrir</button></div></div></article></section>`;
@@ -1766,6 +1793,7 @@
         + `<button type="button" class="ag-ck ag-ck-g prio-${p}" data-lote-concluir="${id}" aria-label="${escA((n === 1 ? 'Concluir a que falta: ' : 'Concluir as ' + n + ': ') + tit)}">${IC.check}</button>`
         + `<div class="ag-foco-corpo"><div class="ag-foco-tags">${tags}</div><div class="ag-card-titulo">${esc(tit)}</div>`
         + `<div class="ag-foco-l2">${esc(quantasDoLote(u, total) + (n === total ? '' : n === 1 ? ', falta 1' : ', faltam ' + n))}</div>`
+        + irDoGrupo(u, 'ag-foco-ir')
         + `<div class="ag-ck-lista"><div class="ag-ck-topo">${segmentos(feitos, total)}<span class="ag-ck-n">${feitos} de ${total}</span></div>`
         + `<div class="ag-subgrade">${vis.map(t => itemDoLote(u, t, { compacta: true })).join('')}`
         + (n > vis.length ? `<button type="button" class="ag-mais" data-lote-mais="${id}">Mostrar as outras ${n - vis.length}</button>` : '') + '</div></div>'
@@ -2900,7 +2928,7 @@
       document.getElementById('dTituloInp').value = t.titulo || '';
       document.getElementById('dHoraInp').value = t.hora ? String(t.hora).slice(0, 5) : '';
       detCli = { id: t.cliente_id || null, mudou: false };
-      linkDaFicha(t.cliente_id);
+      linkDaFicha(t.cliente_id, t.clientes?.nome_principal);
       document.getElementById('dCliBusca').value = '';
       document.getElementById('dCliRes').style.display = 'none';
       document.getElementById('dEmpresa').textContent = (t.clientes?.nome_principal || 'Interno (sem empresa)') + (t.competencia_fiscal ? ' · competência ' + t.competencia_fiscal : '');
@@ -3025,10 +3053,20 @@
     let detCli = { id: null, mudou: false };
     let detCliTimer = null;
     // o "Abrir a ficha da empresa" acompanha a empresa escolhida na janela (sem empresa, some)
-    function linkDaFicha(id){
+    function linkDaFicha(id, nome){
       const a = document.getElementById('dFichaLink');
       a.hidden = !id;
       if (id) a.href = 'clientes/editar.html?id=' + encodeURIComponent(id);
+      atalhosDoDetalhe(id, nome);
+    }
+    // os atalhos da tarefa na janela (21/12/2026): todos, fora os que a janela já mostra do jeito dela (a ficha, a
+    // transição, a proposta, a admissão, a rescisão, o pedido de MEI); acompanham a empresa escolhida aqui
+    function atalhosDoDetalhe(id, nome){
+      const el = document.getElementById('dAtalhos'), t = procAtual;
+      const sem = ['ficha', 'transicao', 'admissao', 'rescisao', 'mei'].concat(t?.proposta_id ? ['precificacao'] : []);
+      const lista = t ? atalhosDaTarefa({ ...t, cliente_id: id || null, clientes: id ? { nome_principal: nome || '' } : null }, { sem }) : [];
+      el.innerHTML = htmlDosAtalhos(lista, { rotulo: 'Ir para' });
+      el.hidden = !lista.length;
     }
     document.getElementById('dCliBusca').addEventListener('input', () => {
       clearTimeout(detCliTimer);
@@ -3044,8 +3082,8 @@
         el.style.display = 'block';
         el.querySelectorAll('[data-id]').forEach(b => b.addEventListener('click', () => {
           detCli = { id: b.dataset.id, mudou: true };
-          linkDaFicha(b.dataset.id);
           document.getElementById('dEmpresa').textContent = (b.childNodes[0] && b.childNodes[0].textContent.trim()) || 'Empresa';
+          linkDaFicha(b.dataset.id, document.getElementById('dEmpresa').textContent);
           document.getElementById('dCliBusca').value = '';
           el.style.display = 'none';
         }));
@@ -3054,7 +3092,7 @@
     document.getElementById('dCliTira').addEventListener('click', e => {
       e.preventDefault();
       detCli = { id: null, mudou: true };
-      linkDaFicha(null);
+      linkDaFicha(null, null);
       document.getElementById('dEmpresa').textContent = 'Interno (sem empresa)';
     });
     let rotAdiando = null;

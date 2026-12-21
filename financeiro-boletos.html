@@ -273,11 +273,11 @@ async function init(){
   }catch(e){}
   $('btnLogout').addEventListener('click', signOut);
   // o "Tentar de novo" do aviso, e a internet que volta: o que falta (o cadastro e a base, depois o mês)
-  const tentarDeNovo = async () => { if(!cadastroLido) await carregarClientesEConfig(); if(await carregarMes()) conferirAoAbrir(); };
+  const tentarDeNovo = async () => { if(!cadastroLido) await carregarClientesEConfig(); if(await carregarMes()){ conferirAoAbrir(); filtrarEmpresaDoLink(); } };
   ouvirTentar($('boFalha'), tentarDeNovo);
   window.addEventListener('online', () => { if($('boFalha').innerHTML) tentarDeNovo(); });
   await dados;   // os nomes das empresas ordenam a grade
-  if(await carregarMes(doMes)) conferirAoAbrir();
+  if(await carregarMes(doMes)){ conferirAoAbrir(); filtrarEmpresaDoLink(); }
   $('comp').addEventListener('change', async () => { if(await carregarMes()) conferirAoAbrir(); });
   $('btnGerar').addEventListener('click', gerarMes);
   $('btnAdd').addEventListener('click', abrirAdd);
@@ -362,6 +362,26 @@ async function carregarMes(doMes){
   rows.sort((a,b)=> (clientesMap[a.cliente_id]?.nome||'').localeCompare(clientesMap[b.cliente_id]?.nome||''));
   render();
   return true;
+}
+// o caminho que vem de uma tarefa (21/12/2026, o Samuel: "é sobre o sistema ser inteligente e gerar atalhos pra gente"):
+// ?empresa=<id> abre a grade já na empresa (a busca com o nome dela), no mês do link ou no de hoje. Sem boleto dela nesse
+// mês, a tela diz qual é o último. Uma vez só, depois do primeiro mês lido (o Tentar de novo também serve)
+let empresaDoLink = new URLSearchParams(location.search).get('empresa') || '';
+async function filtrarEmpresaDoLink(){
+  if(!empresaDoLink || !cadastroLido || !mesNaTela) return;
+  const id = empresaDoLink; empresaDoLink = '';
+  const c = clientesMap[id];
+  if(!c){ msg('A empresa do link não está no cadastro.'); return; }
+  $('busca').value = c.nome || '';
+  render();
+  if(rows.some(r => r.cliente_id === id)) return;
+  const mes = mesNaTela;
+  const { data, error } = await semRejeitar(supabase.from('cobrancas_mensais').select('competencia')
+    .eq('cliente_id', id).order('competencia', { ascending: false }).limit(1));
+  if(mes !== mesNaTela) return;   // trocaram de mês enquanto lia
+  const ult = !error && data && data[0] ? data[0].competencia : '';
+  msg(`${c.nome} não tem boleto em ${mesBR(mes)}` + (ult ? `: o último é de ${mesBR(ult)}.`
+    : error ? '.' : ' nem em outro mês: quem entra no mês é quem está na base de cobrança.'));
 }
 // gerar, adicionar e o arquivo do Inter mexem no mês aberto: só com ele lido (as linhas são as dele)
 function mesAberto(oque){

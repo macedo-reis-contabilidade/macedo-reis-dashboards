@@ -253,8 +253,15 @@
       await carregarClientes();
       await carregar();
       // ?a=<id> abre o alvará (20/12/2026: o link da faixa "num relance" da ficha da empresa, com o vencido e o que vence)
-      const pedido = new URLSearchParams(location.search).get('a');
+      const params = new URLSearchParams(location.search);
+      const pedido = params.get('a');
       if (pedido && alvaras.some(a => a.id === pedido)) abrirDetalhe(pedido);
+      // ?empresa=<id>: a lista já na empresa, pela busca com o nome dela (21/12/2026, o caminho que vem de uma tarefa); o
+      // alvará dela que estiver na outra aba (o dos Bombeiros) aparece no "Ver lá" da busca
+      else if (params.get('empresa') && clientesNome[params.get('empresa')]) {
+        searchInput.value = clientesNome[params.get('empresa')];
+        render();
+      }
     })();
 
     document.getElementById('btnLogout').addEventListener('click', signOut);

@@ -172,8 +172,22 @@
       }
       await cedoCli;
       await carregar(cedoCerts);
-      const pedido = new URLSearchParams(location.search).get('c');
+      const params = new URLSearchParams(location.search);
+      const pedido = params.get('c');
       if (pedido && certs.some(c => c.id === pedido)) abrirDetalhe(pedido);
+      // ?empresa=<id> (21/12/2026, o caminho que vem de uma tarefa): o certificado dela, aberto quando é um só; com mais de
+      // um, ou nenhum, a lista já na empresa, pela busca com o nome dela, em Todos (ou em Não acompanha, se todos são de lá)
+      else if (certsLidos && params.get('empresa') && clientes[params.get('empresa')]) {
+        const id = params.get('empresa');
+        const dela = certs.filter(c => c.cliente_id === id);
+        if (dela.length === 1) abrirDetalhe(dela[0].id);
+        else {
+          filtro = dela.length && dela.every(c => c.acompanhar === false) ? 'parado' : 'todos';
+          marcarFiltro();
+          busca.value = clientes[id].nome_principal || '';
+          render();
+        }
+      }
     })();
     $('btnLogout').addEventListener('click', signOut);
 

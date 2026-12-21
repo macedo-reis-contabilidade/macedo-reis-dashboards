@@ -301,6 +301,33 @@
       preencherFiltros();
       render();
       renderAnalise();
+      abrirDoEndereco();
+    }
+
+    // o caminho que vem de uma tarefa (21/12/2026, o Samuel: "pq nao por exemplo eu acessar a carteira por aí? na tarefa da
+    // agenda?"): ?cliente=<id> abre a carteira já na empresa (a busca com o nome dela; a que já saiu, com as saídas à
+    // mostra) e, com o &saida=1, a janela de registrar a saída dela. Uma vez só, depois da primeira leitura que deu certo
+    // (o Tentar de novo também serve); o saida=1 sai do endereço, e recarregar não abre a janela de novo
+    const PEDIDO = new URLSearchParams(location.search);
+    let pedidoDoEndereco = PEDIDO.has('cliente');
+    function abrirDoEndereco(){
+      if (!pedidoDoEndereco || !carteiraLida) return;
+      pedidoDoEndereco = false;
+      const cid = PEDIDO.get('cliente');
+      const r = rows.find(x => String(x.cliente_id) === cid);
+      if (!r) { toastDrive('A empresa do link não está na carteira: adicione pelo "+ Adicionar cliente".'); return; }
+      if (jaSaiu(r)) { filtro.saidas = true; document.getElementById('fSaidas').checked = true; }
+      const nome = nomeVis(r.clientes);
+      document.getElementById('fBusca').value = nome;
+      filtro.busca = norm(nome);
+      render();
+      if (PEDIDO.get('saida') === '1') {
+        const q = new URLSearchParams(location.search);
+        q.delete('saida');
+        history.replaceState(history.state, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
+        abrirSaida(r.cliente_id);
+        document.getElementById('saiData').focus();
+      }
     }
 
     // sentinela: PJ ativos no cadastro que não têm registro na carteira
@@ -1235,7 +1262,8 @@
     ouvirTentar(document.getElementById('ctFalha'), () => carregar());
     window.addEventListener('online', () => { if (document.getElementById('ctFalha').innerHTML) carregar(); });
     carregar().then(() => {
-      if (window.MRTour) MRTour.iniciar([
+      // quem chega pelo caminho de uma tarefa veio fazer uma coisa só: o tour fica pra quando abrir a tela por ela mesma
+      if (window.MRTour && !PEDIDO.has('cliente')) MRTour.iniciar([
         { el: '#ctSeg', titulo: 'Duas visões', texto: 'Carteira é a lista viva; Análise é a leitura do Diego — cartões do mês, quem entrou e saiu com nomes, distribuições, mês a mês e o 🖨 PDF pra impressão.' },
         { el: '#fBusca', titulo: 'Busca bilíngue', texto: 'Procura por razão social OU nome fantasia — e trata & como "e".' },
         { el: '#ctBody', titulo: 'Lista viva', texto: 'Regime e município chegam do cadastro ao vivo. O chip do regime edita aqui mesmo (clique nele — grava direto no cadastro). Os campos da carteira: clique, edite, Enter. O nome abre o cadastro completo.' },

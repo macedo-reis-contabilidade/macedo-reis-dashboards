@@ -266,6 +266,8 @@
     .obr-cli .nm { flex:1; }
     .obr-cli .dt { color:var(--text-muted); font-size:12.5px; white-space:nowrap; }
     .obr-cli.inativo .nm, .obr-cli.inativo .dt { opacity:.45; text-decoration:line-through; }
+    /* a linha da empresa que o caminho de uma tarefa abriu (21/12/2026) */
+    .obr-cli.obr-destaque { background:color-mix(in srgb, var(--brand-primary) 14%, transparent); box-shadow:inset 3px 0 0 var(--brand-primary); border-radius:6px; padding-left:8px; }
     .sw { position:relative; width:34px; height:19px; flex:none; }
     .sw input { opacity:0; width:0; height:0; }
     .sw i { position:absolute; inset:0; background:var(--fill-3); border-radius:999px; transition:.18s; }
@@ -351,6 +353,11 @@
 
     const hoje = new Date();
     document.getElementById('mesRef').value = hoje.getFullYear() + '-' + pad(hoje.getMonth() + 1);
+    // o caminho que vem de uma tarefa (21/12/2026, o Samuel: "é sobre o sistema ser inteligente e gerar atalhos pra gente"):
+    // ?mes=AAAA-MM abre no mês da tarefa; o resto (?obrigacao=, ?cliente=, &guias=1) é o abrirDoEndereco, depois da leitura
+    const PEDIDO = new URLSearchParams(location.search);
+    if (/^\d{4}-(0[1-9]|1[0-2])$/.test(PEDIDO.get('mes') || '')) document.getElementById('mesRef').value = PEDIDO.get('mes');
+    let pedidoDoEndereco = PEDIDO.has('cliente') || PEDIDO.has('obrigacao');
 
     // A leitura que falha não vira lista vazia (19/12/2026, a regra 2f): sem as obrigações, os vínculos ou as tarefas do mês,
     // o aviso com o "Tentar de novo" (os números com o traço); o que já estava na tela fica, com o aviso de desatualizado
@@ -380,7 +387,57 @@
       preencherRespList();
       render();
       atualizarGeradas();
+      abrirDoEndereco();
       return true;
+    }
+
+    // ?obrigacao=<id>&cliente=<id>: a caixa da obrigação aberta, com a linha da empresa em destaque e, com o &guias=1, a
+    // central da obrigação dela (a tarefa do mês, as guias e o envio); a linha concluída no mês ou desligada aparece em
+    // Todos. Só ?cliente=<id>: a visão por cliente, com todas as obrigações dela; sem vínculo nenhum, o "Adicionar
+    // obrigação". Uma vez só, depois da primeira leitura que deu certo (o Tentar de novo também serve); o guias=1 sai do
+    // endereço, e recarregar não abre a central de novo
+    function escolherSeg(id, chave, valor){
+      document.querySelectorAll('#' + id + ' button').forEach(x => x.classList.toggle('is-on', x.dataset[chave] === valor));
+    }
+    async function abrirDoEndereco(){
+      if (!pedidoDoEndereco) return;
+      pedidoDoEndereco = false;
+      const cid = PEDIDO.get('cliente'), oid = PEDIDO.get('obrigacao');
+      const v = cid && oid ? vinculos.find(x => x.obrigacao_id === oid && x.cliente_id === cid) : null;
+      if (v) {
+        if (!v.ativo || concluidoNoMes(v)) { filtroMes = 'todos'; escolherSeg('segFiltro', 'f', 'todos'); }
+        abertas.add(oid);
+        render();
+        const linha = document.querySelector('.obr-cli[data-vid="' + v.id + '"]');
+        if (linha) { linha.classList.add('obr-destaque'); linha.scrollIntoView({ block: 'center' }); }
+        if (PEDIDO.get('guias') === '1') {
+          const q = new URLSearchParams(location.search);
+          q.delete('guias');
+          history.replaceState(history.state, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
+          abrirGuia(v.id);
+        }
+        return;
+      }
+      if (!cid) return;
+      // a obrigação que a empresa não tem (ou o vínculo que não se acha): a visão por cliente, com o que ela tem
+      visao = 'cliente';
+      escolherSeg('segVisao', 'v', 'cliente');
+      document.getElementById('busca').placeholder = 'Buscar cliente…';
+      filtroMes = 'todos';
+      escolherSeg('segFiltro', 'f', 'todos');
+      const dela = vinculos.find(x => x.cliente_id === cid);
+      if (dela) {
+        document.getElementById('busca').value = dela.clientes?.nome_principal || '';
+        abertasCli.add(cid);
+        render();
+        return;
+      }
+      render();
+      const { data } = await supabase.from('clientes').select('nome_principal').eq('id', cid).maybeSingle();
+      if (!data) return;
+      document.getElementById('busca').value = data.nome_principal || '';
+      render();
+      abrirVinculo({ modo: 'addObrigacao', clienteId: cid, nome: data.nome_principal || '' });
     }
 
     // o assistente mudou obrigações das empresas (quem cuida, o dia, desligou — 30/10/2026): a tela recarrega
@@ -621,7 +678,7 @@
         t.textContent = 'Vincular cliente — ' + (r ? r.nome : '');
         b.placeholder = 'Buscar cliente…';
       } else {
-        const nome = (vinculos.find(v => v.cliente_id === ctx.clienteId)?.clientes?.nome_principal) || 'cliente';
+        const nome = (vinculos.find(v => v.cliente_id === ctx.clienteId)?.clientes?.nome_principal) || ctx.nome || 'cliente';
         t.textContent = 'Adicionar obrigação — ' + nome;
         b.placeholder = 'Buscar obrigação…';
       }
@@ -749,7 +806,7 @@
       }
       const f = res.feitos[0];
       const nomeCliente = vinculos.find(v => v.cliente_id === clienteId)?.clientes?.nome_principal
-        || clientesTodos?.find(c => c.id === clienteId)?.nome_principal || '';
+        || clientesTodos?.find(c => c.id === clienteId)?.nome_principal || (ctx.clienteId === clienteId && ctx.nome) || '';
       const atual = { responsavel: pessoaDaEquipe(resp) || resp, dia_prazo_override: dia, ativo: true };
       let v = vinculos.find(x => x.id === f.id);
       if (v) Object.assign(v, atual);
@@ -1545,7 +1602,8 @@
       { el: '#btnGerar', titulo: 'Gerar rotinas do mês', texto: 'Sempre mostra o plano antes: o que vai criar e o que já existe. Nada é criado sem confirmação — e rodar de novo não duplica.' }
     ];
     carregar().then(ok => {
-      if (ok && window.MRTour) MRTour.iniciar(PASSOS_TOUR, 'obrigacoes_v1', new URLSearchParams(location.search).has('tour'), user ? (user.id || user.email) : '');
+      // quem chega pelo caminho de uma tarefa veio fazer uma coisa só: o tour fica pra quando abrir a tela por ela mesma
+      if (ok && window.MRTour && !PEDIDO.has('cliente') && !PEDIDO.has('obrigacao')) MRTour.iniciar(PASSOS_TOUR, 'obrigacoes_v1', new URLSearchParams(location.search).has('tour'), user ? (user.id || user.email) : '');
     });
   </script>
 

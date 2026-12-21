@@ -24,6 +24,7 @@ import { avisoDaLeitura, ouvirTentar, semRejeitar } from './leitura-falha.js';  
 import { erroEmPortugues } from './erro-banco.js';   // o erro do banco em português (20/12/2026)
 import { htmlDoVazio, vazioDasTarefas, periodosDepois } from './vazio.js';   // a lista vazia diz o porquê e o que fazer (20/12/2026)
 import { montarFalarNoChat } from './chat-links.js';   // falar da tarefa no chat, com ela junto (20/12/2026)
+import { atalhosDaTarefa, htmlDosAtalhos } from './atalhos-tarefa.js';   // as telas de que a tarefa fala, a um clique (21/12/2026)
 
 const CSS = `
   /* o visual da Agenda nova (24/11/2026): as listas em pílulas, os grupos em cartão, o progresso em champanhe e as
@@ -98,6 +99,7 @@ const CSS = `
   .fa-lote-resumo.erro b { color:var(--err); }
   .fa-lote-msg { font-size:12.5px; color:var(--err); }   /* aviso dentro da janela do lote (andamento sem texto) */
   .fa-row-proc { cursor:pointer; transition:background .12s; }
+  .det-atalhos { margin:2px 0 4px; }
   .fa-grupo-body .table tbody tr.fa-row-proc:hover { background:var(--te-hover); }
   .pill { display:inline-flex; align-items:center; height:22px; padding:0 9px; border-radius:999px; font-size:12px; font-weight:700; line-height:1; white-space:nowrap; }
   .pill-pend { color:var(--warn); background:color-mix(in srgb, var(--warn) var(--te-tinta), transparent); }
@@ -384,6 +386,7 @@ export function initTarefas(userCfg) {
         <div class="fa-modal-body">
           <div class="alv-conc-banner" id="dConcBanner" style="display:none;"></div>
           <div class="det-empresa"><span>${esc(C.clienteLabel)}</span><strong id="dEmpresa"></strong><a id="dFichaLink" class="det-ficha" href="#" hidden>Abrir a ficha da empresa →</a></div>
+          <div id="dAtalhos" class="det-atalhos" hidden></div>
           <div id="dChatWrap" hidden></div>
           <div class="fa-field-row">
             <label class="fa-field"><span>Responsável</span><input type="text" id="dResp" class="input" list="teRespLista" autocomplete="off"></label>
@@ -1203,6 +1206,9 @@ export function initTarefas(userCfg) {
     // a ficha da empresa da tarefa, a um clique (20/12/2026: a regra 2d)
     $('dFichaLink').hidden = !t.cliente_id;
     if (t.cliente_id) $('dFichaLink').href = FICHA_DA_EMPRESA + '?id=' + encodeURIComponent(t.cliente_id);
+    // as telas de que a tarefa fala, já na empresa e no mês dela (21/12/2026, o Samuel: "é sobre o sistema ser inteligente e
+    // gerar atalhos pra gente"; assets/js/atalhos-tarefa.js); a ficha já tem o link de cima
+    { const ir = atalhosDaTarefa(t, { sem: ['ficha'] }); $('dAtalhos').innerHTML = htmlDosAtalhos(ir, { rotulo: 'Ir para' }); $('dAtalhos').hidden = !ir.length; }
     $('dResp').value = t.responsavel || '';
     $('dPrazo').value = t.prazo ? String(t.prazo).slice(0,10) : '';
     $('dPrioridade').value = t.prioridade || 'media';
