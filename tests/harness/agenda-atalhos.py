@@ -16,9 +16,10 @@ Confere:
      janela de registrar a saída dela; o saida=1 sai do endereço;
   4. os Boletos com ?empresa=: a grade na empresa; a empresa sem boleto no mês diz qual é o último;
   5. as Obrigações fiscais com ?obrigacao=&cliente=&mes=&guias=1: o mês, a obrigação aberta, a linha da empresa em
-     destaque e a central dela; com ?cliente= sem vínculo, o "Adicionar obrigação" com o nome da empresa; com ?cliente=
-     de quem tem vínculos, a visão por cliente nela;
-  6. os Alvarás e os Certificados com ?empresa=: a lista na empresa; o certificado único, aberto;
+     destaque e a central dela, com o "Abrir a ficha da empresa"; com ?cliente= sem vínculo, o "Adicionar obrigação" com
+     o nome da empresa; com ?cliente= de quem tem vínculos, a visão por cliente nela;
+  6. os Alvarás e os Certificados com ?empresa=: a lista na empresa; o certificado único, aberto; a janela do alvará e a
+     do certificado com o "Abrir a ficha da empresa" (no certificado, ele acompanha a troca da empresa no seletor);
   7. as Tarefas do Fiscal: a janela da tarefa também tem o "Ir para";
   8. no celular, a Agenda com os atalhos não rola de lado;
 e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar.
@@ -119,6 +120,11 @@ SEMEAR = """
 """ % json.dumps({'tarefas': TAREFAS, 'clientes': CLIENTES, 'carteira': CARTEIRA, 'boletos': BOLETOS, 'obrig': OBRIG,
                   'vinculos': VINCULOS, 'alvaras': ALVARAS, 'certs': CERTS, 'transicoes': TRANSICOES,
                   'transicaoEmpresas': TRANSICAO_EMPRESAS}, ensure_ascii=False)
+
+# o "Abrir a ficha da empresa" de uma janela: escondido?, o endereço, o texto e se ele tem o tamanho do texto (não a
+# largura toda da janela, que o clique pegaria)
+FICHA = """(id) => { const a = document.getElementById(id); if (!a) return null; const r = a.getBoundingClientRect(), pai = a.parentElement.getBoundingClientRect();
+  return [a.hidden, a.getAttribute('href'), a.textContent.trim(), r.width > 0 && r.width < pai.width * 0.7]; }"""
 
 # os atalhos de um lugar: o texto e o endereço (a partir da raiz do site)
 ATALHOS = """(sel) => [...document.querySelectorAll(sel + ' a.tf-atalho')].map(a => [a.textContent.trim(),
@@ -240,6 +246,8 @@ def main():
         ok(ob['destaque'] == ['vpg'], f'a linha da empresa em destaque ({ob["destaque"]})')
         ok(ob['titulo'] == 'PGDAS — PADARIA DE TESTE LTDA', f'a central da obrigação dela ({ob["titulo"]!r})')
         ok('guias=1' not in ob['url'] and 'obrigacao=' in ob['url'], f'o guias=1 saiu do endereço ({ob["url"]!r})')
+        fi = p.evaluate(FICHA, 'gdFicha')
+        ok(fi == [False, f'clientes/editar.html?id={PAD}', 'Abrir a ficha da empresa →', True], f'a central tem o "Abrir a ficha da empresa" dela, do tamanho do texto ({fi})')
         if FOTOS: p.screenshot(path=str(fotos / 'atalhos-obrigacoes.png'))
         p.close()
         p = nova()
@@ -263,10 +271,26 @@ def main():
         ok(al == 'SAPATARIA DE TESTE LTDA', f'os Alvarás na empresa ({al!r})')
         p.close()
         p = nova()
+        p.goto(base + 'societario-alvaras.html?a=al1')
+        p.wait_for_selector('#ovDet.is-open', timeout=10000)
+        fa = p.evaluate(FICHA, 'dFicha')
+        ok(fa == [False, f'clientes/editar.html?id={RF}', 'Abrir a ficha da empresa →', True], f'a janela do alvará tem o "Abrir a ficha da empresa", do tamanho do texto ({fa})')
+        if FOTOS: p.screenshot(path=str(fotos / 'atalhos-alvara.png'))
+        p.close()
+        p = nova()
         p.goto(base + f'societario-certificados.html?empresa={PAD}')
         p.wait_for_function("() => [...document.querySelectorAll('.fa-modal-overlay, [id$=\"Overlay\"]')].some(o => o.classList.contains('is-open'))", timeout=10000)
         ce = p.evaluate("() => { const o = [...document.querySelectorAll('.fa-modal-overlay, [id$=\"Overlay\"]')].find(o => o.classList.contains('is-open')); return o ? o.textContent.includes('PADARIA DE TESTE LTDA') : false; }")
         ok(ce, 'o certificado único da empresa, aberto')
+        fc = p.evaluate(FICHA, 'dFicha')
+        ok(fc == [False, f'clientes/editar.html?id={PAD}', 'Abrir a ficha da empresa →', True], f'a janela do certificado tem o "Abrir a ficha da empresa", do tamanho do texto ({fc})')
+        if FOTOS: p.screenshot(path=str(fotos / 'atalhos-certificado.png'))
+        p.select_option('#dCliente', '')
+        sem = p.evaluate("() => [document.getElementById('dFicha').hidden, getComputedStyle(document.getElementById('dFicha')).display]")
+        p.select_option('#dCliente', LOJ)
+        outra = p.evaluate("() => [document.getElementById('dFicha').hidden, document.getElementById('dFicha').getAttribute('href')]")
+        ok(sem == [True, 'none'] and outra == [False, f'clientes/editar.html?id={LOJ}'],
+           f'o link acompanha o seletor: some sem empresa e vai pra outra ({sem}, {outra})')
         p.close()
 
         print('7. As Tarefas do Fiscal')

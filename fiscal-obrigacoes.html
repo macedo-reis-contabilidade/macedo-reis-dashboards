@@ -90,6 +90,7 @@
     <div class="fa-modal" style="max-width:560px;">
       <div class="fa-modal-head"><h3 id="gdTitulo">Guia</h3><button class="fa-modal-close" id="gdClose">&times;</button></div>
       <div class="fa-modal-body">
+        <a id="gdFicha" class="gd-ficha" href="#" hidden>Abrir a ficha da empresa →</a>
         <div id="utWrap">
           <div class="alv-conc-banner" id="utBanner" style="display:none;"></div>
           <div id="utSem" class="ut-aviso" style="display:none;">
@@ -267,6 +268,10 @@
     .obr-cli .dt { color:var(--text-muted); font-size:12.5px; white-space:nowrap; }
     .obr-cli.inativo .nm, .obr-cli.inativo .dt { opacity:.45; text-decoration:line-through; }
     /* a linha da empresa que o caminho de uma tarefa abriu (21/12/2026) */
+    /* a ficha da empresa a partir da central da obrigação (21/12/2026): as senhas e o cadastro a um clique */
+    .gd-ficha { display:inline-block; align-self:flex-start; margin:0 0 10px; font-size:13px; color:var(--brand-light); text-decoration:none; }
+    .gd-ficha:hover { text-decoration:underline; }
+    .gd-ficha[hidden] { display:none; }
     .obr-cli.obr-destaque { background:color-mix(in srgb, var(--brand-primary) 14%, transparent); box-shadow:inset 3px 0 0 var(--brand-primary); border-radius:6px; padding-left:8px; }
     .sw { position:relative; width:34px; height:19px; flex:none; }
     .sw input { opacity:0; width:0; height:0; }
@@ -985,6 +990,9 @@
       const r = regras.find(x => x.id === v.obrigacao_id);
       guiaCtx = { v, r };
       document.getElementById('gdTitulo').textContent = (r ? r.nome + ' — ' : '') + (v.clientes?.nome_principal || 'cliente');
+      { const f = document.getElementById('gdFicha');
+        f.hidden = !v.cliente_id;
+        if (v.cliente_id) { f.href = 'clientes/editar.html?id=' + encodeURIComponent(v.cliente_id); f.title = 'As senhas e o cadastro' + (v.clientes?.nome_principal ? ' de ' + v.clientes.nome_principal : ''); } }
       document.getElementById('gdInfo').innerHTML = 'Obrigação: <b>' + escR(r ? r.nome : '?') + '</b> · destino: SETOR FISCAL / ' + escR(r?.pasta_drive || r?.nome || '?') + ' / competência';
       document.getElementById('gdComp').value = mesRefMMAAAA();
       document.getElementById('gdStatus').textContent = '';

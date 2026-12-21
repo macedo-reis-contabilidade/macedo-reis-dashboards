@@ -131,6 +131,7 @@
       <div class="fa-modal-head"><h3 id="dTipo">Alvará</h3><button class="fa-modal-close" id="dClose">&times;</button></div>
       <div class="fa-modal-body" style="max-height:74vh; overflow:auto;">
         <div class="alv-empresa" id="dEmpresa"></div>
+        <a id="dFicha" class="alv-ficha" href="#" hidden>Abrir a ficha da empresa →</a>
         <div id="dConcBanner" class="alv-conc-banner" hidden></div>
 
         <div class="fa-field-row">
@@ -660,6 +661,7 @@
       const a = alvAtual;
       document.getElementById('dTipo').textContent = a.tipo || 'Alvará';
       document.getElementById('dEmpresa').textContent = nomeEmpresa(a);
+      { const f = document.getElementById('dFicha'); f.hidden = !a.cliente_id; if (a.cliente_id) f.href = 'clientes/editar.html?id=' + encodeURIComponent(a.cliente_id); }
       document.getElementById('dStatus').value = Object.keys(STATUS).includes(a.status) ? a.status : 'vigente';
       document.getElementById('dVenc').value = a.vencimento ? String(a.vencimento).slice(0,10) : '';
       document.getElementById('dNumero').value = a.numero || '';
@@ -852,6 +854,9 @@
     .alv-top { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
     .alv-tipo { font-weight:600; color:var(--text); font-size:15px; }
     .alv-empresa { color:var(--brand-pale); font-size:14px; margin-top:3px; }
+    .alv-ficha { display:inline-block; align-self:flex-start; margin:2px 0 8px; font-size:13px; color:var(--brand-light); text-decoration:none; }   /* a ficha (21/12/2026) */
+    .alv-ficha:hover { text-decoration:underline; }
+    .alv-ficha[hidden] { display:none; }
     .alv-meta { color:var(--text-muted); font-size:13px; margin-top:6px; display:flex; gap:16px; flex-wrap:wrap; }
     .alv-venc-atras { color:var(--err); font-weight:600; }
     .alv-doc-link { display:inline-block; margin-top:6px; color:var(--brand-light); font-size:13px; text-decoration:none; }

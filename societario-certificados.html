@@ -96,6 +96,7 @@
         <div id="dBanner" class="cd-banner" hidden></div>
         <label class="fa-field"><span>Titular *</span><input type="text" id="dTitular" class="input"></label>
         <label class="fa-field"><span>Empresa do cadastro</span><select id="dCliente" class="input"><option value="">— sem empresa vinculada —</option></select></label>
+        <a id="dFicha" class="cd-ficha" href="#" hidden>Abrir a ficha da empresa →</a>
         <label class="fa-field"><span>Certificadora *</span><input type="text" id="dCertificadora" class="input" list="listaCertificadoras" autocomplete="off" maxlength="120" placeholder="Quem emitiu o certificado"></label>
         <div class="fa-field-row">
           <label class="fa-field"><span>Tipo</span>
@@ -337,6 +338,13 @@
     function fecharDet() { ovDet.classList.remove('is-open'); atual = null; $('dErro').textContent = ''; }
     $('dClose').addEventListener('click', fecharDet);
     ovDet.addEventListener('click', e => { if (e.target === ovDet) fecharDet(); });
+    // a ficha da empresa vinculada, que acompanha a troca no seletor (21/12/2026)
+    function linkDaFicha() {
+      const f = $('dFicha'), id = $('dCliente').value;
+      f.hidden = !id;
+      if (id) f.href = 'clientes/editar.html?id=' + encodeURIComponent(id);
+    }
+    $('dCliente').addEventListener('change', linkDaFicha);
     function abrirDetalhe(id) {
       atual = certs.find(c => c.id === id);
       if (!atual) return;
@@ -344,6 +352,7 @@
       $('dTitulo').textContent = 'Certificado de ' + c.titular;
       $('dTitular').value = c.titular || '';
       $('dCliente').value = c.cliente_id && clientes[c.cliente_id] ? c.cliente_id : '';
+      linkDaFicha();
       $('dCertificadora').value = c.certificadora || '';
       $('dTipo').value = c.tipo || '';
       $('dValidade').value = String(c.validade || '').slice(0, 10);
@@ -526,6 +535,9 @@
     .cd-erro:empty { display:none; }
     .cd-status { font-size:13px; color:var(--text-muted); min-height:1em; }
     .cd-banner { border-radius:10px; padding:8px 12px; font-size:13px; border:1px solid; }
+    .cd-ficha { align-self:flex-start; margin:-4px 0 4px; font-size:13px; color:var(--brand-light); text-decoration:none; }   /* a ficha (21/12/2026) */
+    .cd-ficha:hover { text-decoration:underline; }
+    .cd-ficha[hidden] { display:none; }
     .cd-banner-venc { background:rgba(224,108,108,.12); border-color:rgba(224,108,108,.4); color:var(--err); }
     .cd-banner-prox { background:rgba(227,179,65,.12); border-color:rgba(227,179,65,.4); color:var(--warn); }
 
