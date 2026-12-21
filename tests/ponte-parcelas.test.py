@@ -28,6 +28,9 @@ montado aqui).
      para a rodada nem muda o código de saída
   8. o --falso (o sistema local, cada pacote pelo validarGuias) e a demonstração (os corpos dos cenários, nada guardado,
      nada mandado)
+  9. a produção de 21/12/2026: a modalidade que a empresa não tem vem sem a lista e sem aviso — sem parcelamento (a
+     descoberta fecha, com o formato no log); as quatro assim = o aviso "sem parcelamento"; o aviso que a ponte não
+     conhece segue erro (o texto no log, sem os números) e, no terceiro dia, só a modalidade dele fica pra mão
 Termina com código 1 se alguma checagem falhar.
 """
 import base64
@@ -373,9 +376,29 @@ def caso_regras():
     ok(lista == ('ok', [('2023-08', 788.26), ('2023-10', 788.26)]),
        f'a lista: o mês em texto e em número, do mais velho pro mais novo, o que não é mês fica de fora ({lista})')
     ok(parcelas.ler_lista(resposta({'status': 200, 'mensagens': [], 'dados': '{"listaParcelas":[]}'}))[0] == 'vazia'
-       and parcelas.ler_lista(resposta({'status': 200, 'mensagens': [], 'dados': ''}))[0] == 'erro'
        and parcelas.ler_lista(resposta(msg('PARCSN', 'E001', E001)))[0] == 'nenhum',
-       'a lista vazia é vazia; a resposta boa sem a lista é erro; o aviso diz o que é')
+       'a lista vazia é vazia; o aviso diz o que é')
+    # a produção (21/12/2026): a modalidade que a empresa não tem vem sem a lista e sem mensagem conhecida
+    sucesso = [{'codigo': '[Sucesso-PERTSN]', 'texto': 'Requisição efetuada com sucesso.'}]
+    vazias = [({'status': 200, 'mensagens': [], 'dados': ''}, 200), ({'status': 200, 'mensagens': sucesso, 'dados': ''}, 200),
+              ({'status': 200, 'mensagens': sucesso, 'dados': None}, 200), ({'status': 200, 'mensagens': [], 'dados': '{}'}, 200),
+              ({'status': 200, 'mensagens': [], 'dados': 'null'}, 200),
+              ({'status': 200, 'mensagens': sucesso, 'dados': '{"listaParcelas":null}'}, 200), ({}, 204)]
+    lidas = [parcelas.ler_lista(resposta(c, s)) for c, s in vazias]
+    ok(all(t == 'nenhum' and x.startswith(parcelas.SEM_PARCELAS) for t, x in lidas),
+       'a resposta boa sem nada (o dados vazio, nulo, {}, "null", a listaParcelas nula, o 204; sem mensagem ou só a de '
+       f'sucesso) é nenhum ({[t for t, _ in lidas]})')
+    t, x = parcelas.ler_lista(resposta({'status': 200, 'mensagens': sucesso, 'dados': ''}))
+    ok('HTTP 200' in x and '[Sucesso-PERTSN] Requisição efetuada com sucesso.' in x and 'dados vazio' in x,
+       f'  e diz o formato do que veio ({x})')
+    aviso_novo = msg('PARCSN-ESP', 'E999', 'O contribuinte 12.345.678/0001-90 não aderiu a esta modalidade desde 2023-01-05.')
+    t, x = parcelas.ler_lista(resposta(aviso_novo))
+    ok(t == 'erro' and 'não aderiu a esta modalidade' in x and '12.345.678' not in x and '2023' not in x and 'dados vazio' in x,
+       f'o aviso que a ponte não conhece, sem a lista, segue erro, com o texto sem os números ({x})')
+    t, x = parcelas.ler_lista(resposta({'status': 200, 'mensagens': [],
+                                        'dados': json.dumps({'parcelamentos': [], 'valorTotal': 4420.55})}))
+    ok(t == 'erro' and 'as chaves parcelamentos, valorTotal' in x and '4420' not in x,
+       f'o dados com outra coisa segue erro, com as chaves e sem os valores ({x})')
     b64 = base64.b64encode(PDF).decode('ascii')
     ok(parcelas.ler_emissao(resposta({'status': 200, 'mensagens': [], 'dados': json.dumps({'docArrecadacaoPdfB64': b64})})) == ('pdf', PDF)
        and parcelas.ler_emissao(resposta({'status': 200, 'mensagens': [], 'dados': json.dumps(
@@ -608,6 +631,55 @@ def caso_teto(srp, sis):
        '  e o RELPSN fica pra próxima rodada')
 
 
+# ---------------------------------------------------------------- 9. a resposta vazia da produção
+
+def caso_resposta_vazia(srp, sis):
+    titulo('9. a produção de 21/12/2026: a modalidade que a empresa não tem vem vazia (sem a lista e sem aviso)')
+    p = pasta_nova()
+    escrever_config(p, sis)
+    srp.zerar()
+    vazia = {'status': 200, 'mensagens': [], 'dados': ''}
+    sucesso = {'status': 200, 'mensagens': [{'codigo': '[Sucesso-PARCSN]', 'texto': 'Requisição efetuada com sucesso.'}],
+               'dados': ''}
+    novo = msg('PARCSN-ESP', 'E999', 'O contribuinte 12.345.678/0001-90 não aderiu a esta modalidade.')
+    srp.modalidades = {(A, 'PARCSN'): {'lista': [202612]}, (A, 'PARCSN-ESP'): {'lista': vazia},
+                       (A, 'PERTSN'): {'lista': vazia}, (A, 'RELPSN'): {'lista': vazia},
+                       (B, 'PARCSN'): {'lista': sucesso}, (B, 'PARCSN-ESP'): {'lista': sucesso},
+                       (B, 'PERTSN'): {'lista': vazia}, (B, 'RELPSN'): {'lista': vazia},
+                       (E, 'PARCSN'): {'lista': [202612]}, (E, 'PARCSN-ESP'): {'lista': novo},
+                       (E, 'PERTSN'): {'lista': vazia}, (E, 'RELPSN'): {'lista': vazia}}
+    sis.zerar(lista=[(A, 'simples'), (B, 'simples'), (E, 'simples')])
+    cod, saida = parcelas_cmd(p, srp)
+    m = lembranca(p) or {}
+    a = m.get(f'{A}|simples', {})
+    ok(cod == 0 and [g['modalidade'] for x in sis.de(A) for g in x['corpo']['guias']] == ['PARCSN'] and a.get('fim')
+       and a.get('descoberta') == '2026-12' and a.get('modalidades') == ['PARCSN'] and not a.get('erros'),
+       f'A: a guia do PARCSN e as outras três sem parcelamento; a descoberta fecha e a empresa acaba o mês ({a})')
+    ok('PARCSN-ESP, PERTSN, RELPSN: a resposta veio sem parcelas e sem aviso (HTTP 200; sem mensagens; dados vazio)'
+       in saida and 'lido como sem parcelamento' in saida, '  e o log diz o formato da resposta vazia')
+    ok(sis.de(B) and sis.de(B)[0]['corpo']['avisos'] == [{'tipo': 'sem_parcelamento'}] and m.get(f'{B}|simples', {}).get('fim'),
+       'B: as quatro vazias (com a mensagem de sucesso ou sem nada) = o aviso "sem parcelamento"')
+    e1 = m.get(f'{E}|simples', {})
+    ok([g['modalidade'] for x in sis.de(E) for g in x['corpo']['guias']] == ['PARCSN'] and e1.get('erros') == 1
+       and not e1.get('fim') and e1.get('descoberta') is None and 'não aderiu a esta modalidade' in saida
+       and '12.345.678' not in saida,
+       'E: o aviso que a ponte não conhece segue erro (o texto no log, sem os números); a guia do PARCSN vai')
+    # E nos dias seguintes: só as que faltam (o PARCSN já foi); no terceiro dia com erro, só a modalidade do erro fica
+    # pra mão
+    srp.pedidos.clear()
+    for dia in ('2026-12-22', '2026-12-23'):
+        sis.zerar(lista=[(A, 'simples'), (B, 'simples'), (E, 'simples')], hoje=dia)
+        cod, saida = parcelas_cmd(p, srp, hoje=dia)
+    m = lembranca(p) or {}
+    ok(not srp.de(A) and not srp.de(B), f'A e B não são consultadas de novo no mês ({srp.de(A)}, {srp.de(B)})')
+    ok(srp.de(E) == [('PARCSN-ESP', 'Consultar'), ('PERTSN', 'Consultar'), ('RELPSN', 'Consultar')] * 2,
+       f'E: só as três que faltam, uma vez por dia, sem o PARCSN ({srp.de(E)})')
+    ok(cod == 0 and m[f'{E}|simples']['fim']
+       and 'em PARCSN-ESP; essa(s) ficam pra mão neste mês (a guia do PARCSN já foi emitida)' in saida
+       and 'a guia desta empresa fica pra mão' not in saida,
+       'no terceiro dia com erro: só a modalidade do erro fica pra mão (a guia do PARCSN já foi)')
+
+
 # ---------------------------------------------------------------- 7. a rodada do dia
 
 def caso_rodada_do_dia(srp, sis):
@@ -686,7 +758,7 @@ def main():
         for caso in (lambda: caso_de_novo(srp, sis, caso_primeira_rodada(srp, sis)),
                      lambda: caso_respostas_do_sistema(srp, sis), lambda: caso_parcela_que_falta(srp, sis),
                      lambda: caso_teto(srp, sis), lambda: caso_rodada_do_dia(srp, sis),
-                     lambda: caso_falso_e_demonstracao(srp, sis)):
+                     lambda: caso_falso_e_demonstracao(srp, sis), lambda: caso_resposta_vazia(srp, sis)):
             try:
                 caso()
             except Exception as e:

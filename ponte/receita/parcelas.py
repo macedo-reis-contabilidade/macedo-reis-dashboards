@@ -15,7 +15,12 @@ acaba, a guia que só sai no portal) vai como uma linha no andamento. As guias d
 A resposta da Receita é lida pelo texto da mensagem, não pelo número do código: o mesmo número quer dizer coisas
 diferentes de uma modalidade pra outra (o ER_N009 do RELPSN é "não existe parcelamento", e o do RELPMEI, "não será
 possível utilizar o IC") — os textos são os das tabelas de mensagens do Serpro, na cópia da documentação da biblioteca
-pública MarlonSantosDev/serpro_integra_contador_api (bk.cursor/rules/, conferida em 19/12/2026).
+pública MarlonSantosDev/serpro_integra_contador_api (bk.cursor/rules/, conferida em 19/12/2026). A produção não segue a
+tabela em tudo: na primeira rodada de verdade (21/12/2026), as modalidades que a empresa não tem vieram sem a lista e
+sem mensagem conhecida, e a 0.5.0 lia isso como erro (a descoberta não fechava e a empresa voltava a ser consultada todo
+dia). Desde a 0.5.1, a resposta boa que não traz nada (o 'dados' vazio e nenhuma mensagem além da de sucesso) é "sem
+parcelamento nessa modalidade", e a resposta sem a lista com outra coisa segue erro; as duas vão pro log com o formato
+do que veio (as mensagens sem os números e as chaves do 'dados', sem valores), pra a regra certa entrar.
 
 Cada consulta e cada emissão é uma chamada paga (o teto_mes vale). Pra gastar pouco:
   - a empresa resolvida no mês (a guia de cada modalidade ativa emitida, ou o aviso dela) não é consultada de novo;
@@ -25,7 +30,8 @@ Cada consulta e cada emissão é uma chamada paga (o teto_mes vale). Pra gastar 
   - a parcela do mês que a Receita ainda não mostra é procurada de novo nos dias seguintes (3 dias ao todo) e depois
     vira o aviso ("ela pode já estar paga");
   - "o DAS da parcela do mês corrente só pode ser emitido a partir do dia X": nada até o dia X;
-  - o erro do Serpro em 3 dias do mês: a empresa fica pra guia à mão neste mês (o log diz).
+  - o erro do Serpro em 3 dias do mês: a empresa fica pra guia à mão neste mês (o log diz; com a guia de uma modalidade
+    já emitida, só as que deram erro).
 
 No dia a dia, isto roda no fim da rodada de produção (receita rodar, sem o --so e sem o --empresas), depois dos
 relatórios de situação fiscal; um erro aqui não muda o código de saída da rodada. O comando à parte serve pra conferir:
@@ -98,6 +104,10 @@ REGRAS = (
     ('indisponivel', ('indisponivel para impressao',)),
     ('vazia', ('nao foram encontradas parcelas',)),
 )
+# a resposta boa que não traz nada (o 'dados' vazio, nenhuma mensagem além da de sucesso): é como a produção responde a
+# modalidade que a empresa não tem (a primeira rodada de verdade, 21/12/2026: a documentação mostrava o "não há
+# parcelamento ativo", e a produção não mandou nada) — lida como 'nenhum', com o formato no log
+SEM_PARCELAS = 'a resposta veio sem parcelas e sem aviso'
 # o tipo da resposta → o aviso que ele vira (a modalidade resolvida no mês)
 AVISO_DA_RESPOSTA = {'encerrando': 'encerrando', 'primeira': 'primeira_parcela', 'portal': 'so_no_portal'}
 ATIVAS = ('ok', 'vazia', 'encerrando', 'primeira', 'portal', 'esperar', 'indisponivel')
@@ -175,9 +185,65 @@ def classificar(r):
     return 'erro', r.resumo() or f'HTTP {r.http_status}'
 
 
+def _limpo(texto, limite=160):
+    """Um texto do Serpro pro log: numa linha, sem os números de 5 caracteres ou mais (o CNPJ, o CPF, a parcela, a data,
+    o valor)."""
+    t = re.sub(r'\s+', ' ', str(texto if texto is not None else '')).strip()
+    return re.sub(r'\d[\d.,/\-]{3,}\d', '…', t)[:limite]
+
+
+def _dados_vazios(r):
+    """O 'dados' sem nada: nulo, vazio, 'null', {}, [] — ou só a listaParcelas nula."""
+    bruto = r.dados_texto
+    if bruto is None or (isinstance(bruto, str) and bruto.strip() in ('', 'null', '{}', '[]')):
+        return True
+    d = r.dados()
+    if d == {} or d == []:
+        return True
+    return isinstance(d, dict) and set(d) == {'listaParcelas'} and d['listaParcelas'] is None
+
+
+def resposta_vazia(r):
+    """A resposta boa que não traz nada: o 'dados' vazio e nenhuma mensagem além da de sucesso."""
+    return r.ok() and _dados_vazios(r) and all(t == 'sucesso' for t in r.tipos())
+
+
+def forma_da_resposta(r):
+    """O que veio, sem dado de cliente (pro log, quando a resposta não é a esperada): o HTTP, as mensagens (o código e o
+    texto, sem os números) e o formato do 'dados' (vazio, as chaves, o tamanho) — nunca os valores."""
+    partes = [f'HTTP {r.http_status}' + (f', status {r.status}' if r.status != r.http_status else '')]
+    if r.mensagens:
+        ms = [_limpo(f"{m.get('codigo', '')} {m.get('texto', '')}", 120) for m in r.mensagens[:3]]
+        partes.append('mensagens: ' + ' | '.join(x for x in ms if x)
+                      + (f' (e mais {len(r.mensagens) - 3})' if len(r.mensagens) > 3 else ''))
+    else:
+        partes.append('sem mensagens')
+    bruto, d = r.dados_texto, r.dados()
+    if bruto is None:
+        partes.append('dados nulo')
+    elif isinstance(bruto, str) and not bruto.strip():
+        partes.append('dados vazio')
+    elif isinstance(d, dict):
+        chaves = sorted(str(k) for k in d)
+        txt = ('dados com as chaves ' + ', '.join(_limpo(k, 30) for k in chaves[:8])
+               + (f' e mais {len(chaves) - 8}' if len(chaves) > 8 else '')) if chaves else 'dados {}'
+        if 'listaParcelas' in d and not isinstance(d['listaParcelas'], list):
+            txt += ' (a listaParcelas ' + ('nula' if d['listaParcelas'] is None else f"em {type(d['listaParcelas']).__name__}") + ')'
+        partes.append(txt)
+    elif isinstance(d, list):
+        partes.append(f'dados: uma lista de {len(d)} item(ns)')
+    elif d is None:
+        partes.append(f'dados: um texto de {len(str(bruto))} caractere(s) que não é JSON'
+                      if not (isinstance(bruto, str) and bruto.strip() == 'null') else "dados 'null'")
+    else:
+        partes.append(f'dados em {type(d).__name__}')
+    return '; '.join(partes)
+
+
 def ler_lista(r):
-    """('ok', [(mês da parcela, valor)]) — ou o tipo da classificar (a lista vazia é 'vazia'; a resposta boa sem a lista,
-    'erro')."""
+    """('ok', [(mês da parcela, valor)]) — ou o tipo da classificar. A lista vazia é 'vazia'; a resposta boa sem a lista
+    e sem nada dentro (resposta_vazia), 'nenhum' (a modalidade que a empresa não tem); a resposta boa sem a lista com
+    outra coisa, 'erro' — os dois dizendo o que veio (forma_da_resposta), pra a regra certa entrar."""
     if r.acesso_negado():
         return 'negado', r.resumo()
     if r.ok():
@@ -197,7 +263,9 @@ def ler_lista(r):
                 return 'vazia', ''
     tipo, texto = classificar(r)
     if tipo == 'ok':
-        return 'erro', 'a resposta veio sem a lista das parcelas'
+        if resposta_vazia(r):
+            return 'nenhum', f'{SEM_PARCELAS} ({forma_da_resposta(r)})'
+        return 'erro', f'a resposta veio sem a lista das parcelas ({forma_da_resposta(r)})'
     return tipo, texto
 
 
@@ -376,7 +444,7 @@ def _empresa(ctx, doc, fam, e):
     hoje, mes = ctx.hoje, ctx.mes
     dia = hoje.isoformat()
     mods = FAMILIAS[fam]
-    guias, avisos, erros = [], [], []
+    guias, avisos, erros, mods_erro = [], [], [], []
     autor = ctx.autor(doc)
 
     def aviso(tipo, m=None, parcelas=None):
@@ -425,6 +493,11 @@ def _empresa(ctx, doc, fam, e):
         if not completa and respostas and all(t == 'nenhum' for t, _ in respostas.values()):
             listar(mods)            # nenhuma das conhecidas respondeu ativa: as quatro, nesta mesma rodada
             completa = True
+        vazias = [m for m in mods if m in respostas and respostas[m][0] == 'nenhum'
+                  and str(respostas[m][1]).startswith(SEM_PARCELAS)]
+        if vazias:
+            ctx.reg(f'receita: parcelamentos — {doc} ({fam}): {", ".join(vazias)}: {respostas[vazias[0]][1]} — lido como '
+                    f'sem parcelamento nessa(s) modalidade(s)')
         pendentes = [m for m in mods if m not in e['resolvidas']]
         if completa and all(m in respostas and respostas[m][0] != 'erro' for m in pendentes):
             e['descoberta'] = mes
@@ -438,6 +511,7 @@ def _empresa(ctx, doc, fam, e):
         for m, t in tipos.items():
             if t == 'erro':
                 erros.append(f'{m}: {respostas[m][1]}')
+                mods_erro.append(m)
         negadas = [m for m, t in tipos.items() if t == 'negado']
         ativas = [m for m in mods if tipos.get(m) in ATIVAS]
         if tipos and not ativas and not erros:
@@ -484,6 +558,7 @@ def _empresa(ctx, doc, fam, e):
             r = _chamar(ctx, doc, m, SERVICOS[m][1], 'Emitir', {'parcelaParaEmitir': int(ref.replace('-', ''))}, autor)
             if isinstance(r, servicos.Falta):
                 erros.append(f'{m} (a emissão): {r.detalhe or r.motivo}')
+                mods_erro.append(m)
                 continue
             t2, x2 = ler_emissao(r)
             if t2 == 'pdf':
@@ -512,18 +587,26 @@ def _empresa(ctx, doc, fam, e):
                 resolver(m, 'aviso')
             else:
                 erros.append(f'{m} (a emissão): {x2}')
+                mods_erro.append(m)
     except (Parar, Pular) as p:
         return guias, avisos, p
 
     if erros:
-        ctx.reg(f'receita: parcelamentos — {doc} ({fam}): ' + '; '.join(erros)[:400], 'aviso')
+        ctx.reg(f'receita: parcelamentos — {doc} ({fam}): ' + '; '.join(erros)[:900], 'aviso')
         if e.get('errou_em') != dia:
             e['errou_em'] = dia
             e['erros'] = int(e['erros'] or 0) + 1
         if e['erros'] >= ERROS:
             e['fim'] = True
-            ctx.reg(f'receita: parcelamentos — {doc} ({fam}): o Serpro deu erro em {e["erros"]} dias deste mês; a guia '
-                    f'desta empresa fica pra mão neste mês', 'erro')
+            emitidas = [m for m in mods if e['resolvidas'].get(m) == 'emitida']
+            if emitidas:
+                # a guia que já saiu não fica pra mão: só as modalidades que deram erro
+                ctx.reg(f'receita: parcelamentos — {doc} ({fam}): o Serpro deu erro em {e["erros"]} dias deste mês em '
+                        f'{", ".join(dict.fromkeys(mods_erro))}; essa(s) ficam pra mão neste mês (a guia do '
+                        f'{", ".join(emitidas)} já foi emitida)', 'erro')
+            else:
+                ctx.reg(f'receita: parcelamentos — {doc} ({fam}): o Serpro deu erro em {e["erros"]} dias deste mês; a '
+                        f'guia desta empresa fica pra mão neste mês', 'erro')
     elif e['modalidades'] and all(m in e['resolvidas'] for m in e['modalidades'] if m in mods):
         e['fim'] = True
     return guias, avisos, None

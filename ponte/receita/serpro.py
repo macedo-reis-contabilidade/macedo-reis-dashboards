@@ -112,6 +112,10 @@ class Resposta:
         """O tipo de cada mensagem: '[Erro-PGDASD-...]' → 'erro', 'Sucesso-PROCURACOES' → 'sucesso', 'ERRO' → 'erro'."""
         return [re.sub(r'^\[', '', str(m.get('codigo', ''))).split('-')[0].split(']')[0].lower() for m in self.mensagens]
 
+    def tipos(self):
+        """O tipo de cada mensagem, minúsculo ('sucesso', 'aviso', 'erro', …)."""
+        return self._tipos()
+
     def acesso_negado(self):
         return self.status == 403 or self.http_status == 403 or 'acessonegado' in self._tipos()
 
