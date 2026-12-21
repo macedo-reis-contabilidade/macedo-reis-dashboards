@@ -95,7 +95,7 @@ export function exigencia(maiorDia, etapa, { cct = false } = {}) {
   if (maiorDia <= 8 + 1e-6) return { nivel: 'nada', texto: 'Cabe nas 8 horas por dia: não pede convenção nem acordo coletivo.', base: 'CF, art. 7º, XIII' };
   if (maiorDia <= diaMax + 1e-6) {
     return { nivel: 'nada', texto: 'Até ' + fmtHoras(DECISAO_STF.diaMax) + ' por dia sem convenção nem acordo coletivo, e sem hora extra nos 24 minutos, até ' + dataBr(DECISAO_STF.ate) + '.',
-      base: 'STF, ' + DECISAO_STF.processo + ', ' + dataBr(DECISAO_STF.data) + ', item I (cautelar: pode ser revista)' };
+      base: 'STF, ' + DECISAO_STF.processo + ', ' + dataBr(DECISAO_STF.data) + ', item I (cautelar confirmada pelo Plenário em ' + dataBr(DECISAO_STF.plenario) + ')' };
   }
   if (cct && etapa === 'e42') {
     return { nivel: 'coletivo', texto: 'Passa das 8 horas por dia: vale pela convenção ou pelo acordo coletivo da categoria, até 16/12/2027. Confira a cláusula.', base: 'EC 141, art. 7º' };

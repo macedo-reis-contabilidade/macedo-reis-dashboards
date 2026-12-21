@@ -32,7 +32,7 @@ igual('a decisão do STF está ligada, com as 8h24 até 15/12/2027', [DECISAO_ST
 igual('o limite que dá pra usar em 5 dias: 42 h em 16/12/2026, com ou sem convenção (STF); 40 h em 2027', [limiteDaEtapa('e42'), limiteDaEtapa('e42', { cct: true }), limiteDaEtapa('e40', { cct: true })], [42, 42, 40]);
 igual('o dia mais longo sem compensação: 8h24 em 2026 sem convenção, 8 h com ela e em 2027', [diaMaxDaEtapa('e42'), diaMaxDaEtapa('e42', { cct: true }), diaMaxDaEtapa('e40')], [8.4, 8, 8]);
 DECISAO_STF.vale = false;
-igual('se o Plenário não referendar: sem convenção, 40 h já em 16/12/2026, e 8 h por dia', [limiteDaEtapa('e42'), diaMaxDaEtapa('e42')], [40, 8]);
+igual('se o julgamento final derrubar a cautelar: sem convenção, 40 h já em 16/12/2026, e 8 h por dia', [limiteDaEtapa('e42'), diaMaxDaEtapa('e42')], [40, 8]);
 DECISAO_STF.vale = true;
 
 console.log('O padrão de cada grupo:');
@@ -153,7 +153,7 @@ igual('no resumo da empresa: os 3 dos 7 dias viram 6x1, e a jornada sem a semana
 console.log('O que muda em 16/12/2026 (sem convenção: as 8h24 do STF):');
 const d6 = diagnostico(seis, 'e42');
 igual('6x1 de 44 h: as folgas, as horas (até 42 h) e o divisor; precisa mudar', [d6.precisa, d6.itens.map(i => i.tipo)], [true, ['folgas', 'horas', 'salario']]);
-chk('o texto das horas diz 2 h a menos por pessoa e a base cita o STF', d6.itens[1].texto.includes('2 h a menos') && d6.itens[1].base.includes('ADI 8.041') && d6.itens[1].base.includes('referendo'));
+chk('o texto das horas diz 2 h a menos por pessoa e a base cita o STF', d6.itens[1].texto.includes('2 h a menos') && d6.itens[1].base.includes('ADI 8.041') && d6.itens[1].base.includes('confirmada pelo Plenário do STF em 15/12/2026'));
 chk('a base das folgas diz que o STF tirou as travas', d6.itens[0].base.includes('travas'));
 // o dia de 8h24 cabe: 5 dias de 504 min (2.520 min = 42 h) não pedem compensação em 2026; em 2027 (40 h), sim
 const oito24 = { ...seis, semana: 'TTTTTFF', min_semana: 2520, min_maior_dia: 504, horas_semana: 42 };
@@ -253,7 +253,7 @@ const doc = relatorioJornadaPdf(PdfFalso, { empresa: { nome: 'Empresa Teste Ltda
   opcoes: { regime: 'Simples Nacional' }, etapa: 'e42', plano: { escolha: '5x2 de segunda a sexta', situacao: 'definido', observacao: 'NUNCA NO PDF' }, hoje: '2026-11-09', dadosAte: '2026-11-09' });
 const tudo = doc.textos.join(' ');
 chk('as seções: a lei, o retrato, as duas datas, as saídas, a escolha e os próximos passos',
-  ['O que diz a lei', 'referendo do Plenário', 'dividido por 210', 'Decreto 13.173/2026', 'Como a empresa está hoje', 'até 16/12/2026', 'até 16/12/2027', 'As saídas', 'O que foi combinado', 'Os próximos passos'].every(t => tudo.includes(t)));
+  ['O que diz a lei', 'foi confirmada pelo Plenário em 15/12/2026, por 8 votos a 2', 'dividido por 210', 'Decreto 13.173/2026', 'Como a empresa está hoje', 'até 16/12/2026', 'até 16/12/2027', 'As saídas', 'O que foi combinado', 'Os próximos passos'].every(t => tudo.replace(/\s+/g, ' ').includes(t)));
 chk('a observação interna não sai no PDF', !tudo.includes('NUNCA NO PDF'));
 chk('sem travessão nem reticências (a fonte do jsPDF não tem)', !/[—–…]/.test(tudo));
 

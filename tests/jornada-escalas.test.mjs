@@ -54,7 +54,7 @@ igual('as opções são as mesmas do grupo com as horas (só muda o que se sabe 
 console.log('O que cada escala exige:');
 igual('8 h por dia: nada, pela Constituição', [exigencia(8, 'e42').nivel, exigencia(8, 'e42').base], ['nada', 'CF, art. 7º, XIII']);
 const e84 = exigencia(8.4, 'e42');
-chk('8h24 em 16/12/2026 sem convenção: nada, pelo STF, até 15/12/2027, com o aviso da cautelar', e84.nivel === 'nada' && e84.texto.includes('15/12/2027') && e84.base.includes('ADI 8.041') && e84.base.includes('item I') && e84.base.includes('pode ser revista'), e84.texto + ' | ' + e84.base);
+chk('8h24 em 16/12/2026 sem convenção: nada, pelo STF, até 15/12/2027, com o aviso da cautelar', e84.nivel === 'nada' && e84.texto.includes('15/12/2027') && e84.base.includes('ADI 8.041') && e84.base.includes('item I') && e84.base.includes('confirmada pelo Plenário em 15/12/2026'), e84.texto + ' | ' + e84.base);
 const e84c = exigencia(8.4, 'e42', { cct: true });
 chk('8h24 com a convenção marcada: vale pela convenção (EC 141, art. 7º), com o "confira a cláusula"', e84c.nivel === 'coletivo' && e84c.texto.includes('vale pela convenção') && e84c.texto.includes('Confira') && e84c.base === 'EC 141, art. 7º');
 chk('8h48 em 16/12/2026: só com convenção ou acordo (passa das 8h24)', exigencia(8.8, 'e42').nivel === 'coletivo' && exigencia(8.8, 'e42').texto.includes('Passa das 8h24'));

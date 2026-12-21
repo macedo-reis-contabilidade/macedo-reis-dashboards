@@ -43,8 +43,11 @@
 // O que é leitura, não texto (dito assim na tela e no relatório): o tamanho do ajuste da hora do horista (a portaria
 // manda manter a média do mês; a conta pelo contrato, 44 ÷ 42, é estimativa); as 8 h por dia sem convenção ou acordo.
 //
-// O STF (ADI 8.041 e 8.042, medida cautelar, ministro Flávio Dino, 12/11/2026; efeito pra todos e imediato, vai a
-// referendo do Plenário e pode ser revista — DECISAO_STF): negou adiar a emenda e, no dispositivo (item 54):
+// O STF (ADI 8.041 e 8.042, medida cautelar, ministro Flávio Dino, 12/11/2026; efeito pra todos e imediato — DECISAO_STF;
+// o Plenário confirmou a cautelar em 15/12/2026, na sessão virtual extraordinária, por 8 votos a 2, também nas ADI 8.051 e
+// 8.052, vencidos André Mendonça e Luiz Fux; no voto do referendo, o relator encurtou de 1 ano pra 6 meses o prazo de
+// reequilibrar os contratos das empresas com o poder público, que não entra na conta; vale até o julgamento final das
+// ações): negou adiar a emenda e, no dispositivo (item 54):
 // I - sem convenção ou acordo coletivo até 15/12/2026, até 15/12/2027 vale distribuir as 42 h em 5 dias, com até
 //     8h24 por dia, sem adicional de hora extra nos 24 minutos;
 // II - 90 dias, contados de 16/12/2026, pra rever na negociação as contrapartidas das convenções; as cláusulas
@@ -64,15 +67,17 @@ export const EMENDA = {
 export const DATA_42 = '2026-12-16';   // EC 141, art. 6º, I, e art. 10, I: 2 meses depois da publicação
 export const DATA_40 = '2027-12-16';   // art. 6º, II: 1 ano depois
 export const DECISAO_STF = {
-  vale: true,                      // false se o Plenário não referendar: o limite sem convenção volta às 8 h por dia
+  vale: true,                      // false se o julgamento final das ações a derrubar: o limite sem convenção volta às 8 h por dia
   processo: 'ADI 8.041 e 8.042 (medida cautelar)',
   relator: 'Flávio Dino',
   data: '2026-11-12',
   ate: '2027-12-15',               // a jornada de 8h24 sem convenção, item I
   diaMax: 8.4,                     // 8h24
   revisao: '2027-03-16',           // 90 dias de 16/12/2026 (item II): a revisão das contrapartidas da convenção
+  plenario: '2026-12-15',          // o Plenário confirmou a cautelar (sessão virtual extraordinária, encerrada às 23h59)
+  placar: '8 votos a 2',
   fonte: 'https://conjur.com.br/wp-content/uploads/2026/11/ADI-8041-MC-assinado.pdf',
-  obs: 'decisão cautelar do relator, com efeito pra todos e imediato; vai a referendo do Plenário do STF e pode ser revista'
+  obs: 'decisão cautelar do relator, confirmada pelo Plenário do STF em 15/12/2026, por 8 votos a 2, também nas ADI 8.051 e 8.052; vale para todos até o julgamento final das ações'
 };
 export const DECRETO = {
   numero: '13.173/2026',
