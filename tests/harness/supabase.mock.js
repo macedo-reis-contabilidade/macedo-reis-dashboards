@@ -1,4 +1,5 @@
 import { comNomeDaEquipe } from './nome-da-conta.js';
+import { faltaNaConsulta, faltaNaFuncao } from './conferir-esquema.js';   // a coluna que o banco de verdade não tem (22/12/2026)
 // MOCK — dados inventados, só pro harness visual
 // dia no fuso local, como as telas (hojeLocal/dataLocal): com toISOString (UTC), das 21h à meia-noite as tarefas
 // inventadas "de hoje" nasciam com a data de amanhã e o harness mostrava outra coisa que de dia
@@ -156,7 +157,14 @@ function q(table){
     }
     return (self._out = { data: self._head ? null : copia(pedaco), error:null, count: data.length });
   };
+  // a coluna, a relação ou a tabela que o banco de verdade não tem (tests/harness/esquema.mock.js) volta com o erro dele, e a
+  // consulta não grava nada: a tela que pede uma coluna errada falha no teste, não só no ar (22/12/2026)
   const chain = new Proxy(self, { get(t, k){
+    const f = pegar(t, k);
+    if (typeof k !== 'string' || k === 'then' || typeof f !== 'function') return f;
+    return (...a) => { const falta = faltaNaConsulta(table, k, a); if (falta && !self._err) { self._err = falta; console.warn('MOCK SEM NO BANCO', falta.message); } return f(...a); };
+  }});
+  const pegar = (t, k) => {
     if (k==='then') return (res, rej) => responder(executar()).then(res, rej);
     if (k==='select') return (c, o) => { if (o && o.head) self._head = true; return chain; };
     if (k==='update') return (patch) => { self._patch = patch; return chain; };
@@ -196,7 +204,7 @@ function q(table){
     if (k==='range') return (de, ate) => { self._range = [de, ate]; return chain; };
     if (k==='single' || k==='maybeSingle') return () => { const out = executar(); return responder({ data: out.error ? null : ((out.data || [])[0] ?? null), error: out.error }); };
     return () => chain;
-  }});
+  };
   return chain;
 }
 // o tempo real (o chat da equipe, assets/js/chat-equipe.js): os canais guardam quem escuta; o que o banco falso insere ou
@@ -310,12 +318,14 @@ const authFalso = {
   }
 };
 export const supabase = { from: q, auth: authFalso,
-  rpc: async (nome, args) => (typeof window.__mockRpc === 'function' ? window.__mockRpc(nome, args || {}) : nome === 'das_em_aberto' ? lerFuncao(nome, args || {}) : { data: [], error:null }) };
+  rpc: async (nome, args) => (faltaNaFuncao(nome, args) ? { data: null, error: faltaNaFuncao(nome, args) } : typeof window.__mockRpc === 'function' ? window.__mockRpc(nome, args || {}) : nome === 'das_em_aberto' ? lerFuncao(nome, args || {}) : { data: [], error:null }) };
 // o filtro de quem chama (q => q.in('status', …)) só vale com window.__mockFiltrarClientes = true (tests/harness/
 // obrigacoes-transicao.py, 18/11/2026): os outros testes semeiam empresas sem status nem tipo e contam com todas
 supabase.todosClientes = async (cols, filtro) => {
   // a leitura que falha, como nas outras tabelas (tests/harness/busca-geral.py): window.__mockErroTabela = { clientes: '…' }
   if (window.__mockErroTabela && window.__mockErroTabela.clientes) return { data: [], error: { message: String(window.__mockErroTabela.clientes) } };
+  const falta = faltaNaConsulta('clientes', 'select', [cols]);
+  if (falta) { console.warn('MOCK SEM NO BANCO', falta.message); return { data: [], error: falta }; }
   if (!window.__mockFiltrarClientes || typeof filtro !== 'function') return { data: DATA.clientes, error:null };
   const r = await filtro(q('clientes').select(cols));
   return { data: r.data || [], error: r.error || null };

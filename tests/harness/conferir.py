@@ -47,6 +47,8 @@ def montar_site(sem_sessao=False):
     # sempre por último: o mock substitui o supabase.js real
     destino = SITE / 'assets' / 'js' / 'supabase.js'
     shutil.copy2(RAIZ / 'tests' / 'harness' / 'supabase.mock.js', destino)
+    # e as colunas do banco de verdade, que o mock confere em cada consulta (22/12/2026)
+    for f in ('conferir-esquema.js', 'esquema.mock.js'): shutil.copy2(RAIZ / 'tests' / 'harness' / f, destino.parent / f)
     if sem_sessao:
         with open(destino, 'a', encoding='utf-8') as f: f.write(SEM_SESSAO)
 

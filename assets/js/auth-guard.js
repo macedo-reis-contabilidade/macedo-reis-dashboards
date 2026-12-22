@@ -3,6 +3,7 @@
 // Protege páginas exigindo sessão ativa do Supabase
 // ============================================================
 
+import { enviarErros } from './erros-tela.js';   // o primeiro: o erro de uma tela que ninguém conta (22/12/2026)
 import { supabase } from './supabase.js';
 import { precisaTrocar } from './senha.js';
 import './autogrow.js'; // textareas crescem com o texto em todo o sistema
@@ -30,6 +31,7 @@ const aqui = () => window.location.pathname + window.location.search + window.lo
     u.searchParams.set('redirect', aqui());
     window.location.replace(u.href);
   } else {
+    try { enviarErros(supabase); } catch (e) { /* o registro dos erros nunca segura a tela */ }
     try { iniciarCards(); } catch (e) { /* enfeite dos cards: sem ele a tela segue igual */ }
     // os atalhos das telas abertas por último (15/12/2026: os cards de Setores, o "Recentes" do Painel), antes de a tela
     // aparecer, e esta tela entra na lista (assets/js/recentes.js). Import dinâmico e com o erro engolido: o arquivo que
