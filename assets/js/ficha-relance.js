@@ -2,7 +2,8 @@
 // MACEDO & REIS — A empresa num relance (20/12/2026, nas melhorias que o Samuel pediu: "coisas mais úteis da tua parte,
 // até novidades mesmo, melhorias"; o "ligar as coisas" da regra 2d). A faixa do alto da ficha da empresa
 // (clientes/editar.html): o que está atrasado, vencendo ou pedindo atenção nela, em todo o sistema — as tarefas, o vigia,
-// a carteira, o certificado digital, os alvarás, a Receita, a contabilidade, a transição e o que falta no cadastro —,
+// a carteira, o certificado digital, os alvarás, a Receita, a contabilidade, as compras do ano contra o faturamento (no
+// Simples, 22/12/2026), a transição e o que falta no cadastro —,
 // cada um com o caminho pra tela dele, já na empresa. Só lê, sem DDL.
 //  • A leitura (lerRelance): consultas pequenas, todas da empresa, ao mesmo tempo; a que falha não vira "nada" (a regra
 //    2f): o chip dela não aparece, e a faixa diz o que não veio, com o Tentar de novo.
@@ -16,6 +17,7 @@ import { resumoDaEmpresa, textoDeMeses } from './contabil-controle.js';
 import { prazoDaTransicao, rotuloDoTipo } from './transicao-tipos.js';
 import { rotuloDaRegra } from './vigia.js';
 import { faltasNoCadastro, textoDasFaltas, fraseDasFaltas } from './cadastro-faltas.js';
+import { comprasDoAno, textoDasCompras, anoDasCompras, CAMPOS_DAS_COMPRAS, LIMITE_DAS_COMPRAS } from './compras-do-ano.js';
 
 /** Quantos dias antes o alvará, a procuração da Receita e o certificado entram como "vencendo" (o certificado, pelo
  *  AVISO_DIAS de certificados.js, que também é 30). */
@@ -170,6 +172,15 @@ export function chipsDaContabilidade(c, hoje, clienteId) {
   return [{ tom: 'info', chave: 'contabil', href, texto: 'Contabilidade feita até ' + mesAno(r.feitaAte), titulo: abertos }];
 }
 
+/** As compras do ano acima do que a lei do Simples aceita, 80% do que entrou (assets/js/compras-do-ano.js): o caminho é o
+ *  perfil dela no Domínio, com a conta e o que fazer. d = { linhas, cliente } (dominio_mensal do ano e o cadastro). */
+export function chipsDasCompras(d, hoje, clienteId) {
+  const c = d && d.cliente ? comprasDoAno({ linhas: d.linhas, regime: d.cliente.regime_tributario, abertura: d.cliente.data_abertura, hoje }) : null;
+  if (!c || !c.acima) return [];
+  return [{ tom: 'warn', chave: 'compras', href: '../integracao-dominio.html?empresa=' + encodeURIComponent(clienteId), texto: textoDasCompras(c),
+    titulo: 'Pelas notas no Domínio, de ' + mesAno(c.de) + ' a ' + mesAno(c.ate) + '. A lei do Simples aceita até ' + LIMITE_DAS_COMPRAS + '% no ano, fora o aumento de estoque (LC 123, art. 29, X).' }];
+}
+
 /** As transições em andamento da empresa (a de entrada, a de saída…), com o dia ou o que falta. */
 export function chipsDasTransicoes(lista, hoje) {
   return (lista || []).filter(t => t && t.id && t.status !== 'concluida').map(t => {
@@ -192,18 +203,19 @@ export { faltasNoCadastro };
 const PESO = { err: 0, warn: 1, info: 2 };
 /** O que entra na ficha não lida (a leitura que falhou), pelo nome da fonte. */
 export const NOMES_DAS_FONTES = { tarefas: 'as tarefas', vigia: 'o vigia', carteira: 'a carteira', certificados: 'os certificados', alvaras: 'os alvarás',
-  receita: 'a Receita', contabil: 'a contabilidade', transicoes: 'as transições' };
+  receita: 'a Receita', contabil: 'a contabilidade', compras: 'as compras do ano', transicoes: 'as transições' };
 
 /**
  * Os chips da empresa, na ordem da faixa: o vermelho, o amarelo e a informação (na mesma cor, na ordem das fontes).
- * dados = { tarefas, vigia, carteira, certificados, alvaras, receita, contabil, transicoes, cadastro: { cliente, socios } }
+ * dados = { tarefas, vigia, carteira, certificados, alvaras, receita, contabil, compras: { linhas, cliente }, transicoes,
+ * cadastro: { cliente, socios } }
  * (null = não lido); com tudo lido e nada vermelho nem amarelo, o verde vem primeiro.
  */
 export function chipsDoRelance(dados, { hoje, clienteId, falhas = [] } = {}) {
   const d = dados || {};
   const resto = [
     ...chipsDaCarteira(d.carteira, hoje), ...chipsDosCertificados(d.certificados, hoje), ...chipsDosAlvaras(d.alvaras, hoje),
-    ...chipsDaReceita(d.receita, hoje), ...chipsDaContabilidade(d.contabil, hoje, clienteId), ...chipsDasTransicoes(d.transicoes, hoje),
+    ...chipsDaReceita(d.receita, hoje), ...chipsDaContabilidade(d.contabil, hoje, clienteId), ...chipsDasCompras(d.compras, hoje, clienteId), ...chipsDasTransicoes(d.transicoes, hoje),
     ...chipsDoCadastro(d.cadastro)
   ];
   // o aviso do vigia que outro chip já mostra sai da conta do vigia (e o urgente das pendências deixa o chip vermelho)
@@ -219,7 +231,7 @@ export function chipsDoRelance(dados, { hoje, clienteId, falhas = [] } = {}) {
     .map((c, i) => ({ ...c, i })).sort((a, b) => PESO[a.tom] - PESO[b.tom] || a.i - b.i).map(({ i, ...c }) => c);
   if (!falhas.length && !todos.some(c => c.tom === 'err' || c.tom === 'warn')) {
     todos.unshift({ tom: 'ok', chave: 'ok', texto: 'Nada atrasado nem vencendo',
-      titulo: 'Sem tarefa atrasada, aviso do vigia, certificado ou alvará vencendo, procuração vencida nem pendência na Receita.' });
+      titulo: 'Sem tarefa atrasada, aviso do vigia, certificado ou alvará vencendo, procuração vencida, pendência na Receita nem, no Simples, compras acima de ' + LIMITE_DAS_COMPRAS + '% do faturamento.' });
   }
   return todos;
 }
@@ -242,11 +254,12 @@ export function htmlDoRelance(chips, falhas = []) {
 /**
  * As leituras da empresa, todas ao mesmo tempo, só as colunas da faixa: { dados, falhas } — dados com null no que não
  * veio, falhas com o nome de cada fonte que falhou (a consulta que rejeita, como a rede que cai, também conta). As
- * tarefas, a ficha já conta (o número da aba Histórico) e passa a contagem.
+ * tarefas, a ficha já conta (o número da aba Histórico) e passa a contagem. hoje: o dia, pro ano das compras.
  */
-export async function lerRelance(supabase, clienteId) {
+export async function lerRelance(supabase, clienteId, hoje) {
+  const { ano } = anoDasCompras(hoje) || {};
   const q = consulta => Promise.resolve().then(consulta).then(r => r, error => ({ data: null, error: error || new Error('falhou') }));
-  const [carteira, vigia, certificados, alvaras, receita, contabilEmp, contabilMeses, transicoes] = await Promise.all([
+  const [carteira, vigia, certificados, alvaras, receita, contabilEmp, contabilMeses, transicoes, cadastro, doAno] = await Promise.all([
     q(() => supabase.from('carteira_info').select('entrada, saida').eq('cliente_id', clienteId).order('entrada', { ascending: false, nullsFirst: false }).limit(1)),
     q(() => supabase.from('vigia_achados').select('id, regra, gravidade, ref_id').eq('cliente_id', clienteId).eq('situacao', 'aberto').limit(200)),
     q(() => supabase.from('certificados_digitais').select('id, titular, tipo, validade, acompanhar').eq('cliente_id', clienteId)),
@@ -254,7 +267,10 @@ export async function lerRelance(supabase, clienteId) {
     q(() => supabase.from('receita_empresas').select('autorizacao, autorizacao_ate, pendencias, situacao_fiscal_em').eq('cliente_id', clienteId).limit(1)),
     q(() => supabase.from('contabil_empresas').select('faz, inicio, fim').eq('cliente_id', clienteId).limit(1)),
     q(() => supabase.from('contabil_meses').select('competencia, situacao').eq('cliente_id', clienteId)),
-    q(() => supabase.from('transicao_empresas').select('transicoes(id, titulo, tipo, status, inicio, previsao_fim, concluida_em)').eq('cliente_id', clienteId))
+    q(() => supabase.from('transicao_empresas').select('transicoes(id, titulo, tipo, status, inicio, previsao_fim, concluida_em)').eq('cliente_id', clienteId)),
+    q(() => supabase.from('clientes').select('regime_tributario, data_abertura').eq('id', clienteId).limit(1)),
+    q(() => (ano ? supabase.from('dominio_mensal').select('competencia, ' + CAMPOS_DAS_COMPRAS.join(', ')).eq('cliente_id', clienteId)
+      .gte('competencia', ano + '-01').lte('competencia', ano + '-12') : { data: [] }))
   ]);
   const ok = r => r && !r.error;
   const um = r => (Array.isArray(r.data) ? r.data[0] || null : r.data || null);
@@ -267,6 +283,7 @@ export async function lerRelance(supabase, clienteId) {
     alvaras: pega('alvaras', alvaras, r => r.data || []),
     receita: pega('receita', receita, um),
     contabil: ok(contabilEmp) && ok(contabilMeses) ? { empresa: um(contabilEmp), meses: contabilMeses.data || [] } : (falhas.push(NOMES_DAS_FONTES.contabil), null),
+    compras: ok(cadastro) && ok(doAno) ? { cliente: um(cadastro), linhas: doAno.data || [] } : (falhas.push(NOMES_DAS_FONTES.compras), null),
     transicoes: pega('transicoes', transicoes, r => (r.data || []).map(l => l && l.transicoes).filter(Boolean))
   };
   return { dados, falhas };

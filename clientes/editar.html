@@ -3368,7 +3368,7 @@
     const rlFaixa = document.getElementById('rlFaixa');
     let relanceLido = null;   // a última leitura ({ lido, tarefas }): o cadastro muda aqui, sem ler de novo o resto
     async function mostrarRelance(){
-      const [lido, tarefas] = await Promise.all([lerRelance(supabase, clienteId), contarTarefasDaEmpresa()]);
+      const [lido, tarefas] = await Promise.all([lerRelance(supabase, clienteId, hojeLocal()), contarTarefasDaEmpresa()]);
       relanceLido = { lido, tarefas };
       pintarRelance();
     }

@@ -14,6 +14,7 @@ import { nomeDaEmpresa, semAcento, dominioPorMes, andamentoDaEmpresa, encerramen
 import { CAMPOS, CAMPOS_VALOR, mesAntes } from './dominio-ficha.js';
 import { diaEmBrasilia } from './receita-ficha.js';
 import { padraoDoGrupo } from './jornada-6x1.js';
+import { comprasDoAno, anoDasCompras, CAMPOS_DAS_COMPRAS } from './compras-do-ano.js';
 
 const RE_MES = /^\d{4}-\d{2}$/;
 const RE_DIA = /^\d{4}-\d{2}-\d{2}$/;
@@ -285,7 +286,7 @@ export function carteiraDeHoje(linhas, hoje) {
     vistos.add(k.cliente_id);
     const razao = String(c.nome_principal || '').trim(), fantasia = String(c.nome_fantasia || '').trim();
     out.push({ id: k.cliente_id, nome: nomeDaEmpresa(c), razao, fantasia, documento: c.documento || '', tipoPessoa: c.tipo_pessoa || null,
-      regime: c.regime_tributario || null, status: c.status || null, cidade: String(c.cidade || '').trim(), uf: String(c.uf || '').trim(), entrada: dia10(k.entrada),
+      regime: c.regime_tributario || null, status: c.status || null, cidade: String(c.cidade || '').trim(), uf: String(c.uf || '').trim(), entrada: dia10(k.entrada), abertura: dia10(c.data_abertura),
       busca: semAcento([razao, fantasia, c.documento, String(c.documento || '').replace(/\D/g, ''), c.regime_tributario, c.cidade].filter(Boolean).join(' ')) });
   }
   return out.sort((a, b) => semAcento(a.nome).localeCompare(semAcento(b.nome)) || String(a.id).localeCompare(String(b.id)));
@@ -328,14 +329,15 @@ const agrupar = (linhas, chave = 'cliente_id') => {
 
 // ---------- o Domínio: a linha de cada empresa ----------
 // o que a lista lê de dominio_mensal (o perfil lê o resto)
-export const CAMPOS_DA_LISTA = ['funcionarios_ativos', 'pro_labore', 'notas_saida', 'notas_entrada', 'lancamentos', 'receita_bruta', 'receita_simples', 'lanc_normais', 'lanc_extrato'];
+export const CAMPOS_DA_LISTA = ['funcionarios_ativos', 'pro_labore', 'notas_saida', 'notas_entrada', 'lancamentos', 'receita_bruta', 'receita_simples', 'compras', 'lanc_normais', 'lanc_extrato'];
 
 /**
  * A linha de uma empresa no Domínio, num mês. dados: { codigos: [{ codigo, ativa }], porMes: Map(mês → números, de
- * dominioPorMes), avisos: [aviso do vigia] }. O null segue null: o Domínio não disse.
+ * dominioPorMes), avisos: [aviso do vigia], compras: as do ano contra o faturamento (comprasDoAno) }. O null segue null:
+ * o Domínio não disse.
  */
 export function linhaDominio(emp, dados, mes) {
-  const { codigos = [], porMes = new Map(), avisos = [] } = dados || {};
+  const { codigos = [], porMes = new Map(), avisos = [], compras = null } = dados || {};
   const ligada = codigos.length > 0;
   const inativa = ligada && codigos.every(c => c.ativa === false);
   const d = porMes.get(mes) || null;
@@ -347,27 +349,30 @@ export function linhaDominio(emp, dados, mes) {
     ...emp, ligada, inativa, codigos: codigos.map(c => c.codigo).sort((a, b) => a - b), mes,
     funcionarios: n('funcionarios_ativos'), proLabore: n('pro_labore'), faturamento: n('receita_bruta'), noSimples: n('receita_simples'),
     notasSaida: n('notas_saida'), notasEntrada: n('notas_entrada'), lancamentos: n('lancamentos'),
-    contadorAte: comLanc.length ? comLanc[comLanc.length - 1] : null, leuOrigens, semMovimento, avisos
+    contadorAte: comLanc.length ? comLanc[comLanc.length - 1] : null, leuOrigens, semMovimento, avisos, compras
   };
 }
 
 export const FOCOS_DOMINIO = [
   ['todas', 'Todas'], ['funcionarios', 'Com funcionários'], ['sem_movimento', 'Sem movimento no mês'],
-  ['avisos', 'Com aviso do vigia'], ['sem_ligacao', 'Sem ligação ou inativa']
+  ['avisos', 'Com aviso do vigia'], ['compras', 'Compras acima de 80%'], ['sem_ligacao', 'Sem ligação ou inativa']
 ];
 export function focosDominio(l) {
   const f = new Set(['todas']);
   if (l.funcionarios > 0) f.add('funcionarios');
   if (l.semMovimento && !l.inativa) f.add('sem_movimento');
   if (l.avisos && l.avisos.length) f.add('avisos');
+  if (l.compras && l.compras.acima) f.add('compras');
   if (!l.ligada || l.inativa) f.add('sem_ligacao');
   return f;
 }
 
-/** As linhas do Domínio de todas as empresas, no mês. base: { codigos, mensal, achados } (as leituras cruas). */
-export function linhasDoDominio(empresas, base, mes) {
+/** As linhas do Domínio de todas as empresas, no mês. base: { codigos, mensal, achados } (as leituras cruas). hoje: o dia,
+ *  pras compras do ano contra o faturamento (sem ele, a linha fica sem elas). */
+export function linhasDoDominio(empresas, base, mes, hoje = null) {
   const cods = agrupar(base.codigos), mens = agrupar(base.mensal), av = avisosPorCliente(base.achados, 'dominio');
-  return (empresas || []).map(e => linhaDominio(e, { codigos: cods.get(e.id) || [], porMes: dominioPorMes(mens.get(e.id) || []), avisos: av.get(e.id) || [] }, mes));
+  return (empresas || []).map(e => linhaDominio(e, { codigos: cods.get(e.id) || [], porMes: dominioPorMes(mens.get(e.id) || []), avisos: av.get(e.id) || [],
+    compras: comprasDoAno({ linhas: mens.get(e.id) || [], regime: e.regime, abertura: e.abertura, hoje }) }, mes));
 }
 /** Os meses que o Domínio tem (o mais novo primeiro). */
 export const mesesDoDominio = mensal => [...new Set((mensal || []).map(l => l && l.competencia).filter(c => RE_MES.test(String(c || ''))))].sort().reverse();
@@ -734,7 +739,7 @@ export async function lerSaude(supabase, agora = Date.now()) {
 /** As empresas de hoje da carteira, com o cadastro. */
 export async function carregarCarteira(supabase, hoje) {
   const { data, error } = await supabase.todasLinhas(() => supabase.from('carteira_info')
-    .select('cliente_id, entrada, saida, clientes(id, nome_principal, nome_fantasia, documento, tipo_pessoa, regime_tributario, status, cidade, uf)').order('cliente_id'));
+    .select('cliente_id, entrada, saida, clientes(id, nome_principal, nome_fantasia, documento, tipo_pessoa, regime_tributario, status, cidade, uf, data_abertura)').order('cliente_id'));
   if (error) throw new Error(error.message || String(error));
   return carteiraDeHoje(data, hoje);
 }
@@ -787,7 +792,8 @@ export const MESES_NO_PERFIL = 6;
 /** Tudo o que o perfil do Domínio mostra de uma empresa. */
 export async function carregarPerfilDominio(supabase, clienteId, hoje) {
   const desde = mesAntes(hoje, MESES_NO_PERFIL - 1);
-  const [emp, men, and, enc, jor, pg, ctl, ach] = await Promise.all([
+  const { ano } = anoDasCompras(hoje) || {};
+  const [emp, men, and, enc, jor, pg, ctl, ach, doAno] = await Promise.all([
     supabase.from('dominio_empresas').select('codigo, ativa').eq('cliente_id', clienteId).order('codigo'),
     supabase.from('dominio_mensal').select('codigo, competencia, ' + [...CAMPOS, ...CAMPOS_VALOR, ...CAMPOS_ORIGENS].join(', ') + ', atualizado_em')
       .eq('cliente_id', clienteId).gte('competencia', desde).order('competencia', { ascending: false }).limit(60),
@@ -796,7 +802,10 @@ export async function carregarPerfilDominio(supabase, clienteId, hoje) {
     supabase.from('dominio_jornadas').select('jornada, tipo, tipo_escala, semana, min_semana, min_maior_dia, ciclo_dias, ciclo_trabalho, horas_semana, empregados, afastados, dados_ate').eq('cliente_id', clienteId),
     supabase.from('receita_pgdas').select('competencia, receita_mes').eq('cliente_id', clienteId).order('competencia', { ascending: false }).limit(24),
     supabase.from('contabil_empresas').select('cliente_id, faz').eq('cliente_id', clienteId).limit(1),
-    supabase.from('vigia_achados').select(COLS_AVISO).eq('cliente_id', clienteId).eq('situacao', 'aberto')
+    supabase.from('vigia_achados').select(COLS_AVISO).eq('cliente_id', clienteId).eq('situacao', 'aberto'),
+    // o ano inteiro, só o que a conta das compras contra o faturamento usa (o mês a mês mostra os últimos meses)
+    supabase.from('dominio_mensal').select('codigo, competencia, ' + CAMPOS_DAS_COMPRAS.join(', ')).eq('cliente_id', clienteId)
+      .gte('competencia', ano + '-01').lte('competencia', ano + '-12').order('competencia')
   ]);
   const linhas = ou(men).filter(l => String(l.competencia) >= desde);
   const porMes = dominioPorMes(linhas);
@@ -806,7 +815,8 @@ export async function carregarPerfilDominio(supabase, clienteId, hoje) {
     jornadas: jornadasDoPerfil(ou(jor)), jornadaEm: ou(jor).map(j => dia10(j.dados_ate)).filter(Boolean).sort().pop() || null,
     conferencia: conferenciaDoFaturamento(porMes, ou(pg)),
     noControle: ou(ctl).length > 0,
-    avisos: avisosPorCliente(ou(ach), 'dominio').get(clienteId) || []
+    avisos: avisosPorCliente(ou(ach), 'dominio').get(clienteId) || [],
+    doAno: ou(doAno)
   };
 }
 

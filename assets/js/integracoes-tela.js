@@ -28,6 +28,7 @@ import {
   contarFocos, filtrar, ordenar, proximaOrdem, procuracaoDe, procuracoesPorVia, DE_QUEM, foraDaConsulta, tipoDoFiltro, totaisDasGuias, anosDasGuias, MESES_NO_PERFIL,
   estadoDoPedido, lerPedidos
 } from './integracoes.js';
+import { comprasDoAno, proporcaoDasCompras, LIMITE_DAS_COMPRAS } from './compras-do-ano.js';
 
 const ESTILO = `
   .ig-hoje { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:12px; margin:-10px 0 16px; }
@@ -128,6 +129,24 @@ const ESTILO = `
   .ig-duas.ig-igual { align-items:stretch; }
   .ig-pilha { display:grid; gap:16px; min-width:0; }
   .ig-estreita { max-width:780px; }
+  .ig-cf .ig-cf-frase { margin:0 0 16px; font-size:14.5px; text-wrap:pretty; }
+  .ig-cf-frase b { color:var(--text); }
+  .ig-cf.is-acima .ig-cf-frase b { color:var(--warn); }
+  .ig-cf-corpo { display:grid; gap:20px 36px; align-items:start; }
+  .ig-cf.is-acima .ig-cf-corpo { grid-template-columns:minmax(0, 1.2fr) minmax(0, 1fr); }
+  .ig-cf-barras { display:grid; gap:14px; min-width:0; }
+  .ig-cf-linha { display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:6px 16px; align-items:baseline; font-size:13px; color:var(--text-muted); }
+  .ig-cf-linha b { color:var(--text); font-weight:600; font-variant-numeric:tabular-nums; }
+  .ig-cf-trilho { grid-column:1 / -1; position:relative; height:12px; }
+  .ig-cf-trilho i { display:block; height:100%; min-width:3px; border-radius:0 4px 4px 0; background:var(--brand-primary); }
+  .ig-cf-trilho i.ig-cf-comprou { background:var(--brand-light); }
+  .is-acima .ig-cf-trilho i.ig-cf-comprou { background:var(--warn); }
+  .ig-cf-limite { position:absolute; top:-5px; bottom:-5px; width:2px; margin-left:-1px; background:var(--text); box-shadow:0 0 0 2px var(--surface); }
+  .ig-cf .ig-cf-legenda { display:flex; align-items:center; gap:9px; margin:0; font-size:12.5px; color:var(--text-muted); }
+  .ig-cf-legenda em { flex:none; width:2px; height:14px; background:var(--text); }
+  .ig-cf-lado { min-width:0; }
+  .ig-cf-lado h4 { margin:0 0 8px; font:600 13.5px/1.4 var(--font-body); color:var(--text); }
+  .ig-cf .ig-cf-fazer { display:grid; gap:7px; line-height:1.5; }
   .ig-sec { background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:18px 20px 20px; min-width:0; }
   .ig-sec > h3 { margin:0 0 12px; font:600 1rem/1.3 var(--font-body); color:var(--text); display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; }
   .ig-sec > h3 small { font-weight:400; font-size:12.5px; color:var(--text-muted); }
@@ -196,6 +215,7 @@ const ESTILO = `
     .ig-tab tbody td.ig-c-nome > div { text-align:left; }
     .ig-perfil-cab h2 { font-size:1.4rem; }
     .ig-sec { padding:16px; }
+    .ig-cf.is-acima .ig-cf-corpo { grid-template-columns:minmax(0, 1fr); }
     .ig-msg time { width:74px; }
     .ig-total { margin-left:0; width:100%; }
     .ig-resumo { max-width:220px; }
@@ -427,10 +447,17 @@ export async function initIntegracao(cfg) {
     const alta = avisos.some(a => a.gravidade === 'alta');
     return ' <span class="ig-vigia"' + (alta ? ' data-alta' : '') + ' title="' + esc(avisos.map(a => a.titulo).join(' · ')) + '">' + esc(plural(avisos.length, 'aviso', 'avisos')) + ' do vigia</span>';
   }
+  // as compras do ano acima do que a lei do Simples aceita (assets/js/compras-do-ano.js): a etiqueta na lista
+  function comprasHtml(c) {
+    if (!c || !c.acima) return '';
+    return '<span class="ig-alerta" data-compras title="' + esc('De ' + mesBR(c.de) + ' a ' + mesBR(c.ate) + ': ' + dinheiro(c.compras) + ' em mercadoria comprada e ' + dinheiro(c.receita) + ' faturados. A lei do Simples aceita até ' + LIMITE_DAS_COMPRAS + '% no ano.') + '">'
+      + esc((c.pct == null ? 'comprou ' : 'compras: ') + proporcaoDasCompras(c) + ' em ' + c.ano) + '</span>';
+  }
   function linhaDominioHtml(l) {
     const meta = [esc(l.regime || 'Sem regime')];
     if (!l.ligada) meta.push('<span class="ig-alerta">sem ligação com o Domínio</span>');
     else meta.push('cód. ' + l.codigos.map(esc).join(' e ') + (l.inativa ? ' <span class="ig-alerta">(inativa no Domínio)</span>' : ''));
+    if (l.compras && l.compras.acima) meta.push(comprasHtml(l.compras));
     const semDado = l.ligada ? 'O Domínio não disse' : 'Sem ligação com o Domínio';
     const outroSimples = l.noSimples != null && l.faturamento != null && Math.abs(l.noSimples - l.faturamento) >= 1;
     const notas = l.notasSaida == null && l.notasEntrada == null ? nd(semDado)
@@ -480,7 +507,7 @@ export async function initIntegracao(cfg) {
     $('igConta').textContent = st.visiveis.length === total ? plural(total, 'empresa da carteira', 'empresas da carteira') : inteiro(st.visiveis.length) + ' de ' + plural(total, 'empresa', 'empresas');
   }
   function refazerLinhas() {
-    st.linhas = DOMINIO ? linhasDoDominio(st.empresas, st.base, st.mes) : linhasDaReceita(st.empresas, st.base, HOJE);
+    st.linhas = DOMINIO ? linhasDoDominio(st.empresas, st.base, st.mes, HOJE) : linhasDaReceita(st.empresas, st.base, HOJE);
   }
   function desenharMeses() {
     if (!DOMINIO) return;
@@ -585,13 +612,36 @@ export async function initIntegracao(cfg) {
         + 'Confira o documento na ficha da empresa e se ela existe no Domínio: ligada, os números aparecem aqui na leitura seguinte.</p>'));
       return s.join('');
     }
+    const compras = comprasDoAno({ linhas: p.doAno, regime: emp.regime, abertura: emp.abertura, hoje: HOJE });
+    if (compras && compras.acima) s.push(secCompras(compras));
     s.push(sec('Mês a mês <small>os últimos ' + MESES_NO_PERFIL + ' meses, como na ficha da empresa</small>', htmlDoDominio({ empresas: p.empresas, linhas: p.linhas }, HOJE)));
     const lado = [];
     if (emp.regime === 'Simples Nacional' || p.conferencia.length) lado.push(sec('Faturamento: o Domínio e o PGDAS', conferenciaHtml(p.conferencia)));
+    if (compras && !compras.acima && compras.compras > 0) lado.push(secCompras(compras));
     if (p.jornadas.length) lado.push(sec('Jornada dos funcionários <small>' + (p.jornadaEm ? 'a foto de ' + esc(dataBR(p.jornadaEm)) : '') + '</small>', jornadaHtml(emp, p)));
     const contabil = sec('Contabilidade no Domínio', lado.length ? contabilHtml(emp, p) : '<div class="ig-estreita">' + contabilHtml(emp, p) + '</div>');
     s.push(lado.length ? '<div class="ig-duas">' + contabil + '<div class="ig-pilha">' + lado.join('') + '</div></div>' : contabil);
     return s.join('');
+  }
+  // As compras do ano contra o faturamento (assets/js/compras-do-ano.js): as duas barras na mesma escala, com o risco nos
+  // 80% do faturamento, o que a lei diz e o que ainda dá pra fazer.
+  function secCompras(c) {
+    const maior = Math.max(c.compras, c.receita) || 1, pct = v => (Math.max(0, Math.min(100, v / maior * 100))).toFixed(2) + '%';
+    const barra = (nome, valor, cls) => '<div class="ig-cf-linha"><span class="ig-cf-nome">' + esc(nome) + '</span><b>' + esc(dinheiro(valor)) + '</b>'
+      + '<span class="ig-cf-trilho"><i class="' + cls + '" style="width:' + pct(valor) + '"></i>'
+      + (c.receita > 0 ? '<em class="ig-cf-limite" style="left:' + pct(c.receita * LIMITE_DAS_COMPRAS / 100) + '"></em>' : '') + '</span></div>';
+    const periodo = c.de === c.ate ? 'em ' + mesBR(c.de) : 'de ' + mesBR(c.de) + ' a ' + mesBR(c.ate);
+    const frase = c.pct == null ? 'Comprou mercadoria e não faturou nada ' + periodo + '.'
+      : 'As compras ' + periodo + ' são <b>' + esc(proporcaoDasCompras(c)) + '</b>' + (c.acima ? ': ' + esc(dinheiro(c.passou)) + ' acima dos ' + LIMITE_DAS_COMPRAS + '% que a lei do Simples aceita.' : ', dentro dos ' + LIMITE_DAS_COMPRAS + '% que a lei do Simples aceita.');
+    const fazer = c.acima ? '<div class="ig-cf-lado"><h4>O que ainda dá pra fazer</h4><ul class="ig-cf-fazer">'
+      + '<li>Ter o estoque de 31/12/' + esc(c.ano) + ' contado: o aumento dele, provado, é a exceção que a lei aceita.</li>'
+      + '<li>Conferir se há venda sem nota e, se houver, acertar o PGDAS antes de uma notificação.</li>'
+      + '<li>Conferir se entrou empréstimo ou dinheiro dos sócios: a lei compara com tudo o que entrou de recursos, não só com o faturamento, e isso o Domínio não mostra.</li></ul></div>' : '';
+    return sec('Compras e faturamento em ' + esc(c.ano), '<div class="ig-cf' + (c.acima ? ' is-acima' : '') + '"><p class="ig-cf-frase">' + frase + '</p>'
+      + '<div class="ig-cf-corpo"><div class="ig-cf-barras">' + barra('Comprou pra revender ou produzir', c.compras, 'ig-cf-comprou') + barra('Faturou', c.receita, 'ig-cf-faturou')
+      + (c.receita > 0 ? '<p class="ig-cf-legenda"><em></em>' + LIMITE_DAS_COMPRAS + '% do que faturou</p>' : '') + '</div>' + fazer + '</div></div>'
+      + '<div class="field-help" style="margin-top:12px;">A LC 123/2006, art. 29, X, exclui do Simples a empresa que no ano compra mais de ' + LIMITE_DAS_COMPRAS + '% do que entrou de recursos, '
+      + 'fora o aumento de estoque e o ano em que ela abriu, sem volta por três anos (§ 1º). O Estado cruza as notas de compra com o PGDAS. As devoluções ao fornecedor não estão descontadas.</div>');
   }
   function conferenciaHtml(conf) {
     if (!conf.length) return '<p>A ponte da Receita ainda não leu a declaração do PGDAS de nenhum mês desta empresa: sem o declarado, não há o que pôr ao lado do Domínio.</p>';

@@ -31,6 +31,9 @@ Confere:
  10. o botão "Ler o Domínio agora" (30/11/2026): pedir, o PC pegar e ler (a tela acompanha e, no fim, lê de novo a lista
      e a saúde), cancelar, o limite do dia, a recusa da regra e a falha, as horas das outras tarefas, o texto do banco
      como texto, a leitura dos pedidos que falha (a faixa some) e a Receita sem a faixa;
+ 11. as compras do ano contra o faturamento (22/12/2026, só no Simples): o número do alto e o filtro, a etiqueta na linha,
+     o bloco do perfil (acima dos 80%, em cima, com o que fazer; dentro, do lado da contabilidade), a empresa do Presumido
+     sem ele e o celular;
 e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -272,7 +275,7 @@ def main(fotos=False):
         ok('(inativa no Domínio)' in mei['celulas'][0] and mei['celulas'][1] == '—', 'a inativa no Domínio, com o traço no que o Domínio não disse')
         ok('sem ligação com o Domínio' in solta['celulas'][0] and solta['celulas'][1:] == ['—', '—', '—', '—'], 'a sem ligação: tudo com o traço')
         focos = p.evaluate(FOCOS)
-        ok({k: v[0] for k, v in focos.items()} == {'todas': '14', 'funcionarios': '8', 'sem_movimento': '1', 'avisos': '2', 'sem_ligacao': '2'}, f'os números do alto ({ {k: v[0] for k, v in focos.items()} })')
+        ok({k: v[0] for k, v in focos.items()} == {'todas': '14', 'funcionarios': '8', 'sem_movimento': '1', 'avisos': '2', 'compras': '0', 'sem_ligacao': '2'}, f'os números do alto ({ {k: v[0] for k, v in focos.items()} })')
         ok(focos['sem_movimento'][1] == 'Sem movimento em 09/2026' and focos['todas'][2] == 'true', 'o foco do mês diz o mês, e "Todas" vem marcado')
         ok(p.inner_text('#igConta') == '14 empresas da carteira', 'a contagem da lista')
         foto(p, 'dominio-lista')
@@ -614,6 +617,48 @@ def main(fotos=False):
         p.goto(base + 'integracao-receita.html'); lista_pronta(p)
         ok(p.query_selector('#igLer') is None, 'a Receita não tem a faixa (o pedido é só do Domínio)')
         p.close()
+
+        # ------------------------------------------------------------------ as compras do ano contra o faturamento
+        print('11. As compras do ano contra o faturamento, no Simples')
+        # de janeiro a setembro (o último mês fechado): a padaria comprou 150% do que faturou; a IOTA, 80% em ponto; a BETA é
+        # do Presumido, fora da regra, com mais que o dobro
+        COMPRAS = {'k9': 61500.0, 'k11': 96000.0, 'k2': 90000.0, 'k10': 900.0}
+        com = [dict(l, compras=COMPRAS[l['cliente_id']]) if l['cliente_id'] in COMPRAS else l for l in DOMINIO_MENSAL]
+        p = contexto(semear=semear_com(dominio_mensal=com))
+        p.goto(base + 'integracao-dominio.html'); lista_pronta(p)
+        ok(p.evaluate(FOCOS)['compras'][:2] == ['1', 'Compras acima de 80%'], f'o número do alto: só a que passou dos 80% ({p.evaluate(FOCOS)["compras"]})')
+        et = p.evaluate("() => [...document.querySelectorAll('#igCorpo [data-compras]')].map(e => [e.closest('tr').dataset.id, e.textContent, e.title])")
+        ok(len(et) == 1 and et[0][:2] == ['k9', 'compras: 150% do faturamento em 2026'], f'a etiqueta na linha dela, e em mais ninguém: a de 80% em ponto e a do Presumido, não ({[e[:2] for e in et]})')
+        ok(et and et[0][2] == 'De 01/2026 a 09/2026: R$ 553.500,00 em mercadoria comprada e R$ 369.000,00 faturados. A lei do Simples aceita até 80% no ano.', f'com a conta no título ({et[0][2] if et else None})')
+        foto(p, 'compras-lista')
+        p.click('#igFocos [data-foco="compras"]')
+        ok([l['id'] for l in p.evaluate(LISTA)] == ['k9'], 'o filtro mostra só ela')
+        BLOCO = """() => { const s = [...document.querySelectorAll('#igPerfil .ig-sec')], i = s.findIndex(x => x.querySelector('h3').textContent.startsWith('Compras e faturamento'));
+          if (i < 0) return null; const x = s[i], t = q => [...x.querySelectorAll(q)];
+          return { i, titulo: x.querySelector('h3').textContent, acima: !!x.querySelector('.is-acima'), frase: x.querySelector('.ig-cf-frase').textContent,
+            barras: t('.ig-cf-trilho > i').map(b => Math.round(b.getBoundingClientRect().width / b.parentElement.getBoundingClientRect().width * 100)),
+            limite: t('.ig-cf-limite').map(e => Math.round((e.getBoundingClientRect().left - e.parentElement.getBoundingClientRect().left) / e.parentElement.getBoundingClientRect().width * 100)),
+            valores: t('.ig-cf-linha b').map(b => b.textContent), fazer: t('.ig-cf-fazer li').length, lei: x.querySelector('.field-help').textContent, naPilha: !!x.closest('.ig-pilha') }; }"""
+        p.click('#igCorpo tr[data-id="k9"] .ig-nome'); p.wait_for_selector('#igPerfil .ig-sec', timeout=10000)
+        c = p.evaluate(BLOCO)
+        ok(c and c['i'] == 0 and c['titulo'] == 'Compras e faturamento em 2026' and c['acima'], f'no perfil, o bloco vem em cima de tudo ({c and (c["i"], c["titulo"])})')
+        ok(c and c['frase'] == 'As compras de 01/2026 a 09/2026 são 150% do faturamento: R$ 258.300,00 acima dos 80% que a lei do Simples aceita.', f'a frase, com o quanto passou ({c and c["frase"]})')
+        ok(c and c['valores'] == ['R$ 553.500,00', 'R$ 369.000,00'] and c['barras'] == [100, 67] and c['limite'] == [53, 53], f'as duas barras na mesma escala, com o risco nos 80% do que faturou ({c and (c["valores"], c["barras"], c["limite"])})')
+        ok(c and c['fazer'] == 3 and 'LC 123/2006, art. 29, X' in c['lei'] and 'devoluções ao fornecedor não estão descontadas' in c['lei'], 'o que ainda dá pra fazer, a lei e o que a conta não desconta')
+        foto(p, 'compras-perfil')
+        p.goto(base + 'integracao-dominio.html?empresa=k11'); p.wait_for_selector('#igPerfil .ig-sec', timeout=10000)
+        c = p.evaluate(BLOCO)
+        ok(c and c['naPilha'] and not c['acima'] and c['fazer'] == 0 and c['frase'] == 'As compras de 01/2026 a 09/2026 são 80,0% do faturamento, dentro dos 80% que a lei do Simples aceita.', f'dentro dos 80%, o bloco fica ao lado da contabilidade, sem o que fazer ({c and (c["naPilha"], c["frase"])})')
+        p.goto(base + 'integracao-dominio.html?empresa=k2'); p.wait_for_selector('#igPerfil .ig-sec', timeout=10000)
+        ok(p.evaluate(BLOCO) is None, 'a do Presumido fica sem o bloco: a regra é do Simples')
+        p.close()
+        for tema in ('claro', 'escuro'):
+            p = contexto(390, 844, tema=tema, semear=semear_com(dominio_mensal=com))
+            p.goto(base + 'integracao-dominio.html'); lista_pronta(p)
+            lado = p.evaluate(SOBRA)
+            p.goto(base + 'integracao-dominio.html?empresa=k9'); p.wait_for_selector('#igPerfil .ig-cf', timeout=10000)
+            ok(lado <= 0 and p.evaluate(SOBRA) <= 0, f'no celular, no {tema}, a lista e o perfil sem rolar de lado')
+            foto(p, 'compras-celular-' + tema); p.close()
 
         ok(not erros, f'nenhum erro de JavaScript ({erros[:3]})')
         b.close()

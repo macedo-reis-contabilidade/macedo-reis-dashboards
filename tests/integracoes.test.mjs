@@ -162,7 +162,7 @@ const BASE_D = {
     mensal('k2', '2026-09', { funcionarios_ativos: 0, pro_labore: 0, notas_saida: 0, notas_entrada: 0, lancamentos: 0, receita_bruta: 0, lanc_normais: 0, lanc_extrato: 0 }),
     mensal('k5', '2026-09', { funcionarios_ativos: null, pro_labore: null, notas_saida: 0, notas_entrada: 0, lancamentos: 0, receita_bruta: 0 })],
   achados: ACHADOS };
-chk('a lista lê só o que a linha usa', igual(CAMPOS_DA_LISTA, ['funcionarios_ativos', 'pro_labore', 'notas_saida', 'notas_entrada', 'lancamentos', 'receita_bruta', 'receita_simples', 'lanc_normais', 'lanc_extrato']));
+chk('a lista lê só o que a linha usa', igual(CAMPOS_DA_LISTA, ['funcionarios_ativos', 'pro_labore', 'notas_saida', 'notas_entrada', 'lancamentos', 'receita_bruta', 'receita_simples', 'compras', 'lanc_normais', 'lanc_extrato']));
 chk('os meses que o Domínio tem, o mais novo primeiro', igual(mesesDoDominio(BASE_D.mensal), ['2026-10', '2026-09', '2025-12']));
 const LD = linhasDoDominio(emps, BASE_D, '2026-09'), ld = id => LD.find(l => l.id === id);
 chk('uma linha por empresa da carteira, na mesma ordem', igual(LD.map(l => l.id), emps.map(e => e.id)));
@@ -178,9 +178,18 @@ chk('inativa lá: todos os códigos inativos', ld('k5').inativa && !ld('k2').ina
 chk('os avisos do vigia entram na linha', igual(ld('k1').avisos.map(a => a.id), [2, 1]) && ld('k2').avisos.length === 0);
 chk('os focos de cada linha', igual([...focosDominio(ld('k1'))], ['todas', 'funcionarios', 'avisos']) && igual([...focosDominio(ld('k2'))], ['todas', 'sem_movimento'])
   && igual([...focosDominio(ld('k5'))], ['todas', 'sem_ligacao']) && igual([...focosDominio(ld('k7'))], ['todas', 'sem_ligacao']), [...focosDominio(ld('k5'))]);
-chk('os números do alto', igual(contarFocos(LD, focosDominio, FOCOS_DOMINIO), { todas: 5, funcionarios: 1, sem_movimento: 1, avisos: 1, sem_ligacao: 3 }), contarFocos(LD, focosDominio, FOCOS_DOMINIO));
+chk('os números do alto', igual(contarFocos(LD, focosDominio, FOCOS_DOMINIO), { todas: 5, funcionarios: 1, sem_movimento: 1, avisos: 1, compras: 0, sem_ligacao: 3 }), contarFocos(LD, focosDominio, FOCOS_DOMINIO));
 chk('a busca: pelo nome sem acento, pelo código do Domínio e por dois termos', igual(filtrar(LD, focosDominio, 'todas', 'aguia').map(l => l.id), ['k2']) && igual(filtrar(LD, focosDominio, 'todas', '408').map(l => l.id), ['k1'])
   && igual(filtrar(LD, focosDominio, 'todas', 'teste mei').map(l => l.id), ['k5']) && filtrar(LD, focosDominio, 'funcionarios', 'aguia').length === 0 && filtrar(LD, focosDominio, 'todas', '  ').length === 5);
+
+const E_SIMPLES = { ...emps.find(e => e.id === 'k1'), id: 'kc', regime: 'Simples Nacional', abertura: '2015-01-10' };
+const baseC = { codigos: [{ codigo: 500, cliente_id: 'kc', ativa: true }], achados: [], mensal: [
+  { codigo: 500, cliente_id: 'kc', competencia: '2026-10', receita_bruta: 10000, receita_simples: 10000, compras: 15000 },
+  { codigo: 500, cliente_id: 'kc', competencia: '2026-11', receita_bruta: 10000, receita_simples: 10000, compras: 20000 }] };
+const lc = (mais, hoje = '2026-12-22') => linhasDoDominio([{ ...E_SIMPLES, ...mais }], baseC, '2026-11', hoje)[0];
+chk('as compras do ano acima de 80% do faturamento entram na linha e no foco delas', lc({}).compras.acima && Math.round(lc({}).compras.pct) === 175 && focosDominio(lc({})).has('compras'), lc({}).compras);
+chk('fora do Simples, no ano em que abriu ou sem o dia, a linha fica sem elas', [lc({ regime: 'MEI' }), lc({ abertura: '2026-02-01' }), lc({}, null)].every(l => l.compras === null && !focosDominio(l).has('compras')));
+chk('a data de abertura vem com a carteira, pra regra do primeiro ano', carteiraDeHoje([{ cliente_id: 'x', entrada: '2026-01-01', saida: null, clientes: { nome_principal: 'A', data_abertura: '2026-06-25' } }], '2026-12-22')[0].abertura === '2026-06-25');
 
 console.log('A ordem da lista:');
 chk('o primeiro clique: o nome de A a Z, os números do maior pro menor', igual(proximaOrdem(null, 'nome'), { coluna: 'nome', sentido: 'asc' }) && igual(proximaOrdem({ coluna: 'nome', sentido: 'asc' }, 'funcionarios'), { coluna: 'funcionarios', sentido: 'desc' })

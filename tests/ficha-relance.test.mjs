@@ -6,7 +6,7 @@
 import {
   chipsDasTarefas, chipsDoVigia, chipsDaCarteira, chipsDosCertificados, chipsDosAlvaras, chipsDaReceita, chipsDaContabilidade,
   chipsDasTransicoes, chipsDoRelance, htmlDoRelance, lerRelance, nomeDoAlvara, mesAno, diasEntre, somarDias, NOMES_DAS_FONTES,
-  faltasNoCadastro, chipsDoCadastro
+  faltasNoCadastro, chipsDoCadastro, chipsDasCompras
 } from '../assets/js/ficha-relance.js';
 
 let falhas = 0;
@@ -86,6 +86,14 @@ igual('o link abre a empresa no Controle', chipsDaContabilidade({ empresa: { faz
 igual('a que não fazemos, a fora do controle e a encerrada ficam de fora', [chipsDaContabilidade({ empresa: { faz: false, inicio: '2025-01' }, meses: [] }, HOJE, 'e1'),
   chipsDaContabilidade({ empresa: null, meses: [] }, HOJE, 'e1'), chipsDaContabilidade({ empresa: { faz: true, inicio: '2025-01', fim: '2025-06' }, meses: meses('2025-01', '2025-06') }, HOJE, 'e1')], [[], [], []]);
 
+console.log('As compras do ano contra o faturamento:');
+const doAno = [{ competencia: '2026-10', receita_bruta: 10000, receita_simples: 10000, compras: 15000 }, { competencia: '2026-11', receita_bruta: 10000, receita_simples: 10000, compras: 22600 }];
+const compras = (linhas, cliente) => chipsDasCompras({ linhas, cliente: { regime_tributario: 'Simples Nacional', data_abertura: '2015-01-01', ...cliente } }, '2026-12-22', 'e 1');
+igual('acima de 80% no Simples: o chip amarelo, com o caminho pro perfil dela no Domínio', compras(doAno).map(c => [c.tom, c.chave, c.texto, c.href]),
+  [['warn', 'compras', 'Compras a 188% do faturamento em 2026', '../integracao-dominio.html?empresa=e%201']]);
+chk('o título diz o período, o limite e a lei', /de 10\/2026 a 11\/2026/.test(compras(doAno)[0].titulo) && /80%/.test(compras(doAno)[0].titulo) && /LC 123, art\. 29, X/.test(compras(doAno)[0].titulo), compras(doAno)[0].titulo);
+igual('dentro do limite, fora do Simples, no ano em que abriu e sem a leitura: nada', [compras([{ ...doAno[0], compras: 100 }]), compras(doAno, { regime_tributario: 'Lucro Presumido' }), compras(doAno, { data_abertura: '2026-03-01' }), chipsDasCompras(null, '2026-12-22', 'e1')], [[], [], [], []]);
+
 console.log('A transição:');
 igual('a entrada em andamento, com o dia', textos(chipsDasTransicoes([{ id: 't1', tipo: 'entrada', status: 'em_andamento', inicio: '2026-12-09', previsao_fim: '2027-03-09' }], HOJE)),
   ['info: Transição (Entrada): dia 12 de 90']);
@@ -158,6 +166,8 @@ function banco({ linhas = {}, erro = [], rejeita = [] } = {}) {
       const cadeia = {
         select(c) { q.select = c; return cadeia; },
         eq(c, v) { q.filtros.push([c, v]); return cadeia; },
+        gte(c, v) { q.filtros.push([c, '>=' + v]); return cadeia; },
+        lte(c, v) { q.filtros.push([c, '<=' + v]); return cadeia; },
         order() { return cadeia; },
         limit() { return cadeia; },
         then(ok, ko) {
@@ -177,14 +187,14 @@ const sb = banco({ linhas: {
   contabil_meses: [{ competencia: '2026-01', situacao: 'feita' }],
   transicao_empresas: [{ transicoes: { id: 't1', tipo: 'entrada', status: 'em_andamento', inicio: '2026-12-09' } }, { transicoes: null }]
 } });
-const lido = await lerRelance(sb, 'e1');
+const lido = await lerRelance(sb, 'e1', '2026-12-22');
 igual('tudo lido, nada falhou', lido.falhas, []);
-chk('cada consulta só da empresa', sb.consultas.every(q => q.filtros.some(([c, v]) => c === 'cliente_id' && v === 'e1')), JSON.stringify(sb.consultas.map(q => q.tabela)));
+chk('cada consulta só da empresa', sb.consultas.every(q => q.filtros.some(([c, v]) => c === (q.tabela === 'clientes' ? 'id' : 'cliente_id') && v === 'e1')), JSON.stringify(sb.consultas.map(q => q.tabela)));
 chk('o vigia, só os abertos', sb.consultas.find(q => q.tabela === 'vigia_achados').filtros.some(([c, v]) => c === 'situacao' && v === 'aberto'));
 igual('a carteira e a Receita viram uma linha; as transições saem da ligação', [lido.dados.carteira, lido.dados.receita && lido.dados.receita.autorizacao, lido.dados.transicoes.map(t => t.id)],
   [{ entrada: '2024-03-01', saida: null }, 'ativa', ['t1']]);
 igual('a contabilidade junta a empresa e os meses', [lido.dados.contabil.empresa.faz, lido.dados.contabil.meses.length], [true, 1]);
-const falhou = await lerRelance(banco({ erro: ['vigia_achados', 'contabil_meses'], rejeita: ['alvaras'] }), 'e1');
+const falhou = await lerRelance(banco({ erro: ['vigia_achados', 'contabil_meses'], rejeita: ['alvaras'] }), 'e1', '2026-12-22');
 igual('o erro e a rede que cai viram o nome da fonte, nunca lista vazia', [falhou.falhas, falhou.dados.vigia, falhou.dados.alvaras, falhou.dados.contabil],
   [[NOMES_DAS_FONTES.vigia, NOMES_DAS_FONTES.alvaras, NOMES_DAS_FONTES.contabil], null, null, null]);
 igual('o resto segue lido', Array.isArray(falhou.dados.certificados) && Array.isArray(falhou.dados.transicoes), true);

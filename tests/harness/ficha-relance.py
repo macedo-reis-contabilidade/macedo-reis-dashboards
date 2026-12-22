@@ -15,6 +15,8 @@ Confere:
   5. a leitura que falha: sem o verde, o aviso do que não veio e o Tentar de novo, que lê de novo;
   6. a tela dos Alvarás com ?a=<id> abre o alvará (o link da faixa);
   7. no celular (390 px), a faixa quebra em linhas, sem rolar a página de lado;
+  8. as compras do ano acima de 80% do faturamento, no Simples (22/12/2026): o chip amarelo, com o caminho pro perfil da
+     empresa no Domínio; e a leitura delas que falha, no aviso;
 e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar. --fotos grava a faixa nos dois temas em
 .harness/fotos/.
 Pré-requisito: pip install playwright e python -m playwright install chromium
@@ -49,9 +51,15 @@ DADOS = {
         {'id': 'c8', 'nome_principal': 'EMPRESA TRANQUILA LTDA (teste)', 'documento': '33333333000181', 'status': 'ativo', 'tipo_pessoa': 'PJ', 'regime_tributario': 'Simples Nacional',
          'email_principal': 'contato@tranquila.teste', 'telefone_principal': '51999990000', 'logradouro': 'Rua do Teste', 'numero': '1', 'cidade': 'Três Coroas', 'uf': 'RS',
          'cnae_principal': '4712-1/00', 'drive_folder_url': 'https://drive.google.com/drive/folders/teste'},
+        {'id': 'c7', 'nome_principal': 'EMPRESA QUE COMPROU MAIS LTDA (teste)', 'documento': '44444444000171', 'status': 'ativo', 'tipo_pessoa': 'PJ', 'regime_tributario': 'Simples Nacional',
+         'data_abertura': '2015-05-05', 'email_principal': 'contato@comprou.teste', 'telefone_principal': '51999990001', 'logradouro': 'Rua do Teste', 'numero': '2', 'cidade': 'Três Coroas', 'uf': 'RS',
+         'cnae_principal': '4712-1/00', 'drive_folder_url': 'https://drive.google.com/drive/folders/teste'},
     ],
+    'dominio_mensal': [{'codigo': 7, 'cliente_id': 'c7', 'competencia': '2026-%02d' % m, 'receita_bruta': 10000.0, 'receita_simples': 10000.0, 'compras': 15000.0} for m in range(1, 12)],
     'tarefas': [T('rt1', 'Entregar a EFD (teste)', 'c9', '2026-12-15'), T('rt2', 'Conferir o PGDAS (teste)', 'c9', '2026-12-28')],
     'socios': [{'id': 'so8', 'cliente_id': 'c8', 'nome': 'SÓCIA DA TRANQUILA (teste)', 'cpf': None, 'participacao_percentual': 100, 'qualificacao': 'Sócia administradora',
+                'eh_administrador': True, 'telefone': None, 'email': None},
+               {'id': 'so7', 'cliente_id': 'c7', 'nome': 'SÓCIO DA QUE COMPROU (teste)', 'cpf': None, 'participacao_percentual': 100, 'qualificacao': 'Sócio administrador',
                 'eh_administrador': True, 'telefone': None, 'email': None}],
     'carteira_info': [{'id': 'ci9', 'cliente_id': 'c9', 'entrada': '2024-03-01', 'saida': None}],
     'vigia_achados': [A('r1', 'alvara_vencendo', 'Alvará de Localização da EMPRESA DO RELANCE vencido (teste)', 'alta', 'c9', 'alv9'),
@@ -199,6 +207,21 @@ def main():
         larg = p.evaluate("() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]")
         dentro = p.evaluate("() => [...document.querySelectorAll('#rlFaixa .rl-chip')].every(c => { const r = c.getBoundingClientRect(); return r.left >= 0 && r.right <= document.documentElement.clientWidth + 0.5; })")
         ok(larg[0] <= larg[1] and dentro, f'7. a faixa quebra em linhas, sem rolar de lado ({larg})')
+        p.close()
+
+        print('8. As compras do ano acima de 80% do faturamento')
+        p = pagina()
+        abrir(p, 'c7')
+        chips = p.evaluate(CHIPS)
+        ok([[c['tom'], c['texto'], c['href']] for c in chips] == [['rl-warn', 'Compras a 150% do faturamento em 2026', '../integracao-dominio.html?empresa=c7']],
+           f'8. o chip amarelo, com o caminho pro perfil dela no Domínio, e sem o verde ({chips})')
+        tc = p.get_attribute('#rlFaixa [data-rl="compras"]', 'title') or ''
+        ok('de 01/2026 a 11/2026' in tc and 'A lei do Simples aceita até 80% no ano' in tc and 'LC 123, art. 29, X' in tc, f'8. o título diz o período, o limite e a lei ({tc!r})')
+        p.close()
+        p = pagina("window.__mockErroTabela = { dominio_mensal: 'falhou (teste)' };")
+        abrir(p, 'c8')
+        aviso = p.inner_text('#rlFaixa .rl-falha') if p.query_selector('#rlFaixa .rl-falha') else ''
+        ok(not p.query_selector('#rlFaixa .rl-ok') and 'Não consegui ler as compras do ano agora.' in aviso, f'8. a leitura que falha entra no aviso, sem o verde ({aviso!r})')
         p.close()
 
         b.close()
