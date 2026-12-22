@@ -138,13 +138,12 @@
           setBadge('financeiro-tarefas.html', n(r, 'aberta', 'abertas'));
         },
         async () => {
-          const pad = x => String(x).padStart(2, '0');
-          const hoje = new Date();
-          const compAtual = hoje.getFullYear() + '-' + pad(hoje.getMonth() + 1);
-          const r = await supabase.from('cobrancas_mensais')
-            .select('id', { count: 'exact', head: true })
-            .eq('competencia', compAtual).eq('status', 'a_emitir');
-          setBadge('financeiro-boletos.html', n(r, 'a emitir', 'a emitir'));
+          // os a emitir de qualquer mês (22/12/2026: contava só a competência deste mês, que se gera no seguinte, e dava zero
+          // sempre); sem nenhum, os vencidos e não pagos, pelo Conta Azul — o vencido de assets/js/boletos-pagos.js
+          const contar = () => supabase.from('cobrancas_mensais').select('id', { count: 'exact', head: true });
+          const [r, v] = await Promise.all([contar().eq('status', 'a_emitir'),
+            contar().eq('ca_situacao', 'aberto').in('status', ['a_emitir', 'emitido', 'enviado']).lt('vencimento', hojeLocal())]);
+          setBadge('financeiro-boletos.html', !r.error && !r.count && !v.error && v.count ? n(v, 'vencido', 'vencidos') : n(r, 'a emitir', 'a emitir'));
         },
         async () => {
           const r = await supabase.from('faturaveis')

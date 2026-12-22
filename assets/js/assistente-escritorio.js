@@ -112,18 +112,20 @@ const TELAS = {
   // pros sócios, a conferência com o Conta Azul (05/11/2026: a ferramenta conferir_boletos da função assistente)
   'financeiro-boletos.html': { nome: 'Boletos', exemplos: () => socio ? ['Os boletos a emitir batem com o que vence no Conta Azul?', 'Quais boletos deste mês ainda não foram pagos?', 'Quanto vamos cobrar este mês no total?']
     : ['Quais boletos deste mês ainda não foram pagos?', 'Quanto vamos cobrar este mês no total?', 'Quem está inadimplente e desde quando?'],
-    // os boletos que vencem este mês são os da competência do mês passado (gerados no começo do mês). O "pago" quase
-    // nunca é marcado (a baixa não vem do Inter pela planilha), então "vencido sem pago" não entra: seria quase tudo
+    // os boletos que vencem este mês são os da competência do mês passado (gerados no começo do mês). Desde 22/12/2026 o
+    // banco compara com o Conta Azul (ca_situacao), e o vencido sem pagar entra no recado
     dica: async () => {
       const hoje = hojeISO(), d = new Date(hoje.slice(0, 8) + '01T12:00:00');
       d.setMonth(d.getMonth() - 1);
       const comp = ymd(d).slice(0, 7), mes = MESES[d.getMonth()];
-      const { data, error } = await supabase.from('cobrancas_mensais').select('status, vencimento').eq('competencia', comp);
+      const { data, error } = await supabase.from('cobrancas_mensais').select('status, vencimento, ca_situacao').eq('competencia', comp);
       if (error) return null;
       if (!data.length) return +hoje.slice(8) >= 8 ? { texto: 'Os boletos de ' + mes + ' (que vencem este mês) ainda não foram gerados.', exemplos: ['Quanto vamos cobrar este mês no total?'] } : null;
       const aEmitir = data.filter(x => x.status === 'a_emitir').length;
       const semana = data.filter(x => (x.status === 'emitido' || x.status === 'enviado') && x.vencimento && x.vencimento >= hoje && x.vencimento <= maisDias(hoje, 7)).length;
-      const partes = [aEmitir ? qtd(aEmitir, 'boleto a emitir', 'boletos a emitir') : '', semana ? qtd(semana, 'vence nos próximos 7 dias', 'vencem nos próximos 7 dias') : ''].filter(Boolean);
+      const venceram = data.filter(x => x.ca_situacao === 'aberto' && x.status !== 'pago' && x.status !== 'cancelado' && x.vencimento && x.vencimento < hoje).length;
+      const partes = [aEmitir ? qtd(aEmitir, 'boleto a emitir', 'boletos a emitir') : '', semana ? qtd(semana, 'vence nos próximos 7 dias', 'vencem nos próximos 7 dias') : '',
+        venceram ? qtd(venceram, 'venceu e ainda não foi pago', 'venceram e ainda não foram pagos') : ''].filter(Boolean);
       return partes.length ? { texto: 'Boletos de ' + mes + ': ' + partes.join(', ') + '.', exemplos: [aEmitir && socio ? 'Os boletos a emitir batem com o que vence no Conta Azul?' : 'Quais boletos deste mês ainda não foram pagos?'] } : null;
     } },
   'financeiro-faturaveis.html': { nome: 'Faturáveis', exemplos: ['O que tem a faturar e de quem?', 'Quanto tem a faturar no total?'],

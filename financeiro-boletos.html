@@ -11,12 +11,46 @@
     .content { max-width:none; }
     .page-header { max-width:880px; }
 
-    .fa-focus { display:grid; grid-template-columns:repeat(6,1fr); gap:12px; margin-bottom:20px; }
+    .fa-focus { display:grid; grid-template-columns:repeat(6,1fr); gap:12px; margin-bottom:14px; }
     .fa-focus-card { background:var(--fill-1); border:1px solid var(--line); border-radius:14px; padding:14px 16px; display:flex; flex-direction:column; gap:4px; }
     .fc-num { font-size:24px; font-weight:700; color:var(--text); line-height:1; }
     .fc-num.money { font-size:18px; }
     .fc-lbl { font-size:12px; color:var(--text-muted); }
+    .fc-val { color:var(--text-2); white-space:nowrap; }
+    button.fa-focus-card { font:inherit; color:inherit; text-align:left; cursor:pointer; min-width:0; }   /* o cartão que filtra a lista */
+    button.fa-focus-card:hover { border-color:rgba(138,174,200,.4); }
+    button.fa-focus-card[aria-pressed="true"] { border-color:var(--brand-primary); background:rgba(91,130,166,.12); }
+    button.fa-focus-card:focus-visible { outline:2px solid var(--text); outline-offset:2px; }
+    @media (max-width:1100px){ .fa-focus { grid-template-columns:repeat(3,1fr); } }
     @media (max-width:760px){ .fa-focus { grid-template-columns:repeat(2,1fr); } }
+
+    /* os boletos pelo Conta Azul (22/12/2026): quanto do mês entrou, quem está devendo e a linha embaixo do status */
+    .bo-barra { display:flex; gap:2px; height:8px; margin:0 0 6px; border-radius:999px; overflow:hidden; background:var(--fill-2); }
+    .bo-barra i { display:block; min-width:3px; }
+    .bo-barra i[data-parte="pago"] { background:var(--ok); }
+    .bo-barra i[data-parte="vencido"] { background:var(--err); }
+    .bo-anda { margin:0 0 16px; font-size:12.5px; color:var(--text-muted); }
+    .bo-anda b { color:var(--text); font-weight:600; }
+    .bo-dev { margin:0 0 16px; border:1px solid var(--line); border-radius:14px; background:var(--fill-1); font-size:13px; }
+    .bo-dev summary { display:flex; align-items:center; gap:10px; padding:11px 16px; cursor:pointer; list-style:none; color:var(--text-2); }
+    .bo-dev summary::-webkit-details-marker { display:none; }
+    .bo-dev summary::before { content:""; flex:none; width:7px; height:7px; border-right:2px solid var(--text-muted); border-bottom:2px solid var(--text-muted); transform:rotate(-45deg); transition:transform .15s; }
+    .bo-dev[open] summary::before { transform:rotate(45deg); }
+    .bo-dev summary:focus-visible { outline:2px solid var(--text); outline-offset:-2px; border-radius:14px; }
+    .bo-dev summary b { color:var(--text); }
+    .bo-dev-l { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1.6fr) 110px 110px; gap:4px 16px; align-items:center; padding:9px 16px; border-top:1px solid var(--line); }
+    .bo-dev-l a { color:var(--text); font-weight:600; overflow-wrap:anywhere; }
+    .bo-dev-m { display:flex; flex-wrap:wrap; gap:5px; }
+    .bo-dev-m button { font:inherit; font-size:12px; color:var(--text-2); background:var(--fill-2); border:1px solid var(--line); border-radius:999px; padding:2px 10px; cursor:pointer; }
+    .bo-dev-m button:hover { border-color:var(--brand-primary); color:var(--text); }
+    .bo-dev-m button:focus-visible { outline:2px solid var(--text); outline-offset:1px; }
+    .bo-dev-d { color:var(--text-muted); font-size:12px; }
+    .bo-dev-v { text-align:right; font-weight:600; color:var(--text); font-variant-numeric:tabular-nums; }
+    @media (max-width:760px){ .bo-dev-l { grid-template-columns:minmax(0,1fr) auto; } .bo-dev-m { grid-column:1 / -1; grid-row:2; } .bo-dev-d { grid-column:1 / -1; grid-row:3; } }
+    .bo-pg { display:block; max-width:112px; margin-top:3px; padding:0 2px; font-size:11px; line-height:1.3; color:var(--text-muted); }
+    .bo-pg-pago { color:var(--ok); }
+    .bo-pg-vencido { color:var(--err); }
+    .bo-pg-atencao, .bo-pg-fora { color:var(--warn); }
 
     .bo-toolbar { display:flex; flex-wrap:wrap; gap:10px 12px; align-items:flex-end; margin-bottom:16px; }
     .bo-left, .bo-right { display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap; }
@@ -135,6 +169,7 @@
             <option value="emitido">Emitido</option>
             <option value="enviado">Enviado</option>
             <option value="pago">Pago</option>
+            <option value="vencido">Vencidos</option>
             <option value="cancelado">Cancelado</option>
           </select>
         </div>
@@ -145,6 +180,8 @@
       <div id="boFalha"></div>
 
       <div class="fa-focus" id="cards"></div>
+      <div id="andamento"></div>
+      <div id="devendo"></div>
 
       <div class="bo-tablewrap">
         <table class="bo" id="tbl">
@@ -156,7 +193,8 @@
           </thead>
           <tbody id="tbody"></tbody>
         </table>
-        <div class="bo-empty" id="empty" style="display:none;">Nenhuma cobrança nessa competência ainda. Clique em <b>“Gerar mês a partir da base”</b> para trazer as empresas ativas.</div>
+        <div class="bo-empty" id="empty" style="display:none;">Nenhuma cobrança nessa competência ainda. Clique em <b>“Gerar mês a partir da base”</b> para trazer as empresas ativas.<div id="emptyAtalho" style="margin-top:14px;"></div></div>
+        <div class="bo-empty" id="semFiltro" style="display:none;"></div>
       </div>
 
       <div class="bo-foot">
@@ -201,6 +239,10 @@ import { SOCIOS } from './assets/js/equipe.js';
 import { somaExtras as somaDosExtras, extrasAtivos, totalDoBoleto, valorParaTotal, conferirMes, resumoDaConferencia, mesBR } from './assets/js/boletos-conta-azul.js';
 import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';
 import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
+import { htmlDoVazio } from './assets/js/vazio.js';
+// os boletos pagos, pelo Conta Azul (22/12/2026): o banco compara de 10 em 10 minutos e a tela mostra
+import { temPagamento, vencido, linhaDoPagamento, contasDoMes, restoDoMes, devedores, textoDosDevedores, paraGravar, oQueMudou, juntarLeitura,
+  viraramPago, textoDosPagos, paresDaConferencia } from './assets/js/boletos-pagos.js';
 
 const $ = id => document.getElementById(id);
 const BRL = n => 'R$ ' + (Number(n)||0).toLocaleString('pt-BR',{minimumFractionDigits:2, maximumFractionDigits:2});
@@ -221,6 +263,11 @@ let rows=[];             // linhas da competência (objetos editáveis)
 // entra no "Gerar mês" e o "Adicionar empresa" dependem deles
 let cadastroLido=false;
 let mesNaTela=null;
+const nomeDe = id => clientesMap[id]?.nome || '';
+const inteiro = t => t.replace(/R\$ /g, 'R$\u00a0');   // o "R$" e o número na mesma linha
+const porNome = l => l.sort((a,b)=> nomeDe(a.cliente_id).localeCompare(nomeDe(b.cliente_id)));
+// o que o banco já tem da linha, mudado por aqui sem passar pelo salvarLinha (o Inter, o assistente)
+const jaGravado = (r, campos) => { Object.assign(r, campos); r._lido = { ...(r._lido || paraGravar(r)), ...campos }; };
 
 // Quem saiu da carteira não entra no boleto — a partir do mês seguinte ao da saída (30/11/2026, pedido do Samuel: com a
 // saída marcada pra frente, o cliente sumia antes da hora; até ali, qualquer data de saída pulava, e por isso a saída só
@@ -265,6 +312,9 @@ async function init(){
   }
   const dados = carregarClientesEConfig();
   const doMes = lerMes($('comp').value);
+  // sem o mês no endereço, abre no último com boletos quando o de hoje ainda não tem (22/12/2026): a competência se gera no
+  // mês seguinte, e o de hoje abria vazio quase o mês todo
+  const ultimo = COMPETENCIA_ISO.test(String(compDoLink || '')) || compDoLink === 'anterior' ? null : ultimoMesCom($('comp').value);
   try{
     const u=await getCurrentUser();
     emailUsuario = (u && u.email) || '';
@@ -277,7 +327,11 @@ async function init(){
   ouvirTentar($('boFalha'), tentarDeNovo);
   window.addEventListener('online', () => { if($('boFalha').innerHTML) tentarDeNovo(); });
   await dados;   // os nomes das empresas ordenam a grade
-  if(await carregarMes(doMes)){ conferirAoAbrir(); filtrarEmpresaDoLink(); }
+  if(await carregarMes(doMes)){
+    const ult = rows.length ? '' : await ultimo;
+    if(ult && !rows.length && mesNaTela === $('comp').value){ $('comp').value = ult; await carregarMes(); }
+    if(mesNaTela){ conferirAoAbrir(); filtrarEmpresaDoLink(); }
+  }
   $('comp').addEventListener('change', async () => { if(await carregarMes()) conferirAoAbrir(); });
   $('btnGerar').addEventListener('click', gerarMes);
   $('btnAdd').addEventListener('click', abrirAdd);
@@ -307,6 +361,31 @@ async function init(){
   $('busca').addEventListener('input', render);
   $('fStatus').addEventListener('change', render);
   $('ovBusca').addEventListener('input', renderAddList);
+  // os cartões do alto filtram a lista; o das empresas volta a mostrar tudo
+  $('cards').addEventListener('click', ev => {
+    const b = ev.target.closest('[data-foco]'); if(!b) return;
+    const f = b.dataset.foco, fs = $('fStatus');
+    if(f) fs.value = fs.value === f ? '' : f; else mostrarTodas();
+    render();
+    $('cards').querySelector(`[data-foco="${f}"]`)?.focus();   // o desenho refaz os cartões
+  });
+  $('semFiltro').addEventListener('click', ev => { if(ev.target.closest('[data-vazio]')){ mostrarTodas(); render(); } });
+  $('devendo').addEventListener('click', ev => { const b = ev.target.closest('[data-mes]'); if(b) abrirNoMes(b.dataset.mes, b.dataset.cliente); });
+  $('emptyAtalho').addEventListener('click', ev => { const b = ev.target.closest('[data-mes]'); if(b) abrirNoMes(b.dataset.mes); });
+  $('tbody').addEventListener('focusout', () => setTimeout(() => { if(redesenhar && !$('tbody').contains(document.activeElement)) render(); }, 0));
+  // a tela aberta acompanha o banco: de 2 em 2 minutos, e quando volta pra frente
+  setInterval(acompanhar, window.__boletosEsperaMs || 120000);
+  document.addEventListener('visibilitychange', () => { if(!document.hidden && Date.now() - lidoEm > 60000) acompanhar(); });
+}
+const mostrarTodas = () => { $('fStatus').value = ''; $('busca').value = ''; };
+// de um mês (e uma empresa) pro outro, sem mexer no seletor
+async function abrirNoMes(competencia, clienteId){
+  if(!COMPETENCIA_ISO.test(String(competencia||''))) return;
+  mostrarTodas();
+  empresaDoLink = clienteId || '';
+  if(competencia !== mesNaTela){ $('comp').value = competencia; if(!(await carregarMes())) return; conferirAoAbrir(); }
+  else render();
+  filtrarEmpresaDoLink();
 }
 
 async function carregarClientesEConfig(){
@@ -357,11 +436,70 @@ async function carregarMes(doMes){
     return false;
   }
   $('boFalha').innerHTML='';
-  mesNaTela = comp;
-  rows=(data||[]).map(r=>({...r, _dirty:false}));
-  rows.sort((a,b)=> (clientesMap[a.cliente_id]?.nome||'').localeCompare(clientesMap[b.cliente_id]?.nome||''));
+  mesNaTela = comp; lidoEm = Date.now();
+  rows=porNome((data||[]).map(r=>({...r, _dirty:false, _lido:paraGravar(r)})));
   render();
+  lerDevedores(); atalhoDoUltimoMes();
   return true;
+}
+// ---- os boletos pelo Conta Azul (22/12/2026) ----
+// O banco compara os boletos com o que a empresa tem a pagar lá no mês do vencimento, de 10 em 10 minutos, e põe em "Pago" o
+// que foi pago (boletos_seguir_conta_azul). A tela aberta lê de novo e junta: o que a pessoa está digitando fica como está
+let lidoEm = 0, lendoDeNovo = false, redesenhar = false;
+async function acompanhar(){
+  if(lendoDeNovo || document.hidden || !mesNaTela || mesNaTela !== $('comp').value || !cadastroLido) return;
+  const mes = mesNaTela; lendoDeNovo = true;
+  try{
+    lerDevedores();
+    if(!temPagamento(rows)) return;
+    const { data, error } = await lerMes(mes);
+    if(error || mes !== mesNaTela || mes !== $('comp').value) return;   // a próxima volta tenta de novo
+    lidoEm = Date.now();
+    const antes = rows.map(r => ({ id:r.id, status:r.status })), j = juntarLeitura(rows, data);
+    if(!j.mudou) return;
+    rows = porNome(j.linhas);
+    // com alguém digitando na grade, o desenho espera a pessoa sair dela
+    if($('tbody').contains(document.activeElement)){ redesenhar = true; updateCards(); } else render();
+    const t = textoDosPagos(viraramPago(antes, rows), nomeDe);
+    if(t){ msg(t); window.dispatchEvent(new CustomEvent('mr:comemorar', { detail:{ recado:true, texto:t } })); }
+  }finally{ lendoDeNovo = false; }
+}
+// quem está devendo, de todos os meses, com o caminho pro boleto de cada um
+let vezDosDevedores = 0;
+async function lerDevedores(){
+  const vez = ++vezDosDevedores, hoje = hojeLocal();
+  const { data, error } = await semRejeitar(supabase.from('cobrancas_mensais').select('id, cliente_id, competencia, vencimento, status, ca_situacao, ca_falta')
+    .eq('ca_situacao','aberto').lt('vencimento', hoje).order('vencimento').order('id'));
+  if(vez !== vezDosDevedores || error) return;   // a leitura que falha deixa o que estava: nunca "ninguém deve"
+  const el = $('devendo'), l = devedores(data, nomeDe, hoje), aberta = !!el.querySelector('details[open]');
+  el.innerHTML = !l.length ? '' : `<details class="bo-dev"${aberta?' open':''}><summary><span><b>${inteiro(esc(textoDosDevedores(l)))}</b>, contando todos os meses</span></summary>${l.map(e => `
+    <div class="bo-dev-l"><a href="clientes/editar.html?id=${encodeURIComponent(e.cliente_id)}">${esc(e.nome)}</a>
+      <span class="bo-dev-m">${e.meses.map(m => `<button type="button" data-mes="${esc(m.competencia)}" data-cliente="${esc(e.cliente_id)}" title="${esc('Abrir o boleto de '+mesBR(m.competencia)+': venceu em '+fmtDia(m.vencimento)+', faltam '+BRL(m.falta))}">${esc(mesBR(m.competencia))}</button>`).join('')}</span>
+      <span class="bo-dev-d" title="${esc((e.meses.length > 1 ? 'O mais antigo venceu em ' : 'Venceu em ')+fmtDia(e.desde))}">há ${e.dias === 1 ? '1 dia' : e.dias + ' dias'}</span><span class="bo-dev-v">${BRL(e.falta)}</span></div>`).join('')}</details>`;
+}
+// o último mês com boletos antes deste ('' sem nenhum, ou sem conseguir ler)
+async function ultimoMesCom(antesDe){
+  const { data, error } = await semRejeitar(supabase.from('cobrancas_mensais').select('competencia').lt('competencia', antesDe).order('competencia', { ascending:false }).limit(1));
+  const ult = !error && data && data[0] ? String(data[0].competencia) : '';
+  return COMPETENCIA_ISO.test(ult) ? ult : '';
+}
+// o mês sem boleto nenhum: o caminho pro último que tem
+async function atalhoDoUltimoMes(){
+  const el = $('emptyAtalho'), mes = mesNaTela;
+  el.innerHTML = '';
+  if(rows.length || !mes) return;
+  const ult = await ultimoMesCom(mes);
+  if(!ult || mes !== mesNaTela || rows.length) return;
+  el.innerHTML = `<button type="button" class="btn btn-ghost btn-sm" data-mes="${esc(ult)}">Abrir ${esc(mesBR(ult))}, o último com boletos</button>`;
+}
+// a conferência acha a empresa de cada parcela pelo CNPJ ou CPF: o banco guarda quem é quem, e o boleto dela passa a acompanhar
+async function guardarQuemEQuem(dados){
+  const pares = paresDaConferencia(dados && dados.itens);
+  if(!pares.length || !temPagamento(rows)) return;
+  const { data, error } = await semRejeitar(supabase.rpc('ca_ligar_documentos', { p: pares }));
+  if(error || !Number(data)) return;
+  const r = await semRejeitar(supabase.rpc('boletos_seguir_conta_azul'));
+  if(!r.error) acompanhar();
 }
 // o caminho que vem de uma tarefa (21/12/2026, o Samuel: "é sobre o sistema ser inteligente e gerar atalhos pra gente"):
 // ?empresa=<id> abre a grade já na empresa (a busca com o nome dela), no mês do link ou no de hoje. Sem boleto dela nesse
@@ -507,19 +645,26 @@ async function gerarMes(){
 
 function render(){
   const q=($('busca').value||'').toLowerCase().trim();
-  const fs=$('fStatus').value;
-  const tb=$('tbody'); tb.innerHTML='';
+  const fs=$('fStatus').value, hoje=hojeLocal();
+  const tb=$('tbody'); tb.innerHTML=''; redesenhar=false;
   let vis=rows.filter(r=>{
     const nome=(clientesMap[r.cliente_id]?.nome||'').toLowerCase();
     if(q && !nome.includes(q)) return false;
-    if(fs && r.status!==fs) return false;
+    if(fs && (fs==='vencido' ? !vencido(r,hoje) : r.status!==fs)) return false;
     return true;
   });
   $('empty').style.display = (rows.length || !mesNaTela) ? 'none' : 'block';   // o mês que não abriu não é "Nenhuma cobrança"
+  const nada = rows.length && !vis.length;
+  $('semFiltro').style.display = nada ? 'block' : 'none';
+  $('semFiltro').innerHTML = !nada ? '' : htmlDoVazio(q
+    ? { tipo:'busca', titulo:'Nenhuma empresa com esse nome'+(fs ? ' neste filtro' : ' neste mês'), acoes:[{ rotulo:'Mostrar todas', acao:'todas', principal:true }] }
+    : { tipo: fs==='vencido' ? 'feito' : 'filtro', titulo: fs==='vencido' ? 'Nenhum boleto vencido neste mês' : 'Nenhum boleto com o status '+(STATUS.find(x=>x[0]===fs)||[])[1],
+        acoes:[{ rotulo:'Mostrar todos', acao:'todas', principal:true }] });
   let i=0;
   for(const r of vis){
     i++;
     const c=clientesMap[r.cliente_id]||{nome:'(cliente removido)',doc:''};
+    const pg=linhaDoPagamento(r,hoje);
     const tr=document.createElement('tr');
     tr.innerHTML=`
       <td class="num">${i}</td>
@@ -535,7 +680,7 @@ function render(){
       <td class="w-obs"><input class="ci" value="${esc(r.observacao||'')}" data-f="observacao"></td>
       <td><select class="st st-${r.status}" data-f="status">
             ${STATUS.map(s=>`<option value="${s[0]}"${r.status===s[0]?' selected':''}>${s[1]}</option>`).join('')}
-          </select></td>
+          </select>${pg ? `<span class="bo-pg bo-pg-${pg.tom}" title="${esc(pg.titulo)}">${esc(pg.texto)}</span>` : ''}</td>
       <td><button class="rm" title="Remover">✕</button></td>`;
     tr.querySelectorAll('[data-f]').forEach(el=>{
       const f=el.dataset.f;
@@ -595,19 +740,23 @@ const totalLinha = r => totalDoBoleto(r);
 
 function updateCards(){
   // sem o mês lido, nada de zero: o traço no total e os cards fora (o aviso diz o porquê)
-  if(!mesNaTela){ $('cards').innerHTML=''; $('total').textContent='—'; return; }
-  const honor=rows.reduce((s,r)=>s+(Number(r.valor)||0),0);
-  const extras=rows.reduce((s,r)=>s+somaExtras(r),0);
+  if(!mesNaTela){ $('cards').innerHTML=''; $('andamento').innerHTML=''; $('total').textContent='—'; return; }
+  const valem=rows.filter(r=>r.status!=='cancelado');   // o cancelado fica na lista e não soma
+  const honor=valem.reduce((s,r)=>s+(Number(r.valor)||0),0);
+  const extras=valem.reduce((s,r)=>s+somaExtras(r),0);
   const total=honor+extras;
-  const by=k=>rows.filter(r=>r.status===k).length;
+  const c=contasDoMes(rows, hojeLocal()), comCA=temPagamento(rows), fs=$('fStatus').value;
+  const cartao=(f,n,rotulo,cor,valor)=>`<button type="button" class="fa-focus-card" data-foco="${f}" aria-pressed="${fs===f}"><span class="fc-num"${n?(cor?` style="color:var(--${cor})"`:''):' style="color:var(--text-muted)"'}>${n}</span><span class="fc-lbl">${rotulo}${valor?` · <span class="fc-val">${BRL(valor)}</span>`:''}</span></button>`;
   $('total').innerHTML = extras ? `<small>honorários ${BRL(honor)} + extras ${BRL(extras)} =</small> ${BRL(total)}` : BRL(total);
-  $('cards').innerHTML=`
-    <div class="fa-focus-card"><span class="fc-num">${rows.length}</span><span class="fc-lbl">Empresas</span></div>
-    <div class="fa-focus-card"><span class="fc-num money">${BRL(total)}</span><span class="fc-lbl">Total do mês${extras ? ' · honorários ' + BRL(honor) + ' + extras ' + BRL(extras) : ''}</span></div>
-    <div class="fa-focus-card"><span class="fc-num" style="color:var(--text-muted)">${by('a_emitir')}</span><span class="fc-lbl">A emitir</span></div>
-    <div class="fa-focus-card"><span class="fc-num" style="color:var(--warn)">${by('emitido')}</span><span class="fc-lbl">Emitido</span></div>
-    <div class="fa-focus-card"><span class="fc-num" style="color:var(--ok)">${by('enviado')}</span><span class="fc-lbl">Enviado</span></div>
-    <div class="fa-focus-card"><span class="fc-num" style="color:var(--ok)">${by('pago')}</span><span class="fc-lbl">Pago</span></div>`;
+  $('cards').innerHTML=!rows.length?'':cartao('',rows.length,'Empresas','',comCA?total:0)
+    +(comCA?'':`<div class="fa-focus-card"><span class="fc-num money">${BRL(total)}</span><span class="fc-lbl">Total do mês${extras ? ' · honorários ' + BRL(honor) + ' + extras ' + BRL(extras) : ''}</span></div>`)
+    +cartao('a_emitir',c.por.a_emitir||0,'A emitir','text-muted')+cartao('emitido',c.por.emitido||0,'Emitido','warn')
+    +cartao('enviado',c.por.enviado||0,'Enviado',comCA?'':'ok')+cartao('pago',c.pagos.n,'Pago','ok',comCA?c.pagos.valor:0)
+    +(comCA?cartao('vencido',c.vencidos.n,'Vencidos','err',c.vencidos.falta):'');
+  // quanto do mês entrou: só depois que algum boleto foi pago ou venceu
+  const pct=v=>(total>0?Math.min(100,Math.max(0,v/total*100)):0).toFixed(1);
+  $('andamento').innerHTML=!comCA||!(c.pagos.n+c.vencidos.n)?'':`<div class="bo-barra" aria-hidden="true"><i data-parte="pago" style="width:${pct(c.pagos.valor)}%"></i>${c.vencidos.n?`<i data-parte="vencido" style="width:${pct(c.vencidos.falta)}%"></i>`:''}</div>
+    <p class="bo-anda">${inteiro(`<b>${BRL(c.pagos.valor)}</b> recebidos de ${BRL(total)}${restoDoMes(c).map(x=>' · '+esc(x)).join('')}`)}</p>`;
 }
 
 // o dia do contrato (31/10/2026): a data mudada na grade pra outro dia vira o dia da empresa nos próximos meses (a base), como
@@ -695,25 +844,26 @@ async function salvarLinha(r){
   }
   clearTimeout(r._t);
   if(r._saving){ r._pend=true; return; }   // já tem gravação em curso: agenda nova ao terminar
+  // só o que mudou na linha (22/12/2026): a linha inteira levava o status que a tela tinha lido, e desfazia o "Pago" que o
+  // banco pôs depois, pelo Conta Azul. itens_extras fica fora: quem escreve é a tela Faturáveis, e regravar a cópia em
+  // memória apagava um extra incluído depois desta carga (a grade fica aberta o mês todo). A linha nova nasce com o '[]' do banco
+  const mudou = r.id ? oQueMudou(r) : paraGravar(r);
+  if(!Object.keys(mudou).length){ r._dirty=false; return; }   // digitou e voltou ao que era
   r._saving=true; saveState('saving');
-  const comp=$('comp').value;
-  // itens_extras fica FORA do autosave: quem escreve é a tela Faturáveis. Regravar a cópia
-  // em memória apagava um extra incluído depois desta carga (a grade fica aberta o mês todo).
-  // Linha nova nasce com o default '[]' do banco; no conflito, coluna ausente não é tocada.
-  const payload={
-    ...(r.id?{id:r.id}:{}),
-    cliente_id:r.cliente_id, competencia:comp, valor:Number(r.valor)||0,
-    vencimento:r.vencimento||null, canal:r.canal||'outro', contato_envio:r.contato_envio||null,
-    destino:r.destino||null, responsavel:r.responsavel||null, observacao:r.observacao||null,
-    status:r.status||'a_emitir'
-  };
+  const tabela = supabase.from('cobrancas_mensais');
   try{
-    const { data, error } = await supabase.from('cobrancas_mensais')
-      .upsert(payload,{onConflict:'cliente_id,competencia'}).select('id, itens_extras').single();
+    const { data, error } = r.id ? await tabela.update(mudou).eq('id', r.id).select('*').maybeSingle()
+      : await tabela.upsert({ cliente_id:r.cliente_id, competencia:r.competencia||$('comp').value, ...mudou },{onConflict:'cliente_id,competencia'}).select('*').single();
     if(error) throw error;
-    if(data && data.id) r.id=data.id;
+    if(!data){   // tiraram a empresa do mês em outra tela
+      rows=rows.filter(x=>x!==r); r._pend=false; render();
+      msg((nomeDe(r.cliente_id)||'A empresa')+' não está mais neste mês: alguém tirou em outra tela.');
+      return;
+    }
+    r.id=data.id;
+    r._lido={ ...(r._lido||{}), ...mudou };
     // reidrata os extras com o que está no banco — o chip fica honesto sem recarregar a grade
-    if(data && JSON.stringify(data.itens_extras||[])!==JSON.stringify(r.itens_extras||[])){ r.itens_extras=data.itens_extras||[]; render(); }
+    if(JSON.stringify(data.itens_extras||[])!==JSON.stringify(r.itens_extras||[])){ r.itens_extras=data.itens_extras||[]; render(); }
     r._dirty=false; r._retries=0;
     saveState('saved');
   }catch(e){
@@ -731,7 +881,7 @@ async function salvarLinha(r){
 window.addEventListener('mr:boletos-mudaram', ev => {
   const mud = ev.detail && Array.isArray(ev.detail.mudancas) ? ev.detail.mudancas : [];
   let algum = false;
-  mud.forEach(m => { const r = rows.find(x => x.id === m.id); if (r && m.status) { r.status = m.status; algum = true; } });
+  mud.forEach(m => { const r = rows.find(x => x.id === m.id); if (r && m.status) { jaGravado(r, { status:m.status }); algum = true; } });
   if (algum) { updateCards(); render(); }
   // pôs (ou tirou) empresa no mês aberto (30/10/2026): recarrega o mês — salvo com uma linha sendo editada, que um
   // recarregar perderia: aí o aviso
@@ -756,8 +906,8 @@ async function abrirContaAzul(op = {}){
     const { abrirConferenciaCA } = await import('./assets/js/boletos-conta-azul-tela.js');
     await abrirConferenciaCA({ supabase, competencia: comp, linhas: rows.filter(r => r.id),
       nomeDe: id => clientesMap[id]?.nome || '', ehMei: ehMeiDe, dados: op.dados || null, aplicarEm: op.aplicarEm || null,
-      aoLer: dados => { if (comp === $('comp').value) { conferenciaDoMes = { comp, dados }; atualizarResumo(); } },
-      aoAplicar: mud => { mud.forEach(m => { const r = rows.find(x => x.id === m.id); if (r) { r.valor = m.valor; r.itens_extras = m.itens_extras; } }); render(); } });
+      aoLer: dados => { guardarQuemEQuem(dados); if (comp === $('comp').value) { conferenciaDoMes = { comp, dados }; atualizarResumo(); } },
+      aoAplicar: mud => { mud.forEach(m => { const r = rows.find(x => x.id === m.id); if (r) { jaGravado(r, { valor:Number(m.valor)||0 }); r.itens_extras = m.itens_extras; } }); render(); } });
   } catch (e) { msg('Não consegui abrir a conferência com o Conta Azul: recarregue a tela.'); }
 }
 
@@ -784,6 +934,7 @@ async function conferirAoAbrir(){
     const { conferirEmSilencio } = await import('./assets/js/boletos-conta-azul-tela.js');
     r = await conferirEmSilencio({ supabase, linhas, ehMei: ehMeiDe });
   } catch (e) { r = null; }
+  if (r) guardarQuemEQuem(r.dados);
   if (vez !== vezDaConferencia || comp !== $('comp').value) return;
   // a janela pode ter lido enquanto isso (o que ela leu é mais novo)
   if (conferenciaDoMes && conferenciaDoMes.comp === comp && conferenciaDoMes.dados) return;
@@ -1065,11 +1216,11 @@ async function lerRetornoArquivo(f){
   let erroGrade='';
   if(emitir.length){
     const { error } = await supabase.from('cobrancas_mensais').update({ status:'emitido' }).in('id', emitir).eq('status','a_emitir');
-    if(error) erroGrade=erroEmPortugues(error); else { feitos.emitido=emitir.length; rows.forEach(r=>{ if(emitir.includes(r.id)) r.status='emitido'; }); }
+    if(error) erroGrade=erroEmPortugues(error); else { feitos.emitido=emitir.length; rows.forEach(r=>{ if(emitir.includes(r.id)) jaGravado(r,{ status:'emitido' }); }); }
   }
   if(pagos.length){
     const { error } = await supabase.from('cobrancas_mensais').update({ status:'pago' }).in('id', pagos).neq('status','cancelado');
-    if(error) erroGrade=erroEmPortugues(error); else { feitos.pago=pagos.length; rows.forEach(r=>{ if(pagos.includes(r.id)) r.status='pago'; }); }
+    if(error) erroGrade=erroEmPortugues(error); else { feitos.pago=pagos.length; rows.forEach(r=>{ if(pagos.includes(r.id)) jaGravado(r,{ status:'pago' }); }); }
   }
   inter.retorno={ nome:f.name, data:ret.data, casados, fora, feitos };
   if(erroGrade) inter.retornoMsg=['Li o retorno, mas não consegui atualizar a grade: '+erroGrade, 'err'];
@@ -1215,7 +1366,7 @@ async function marcarEmitidosInter(){
   const btn=$('inEmitidos'); if(btn) btn.disabled=true;
   const { error } = await supabase.from('cobrancas_mensais').update({ status:'emitido' }).in('id', g.ids).eq('status','a_emitir');
   if(error){ inMsg('Não consegui marcar como emitidos: '+erroEmPortugues(error)+'. Tente de novo.', 'err'); if(btn) btn.disabled=false; return; }
-  rows.forEach(r=>{ if(g.ids.includes(r.id) && r.status==='a_emitir') r.status='emitido'; });
+  rows.forEach(r=>{ if(g.ids.includes(r.id) && r.status==='a_emitir') jaGravado(r,{ status:'emitido' }); });
   g.marcado=true;
   render(); renderInter();
   inMsg(`${g.qtd} cobrança(s) marcada(s) como Emitido.`, 'ok');
