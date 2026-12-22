@@ -74,6 +74,18 @@ igual('as pendências do relatório', textos(chipsDaReceita({ autorizacao: 'ativ
   ['warn: 2 pendências na Receita']);
 chk('o título diz o dia do relatório', chipsDaReceita({ pendencias: [{}], situacao_fiscal_em: '2026-12-05' }, HOJE)[0].titulo.includes('05/12/2026'));
 igual('sem a ponte, nada', chipsDaReceita(null, HOJE), []);
+{ // com a leitura do mesmo relatório, quanto está em aberto (22/12/2026)
+  const r = (debitos, x = {}) => chipsDaReceita({ pendencias: [{}, {}], situacao_fiscal_em: '2026-12-05', debitos, ...x }, HOJE)[0];
+  const D = x => ({ relatorio_em: '2026-12-05', em_aberto: '12345.60', sem_valor: 0, situacao: 'ok', ...x });
+  const nb = t => t.replace(/\u00a0/g, ' ');
+  igual('as pendências com o valor', nb(r(D()).texto), 'R$ 12.345,60 em aberto na Receita');
+  igual('o título diz quantas, o dia e o que o valor tem', nb(r(D()).titulo), '2 pendências na Receita no relatório de situação fiscal de 05/12/2026, com multa e juros até esse dia. Abre a seção da Receita, aqui embaixo.');
+  chk('e o que ficou sem valor', r(D({ sem_valor: 1 })).titulo.includes('fora 1 item sem valor') && r(D({ sem_valor: 3 })).titulo.includes('fora 3 itens sem valor'));
+  igual('a leitura de outro relatório, a que falhou, a sem valor e a que não existe: só quantas', [D({ relatorio_em: '2026-11-05' }), D({ situacao: 'erro' }), D({ em_aberto: 0, sem_valor: 2 }), null, undefined].map(d => r(d).texto), Array(5).fill('2 pendências na Receita'));
+  const fora = chipsDeFora([r(D()), r(null)], 'e 1');
+  igual('fora da ficha, com o valor, o caminho é a relação débito por débito', fora.map(c => [c.href, c.titulo.split('. ').pop(), 'debitos' in c, 'acao' in c]),
+    [['fiscal-regularizacao.html?debitos=e%201', 'Abre a relação, débito por débito.', false, false], ['integracao-receita.html?empresa=e%201', 'Abre a empresa em Integrações › Receita.', false, false]]);
+}
 igual('o relatório de mais de 45 dias não vale (pode estar velho)', chipsDaReceita({ pendencias: [{}], situacao_fiscal_em: '2026-10-01' }, HOJE), []);
 
 console.log('A contabilidade:');

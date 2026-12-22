@@ -6,7 +6,7 @@ banco: o mock do conferir.py, com o relógio parado numa terça-feira (22/12/202
 
 Confere:
   1. a empresa com de tudo: os chips na ordem (o vermelho, o amarelo, a informação) e os textos — a tarefa atrasada, os
-     avisos do vigia, o alvará vencido, o certificado que vence, o dos Bombeiros, as pendências na Receita, a
+     avisos do vigia, o alvará vencido, o certificado que vence, o dos Bombeiros, quanto está em aberto na Receita, a
      contabilidade do ano passado aberta, a carteira e a transição;
   2. os links levam à tela de cada um, já na empresa (o certificado, o alvará, o Controle, a transição);
   3. as ações: a tarefa abre o Histórico, o vigia abre o cartão do vigia só com os avisos desta empresa, a Receita
@@ -75,6 +75,7 @@ DADOS = {
     'receita_empresas': [{'id': 're9', 'cliente_id': 'c9', 'autorizacao': 'ativa', 'autorizacao_ate': '2027-06-01', 'autorizacao_via': 'escritorio', 'autorizacao_em': '2026-12-01',
                           'pgdas_em': '2026-12-21T11:00:00Z', 'pendencias': [{'orgao': 'RFB', 'titulo': 'DCTF não entregue (teste)'}, {'orgao': 'PGFN', 'titulo': 'Débito em dívida ativa (teste)'}],
                           'situacao_fiscal_em': '2026-12-05', 'situacao_fiscal_pdf_em': None, 'situacao_fiscal_pdf_url': None}],
+    'receita_debitos': [{'cliente_id': 'c9', 'relatorio_em': '2026-12-05', 'em_aberto': 12345.6, 'sem_valor': 1, 'situacao': 'ok'}],
     'contabil_empresas': [{'cliente_id': 'c9', 'faz': True, 'inicio': '2025-01', 'fim': None, 'responsavel': 'Adaini', 'motivo': None, 'observacao': None}],
     'contabil_meses': [{'cliente_id': 'c9', 'competencia': '2025-%02d' % m, 'situacao': 'feita', 'feita_em': '2026-02-01', 'por': 'teste', 'em': '2026-02-01T10:00:00Z'} for m in range(1, 11)],
     'transicao_empresas': [{'id': 'te9', 'transicao_id': 'tx9', 'cliente_id': 'c9',
@@ -123,7 +124,7 @@ def main():
         abrir(p, 'c9')
         chips = p.evaluate(CHIPS)
         txt = [c['tom'] + ': ' + c['texto'] for c in chips]
-        esperado = ['rl-err: 1 tarefa atrasada', 'rl-err: 1 aviso do vigia', 'rl-err: Alvará de Localização vencido', 'rl-err: 2 pendências na Receita',
+        esperado = ['rl-err: 1 tarefa atrasada', 'rl-err: 1 aviso do vigia', 'rl-err: Alvará de Localização vencido', 'rl-err: R$ 12.345,60 em aberto na Receita',
                     'rl-warn: Certificado A1 vence em 8 dias', 'rl-warn: Alvará dos Bombeiros vencido',
                     'rl-warn: Contabilidade de 2025 ainda aberta', 'rl-info: Na carteira desde 03/2024', 'rl-info: Transição (Entrada): dia 14 de 90',
                     'rl-info: Cadastro sem os sócios, o e-mail e mais 4']
@@ -137,6 +138,10 @@ def main():
         ok(p.get_attribute('#rlFaixa', 'aria-label') == 'A empresa num relance', '1. a faixa tem o nome pro leitor de tela')
         bomb = p.get_attribute('#rlFaixa .rl-chip[href*="a=alv8"]', 'title') or ''
         ok('só avisa o cliente' in bomb, f'1. o dos Bombeiros diz que só se avisa ({bomb!r})')
+
+        rec = (p.get_attribute('#rlFaixa [data-rl="pendencias"]', 'title') or '').replace('\u00a0', ' ')
+        ok(rec.startswith('2 pendências na Receita no relatório de situação fiscal de 05/12/2026, com multa e juros até esse dia, fora 1 item sem valor.'),
+           f'1. a Receita diz quanto está em aberto e, no título, quantas pendências e de qual relatório ({rec!r})')
 
         print('2. Os links')
         hrefs = {c['texto']: c['href'] for c in chips if c['href']}

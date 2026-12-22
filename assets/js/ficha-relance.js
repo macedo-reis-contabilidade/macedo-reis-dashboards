@@ -18,6 +18,7 @@ import { prazoDaTransicao, rotuloDoTipo } from './transicao-tipos.js';
 import { rotuloDaRegra } from './vigia.js';
 import { faltasNoCadastro, textoDasFaltas, fraseDasFaltas } from './cadastro-faltas.js';
 import { COLUNAS_DO_PAGAMENTO, semAsColunas, historicoDePagamento, textoDoHistorico } from './boletos-pagos.js';
+import { valorLido, itensSemValor } from './receita-ficha.js';
 import { comprasDoAno, textoDasCompras, anoDasCompras, CAMPOS_DAS_COMPRAS, LIMITE_DAS_COMPRAS } from './compras-do-ano.js';
 
 /** Quantos dias antes o alvará, a procuração da Receita e o certificado entram como "vencendo" (o certificado, pelo
@@ -143,8 +144,10 @@ export function chipsDosAlvaras(lista, hoje) {
   return out.slice(0, MAX_POR_TIPO);
 }
 
-/** A Receita (pela ponte): a procuração vencida ou vencendo e as pendências do relatório de situação fiscal. A empresa
- *  sem procuração não vira aviso (decisão do Samuel, 03/11/2026: o vigia também deixou de avisar). */
+const dinheiro = v => 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** A Receita (pela ponte): a procuração vencida ou vencendo e as pendências do relatório de situação fiscal, com quanto
+ *  está em aberto quando a leitura do mesmo relatório já existe (r.debitos, a linha da receita_debitos; 22/12/2026). A
+ *  empresa sem procuração não vira aviso (decisão do Samuel, 03/11/2026: o vigia também deixou de avisar). */
 export function chipsDaReceita(r, hoje) {
   if (!r) return [];
   const out = [];
@@ -159,8 +162,11 @@ export function chipsDaReceita(r, hoje) {
   const recente = diaValido(rel) && diasEntre(rel, hoje) <= DIAS_DO_RELATORIO;
   const n = recente && Array.isArray(r.pendencias) ? r.pendencias.length : 0;
   if (n) {
-    out.push({ tom: 'warn', chave: 'pendencias', acao: 'receita', texto: plural(n, 'pendência na Receita', 'pendências na Receita'),
-      titulo: (diaValido(dia(r.situacao_fiscal_em)) ? 'No relatório de situação fiscal de ' + fmtData(dia(r.situacao_fiscal_em)) + '. ' : '') + 'Abre a seção da Receita, aqui embaixo.' });
+    const quantas = plural(n, 'pendência na Receita', 'pendências na Receita'), lido = r.debitos && r.debitos.situacao === 'ok' ? valorLido(r.debitos) : null;
+    const v = lido && lido.em === rel && lido.emAberto > 0 ? lido : null;
+    out.push({ tom: 'warn', chave: 'pendencias', acao: 'receita', texto: v ? dinheiro(v.emAberto) + ' em aberto na Receita' : quantas,
+      titulo: (v ? quantas + ' no relatório de situação fiscal de ' + fmtData(rel) + ', com multa e juros até esse dia' + (v.semValor ? ', fora ' + itensSemValor(v.semValor) : '') + '. '
+        : 'No relatório de situação fiscal de ' + fmtData(rel) + '. ') + 'Abre a seção da Receita, aqui embaixo.', ...(v ? { debitos: true } : {}) });
   }
   return out;
 }
@@ -264,7 +270,8 @@ export function htmlDoRelance(chips, falhas = []) {
 /**
  * Os chips numa tela da raiz do site, fora da ficha (os detalhes do reajuste, na Precificação): só o que pede atenção, com
  * até quando a contabilidade está feita; o endereço, sem o "../"; e o que na ficha é um botão vira o link de onde aquilo
- * está (o Histórico da ficha, a empresa em Integrações › Receita). O do vigia segue como ação: o cartão abre em toda tela.
+ * está (o Histórico da ficha, a empresa em Integrações › Receita ou, com o valor, a relação débito por débito). O do vigia
+ * segue como ação: o cartão abre em toda tela.
  */
 export function chipsDeFora(chips, clienteId) {
   const id = encodeURIComponent(clienteId);
@@ -272,7 +279,8 @@ export function chipsDeFora(chips, clienteId) {
   return (chips || []).filter(c => c.tom !== 'info' || c.chave === 'contabil').map(c => {
     if (c.href) return { ...c, href: c.href.replace(/^\.\.\//, '') };
     if (!onde[c.acao]) return c;
-    const { acao, ...resto } = c;
+    const { acao, debitos, ...resto } = c;
+    if (debitos) return { ...resto, href: 'fiscal-regularizacao.html?debitos=' + id, titulo: String(c.titulo || '').replace('Abre a seção da Receita, aqui embaixo.', 'Abre a relação, débito por débito.') };
     return { ...resto, href: onde[acao], titulo: String(c.titulo || '').replace('Abre a seção da Receita, aqui embaixo.', 'Abre a empresa em Integrações › Receita.') };
   });
 }
@@ -293,7 +301,7 @@ export async function contarTarefas(supabase, clienteId, hoje) {
 export async function lerRelance(supabase, clienteId, hoje) {
   const { ano } = anoDasCompras(hoje) || {};
   const q = consulta => Promise.resolve().then(consulta).then(r => r, error => ({ data: null, error: error || new Error('falhou') }));
-  const [carteira, vigia, certificados, alvaras, receita, contabilEmp, contabilMeses, transicoes, cadastro, doAno, boletos] = await Promise.all([
+  const [carteira, vigia, certificados, alvaras, receita, contabilEmp, contabilMeses, transicoes, cadastro, doAno, boletos, debitos] = await Promise.all([
     q(() => supabase.from('carteira_info').select('entrada, saida').eq('cliente_id', clienteId).order('entrada', { ascending: false, nullsFirst: false }).limit(1)),
     q(() => supabase.from('vigia_achados').select('id, regra, gravidade, ref_id').eq('cliente_id', clienteId).eq('situacao', 'aberto').limit(200)),
     q(() => supabase.from('certificados_digitais').select('id, titular, tipo, validade, acompanhar').eq('cliente_id', clienteId)),
@@ -305,7 +313,8 @@ export async function lerRelance(supabase, clienteId, hoje) {
     q(() => supabase.from('clientes').select('regime_tributario, data_abertura').eq('id', clienteId).limit(1)),
     q(() => (ano ? supabase.from('dominio_mensal').select('competencia, ' + CAMPOS_DAS_COMPRAS.join(', ')).eq('cliente_id', clienteId)
       .gte('competencia', ano + '-01').lte('competencia', ano + '-12') : { data: [] })),
-    q(() => supabase.from('cobrancas_mensais').select(COLUNAS_DO_PAGAMENTO).eq('cliente_id', clienteId).eq('ca_situacao', 'aberto'))
+    q(() => supabase.from('cobrancas_mensais').select(COLUNAS_DO_PAGAMENTO).eq('cliente_id', clienteId).eq('ca_situacao', 'aberto')),
+    q(() => supabase.from('receita_debitos').select('relatorio_em, em_aberto, sem_valor, situacao').eq('cliente_id', clienteId).order('relatorio_em', { ascending: false }).limit(1))
   ]);
   const ok = r => r && !r.error;
   const um = r => (Array.isArray(r.data) ? r.data[0] || null : r.data || null);
@@ -323,5 +332,7 @@ export async function lerRelance(supabase, clienteId, hoje) {
     compras: ok(cadastro) && ok(doAno) ? { cliente: um(cadastro), linhas: doAno.data || [] } : (falhas.push(NOMES_DAS_FONTES.compras), null),
     transicoes: pega('transicoes', transicoes, r => (r.data || []).map(l => l && l.transicoes).filter(Boolean))
   };
+  // quanto ela deve na Receita entra no chip das pendências; sem conseguir ler o valor, ele fica como sempre (quantas)
+  if (dados.receita && ok(debitos)) dados.receita = { ...dados.receita, debitos: um(debitos) };
   return { dados, falhas };
 }

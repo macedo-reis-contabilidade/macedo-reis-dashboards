@@ -118,6 +118,7 @@ EM_ABERTO = {'tarefas': [{'id': 'ab1', 'titulo': 'GUIA DE TESTE', 'cliente_id': 
     'certificados_digitais': [{'id': 'cd1', 'cliente_id': PAD, 'titular': 'PADARIA DO TESTE LTDA', 'tipo': 'A1', 'validade': '2026-12-31', 'acompanhar': True}],
     'alvaras': [{'id': 'al1', 'cliente_id': PAD, 'tipo': 'Alvará Sanitário', 'vencimento': '2026-11-30', 'status': 'vigente', 'orgao': 'Município'}],
     'receita_empresas': [{'cliente_id': PAD, 'autorizacao': 'ativa', 'autorizacao_ate': '2028-01-01', 'pendencias': [{'orgao': 'Receita', 'titulo': 'A'}, {'orgao': 'PGFN', 'titulo': 'B'}], 'situacao_fiscal_em': '2026-12-07'}],
+    'receita_debitos': [{'cliente_id': PAD, 'relatorio_em': '2026-12-07', 'em_aberto': 4321.09, 'sem_valor': 0, 'situacao': 'ok'}],
     'contabil_empresas': [{'cliente_id': PAD, 'faz': True, 'inicio': '2026-01', 'fim': None}], 'contabil_meses': [{'cliente_id': PAD, 'competencia': f'2026-{m:02d}', 'situacao': 'feita'} for m in range(1, 7)], 'transicao_empresas': []}
 MEI_PLANOS = [{'id': 'mp1', 'nome': 'MEI ESSENCIAL (TESTE)', 'slogan': 'o básico', 'valor_mensal': 120, 'ativo': True, 'ordem': 1}]
 X = {'QUESTOES': QUESTOES, 'PARAMS': PARAMS, 'CLIENTES': CLIENTES, 'CARTEIRA': CARTEIRA, 'PARCELAS': PARCELAS, 'LIGACOES': LIGACOES, 'CONFIG': CONFIG, 'REVISOES': REVISOES, 'DOMINIO': DOMINIO, 'MEI_PLANOS': MEI_PLANOS, 'FATURAVEIS': FATURAVEIS}
@@ -342,10 +343,11 @@ def main():
         ver(p, 'conversar'); p.click(lin(PAD) + ' [data-det]')
         ok(espera(p, f"document.querySelectorAll('{lin(PAD)} [data-antes] .ra-ch').length === 6") and chips(PAD) == [['err', '1 tarefa atrasada', f'clientes/editar.html?id={PAD}&aba=historico'],
             ['err', 'Alvará Sanitário vencido', 'societario-alvaras.html?a=al1'], ['warn', '1 aviso do vigia', None], ['warn', 'Certificado A1 vence em 9 dias', 'societario-certificados.html?c=cd1'],
-            ['warn', '2 pendências na Receita', f'integracao-receita.html?empresa={PAD}'], ['info', 'Contabilidade feita até 06/2026', f'contabil-controle.html?empresa={PAD}']], 'o que está atrasado, vencendo e pendente nela, cada um com a tela dele: ' + str(chips(PAD)))
+            ['warn', 'R$ 4.321,09 em aberto na Receita', f'fiscal-regularizacao.html?debitos={PAD}'], ['info', 'Contabilidade feita até 06/2026', f'contabil-controle.html?empresa={PAD}']], 'o que está atrasado, vencendo e pendente nela, cada um com a tela dele: ' + str(chips(PAD)))
         ok(com_foco(p, lin(PAD) + ' [data-det]'), 'e o foco segue no botão dos detalhes')
         p.click(lin(PAD) + ' [data-antes-acao="vigia"]')
         ok(p.evaluate('window.__vv') == PAD, 'o aviso do vigia abre o cartão só com os desta empresa')
+        p.wait_for_selector('.as-raiz .as-painel:not([hidden])', timeout=8000); p.click('.as-raiz [data-a="fechar"]')  # o painel aberto cobriria o Detalhes das outras
         p.evaluate('window.__mockDelay = 700')
         p.click(lin(MER) + ' [data-det]')
         ok('Vendo o que está em aberto nela…' in texto(p, lin(MER) + ' [data-antes]'), 'enquanto lê, diz')
