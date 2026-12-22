@@ -95,6 +95,51 @@
     .rg-escolha small { display:block; font-size:11.5px; color:var(--text-muted); }
     .rg-escolha-nota { margin:6px 0 0; font-size:12px; line-height:1.5; color:var(--text-muted); }
     .rg-nv-caso { margin:8px 0 0; font-size:12.5px; line-height:1.5; color:var(--warn); }
+    /* ler o relatório da Receita, do PDF (22/12/2026, assets/js/situacao-janela.js) */
+    .rp-solta { border:2px dashed var(--line-strong); border-radius:12px; padding:22px 18px; margin-top:14px; text-align:center; color:var(--text-muted); cursor:pointer; transition:border-color .15s, background .15s; }
+    .rp-solta.tem { padding:10px 14px; }
+    .rp-solta:hover, .rp-solta:focus-visible, .rp-solta.is-over { border-color:var(--brand-primary); background:rgba(91,130,166,.08); outline:none; }
+    .rp-solta b { color:var(--text); font-size:14px; }
+    .rp-solta small { display:block; margin-top:3px; font-size:12.5px; }
+    .rp-solta.tem b { font-size:13px; font-weight:600; }
+    .rp-solta.tem small { display:none; }
+    .rp-arquivos { display:flex; flex-wrap:wrap; gap:8px; }
+    .rp-arquivo { display:inline-flex; align-items:center; gap:6px; margin-top:8px; padding:3px 4px 3px 11px; border-radius:999px; background:var(--fill-2); font-size:12px; color:var(--text-muted); overflow-wrap:anywhere; }
+    .rp-arquivo b { color:var(--text); font-weight:600; white-space:nowrap; }
+    .rp-arquivo button { background:none; border:none; color:var(--text-muted); font-size:15px; line-height:1; padding:4px 7px; cursor:pointer; }
+    .rp-arquivo button:hover { color:var(--err); }
+    .rp-msg { margin:8px 0 0; font-size:12.5px; line-height:1.5; color:var(--text-muted); }
+    .rp-msg:empty { display:none; }
+    .rp-msg.erro, .rp-falta { color:var(--warn); }
+    .rp-falta { margin:10px 0 0; font-size:12.5px; line-height:1.5; overflow-wrap:anywhere; }
+    .rp-cab { display:flex; flex-wrap:wrap; justify-content:space-between; gap:10px 24px; margin-top:16px; padding:14px 16px; border-radius:12px; background:var(--fill-1); }
+    .rp-quem { flex:1 1 300px; min-width:0; }
+    .rp-quem strong { display:block; font-size:15px; color:var(--text); }
+    .rp-quem span { display:block; margin-top:2px; font-size:12.5px; line-height:1.45; color:var(--text-muted); }
+    .rp-quem span:empty { display:none; }
+    .rp-total { text-align:right; }
+    .rp-total b { display:block; font-size:1.35rem; line-height:1.2; color:var(--text); white-space:nowrap; }
+    .rp-total span { font-size:12px; color:var(--text-muted); }
+    .rp-grupo .rg-sec { display:flex; justify-content:space-between; gap:12px; margin:18px 0 2px; }
+    .rp-grupo .rg-sec span { letter-spacing:0; font-size:12.5px; font-weight:700; color:var(--text-muted); white-space:nowrap; }
+    .rp-linha { border-top:1px solid var(--fill-2); }
+    .rp-txt { flex:1; min-width:0; overflow-wrap:anywhere; }
+    .rp-valor { font-variant-numeric:tabular-nums; font-weight:600; white-space:nowrap; }
+    .rp-valor.sem { font-weight:400; color:var(--text-dim); }
+    .rp-tambem { margin:6px 0 0; padding-left:18px; font-size:13px; line-height:1.55; color:var(--text-muted); }
+    .rp-papel { display:flex; flex-wrap:wrap; align-items:center; gap:6px 16px; margin-top:18px; padding-top:12px; border-top:1px solid var(--fill-3); font-size:13px; color:var(--text-muted); }
+    .rp-papel b { color:var(--text); font-weight:600; }
+    .rp-papel label { display:inline-flex; align-items:center; gap:6px; cursor:pointer; }
+    #rpTexto { margin-top:12px; }
+    #rpTexto[hidden], #rpCopiar[hidden], #rpPapel[hidden], #rpCaso[hidden] { display:none; }
+    @media (max-width:560px) {
+      .rp-total { text-align:left; }
+      /* os quatro botões em duas colunas: em três linhas, o rodapé comia a lista */
+      #ovRelatorio .rg-acoes { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+      #ovRelatorio .rg-acoes .rg-msg { grid-column:1 / -1; margin:0; }
+      #ovRelatorio .rg-acoes .rg-msg:empty { display:none; }
+      #ovRelatorio .rg-acoes .btn { padding:9px 8px; font-size:13px; white-space:normal; }
+    }
     /* no celular, cada empresa da lista vira um cartão: a tabela larga esconderia o Abrir caso na rolagem de lado */
     @media (max-width:768px) {
       #rgTabReceita:not([hidden]), #rgTabReceita tbody, #rgTabReceita tr, #rgTabReceita td { display:block; }
@@ -153,6 +198,7 @@
           <select class="rg-status" id="selCampanha" title="Campanha"></select>
         </div>
         <div class="fa-toolbar-actions">
+          <button class="btn btn-ghost" id="btnRelatorio" title="Soltar o PDF da situação fiscal, o do Cadin ou os dois: o sistema lista o que está em aberto">Ler relatório da Receita</button>
           <button class="btn btn-primary" id="btnNovo">+ Novo caso</button>
         </div>
       </div>
@@ -212,6 +258,28 @@
     </div>
   </div>
 
+  <!-- LER O RELATÓRIO DA RECEITA (PDF) -->
+  <div class="rg-ov" id="ovRelatorio">
+    <div class="rg-card" style="max-width:820px" role="dialog" aria-labelledby="rpTitulo">
+      <h2 class="janela-topo" id="rpTitulo">Ler o relatório da Receita</h2>
+      <div class="rp-solta" id="rpSolta" role="button" tabindex="0" aria-describedby="rpNota">
+        <b id="rpSoltaTitulo">Solte aqui o PDF da situação fiscal, o do Cadin ou os dois</b>
+        <small id="rpNota">ou clique para escolher. O arquivo é lido aqui mesmo, no navegador: não é enviado nem guardado.</small>
+      </div>
+      <input type="file" id="rpArquivos" accept=".pdf,application/pdf" multiple hidden>
+      <div class="rp-arquivos" id="rpLista"></div>
+      <p class="rp-msg" id="rpMsg" role="status"></p>
+      <div id="rpResultado" hidden></div>
+      <div class="rg-acoes janela-pe">
+        <span class="rg-msg" id="rpAviso" role="status"></span>
+        <button class="btn btn-ghost" id="rpFechar" data-janela-fechar>Fechar</button>
+        <button class="btn btn-ghost" id="rpCopiar" hidden>Copiar o resumo</button>
+        <button class="btn btn-ghost" id="rpPapel" hidden>Relatório para a empresa</button>
+        <button class="btn btn-primary" id="rpCaso" hidden disabled>Abrir caso com o marcado</button>
+      </div>
+    </div>
+  </div>
+
   <!-- NOVO CASO -->
   <div class="rg-ov" id="ovNovo">
     <div class="rg-card" style="max-width:600px">
@@ -228,7 +296,7 @@
         <input type="date" class="rg-status" id="nvPrazo" style="flex:1" aria-label="Prazo final">
       </div>
       <div id="nvRecBloco" hidden>
-        <div class="rg-sec">O que a Receita mostra (o marcado entra na lista de débitos)</div>
+        <div class="rg-sec" id="nvRecTitulo">O que a Receita mostra (o marcado entra na lista de débitos)</div>
         <div id="nvReceita"></div>
       </div>
       <div class="rg-acoes janela-pe">
@@ -714,11 +782,11 @@
     // o "+ Novo caso" escolhe a empresa no cadastro; o "Abrir caso" da lista da Receita (22/12/2026) já vem com ela. Nos
     // dois, o que a Receita mostra da empresa vira linhas pra marcar, que entram na lista de débitos "a apurar"
     const CAMPANHA_DA_RECEITA = 'Regularização de impostos';   // não é o Termo de Exclusão: o texto de abertura é o geral
-    let nvLinhas = [], nvBaseMexida = false;
+    let nvLinhas = [], nvBaseMexida = false, nvDoPdf = null;   // nvDoPdf: as linhas do PDF que a pessoa leu, já com o valor
     // a campanha do último caso aberto (as de uma campanha se abrem em seguida); sem nenhuma, a do formulário
     const campanhaDeSempre = () => casos.filter(c => c.criado_em && c.campanha).sort((a, b) => b.criado_em.localeCompare(a.criado_em)).map(c => c.campanha)[0] || $('nvCampanha').defaultValue;
-    function mostrarNovo(opcoes, cliente, campanha) {
-      $('nvMsg').textContent = ''; $('nvPrazo').value = ''; nvBaseMexida = false;
+    function mostrarNovo(opcoes, cliente, campanha, doPdf = null) {
+      $('nvMsg').textContent = ''; $('nvPrazo').value = ''; nvBaseMexida = false; nvDoPdf = doPdf;
       $('nvCliente').innerHTML = opcoes; $('nvCliente').value = cliente;
       $('nvCampanha').value = campanha;
       $('nvCampanhas').innerHTML = [...new Set(casos.map(c => c.campanha).filter(Boolean))].sort().map(k => '<option value="' + escapeHtml(k) + '"></option>').join('');
@@ -727,13 +795,16 @@
     }
     function pintarNovo() {
       const id = $('nvCliente').value, s = id ? daReceita(id) : null, aberto = casos.find(c => c.cliente_id === id && emAndamento(c));
-      nvLinhas = s ? rec.linhasDoCaso(s) : [];
-      $('nvReceita').innerHTML = s ? rec.escolhaDasLinhas(s) : '';
+      nvLinhas = nvDoPdf ? nvDoPdf.linhas : s ? rec.linhasDoCaso(s) : [];
+      $('nvReceita').innerHTML = nvDoPdf ? linhasDoPdfHtml(nvDoPdf) : s ? rec.escolhaDasLinhas(s) : '';
+      $('nvRecTitulo').textContent = (nvDoPdf ? 'O que o relatório diz' : 'O que a Receita mostra') + ' (o marcado entra na lista de débitos)';
       $('nvRecBloco').hidden = !nvLinhas.length;
-      if (!nvBaseMexida) $('nvBase').value = (nvLinhas.length && s.em) || hojeLocal();   // o dia do relatório, que é o que as linhas dizem
+      if (!nvBaseMexida) $('nvBase').value = (nvLinhas.length && (nvDoPdf ? nvDoPdf.base : s.em)) || hojeLocal();   // o dia do relatório, que é o que as linhas dizem
       $('nvCaso').textContent = aberto ? 'Esta empresa já tem um caso em andamento: ' + rotuloDoStatus(aberto.status) + (aberto.campanha ? ' (' + aberto.campanha + ')' : '') + '.' : '';
       $('nvCaso').hidden = !aberto;
     }
+    const linhasDoPdfHtml = d => d.linhas.map((l, i) => '<label class="rg-escolha"><input type="checkbox" data-linha="' + i + '" checked><span class="rp-txt"><b>' + escapeHtml(l.orgao) + '</b> · ' + escapeHtml(l.descricao) + '</span><span class="rp-valor' + (l.valor == null ? ' sem">a apurar' : '">' + brl(l.valor)) + '</span></label>').join('')
+      + '<p class="rg-escolha-nota">Do relatório de ' + fmtData(d.base) + ', com multa e juros até esse dia.</p>';
     $('nvCliente').onchange = pintarNovo;
     $('nvBase').oninput = () => { nvBaseMexida = true; };
     const abrirNovo = s => { if (s) mostrarNovo('<option value="' + escapeHtml(s.empresa.id) + '">' + escapeHtml(s.empresa.razao || s.empresa.nome) + '</option>', s.empresa.id, CAMPANHA_DA_RECEITA); };
@@ -754,9 +825,10 @@
       $('nvCriar').disabled = true; $('nvMsg').textContent = '';
       const campanha = $('nvCampanha').value.trim() || 'Regularização';
       const linhas = nvLinhas.filter((l, i) => { const cx = $('nvReceita').querySelector('[data-linha="' + i + '"]'); return !!(cx && cx.checked); });
+      const totalDoPdf = Math.round(linhas.reduce((a, l) => a + (+l.valor || 0), 0) * 100) / 100;   // só as linhas do PDF têm valor
       const { data, error } = await semRejeitar(supabase.from('regularizacoes').insert({
         cliente_id: cid, campanha, status: 'levantamento',
-        data_base: $('nvBase').value || null, prazo_final: $('nvPrazo').value || null
+        data_base: $('nvBase').value || null, prazo_final: $('nvPrazo').value || null, ...(totalDoPdf ? { total_debitos: totalDoPdf } : {})
       }).select('id').single());
       if (error) { $('nvCriar').disabled = false; $('nvMsg').textContent = 'Não consegui criar o caso: ' + erroEmPortugues(error) + '. Tente de novo.'; return; }
       const { error: eServ } = await semRejeitar(supabase.from('regularizacao_servicos').insert([
@@ -765,14 +837,48 @@
         { regularizacao_id: data.id, ordem: 3, descricao: 'Reemissão das guias' }
       ]));
       const { error: eDeb } = linhas.length ? await semRejeitar(supabase.from('regularizacao_debitos').insert(linhas.map((l, i) => (
-        { regularizacao_id: data.id, ordem: i + 1, orgao: l.orgao, descricao: l.descricao, valor: null, status: 'pendente' })))) : { error: null };
+        { regularizacao_id: data.id, ordem: i + 1, orgao: l.orgao, descricao: l.descricao, valor: l.valor == null ? null : l.valor, status: 'pendente' })))) : { error: null };
       $('nvCriar').disabled = false;
       $('ovNovo').classList.remove('on');
       if (filtroCampanha !== 'todas') filtroCampanha = campanha;   // o caso novo à vista na lista
       await load();
       abrirFicha(data.id);
       if (eServ) alert('O caso foi criado, mas os serviços de sempre não entraram: ' + erroEmPortugues(eServ) + '. Ponha os serviços na ficha.');
-      if (eDeb) alert('O caso foi criado, mas as linhas da Receita não entraram: ' + erroEmPortugues(eDeb) + '. Na ficha, use o "+ trazer pra lista de débitos".');
+      if (eDeb) alert('O caso foi criado, mas as linhas da Receita não entraram: ' + erroEmPortugues(eDeb) + '. ' + (nvDoPdf ? 'Leia o relatório de novo: com o caso aberto, elas entram na ficha.' : 'Na ficha, use o "+ trazer pra lista de débitos".'));
+    };
+
+    // ---------- ler o relatório da Receita, do PDF (22/12/2026, assets/js/situacao-janela.js) ----------
+    // a situação fiscal e o Cadin que a pessoa baixou: a lista do que está em aberto, o resumo pra copiar, o relatório pra
+    // empresa e o caso com as linhas marcadas, já com o valor. A empresa com caso em andamento recebe as linhas na ficha dele
+    const CASA = { nome: 'Macedo & Reis Contabilidade', linhas: ['CRC/RS 006418/O', 'Três Coroas – RS'], logo: new URL('assets/logo-mr.png', location.href).href };
+    // a linha que já está na lista (a mesma descrição) recebe o valor do relatório novo, em vez de entrar de novo
+    function porNaFicha(caso, linhas) {
+      abrirFicha(caso.id);
+      const plano = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+      const naLista = [...document.querySelectorAll('#fiDebitos tr')].filter(tr => !tr.querySelector('.d-jt').checked);
+      const novas = [], trocadas = new Set();
+      for (const l of linhas) {
+        const tr = naLista.find(x => plano(x.querySelector('.d-desc').value) === plano(l.descricao)), campo = tr && tr.querySelector('.d-valor');
+        if (!tr) novas.push(l);
+        else if (l.valor != null && parseNum(campo.value) !== l.valor) { campo.value = brNum(l.valor); trocadas.add(tr); }
+      }
+      $('fiDebitos').insertAdjacentHTML('beforeend', novas.map(l => linhaDeb({ orgao: l.orgao, descricao: l.descricao, valor: l.valor, status: 'pendente' })).join(''));
+      ligarRemocoes(); totalEntradas(); pintarFaixa();
+      const feito = [novas.length && (novas.length === 1 ? '1 linha do relatório na lista' : novas.length + ' linhas do relatório na lista'), trocadas.size && trocadas.size + ' com o valor atualizado'].filter(Boolean).join(' e ');
+      const repete = novas.length && naLista.some(tr => !tr.querySelector('.d-valor').value.trim());   // as "a apurar" podem ser as mesmas, com outro nome
+      $('fiMsg').style.color = 'var(--text-muted)';
+      $('fiMsg').textContent = !feito ? 'O que foi marcado já está na lista, com o mesmo valor.' : feito + ': confira e clique em Salvar.' + (repete ? ' As que já estavam sem valor podem repetir estas: tire as repetidas.' : '');
+    }
+    $('btnRelatorio').onclick = async () => {
+      if ($('btnRelatorio').disabled) return;
+      $('btnRelatorio').disabled = true; avisar('');
+      try {
+        const m = await import('./assets/js/situacao-janela.js');
+        m.abrirLeitor({ supabase, hoje: hojeLocal(), rotuloDoStatus, escritorio: CASA, voltarPara: $('btnRelatorio'),
+          casosLidos: () => casosLidos, casoAberto: id => casos.find(c => c.cliente_id === id && emAndamento(c)) || null, porNoCaso: porNaFicha,
+          abrirCaso: ({ empresa, linhas, base }) => mostrarNovo('<option value="' + escapeHtml(empresa.id) + '">' + escapeHtml(empresa.nome) + '</option>', empresa.id, CAMPANHA_DA_RECEITA, { linhas, base }) });
+      } catch (e) { avisar('Não consegui abrir o leitor agora. Confira a internet e tente de novo.'); }
+      $('btnRelatorio').disabled = false;
     };
 
     // ---------- o link de fora: ?cliente=<id> (22/12/2026, a regra 2d) ----------
