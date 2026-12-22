@@ -77,7 +77,7 @@ const EXEMPLOS_SETOR = {
   dp: ['Quais admissões chegaram e ainda não foram registradas?', 'Alguma rescisão com pagamento até o fim da semana?', 'O que está atrasado no DP?'],
   fiscal: ['O que do fiscal vence esta semana?', 'O que está atrasado no fiscal?', 'Quais casos da Reforma estão sem conclusão?'],
   contabil: ['O que do contábil vence esta semana?', 'O que está atrasado no contábil?'],
-  financeiro: ['Quais boletos deste mês ainda não foram pagos?', 'Quem está inadimplente e desde quando?', 'Tem faturável pra entrar no boleto?'],
+  financeiro: ['Quem está devendo boleto e há quantos dias?', 'Quais boletos deste mês ainda não foram pagos?', 'Tem faturável pra entrar no boleto?'],
   comercial: ['Quem entrou e quem saiu da carteira este ano?', 'Quais propostas estão em aberto?', 'Como estão as transições em andamento?'],
   societario: ['Quais alvarás vencem nos próximos 60 dias?', 'O que está atrasado no societário?'],
   irpf: ['Quantas declarações deste ano faltam entregar?', 'Quem ainda não pagou o IRPF?'],
@@ -109,9 +109,10 @@ const TELAS = {
   'clientes/index.html': { nome: 'Clientes' },
   'clientes/editar.html': { nome: 'Ficha da empresa' },
   'clientes/novo.html': { nome: 'Novo cliente' },
-  // pros sócios, a conferência com o Conta Azul (05/11/2026: a ferramenta conferir_boletos da função assistente)
-  'financeiro-boletos.html': { nome: 'Boletos', exemplos: () => socio ? ['Os boletos a emitir batem com o que vence no Conta Azul?', 'Quais boletos deste mês ainda não foram pagos?', 'Quanto vamos cobrar este mês no total?']
-    : ['Quais boletos deste mês ainda não foram pagos?', 'Quanto vamos cobrar este mês no total?', 'Quem está inadimplente e desde quando?'],
+  // pros sócios, a conferência com o Conta Azul (05/11/2026: a ferramenta conferir_boletos da função assistente); quem deve e
+  // quem costuma atrasar, a pagamentos_dos_clientes (22/12/2026)
+  'financeiro-boletos.html': { nome: 'Boletos', exemplos: () => socio ? ['Quem está devendo boleto e há quantos dias?', 'Os boletos a emitir batem com o que vence no Conta Azul?', 'Quem costuma atrasar?']
+    : ['Quem está devendo boleto e há quantos dias?', 'Quais boletos deste mês ainda não foram pagos?', 'Quem costuma atrasar?'],
     // os boletos que vencem este mês são os da competência do mês passado (gerados no começo do mês). Desde 22/12/2026 o
     // banco compara com o Conta Azul (ca_situacao), e o vencido sem pagar entra no recado
     dica: async () => {
@@ -131,7 +132,7 @@ const TELAS = {
   'financeiro-faturaveis.html': { nome: 'Faturáveis', exemplos: ['O que tem a faturar e de quem?', 'Quanto tem a faturar no total?'],
     dica: async () => { const n = await contar(supabase.from('faturaveis').select('id', { count: 'exact', head: true }).eq('status', 'a_faturar'));
       return n ? { texto: qtd(n, 'serviço extra esperando', 'serviços extras esperando') + ' pra entrar no boleto.', exemplos: ['O que tem a faturar e de quem?'] } : null; } },
-  'comercial-carteira.html': { nome: 'Carteira', exemplos: ['Quem está inadimplente e desde quando?', 'Quem entrou e quem saiu da carteira este ano?', 'Quantos clientes temos por segmento?'],
+  'comercial-carteira.html': { nome: 'Carteira', exemplos: ['Quem está devendo boleto e há quantos dias?', 'Quem entrou e quem saiu da carteira este ano?', 'Quantos clientes temos por segmento?'],
     dica: async () => {
       const hoje = hojeISO(), ini = hoje.slice(0, 8) + '01';
       const [inad, entr, sai] = await Promise.all([
@@ -139,7 +140,7 @@ const TELAS = {
         contar(supabase.from('carteira_info').select('cliente_id', { count: 'exact', head: true }).gte('entrada', ini).lte('entrada', hoje)),
         contar(supabase.from('carteira_info').select('cliente_id', { count: 'exact', head: true }).gte('saida', ini).lte('saida', hoje))]);
       const partes = [inad ? qtd(inad, 'cliente inadimplente', 'clientes inadimplentes') : '', entr ? qtd(entr, 'entrada', 'entradas') + ' este mês' : '', sai ? qtd(sai, 'saída', 'saídas') + ' este mês' : ''].filter(Boolean);
-      return partes.length ? { texto: 'Carteira: ' + partes.join(', ') + '.', exemplos: inad ? ['Quem está inadimplente e desde quando?'] : ['Quem entrou e quem saiu da carteira este ano?'] } : null;
+      return partes.length ? { texto: 'Carteira: ' + partes.join(', ') + '.', exemplos: inad ? ['Quem está devendo boleto e há quantos dias?'] : ['Quem entrou e quem saiu da carteira este ano?'] } : null;
     } },
   'comercial-precificacao.html': { nome: 'Precificação', exemplos: ['Quais propostas estão em aberto e de quanto?', 'Quantas propostas fechamos este ano?'],
     dica: async () => { const n = await contar(supabase.from('precificacoes').select('id', { count: 'exact', head: true }).in('status', ['recebida', 'calculada', 'apresentada']));

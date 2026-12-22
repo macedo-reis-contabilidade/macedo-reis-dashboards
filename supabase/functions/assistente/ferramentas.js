@@ -33,7 +33,7 @@
 // Desde 05/11/2026, a conferência dos boletos com o Conta Azul (conferir_boletos: a mesma da tela Boletos, pela função
 // ca-vendas com o login de quem pergunta — só os sócios —, e a regra de assets/js/boletos-conta-azul.js).
 // Desde 22/12/2026, quem pagou, quem está devendo e quem costuma atrasar (pagamentos_dos_clientes, em pagamentos.js: os
-// boletos com o que o Conta Azul diz de cada um, que o banco compara de 10 em 10 minutos) — e no ver_empresa —, e o que o
+// boletos com o que o Conta Azul diz de cada um, que o banco compara de hora em hora) — e no ver_empresa —, e o que o
 // Conta Azul diz da cobrança de cada declaração de IRPF.
 // Lista branca: só as tabelas e colunas daqui são lidas. Ficam fora a senha/credencial do cadastro, o RG e o nascimento
 // das pessoas físicas do cadastro (o CPF e o endereço do cadastro entram: são o dado de trabalho do IRPF), os documentos
@@ -125,7 +125,7 @@ export const TABELAS = {
     padrao: ['cliente_id', 'competencia', 'valor', 'vencimento', 'status', 'canal'],
     notas: { competencia: "'AAAA-MM' (o boleto da competência M vence no mês seguinte)", valor: 'a mensalidade — sozinha, não é o total do boleto',
       itens_extras: 'os extras do boleto, somados à mensalidade no total: [{descricao, valor, ca_parcela_id (veio do Conta Azul) ou adicional_id (o adicional anual), ignorado (tirado do boleto: fora da soma)}]',
-      status: 'a_emitir | emitido | enviado | pago | cancelado (pago = recebido; a_emitir, emitido e enviado = em aberto). O pago vem sozinho do Conta Azul, que o banco compara de 10 em 10 minutos',
+      status: 'a_emitir | emitido | enviado | pago | cancelado (pago = recebido; a_emitir, emitido e enviado = em aberto). O pago vem sozinho do Conta Azul, que o banco compara de hora em hora',
       ca_situacao: 'o que o Conta Azul diz do boleto: pago | aberto | vazio = nada desta empresa lá no mês do vencimento', ca_total: 'o que vence da empresa no Conta Azul no mês do boleto (R$)',
       ca_falta: 'quanto disso ainda falta receber (R$)', ca_vencimento: 'pra quando está marcado lá hoje o que falta (a data de lá pode ter sido empurrada: o atraso se conta pelo vencimento do boleto)',
       ca_pago_em: 'o dia do pagamento no Conta Azul' } },
@@ -328,7 +328,7 @@ export const TABELAS = {
     cols: ['id', 'ano', 'nome', 'canal', 'data_contato', 'situacao', 'data_entrega', 'valor', 'cobranca', 'obs', 'ca_pessoa_nome', 'ca_situacao', 'ca_total', 'ca_vencimento', 'ca_pago_em'],
     padrao: ['ano', 'nome', 'situacao', 'data_entrega', 'valor', 'cobranca', 'ca_situacao'],
     notas: { situacao: 'a_contatar | em_andamento | entregue | ja_fez | nao_declara | desvinculado',
-      cobranca: 'a_cobrar (sem a venda no Conta Azul) | lancado_ca (a venda está lá, em aberto) | pago | isento | nao_cobrar. Com a venda ligada, o lancado_ca e o pago vêm sozinhos do Conta Azul, de 10 em 10 minutos',
+      cobranca: 'a_cobrar (sem a venda no Conta Azul) | lancado_ca (a venda está lá, em aberto) | pago | isento | nao_cobrar. Com a venda ligada, o lancado_ca e o pago vêm sozinhos do Conta Azul, de hora em hora',
       ca_pessoa_nome: 'quem paga lá (pode ser outra pessoa: o casal, a empresa)', ca_situacao: 'a venda no Conta Azul: aberto | pago | perdida | vazio = nenhuma ligada', ca_total: 'o valor da venda lá (R$; a mesma venda pode pagar mais de uma declaração)',
       ca_vencimento: 'quando vence lá', ca_pago_em: 'o dia do pagamento lá' } },
   precificacoes: { rotulo: 'as propostas de honorários', desc: 'Precificações e propostas (tela Precificação).',
@@ -554,7 +554,7 @@ export const DEFINICOES = [
       competencia: { type: 'string', description: "'AAAA-MM': a competência dos boletos (os de outubro, 2026-10, vencem em novembro); sem: a mais recente com boleto a emitir" },
       empresa: { type: 'string', description: 'opcional: só o boleto desta empresa (id, nome ou CNPJ)' } } } },
   { name: 'pagamentos_dos_clientes',
-    description: 'Quem pagou o honorário, quem está devendo e como cada cliente costuma pagar: os boletos do escritório com o que o Conta Azul diz de cada um (pago em que dia, vencido, quanto falta), que o banco compara de 10 em 10 minutos. Sem nada: quem está devendo hoje (quanto, quais meses, há quantos dias), a que deve mais primeiro, quem costuma atrasar e quantos pagam sempre em dia. Com competencia: aquele mês (quantos pagos, quanto entrou, os vencidos e os a vencer, pelo nome). Com empresa: como ela paga e os boletos dela, um a um. Use pra "a X pagou?", "quem tá devendo?", "quem atrasa sempre?", "quanto falta entrar dos boletos de novembro?". Só lê.',
+    description: 'Quem pagou o honorário, quem está devendo e como cada cliente costuma pagar: os boletos do escritório com o que o Conta Azul diz de cada um (pago em que dia, vencido, quanto falta), que o banco compara de hora em hora. Sem nada: quem está devendo hoje (quanto, quais meses, há quantos dias), a que deve mais primeiro, quem costuma atrasar e quantos pagam sempre em dia. Com competencia: aquele mês (quantos pagos, quanto entrou, os vencidos e os a vencer, pelo nome). Com empresa: como ela paga e os boletos dela, um a um. Use pra "a X pagou?", "quem tá devendo?", "quem atrasa sempre?", "quanto falta entrar dos boletos de novembro?". Só lê.',
     input_schema: { type: 'object', properties: {
       empresa: { type: 'string', description: 'opcional: só esta empresa (id, nome ou CNPJ; "esta" = a aberta na tela)' },
       competencia: { type: 'string', description: "opcional, 'AAAA-MM': só os boletos desta competência (os de novembro, 2026-11, vencem em dezembro)" } } } },
@@ -596,7 +596,7 @@ export const DEFINICOES = [
       atrasadas: { type: 'boolean', description: 'só as com prazo antes de hoje' },
       mensagem: { type: 'string', description: 'o que vai no histórico de cada uma, nas palavras da pessoa, curto' } }, required: ['mensagem'] } },
   { name: 'propor_marcar_pago',
-    description: 'Prepara boletos de honorários pra pessoa marcar como pagos na tela — nada muda aqui: a tela mostra os boletos com o botão "Marcar como pago" e, depois, o "Desfazer". Só quando a pessoa disser que foram pagos: o pago que já está no Conta Azul entra no boleto sozinho, de 10 em 10 minutos. Diga quais: a empresa (uma ou várias) e a competência, ou os ids. Só os em aberto (a emitir, emitido, enviado); até 100.',
+    description: 'Prepara boletos de honorários pra pessoa marcar como pagos na tela — nada muda aqui: a tela mostra os boletos com o botão "Marcar como pago" e, depois, o "Desfazer". Só quando a pessoa disser que foram pagos: o pago que já está no Conta Azul entra no boleto sozinho, de hora em hora. Diga quais: a empresa (uma ou várias) e a competência, ou os ids. Só os em aberto (a emitir, emitido, enviado); até 100.',
     input_schema: { type: 'object', properties: {
       empresas: { type: 'array', items: { type: 'string' }, description: 'id, nome ou CNPJ de cada empresa' },
       competencia: { type: 'string', description: "'AAAA-MM'" },

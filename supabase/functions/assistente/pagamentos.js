@@ -2,7 +2,7 @@
 // MACEDO & REIS — Assistente do escritório: quem pagou, quem está devendo e quem costuma atrasar (22/12/2026, o Samuel:
 // "conexão entre os sistemas o máximo possível, vai ser assim que vamos criar um ecossistema").
 // Os boletos de honorários com o que o Conta Azul diz de cada um (as colunas ca_* de cobrancas_mensais, que o banco compara
-// de 10 em 10 minutos, boletos_seguir_conta_azul), pelas mesmas regras das telas Boletos, Carteira, Reajuste e da ficha da
+// de hora em hora no horário de trabalho, boletos_seguir_conta_azul), pelas mesmas regras das telas Boletos, Carteira, Reajuste e da ficha da
 // empresa (assets/js/boletos-pagos.js). Textos pro modelo, puros: quem lê o banco é ferramentas.js.
 // ============================================================
 import { totalDoBoleto, mesBR } from '../../../assets/js/boletos-conta-azul.js';

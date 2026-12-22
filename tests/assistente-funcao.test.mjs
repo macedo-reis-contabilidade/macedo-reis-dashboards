@@ -1498,7 +1498,7 @@ console.log('Quem pagou, quem está devendo e quem costuma atrasar (22/12/2026: 
   const r = t => t.replace(/ /g, ' ');
   chk('a ferramenta está nas definições e o prompt manda usá-la; o pago vem sozinho, e o propor_marcar_pago diz isso', DEFINICOES.some(d => d.name === 'pagamentos_dos_clientes' && /quem tá devendo/.test(d.description))
     && /pagamentos_dos_clientes, numa chamada só/.test(INSTRUCOES) && /marcar como pago aqui não dá a baixa no Conta Azul/.test(INSTRUCOES)
-    && /entra no boleto sozinho, de 10 em 10 minutos/.test(DEFINICOES.find(d => d.name === 'propor_marcar_pago').description));
+    && /entra no boleto sozinho, de hora em hora/.test(DEFINICOES.find(d => d.name === 'propor_marcar_pago').description));
   chk('a etapa na tela', descreverEtapa('pagamentos_dos_clientes', {}) === 'Vendo quem pagou e quem está devendo' && descreverEtapa('pagamentos_dos_clientes', { empresa: 'Loja' }) === 'Vendo quem pagou e quem está devendo (Loja)'
     && descreverEtapa('pagamentos_dos_clientes', { empresa: 'esta' }) === 'Vendo quem pagou e quem está devendo');
   const t = r(await daThalia().pagamentos_dos_clientes({}));
