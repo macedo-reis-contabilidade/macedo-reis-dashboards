@@ -130,7 +130,7 @@ def main():
         p.wait_for_function("() => document.querySelectorAll('#tbody tr.is-clickable').length === 1", timeout=5000)
         linhas = p.evaluate(LINHAS)
         resumo = p.inner_text('#cfResumo')
-        ok(linhas == [{'id': 'k1', 'falta': 'Cadastro sem os sócios e o e-mail'}] and '1 das 5 empresas da carteira sem os sócios.' in resumo and 'Trazer o quadro de sócios da Receita' in resumo,
+        ok(linhas == [{'id': 'k1', 'falta': 'Cadastro sem os sócios e o e-mail'}] and '1 das 5 empresas da carteira sem os sócios.' in resumo and 'Puxar dados da Receita traz os sócios de todas de uma vez' in resumo,
            f'2. sem os sócios: só a sociedade, com o como resolver ({linhas}, {resumo!r})')
         p.select_option('#filterCadastro', '')
         p.wait_for_function("() => document.querySelectorAll('#tbody tr.is-clickable').length > 1", timeout=5000)
