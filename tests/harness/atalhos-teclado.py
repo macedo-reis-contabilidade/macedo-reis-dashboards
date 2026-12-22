@@ -81,7 +81,7 @@ def main():
         ok(not aberta() and p.input_value('#agBusca') == '?', f'3. no campo, o ? é só o caractere ({p.input_value("#agBusca")!r})')
         p.fill('#agBusca', ''); p.press('#agBusca', 'Escape'); p.evaluate("() => document.activeElement && document.activeElement.blur && document.activeElement.blur()")
         p.wait_for_timeout(300)
-        p.click('#btnNovaAv'); p.wait_for_selector('#ntOverlay.is-open', timeout=3000)
+        p.click('#agAnotarDet'); p.wait_for_selector('#ntOverlay.is-open', timeout=3000)
         p.evaluate("() => document.activeElement && document.activeElement.blur && document.activeElement.blur()")
         p.keyboard.type('?')
         ok(not aberta(), '3. com a Nova tarefa aberta, o ? não abre a lista')

@@ -65,7 +65,7 @@ def nova_pagina(b, erro_receita=False):
 
 def abrir_agenda(p, base):
     p.goto(base + 'agenda.html')
-    p.wait_for_selector('#sdDia .sd-anel', timeout=8000)
+    p.wait_for_selector('#agSeuDia', timeout=8000)
     p.wait_for_selector('#agResto .ag-item[data-taskid="pg1"], #agResto .ag-card[data-taskid="pg1"]', state='attached', timeout=8000)
 
 def etiqueta(p, sel):

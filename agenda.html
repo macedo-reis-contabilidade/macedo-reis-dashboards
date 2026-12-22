@@ -150,9 +150,14 @@
     .ag-view-btn { height:28px; padding:0 14px; border-radius:9px; border:none; background:transparent; color:var(--text-muted); font:inherit; font-size:13.5px; font-weight:600; cursor:pointer; }
     .ag-view-btn:hover { color:var(--text); }
     .ag-view-btn.is-active { background:var(--surface); color:var(--text); box-shadow:0 1px 3px rgba(0,0,0,.25); }
-    /* a busca é a lupa, e abre no clique ou na tecla / (com texto, fica aberta); à direita, junto dos filtros */
-    .ag-busca { position:relative; display:flex; flex:0 1 var(--ag-h); min-width:var(--ag-h); max-width:420px; margin-left:auto; transition:flex-basis .18s ease; }
-    .ag-busca:focus-within, .ag-busca:has(.input:not(:placeholder-shown)) { flex-basis:380px; }
+    /* a busca é a lupa, e abre no clique ou na tecla / (com texto, fica aberta); à direita, junto dos filtros. Aberta, ela
+       cresce no espaço que sobra na linha (e os filtros encolhem): se a barra passasse pra segunda linha, a lista descia, e
+       o clique nela, que fecha a busca, caía noutro lugar */
+    .ag-busca { position:relative; display:flex; flex:0 1 var(--ag-h); min-width:var(--ag-h); max-width:380px; margin-left:auto; transition:flex-grow .18s ease; }
+    .ag-busca:focus-within, .ag-busca:has(.input:not(:placeholder-shown)) { flex-grow:1; }
+    @media (min-width:1000px) and (max-width:1560px) {
+      .ag-toolbar:has(.ag-busca:focus-within) .select, .ag-toolbar:has(.ag-busca .input:not(:placeholder-shown)) .select { flex:0 1 104px; min-width:104px; }
+    }
     .ag-busca:not(:focus-within):not(:has(.input:not(:placeholder-shown))) .input { padding:0; color:transparent; cursor:pointer; }
     .ag-busca:not(:focus-within):not(:has(.input:not(:placeholder-shown))) .input::placeholder { color:transparent; }
     .ag-busca:not(:focus-within):not(:has(.input:not(:placeholder-shown))):hover svg { color:var(--text); }
@@ -161,6 +166,11 @@
     .ag-toolbar .select { height:var(--ag-h); width:auto; min-width:150px; padding:0 32px 0 12px; font-size:13.5px; font-weight:500; border-radius:var(--ag-r); }
     .ag-toolbar .btn-primary { height:var(--ag-h); padding:0 16px; font-size:13.5px; border-radius:var(--ag-r); }
     .ag-toolbar .btn-primary[hidden] { display:none; }
+    /* o painel deixa menos largura pra barra: os filtros mais estreitos, e a Nova tarefa (nas listas de todas as datas) só
+       com o sinal, pra tudo caber numa linha; com a busca aberta, ela sai */
+    @media (min-width:1240px) and (max-width:1420px) { .ag-painel .ag-toolbar .select { min-width:0; width:140px; } }
+    @media (min-width:1240px) and (max-width:1340px) { .ag-painel #btnNovaAv { padding:0 11px; gap:0; font-size:0; } }
+    @media (min-width:1240px) and (max-width:1560px) { .ag-painel .ag-toolbar:has(.ag-busca .input:not(:placeholder-shown)) #btnNovaAv { display:none; } }
     .ag-toolbar .btn svg, .ag-foco-acoes .btn svg, .ag-zerado .btn svg { width:16px; height:16px; flex:none; }
 
     /* ---------- o dia: a lista e a coluna "Seu dia" ---------- */
@@ -431,6 +441,8 @@
     .ag-lote-barra label { display:inline-flex; align-items:center; gap:7px; cursor:pointer; color:var(--text); }
     .ag-lote-barra input { accent-color:var(--ok); width:15px; height:15px; margin:0; }
     .ag-lote-n { flex:1; }
+    /* no painel mais estreito, a dica sai, e a barra cabe numa linha (o Concluir já diz quantas) */
+    @media (min-width:1240px) and (max-width:1480px) { .ag-painel #agLoteN { display:none; } .ag-painel .ag-lote-barra > label:first-child { margin-right:auto; } }
     .ag-ordem { display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--text-dim); }
     .ag-ordem .select { height:30px; padding:0 26px 0 8px; font-size:12px; border-radius:8px; width:auto; }
     .ag-lote-barra .btn-sm { height:30px; padding:0 12px; font-size:12px; border-radius:8px; }
@@ -499,7 +511,9 @@
       .ag-wk { flex:1 1 0; width:auto; min-width:0; height:84px; padding:9px 8px 10px; border-radius:12px; }
       .ag-wk-n { font-size:22px; }
       .ag-wk-c { font-size:10.5px; }
-      .ag-busca:focus-within, .ag-busca:has(.input:not(:placeholder-shown)) { flex-basis:100%; max-width:none; }
+      /* no celular, a busca aberta cobre a primeira linha da barra, sem empurrar a lista */
+      .ag-toolbar { position:relative; }
+      .ag-busca:focus-within, .ag-busca:has(.input:not(:placeholder-shown)) { position:absolute; z-index:2; inset:0 0 auto; max-width:none; }
       .ag-toolbar .select { flex:1 1 140px; min-width:0; }
       .ag-sec-nota { flex-basis:100%; margin-left:0; }
       #agTitFoco + .ag-sec-nota { display:none; }
@@ -1197,13 +1211,14 @@
       if (t.status === 'concluida') return '<span class="ag-lote-vazio"></span>';
       return `<input type="checkbox" class="ag-lote-ck" data-lote="${t.id}" ${loteSel.has(String(t.id)) ? 'checked' : ''} title="Selecionar pra concluir ou remarcar em lote">`;
     }
+    const marcadasTxt = n => (n ? n + (n === 1 ? ' selecionada' : ' selecionadas') : 'Marque as que quer concluir ou remarcar');
     function loteBarra(itens){
       const abertas = loteAbertas(itens);
       if (!abertas.length) return itens.length ? `<div class="ag-lote-barra"><span class="ag-lote-n">Todas concluídas</span>${ordemSelect()}</div>` : '';
       const n = [...loteSel].filter(id => abertas.some(t => String(t.id) === id)).length;
       return `<div class="ag-lote-barra" id="agLoteBarra">
         <label><input type="checkbox" id="agLoteTodas" ${n && n === abertas.length ? 'checked' : ''}> Selecionar todas (${abertas.length})</label>
-        <span class="ag-lote-n" id="agLoteN">${n ? n + ' selecionada(s)' : 'Marque as que quer concluir ou remarcar'}</span>
+        <span class="ag-lote-n" id="agLoteN">${marcadasTxt(n)}</span>
         ${ordemSelect()}
         <button class="btn btn-ghost btn-sm" id="agLoteAndamento" ${n ? '' : 'disabled'} title="Anota a mesma observação no histórico de todas as selecionadas, sem concluir">Registrar andamento</button>
         <button class="btn btn-ghost btn-sm" id="agLotePrazo" ${n ? '' : 'disabled'} title="Passa todas as selecionadas pra mesma data">📅 Mudar prazo</button>
@@ -1217,7 +1232,7 @@
       const bp = document.getElementById('agLotePrazo');
       if (ba) ba.disabled = !n;
       if (bp) bp.disabled = !n;
-      if (nEl) nEl.textContent = n ? n + ' selecionada(s)' : 'Marque as que quer concluir ou remarcar';
+      if (nEl) nEl.textContent = marcadasTxt(n);
       if (b) { b.disabled = !n; b.textContent = 'Concluir ' + (n || '') + ' selecionada' + (n === 1 ? '' : 's'); }
       if (todas) todas.checked = !!n && n === abertas.length;
     }

@@ -1,7 +1,8 @@
 """
-A abertura da Agenda, os dias da semana e a coluna "Seu dia" (24/11/2026, a Agenda nova, a "Direção A" que o Samuel
-aprovou; a coluna vem de 20/10/2026, no lugar do Radar do escritório e do Resumo do dia) — sem login e sem banco (o mock
-do conferir.py; as tarefas e as notícias inventadas entram por uma armadilha em window.__mockDb, só neste teste).
+A abertura da Agenda, os dias da semana e o "Seu dia" (24/11/2026, a Agenda nova, a "Direção A" que o Samuel aprovou; o
+"Seu dia" vem de 20/10/2026, no lugar do Radar do escritório e do Resumo do dia, e, desde 21/12/2026, mora no painel do dia
+na tela larga, com o anel em volta do número do dia) — sem login e sem banco (o mock do conferir.py; as tarefas e as
+notícias inventadas entram por uma armadilha em window.__mockDb, só neste teste).
 
     python tests/harness/agenda-seu-dia.py
 
@@ -11,17 +12,16 @@ Confere:
   2. os dias da semana (de segunda a sexta, e o sábado ou o domingo quando é ele o aberto): quantas abertas cada um tem
      (com o "Ambos", sem as concluídas), o dia que passou com tudo feito no prazo "zerado", o que ficou aberto
      "atrasada", o sem nada "livre"; hoje marcado; clicar num dia abre o dia;
-  3. "Seu dia": o anel com as feitas do dia (tarefas e rotinas), os dias zerados da semana, as rotinas; as atrasadas da
-     pessoa — com as de "Ambos", sem as concluídas e sem as dos outros —, "desde" a mais antiga e as 3 mais antigas;
-     clicar numa abre o detalhe;
+  3. o anel em volta do dia com as feitas (tarefas e rotinas), as rotinas; as atrasadas da pessoa — com as de "Ambos", sem
+     as concluídas e sem as dos outros — na lista delas e em "Ficaram pra trás"; clicar numa abre o detalhe;
   4. "Revisar com o assistente" abre a revisão do assistente com as mesmas atrasadas (o evento mr:revisar-atrasadas);
      sem o assistente na tela, a Agenda abre a lista das atrasadas;
-  5. os filtros: com o setor Fiscal, as contas dos dias e do anel só com o fiscal (as atrasadas seguem todas da
-     pessoa); com a Thalia, as dela e a revisão dela; o setor IRPF com tudo feito: o "Dia zerado";
+  5. os filtros: com o setor Fiscal, as contas dos dias e do anel só com o fiscal; com a Thalia, as dela e a revisão dela;
+     o setor IRPF com tudo feito: o "Dia zerado", com o anel cheio;
   6. "Em destaque" (as notícias): as importantes antes das que vale saber, as mais novas primeiro, até 3, sem a de pouco
      efeito, a antiga, a descartada e a repetida; quantos clientes cada uma alcança; o link pra notícia no feed; a
      Vitória (DP) só com as do DP; a Adaini sem nenhuma do setor dela: o aviso; o título com HTML como texto;
-  7. no celular (390 e 360 px): a coluna vem depois da lista, as rotinas entram na lista, os dias da semana cabem (a
+  7. no celular (390 e 360 px): o "Seu dia" vem depois da lista, as rotinas entram na lista, os dias da semana cabem (a
      palavra que não cabe sai e fica o número), e nada passa da largura da tela;
 e nenhum erro de JavaScript, nem o código dos títulos inventados rodando. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
@@ -127,8 +127,7 @@ def nova_pagina(b, email=None, largura=1600, altura=1000):
 
 def abrir_agenda(p, base):
     p.goto(base + 'agenda.html')
-    p.wait_for_selector('#sdDia .sd-anel', timeout=8000)
-    p.wait_for_selector('#agSemana .ag-wk', timeout=8000)
+    p.wait_for_selector('#agSeuDia', timeout=8000)   # só aparece com as tarefas lidas
     p.wait_for_function("() => { const b = document.getElementById('sdNoticias'); return b && b.textContent && !/Carregando/.test(b.textContent); }", timeout=8000)
 
 def tira(p):
@@ -152,6 +151,11 @@ def conferir_tira(p, pessoa, setor, msg):
         else: certo = t['num'] is None and t['pal'] == ('–' if passado else 'livre')
         if not certo: erradas.append((t['dia'], t['num'], t['pal'], c))
     ok(not erradas, f'{msg}: quantas abertas em cada dia, e o que passou' + (f' — errados: {erradas}' if erradas else ''))
+
+def anel(p):
+    """o anel em volta do dia: quanto do arco está cheio (%), o texto ao lado do mês e o do leitor de tela"""
+    return p.evaluate("""() => { const a = document.getElementById('agDiscoA'), t = document.getElementById('agFeitas');
+      return { pct: Math.round(100 - parseFloat(a.style.strokeDashoffset)), visivel: a.style.opacity !== '0', txt: t.hidden ? null : t.textContent, sr: document.getElementById('agFeitasSr').textContent, dica: document.getElementById('agDisco').title }; }""")
 
 def rotinas_do_dia(p):
     return p.evaluate("() => ({ n: document.querySelectorAll('#sdRotinas .sd-rot').length, feitas: document.querySelectorAll('#sdRotinas .sd-rot.on').length })")
@@ -193,8 +197,6 @@ def main():
         if ONTEM in SEMANA_DIAS:
             ontem = next(t for t in ts if t['dia'] == ONTEM.isoformat())
             ok('zerado' in ontem['cls'] and ontem['pal'] == 'zerado', f'2. ontem, com tudo feito no dia: "zerado" ({ontem["pal"]})')
-            ok(p.evaluate("() => document.querySelectorAll('#sdDia .sd-dot.on').length") >= 1 and 'zerado' in p.text_content('#sdDia .sd-zerados'),
-               f'2. e o "Seu dia" conta o dia zerado ("{p.text_content("#sdDia .sd-zerados")}")')
         else:
             ok(True, '2. (ontem não é desta semana: sem a checagem do dia zerado)')
         outro = next(t for t in ts if t['dia'] != HOJE.isoformat())
@@ -210,10 +212,9 @@ def main():
         r = rotinas_do_dia(p)
         total, feitas = c['total'] + r['n'], c['feitas'] + r['feitas']
         pct = round(feitas / total * 100) if total else 0
-        ok(p.text_content('#sdDia .sd-anel-n') == f'{feitas} de {total}' and p.get_attribute('#sdDia .sd-anel', 'aria-valuenow') == str(pct),
-           f'3. o anel: {p.text_content("#sdDia .sd-anel-n")}, {p.get_attribute("#sdDia .sd-anel", "aria-valuenow")}% (esperado {feitas} de {total}, {pct}%)')
-        ok(p.text_content('#sdDia .sd-anel-d') == ('tarefas e rotinas feitas hoje' if r['n'] else 'tarefas feitas hoje'), f'3. "{p.text_content("#sdDia .sd-anel-d")}"')
-        ok(p.evaluate("() => document.querySelectorAll('#sdDia .sd-dot').length") == 5, '3. os 5 dias úteis da semana, pros dias zerados')
+        A = anel(p)
+        ok(A['txt'] == f'{feitas} de {total} feitas' and A['pct'] == pct and A['visivel'] == (feitas > 0), f'3. o anel em volta do dia: {A} (esperado {feitas} de {total}, {pct}%)')
+        ok(A['sr'] == A['dica'] == f'{feitas} de {total} feitas' + (', com as rotinas.' if r['n'] else '.'), f'3. e o que ele conta, pro leitor de tela e na dica ("{A["sr"]}")')
         if HOJE.weekday() < 5:
             ok(r['n'] == 2 and r['feitas'] == 1 and p.is_visible('#sdRotinas') and p.text_content('#sdRotinas .ag-cont') == '1 de 2',
                f'3. as rotinas do Samuel: 1 de 2 ({r})')
@@ -221,28 +222,24 @@ def main():
             ok(p.is_hidden('#sdRotinas'), '3. no fim de semana, sem rotina')
         atr = p.evaluate(CONTAR, ['Samuel', '', None, True])
         ok(atr['ids'] == ['sdK', 't10', 't11'], f'3. as atrasadas do Samuel no banco falso: as dele e a de "Ambos", sem a concluída e sem a da Thalia ({atr["ids"]})')
-        antiga = atr['prazos'][0]
-        dd = antiga[8:10] + '/' + antiga[5:7] + ('' if antiga[:4] == str(HOJE.year) else '/' + antiga[:4])
-        txt = ' '.join(p.inner_text('#sdAtras .sd-atras').split())
-        ok(txt.startswith(f'{atr["abertas"]} atrasadas suas desde {dd}') and txt.endswith('de todos os setores'), f'3. "{txt}" (3 atrasadas, desde {dd})')
-        lista = p.eval_on_selector_all('#sdAtras .sd-atr', 'xs => xs.map(x => x.dataset.sdtask)')
-        ok(lista == ['t11', 't10', 'sdK'], f'3. as 3 mais antigas primeiro ({lista})')
-        ok(XSS_A in p.inner_text('#sdAtras') and not p.query_selector('#agSeuDia img'), '3. o título com HTML como texto')
-        ok(p.text_content('#sdVerAtras') == 'Ver as 3', '3. e o "Ver as 3"')
-        p.click('#sdAtras [data-sdtask="t10"]')
+        ok(p.text_content('#fcAtras') == str(atr['abertas']) and p.text_content('#agAtras .ag-cont.atr') == str(atr['abertas']), f'3. na lista das atrasadas e em "Ficaram pra trás" ({p.text_content("#fcAtras")})')
+        p.click('#fcAtras')
+        p.wait_for_selector('#agFocoLimpar', timeout=4000)
+        lista = p.eval_on_selector_all('#agConteudo [data-bstask]', 'xs => xs.map(x => x.dataset.bstask)')
+        ok(sorted(lista) == atr['ids'], f'3. a lista abre com as mesmas ({lista})')
+        ok(p.is_visible('#agSeuDia') and p.is_visible('#agConteudo [data-revisar]'), '3. o painel segue à vista com a lista aberta, e o "Revisar com o assistente" está nela')
+        ok(XSS_A in p.inner_text('#agConteudo') and not p.query_selector('#agConteudo img, #agSeuDia img'), '3. o título com HTML como texto')
+        p.click('#agConteudo [data-bstask="t10"]')
         p.wait_for_selector('#detOverlay.is-open', timeout=4000)
         ok(p.input_value('#dTituloInp') == 'Renovar alvará', '3. clicar na atrasada abre o detalhe dela')
         p.click('#detClose')
-        p.click('#sdVerAtras')
-        p.wait_for_selector('#agFocoLimpar', timeout=4000)
-        ok('is-active' in (p.get_attribute('#agFoco [data-foco="atrasadas"]', 'class') or ''), '3. "Ver as 3" abre a lista das atrasadas')
         p.click('#agFocoLimpar')
-        p.wait_for_selector('#sdDia .sd-anel', timeout=4000)
+        p.wait_for_selector('.ag-dia-col', timeout=4000)
 
         print('4. Revisar com o assistente')
         p.wait_for_selector('.as-lancador', timeout=6000)
         p.evaluate("() => window.addEventListener('mr:revisar-atrasadas', e => { window.__pedido = { pessoa: e.detail.pessoa, atendido: e.detail.atendido }; })")
-        p.click('#sdRevisar')
+        p.click('#agAtras [data-revisar]')
         p.wait_for_selector('.as-cartao-revisao .as-cartao-cont', timeout=6000)
         ok(p.evaluate('() => window.__pedido') == {'pessoa': 'Samuel', 'atendido': True}, '4. o pedido vai pro assistente, que atende (pessoa: Samuel)')
         ok(p.is_visible('.as-painel'), '4. o painel do assistente abre')
@@ -255,7 +252,7 @@ def main():
         p.route('**/assets/js/assistente-escritorio.js', lambda r: r.abort())
         abrir_agenda(p, base)
         p.wait_for_timeout(600)
-        p.click('#sdRevisar')
+        p.click('#agAtras [data-revisar]')
         p.wait_for_selector('#agFocoLimpar', timeout=4000)
         ok('is-active' in (p.get_attribute('.fa-focus-card[data-foco="atrasadas"]', 'class') or ''), '4. sem o assistente, a Agenda abre a lista das atrasadas')
         ok(p.is_hidden('.as-painel') if p.query_selector('.as-painel') else True, '4. e o painel do assistente não abre')
@@ -267,17 +264,15 @@ def main():
         p.select_option('#fSetor', 'fiscal')
         p.wait_for_timeout(250)
         conferir_tira(p, 'Samuel', 'fiscal', '5. com o setor Fiscal, só as fiscais em cada dia')
-        ok(p.text_content('#sdDia .sd-anel-n') == '0 de 1' and p.text_content('#sdDia .sd-anel-d') == 'tarefas feitas hoje',
-           f'5. e o anel só com a fiscal de hoje, sem as rotinas dos outros setores ("{p.text_content("#sdDia .sd-anel-n")}")')
-        ok(' '.join(p.inner_text('#sdAtras .sd-atras').split()).startswith('3 atrasadas suas'), '5. as atrasadas da pessoa são todas as dela, de qualquer setor (as mesmas da revisão)')
+        A = anel(p)
+        ok(A['txt'] == '0 de 1 feita' and A['sr'] == '0 de 1 feita.' and A['pct'] == 0 and not A['visivel'], f'5. e o anel só com a fiscal de hoje, sem as rotinas dos outros setores ({A})')
         ok(' '.join(p.text_content('#agFrase').split()).endswith('Falta 1 tarefa hoje.'), f'5. a frase do alto com o filtro ("{p.text_content("#agFrase")}")')
         p.select_option('#fSetor', '')
         p.select_option('#fResp', 'Thalia')
         p.wait_for_timeout(250)
         conferir_tira(p, 'Thalia', '', '5. com a Thalia, as dela em cada dia')
-        txt = ' '.join(p.inner_text('#sdAtras .sd-atras').split())
-        ok(txt.startswith('1 atrasada da Thalia de '), f'5. "{txt}"')
-        p.click('#sdRevisar')
+        ok(p.text_content('#fcAtras') == '1', f'5. e a atrasada dela na lista ({p.text_content("#fcAtras")})')
+        p.click('#agAtras [data-revisar]')
         p.wait_for_selector('.as-cartao-revisao .as-cartao-cont', timeout=6000)
         cab = ' '.join(p.inner_text('.as-cartao-revisao .as-cartao-tit').split())
         ok(cab.startswith('Atrasadas de Thalia: 1'), f'5. a revisão é a da Thalia ("{cab}")')
@@ -286,8 +281,8 @@ def main():
         abrir_agenda(p, base)
         p.select_option('#fSetor', 'irpf')
         p.wait_for_selector('#agConteudo .ag-zerado', timeout=6000)
-        ok(p.text_content('#agConteudo .ag-zerado h2') == 'Dia zerado.' and p.text_content('#sdDia .sd-anel-n') == '1 de 1'
-           and p.get_attribute('#sdDia .sd-anel', 'aria-valuenow') == '100', f'5. com o IRPF tudo feito: "Dia zerado", e o anel cheio ({p.text_content("#sdDia .sd-anel-n")})')
+        A = anel(p)
+        ok(p.text_content('#agConteudo .ag-zerado h2') == 'Dia zerado.' and A['txt'] == '1 de 1 feita' and A['pct'] == 100 and A['visivel'], f'5. com o IRPF tudo feito: "Dia zerado", e o anel cheio ({A})')
         hoje_t = next(t for t in tira(p) if t['dia'] == HOJE.isoformat())
         ok('zerado' in hoje_t['cls'] and hoje_t['pal'] == 'zerado', '5. e o dia de hoje "zerado" na tira')
         ok(' '.join(p.text_content('#agFrase').split()).startswith(oi + ' Dia zerado.'), f'5. a frase do alto: "{" ".join(p.text_content("#agFrase").split())}"')
@@ -316,7 +311,7 @@ def main():
         abrir_agenda(p, base)
         links = p.eval_on_selector_all('#sdNoticias .sd-nt', 'xs => xs.map(x => x.getAttribute("href"))')
         ok(links == ['noticias.html?n=na1', 'noticias.html?n=na4'], f'6. a Vitória: só as do DP ({links})')
-        ok(p.input_value('#fResp') == 'Vitória' and p.inner_text('#sdAtras .sd-atras').strip() == 'Nenhuma atrasada sua.', f'6. e as atrasadas dela: "{p.inner_text("#sdAtras .sd-atras").strip()}"')
+        ok(p.input_value('#fResp') == 'Vitória' and p.is_hidden('#agFoco [data-foco="atrasadas"]') and not p.query_selector('#agAtras'), '6. e, sem nenhuma atrasada dela, nem a lista nem "Ficaram pra trás"')
         p.close()
         p = nova_pagina(b, email='contabil@macedoereis.com.br')
         abrir_agenda(p, base)
@@ -334,10 +329,10 @@ def main():
                 return [...c.children].some(f => { const q = f.getBoundingClientRect(); return q.top < r.bottom && (q.right > r.right + 0.5 || f.scrollWidth > f.clientWidth + 0.5); }); }).length;
               const rotCel = document.querySelector('.ag-rot-cel');
               return { depois: sd.top >= col.bottom - 1, largura: document.documentElement.scrollWidth, vw: window.innerWidth,
-                       fixa: document.getElementById('agSeuDia').classList.contains('sd-fixa'), ultimo: Math.max(...wk.map(r => r.right)), corte,
+                       painel: document.querySelector('main.ag').classList.contains('ag-painel'), ultimo: Math.max(...wk.map(r => r.right)), corte,
                        rotCel: !!rotCel && getComputedStyle(rotCel).display !== 'none', sdRot: getComputedStyle(document.getElementById('sdRotinas')).display === 'none',
                        acoes: [...document.querySelectorAll('.ag-dia-col .ag-acoes')].every(a => getComputedStyle(a).display === 'none') }; }""")
-            ok(m['depois'] and not m['fixa'], f'7. {largura} px: a coluna vem depois da lista (e não fica presa na tela)')
+            ok(m['depois'] and not m['painel'], f'7. {largura} px: o "Seu dia" vem depois da lista (sem o painel da tela larga)')
             ok(m['largura'] <= m['vw'], f'7. {largura} px: nada passa da largura da tela ({m["largura"]} de {m["vw"]} px)')
             ok(m['ultimo'] <= m['vw'] and m['corte'] == 0, f'7. {largura} px: os dias da semana cabem, sem palavra cortada (o último termina em {m["ultimo"]:.0f}; {m["corte"]} cortadas)')
             if HOJE.weekday() < 5:

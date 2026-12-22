@@ -164,13 +164,23 @@ def main():
         p.wait_for_selector('#ntTitulo', state='visible', timeout=5000)
         ok(True, 'o "Nova tarefa" abre o formulário')
         p.goto(base + 'agenda.html'); vazio(p, '#agConteudo')
+        ok(p.is_hidden('#agFoco [data-foco="atrasadas"]') and p.is_hidden('#agFoco [data-foco="hoje"]') and p.is_visible('#agFoco [data-foco="mes"]'),
+           'sem nenhuma atrasada e sem nada vencendo hoje, as duas listas não aparecem no alto')
+        # a que esvazia com a lista aberta: a última atrasada concluída por outra pessoa (o evento do assistente relê)
+        p.evaluate("""() => { window.__mockDb.tarefas.push({ id: 'vzA', titulo: 'Conferir o ponto (teste)', setor: 'dp', responsavel: 'Vitória', prazo: '2026-12-10', status: 'pendente', prioridade: 'media',
+          cliente_id: null, clientes: null, proposta_id: null, hora: null, transicao_id: null, posicao: 10, concluida_em: null, concluida_por: null });
+          window.dispatchEvent(new CustomEvent('mr:tarefas-mudaram')); }""")
+        p.wait_for_selector('#agFoco [data-foco="atrasadas"]', timeout=6000)
         p.click('#agFoco [data-foco="atrasadas"]')
+        p.wait_for_selector('#agConteudo [data-bstask="vzA"]', timeout=6000)
+        p.evaluate("""() => { const t = window.__mockDb.tarefas.find(x => x.id === 'vzA'); t.status = 'concluida'; t.concluida_em = new Date().toISOString(); t.concluida_por = 'rh@macedoereis.com.br';
+          window.dispatchEvent(new CustomEvent('mr:tarefas-mudaram')); }""")
         p.wait_for_function("() => document.querySelector('#agConteudo .vazio-caixa')?.textContent.includes('atrasada')", timeout=6000)
         v = vazio(p, '#agConteudo')
         ok(v and v['tipo'] == 'feito' and v['titulo'] == 'Nenhuma atrasada sua' and v['texto'] == 'Tudo o que venceu está feito.' and v['botoes'] == ['Voltar ao dia'], f'as atrasadas dela ({v})')
         p.click('#agConteudo [data-vazio="voltar-ao-dia"]')
         v = vazio(p, '#agConteudo')
-        ok(v and v['tipo'] == 'livre' and p.get_attribute('#agFoco [data-foco="atrasadas"]', 'aria-pressed') == 'false', 'o "Voltar ao dia" volta ao dia livre')
+        ok(v and v['tipo'] == 'livre' and p.is_hidden('#agFoco [data-foco="atrasadas"]'), 'o "Voltar ao dia" volta ao dia livre, e a lista em zero sai do alto')
         p.close()
 
         print('5. A Agenda da Adaini, com o filtro no Fiscal')
@@ -191,8 +201,10 @@ def main():
         p = pagina(SAMUEL)
         p.goto(base + 'agenda.html')
         p.wait_for_selector('#agConteudo .ag-sec, #agConteudo .vazio-caixa, #agConteudo .ag-zerado', timeout=8000)
-        p.select_option('#fResp', 'Thalia')
+        p.select_option('#fResp', '')   # as dele não têm nenhuma: a lista (que em zero não aparece) abre com as de todos
         p.click('#agFoco [data-foco="atrasadas"]')
+        p.wait_for_selector('#agConteudo [data-bstask]', timeout=6000)
+        p.select_option('#fResp', 'Thalia')
         v = vazio(p, '#agConteudo')
         ok(v and v['tipo'] == 'filtro' and v['titulo'] == 'Nenhuma atrasada' and v['texto'] == 'Com o responsável Thalia.', f'as atrasadas da Thalia: o filtro dito ({v})')
         ok(v and v['botoes'] == ['Limpar os filtros', 'Voltar ao dia'] and v['principal'] == 'Limpar os filtros', f'o limpar primeiro ({v and v["botoes"]})')

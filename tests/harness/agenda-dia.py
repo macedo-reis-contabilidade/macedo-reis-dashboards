@@ -86,7 +86,7 @@ def nova_pagina(b, zerar=False, largura=1600, altura=1100):
 
 def abrir_agenda(p, base):
     p.goto(base + 'agenda.html')
-    p.wait_for_selector('#sdDia .sd-anel', timeout=8000)
+    p.wait_for_selector('#agSeuDia', timeout=8000)
 
 def tarefa(p, id):
     return p.evaluate("id => { const t = window.__mockDb.tarefas.find(x => x.id === id); return t ? { status: t.status, prazo: t.prazo, prioridade: t.prioridade, descricao: t.descricao || '', concluida_por: t.concluida_por } : null; }", id)
@@ -228,7 +228,7 @@ def main():
         except Exception: pass
         ok(p.evaluate("() => localStorage.getItem('mr_agenda_semprazo')") == '1', '7. aberto, e a escolha fica no navegador')
         p.reload()
-        p.wait_for_selector('#sdDia .sd-anel', timeout=8000)
+        p.wait_for_selector('#agSeuDia', timeout=8000)
         ok(p.is_visible('#agFeitoLista [data-taskid="t9"]') and p.evaluate("() => document.querySelector('#agSemPrazo details').open"), '7. recarregada a tela, os dois seguem abertos')
 
         print('8. Abrir e o texto de fora')

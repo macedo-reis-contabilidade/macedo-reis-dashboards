@@ -152,7 +152,7 @@ def main():
         print('3. A última atrasada')
         p = pagina(atrasada=True)
         agenda(p)
-        ok(p.evaluate("() => /1 atrasada sua/.test(document.getElementById('sdAtras').textContent)"), 'a Thalia tem 1 atrasada')
+        ok(p.text_content('#fcAtras') == '1', 'a Thalia tem 1 atrasada')
         p.click('#agSemana [data-sddia="2026-12-16"]')
         concluir(p, 'plAtr')
         p.wait_for_function("() => window.__eventos.length > 0", timeout=6000)

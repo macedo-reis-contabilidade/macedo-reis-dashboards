@@ -68,7 +68,7 @@ def main():
 
         # 1. Nova tarefa
         p.goto(base + 'agenda.html'); p.wait_for_selector('.ag-card[data-taskid="fat1"]', timeout=8000)
-        p.click('#btnNovaAv'); p.wait_for_selector('#ntTitulo', state='visible', timeout=5000)
+        p.click('#agAnotarDet'); p.wait_for_selector('#ntTitulo', state='visible', timeout=5000)
         p.fill('#ntTitulo', 'Serviço avulso sem empresa'); p.check('#ntFat')
         dialogos.clear(); p.click('#ntSalvar'); p.wait_for_timeout(500)
         criadas = p.evaluate("() => window.__mockDb.tarefas.filter(t => t.titulo === 'Serviço avulso sem empresa').length")

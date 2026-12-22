@@ -108,7 +108,7 @@ def main():
 
             p = abrir(b, base, tema, 'agenda.html', erros)
             p.wait_for_timeout(1800)
-            p.click('#btnNovaAv'); p.wait_for_timeout(500)
+            p.click('#agAnotarDet'); p.wait_for_timeout(500)
             ok(aberta(p, '#ntOverlay', 'is-open'), '8. "Nova tarefa" abriu')
             p.keyboard.press('Escape'); p.wait_for_timeout(400)
             ok(not aberta(p, '#ntOverlay', 'is-open'), '8. Esc fechou')

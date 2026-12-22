@@ -105,7 +105,7 @@ def main():
         ok(utc == AMANHA_UTC and local == '30/09/2026', f'0. o UTC já está em {utc} e o calendário local em {local} — é a hora do erro')
 
         print('[agenda.html] + Tarefa (nova-tarefa.js)')
-        p.click('#btnNovaAv'); p.wait_for_timeout(600)
+        p.click('#agAnotarDet'); p.wait_for_timeout(600)
         ok(p.input_value('#ntPrazo') == HOJE, f'3. a tarefa nova abre com prazo {p.input_value("#ntPrazo")}')
         p.fill('#ntTitulo', 'TESTE PRAZO DE HOJE (DATA LOCAL)'); p.click('#ntSalvar'); p.wait_for_timeout(800)
         nova = [t for t in inseridos(p, 'tarefas') if t.get('titulo') == 'TESTE PRAZO DE HOJE (DATA LOCAL)']
