@@ -67,9 +67,9 @@ console.log('\nAs Tarefas de cada setor:');
   v = V({ periodo: 'hoje', status: 'concluida', resp: 'Adaini', proximo: null, fem: false, item: 'processo' });
   chk('os dois filtros juntos, no processo', v.texto === 'Com o responsável Adaini e só os concluídos.' && v.titulo === 'Nada que vence hoje foi concluído', v);
 
-  v = V({ busca: '  Esmero  ', proximo: 'todas' });
-  chk('a busca sem nada no mês, com resultado em outros períodos: "Buscar em todas" primeiro', v.tipo === 'busca' && v.titulo === 'Nada com "Esmero"' && v.texto === 'A busca olha só este mês.' && acoes(v).join() === 'periodo:todas,limpar-busca' && rotulos(v)[0] === 'Buscar em todas' && principal(v) === 'periodo:todas', v);
-  v = V({ busca: 'Esmero', periodo: 'todas', proximo: null, resp: 'Thalia' });
+  v = V({ busca: '  Padaria  ', proximo: 'todas' });
+  chk('a busca sem nada no mês, com resultado em outros períodos: "Buscar em todas" primeiro', v.tipo === 'busca' && v.titulo === 'Nada com "Padaria"' && v.texto === 'A busca olha só este mês.' && acoes(v).join() === 'periodo:todas,limpar-busca' && rotulos(v)[0] === 'Buscar em todas' && principal(v) === 'periodo:todas', v);
+  v = V({ busca: 'Padaria', periodo: 'todas', proximo: null, resp: 'Thalia' });
   chk('a busca em "Todas" sem nada: o que ela olha, o filtro e os dois botões', v.texto === 'A busca olha o título, a empresa e o responsável. Com o responsável Thalia.' && acoes(v).join() === 'limpar-busca,limpar-filtros' && principal(v) === 'limpar-busca', v);
   v = V({ busca: 'x'.repeat(80), periodo: 'atrasadas' });
   chk('o termo comprido sai cortado em 40 letras; nas atrasadas, "olha só as atrasadas"', v.titulo === 'Nada com "' + 'x'.repeat(39) + '…"' && v.texto === 'A busca olha só as atrasadas.', v.titulo);

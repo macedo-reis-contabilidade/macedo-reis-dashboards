@@ -337,9 +337,9 @@ console.log('A mensagem que vira tarefa (20/12/2026):');
   chk('a mensagem dos outros pra mim: a tarefa é minha, no setor da tela (o meu não tem um só)', t1.responsavel === 'Samuel' && t1.setor === 'financeiro', JSON.stringify(t1));
   chk('a descrição: de quem, de onde e quando, e a mensagem inteira', t1.descricao === 'Mensagem de Thalia no chat, em 22/12/2026 às 15h03:\nVer a guia do DAS da padaria até sexta?', t1.descricao);
   // a minha mensagem pra Thalia: é o pedido que eu fiz a ela
-  const t2 = tarefaDaMensagem(M({ autor: EU, texto: 'conferir a SEDIF da Josoé\nsegue o link da planilha' }), { conversa: direta, eu: EU, hoje: HOJE });
-  chk('a minha mensagem numa conversa a dois: a tarefa é do outro, no setor dele, sem prazo (fica o de hoje)', t2.responsavel === 'Thalia' && t2.setor === 'fiscal' && t2.prazo === null && t2.titulo === 'Conferir a SEDIF da Josoé', JSON.stringify(t2));
-  chk('a descrição leva todas as linhas', t2.descricao.endsWith('conferir a SEDIF da Josoé\nsegue o link da planilha') && t2.descricao.startsWith('Mensagem de Samuel no chat, na conversa com Thalia'), t2.descricao);
+  const t2 = tarefaDaMensagem(M({ autor: EU, texto: 'conferir a SEDIF da padaria\nsegue o link da planilha' }), { conversa: direta, eu: EU, hoje: HOJE });
+  chk('a minha mensagem numa conversa a dois: a tarefa é do outro, no setor dele, sem prazo (fica o de hoje)', t2.responsavel === 'Thalia' && t2.setor === 'fiscal' && t2.prazo === null && t2.titulo === 'Conferir a SEDIF da padaria', JSON.stringify(t2));
+  chk('a descrição leva todas as linhas', t2.descricao.endsWith('conferir a SEDIF da padaria\nsegue o link da planilha') && t2.descricao.startsWith('Mensagem de Samuel no chat, na conversa com Thalia'), t2.descricao);
   // num grupo, a minha mensagem é minha; e o grupo pelo nome
   const t3 = tarefaDaMensagem(M({ autor: EU, texto: 'Pedir os extratos de novembro' }), { conversa: grupo, eu: EU, hoje: HOJE });
   chk('num grupo, a minha mensagem fica comigo, e a descrição diz o grupo', t3.responsavel === 'Samuel' && t3.descricao.startsWith('Mensagem de Samuel no chat, no grupo Fiscal e DP, em'), JSON.stringify(t3));

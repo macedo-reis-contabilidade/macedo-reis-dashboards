@@ -95,13 +95,13 @@ def main():
         antes, tecla = det(), p.is_visible('.ag-anotar-tecla')
         p.click('#agAnotarTxt')
         ok(tecla and not p.is_visible('.ag-anotar-tecla') and det() == antes, f'1. com o foco na linha, o N some e o Detalhes não sai do lugar ({antes}, {det()})')
-        p.keyboard.type('Ligar pro contador da Esmero (teste)')
+        p.keyboard.type('Ligar pro contador da padaria (teste)')
         ok(p.is_visible('#agAnotarOk'), '1. com texto, o botão Anotar')
 
         print('2. O Enter grava')
         p.keyboard.press('Enter')
         t = esperar_toast('Anotada')
-        a = anotadas('Ligar pro contador da Esmero (teste)')
+        a = anotadas('Ligar pro contador da padaria (teste)')
         ok(t == 'Anotada pra hoje.' and p.is_visible('#agToastDesf'), f'2. o aviso, com o "Desfazer" ("{t}")')
         ok(len(a) == 1 and a[0]['prazo'] == '2026-12-22' and a[0]['responsavel'] == 'Samuel' and a[0]['setor'] == 'geral'
            and a[0]['prioridade'] == 'media' and a[0]['status'] == 'pendente', f'2. a tarefa: hoje, de quem entrou, geral, média, pendente ({a})')
@@ -113,7 +113,7 @@ def main():
         ok(p.input_value('#agAnotarTxt') == '' and focado(), '2. o campo vazio e com o foco, pra anotar a próxima')
         p.click('#agToastDesf')
         t = esperar_toast('Tirei')
-        ok(t == 'Tirei a tarefa anotada.' and not anotadas('Ligar pro contador da Esmero (teste)'), f'2. "Desfazer" tira a tarefa ("{t}")')
+        ok(t == 'Tirei a tarefa anotada.' and not anotadas('Ligar pro contador da padaria (teste)'), f'2. "Desfazer" tira a tarefa ("{t}")')
         ok(not p.query_selector(f'[data-taskid="{nid}"]'), '2. e ela sai da lista')
 
         print('3. O texto e o foco ficam quando a lista se redesenha')

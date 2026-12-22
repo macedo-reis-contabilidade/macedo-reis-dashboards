@@ -1,5 +1,5 @@
 """
-Teste do vínculo desligado nas Obrigações (20/10/2026, caso da Pizzaria Arsenal no DEISS: o vínculo existia desligado,
+Teste do vínculo desligado nas Obrigações (20/10/2026, caso de uma pizzaria no DEISS: o vínculo existia desligado,
 não gerava tarefa, e o "+ Vincular cliente" dizia "já vinculado") — sem login e sem banco (mesmo mock do conferir.py).
 
     python tests/harness/obrigacoes-religar.py

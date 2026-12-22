@@ -1656,7 +1656,7 @@ function cartaoVigia({ raiz, estado, salvar, ajuda, anunciar }) {
     const tipo = h('select', { 'aria-label': 'Tipo do contrato' }, h('option', { value: 'mensal', text: 'Honorários mensais' }), h('option', { value: 'mei', text: 'MEI - contratos' }));
     tipo.value = s.tipo === 'mei' ? 'mei' : 'mensal';
     const resumo = h('div', { class: 'as-cartao-sub' });
-    // o dia diferente do da base de boletos: o boleto e a venda do Conta Azul venceriam em dias diferentes (o caso da Perin,
+    // o dia diferente do da base de boletos: o boleto e a venda do Conta Azul venceriam em dias diferentes (aconteceu com uma,
     // criada no dia 10 com a base no 15, em 01/11/2026)
     const diaDaBase = s.de && s.de.dia === 'base' ? Number(s.dia) : null;
     const avisoDia = h('div', { class: 'as-cartao-aviso', hidden: true });

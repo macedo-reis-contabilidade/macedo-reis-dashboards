@@ -54,29 +54,29 @@ console.log('A pessoa do Conta Azul de cada empresa:');
 const CLI = [
   { id: 'c-agro', nome_principal: 'AGRO DO TESTE LTDA', nome_fantasia: 'AGRO DO TESTE', documento: '11111111000191' },
   { id: 'c-tav', nome_principal: 'C. JOSE DA SILVA LTDA', nome_fantasia: 'LOJA VIRTUAL TESTE', documento: '22222222000191' },
-  { id: 'c-claudio', nome_principal: 'CLAUDIO PEREIRA DA SILVA', nome_fantasia: null, documento: '12345678901' },
+  { id: 'c-otavio', nome_principal: 'OTAVIO DE TESTE DA SILVA', nome_fantasia: null, documento: '12345678901' },
   { id: 'c-rede1', nome_principal: 'REDE MOVEIS TESTE LTDA', nome_fantasia: 'MOVEIS TESTE', documento: '33333333000191' },
   { id: 'c-rede2', nome_principal: 'OUTRA EMPRESA LTDA', nome_fantasia: 'MOVEIS TESTE', documento: '44444444000191' },
   { id: 'c-matriz', nome_principal: 'PADARIA SOL TESTE LTDA', nome_fantasia: null, documento: '55555555000191' },
   { id: 'c-filial', nome_principal: 'PADARIA SOL TESTE LTDA', nome_fantasia: 'PADARIA SOL TESTE FILIAL', documento: '55555555000272' },
-  { id: 'c-dj', nome_principal: 'DJ INSTALACOES DE TESTE LTDA', nome_fantasia: null, documento: '66666666000191' },
+  { id: 'c-rb', nome_principal: 'RB INSTALACOES DE TESTE LTDA', nome_fantasia: null, documento: '66666666000191' },
   { id: 'c-sem', nome_principal: 'NINGUEM TESTE LTDA', nome_fantasia: null, documento: '77777777000191' },
 ];
 const PES = mensalidadesDoContaAzul([
   P('a1', 'pa', 'AGRO DO TESTE', 700, '2026-11-27', '2026-10-31'),
   P('t1', 'pt', 'CLEBER JOSE DA SILVA', 590, '2026-12-10', '2026-11-30'),          // a da loja virtual, ligada pelo documento
-  P('t2', 'pc', 'CLAUDIO - MARIA DA SILVA', 46.69, '2026-12-15', '2026-11-30'),   // a do Claudio: o nome da loja também bateria
+  P('t2', 'pc', 'OTAVIO - MARIA DA SILVA', 46.69, '2026-12-15', '2026-11-30'),   // a do Otavio: o nome da loja também bateria
   P('r1', 'pr1', 'MOVEIS TESTE MATRIZ', 620, '2026-12-25', '2026-11-30'),
   P('r2', 'pr2', 'MOVEIS TESTE FILIAL 1', 620, '2026-12-25', '2026-11-30'),
   P('s1', 'ps', 'PADARIA SOL TESTE', 480, '2026-12-10', '2026-11-30'),
-  P('d1', 'pd', 'DJ INST. ELETRICA - JOAO', 550, '2026-12-10', '2026-11-30'),     // o nome não bate: só pelo documento
+  P('d1', 'pd', 'RB INST. ELETRICA - JOAO', 550, '2026-12-10', '2026-11-30'),     // o nome não bate: só pelo documento
   P('o1', 'po', 'NINGUEM TESTE', 999, '2026-12-10', '2026-11-30'),               // a pessoa que o documento deu a outra empresa
 ]);
-const LIG = [{ cliente_id: 'c-tav', ca_cliente_id: 'pt' }, { cliente_id: 'c-dj', ca_cliente_id: 'pd' }, { cliente_id: 'c-fora', ca_cliente_id: 'po' }];
+const LIG = [{ cliente_id: 'c-tav', ca_cliente_id: 'pt' }, { cliente_id: 'c-rb', ca_cliente_id: 'pd' }, { cliente_id: 'c-fora', ca_cliente_id: 'po' }];
 const pe = pessoasDasEmpresas(CLI, PES, LIG);
-chk('pelo documento do adicional anual, mesmo com o nome que não bate', pe.get('c-dj') === 'pd' && pe.get('c-tav') === 'pt');
+chk('pelo documento do adicional anual, mesmo com o nome que não bate', pe.get('c-rb') === 'pd' && pe.get('c-tav') === 'pt');
 chk('pelo nome, quando ele casa com uma pessoa só', pe.get('c-agro') === 'pa');
-chk('a pessoa que o documento já deu a outra empresa não entra pelo nome (o Claudio fica com a dele, sem a loja disputar)', pe.get('c-claudio') === 'pc');
+chk('a pessoa que o documento já deu a outra empresa não entra pelo nome (o Otavio fica com a dele, sem a loja disputar)', pe.get('c-otavio') === 'pc');
 chk('o nome que casa com mais de uma pessoa fica sem (o grupo com várias lojas no Conta Azul)', !pe.has('c-rede1') && !pe.has('c-rede2'));
 chk('a matriz e a filial, pela raiz do CNPJ, contam como uma empresa', pe.get('c-matriz') === 'ps' && pe.get('c-filial') === 'ps');
 chk('a pessoa ligada a uma empresa de fora da lista também não entra pelo nome', !pe.has('c-sem'));

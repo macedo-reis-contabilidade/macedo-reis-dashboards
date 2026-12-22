@@ -14,7 +14,7 @@
 // 1ª parcela do 13º já pagos (descontados), e o valor por extenso.
 // Quem recebe por mês: a hora é o salário ÷ as horas do mês comercial (220 com 44 por semana) e o salário do mês sai
 // pelos dias (÷ 30; o mês inteiro conta 30).
-// A insalubridade (05/11/2026, pedido do Samuel pros frios da Esmero): o grau fica no cadastro do funcionário (10, 20 ou
+// A insalubridade (05/11/2026, pedido do Samuel): o grau fica no cadastro do funcionário (10, 20 ou
 // 40% do salário mínimo — CLT, art. 192) e o recibo guarda a sua cópia, como o valor e as horas por semana. A linha
 // "Insalubridade 20%" vem sozinha no recibo do mês e na rescisão, pelos dias do período (÷ 30; o mês inteiro conta 30). A
 // hora das extras e das faltas leva o adicional (o salário mais o adicional do mês ÷ as horas do mês comercial — OJ 47 da

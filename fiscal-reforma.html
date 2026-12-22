@@ -1046,7 +1046,7 @@
         if (fRec && (recDoCaso.get(c.id) || {}).acao !== fRec) return false;
         if (busca) {
           const cli = clientesMap[c.cliente_id] || {};
-          // razão, fantasia, CNPJ e CNAE; sem acento e sem pontuação ("jovenil", "p s f da silva", "04740303")
+          // razão, fantasia, CNPJ e CNAE; sem acento e sem pontuação ("padaria", "a b c da silva", "12345678")
           const sem = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
           const alvo = sem((cli.nome_principal || '') + ' ' + (cli.nome_fantasia || '') + ' ' + normalizarDocumento(cli.documento) + ' ' + (c.cnae_base || ''));
           const b = sem(busca);

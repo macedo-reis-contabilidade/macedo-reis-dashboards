@@ -1845,7 +1845,7 @@ console.log('Os honorários de cada contabilidade, pelo Conta Azul (07/12/2026):
   chk('o nome pra comparar: sem acento, pontuação, LTDA, ME, EPP, S/A e o CNPJ ou o CPF na frente ou no fim',
     nomeParaComparar('12.345.678 Fulano da Silva') === 'FULANO DA SILVA' && nomeParaComparar('Padaria do João Ltda - ME') === 'PADARIA DO JOAO'
     && nomeParaComparar('ACME S/A') === 'ACME' && nomeParaComparar('Acme S.A.') === 'ACME' && nomeParaComparar('Silva & Silva Ltda') === 'SILVA E SILVA'
-    && nomeParaComparar('JOAO DA SILVA 123.456.789-00') === 'JOAO DA SILVA' && nomeParaComparar('Odete H. Willens (Lucas)') === 'ODETE H WILLENS LUCAS');
+    && nomeParaComparar('JOAO DA SILVA 123.456.789-00') === 'JOAO DA SILVA' && nomeParaComparar('Fulana H. de Teste (Beltrano)') === 'FULANA H DE TESTE BELTRANO');
   chk('o número curto do nome fica (não é documento)', nomeParaComparar('3 Irmãos Comércio') === '3 IRMAOS COMERCIO'
     && nomeParaComparar('Auto Peças 2000') === 'AUTO PECAS 2000' && nomeParaComparar('') === '' && nomeParaComparar(null) === '');
   chk('o tipo pela categoria; o desconto incondicional não decide; a de fora é "outro"',

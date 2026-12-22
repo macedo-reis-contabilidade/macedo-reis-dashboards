@@ -104,7 +104,7 @@ function lerData(linha, hoje) {
 // → [{ linha, data, hora_inicio, hora_fim, problema, escrito? }]: problema é null (entra), 'sem_data' (a linha sem data,
 // fica de fora sem aviso), 'invalida', 'passou', 'repetida' (no que foi colado ou numa sessão que já existe) ou 'horario'
 // (o fim antes do começo). `existentes`: as datas das sessões que não foram canceladas.
-// O ano que não virou (a agenda da Verde Louro, 25/11/2026: dezembro de 2026 e, depois, "12/01/2026"): a data que já
+// O ano que não virou (25/11/2026, a agenda de uma das primeiras: dezembro de 2026 e, depois, "12/01/2026"): a data que já
 // passou, logo depois de uma data mais nova na lista, entra no ano seguinte quando assim ela segue a ordem — `escrito`
 // guarda a data como estava, pra a prévia dizer. A primeira da lista não tem com o que comparar e fica "já passou".
 export function lerDatas(texto, { hoje = null, existentes = [] } = {}) {

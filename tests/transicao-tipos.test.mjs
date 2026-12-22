@@ -24,33 +24,33 @@ chk('o MEI virando ME conta como a entrada: dia X de 90 e a previsão de conclus
 chk('juntar com vírgula e "e"', juntar(['a']) === 'a' && juntar(['a', 'b']) === 'a e b' && juntar(['a', 'b', 'c']) === 'a, b e c' && juntar([]) === '' && juntar(null) === '');
 
 console.log('\nA contagem da entrada (dia X de 90):');
-const ARSENAL = { tipo: 'entrada', inicio: '2026-07-28', previsao_fim: '2026-10-26', status: 'em_andamento' };
+const CHEGANDO = { tipo: 'entrada', inicio: '2026-07-28', previsao_fim: '2026-10-26', status: 'em_andamento' };
 let p = prazoDaTransicao({ tipo: 'entrada', inicio: '2026-09-30', previsao_fim: '2026-12-29', status: 'em_andamento' }, '2026-11-12');
 chk('no prazo: "dia 44 de 90", sem alerta', p.cartao === 'dia 44 de 90' && p.grande === 'Dia 44' && p.pequeno === 'de 90' && p.linha === 'previsão de conclusão: 29/12/2026' && !p.alerta, p);
-p = prazoDaTransicao(ARSENAL, '2026-11-12');
+p = prazoDaTransicao(CHEGANDO, '2026-11-12');
 chk('passou da previsão: o dia e quanto passou, com alerta', p.cartao === 'dia 108 de 90 · 17 dias além da previsão' && p.linha === 'a previsão era 26/10/2026 · passou 17 dias' && p.alerta && p.passou, p.cartao);
-p = prazoDaTransicao({ ...ARSENAL, previsao_fim: '2026-11-11' }, '2026-11-12');
+p = prazoDaTransicao({ ...CHEGANDO, previsao_fim: '2026-11-11' }, '2026-11-12');
 chk('um dia além: no singular', p.cartao.endsWith('· 1 dia além da previsão'), p.cartao);
 p = prazoDaTransicao({ tipo: 'entrada', inicio: '2026-11-12', previsao_fim: null, status: 'em_andamento' }, '2026-11-12');
 chk('sem previsão gravada: a do tipo (90 dias)', p.cartao === 'dia 1 de 90' && p.fim === '2027-02-10', p);
 p = prazoDaTransicao({ tipo: 'entrada', inicio: '2026-11-20', previsao_fim: '2027-02-18', status: 'em_andamento' }, '2026-11-12');
 chk('o início no futuro: dia 1', p.dia === 1 && p.cartao === 'dia 1 de 90', p.cartao);
-p = prazoDaTransicao({ ...ARSENAL, status: 'concluida', concluida_em: '2026-11-05T14:00:00Z' }, '2026-11-12');
+p = prazoDaTransicao({ ...CHEGANDO, status: 'concluida', concluida_em: '2026-11-05T14:00:00Z' }, '2026-11-12');
 chk('concluída: a bandeira e o dia', p.concluida && p.cartao === '🏁 concluída em 05/11' && p.grande === '🏁' && p.linha === 'concluída em 05/11/2026' && !p.alerta && !p.passou, p);
 
 console.log('\nA contagem da saída (o fim do aviso):');
-const JGS = { tipo: 'saida', inicio: '2026-11-01', previsao_fim: '2026-12-01', status: 'em_andamento' };
-p = prazoDaTransicao(JGS, '2026-11-12');
+const SAINDO = { tipo: 'saida', inicio: '2026-11-01', previsao_fim: '2026-12-01', status: 'em_andamento' };
+p = prazoDaTransicao(SAINDO, '2026-11-12');
 chk('faltam 19 dias pro fim do aviso', p.saida && p.cartao === 'aviso até 01/12 · faltam 19 dias' && p.grande === 'Faltam 19 dias' && p.pequeno === '' && p.linha === 'pro fim do aviso, em 01/12/2026' && !p.alerta, p);
-p = prazoDaTransicao(JGS, '2026-11-30');
+p = prazoDaTransicao(SAINDO, '2026-11-30');
 chk('falta 1 dia, no singular', p.cartao === 'aviso até 01/12 · falta 1 dia' && p.grande === 'Falta 1 dia', p.cartao);
-p = prazoDaTransicao(JGS, '2026-12-01');
+p = prazoDaTransicao(SAINDO, '2026-12-01');
 chk('termina hoje, com alerta', p.cartao === 'o aviso termina hoje' && p.grande === 'Termina hoje' && p.alerta, p);
-p = prazoDaTransicao(JGS, '2026-12-04');
+p = prazoDaTransicao(SAINDO, '2026-12-04');
 chk('terminou: há quantos dias, com alerta', p.cartao === 'o aviso terminou em 01/12' && p.grande === 'Aviso terminou' && p.linha === 'em 01/12/2026, há 3 dias' && p.alerta && p.passou, p);
 p = prazoDaTransicao({ tipo: 'saida', inicio: '2026-11-01', previsao_fim: null, status: 'em_andamento' }, '2026-11-12');
 chk('sem previsão gravada: os 30 dias do aviso', p.fim === '2026-12-01' && p.total === 30, p);
-p = prazoDaTransicao({ ...JGS, previsao_fim: '2027-01-30' }, '2026-11-12');
+p = prazoDaTransicao({ ...SAINDO, previsao_fim: '2027-01-30' }, '2026-11-12');
 chk('a previsão gravada vale (a que a ficha mudou no Editar)', p.fim === '2027-01-30' && p.cartao === 'aviso até 30/01 · faltam 79 dias', p.cartao);
 
 console.log('\nAs etapas da saída:');

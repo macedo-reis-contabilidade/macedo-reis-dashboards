@@ -835,7 +835,7 @@ async function addEmpresa(id){
   const comp=$('comp').value;
   let cfg=configMap[id];
   // empresa sem configuração de cobrança: registrar na base agora — senão o
-  // "Gerar mês" seguinte a ignora (foi o que aconteceu com Arsenal, Massa e Mirelle em ago/2026)
+  // "Gerar mês" seguinte a ignora (foi o que aconteceu com três empresas em ago/2026)
   if(!cfg){
     const { data: c, error } = await supabase.from('cobrancas_config')
       .insert({ cliente_id:id, valor_base:0, dia_vencimento:10, canal:'whatsapp', contato_envio:'', destino:'', responsavel:'', ativo:true })

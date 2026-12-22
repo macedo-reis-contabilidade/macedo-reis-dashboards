@@ -1,5 +1,5 @@
 """
-Teste da empresa em transição nas Obrigações fiscais (18/11/2026, pedido do Samuel: a Esmero, em transição, não
+Teste da empresa em transição nas Obrigações fiscais (18/11/2026, pedido do Samuel: uma empresa em transição não
 aparecia no "+ Vincular cliente" do PGDAS — a lista só trazia as empresas com o status "ativo") — sem login e sem banco
 (mesmo mock do conferir.py, com o filtro das empresas ligado: window.__mockFiltrarClientes).
 

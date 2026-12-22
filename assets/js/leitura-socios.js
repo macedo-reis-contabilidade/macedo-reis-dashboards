@@ -2,7 +2,7 @@
 // MACEDO & REIS — Os sócios que a leitura do contrato traz (21/10/2026)
 // A leitura (Edge Function extract-document, modo cadastro) devolve `socios` — quem é sócio DEPOIS do ato, com a
 // participação da distribuição final — e `socios_retirantes` — quem saiu da sociedade no documento (vendeu ou cedeu
-// todas as cotas, retirou-se, faleceu), `{ nome, cpf, motivo }`. Caso da Ind Perin (21/10/2026): a alteração de saída
+// todas as cotas, retirou-se, faleceu), `{ nome, cpf, motivo }`. O caso de 21/10/2026: a alteração de saída
 // qualificava os dois sócios no preâmbulo, e a leitura punha como sócio quem tinha vendido todas as cotas no próprio ato.
 // Regras puras, sem o Supabase: o cadastro com extração (clientes/novo.html) e o "Ler o documento e comparar com o
 // cadastro" do Registrar processo (clientes/editar.html) usam as mesmas; teste no node em tests/leitura-socios.test.mjs.

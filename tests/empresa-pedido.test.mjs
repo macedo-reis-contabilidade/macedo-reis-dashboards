@@ -133,14 +133,14 @@ chk('a seleção: na ordem da tela, sem repetir e sem o que não existe; do ende
 chk('sem a lista do que pedir, tudo do que muda', igual(sv.pedir, ['fantasia', 'endereco', 'area', 'horario', 'contato', 'doc', 'civil', 'profissao', 'residencia', 'gov']), sv.pedir);
 chk('com a lista, só o dela que é do que muda; a lista vazia, nada', igual(selecao(['contato'], ['contato', 'razao']).pedir, ['contato']) && igual(selecao(['contato'], '').pedir, [])
   && igual(selecao(['cidade', 'endereco']).alteracoes, ['cidade']));
-const VANIR = { alteracoes: ['fantasia', 'natureza', 'endereco', 'contato'], pedir: ['fantasia', 'endereco', 'area', 'horario', 'contato', 'civil', 'profissao', 'gov'] };
-chk('o endereço do link: o que muda e, quando não se pede tudo, o que o escritório já tem', paramsDaSelecao(VANIR) === 'm=fantasia,natureza,endereco,contato&n=doc,residencia'
+const ESCOLHA = { alteracoes: ['fantasia', 'natureza', 'endereco', 'contato'], pedir: ['fantasia', 'endereco', 'area', 'horario', 'contato', 'civil', 'profissao', 'gov'] };
+chk('o endereço do link: o que muda e, quando não se pede tudo, o que o escritório já tem', paramsDaSelecao(ESCOLHA) === 'm=fantasia,natureza,endereco,contato&n=doc,residencia'
   && paramsDaSelecao({ alteracoes: ['endereco'] }) === 'm=endereco' && paramsDaSelecao({ alteracoes: ['contato'], pedir: [] }) === 'm=contato&n=contato'
-  && paramsDaSelecao({ alteracoes: [] }) === '' && paramsDaSelecao(null) === '', paramsDaSelecao(VANIR));
-chk('e o link lido de volta dá a mesma seleção', igual(selecaoDoEndereco('fantasia,natureza,endereco,contato', 'doc,residencia'), VANIR)
+  && paramsDaSelecao({ alteracoes: [] }) === '' && paramsDaSelecao(null) === '', paramsDaSelecao(ESCOLHA));
+chk('e o link lido de volta dá a mesma seleção', igual(selecaoDoEndereco('fantasia,natureza,endereco,contato', 'doc,residencia'), ESCOLHA)
   && igual(selecaoDoEndereco('endereco', null).pedir, ['endereco', 'area', 'horario']) && igual(selecaoDoEndereco(null, null), { alteracoes: [], pedir: [] }));
 chk('o link de antes com o imóvel no "n" (o escritório já tinha) é lido igual, sem o imóvel', igual(selecaoDoEndereco('endereco', 'imovel').pedir, ['endereco', 'area', 'horario']));
-chk('o que muda, numa frase', oQueMuda(VANIR.alteracoes) === 'o nome fantasia, a natureza jurídica, o endereço (na mesma cidade) e os contatos (e-mail e telefone)'
+chk('o que muda, numa frase', oQueMuda(ESCOLHA.alteracoes) === 'o nome fantasia, a natureza jurídica, o endereço (na mesma cidade) e os contatos (e-mail e telefone)'
   && oQueMuda(['capital']) === 'o capital social' && emFrase(['a', 'b']) === 'a e b' && emFrase([]) === '');
 chk('os sócios, só quando muda a natureza jurídica ou o quadro', comSocios(['natureza']) && comSocios(['socios']) && !comSocios(['endereco', 'contato']));
 chk('o aviso do gov.br da alteração e as perguntas dela: de quem preenche, só o nome; a empresa e o CNPJ, só na que não é cliente',
@@ -148,7 +148,7 @@ chk('o aviso do gov.br da alteração e as perguntas dela: de quem preenche, só
   && !('razaoAtual' in PERGUNTAS_ALT) && PERGUNTAS_ALT.cnpj === 'CNPJ da empresa' && PERGUNTAS_ALT.empresaNome === 'Razão social da empresa' && !('imovel' in PERGUNTAS_ALT));
 
 const END2 = { cep: '95660-000', logradouro: 'Rua Nova Inventada', numero: '20', complemento: '', bairro: 'Centro', cidade: 'Três Coroas', uf: 'RS' };
-const alt = (o = {}) => ({ tipo: 'alteracao', ...VANIR, contato: { nome: 'Beltrano Pai' },
+const alt = (o = {}) => ({ tipo: 'alteracao', ...ESCOLHA, contato: { nome: 'Beltrano Pai' },
   fantasia: 'Loja Inventada', endereco: END2, areaTotal: '100', areaUtilizada: '80', funcionamento: 'Segunda a sexta, das 8h às 18h',
   empresaTelefone: '5133334444', empresaEmail: 'loja@exemplo.com', socios: [socio({ estadoCivil: 'casado', regime: 'comunhao_parcial', endereco: undefined })],
   arquivos: [], obs: '', ...o });
@@ -157,7 +157,7 @@ chk('a alteração do caso: o pedido completo passa', !!ca.pedido, ca.faltam);
 const pa = ca.pedido || {};
 chk('limpo: quem preencheu (só o nome), o que muda e o que se pediu', pa.tipo === 'alteracao' && igual(pa.contato, { nome: 'Beltrano Pai', telefone: '', email: '' })
   && !('razaoAtual' in pa) && !('cnpj' in pa)
-  && igual(pa.alteracoes, VANIR.alteracoes) && igual(pa.pedir, VANIR.pedir) && pa.fantasia === 'Loja Inventada' && pa.areaUtilizada === 80 && pa.empresaEmail === 'loja@exemplo.com');
+  && igual(pa.alteracoes, ESCOLHA.alteracoes) && igual(pa.pedir, ESCOLHA.pedir) && pa.fantasia === 'Loja Inventada' && pa.areaUtilizada === 80 && pa.empresaEmail === 'loja@exemplo.com');
 chk('o nome de quem preenche basta sozinho (não precisa o completo); vazio, falta', !!conferirPedido(alt({ contato: { nome: 'Beltrano' } })).pedido
   && conferirPedido(alt({ contato: { nome: ' ' } })).faltam.includes('contato.nome') && !conferirPedido(alt({ contato: {} })).pedido);
 chk('o telefone, o e-mail, a razão social e o CNPJ que viessem ficam fora', (() => {
@@ -169,13 +169,13 @@ chk('o que não se pediu fica vazio, mesmo que venha', !conferirPedido(alt({ raz
 chk('o sócio: o nome, o CPF e o que se pediu (sem o endereço, que o escritório já tem)', pa.socios.length === 1 && pa.socios[0].estadoCivil === 'casado' && pa.socios[0].regime === 'comunhao_parcial'
   && pa.socios[0].profissao === 'Comerciante' && pa.socios[0].govbr === 'sim' && pa.socios[0].endereco === null && pa.socios[0].certidao === false);
 chk('sem o documento do sócio, passa: não foi pedido', !conferirPedido(alt()).faltam);
-chk('com o documento pedido, sem ele não passa', conferirPedido(alt({ pedir: [...VANIR.pedir, 'doc'] })).faltam.includes('socios.0.documento')
-  && !!conferirPedido(alt({ pedir: [...VANIR.pedir, 'doc'], arquivos: [doc('socio-0')] })).pedido);
+chk('com o documento pedido, sem ele não passa', conferirPedido(alt({ pedir: [...ESCOLHA.pedir, 'doc'] })).faltam.includes('socios.0.documento')
+  && !!conferirPedido(alt({ pedir: [...ESCOLHA.pedir, 'doc'], arquivos: [doc('socio-0')] })).pedido);
 chk('o documento do imóvel não se pede mais: o anexo dele não vale', conferirPedido(alt({ arquivos: [doc('imovel', 'iptu.pdf')] })).erro === 'Arquivo inválido.');
 const ccA = conferirPedido(alt({ arquivos: [doc('certidao-0', 'certidao.pdf')] }));
 chk('a certidão do sócio casado vai junto, sem o documento pedido', !!ccA.pedido && ccA.pedido.socios[0].certidao === true && igual(ccA.arquivos.map(a => a.grupo), ['certidao-0']));
 chk('sem o estado civil pedido, a certidão não vale (o sócio não diz que é casado)',
-  conferirPedido(alt({ pedir: VANIR.pedir.filter(i => i !== 'civil'), arquivos: [doc('certidao-0')] })).erro === 'Arquivo inválido.');
+  conferirPedido(alt({ pedir: ESCOLHA.pedir.filter(i => i !== 'civil'), arquivos: [doc('certidao-0')] })).erro === 'Arquivo inválido.');
 const vaziaAlt = conferirPedido({ tipo: 'alteracao' });
 chk('sem nada marcado, falta o que muda e o nome de quem preenche (nem telefone, e-mail, empresa ou CNPJ)', ['alteracoes', 'contato.nome'].every(f => vaziaAlt.faltam.includes(f))
   && !['contato.telefone', 'contato.email', 'razaoAtual', 'cnpj'].some(f => vaziaAlt.faltam.includes(f)), vaziaAlt.faltam);

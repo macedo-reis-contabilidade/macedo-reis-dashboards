@@ -910,19 +910,19 @@ console.log('Os cadastros (30/10/2026): incluir na Reforma, pôr num mês dos bo
   // os boletos: pôr num mês
   const cobr = [{ id: U(51), cliente_id: U(41), competencia: '2026-08', valor: 1535, vencimento: '2026-09-25', status: 'pago' }, { id: U(52), cliente_id: U(42), competencia: '2026-09', valor: 1535, vencimento: '2026-10-26', status: 'enviado' }];
   const bases = [{ cliente_id: U(41), valor_base: 1500, dia_vencimento: 25, ativo: true }, { cliente_id: U(43), valor_base: 900, dia_vencimento: 10, ativo: false }];
-  const pizz = [cli(41, 'MASSA PIZZARIA LTDA', null, '33333333000133', 'Simples Nacional'), cli(42, 'PIZZARIA ARSENAL LTDA', null, '44444444000144', 'Simples Nacional'), cli(43, 'PIZZARIA SEM BASE LTDA', null, '55555555000155', 'Simples Nacional')];
+  const pizz = [cli(41, 'TESTE UM PIZZARIA LTDA', null, '33333333000133', 'Simples Nacional'), cli(42, 'PIZZARIA TESTE DOIS LTDA', null, '44444444000144', 'Simples Nacional'), cli(43, 'PIZZARIA SEM BASE LTDA', null, '55555555000155', 'Simples Nacional')];
   const b1 = await comCadastro(pizz, { cobrancas_mensais: cobr, cobrancas_config: bases }).propor_por_na_competencia({ empresas: [U(41), U(42), U(43)], competencia: '2026-09' });
   chk('boletos: as que faltam no mês, com o valor copiado do mais recente (ou da base) e o vencimento no dia útil; a que já está, à parte', propostas.length === 6
     && JSON.stringify(propostas[5]) === JSON.stringify({ tipo: 'por_na_competencia', competencia: '2026-09', ids: [U(41), U(43)] })
-    && /MASSA PIZZARIA LTDA · R\$\s?1\.535,00 \(copiado de 08\/2026\) · vence 26\/10\/2026/.test(b1) && /PIZZARIA SEM BASE LTDA · R\$\s?900,00 \(da base de cobrança\) · vence 13\/10\/2026 · a base de cobrança dela está parada/.test(b1)
-    && /PIZZARIA ARSENAL LTDA já está em 09\/2026 \(R\$\s?1\.535,00, enviado\)/.test(b1) && /Nada foi gravado ainda/.test(b1), b1);
+    && /TESTE UM PIZZARIA LTDA · R\$\s?1\.535,00 \(copiado de 08\/2026\) · vence 26\/10\/2026/.test(b1) && /PIZZARIA SEM BASE LTDA · R\$\s?900,00 \(da base de cobrança\) · vence 13\/10\/2026 · a base de cobrança dela está parada/.test(b1)
+    && /PIZZARIA TESTE DOIS LTDA já está em 09\/2026 \(R\$\s?1\.535,00, enviado\)/.test(b1) && /Nada foi gravado ainda/.test(b1), b1);
   chk('boletos: competência fora do formato, ou todas já no mês: não propõe', /'AAAA-MM'/.test(await comCadastro(pizz).propor_por_na_competencia({ empresas: [U(41)], competencia: '09/2026' }))
     && /Nada foi proposto/.test(await comCadastro(pizz, { cobrancas_mensais: cobr }).propor_por_na_competencia({ empresas: [U(42)], competencia: '2026-09' })) && propostas.length === 6);
 
   // as obrigações: quem cuida, o dia, desligar
   const OB = n => '7f000000-0000-4000-8000-' + String(n).padStart(12, '0');
   const catalogo = [{ id: OB(1), nome: 'SITUAÇÃO FISCAL - FEDERAL', dia_prazo: 20, ativo: true }, { id: OB(2), nome: 'SITUAÇÃO FISCAL - ESTADUAL', dia_prazo: 20, ativo: true },
-    { id: OB(3), nome: 'NFS-E DJ INSTALAÇÕES', dia_prazo: 1, ativo: true }];
+    { id: OB(3), nome: 'NFS-E INSTALADORA TESTE', dia_prazo: 1, ativo: true }];
   const vinc = [{ id: OB(11), cliente_id: U(41), obrigacao_id: OB(1), responsavel: 'Thalia', dia_prazo_override: null, ativo: true },
     { id: OB(12), cliente_id: U(42), obrigacao_id: OB(1), responsavel: 'THALIA', dia_prazo_override: null, ativo: true },
     { id: OB(13), cliente_id: U(43), obrigacao_id: OB(1), responsavel: 'Vitória', dia_prazo_override: null, ativo: true },
@@ -932,16 +932,16 @@ console.log('Os cadastros (30/10/2026): incluir na Reforma, pôr num mês dos bo
   chk('obrigações: a de quem cuida hoje passa pra Vitória (sem acento e sem maiúscula); as tarefas abertas vão junto, e o modelo sabe', propostas.length === 7
     && JSON.stringify(propostas[6]) === JSON.stringify({ tipo: 'ajustar_obrigacoes', ids: [OB(11), OB(12)], mudar: { responsavel: 'Vitória' } })
     && /quem cuida: THALIA → Vitória/.test(o1) && /tarefas abertas dessas obrigações que estavam com quem cuidava vão junto pra Vitória/.test(o1) && /Nada mudou ainda/.test(o1), o1);
-  const o2 = await comObrig().propor_ajustar_obrigacoes({ obrigacoes: ['NFS-E DJ INSTALAÇÕES'], novo_dia: 30 });
+  const o2 = await comObrig().propor_ajustar_obrigacoes({ obrigacoes: ['NFS-E INSTALADORA TESTE'], novo_dia: 30 });
   chk('obrigações: o dia daqui pra frente (as já criadas ficam com o prazo delas)', propostas.length === 8 && JSON.stringify(propostas[7]) === JSON.stringify({ tipo: 'ajustar_obrigacoes', ids: [OB(14)], mudar: { dia: 30 } })
     && /dia 1 → 30/.test(o2) && /as já criadas ficam com o prazo delas/.test(o2), o2);
   const o3 = await comObrig().propor_ajustar_obrigacoes({ obrigacoes: ['SITUAÇÃO FISCAL - FEDERAL'], empresas: [U(43)], desligar: true });
   chk('obrigações: desligar numa empresa', propostas.length === 9 && JSON.stringify(propostas[8]) === JSON.stringify({ tipo: 'ajustar_obrigacoes', ids: [OB(13)], mudar: { desligar: true } }) && /desligar/.test(o3), o3);
   chk('obrigações: o nome que bate em duas pede o completo; desligar com outra mudança, pessoa fora da equipe e "já está assim" não propõem',
     /Mais de uma obrigação com "situação fiscal": SITUAÇÃO FISCAL - ESTADUAL; SITUAÇÃO FISCAL - FEDERAL/.test(await comObrig().propor_ajustar_obrigacoes({ obrigacoes: ['situação fiscal'], novo_dia: 5 }))
-    && /Desligar vai sozinho/.test(await comObrig().propor_ajustar_obrigacoes({ obrigacoes: ['NFS-E DJ INSTALAÇÕES'], desligar: true, novo_dia: 5 }))
-    && /fora da equipe/.test(await comObrig().propor_ajustar_obrigacoes({ obrigacoes: ['NFS-E DJ INSTALAÇÕES'], novo_responsavel: 'Luana' }))
-    && /já está assim/.test(await comObrig().propor_ajustar_obrigacoes({ obrigacoes: ['NFS-E DJ INSTALAÇÕES'], novo_responsavel: 'Vitória' })) && propostas.length === 9);
+    && /Desligar vai sozinho/.test(await comObrig().propor_ajustar_obrigacoes({ obrigacoes: ['NFS-E INSTALADORA TESTE'], desligar: true, novo_dia: 5 }))
+    && /fora da equipe/.test(await comObrig().propor_ajustar_obrigacoes({ obrigacoes: ['NFS-E INSTALADORA TESTE'], novo_responsavel: 'Luana' }))
+    && /já está assim/.test(await comObrig().propor_ajustar_obrigacoes({ obrigacoes: ['NFS-E INSTALADORA TESTE'], novo_responsavel: 'Vitória' })) && propostas.length === 9);
   const desl = await comCadastro(pizz, { obrigacoes_fiscais: catalogo, cliente_obrigacoes: [{ ...vinc[0], ativo: false }] }).propor_ajustar_obrigacoes({ obrigacoes: ['SITUAÇÃO FISCAL - FEDERAL'], novo_responsavel: 'Vitória' });
   chk('obrigações: só o vínculo ligado entra — o desligado, a mensagem diz onde religar', /Nenhuma empresa com SITUAÇÃO FISCAL - FEDERAL ligada — nada foi proposto\. Só o vínculo ligado entra aqui: o desligado não gera tarefa, e religar é na tela Obrigações fiscais\./.test(desl) && propostas.length === 9, desl);
   chk('as etapas e o prompt dos cadastros', descreverEtapa('propor_incluir_reforma') === 'Separando as empresas pra campanha da Reforma' && descreverEtapa('propor_por_na_competencia') === 'Montando os boletos pra você conferir'
@@ -1047,7 +1047,7 @@ console.log('O comparativo tributário (a mesma conta da tela, com o "e se"):');
   const ve = await fsP.ver_empresa({ empresa: ID_P });
   chk('ver_empresa: o estudo gravado, numa linha, e onde ver o resto', /Comparativo tributário: estudo gravado em 01\/11\/2026 por Samuel — em 2027 o mais barato é o Lucro Presumido \(Simples Nacional fora · Lucro Presumido R\$\s?200\.000,00 · Lucro Real R\$\s?201\.234,50\), R\$\s?1\.234,50 a menos que o segundo \(os números, o porquê, o que falta e o "e se": comparativo\)/.test(ve), ve.split('\n').find(l => /Comparativo/.test(l)));
   chk('consultar: os estudos, sem a entrada', TABELAS.comparativos && !TABELAS.comparativos.cols.includes('entrada') && TABELAS.comparativos.cols.includes('resultado'));
-  chk('a etapa do comparativo e a do "e se"', descreverEtapa('comparativo', {}) === 'Fazendo a conta do comparativo' && descreverEtapa('comparativo', { empresa: 'Arsenal', e_se: { folha_12_meses: 1 } }) === 'Refazendo o comparativo com o "e se" de Arsenal');
+  chk('a etapa do comparativo e a do "e se"', descreverEtapa('comparativo', {}) === 'Fazendo a conta do comparativo' && descreverEtapa('comparativo', { empresa: 'Padaria', e_se: { folha_12_meses: 1 } }) === 'Refazendo o comparativo com o "e se" de Padaria');
   chk('o prompt: a tela no mapa e quando usar o comparativo (e o "e se" que não grava)', /Comparativo tributário \(fiscal-comparativo\.html — /.test(montarSistema()[0].text) && /use comparativo\. É a mesma conta da tela Comparativo tributário/.test(INSTRUCOES)
     && /outro número é outra chamada, com e_se, que não grava nada/.test(INSTRUCOES) && /é da Reforma \(perguntar_reforma\)/.test(INSTRUCOES));
   chk('o preâmbulo com o estudo de empresa sem cadastro', /Estudo do Comparativo tributário aberto na tela: PROSPECT LTDA, empresa sem cadastro — "esta empresa" é ela/.test(preambulo({ hoje: '2026-11-01', estudo: 'PROSPECT LTDA' })));

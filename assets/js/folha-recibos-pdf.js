@@ -134,7 +134,7 @@ export function desenharRecibo(doc, { empresa = {}, funcionario = {}, recibo = {
   doc.setFontSize(8.5); doc.text(nome, (X + 100 + DIREITA) / 2, yAss + 4, { align: 'center', maxWidth: DIREITA - X - 100 });
 }
 
-// o nome do arquivo: "Recibos ESMERO 2026-10.pdf", "Recibo FULANO Folha mensal 2026-10.pdf"
+// o nome do arquivo: "Recibos PADARIA 2026-10.pdf", "Recibo FULANO Folha mensal 2026-10.pdf"
 export function nomeDoArquivo({ empresa, funcionario, recibo, varios }) {
   const limpo = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w .-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
   if (varios) return 'Recibos ' + limpo(empresa) + ' ' + (recibo && recibo.competencia || '') + '.pdf';

@@ -1,7 +1,7 @@
 """
 Pedir documentos ao cliente na transição (21/10/2026, pedido do Samuel) — sem login e sem banco (o mock do conferir.py,
 com uma transição de CNPJ novo semeada só neste teste; a de entrada é a do mock). O relógio da tela fica parado em
-21/10/2026 (quarta), o dia do pedido da Ind Perin.
+21/10/2026 (quarta), o dia do primeiro pedido.
 
     python tests/harness/transicao-pedido.py
 

@@ -1,6 +1,6 @@
 """
 Teste do responsável obrigatório nos vínculos de Obrigações fiscais (fiscal-obrigacoes.html) — sem login e sem
-banco (mesmo mock do conferir.py). Caso que originou: vínculo da Vila Rocha salvo sem responsável (29/09/2026).
+banco (mesmo mock do conferir.py). Caso que originou: o vínculo de uma empresa salvo sem responsável (29/09/2026).
 
     python tests/harness/obrigacoes-responsavel.py
 

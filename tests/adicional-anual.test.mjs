@@ -120,9 +120,9 @@ console.log('O que o Conta Azul diz de cada venda (31/10/2026): a perdida não f
   const Q = (pessoa, nome, comp, valor, status, naoPago) => parcelaNormal({ cliente: { id: pessoa, nome }, data_competencia: comp + '-28', total: valor,
     status, nao_pago: naoPago, descricao: 'Venda 190000001', categorias: [{ nome: A }] });
   const mens = [
-    // a MIR3F: pagou em 2024; a de 2025 foi lançada e está perdida
+    // pagou em 2024; a de 2025 foi lançada e está perdida
     P(U(21), 'PERDIDA LTDA', '2024-10', 500, M), P(U(21), 'PERDIDA LTDA', '2025-10', 500, M), P(U(21), 'PERDIDA LTDA', '2025-12', 500, M), P(U(21), 'PERDIDA LTDA', '2026-10', 500, M, { venc: '2026-11-10' }),
-    // a Daniela: a de 2025, parcelada, toda em aberto
+    // a de 2025, parcelada, toda em aberto
     P(U(22), 'EM ABERTO LTDA', '2025-10', 265, M), P(U(22), 'EM ABERTO LTDA', '2025-12', 265, M), P(U(22), 'EM ABERTO LTDA', '2026-10', 265, M, { venc: '2026-11-10' }),
     // paga em parte: segue marcada
     P(U(23), 'PAGA EM PARTE LTDA', '2025-10', 600, M), P(U(23), 'PAGA EM PARTE LTDA', '2025-12', 600, M), P(U(23), 'PAGA EM PARTE LTDA', '2026-10', 660, M, { venc: '2026-11-10' })

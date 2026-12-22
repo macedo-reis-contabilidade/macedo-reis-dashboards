@@ -2,7 +2,7 @@
 Roda também no fim do `py -3 -m ponte rodar` (etapa()), no mesmo modo, depois das datas de entrada.
 
 O pedido da Thalia: a Conferência SEDIF/DeSTDA do sistema precisava dos XMLs de entrada do mês, que ela exportava da
-Domínio e soltava na tela (a do Cleiton, 1.222 notas num mês). A ponte pede ao sistema a lista (a mesma das datas de
+Domínio e soltava na tela (a de uma empresa só, 1.222 notas num mês). A ponte pede ao sistema a lista (a mesma das datas de
 entrada: os códigos do Domínio das empresas da obrigação SEDIF/DeSTDA e a janela, o mês de hoje e os dois antes), lê de
 cada empresa as NF-e de compra da janela, pela data de entrada (ponte/consultas/sedif_lista.sql: a chave, a data, o tipo
 do fornecedor e se a Domínio ainda guarda o XML), busca o XML só das que ainda não mandou (notas_xml.sql), lê cada uma

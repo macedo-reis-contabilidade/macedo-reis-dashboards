@@ -176,7 +176,7 @@ chk('o "?" no fim é pergunta', pg('tem boleto da Adega pra emitir?') === 'tem b
 chk('o começo que pergunta, sem o "?"', ['quais boletos vencem amanhã', 'Quanto falta pagar do empréstimo', 'quantas tarefas a Thalia tem', 'quem cuida da folha', 'quando vence o DAS',
   'onde fica o relatório do Fator R', 'como troco a senha', 'por que o boleto não saiu', 'porquê ficou atrasada', 'o que tenho pra hoje', 'Cadê a guia do FGTS'].every(t => pg(t) === t));
 chk('o que não é pergunta segue pro anotar', ['ligar pro contador sexta', 'conferir o caixa', 'tem que ligar pro cliente', 'quadro de sócios',
-  'quantidade de notas da Arsenal', 'ondem de serviço', 'comoção'].every(t => pg(t) === null));
+  'quantidade de notas da padaria', 'ondem de serviço', 'comoção'].every(t => pg(t) === null));
 chk('uma palavra só não é pergunta (a busca de "como" acha a Ajuda)', pg('como') === null && pg('quais?') === null && pg('') === null && pg(null) === null);
 chk('espaço a mais some; o texto vai até 500 letras', pg('  quais   boletos?  ') === 'quais boletos?' && pg('quais ' + 'x'.repeat(600)).length === 500);
 const lp = linhaDaPergunta({ pergunta: 'quais boletos vencem amanhã?' });

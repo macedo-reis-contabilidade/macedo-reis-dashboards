@@ -9,7 +9,7 @@ const chk = (nome, cond, extra) => { if (!cond) falhas++; console.log((cond ? ' 
 const J = x => JSON.stringify(x);
 
 console.log('As datas padrão:');
-chk('pedido de quarta, 21/10/2026 (a Ind Perin): 23/10, 30/10 e 23/11 (20/11 é feriado, Consciência Negra)',
+chk('pedido de quarta, 21/10/2026 (o primeiro): 23/10, 30/10 e 23/11 (20/11 é feriado, Consciência Negra)',
   J(datasPadrao('2026-10-21')) === J({ urgente: '2026-10-23', contabil: '2026-10-30', demais: '2026-11-23' }), J(datasPadrao('2026-10-21')));
 chk('pedido de sexta, 30/10/2026: o fim de semana e Finados (02/11) não contam — 04/11 e 11/11; os 30 dias caem num domingo (29/11) e vão pra segunda, 30/11',
   J(datasPadrao('2026-10-30')) === J({ urgente: '2026-11-04', contabil: '2026-11-11', demais: '2026-11-30' }), J(datasPadrao('2026-10-30')));
@@ -43,7 +43,7 @@ const ESPERADA = [
   'Qualquer dúvida, ficamos à disposição.',
 ].join('\n');
 const m = mensagemDoPedido({ urgente: '2026-10-23', contabil: '2026-10-30', demais: '2026-11-20' });
-chk('o texto padrão, com as datas da Ind Perin', m === ESPERADA, '\n' + m);
+chk('o texto padrão, com as datas do primeiro pedido', m === ESPERADA, '\n' + m);
 chk('as três correções do original: "Certificado", "nos sejam enviados", sem vírgula antes de "possuem"',
   m.includes('- Certificado digital e senha') && !m.includes('Certitificado') && m.includes('nos sejam enviados') && !m.includes('abaixo, possuem'));
 chk('a data que falta (ou inválida) sai "__/__/____"', mensagemDoPedido({ urgente: '2026-10-23', contabil: '', demais: '2026-13-01' }).includes('Setor Contábil - Enviar até dia __/__/____.')

@@ -321,7 +321,7 @@ empresa e pelo código, só com números: quantas notas, quantas de fora e por q
 ## As notas de entrada da SEDIF/DeSTDA, com os itens (26/11/2026)
 
 O pedido da Thalia: a Conferência SEDIF/DeSTDA precisava dos XMLs de entrada do mês, que ela exportava da Domínio e
-soltava na tela (a do Cleiton, 1.222 notas num mês). A ponte passa a mandar as notas sozinha. `ponte\sedif.py`, o leitor
+soltava na tela (a de uma empresa só, 1.222 notas num mês). A ponte passa a mandar as notas sozinha. `ponte\sedif.py`, o leitor
 `ponte\nfe.py`, a fila `docs/FILA-CODE-2026-11-26-NOTAS-SEDIF.md`.
 
 **O que sai**: de cada NF-e de compra das empresas da lista (a mesma das datas de entrada: as da obrigação

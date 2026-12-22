@@ -59,9 +59,9 @@ chk('a transformação segue com o desenquadramento e "passa a ser ME"', T.etapa
 chk('o rótulo do cliente na janela', T.cliente === 'Cliente (o titular do MEI)' && C.cliente === 'Cliente' && A.cliente === 'Cliente');
 
 console.log('A alteração: o que muda decide as etapas, a documentação e o começo');
-const VANIR = { alteracoes: ['fantasia', 'natureza', 'endereco', 'contato'], pedir: ['fantasia', 'endereco', 'area', 'horario', 'contato', 'civil', 'profissao', 'gov'] };
+const ESCOLHA = { alteracoes: ['fantasia', 'natureza', 'endereco', 'contato'], pedir: ['fantasia', 'endereco', 'area', 'horario', 'contato', 'civil', 'profissao', 'gov'] };
 const itensDa = q => q.etapas.map(e => [e.n, e.titulo, e.dias, e.itens]);
-chk('só a alteração se escolhe; os outros produtos voltam como são', A.selecionavel === true && produtoDaSelecao(T, VANIR) === T && produtoDaSelecao(C, null) === C && produtoDaSelecao(null, VANIR) === null);
+chk('só a alteração se escolhe; os outros produtos voltam como são', A.selecionavel === true && produtoDaSelecao(T, ESCOLHA) === T && produtoDaSelecao(C, null) === C && produtoDaSelecao(null, ESCOLHA) === null);
 const G = produtoDaSelecao(A, null);
 chk('sem nada marcado (a apresentação do anúncio): as 4 etapas, com cada linha dita em geral', igual(itensDa(G), [
   [1, 'Junta Comercial e Receita Federal', 15, ['Envio da viabilidade à Junta Comercial, quando muda o nome, a natureza jurídica, o endereço ou as atividades',
@@ -72,7 +72,7 @@ chk('sem nada marcado (a apresentação do anúncio): as 4 etapas, com cada linh
 chk('e a documentação de tudo o que a alteração pode pedir, dizendo quando', igual(G.documentos.map(g => [g.grupo, g.itens.length]),
   [['Da empresa, conforme o que muda', 8], ['De cada sócio, quando muda a natureza jurídica ou o quadro de sócios', 5]])
   && G.inicio === A.inicio.geral && G.escopo === '' && /Conforme o que muda/.test(G.docSubtitulo));
-const V = produtoDaSelecao(A, VANIR);
+const V = produtoDaSelecao(A, ESCOLHA);
 chk('o caso: a viabilidade, o DBE e o Contrato Social (muda a natureza jurídica), e o alvará no endereço novo', igual(itensDa(V), [
   [1, 'Junta Comercial e Receita Federal', 15, ['Envio da viabilidade à Junta Comercial', 'Cadastro da alteração na Receita Federal (o DBE)', 'Assinatura do Contrato Social pelo gov.br']],
   [2, 'Junta Comercial', 5, ['Registro da alteração na Junta Comercial, após a assinatura, com o CNPJ atualizado']],
@@ -131,7 +131,7 @@ chk('a mensagem fala do encerramento, das 5 etapas e do orçamento à parte', ms
   && msgE.includes('(vale até 31/12/2026).') && msgE.endsWith('Qualquer dúvida, me chama por aqui!'), msgE);
 chk('o que não está incluso é o dela: os débitos em aberto, que encerrar não apaga', igual(E.naoIncluso, ['Impostos, multas e parcelamentos em aberto da empresa, se houver'])
   && /não apaga os débitos/.test(E.notaNaoIncluso) && /inclusive do sócio/.test(E.notaNaoIncluso) && !/Alvará/.test(E.naoIncluso.join(' ')));
-chk('não se escolhe nada nela, e o preço de sempre vem do grupo dela, com o zero valendo como vazio', produtoDaSelecao(E, VANIR) === E && E.semValores === undefined
+chk('não se escolhe nada nela, e o preço de sempre vem do grupo dela, com o zero valendo como vazio', produtoDaSelecao(E, ESCOLHA) === E && E.semValores === undefined
   && igual(valoresDosParametros([{ grupo: 'extincao_empresa', chave: 'Valor à vista', valor: 0 }, { grupo: 'transformacao_mei', chave: 'Valor à vista', valor: 1000 }], E),
     { aVista: null, entrada: null, parcela: null }));
 
@@ -228,15 +228,15 @@ const BASE = 'https://exemplo.github.io/sistema/comercial-servicos.html?s=x#y';
 chk('o link do formulário de cada produto, pelo id dele', linkDoFormulario(T, BASE) === 'https://exemplo.github.io/sistema/empresa.html?t=transformacao'
   && linkDoFormulario(C, BASE) === 'https://exemplo.github.io/sistema/empresa.html?t=constituicao' && linkDoFormulario(null, BASE) === '' && linkDoFormulario(C, 'não é endereço') === '');
 chk('na alteração, o link leva o que muda e o que o escritório já tem; sem a seleção, o cliente marca',
-  linkDoFormulario(A, BASE, VANIR) === 'https://exemplo.github.io/sistema/empresa.html?t=alteracao&m=fantasia,natureza,endereco,contato&n=doc,residencia'
+  linkDoFormulario(A, BASE, ESCOLHA) === 'https://exemplo.github.io/sistema/empresa.html?t=alteracao&m=fantasia,natureza,endereco,contato&n=doc,residencia'
   && linkDoFormulario(A, BASE) === 'https://exemplo.github.io/sistema/empresa.html?t=alteracao' && linkDoFormulario(A, BASE, { alteracoes: [] }) === 'https://exemplo.github.io/sistema/empresa.html?t=alteracao'
-  && linkDoFormulario(T, BASE, VANIR) === 'https://exemplo.github.io/sistema/empresa.html?t=transformacao', linkDoFormulario(A, BASE, VANIR));
+  && linkDoFormulario(T, BASE, ESCOLHA) === 'https://exemplo.github.io/sistema/empresa.html?t=transformacao', linkDoFormulario(A, BASE, ESCOLHA));
 chk('na empresa que não é cliente, o link leva o c=1 (os dados de hoje), e a mensagem, os 10 minutos',
   linkDoFormulario(A, BASE, FORA) === 'https://exemplo.github.io/sistema/empresa.html?t=alteracao&m=atividades&c=1'
   && linkDoFormulario(A, BASE, { ...FORA, pedir: ['empresa', 'atividades', 'doc', 'civil', 'profissao', 'residencia', 'gov'] }) === 'https://exemplo.github.io/sistema/empresa.html?t=alteracao&m=atividades&n=contrato&c=1'
   && mensagemDoProduto(F, { nome: 'Fulano', quem: 'Samuel', formulario: linkDoFormulario(A, BASE, FORA) }).includes('(leva uns 10 minutos):\nhttps://exemplo.github.io/sistema/empresa.html?t=alteracao&m=atividades&c=1')
   && mensagemDoProduto(F, { nome: 'Fulano', quem: 'Samuel' }).includes('O que muda: as atividades.'), linkDoFormulario(A, BASE, FORA));
-const comFormA = mensagemDoProduto(V, { nome: 'Fulano', quem: 'Samuel', formulario: linkDoFormulario(A, BASE, VANIR) });
+const comFormA = mensagemDoProduto(V, { nome: 'Fulano', quem: 'Samuel', formulario: linkDoFormulario(A, BASE, ESCOLHA) });
 chk('e a mensagem da alteração diz que leva uns 5 minutos', comFormA.includes('(leva uns 5 minutos):\nhttps://exemplo.github.io/sistema/empresa.html?t=alteracao&m='), comFormA);
 chk('todo produto da família com formulário tem o tipo dele no formulário (o id); só a extinção não tem formulário',
   Object.values(PRODUTOS).filter(p => p.formulario !== false).every(p => tipoDe(p.id) === p.id)

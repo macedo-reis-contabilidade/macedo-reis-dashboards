@@ -467,7 +467,7 @@
     }
 
     // Responsável = alguém da equipe: a Agenda filtra pelo nome, e vínculo sem responsável gera tarefa que não
-    // aparece pra ninguém (caso Vila Rocha, 29/09/2026). Quem já é responsável em algum vínculo — ex.: alguém novo
+    // aparece pra ninguém (um caso de 29/09/2026). Quem já é responsável em algum vínculo — ex.: alguém novo
     // que entrou pelo "Renomear em lote", que aceita nome livre — também aparece na lista.
     function escR(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
     function opcoesResp(atual){
@@ -666,7 +666,7 @@
       document.getElementById('vincVoltar').textContent = n === 2 ? 'Voltar' : 'Cancelar';
     }
 
-    // a empresa em transição também se vincula (18/11/2026, pedido do Samuel: a Esmero, em transição, não aparecia no
+    // a empresa em transição também se vincula (18/11/2026, pedido do Samuel: uma empresa em transição não aparecia no
     // "+ Vincular cliente" do PGDAS — a lista era só a do status "ativo"); a inativa segue fora
     async function garantirClientes(){
       if (clientesTodos) return;
@@ -704,7 +704,7 @@
       const el = document.getElementById('vincLista');
       let html = '';
       // o vínculo que já existe: ligado = "já vinculado"; desligado = escolher religa (20/10/2026 — antes aparecia "já
-      // vinculado" e o vínculo desligado não gerava tarefa: caso da Pizzaria Arsenal no DEISS)
+      // vinculado" e o vínculo desligado não gerava tarefa: caso de uma pizzaria no DEISS)
       const religar = '<span class="vm-extra" style="color:var(--warn);font-weight:600;">';
       if (vincCtx.modo === 'addCliente') {
         if (!clientesTodos) { el.textContent = 'Carregando…'; return; }

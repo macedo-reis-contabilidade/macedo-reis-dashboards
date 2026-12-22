@@ -109,7 +109,7 @@ const ord = ordenarPendencias([{ id: 'a', desde: '2026-09-01' }, { id: 'b', desd
 chk('abertas: a mais antiga primeiro, sem o desde no fim; resolvidas: a mais recente primeiro', ord.abertas.map(p => p.id).join() === 'c,a,b' && ord.resolvidas.map(p => p.id).join() === 'e,d');
 
 console.log('O nome, os focos, os anos e o resto:');
-chk('o nome: o fantasia, senão a razão social sem o CPF do MEI', nomeDaEmpresa({ nome_fantasia: 'SEDUÇÃO', nome_principal: 'A. R. LTDA' }) === 'SEDUÇÃO' && nomeDaEmpresa({ nome_principal: 'FULANA DE TAL 12345678901' }) === 'FULANA DE TAL' && nomeDaEmpresa(null) === 'Empresa sem cadastro');
+chk('o nome: o fantasia, senão a razão social sem o CPF do MEI', nomeDaEmpresa({ nome_fantasia: 'BUTIQUE', nome_principal: 'A. R. LTDA' }) === 'BUTIQUE' && nomeDaEmpresa({ nome_principal: 'FULANA DE TAL 12345678901' }) === 'FULANA DE TAL' && nomeDaEmpresa(null) === 'Empresa sem cadastro');
 chk('a busca sem acento', semAcento('Calçados São José') === 'calcados sao jose');
 let f = focosDaEmpresa(emp, resumoDaEmpresa(emp, [feita('2025-01')], HOJE), 2, HOJE);
 chk('ano passado aberto e com pendência', f.has('todas') && f.has('ano_passado') && f.has('pendencia') && !f.has('em_dia') && !f.has('saindo'));
