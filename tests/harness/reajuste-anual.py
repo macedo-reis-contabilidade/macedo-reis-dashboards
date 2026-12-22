@@ -301,6 +301,7 @@ def main():
         ver(p, 'conversar'); p.click(lin(PAD) + ' [data-det]')
         ok(not p.query_selector(lin(PAD) + ' [data-msg]') and 'panorama de 2026' in p.input_value(lin(PAD) + ' [data-texto]') and 'Acima do índice do contrato, o reajuste depende do acordo' in texto(p, lin(PAD)), 'acima do índice, só o convite, com o porquê')
         ok('De R$ 500 mil pra R$ 700 mil em 12 meses' in texto(p, lin(PAD) + ' .ra-det'), 'o que cresceu, com os números')
+        ok(p.get_attribute(lin(PAD) + ' .ra-det a:text-is("Panorama da reunião")', 'href') == 'clientes/editar.html?id=' + PAD + '&panorama=1', 'o Panorama da reunião abre a ficha dela já com as imagens')
         p.click(lin(PAD) + ' [data-tarefa]')
         p.wait_for_selector('#ntSalvar', state='visible')
         ok(p.input_value('#ntTitulo') == 'Conversar sobre o reajuste de 2027: PADARIA DO TESTE LTDA' and 'PADARIA DO TESTE LTDA' in texto(p, '#ntCliChips') and p.input_value('#ntResp') == 'Samuel', 'a tarefa da conversa abre com o título, a empresa e quem entrou')

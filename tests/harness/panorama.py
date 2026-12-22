@@ -253,6 +253,18 @@ def main():
         ok(m['titulo'] and m['botao'], 'o título e os botões à vista')
         if FOTOS: p.screenshot(path='.harness/fotos/panorama-celular.png')
         p.close()
+        print('10. O link da vista do reajuste')
+        p = pagina()
+        p.goto(base + 'clientes/editar.html?id=cpan&panorama=1')
+        ok(espera(p, ABERTA, 10000), 'o ?panorama=1 abre a ficha com o panorama por cima')
+        ok(p.evaluate('() => location.search') == '?id=cpan', 'e sai do endereço: recarregar não abre de novo → ' + p.evaluate('() => location.search'))
+        p.close()
+        p = pagina()
+        p.goto(base + 'clientes/editar.html?id=cpf1&panorama=1')
+        p.wait_for_selector('#formArea:not([hidden])', timeout=10000); p.wait_for_timeout(300)
+        ok(not p.evaluate(ABERTA), 'na pessoa física, só a ficha')
+        p.close()
+
         if FOTOS:
             p = pagina(CLARO); abrir(p); espera(p, PRONTAS, 20000, [6, None]); p.wait_for_timeout(300); p.screenshot(path='.harness/fotos/panorama-claro.png'); p.close()
 

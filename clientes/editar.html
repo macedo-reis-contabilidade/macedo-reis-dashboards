@@ -1739,6 +1739,7 @@
       preencheCampos(servicosRes.data || []);
       document.getElementById('loader').hidden = true;
       document.getElementById('formArea').hidden = false;
+      panoramaDoEndereco();
     }
 
     function preencheCampos(servicos) {
@@ -3357,6 +3358,14 @@
         quem: nomePorEmail(usuarioEmail) || '', hoje: hojeLocal(), logoSrc: '../assets/logo-mr.png'
       });
     });
+
+    // o ?panorama=1 (o Panorama da reunião da vista do reajuste, na Precificação): a ficha abre com ele por cima, uma vez só
+    function panoramaDoEndereco(){
+      if (urlParams.get('panorama') !== '1' || btnPanorama.hidden) return;
+      urlParams.delete('panorama');
+      history.replaceState(null, '', location.pathname + (urlParams.toString() ? '?' + urlParams : '') + location.hash);
+      btnPanorama.click();
+    }
 
     // o "Abrir em" (21/12/2026, o pedido do Samuel dos atalhos: "é sobre o sistema ser inteligente e gerar atalhos pra
     // gente"): as telas desta empresa, por setor, cada uma já nela (telasDaEmpresa de atalhos-tarefa.js). Links de verdade
