@@ -224,8 +224,10 @@ export function linhaSemCaso(s, rotuloDaSituacao = () => '') {
     + (s.antes ? '<br><button type="button" class="rg-antes" data-ver-caso="' + esc(s.antes.id) + '">' + esc('já teve caso: ' + rotuloDaSituacao(s.antes.status) + (s.antes.campanha ? ' (' + s.antes.campanha + ')' : '')) + '</button>' : '') + '</td>'
     + '<td>' + (s.urgente ? chip('u', 'urgente', porque) : '') + (s.pendencias.length ? '<span title="' + esc(oQueDiz(s)) + '">' + esc(maiuscula(resumoDasPendencias(s))) + '</span>' : s.lida ? 'Sem pendências no relatório' : '—')
     + (notas.length ? '<small class="rg-nota-linha">' + esc(maiuscula(notas.join('; '))) + '</small>' : '') + '</td>'
-    + '<td>' + (s.das.length ? '<span class="rg-das">' + esc(plural(s.das.length, 'mês', 'meses')) + '</span><small class="rg-nota-linha">' + esc(mesesPorAno(s.das)) + '</small>' : '<span class="rg-nada">—</span>') + '</td>'
-    + '<td class="rg-rel">' + (s.pdf ? linkDoPdf(s, (dia ? dia.slice(0, 5) : 'PDF') + ' (PDF)', e.nome) : dia ? esc(dia.slice(0, 5)) : '<span class="rg-nada">—</span>') + '</td>'
+    + (s.das.length ? '<td data-rotulo="DAS em aberto"><span class="rg-das">' + esc(plural(s.das.length, 'mês', 'meses')) + '</span><small class="rg-nota-linha">' + esc(mesesPorAno(s.das)) + '</small></td>'
+      : '<td class="rg-sem"><span class="rg-nada">—</span></td>')
+    + (s.pdf || dia ? '<td class="rg-rel" data-rotulo="Relatório">' + (s.pdf ? linkDoPdf(s, (dia ? dia.slice(0, 5) : 'PDF') + ' (PDF)', e.nome) : esc(dia.slice(0, 5))) + '</td>'
+      : '<td class="rg-rel rg-sem"><span class="rg-nada">—</span></td>')
     + '<td class="rg-acao"><button type="button" class="btn btn-ghost btn-sm" data-abrir-caso="' + esc(e.id) + '" aria-label="' + esc('Abrir caso de ' + e.nome) + '">Abrir caso</button></td></tr>';
 }
 
