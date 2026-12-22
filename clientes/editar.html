@@ -184,11 +184,6 @@
               <p id="pageSub"></p>
             </div>
             <div class="page-header-actions">
-              <!-- o panorama (22/12/2026): o material da reunião com o cliente (assets/js/panorama-janela.js) -->
-              <button type="button" class="btn btn-ghost" id="btnPanorama" title="As imagens e o PDF da reunião com o cliente, com o que o sistema já tem da empresa" hidden>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18"/><path d="m4 15 5-6 4 4 7-8"/><path d="M15 5h5v5"/></svg>
-                Panorama
-              </button>
               <!-- o "Abrir em" (21/12/2026): as telas desta empresa, já nela (assets/js/atalhos-tarefa.js, telasDaEmpresa) -->
               <div class="ae-abrir" id="aeAbrir" hidden>
                 <button type="button" class="btn btn-ghost" id="btnAbrirEm" aria-expanded="false" aria-controls="aeMenu">Abrir em
@@ -196,6 +191,12 @@
                 </button>
                 <div class="ae-menu" id="aeMenu" hidden></div>
               </div>
+              <!-- o panorama (22/12/2026): o material da reunião com o cliente (assets/js/panorama-janela.js); depois do
+                   "Abrir em", que no celular tem de ficar na ponta esquerda, onde o menu dele cabe -->
+              <button type="button" class="btn btn-ghost" id="btnPanorama" title="As imagens e o PDF da reunião com o cliente, com o que o sistema já tem da empresa" hidden>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18"/><path d="m4 15 5-6 4 4 7-8"/><path d="M15 5h5v5"/></svg>
+                Panorama
+              </button>
               <button class="btn btn-danger" id="btnExcluir">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/>
