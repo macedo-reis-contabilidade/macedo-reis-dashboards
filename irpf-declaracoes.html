@@ -20,7 +20,9 @@
     button.fa-focus-card:hover { border-color:rgba(138,174,200,.4); }
     button.fa-focus-card[aria-pressed="true"] { border-color:var(--brand-primary); background:rgba(91,130,166,.12); }
     button.fa-focus-card:focus-visible { outline:2px solid var(--text); outline-offset:2px; }
-    @media (max-width:760px){ .fa-focus { grid-template-columns:repeat(2,1fr); } }
+    .fa-focus.com-ca { grid-template-columns:repeat(7,1fr); }   /* com o "Fora do Conta Azul" */
+    @media (max-width:1180px){ .fa-focus.com-ca { grid-template-columns:repeat(4,1fr); } }
+    @media (max-width:760px){ .fa-focus, .fa-focus.com-ca { grid-template-columns:repeat(2,1fr); } .fa-focus.com-ca > :last-child { grid-column:1 / -1; } }
 
     .bo-toolbar { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; justify-content:space-between; margin-bottom:16px; }
     .bo-left, .bo-right { display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap; }
@@ -56,10 +58,22 @@
     .st-ja_fez { color:var(--text-muted); }
     .st-desvinculado { color:var(--err); border-color:rgba(224,108,108,.4); }
     .cb-a_cobrar { color:var(--warn); border-color:rgba(227,179,65,.45); }
-    .cb-pago { color:#0e1a13; background:var(--ok); border-color:var(--ok); font-weight:700; }
+    .cb-pago { color:var(--bg); background:var(--ok); border-color:var(--ok); font-weight:700; }
     .cb-lancado_ca { color:var(--brand-light); border-color:rgba(91,130,166,.45); }
     .cb-nao_cobrar { color:var(--text-muted); }
     .cb-isento { color:var(--text-muted); }
+    /* o que o Conta Azul diz, embaixo da cobrança (22/12/2026): pros sócios, um botão que abre a venda dela */
+    .ir-ca { display:block; max-width:138px; margin:3px 0 0; padding:0 2px; font:inherit; font-size:11.5px; line-height:1.3; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--text-muted); background:none; border:none; }
+    button.ir-ca { cursor:pointer; }
+    button.ir-ca:hover { text-decoration:underline; text-underline-offset:2px; }
+    button.ir-ca:focus-visible { outline:2px solid var(--text); outline-offset:1px; border-radius:4px; }
+    .ir-ca-pago { color:var(--ok); }
+    .ir-ca-vencida { color:var(--err); }
+    .ir-ca-fora, .ir-ca-perdida { color:var(--warn); }
+    .ir-faixa { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px 16px; margin:0 0 16px; padding:10px 12px 10px 16px; border:1px solid var(--line); border-radius:12px; background:var(--fill-1); font-size:13.5px; line-height:1.45; color:var(--text-2); }
+    .ir-faixa[hidden] { display:none; }
+    .ir-faixa span { flex:1 1 260px; min-width:0; }
+    .ir-faixa b { color:var(--text); }
     .rm { color:var(--text-muted); cursor:pointer; border:none; background:none; font-size:16px; padding:2px 6px; border-radius:6px; }
     .rm:hover { color:var(--err); background:rgba(224,108,108,.1); }
 
@@ -103,7 +117,7 @@
         </div>
         <div class="eyebrow">Campanha anual</div>
         <h1>Declarações IRPF</h1>
-        <p>Carteira de clientes da campanha do ano: contato, entrega, honorário e cobrança de cada declaração. As alterações são salvas automaticamente.</p>
+        <p>Carteira de clientes da campanha do ano: contato, entrega, honorário e cobrança de cada declaração. As alterações são salvas automaticamente.<span id="irCaTexto" hidden> A cobrança acompanha o Conta Azul: a venda lançada lá vira “Lançado Conta Azul” aqui, e a paga, “Pago”, com o dia.</span></p>
       </div>
 
       <div class="bo-toolbar">
@@ -138,6 +152,7 @@
 
       <div id="irFalha"></div>
       <div class="fa-focus" id="cards"></div>
+      <div class="ir-faixa" id="irCa" hidden><span id="irCaN"></span><button type="button" class="btn btn-ghost btn-sm" id="btnCa">Conferir</button></div>
 
       <div class="bo-tablewrap">
         <table class="bo" id="tbl">
@@ -174,6 +189,10 @@ import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
 import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (a regra 2f)
 import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
 import { htmlDoVazio } from './assets/js/vazio.js';   // a tela vazia: por quê, e o botão do que fazer
+import { SOCIOS } from './assets/js/equipe.js';
+// a cobrança acompanha o Conta Azul (22/12/2026): o banco liga cada declaração à venda dela e muda a cobrança de 10 em 10
+// minutos; a tela mostra o que ele diz de cada uma, relê sozinha e, pros sócios, abre a conferência do que o nome não ligou
+import { temContaAzul, foraDoContaAzul, vencidaNoContaAzul, perdidaNoContaAzul, linhaDoContaAzul, sugerir, mudaramPeloContaAzul, textoDoQueMudou } from './assets/js/irpf-conta-azul.js';
 
 const $ = id => document.getElementById(id);
 const BRL = n => 'R$ ' + (Number(n)||0).toLocaleString('pt-BR',{minimumFractionDigits:2, maximumFractionDigits:2});
@@ -183,18 +202,27 @@ const norm = s => String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').
 const SITUACOES=[['a_contatar','A contatar'],['em_andamento','Em andamento'],['entregue','Entregue'],['nao_declara','Não vai declarar'],['ja_fez','Já fez por fora'],['desvinculado','Desvinculado']];
 const COBRANCAS=[['a_cobrar','A cobrar'],['pago','Pago'],['lancado_ca','Lançado Conta Azul'],['nao_cobrar','Não cobrar'],['isento','Isento']];
 const CANAIS=[['whatsapp','WhatsApp'],['presencial','Presencial'],['email','E-mail'],['outro','Outro']];
+const ROTULOS=Object.fromEntries([...SITUACOES,...COBRANCAS]);
 
 let rows=[];     // registros do ano selecionado
 let prevMap={};  // norm(nome) -> registro do ano anterior
 let prevN=0;     // quantos o "Gerar ano" traria do ano anterior (fora os desvinculados)
+let email='';    // quem entrou
+let comCA=false; // as colunas do Conta Azul estão no banco (sem elas, a tela segue como era)
+let vendasCA=null;   // as vendas de IRPF do ano no Conta Azul: { ano, lista } (só os sócios leem)
+const souSocio=()=>SOCIOS.includes(email);
 // os cartões do alto filtram a lista, como nas outras telas (22/12/2026): o clique liga, o segundo volta pra todos, e o filtro
 // soma com a busca e os dois seletores. O ano e o filtro ficam no endereço (?ano=2026&foco=a_cobrar): o link abre já nele
 const FOCOS={
   entregues: r=>r.situacao==='entregue',
   recebidos: r=>['pago','lancado_ca'].includes(r.cobranca),
   pendentes: r=>['a_contatar','em_andamento'].includes(r.situacao),
-  a_cobrar: r=>r.situacao==='entregue' && r.cobranca==='a_cobrar'
+  a_cobrar: r=>r.situacao==='entregue' && r.cobranca==='a_cobrar',
+  fora_ca: foraDoContaAzul
 };
+// no filtro da cobrança, o que só o Conta Azul sabe: a opção aparece quando tem alguma
+const COB_CA={ ca_vencida:['Vencida no Conta Azul', r=>vencidaNoContaAzul(r,hoje())], ca_perdida:['Perdida no Conta Azul', perdidaNoContaAzul] };
+const daCobranca=(r,fc)=>COB_CA[fc]? COB_CA[fc][1](r) : r.cobranca===fc;
 let foco='';
 const noEndereco=()=>{
   try{ const u=new URL(location.href);
@@ -210,7 +238,7 @@ let anoNaTela=null;
 async function init(){
   try{
     const u=await getCurrentUser();
-    if(u){ const n=u.user_metadata?.full_name || u.email?.split('@')[0] || 'Usuário';
+    if(u){ email=String(u.email||'').toLowerCase(); const n=u.user_metadata?.full_name || u.email?.split('@')[0] || 'Usuário';
       $('userName').textContent=n; $('userAvatar').textContent=n.charAt(0).toUpperCase(); }
   }catch(e){}
   $('btnLogout').addEventListener('click', signOut);
@@ -229,6 +257,9 @@ async function init(){
     $('cards').querySelector('[data-foco="'+clicado+'"]')?.focus();   // os cartões se redesenham: o foco segue no clicado
   });
   $('btnGerar').addEventListener('click', gerarAno);
+  $('btnCa').addEventListener('click', ()=>abrirCA(null));
+  setInterval(()=>reler(), window.__irpfEsperaMs||120000);
+  document.addEventListener('visibilitychange', ()=>{ if(!document.hidden && Date.now()-lidaEm>60000) reler(); });
   $('btnAdd').addEventListener('click', abrirAdd);
   $('ovClose').addEventListener('click', ()=>$('ov').classList.remove('open'));
   $('ovAdd').addEventListener('click', addCliente);
@@ -253,7 +284,7 @@ async function carregarAno(){
   msg('Carregando…');
   const [{ data, error }, { data: prev, error: ePrev }] = await Promise.all([
     semRejeitar(supabase.from('irpf_declaracoes').select('*').eq('ano',ano)),
-    semRejeitar(supabase.from('irpf_declaracoes').select('nome,valor,cobranca,situacao,obs').eq('ano',ano-1))
+    semRejeitar(supabase.from('irpf_declaracoes').select('*').eq('ano',ano-1))
   ]);
   if((parseInt($('ano').value)||new Date().getFullYear())!==ano) return;   // trocaram o ano no meio da leitura
   // o ano de antes que não vem também é falha: sem ele, todo mundo apareceria como "novo"
@@ -264,12 +295,91 @@ async function carregarAno(){
     return;
   }
   $('irFalha').innerHTML='';
-  rows=(data||[]).map(r=>({...r}));
-  rows.sort((a,b)=>a.nome.localeCompare(b.nome));
+  rows=(data||[]).map(lida);
+  rows.sort(porNome);
+  lidaEm=Date.now(); vendasCA=null;
+  comCA=temContaAzul(rows) || (!rows.length && temContaAzul(prev));
+  if(foco==='fora_ca' && !(comCA && souSocio())){ foco=''; noEndereco(); }
   prevMap=Object.fromEntries((prev||[]).map(p=>[norm(p.nome),p]));
   prevN=(prev||[]).filter(p=>p.situacao!=='desvinculado').length;
   anoNaTela=ano;
   render(); msg('');
+  contarCA();
+}
+// a linha como veio do banco, com o que já está gravado ao lado: salvar manda só o que mudou
+const lida=r=>{ const n={...r}; n._base=paraGravar(n); return n; };
+const porNome=(a,b)=>a.nome.localeCompare(b.nome);
+
+// ---- a tela acompanha sozinha (22/12/2026, o Samuel: "essa tela vai se atualizar sozinha conforme o conta azul?") ----
+// De 2 em 2 minutos com a aba à vista, e ao voltar pra ela, lê o ano de novo e troca só o que mudou: o Conta Azul ou outra
+// pessoa com a tela aberta. A linha em que alguém está escrevendo, e a que ainda não salvou, ficam pra próxima vez
+let lidaEm=0, fila=Promise.resolve();
+const semSalvar=r=>!!(r._t || r._saving || r._pend || r._retries);
+const reler=ja=>(fila=fila.then(()=>relerAgora(ja)).catch(()=>{}));
+async function relerAgora(ja){
+  const ano=anoNaTela;
+  if(ano==null || (!ja && (document.hidden || parseInt($('ano').value)!==ano || $('ov').classList.contains('open') || $('icaOv')))) return;
+  const { data, error } = await semRejeitar(supabase.from('irpf_declaracoes').select('*').eq('ano',ano));
+  if(error || anoNaTela!==ano) return;   // a que falha fica pra próxima: o que está na tela segue
+  lidaEm=Date.now();
+  const antes=rows.map(r=>({ id:r.id, cobranca:r.cobranca })), dela=new Map(rows.filter(r=>r.id).map(r=>[r.id,r]));
+  const naLinha=$('tbody').contains(document.activeElement)? document.activeElement.closest('tr') : null;
+  const mudaram=[], novas=[];
+  for(const n of data||[]){
+    const r=dela.get(n.id); dela.delete(n.id);
+    if(!r){ if(!rows.some(x=>!x.id && norm(x.nome)===norm(n.nome))) novas.push(lida(n)); continue; }
+    if(semSalvar(r) || (naLinha && r._tr===naLinha) || Object.keys(n).every(k=>(r[k]??null)===(n[k]??null))) continue;
+    Object.assign(r,n); r._base=paraGravar(r); mudaram.push(r);
+  }
+  const sairam=[...dela.values()].filter(r=>!semSalvar(r));
+  if(!naLinha && (novas.length || sairam.length)){ rows=rows.filter(r=>!sairam.includes(r)).concat(novas).sort(porNome); render(); }
+  else if(mudaram.length){
+    if(naLinha){ for(const r of mudaram) if(r._tr && r._tr.isConnected) r._tr.replaceWith(montarLinha(r, r._tr.firstElementChild.textContent)); updateCards(); }
+    else render();
+  }
+  if(!mudaram.length && !(novas.length || sairam.length)) return;
+  vendasCA=null; contarCA();
+  const m=mudaramPeloContaAzul(antes,mudaram), frase=textoDoQueMudou(m);
+  if(!frase || ja) return;
+  msg(frase);
+  if(m.pagas.length) try{ window.dispatchEvent(new CustomEvent('mr:comemorar',{ detail:{ recado:true, texto:frase } })); }catch(e){ /* sem o assistente, segue */ }
+}
+
+// ---- a conferência com o Conta Azul (só os sócios): as vendas de IRPF que ainda não têm a declaração delas ----
+async function contarCA(){
+  const ano=anoNaTela;
+  if(!comCA || !souSocio()){ $('irCa').hidden=true; return; }
+  if(!vendasCA || vendasCA.ano!==ano){
+    const { data, error } = await semRejeitar(supabase.rpc('irpf_vendas_ca',{ p_ano:ano }));
+    if(anoNaTela!==ano) return;
+    vendasCA=error? null : { ano, lista:data||[] };
+  }
+  const abertas=vendasCA? sugerir(vendasCA.lista,rows) : [], ja=abertas.filter(s=>s.marcar.length).length;
+  $('irCa').hidden=!abertas.length;
+  $('irCaN').innerHTML=abertas.length? '<b>'+(abertas.length===1? '1 venda' : abertas.length+' vendas')+'</b> de IRPF no Conta Azul ainda sem a declaração daqui.'+(ja? ' Já dá pra ligar '+(ja<abertas.length? ja+' ' : ja>1? 'todas ' : '')+'num clique.' : '') : '';
+}
+async function abrirCA(r){
+  try{
+    const j=await import('./assets/js/irpf-conta-azul-janela.js');
+    const op={ supabase, email, ano:anoNaTela, linhas:()=>rows, rotulos:ROTULOS, reler:()=>reler(true) };
+    if(r) j.abrirDeclaracao({ ...op, id:r.id, aoFechar:()=>{ const x=rows.find(y=>y.id===r.id); (x && x._tr && x._tr.isConnected && (x._tr.querySelector('[data-ca]') || x._tr.querySelector('[data-f="cobranca"]')) || $('busca')).focus(); } });
+    else j.abrirConferencia({ ...op, aoFechar:()=>($('irCa').hidden? $('busca') : $('btnCa')).focus() });
+  }catch(e){ msg('Não consegui abrir a conferência: a internet ou o sistema não respondeu. Tente de novo.'); }
+}
+// o que o Conta Azul diz, embaixo da cobrança; sem nada a dizer, nada
+function htmlDoCA(r){
+  const ca=linhaDoContaAzul(r, hoje(), prevMap[norm(r.nome)]);
+  if(!ca) return '';
+  return souSocio() && r.id && ca.tom!=='antes'
+    ? `<button type="button" class="ir-ca ir-ca-${ca.tom}" data-ca title="${esc(ca.titulo)}">${esc(ca.texto)}</button>`
+    : `<span class="ir-ca ir-ca-${ca.tom}" title="${esc(ca.titulo)}">${esc(ca.texto)}</span>`;
+}
+function opcoesDoCA(){
+  for(const [v,[rotulo,regra]] of Object.entries(COB_CA)){
+    const tem=comCA && rows.some(regra), o=[...$('fCob').options].find(x=>x.value===v);
+    if(tem && !o) $('fCob').add(new Option(rotulo,v));
+    if(!tem && o && $('fCob').value!==v) o.remove();
+  }
 }
 const anoAberto=oque=>{ if(anoNaTela===parseInt($('ano').value)) return true; msg('A lista do ano não abriu: clique em “Tentar de novo”, em cima, antes de '+oque+'.'); return false; };
 
@@ -322,15 +432,19 @@ function render(){
   let vis=rows.filter(r=>{
     if(q && !norm(r.nome).includes(q)) return false;
     if(fs && r.situacao!==fs) return false;
-    if(fc && r.cobranca!==fc) return false;
+    if(fc && !daCobranca(r,fc)) return false;
     if(foco && !FOCOS[foco](r)) return false;
     return true;
   });
   const vazia=vis.length? '' : vazioDoIrpf();
   $('empty').innerHTML=vazia; $('empty').style.display = vazia? 'block':'none';
-  let i=0;
-  for(const r of vis){
-    i++;
+  vis.forEach((r,i)=>tb.appendChild(montarLinha(r,i+1)));
+  $('irCaTexto').hidden=!comCA;
+  opcoesDoCA();
+  updateCards();
+}
+
+function montarLinha(r,i){
     const p=prevMap[norm(r.nome)];
     const antTxt = p ? (p.cobranca==='isento' ? 'Isento' : (p.valor!=null ? BRL(p.valor) : '—')) : '<span class="novo">novo</span>';
     const ant=doAnoPassado(r,p);
@@ -350,9 +464,11 @@ function render(){
           </select></td>
       <td><select class="cb cb-${r.cobranca}" data-f="cobranca">
             ${COBRANCAS.map(c=>`<option value="${c[0]}"${r.cobranca===c[0]?' selected':''}>${c[1]}</option>`).join('')}
-          </select></td>
+          </select><div data-lugar-ca>${htmlDoCA(r)}</div></td>
       <td class="w-obs"><input class="ci" value="${esc(r.obs||'')}" data-f="obs">${ant.obs? `<div class="ir-obs-ant" title="${esc(ant.obs)}">em ${anoNaTela-1}: ${esc(ant.obs)}</div>`:''}</td>
       <td><button class="rm" title="Remover">✕</button></td>`;
+    const lugarCA=tr.querySelector('[data-lugar-ca]');
+    lugarCA.addEventListener('click', e=>{ if(e.target.closest('[data-ca]')) abrirCA(r); });
     tr.querySelectorAll('[data-f]').forEach(el=>{
       const f=el.dataset.f;
       const apply=()=>{
@@ -363,9 +479,9 @@ function render(){
             r.data_entrega=hoje();
             const dt=tr.querySelector('[data-f="data_entrega"]'); if(dt) dt.value=r.data_entrega;
           }
-          updateCards();
+          updateCards(); lugarCA.innerHTML=htmlDoCA(r);
         }
-        if(f==='cobranca'){ el.className='cb cb-'+r.cobranca; updateCards(); }
+        if(f==='cobranca'){ el.className='cb cb-'+r.cobranca; updateCards(); lugarCA.innerHTML=htmlDoCA(r); }
         if(f==='valor'){ updateCards(); }
       };
       const isTexto = (el.tagName==='INPUT' && el.type!=='date');
@@ -377,9 +493,8 @@ function render(){
       }
     });
     tr.querySelector('.rm').addEventListener('click', ()=>removerRow(r));
-    tb.appendChild(tr);
-  }
-  updateCards();
+    r._tr=tr;
+    return tr;
 }
 
 // a lista sem ninguém: a campanha que ainda não começou (com os clientes do ano anterior num clique), o ano sem ninguém, ou os
@@ -392,7 +507,8 @@ function vazioDoIrpf(){
       entregues:['filtro','Nenhuma entregue em '+ano,'As '+rows.length+' declarações do ano ainda não foram entregues.'],
       recebidos:['filtro','Nada pago nem lançado em '+ano,'Nenhum honorário do ano está como “Pago” ou “Lançado Conta Azul”.'],
       pendentes:['feito','Nenhuma declaração pendente em '+ano,'Ninguém está “A contatar” nem “Em andamento”.'],
-      a_cobrar:['feito','Nada entregue a cobrar em '+ano,'O que foi entregue já foi cobrado, ou não é pra cobrar.']
+      a_cobrar:['feito','Nada entregue a cobrar em '+ano,'O que foi entregue já foi cobrado, ou não é pra cobrar.'],
+      fora_ca:['feito','Tudo no Conta Azul em '+ano,'Toda declaração entregue e pra cobrar tem a venda dela lá.']
     }[foco];
     return htmlDoVazio({ tipo, titulo, texto, acoes:[{ acao:'limpar', rotulo:'Ver todos os clientes', principal:true }] });
   }
@@ -412,14 +528,20 @@ function updateCards(){
   const recebido=rows.filter(r=>['pago','lancado_ca'].includes(r.cobranca)).reduce((s,r)=>s+(Number(r.valor)||0),0);
   const pendEnt=rows.filter(r=>['a_contatar','em_andamento'].includes(r.situacao)).length;
   const pendCob=rows.filter(r=>r.situacao==='entregue' && r.cobranca==='a_cobrar').length;
+  // com o Conta Azul dizendo o que foi pago, o "lançado" é o que falta receber
+  const receber=comCA? rows.filter(r=>r.cobranca==='lancado_ca').reduce((s,r)=>s+(Number(r.valor)||0),0) : 0;
+  const comForaCA=comCA && souSocio(), dono=document.activeElement && document.activeElement.closest && document.activeElement.closest('#cards [data-foco]');
+  $('cards').classList.toggle('com-ca', comForaCA);
   const cartao=(f,num,rotulo)=>`<button type="button" class="fa-focus-card" data-foco="${f}" aria-pressed="${foco===f}">${num}<span class="fc-lbl">${rotulo}</span></button>`;
   $('cards').innerHTML=
     cartao('',`<span class="fc-num">${rows.length}</span>`,'Clientes no ano')+
     cartao('entregues',`<span class="fc-num" style="color:var(--ok)">${entregues} <small style="font-size:13px;color:var(--text-muted)">(${pct}%)</small></span>`,'Entregues')+
     `<div class="fa-focus-card"><span class="fc-num money">${BRL(previstos)}</span><span class="fc-lbl">Honorários previstos</span></div>`+
-    cartao('recebidos',`<span class="fc-num money" style="color:var(--ok)">${BRL(recebido)}</span>`,'Pago / lançado')+
+    cartao('recebidos',`<span class="fc-num money" style="color:var(--ok)">${BRL(recebido)}</span>`,'Pago / lançado'+(receber? ' · <span style="white-space:nowrap">'+BRL(receber)+'</span> a receber' : ''))+
     cartao('pendentes',`<span class="fc-num" style="color:var(--brand-light)">${pendEnt}</span>`,'Pendentes de entrega')+
-    cartao('a_cobrar',`<span class="fc-num" style="color:var(--warn)">${pendCob}</span>`,'Entregues a cobrar');
+    cartao('a_cobrar',`<span class="fc-num" style="color:var(--warn)">${pendCob}</span>`,'Entregues a cobrar')+
+    (comForaCA? cartao('fora_ca',`<span class="fc-num" style="color:var(--warn)">${rows.filter(foraDoContaAzul).length}</span>`,'Fora do Conta Azul') : '');
+  if(dono) $('cards').querySelector('[data-foco="'+dono.dataset.foco+'"]')?.focus();   // a releitura sozinha não tira o foco do cartão
 }
 
 async function removerRow(r){
@@ -441,26 +563,35 @@ function saveState(s){
   else if(s==='error'){ el.textContent='Erro ao salvar — sem conexão? vou tentar de novo'; el.style.color='var(--err)'; }
 }
 function agendarSalvar(r){ clearTimeout(r._t); r._t=setTimeout(()=>salvarLinha(r), SAVE_DELAY); }
-async function salvarLinha(r){
-  clearTimeout(r._t);
-  if(r._saving){ r._pend=true; return; }
-  r._saving=true; saveState('saving');
-  const payload={
+function paraGravar(r){
+  return {
     ano:r.ano, nome:(r.nome||'').trim(), canal:r.canal||'whatsapp',
     data_contato:r.data_contato||null, situacao:r.situacao||'a_contatar',
     data_entrega:r.data_entrega||null, valor:(r.valor==null||r.valor==='')?null:Number(r.valor),
     cobranca:r.cobranca||'a_cobrar', obs:r.obs||null
   };
+}
+async function salvarLinha(r){
+  clearTimeout(r._t); r._t=null;
+  if(r._saving){ r._pend=true; return; }
+  r._saving=true; saveState('saving');
+  const payload=paraGravar(r);
   try{
     if(!payload.nome) throw new Error('nome vazio');
     if(r.id){
-      const { error } = await supabase.from('irpf_declaracoes').update(payload).eq('id',r.id);
-      if(error) throw error;
+      // só o que mudou (22/12/2026): a linha inteira levava junto a cobrança de quando a tela abriu, por cima do "Pago" que o
+      // Conta Azul (ou outra pessoa) tinha posto nesse meio-tempo
+      const so=Object.fromEntries(Object.entries(payload).filter(([k,v])=>!r._base || r._base[k]!==v));
+      if(Object.keys(so).length){
+        const { error } = await supabase.from('irpf_declaracoes').update(so).eq('id',r.id);
+        if(error) throw error;
+      }
     }else{
       const { data, error } = await supabase.from('irpf_declaracoes').insert(payload).select('id').single();
       if(error) throw error;
       r.id=data.id;
     }
+    r._base=payload;
     r._retries=0;
     saveState('saved');
   }catch(e){
