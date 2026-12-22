@@ -156,7 +156,7 @@
     .ag-busca { position:relative; display:flex; flex:0 1 var(--ag-h); min-width:var(--ag-h); max-width:380px; margin-left:auto; transition:flex-grow .18s ease; }
     .ag-busca:focus-within, .ag-busca:has(.input:not(:placeholder-shown)) { flex-grow:1; }
     @media (min-width:1000px) and (max-width:1560px) {
-      .ag-toolbar:has(.ag-busca:focus-within) .select, .ag-toolbar:has(.ag-busca .input:not(:placeholder-shown)) .select { flex:0 1 104px; min-width:104px; }
+      .ag-toolbar.busca-aberta .select, .ag-toolbar:has(.ag-busca .input:not(:placeholder-shown)) .select { flex:0 1 104px; min-width:104px; }
     }
     .ag-busca:not(:focus-within):not(:has(.input:not(:placeholder-shown))) .input { padding:0; color:transparent; cursor:pointer; }
     .ag-busca:not(:focus-within):not(:has(.input:not(:placeholder-shown))) .input::placeholder { color:transparent; }
@@ -1574,6 +1574,14 @@
       buscaTimer = setTimeout(() => executarBusca(v), 300);
     });
     document.getElementById('agBusca').addEventListener('keydown', e => { if (e.key === 'Escape') limparBusca(); });
+    // com a busca aberta os filtros encolhem, e só voltam ao tamanho depois que ninguém mais está neles: se voltassem no aperto
+    // do mouse, a lista do filtro clicado abriria fora do lugar
+    {
+      const barra = document.querySelector('.ag-toolbar'), fecha = () => barra.classList.remove('busca-aberta');
+      barra.addEventListener('focusin', e => { if (e.target.id === 'agBusca') barra.classList.add('busca-aberta'); });
+      barra.addEventListener('focusout', e => { if (!e.relatedTarget?.matches?.('.ag-toolbar .select')) fecha(); });
+      barra.addEventListener('change', fecha);
+    }
 
     // ---- render: roteador ----
     function renderSemPrazo(){

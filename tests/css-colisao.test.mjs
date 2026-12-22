@@ -38,11 +38,12 @@ function soltas(css) {
 const GLOBAIS = soltas(readFileSync(join(RAIZ, 'assets/css/style.css'), 'utf8'));
 
 // as que se cruzam de propósito em 20/12/2026, conferidas uma a uma: a tela ajusta a peça da casa (a janela, o campo,
-// o card, a barra) ou usa a mesma (o .fd-filtro das Notícias, na SEDIF/DeSTDA)
+// o card, a barra) ou usa a mesma (o .fd-filtro das Notícias, na SEDIF/DeSTDA; a .tf-atalho, a pílula dos atalhos da
+// tarefa, em branco no cartão azul da Agenda, desde 21/12/2026)
 export const CONHECIDAS = new Set(['app-shell', 'breadcrumb', 'btn', 'btn-ghost', 'btn-primary', 'btn-sm', 'content', 'dashboard-card',
   'dashboard-card-footer', 'dashboard-card-icon', 'dashboard-grid', 'empty-state', 'eyebrow', 'fa-modal', 'fa-modal-body', 'fd-filtro',
   'field-help', 'input', 'input-search', 'janela-pe', 'janela-topo', 'mrt-help', 'mrt-menu', 'page-header', 'pessoa-chip', 'ph-sobre',
-  'select', 'setor-chip', 'table', 'table-sub', 'table-wrap', 'textarea', 'toolbar', 'toolbar-filters', 'topbar']);
+  'select', 'setor-chip', 'table', 'table-sub', 'table-wrap', 'textarea', 'tf-atalho', 'toolbar', 'toolbar-filters', 'topbar']);
 
 function arquivos(dir, fora = new Set(['.harness', 'tests', 'node_modules', 'supabase', '.git', 'ponte', 'docs', 'scripts'])) {
   const out = [];
