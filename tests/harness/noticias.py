@@ -18,6 +18,10 @@ HTML no título):
      principal com os clientes;
   5. a Thalia (fiscal): a página começa no setor Fiscal e sem "Coletar agora";
   6. no celular (390 px), nada passa da largura da tela;
+  7. a notícia do link de mais de um mês (22/12/2026, o aviso de prazo do vigia): em cima da lista, em destaque, com os
+     clientes e o prazo, sem mexer no período nem nos filtros; a repetida abre a principal; o link pro que não existe diz
+     que não está mais no feed, e a leitura que falha, o "Não consegui ler" com o Tentar de novo;
+  8. os Últimos 90 dias inteiros, com mais de mil notícias (o banco entrega no máximo mil por leitura);
 e nenhum erro de JavaScript, nem o código do título inventado rodando. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -52,6 +56,12 @@ NOTICIAS = [
     N('nx6', 'fx1', 'Antiga: mudança no FGTS (teste)', relevancia='alta', setores=['dp'], publicada=iso(days=10), triada=iso(hours=1)),
     N('nx7', 'fx2', 'Evento de contabilidade (teste)', situacao='descartada', publicada=iso(days=2), triada=iso(days=2)),
 ]
+# as de mais de um mês (o 7): a do link e a mesma noutra fonte
+VELHAS = [
+    N('nx8', 'fx1', 'Recadastramento estadual tem prazo (teste)', relevancia='alta', setores=['fiscal'], publicada=iso(days=60), triada=iso(days=60), clientes=['c2'], acao='Recadastrar no portal.'),
+    N('nx9', 'fx2', 'Portal: recadastramento vai acabar (teste)', relevancia='media', setores=['fiscal'], publicada=iso(days=59), triada=iso(days=59), clientes=['c2'], grupo='nx8'),
+]
+VELHAS[0]['prazo'] = (datetime.date.today() + datetime.timedelta(days=5)).isoformat(); VELHAS[0]['prazo_o_que'] = 'recadastramento'
 SEMEAR = """
 (() => {
   const F = %s, N = %s;
@@ -210,6 +220,53 @@ def main():
            f'5. a página começa no setor Fiscal ({titulos(p, "#fdLista")})')
         ok(p.is_hidden('#fdColetaBloco'), '5. sem "Coletar agora" (é dos sócios)')
         ok(p.inner_text('#fdDesde') == 'Desde a sua última visita: 1 importante e 1 que vale saber pro seu setor.', f'5. "{p.inner_text("#fdDesde")}"')
+        p.close()
+
+        print('7. A notícia do link de mais de um mês (a Thalia, pelo aviso do vigia)')
+        p = nova_pagina(b, 'fiscal@macedoereis.com.br')
+        p.add_init_script("window.__velhas = %s;" % json.dumps(VELHAS, ensure_ascii=False))
+        p.add_init_script("(() => { const d = Object.getOwnPropertyDescriptor(window, '__mockDb'); Object.defineProperty(window, '__mockDb', { configurable: true, get: d.get, set(v) { d.set(v); v.noticias.push(...window.__velhas.map(x => ({ ...x }))); } }); })()")
+        p.goto(base + 'noticias.html?n=nx8')
+        p.wait_for_selector('#fdLink .fd-item.fd-alvo', timeout=6000)
+        p.wait_for_selector('#fdLink .fd-lista-clientes[data-de="nx8"] a', timeout=4000)
+        ok(p.inner_text('#fdLink h2') == 'A notícia do link' and titulos(p, '#fdLink') == ['nx8'] and p.inner_text('#fdLink .fd-lista-clientes a') == 'EMPRESA EXEMPLO LTDA',
+           '7. a do link em cima da lista, em destaque, com os clientes abertos')
+        ok('faltam 5 dias' in p.inner_text('#fdLink .fd-prazo') and 'Portal Contábil (teste)' in p.inner_text('#fdLink .fd-tambem'), '7. com o prazo e a outra fonte em "Também em"')
+        ok(titulos(p, '#fdLista') == ['nx3', 'nx4'] and p.input_value('#fdPeriodo') == '30' and p.get_attribute('#fdSetor [data-s="fiscal"]', 'aria-pressed') == 'true',
+           f'7. a lista embaixo segue a de sempre: os últimos 30 dias, no setor dela ({titulos(p, "#fdLista")})')
+        p.click('#fdLink .fd-ver-clientes')
+        ok(p.is_hidden('#fdLink .fd-lista-clientes'), '7. o botão dos clientes da do link abre e fecha a lista dela')
+        p.select_option('#fdPeriodo', '90')
+        p.wait_for_function("() => [...document.querySelectorAll('#fdLista .fd-item')].map(x => x.dataset.id).join() === 'nx3,nx4,nx8'", timeout=5000)
+        p.click('#fdLista .fd-item[data-id="nx8"] .fd-ver-clientes')
+        ok(p.is_visible('#fdLista .fd-item[data-id="nx8"] .fd-lista-clientes a') and p.is_hidden('#fdLink .fd-lista-clientes'), '7. com ela nas duas (os 90 dias), cada botão abre a lista da sua')
+        p.goto(base + 'noticias.html?n=nx9')
+        p.wait_for_selector('#fdLink .fd-item.fd-alvo', timeout=6000)
+        ok(titulos(p, '#fdLink') == ['nx8'], f'7. o link da repetida abre a principal ({titulos(p, "#fdLink")})')
+        p.goto(base + 'noticias.html?n=nao-existe')
+        p.wait_for_function("() => document.querySelector('#fdLink').textContent.includes('não está mais no feed')", timeout=6000)
+        ok(titulos(p, '#fdLista') == ['nx3', 'nx4'], '7. o link pro que não existe diz que não está mais no feed, e a lista fica')
+        # a lista lê, e a leitura da do link falha: o erro só vale com a lista já na tela (as duas saem no mesmo instante)
+        p.add_init_script("window.__falhaDoLink = true; Object.defineProperty(window, '__mockErroTabela', { configurable: true, set() {}, get: () => (window.__falhaDoLink && document.querySelector('#fdLista .fd-item') ? { noticias: 'Failed to fetch' } : null) });")
+        p.goto(base + 'noticias.html?n=nx8')
+        p.wait_for_selector('#fdLink .leitura-falha', timeout=6000)
+        ok('Não consegui ler a notícia do link agora.' in p.inner_text('#fdLink') and titulos(p, '#fdLista') == ['nx3', 'nx4'], '7. a leitura que falha avisa, sem dizer que a notícia saiu do feed')
+        p.evaluate('() => { window.__falhaDoLink = false; }')
+        p.click('#fdLink [data-tentar-leitura]')
+        p.wait_for_selector('#fdLink .fd-item.fd-alvo', timeout=6000)
+        ok(titulos(p, '#fdLink') == ['nx8'], '7. e o Tentar de novo traz a do link')
+        p.close()
+
+        print('8. Os Últimos 90 dias, com mais de mil notícias')
+        p = nova_pagina(b)
+        p.goto(base + 'noticias.html')
+        p.wait_for_selector('#fdLista .fd-item', timeout=6000)
+        p.evaluate("""() => { const ha = d => new Date(Date.now() - d * 864e5).toISOString();
+          for (let i = 0; i < 1300; i++) window.__mockDb.noticias.push({ id: 'g' + i, fonte_id: 'fx1', url: 'https://noticia.exemplo/g' + i, titulo: 'Notícia ' + i, publicada_em: ha(4 + i * 0.065), coletada_em: ha(4 + i * 0.065),
+            triada_em: ha(4), situacao: 'triada', relevancia: 'media', setores: ['fiscal'], clientes: [], grupo: null }); }""")
+        p.select_option('#fdPeriodo', '90')
+        p.wait_for_function("() => /^1304 /.test(document.querySelector('#fdContagem').textContent)", timeout=8000)
+        ok(p.inner_text('#fdContagem') == '1304 notícias, mostrando 60' and p.is_visible('#fdMais'), f'8. as 1.300 e as 4 de antes, sem parar nas mil ("{p.inner_text("#fdContagem")}")')
         p.close()
 
         print('6. No celular')

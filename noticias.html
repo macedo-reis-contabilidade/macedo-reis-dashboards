@@ -64,6 +64,7 @@
             <input class="input" id="fdBusca" type="search" placeholder="Buscar no título e no resumo" aria-label="Buscar nas notícias">
           </div>
           <p class="fd-contagem" id="fdContagem" role="status"></p>
+          <div id="fdLink" hidden></div>
           <div id="fdLista"></div>
           <button type="button" class="btn btn-ghost btn-sm fd-mais" id="fdMais" hidden>Mostrar mais</button>
         </section>
@@ -95,15 +96,16 @@
 
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
-    import { lerNoticias, lerVisto, marcarVisto, novasPraMim, vistoPadrao, setoresDe, cartaoHtml, escHtml, rotuloDoDia, chaveDoDia,
+    import { lerVisto, marcarVisto, novasPraMim, vistoPadrao, setoresDe, cartaoHtml, escHtml, rotuloDoDia, chaveDoDia,
       quando, plural, dataCurta, linkSeguro, ROTULO_TIPO_FONTE } from './assets/js/noticias.js';
+    import { lerPeriodo, lerUma } from './assets/js/noticias-periodo.js';   // o período inteiro e a do link, de qualquer data (22/12/2026)
     import { SOCIOS } from './assets/js/equipe.js';
     import { avisoDaLeitura, ouvirTentar } from './assets/js/leitura-falha.js';
     import { erroDaFuncao } from './assets/js/erro-banco.js';   // o porquê da função, em português (20/12/2026)
 
     const $ = id => document.getElementById(id);
     const POR_PAGINA = 60;
-    const est = { email: '', dados: null, visto: null, novas: new Set(), setor: '', rel: 'ab', fonte: '', dias: 30, comClientes: false, busca: '', mostrar: POR_PAGINA };
+    const est = { email: '', dados: null, visto: null, novas: new Set(), setor: '', rel: 'ab', fonte: '', dias: 30, comClientes: false, busca: '', mostrar: POR_PAGINA, doLink: null };
     const nomes = new Map();   // id do cliente → nome (lidos sob demanda, ao abrir a lista)
     const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
     const alvo = new URLSearchParams(location.search).get('n');
@@ -170,14 +172,14 @@
     const abertas = new Set();
     async function abrirClientes(botao, manter = false) {
       const id = botao.dataset.clientes;
-      const caixa = document.querySelector('.fd-lista-clientes[data-de="' + CSS.escape(id) + '"]');
+      const caixa = botao.closest('.fd-item').querySelector('.fd-lista-clientes');
       if (!caixa) return;
       const abrir = manter || botao.getAttribute('aria-expanded') !== 'true';
       botao.setAttribute('aria-expanded', abrir ? 'true' : 'false');
       caixa.hidden = !abrir;
       if (!abrir) { abertas.delete(id); return; }
       abertas.add(id);
-      const n = est.dados && est.dados.noticias.find(x => x.id === id);
+      const n = (est.dados && est.dados.noticias.find(x => x.id === id)) || (est.doLink && est.doLink.id === id ? est.doLink : null);
       const ids = n ? (n.clientes || []) : [];
       const faltam = ids.filter(c => !nomes.has(c));
       if (faltam.length) {
@@ -191,7 +193,7 @@
       caixa.innerHTML = lista.map(c => '<a href="clientes/editar.html?id=' + encodeURIComponent(c.id) + '">' + escHtml(c.nome) + '</a>').join('')
         || '<span>Os clientes desta notícia saíram do cadastro.</span>';
     }
-    $('fdLista').addEventListener('click', ev => { const b = ev.target.closest('.fd-ver-clientes'); if (b) abrirClientes(b); });
+    ['fdLink', 'fdLista'].forEach(l => $(l).addEventListener('click', ev => { const b = ev.target.closest('.fd-ver-clientes'); if (b) abrirClientes(b); }));
 
     // filtros
     function marcarChips() { document.querySelectorAll('#fdSetor [data-s]').forEach(b => b.setAttribute('aria-pressed', b.dataset.s === est.setor ? 'true' : 'false')); }
@@ -212,7 +214,7 @@
     let falhou = false;
     async function carregar() {
       try {
-        est.dados = await lerNoticias(supabase, { dias: est.dias, descartadas: est.rel === 'fora' });
+        est.dados = await lerPeriodo(supabase, { dias: est.dias, descartadas: est.rel === 'fora' });
       } catch (e) {
         falhou = true;
         $('fdLista').innerHTML = avisoDaLeitura('as notícias', true);
@@ -270,26 +272,38 @@
       $('fdColetaBloco').hidden = !SOCIOS.includes(est.email);
       // o setor de quem entrou já vem marcado (os sócios: todos)
       const meus = setoresDe(est.email);
-      if (meus && meus.length === 1 && !alvo) { est.setor = meus[0]; marcarChips(); }
+      if (meus && meus.length === 1) { est.setor = meus[0]; marcarChips(); }
       vistoP = lerVisto(supabase, est.email).catch(() => null);
       await lerAPrimeira();
     })();
 
-    // ?n=<id>: a notícia (ou a principal do grupo dela) aberta, com os clientes
+    // ?n=<id>: a notícia do link (ou a principal do grupo dela) em destaque, com os clientes. A que não está no período da
+    // lista vem pelo id, de qualquer data, em cima dela (22/12/2026: o aviso de prazo do vigia leva a notícias de mais de um
+    // mês, e a página dizia que elas não estavam mais no feed)
     async function mostrarAlvo(id) {
-      let n = est.dados && est.dados.noticias.find(x => x.id === id || (x.tambem || []).some(t => t.id === id));
-      if (!n && est.dados) {
-        est.dias = 90; $('fdPeriodo').value = '90'; await carregar();
-        n = est.dados && est.dados.noticias.find(x => x.id === id || (x.tambem || []).some(t => t.id === id));
-      }
-      if (!n) { $('fdContagem').textContent = 'A notícia do link não está mais no feed.'; return; }
-      if (n.situacao === 'descartada') { est.rel = 'fora'; $('fdRel').value = 'fora'; await carregar(); }
-      else if (n.relevancia === 'baixa') { est.rel = 'abc'; $('fdRel').value = 'abc'; }
+      const n = est.dados.noticias.find(x => x.id === id || (x.tambem || []).some(t => t.id === id));
+      if (!n) return mostrarPeloId(id);
+      if (n.relevancia === 'baixa') { est.rel = 'abc'; $('fdRel').value = 'abc'; }
       est.setor = ''; marcarChips();
       const pos = filtradas().findIndex(x => x.id === n.id);
       if (pos >= est.mostrar) est.mostrar = pos + 1;
       desenhar();
-      const el = document.querySelector('.fd-item[data-id="' + CSS.escape(n.id) + '"]');
+      destacar($('fdLista'), n.id);
+    }
+    async function mostrarPeloId(id) {
+      const lugar = $('fdLink');
+      lugar.hidden = false;
+      let n = null;
+      try { n = await lerUma(supabase, id, est.dados.fontes); }
+      catch { lugar.innerHTML = avisoDaLeitura('a notícia do link', true); return; }
+      if (!n) { lugar.innerHTML = '<p class="fd-contagem" role="status">A notícia do link não está mais no feed.</p>'; return; }
+      est.doLink = n;
+      lugar.innerHTML = '<h2 class="fd-dia">A notícia do link</h2>' + cartaoHtml(n);
+      destacar(lugar, n.id);
+    }
+    ouvirTentar($('fdLink'), () => mostrarPeloId(alvo));
+    function destacar(lugar, id) {
+      const el = lugar.querySelector('.fd-item[data-id="' + CSS.escape(id) + '"]');
       if (!el) return;
       el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
       el.classList.add('fd-alvo');

@@ -9,6 +9,7 @@ import { decodificarCorpo, feedsAnunciados, coletarFontes, triarPendentes, ehArq
 import { SOCIOS as SOCIOS_FUNCAO } from '../supabase/functions/noticias/servidor.js';
 import { SOCIOS } from '../assets/js/equipe.js';
 import * as tela from '../assets/js/noticias.js';
+import { lerPeriodo, lerUma } from '../assets/js/noticias-periodo.js';
 import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -385,6 +386,60 @@ console.log('A tela (assets/js/noticias.js):');
       && !tela.cartaoHtml(n('sp'), { agora: H }).includes('fd-prazo'));
   }
   chk('a ordem: a publicação mais nova primeiro (sem data, a da coleta)', JSON.stringify(tela.ordenar([n('p1', { publicada_em: '2026-10-01T00:00:00Z' }), n('p2', { publicada_em: null, coletada_em: '2026-10-19T00:00:00Z' }), n('p3', { publicada_em: '2026-10-18T00:00:00Z' })]).map(x => x.id)) === '["p2","p3","p1"]');
+}
+
+console.log('A página lê o período inteiro e a notícia do link (22/12/2026):');
+{
+  // o banco de verdade: no máximo mil linhas por leitura, com ou sem o range; o id que não é um id volta com o 22P02
+  const banco = (linhas, fontes, { erro = null } = {}) => {
+    const pedidos = [];
+    const de = t => {
+      const q = { t, f: [], o: [], r: null };
+      const api = { select: c => (q.c = c, api), eq: (c, v) => (q.f.push(n => n[c] === v), q.id = c === 'id' ? v : q.id, api), in: (c, l) => (q.f.push(n => l.includes(n[c])), api),
+        gte: (c, v) => (q.f.push(n => n[c] >= v), api), order: (c, { ascending = true } = {}) => (q.o.push([c, ascending ? 1 : -1]), api), range: (a, b) => (q.r = [a, b], api),
+        then: (ok, nok) => Promise.resolve().then(() => {
+          pedidos.push(q);
+          if (erro && t === 'noticias') return { data: null, error: erro };
+          if (q.id === 'isto-nao-e-um-id') return { data: null, error: { code: '22P02', message: 'invalid input syntax for type uuid' } };
+          let l = (t === 'noticias' ? linhas : fontes).filter(n => q.f.every(f => f(n)));
+          l = [...l].sort((a, b) => { for (const [c, s] of q.o) { const d = String(a[c] || '').localeCompare(String(b[c] || '')); if (d) return d * s; } return 0; });
+          return { data: l.slice(q.r ? q.r[0] : 0, Math.min(q.r ? q.r[1] + 1 : 1000, (q.r ? q.r[0] : 0) + 1000)), error: null };
+        }).then(ok, nok) };
+      return api;
+    };
+    const sb = { from: de, pedidos };
+    sb.todasLinhas = async montar => { const tudo = []; for (let i = 0; ; i += 1000) { const { data, error } = await montar().range(i, i + 999); if (error) return { data: tudo, error }; tudo.push(...data); if (data.length < 1000) return { data: tudo, error: null }; } };
+    return sb;
+  };
+  const ha = d => new Date(Date.now() - d * 864e5).toISOString();
+  const N = (id, dias, extra = {}) => ({ id, fonte_id: 'f1', titulo: 'Notícia ' + id, url: 'https://x.exemplo/' + id, publicada_em: ha(dias), coletada_em: ha(dias), situacao: 'triada', relevancia: 'media', setores: ['fiscal'], clientes: [], grupo: null, ...extra });
+  const fontes = [{ id: 'f2', nome: 'Zeta', ultima_coleta: ha(0.1) }, { id: 'f1', nome: 'Alfa', ultima_coleta: ha(0.2) }];
+  const muitas = Array.from({ length: 1400 }, (_, i) => N('m' + String(i).padStart(4, '0'), 1 + i * 0.06));   // de 1 a 85 dias
+  muitas.push(N('rep', 80, { grupo: 'm0010', fonte_id: 'f2' }), N('desc', 5, { situacao: 'descartada', relevancia: null }), N('nova', 1, { situacao: 'nova' }));
+  const sb = banco(muitas, fontes);
+  const d90 = await lerPeriodo(sb, { dias: 90 }), d30 = await lerPeriodo(sb, { dias: 30 });
+  chk('os 90 dias vêm inteiros, de mil em mil (com a leitura de uma vez, só as mil mais novas)', d90.noticias.length === 1400 && d90.noticias.some(n => n.id === 'm1399')
+    && sb.pedidos.filter(q => q.t === 'noticias').length === 3 && d30.noticias.length === muitas.filter(n => n.situacao === 'triada' && !n.grupo && n.coletada_em >= ha(30)).length, d90.noticias.length + ' e ' + d30.noticias.length);
+  chk('no formato do lerNoticias: a mais nova primeiro, a repetida na principal, a fonte de cada uma, as fontes pelo nome e a última coleta',
+    d90.noticias[0].id === 'm0000' && d90.noticias.find(n => n.id === 'm0010').tambem.map(t => t.id + ':' + t.fonte.nome).join() === 'rep:Zeta' && d90.noticias[0].fonte.nome === 'Alfa'
+    && d90.fontes.map(f => f.nome).join() === 'Alfa,Zeta' && d90.ultimaColeta === fontes[0].ultima_coleta);
+  const comFora = await lerPeriodo(sb, { dias: 30, descartadas: true });
+  chk('as descartadas só quando pedidas, sem entrar em grupo; a que a IA ainda não leu, nunca', !d30.noticias.some(n => n.id === 'desc') && comFora.noticias.find(n => n.id === 'desc').tambem.length === 0
+    && !comFora.noticias.some(n => n.id === 'nova'));
+  chk('a ordem da leitura termina no id (senão uma linha podia vir em dois lotes)', sb.pedidos.filter(q => q.t === 'noticias').every(q => q.o.map(x => x[0]).join() === 'coletada_em,id'));
+  let rejeitou = null; try { await lerPeriodo(banco(muitas, fontes, { erro: { message: 'Failed to fetch' } })); } catch (e) { rejeitou = e.message; }
+  chk('a leitura que falha rejeita (a tela avisa), nunca lista vazia', rejeitou === 'Failed to fetch', rejeitou);
+
+  const velhas = [N('v1', 200), N('v2', 199, { grupo: 'v1', fonte_id: 'f2' }), N('v3', 198, { grupo: 'v2' }), N('v4', 150, { grupo: 'sumiu' }), N('v5', 150, { grupo: 'v5' }), N('vd', 120, { situacao: 'descartada' }), N('vn', 1, { situacao: 'nova' })];
+  const sv = banco(velhas, fontes);
+  const v = await lerUma(sv, 'v1', fontes), r = await lerUma(sv, 'v3', fontes);
+  chk('a do link, de qualquer data, com as repetidas e a fonte', v.id === 'v1' && v.tambem.map(t => t.id).join() === 'v2' && v.fonte.nome === 'Alfa' && v.tambem[0].fonte.nome === 'Zeta', JSON.stringify(v && v.tambem.map(t => t.id)));
+  chk('a repetida leva à principal, pela corrente até a raiz', r.id === 'v1' && r.tambem.map(t => t.id).join() === 'v2,v3', JSON.stringify(r && [r.id, r.tambem.map(t => t.id)]));
+  chk('a principal que sumiu, e a que aponta pra si mesma: fica ela mesma', (await lerUma(sv, 'v4', fontes)).id === 'v4' && (await lerUma(sv, 'v5', fontes)).id === 'v5');
+  chk('a descartada aparece (pra conferir), sem grupo', (await lerUma(sv, 'vd', fontes)).tambem.length === 0);
+  chk('fora do feed: o id que não existe, o que não é um id e a que a IA ainda não leu', (await lerUma(sv, 'nada', fontes)) === null && (await lerUma(sv, 'isto-nao-e-um-id', fontes)) === null && (await lerUma(sv, 'vn', fontes)) === null);
+  let caiu = null; try { await lerUma(banco(velhas, fontes, { erro: { message: 'Failed to fetch' } }), 'v1', fontes); } catch (e) { caiu = e.message; }
+  chk('a leitura do link que falha rejeita, não diz que a notícia saiu do feed', caiu === 'Failed to fetch', caiu);
 }
 
 console.log('A função:');
