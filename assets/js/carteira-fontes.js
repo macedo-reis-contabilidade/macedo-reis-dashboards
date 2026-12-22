@@ -17,6 +17,8 @@
 //          pendência, "Sim"; sem nenhuma, "Não", se nenhuma regularização estiver aberta);
 //      A8, A9 as filiais: os outros estabelecimentos com a mesma raiz do CNPJ, ativos no cadastro e no Domínio e fora da
 //          carteira (sem o boleto deles); o que só um dos dois conhece fica "a conferir", sem conta;
+//      B3  quem emite as notas (22/12/2026): a fila dos faturáveis contra as notas de saída do Domínio, só quando não são
+//          cobradas à parte no Conta Azul (notas-emitidas.js);
 //      A11B o Fator R, também pelo que o sistema acompanha sozinho na tela Fator R (o CNAE, ou a receita nos Anexos III e V
 //          da apuração do Simples no Domínio);
 //    e, de cada uma, o detalhe (de onde veio, com o período e os números: "a média de 87 notas emitidas por mês, de 11/2025
@@ -36,9 +38,10 @@ import { respostasDoSistema, FONTES, mesesDaEmpresa, mesBR, ehMei, REGIME_DO_CAD
 import { motivosDaEmpresa, juntarPorMes } from './fator-r-monitor.js';
 import { nomePorEmail } from './equipe.js';
 import { precisaDeSocios } from './cadastro-faltas.js';
+import { respostaDoB3 } from './notas-emitidas.js';
 
 // as etiquetas das fontes novas (as de sempre ficam em FONTES)
-export const FONTES_DA_CARTEIRA = { ...FONTES, nfse: 'NFS-e', situacao: 'Receita (situação fiscal)', filiais: 'cadastro e Domínio', qsa: 'Receita (sócios)' };
+export const FONTES_DA_CARTEIRA = { ...FONTES, nfse: 'NFS-e', situacao: 'Receita (situação fiscal)', filiais: 'cadastro e Domínio', qsa: 'Receita (sócios)', emissoes: 'notas que emitimos' };
 export const rotuloDaFonte = f => FONTES_DA_CARTEIRA[f] || f || '';
 
 const semAcento = s => String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -265,7 +268,8 @@ export function sociosPelaReceita(socios, hoje = '') {
 // ============================================================
 // respostasDaCarteira(dados, { regimesDaQuestao, hoje }) → { respostas, origem, detalhe, nota, anual }
 //   dados: os de respostasDoSistema e mais andamento ([linhas de dominio_andamento] | null), situacao (a linha de
-//   receita_empresas | null), nfse ({ lida, notas } | null) e estabelecimentos ([…] | null: null = não lido)
+//   receita_empresas | null), nfse ({ lida, notas } | null), estabelecimentos ([…] | null: null = não lido) e emissoes (o de
+//   emissoesDaEmpresa | null), com o precoDaNota (o que as outras pagam por nota | null)
 // ============================================================
 // as perguntas de obrigação e a regra de cada uma (as de precificacao-carteira.js, pra dizer qual obrigação respondeu)
 const OBRIGACAO_DA_QUESTAO = { D1: /EFD FISCAL/, D2: /EFD CONTRIBUI/, D4: /^ECF\b/, D6: /EFD REINF/, D8: /^GIA\b/, D9: /DEISS|(^|[^A-Z])ISS([^A-Z]|$)/, D14: /DESTDA/, D15: /^DEISS\b/ };
@@ -280,6 +284,7 @@ export function respostasDaCarteira(d, { regimesDaQuestao = new Map(), hoje = nu
   const num = hoje && d.dominio ? numerosDoDominio(d.dominio, hoje) : null;
   const fat = hoje && d.dominio ? faturamentoComOrigem(d.dominio, hoje) : null;
   const por = (id, valor, fonte) => { if (valor == null || valor === '') return false; respostas[id] = valor; origem[id] = fonte; return true; };
+  let avisoB3 = '';   // o que as notas emitidas dizem quando a resposta das obrigações fica
 
   if (!ehMei(c)) {
     // B6 e B7: a contabilidade (o Domínio)
@@ -298,6 +303,9 @@ export function respostasDaCarteira(d, { regimesDaQuestao = new Map(), hoje = nu
     } else if (bancos && bancos.contas === 0) {
       nota.B6 = 'A contabilidade não lança conta de banco nos últimos 12 meses (o banco passa pelo caixa, ou ela está atrasada): pelo Domínio, não dá pra saber quantos bancos.';
     }
+    // B3: as notas que o escritório emite (a fila dos faturáveis, o Domínio e o Conta Azul)
+    const b3 = respostaDoB3(d.emissoes, { pelaObrigacao: origem.B3 === 'obrigacoes' ? respostas.B3 : null, preco: d.precoDaNota || null });
+    if (b3 && b3.valor) { por('B3', b3.valor, 'emissoes'); detalhe.B3 = b3.detalhe; } else if (b3 && 'B3' in respostas) avisoB3 = b3.nota; else if (b3) nota.B3 = b3.nota;
     // C7: as NFS-e tomadas com retenção (o Ambiente Nacional, pela ponte)
     const ret = retencoesDasNfse(d.nfse, hoje);
     if (ret) {
@@ -368,6 +376,7 @@ export function respostasDaCarteira(d, { regimesDaQuestao = new Map(), hoje = nu
     const t = detalheDe(id, origem[id], respostas[id], { d, c, num, fat, hoje });
     if (t) detalhe[id] = t;
   });
+  if (avisoB3) detalhe.B3 = (detalhe.B3 ? detalhe.B3 + '. ' : '') + avisoB3.replace(/\.$/, '');
   const anual = anualDe(origem.A2M, respostas.A2M, { d, c, fat });
   return { respostas, origem, detalhe, nota, anual };
 }

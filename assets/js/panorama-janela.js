@@ -25,14 +25,15 @@ const LEITURAS = {
   alvaras: 'id, tipo, orgao, vencimento, status',
   carteira: 'entrada',
   contabil: 'faz, inicio, fim',
-  contabilMeses: 'competencia, situacao, feita_em'
+  contabilMeses: 'competencia, situacao, feita_em',
+  emitidas: 'id, descricao, status, executado_em, criado_em'
 };
 /** O que o sistema tem da empresa pro panorama: { mensal, pgdas, guias, receita, certificados, alvaras, carteira, contabil,
- *  falhas }. A leitura que falha entra em `falhas` (os ids de FONTES): vira aviso e a parte dela fica de fora, nunca zero
+ *  emitidas, falhas }. A leitura que falha entra em `falhas` (os ids de FONTES): vira aviso e a parte dela fica de fora, nunca zero
  *  (a regra 2f). */
 export async function lerPanorama(supabase, clienteId) {
   const da = (tabela, cols) => supabase.from(tabela).select(cols).eq('cliente_id', clienteId);
-  const [mensal, pgdas, guias, receita, certificados, alvaras, carteira, contabil, contabilMeses] = await Promise.all([
+  const [mensal, pgdas, guias, receita, certificados, alvaras, carteira, contabil, contabilMeses, emitidas] = await Promise.all([
     semRejeitar(da('dominio_mensal', LEITURAS.dominio).order('competencia', { ascending: false }).order('codigo').limit(300)),
     semRejeitar(da('receita_pgdas', LEITURAS.pgdas).order('competencia', { ascending: false }).limit(60)),
     semRejeitar(supabase.todasLinhas(() => da('receita_pagamentos', LEITURAS.guias).order('arrecadado_em', { ascending: false }).order('numero_documento'))),
@@ -41,14 +42,16 @@ export async function lerPanorama(supabase, clienteId) {
     semRejeitar(da('alvaras', LEITURAS.alvaras).order('vencimento').limit(100)),
     semRejeitar(da('carteira_info', LEITURAS.carteira).limit(1)),
     semRejeitar(da('contabil_empresas', LEITURAS.contabil).limit(1)),
-    semRejeitar(da('contabil_meses', LEITURAS.contabilMeses).order('competencia').limit(200))
+    semRejeitar(da('contabil_meses', LEITURAS.contabilMeses).order('competencia').limit(200)),
+    // as notas que o escritório emite pela empresa: a fila dos faturáveis
+    semRejeitar(supabase.todasLinhas(() => da('faturaveis', LEITURAS.emitidas).order('executado_em').order('id')))
   ]);
   const falhas = [], linhas = (id, r) => { if (!r || r.error) { if (!falhas.includes(id)) falhas.push(id); return []; } return r.data || []; };
   const controle = linhas('contabil', contabil)[0] || null, meses = linhas('contabil', contabilMeses);
   return {
     mensal: linhas('dominio', mensal), pgdas: linhas('pgdas', pgdas), guias: linhas('guias', guias), receita: linhas('receita', receita)[0] || null,
     certificados: linhas('certificados', certificados), alvaras: linhas('alvaras', alvaras),
-    carteira: linhas('carteira', carteira)[0] || null, contabil: controle && !falhas.includes('contabil') ? { ...controle, meses } : null, falhas
+    carteira: linhas('carteira', carteira)[0] || null, contabil: controle && !falhas.includes('contabil') ? { ...controle, meses } : null, emitidas: linhas('emitidas', emitidas), falhas
   };
 }
 

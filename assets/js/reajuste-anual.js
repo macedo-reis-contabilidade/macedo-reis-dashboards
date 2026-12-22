@@ -14,6 +14,7 @@
 // o aceito entra no boleto pela regra que já existe, e a troca no contrato do Conta Azul é à mão (a API de lá não edita).
 import { chaveDaPessoa } from './honorario-hoje.js';
 import { referenciaDaLinha } from './precificacao-carteira.js';
+import { porqueDasNotas } from './notas-emitidas.js';
 
 const RE_MES = /^\d{4}-\d{2}$/;
 const num = v => { if (v == null || v === '') return null; const x = Number(v); return Number.isFinite(x) ? x : null; };
@@ -251,6 +252,9 @@ const mil = v => { const x = Number(v); return x >= 999500 ? 'R$ ' + (x / 1e6).t
 const por100 = p => Math.round(p * 100).toLocaleString('pt-BR') + '%';
 export function porquesDaLinha(x) {
   const out = [], c = x.cresceu || {};
+  // as notas que o escritório emite sem cobrar à parte vêm primeiro: é trabalho que a mensalidade não conta (22/12/2026)
+  const emitimos = porqueDasNotas(x.l && x.l.emissoes, { preco: x.l && x.l.precoDaNota });
+  if (emitimos) out.push(emitimos);
   if (c.vendas && Math.abs(c.vendas.pct) >= 0.05) {
     out.push({ id: 'vendas', sobe: c.vendas.pct > 0, texto: (c.vendas.pct > 0 ? 'Vendas +' : 'Vendas −') + por100(Math.abs(c.vendas.pct)), detalhe: 'De ' + mil(c.vendas.antes) + ' pra ' + mil(c.vendas.agora) + ' em 12 meses, até ' + mesBR(c.vendas.ate) + ' (o RBT12 do Domínio).' });
   }

@@ -11,6 +11,7 @@ import {
   estadoDaResposta, textoDoEstado, resumoDasFontes, textoDoResumo, manuaisDaRevisao, nomeDeQuem, quandoBR, rotuloDaFonte, MANUAIS, MARCA_SISTEMA,
   DESDE_NFSE, DIAS_DO_RELATORIO
 } from '../assets/js/carteira-fontes.js';
+import { emissoesDaEmpresa, vendasAvulsas } from '../assets/js/notas-emitidas.js';
 
 let falhas = 0;
 const chk = (nome, cond, extra) => { if (!cond) falhas++; console.log((cond ? '  ✓ ' : '  ✗ ') + nome + (!cond && extra !== undefined ? ' → ' + (typeof extra === 'string' ? extra : JSON.stringify(extra)) : '')); };
@@ -241,6 +242,38 @@ chk('o que a etiqueta já diz não ganha linha (o nome, o CNPJ, a cidade, o regi
   const reforma = respostasDaCarteira({ cliente: SN, socios: 2, obrigacoes: [], carteira: {}, reforma: { receita_mensal: 30000, rbt12: 0, decisao: 'por_fora' } }, { regimesDaQuestao: REG, hoje: HOJE });
   chk('a Reforma: o período não fica guardado, e a decisão', reforma.origem.A2M === 'reforma' && /o período da simulação não fica guardado/.test(reforma.anual)
     && reforma.detalhe.D10 === 'a decisão na campanha da Reforma: o IBS e a CBS por fora', reforma);
+}
+console.log('Quem emite as notas (B3), pela fila dos faturáveis (22/12/2026):');
+{
+  // em 02/11/2026, só outubro está fechado: a fila nasceu em 22/09
+  const item = (dia, descricao, saiu = dia) => ({ id: dia + descricao, descricao, status: 'lancado', executado_em: dia, criado_em: dia + 'T15:00:00Z', atualizado_em: saiu + 'T20:00:00Z' });
+  const fila = [item('2026-10-05', '2 EMISSÕES DE NOTAS FISCAIS'), item('2026-10-20', 'EMISSÃO DE NOTA FISCAL'), item('2026-10-28', '3 EMISSÕES DE NOTAS FISCAIS')];
+  const venda = dia => ({ natureza: 'RECEITA', status: 'ACQUITTED', total: 80, fornecedor_cliente_nome: 'COMERCIO INVENTADO LTDA', data_criacao: dia + 'T16:00:00Z', categorias: [{ nome: 'SERVIÇOS EXTRAS' }] });
+  const com = (saidas, vendas, itens = fila) => emissoesDaEmpresa(itens, { saidas: { '2026-10': saidas }, vendas: vendas && vendasAvulsas(vendas), hoje: HOJE });
+  const semObr = { ...dadosLP, precoDaNota: 40 }, r = (d, e) => respostasDaCarteira({ ...d, emissoes: e }, { regimesDaQuestao: REG, hoje: HOJE });
+  const a = r(semObr, com(6, []));
+  chk('o escritório emite todas e não cobra à parte: a resposta, com a prova e o que daria', a.respostas.B3 === 'O escritório contábil' && a.origem.B3 === 'emissoes'
+    && a.detalhe.B3 === 'o escritório emitiu todas as 6 notas de saída da empresa em 10/2026, sem cobrar à parte no Conta Azul. A R$ 40,00 cada, o que as outras pagam, seriam R$ 240,00 por mês', a.detalhe.B3);
+  chk('o detalhe não termina em ponto: a tela põe o dela', !/\.$/.test(a.detalhe.B3) && !a.nota.B3);
+  const b = r(semObr, com(900, []));
+  chk('6 no meio de 900: quem emite é a empresa', b.respostas.B3 === 'Nossa empresa' && b.origem.B3 === 'emissoes' && /^a empresa emite as próprias notas: o escritório emitiu 6 das 900 notas/.test(b.detalhe.B3), b.detalhe.B3);
+  const p = r(semObr, com(6, [venda('2026-10-05'), venda('2026-10-20'), venda('2026-10-28')]));
+  chk('já cobradas à parte: a resposta não muda (a empresa pagaria duas vezes), e o detalhe diz', p.respostas.B3 === 'Nossa empresa' && p.origem.B3 === 'obrigacoes'
+    && /O escritório emitiu todas as 6 notas .* e cobra à parte \(R\$ 240,00 de vendas avulsas/.test(p.detalhe.B3) && !/\.$/.test(p.detalhe.B3), p.detalhe.B3);
+  const semNada = { ...semObr, obrigacoes: [] }, pn = r(semNada, com(6, [venda('2026-10-05'), venda('2026-10-20'), venda('2026-10-28')]));
+  chk('sem obrigação vinculada, vira nota na pergunta em branco', !('B3' in pn.respostas) && /^O escritório emitiu todas as 6 notas/.test(pn.nota.B3) && !pn.detalhe.B3, pn.nota.B3);
+  const naoSei = r(semNada, com(6, null));
+  chk('sem achar a empresa no Conta Azul: nada se diz da cobrança', !('B3' in naoSei.respostas) && /Não achei a empresa no Conta Azul/.test(naoSei.nota.B3), naoSei.nota.B3);
+  // com a obrigação de emitir nota vinculada
+  const obr = { ...semObr, obrigacoes: [...dadosLP.obrigacoes, 'NFS-E EMITIDAS'] }, base = r(obr, null);
+  chk('a obrigação vinculada já respondia "O escritório contábil"', base.respostas.B3 === 'O escritório contábil' && base.origem.B3 === 'obrigacoes', [base.respostas.B3, base.origem.B3]);
+  const dela = r(obr, com(900, []));
+  chk('com a obrigação, mas quase todas são da empresa: a resposta fica, com o aviso no detalhe', dela.origem.B3 === 'obrigacoes' && dela.respostas.B3 === 'O escritório contábil'
+    && dela.detalhe.B3.startsWith(base.detalhe.B3 ? base.detalhe.B3 + '. Há obrigação' : 'Há obrigação') && /Confira$/.test(dela.detalhe.B3) && !dela.nota.B3, dela.detalhe.B3);
+  chk('sem nenhuma nota emitida: tudo como era', JSON.stringify(r(semObr, null)) === JSON.stringify(respostasDaCarteira(dadosLP, { regimesDaQuestao: REG, hoje: HOJE })) && r(semObr, com(900, [], [])).origem.B3 === 'obrigacoes');
+  chk('a etiqueta da fonte', rotuloDaFonte('emissoes') === 'notas que emitimos');
+  const mei = r({ ...semObr, cliente: { ...LP, id: 'mei', regime_tributario: 'MEI' } }, com(6, []));
+  chk('no MEI, a aba é outra: sem a resposta', mei.origem.B3 !== 'emissoes' && !mei.nota.B3);
 }
 {
   const MEI = { ...LP, id: 'mei', regime_tributario: 'MEI', natureza_juridica: '213-5 - Empresário (Individual)' };

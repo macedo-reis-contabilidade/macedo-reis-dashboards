@@ -9,6 +9,7 @@ Confere:
      e de que período — o faturamento médio do Domínio (os 12 meses) e o anual (A3) com eles; as contas de banco da
      contabilidade (B6) e a faixa do extrato importado (B7); os prestadores com retenção nas NFS-e (C7); o relatório de
      situação fiscal (D11); a filial em outra cidade (A8, A9); os sócios pelo quadro da Receita (A5, a consulta pública);
+     quem emite as notas (B3), pela fila dos faturáveis contra as do Domínio, sem cobrança à parte no Conta Azul;
      o resumo das fontes no aviso de cima;
   2. mudar à mão: a etiqueta ✎ com quem, a linha com o que o sistema diz e o "Voltar ao do sistema", que devolve a resposta
      e tira a marca; a revisão gravada leva quem mudou (respostas._manuais) e o que o sistema dizia no dia (_sistema);
@@ -70,7 +71,16 @@ NOTAS.append({'id': 'nfz', 'cliente_id': CB, 'modelo': 'nfse', 'tipo': 'entrada'
 PRESTADOR_MES = len([n for n in NOTAS if n['iss_retido_por'] == 2 or (n['ret_inss'] or 0) > 0])
 C7_ESPERADO = round(PRESTADOR_MES / MESES_NFSE)
 DIA = lambda n: (HOJE + datetime.timedelta(days=n)).isoformat()
+# as notas que o escritório emite (22/12/2026): as 70 de cada mês fechado da oficina, sem venda avulsa; e as da "sem cobrança",
+# uma por dia, com a venda de R$ 40 no dia em que saíram da fila (o preço que as outras pagam)
+FECHADOS = [m for m in (mais_meses(COMP, n) for n in range(-3, 0)) if m >= '2026-10']
+FILA = lambda id, cli, dia, texto: {'id': id, 'cliente_id': cli, 'descricao': texto, 'status': 'lancado', 'executado_em': dia, 'criado_em': dia + 'T14:00:00+00:00', 'atualizado_em': dia + 'T18:00:00+00:00'}
+DIAS_CD = [f'{mais_meses(COMP, -1)}-{d:02d}' for d in range(3, 15)]
 EXTRAS = {
+    'FILA': [FILA('fb-' + m, CB, m + '-10', '70 EMISSÕES DE NOTAS FISCAIS') for m in FECHADOS] + [FILA('fd-' + d, CD, d, 'EMISSÃO DE NOTA FISCAL') for d in DIAS_CD],
+    'AVULSAS': [{'id': 'av-' + d, 'natureza': 'receita', 'fornecedor_cliente_nome': 'Sem Cobrança Teste', 'descricao': 'Venda avulsa', 'total': 40, 'status': 'ACQUITTED', 'data_vencimento': d, 'data_criacao': d + 'T15:00:00+00:00',
+        'categorias': [{'nome': 'SERVIÇOS EXTRAS'}]} for d in DIAS_CD] + [{'id': 'av-mens', 'natureza': 'receita', 'fornecedor_cliente_nome': 'Sem Cobrança Teste', 'descricao': 'Venda 7', 'total': 380, 'status': 'ACQUITTED',
+        'data_vencimento': DIA(-12), 'data_competencia': mais_meses(COMP, -1) + '-28', 'categorias': [{'nome': 'HONORÁRIOS MENSAIS'}]}],
     'QUESTOES': QUESTOES, 'DOC_CB': DOC_CB, 'FILIAL': FILIAL, 'DOM_CB': DOM_CB, 'NOTAS': NOTAS,
     'ANDAMENTO': [{'id': 'and1', 'cliente_id': CB, 'banco_contas': 2, 'extrato_contas': 2, 'dados_ate': DIA(-1)},
                   {'id': 'and2', 'cliente_id': CF, 'banco_contas': 2, 'extrato_contas': 0, 'dados_ate': DIA(-1)}],
@@ -93,6 +103,7 @@ SEMEAR_MAIS = """
     v.clientes.push(X.FILIAL);
     v.dominio_mensal = v.dominio_mensal.concat(X.DOM_CB);
     v.dominio_andamento = X.ANDAMENTO; v.receita_empresas = X.RECEITA_EMP; v.nfse_empresas = X.NFSE_EMP; v.nf_documentos = X.NOTAS; v.dominio_empresas = X.DOM_EMP;
+    v.faturaveis = X.FILA; v.ca_parcelas = v.ca_parcelas.concat(X.AVULSAS);
     Object.assign(v.revisoes_honorario.find(r => r.id === 'rv-f').respostas, X.RV_F);
   } });
 })();
@@ -172,6 +183,10 @@ def main():
            f'os prestadores com retenção nas NFS-e tomadas (a sem retenção fora) ({val("C7")!r}, {m})')
         m = marcas('D11')
         ok(val('D11') == 'Sim' and m['sis'] == 'Receita (situação fiscal)' and m['linha'] and '1 pendência (Receita)' in m['linha'], f'o passivo pelo relatório de situação fiscal ({m})')
+        m, n = marcas('B3'), 70 * len(FECHADOS)
+        ok(val('B3') == 'O escritório contábil' and m['sis'] == 'notas que emitimos' and m['linha'] and f'o escritório emitiu todas as {n} notas de saída da empresa' in m['linha']
+           and 'sem cobrar à parte no Conta Azul' in m['linha'] and 'A R$ 40,00 cada, o que as outras pagam, seriam R$ 2.800,00 por mês.' in m['linha'],
+           f'quem emite as notas: o escritório, pela fila dos faturáveis e o Domínio, com o que daria cobrado à parte ({m})')
         m8, m9 = marcas('A8'), marcas('A9')
         ok(val('A8') == '1' and val('A9') == 'Sim' and m8['sis'] == 'cadastro e Domínio' and m8['linha'] and 'Outra Cidade/RS' in m8['linha'],
            f'a filial em outra cidade, fora da carteira (sem boleto próprio) ({m8}, {m9})')

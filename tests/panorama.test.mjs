@@ -240,6 +240,21 @@ const doEsc = (extra = {}, opc = {}) => panorama({ empresa: 'Confeitaria Inventa
   ok(um.find(x => x.id === 'documentos').certificados === 0 && um.find(x => x.id === 'documentos').alvaras === 1, 'e o desenho sabe o que há em cada documento');
 }
 
+console.log('As notas que o escritório emite pela empresa (22/12/2026):');
+{
+  const fez = (dia, descricao, status = 'lancado') => ({ id: dia + descricao, descricao, status, executado_em: dia, criado_em: dia + 'T15:00:00Z', atualizado_em: dia + 'T20:00:00Z' });
+  const l = (q, id = 'emitidas') => q.trabalho.linhas.find(x => x.id === id);
+  const q = doEsc({ emitidas: [fez('2026-10-06', '2 EMISSÕES DE NOTAS FISCAIS'), fez('2026-11-20', 'EMISSÃO DE NOTA FISCAL'), fez('2026-11-25', 'RECÁLCULO DE GUIA'), fez('2026-12-02', '5 EMISSÕES DE NOTAS FISCAIS')] });
+  ok(l(q).valor === 3 && l(q).nome === 'notas fiscais emitidas pelo escritório' && l(q).detalhe === 'Desde outubro de 2026', 'as do período, desde que o sistema registra; o recálculo e a de dezembro ficam fora', l(q));
+  ok(q.trabalho.linhas.map(x => x.id).slice(0, 2).join() === 'notas,emitidas', 'logo depois das escrituradas', q.trabalho.linhas.map(x => x.id));
+  const poucas = mensal.map(m => ({ ...m, notas_saida: m.competencia === '2026-10' ? 2 : 1, notas_entrada: 20, lancamentos: 50 }));
+  ok(l(doEsc({ mensal: poucas, emitidas: [fez('2026-10-06', '2 EMISSÕES DE NOTAS FISCAIS'), fez('2026-11-20', 'EMISSÃO DE NOTA FISCAL')] })).detalhe === 'Todas as da empresa, desde outubro de 2026', 'quando são todas as da empresa, a imagem diz');
+  ok(!l(doEsc({ emitidas: [fez('2026-10-06', 'EMISSÃO DE NOTA FISCAL')] })) && !l(doEsc({ emitidas: [] })) && !l(doEsc({ emitidas: null })) && !l(doEsc({ emitidas: [fez('2026-10-06', '3 EMISSÕES DE NOTAS FISCAIS', 'descartado')] })), 'uma só, nenhuma ou descartada: sem a prateleira');
+  ok(!/(^|[^\p{L}])(pra|pro|você|DAS|PGDAS|Domínio|ponte|vigia)([^\p{L}]|$)/u.test(daImagem(q)), 'e o tom dela é formal');
+  const falhou = doEsc({ emitidas: null, falhas: ['emitidas'] });
+  ok(!l(falhou) && falhou.avisos.some(a => a.includes('as notas que o escritório emitiu')), 'a leitura que falha avisa quem monta', falhou.avisos[0]);
+}
+
 console.log('O que o desenho escreve também é formal, e as peças dele:');
 const { readFileSync } = await import('node:fs');
 const { figurasDaEquipe, curtinho, PINTORES, MAX_FIGURAS } = await import('../assets/js/panorama-imagem.js');

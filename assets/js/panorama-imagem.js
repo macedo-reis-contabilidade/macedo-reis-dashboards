@@ -471,6 +471,15 @@ function pastas(ctx, l) {
   for (let i = 0; i < k - 1; i++) uma(x0 + i * 38, cores[i]);
   ctx.save(); ctx.translate(x0 + (k - 1) * 38 + 38 + 21, 0); ctx.rotate(-11 * Math.PI / 180); uma(-38, cores[k - 1]); ctx.restore();
 }
+// a impressora com a nota saindo: as que o escritório emite pela empresa
+function impressora(ctx) {
+  ret(ctx, 70, -114, 90, 50, 4, BRANCO, 3, MARINHO); [[82, -102, 50], [82, -92, 66]].forEach(([x, y, w]) => ret(ctx, x, y, w, 5, 2.5, FIO, 0));
+  ret(ctx, 34, -78, 162, 50, 10, SERRA, 3, MARINHO); circ(ctx, 180, -64, 5, COR.champ, 2, MARINHO); circ(ctx, 164, -64, 5, BRANCO, 2, MARINHO);
+  ret(ctx, 52, -48, 126, 9, 4, MARINHO, 0);
+  ret(ctx, 62, -44, 106, 44, 3, BRANCO, 3, MARINHO); ret(ctx, 62, -47, 106, 6, 0, MARINHO, 0);
+  [[74, -34, 48, MARINHO], [74, -23, 58, FIO], [74, -13, 42, FIO]].forEach(([x, y, w, cor]) => ret(ctx, x, y, w, 5, 2.5, cor, 0));
+  marca(ctx, 150, -20, 11, COR_PARTE.servicos);
+}
 // os livros da contabilidade, deitados, e a calculadora ao lado
 function livros(ctx) {
   [[8, 128, SERRA], [18, 112, COR.champ], [4, 132, COR_PARTE.servicos], [14, 120, MARINHO]].forEach(([x, w, cor], i) => {
@@ -510,7 +519,7 @@ function documentos(ctx, l) {
     ret(ctx, 0, -86, 36, 86, 8, SERRA, 3, MARINHO); circ(ctx, 18, -30, 8, COR.champ, 2.5, MARINHO);
   });
 }
-const NA_PRATELEIRA = { notas: pastas, lancamentos: livros, folhas, prolabore: folhas, declaracoes: calendario, documentos };
+const NA_PRATELEIRA = { notas: pastas, emitidas: impressora, lancamentos: livros, folhas, prolabore: folhas, declaracoes: calendario, documentos };
 function pintarTrabalho(ctx, o) {
   const f = o.fontes, t = o.p.trabalho, n = t.linhas.length, MONTANTE = 12, TABUA = 12;
   // o vão do desenho e, à direita, o do texto: com poucas prateleiras, elas são altas e o desenho cresce com elas

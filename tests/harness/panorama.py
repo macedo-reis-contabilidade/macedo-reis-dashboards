@@ -13,7 +13,7 @@ Confere:
   5. o PDF com uma página por imagem, o nome dos arquivos, o copiar a imagem e a mensagem com o nome do cliente;
   6. o Esc fecha e o foco volta pro botão;
   7. a leitura que falha: as outras imagens saem, o aviso diz o que faltou e o Tentar ler de novo traz, sem perder o que a
-     pessoa escreveu; com tudo falhando, nenhuma imagem e o mesmo caminho;
+     pessoa escreveu (as notas que o escritório emite também); com tudo falhando, nenhuma imagem e o mesmo caminho;
   8. a empresa sem nada no sistema: o aviso, sem imagem;
   9. no celular (390 px): a janela cabe, com o título e os botões à vista, sem rolar de lado;
 e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar. --fotos grava a janela nos dois temas em
@@ -66,6 +66,9 @@ DADOS = {
     'carteira_info': [{'id': 'ci1', 'cliente_id': 'cpan', 'entrada': '2021-03-10', 'saida': None}],
     'contabil_empresas': [{'cliente_id': 'cpan', 'faz': True, 'inicio': '2025-01', 'fim': None, 'responsavel': 'Adaini'}],
     'contabil_meses': [{'cliente_id': 'cpan', 'competencia': c, 'situacao': 'feita', 'feita_em': '2026-12-01'} for c in meses('2025-01', '2026-10')],
+    # as notas que o escritório emite pela empresa (a fila dos faturáveis): 5 no período, e um recálculo, que não é nota
+    'faturaveis': [{'id': f'fa{i}', 'cliente_id': 'cpan', 'descricao': d, 'status': 'lancado', 'executado_em': q, 'criado_em': q + 'T14:00:00+00:00'} for i, (q, d) in enumerate(
+        [('2026-10-08', '2 EMISSÕES DE NOTAS FISCAIS'), ('2026-11-12', '3 EMISSÕES DE NOTAS FISCAIS'), ('2026-11-20', 'RECÁLCULO DE GUIA')])],
     'socios': [], 'tarefas': []
 }
 SEMEAR = """
@@ -152,7 +155,11 @@ def main():
         msg = p.input_value('#panMsg')
         ok('Separei o panorama da Empresa do Panorama de janeiro a novembro de 2026: R$ 626 mil em vendas, 7,7% acima do mesmo período de 2025.' in msg and 'Nas 6 imagens:' in msg, 'a mensagem com as vendas e a comparação → ' + msg.split('\n')[2])
         ok(p.get_attribute('#panImg1', 'alt') == 'Imagem 1 de 6: As vendas', 'cada imagem com o nome dela pro leitor de tela')
-        if FOTOS: p.wait_for_timeout(300); p.screenshot(path='.harness/fotos/panorama-escuro.png')
+        if FOTOS:
+            p.wait_for_timeout(300); p.screenshot(path='.harness/fotos/panorama-escuro.png')
+            import base64
+            b64 = p.evaluate("async () => { const r = await fetch(document.getElementById('panImg5').src), v = new Uint8Array(await r.arrayBuffer()); let s = ''; for (const x of v) s += String.fromCharCode(x); return btoa(s); }")
+            pathlib.Path('.harness/fotos/panorama-trabalho.png').write_bytes(base64.b64decode(b64))
 
         print('2. O período')
         antes = p.get_attribute('#panImg1', 'src')
@@ -228,7 +235,15 @@ def main():
         ok(espera(p, "() => !document.getElementById('panTentar') && document.getElementById('panAvisos').hidden", 15000) and espera(p, PRONTAS, 20000, [6, None]), 'o Tentar ler de novo traz o que faltava')
         ok(p.input_value('#panPassos') == 'Rever o preço de venda', 'sem perder o que a pessoa escreveu')
         p.close()
-        p = pagina("window.__mockErroTabela = { dominio_mensal: 'x', receita_pgdas: 'x', receita_pagamentos: 'x', receita_empresas: 'x', certificados_digitais: 'x', alvaras: 'x', carteira_info: 'x', contabil_empresas: 'x', contabil_meses: 'x' };")
+        p = pagina("window.__mockErroTabela = { faturaveis: 'falhou (teste)' };")
+        abrir(p)
+        antes = espera(p, PRONTAS, 20000, [6, None]) and p.get_attribute('#panImg5', 'src')
+        ok(antes and 'Não consegui ler as notas que o escritório emitiu agora' in p.inner_text('#panAvisos'), 'sem a fila dos faturáveis, as seis imagens saem, com o aviso')
+        p.evaluate("() => { delete window.__mockErroTabela; }")
+        p.click('#panTentar')
+        ok(espera(p, "a => document.getElementById('panAvisos').hidden && document.getElementById('panImg5') && document.getElementById('panImg5').src !== a", 20000, antes), 'e o Tentar ler de novo refaz a imagem do trabalho')
+        p.close()
+        p = pagina("window.__mockErroTabela = { dominio_mensal: 'x', receita_pgdas: 'x', receita_pagamentos: 'x', receita_empresas: 'x', certificados_digitais: 'x', alvaras: 'x', carteira_info: 'x', contabil_empresas: 'x', contabil_meses: 'x', faturaveis: 'x' };")
         abrir(p)
         ok(espera(p, "() => document.getElementById('panStatus').textContent === 'Não consegui ler os dados da empresa agora.'") and p.locator('#panImagens img').count() == 0, 'com tudo falhando, nenhuma imagem, e o aviso')
         p.evaluate("() => { delete window.__mockErroTabela; }")

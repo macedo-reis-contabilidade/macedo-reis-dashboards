@@ -78,6 +78,7 @@ const CSS = `
 .ra-ult { font-size:12.5px; color:var(--text-muted); margin-top:3px; }
 .ra-pqs { display:flex; flex-wrap:wrap; gap:5px 12px; margin-top:6px; font-size:12.5px; color:var(--text-2); }
 .ra-pq::before { content:'▲'; font-size:9px; margin-right:5px; color:var(--sol); vertical-align:1px; } .ra-pq.desce { color:var(--text-muted); } .ra-pq.desce::before { content:'▼'; color:var(--text-dim); }
+.ra-pq.faz::before { content:'●'; font-size:8px; }
 .ra-regua { position:relative; --t:20px; padding:19px 0 20px; min-width:0; }
 .ra-regua input[type="range"] { -webkit-appearance:none; appearance:none; display:block; width:100%; height:20px; margin:0; background:transparent; cursor:grab; }
 .ra-regua input[type="range"]:active { cursor:grabbing; }
@@ -369,7 +370,7 @@ export function montarReajuste(op) {
     return '<article class="ra-linha" data-id="' + esc(x.id) + '" data-estado="' + x.estado + '" aria-label="' + esc(x.nome) + '"><div class="ra-emp">'
       + '<div class="ra-nome"><a href="clientes/editar.html?id=' + encodeURIComponent(x.id) + '" title="Abrir a ficha da empresa">' + esc(x.nome) + '</a>' + (REGIME[c.regime_tributario] ? '<span class="chip">' + REGIME[c.regime_tributario] + '</span>' : '') + '</div>'
       + '<div class="ra-ult" title="' + esc(ult.longo) + '">' + (x.ultimo && (x.ultimo.tipo === 'aumento' || x.ultimo.tipo === 'reducao') ? 'Última mudança em ' : '') + esc(ult.curto) + '</div>'
-      + (pqs.length ? '<div class="ra-pqs">' + pqs.map(p => '<span class="ra-pq' + (p.sobe ? '' : ' desce') + '" title="' + esc(p.detalhe) + '">' + esc(p.texto) + '</span>').join('') + '</div>' : '') + '</div>'
+      + (pqs.length ? '<div class="ra-pqs">' + pqs.map(p => '<span class="ra-pq' + (p.id === 'emissoes' ? ' faz' : p.sobe ? '' : ' desce') + '" title="' + esc(p.detalhe) + '">' + esc(p.texto) + '</span>').join('') + '</div>' : '') + '</div>'
       + htmlDoMeio(x) + htmlDoValor(x) + htmlDasAcoes(x) + '<div class="ra-erro" role="alert"></div>' + (st.abertas.has(x.id) ? htmlDosDetalhes(x) : '') + '</article>';
   }
   const elDe = id => [...lugar.querySelectorAll('.ra-linha')].find(e => e.dataset.id === String(id));

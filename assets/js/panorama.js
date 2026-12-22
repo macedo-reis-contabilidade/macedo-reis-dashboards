@@ -18,6 +18,7 @@ import { situacao as situacaoDoCertificado } from './certificados.js';
 import { vencido as alvaraVencido, emRenovacao, encaminhado, aConfirmar } from './alvaras-abas.js';
 import { nomeDoAlvara, DIAS_DO_RELATORIO } from './ficha-relance.js';
 import { primeiroNome, artigo } from './mei-planos.js';
+import { emitidasNoPeriodo } from './notas-emitidas.js';
 
 export const TITULO = 'Panorama da empresa';
 export const LIMITE_SIMPLES = 4800000;      // LC 123/2006, art. 3º, II: a receita bruta do ano-calendário
@@ -399,6 +400,12 @@ function montarTrabalho({ per, hoje, porMes, dados, regime, avisos }) {
   // as notas
   const saida = soma('notas_saida'), entradas = soma('notas_entrada'), milhar = v => v.toLocaleString('pt-BR');
   por('notas', saida + entradas, 'nota fiscal escriturada', 'notas fiscais escrituradas', saida && entradas ? `${milhar(saida)} de saída e ${milhar(entradas)} de entrada` : saida ? 'De saída' : 'De entrada');
+  // as que o escritório emite pela empresa: a fila dos faturáveis, que existe desde outubro de 2026 (22/12/2026)
+  const em = emitidasNoPeriodo(dados.emitidas, meses[0], meses[meses.length - 1]);
+  if (em && em.n >= 2) {
+    const daEmpresa = meses.filter(c => c >= em.de).reduce((s, c) => s + n(c, 'notas_saida'), 0), desde = em.de > meses[0] ? `desde ${mesExtenso(em.de)}` : '';
+    por('emitidas', em.n, 'nota fiscal emitida pelo escritório', 'notas fiscais emitidas pelo escritório', comMaiuscula([daEmpresa && em.n >= daEmpresa ? 'todas as da empresa' : '', desde].filter(Boolean).join(', ')));
+  }
   // os lançamentos, só dos meses que a contabilidade já fez
   const ctb = dados.contabil || null;
   if (ctb && ctb.faz !== false) {
@@ -442,9 +449,9 @@ export const textoDosPassos = l => (l || []).map(p => (p.quando ? p.quando + ': 
 
 // ---------- o panorama ----------
 /** As fontes que a janela lê: o nome delas no aviso da leitura que falhou. */
-export const FONTES = { dominio: 'as vendas e a folha', pgdas: 'as declarações do Simples', guias: 'as guias pagas', receita: 'a situação fiscal', certificados: 'os certificados', alvaras: 'os alvarás', carteira: 'a entrada na carteira', contabil: 'o controle da contabilidade' };
+export const FONTES = { dominio: 'as vendas e a folha', pgdas: 'as declarações do Simples', guias: 'as guias pagas', receita: 'a situação fiscal', certificados: 'os certificados', alvaras: 'os alvarás', carteira: 'a entrada na carteira', contabil: 'o controle da contabilidade', emitidas: 'as notas que o escritório emitiu' };
 
-/** Tudo o que as imagens dizem. `dados`: { mensal, pgdas, guias, receita, certificados, alvaras, carteira, contabil, falhas }; `periodo`: um de
+/** Tudo o que as imagens dizem. `dados`: { mensal, pgdas, guias, receita, certificados, alvaras, carteira, contabil, emitidas, falhas }; `periodo`: um de
  *  periodosDe; `incluir`: { <id da imagem>: false }; `linhas`: { <id da linha da situação>: false }; `passos`: o texto da
  *  caixa (null: os sugeridos). null quando não há nada pra mostrar no período. */
 export function panorama({ empresa = '', regime = null, hoje, dados = {}, periodo = null, incluir = {}, linhas = {}, passos = null } = {}) {

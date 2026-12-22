@@ -7,6 +7,7 @@ import {
   valorNaCompetencia, crescimento, ultimoMesFechado, separarPropostas, propostaAberta, linhaDoReajuste, porquesDaLinha, textoDoUltimo, placar, cenarios, contarCaminhos,
   ordenarReajuste, metaDoMotor, comRascunhos, fraseDoPlacar, escalaDaLinha, decisaoDaCampanha, lerValor, revisaoDaProposta, praTrocarNoContaAzul, comunicadoDoReajuste, conviteDaConversa,
 } from '../assets/js/reajuste-anual.js';
+import { emissoesDaEmpresa, vendasAvulsas } from '../assets/js/notas-emitidas.js';
 
 let ok = 0, falhas = 0;
 const confere = (nome, veio, espera) => {
@@ -148,6 +149,16 @@ const mantida = rev('r4', 'mantido', { respostas: { [MARCA]: { ano: 2027 } }, at
 confere('a mantida só com a marca do ano, e a mais nova vale', [decisaoDaCampanha([rev('r5', 'mantido')], '2027-01'), decisaoDaCampanha([aceita, mantida], '2027-01').id, decisaoDaCampanha(null, '2027-01')], [null, 'r4', null]);
 confere('a linha segue a decisão, com o estudo por cima', (x => [x.estado, x.de, x.para, x.decisao.id])(L(base('a', 550, { revisao: estudoNovo }), { decisao: decisaoDaCampanha([estudoNovo, aceita], '2027-01') })), ['aceito', 550, 600, 'r1']);
 confere('mantida: fica o de hoje', (x => [x.estado, x.para])(L(base('a', 550), { decisao: mantida })), ['mantido', null]);
+
+// as notas que o escritório emite sem cobrar à parte vêm primeiro: é trabalho que a mensalidade não conta (22/12/2026)
+const feita = (dia, descricao) => ({ id: dia, descricao, status: 'lancado', executado_em: dia, criado_em: dia + 'T15:00:00Z', atualizado_em: dia + 'T20:00:00Z' });
+const fila = [feita('2026-10-05', '4 EMISSÕES DE NOTAS FISCAIS'), feita('2026-11-10', '4 EMISSÕES DE NOTAS FISCAIS')];
+const emite = (vendas, saidas = { '2026-10': 4, '2026-11': 4 }) => emissoesDaEmpresa(fila, { saidas, vendas: vendasAvulsas(vendas), hoje: '2026-12-22' });
+const cobrou = dia => ({ natureza: 'RECEITA', status: 'ACQUITTED', total: 160, fornecedor_cliente_nome: 'X', data_criacao: dia + 'T16:00:00Z', categorias: [{ nome: 'SERVIÇOS EXTRAS' }] });
+const comNotas = porquesDaLinha(L(base('a', 550, { piso: 900, emissoes: emite([]), precoDaNota: 40 }), { mensal: cheio }));
+confere('as notas emitidas sem cobrar são o primeiro porquê', comNotas.map(p => p.texto), ['Emitimos 8 notas em 2 meses', 'Vendas +30%', 'Equipe de 3 pra 6', 'Notas de 105 pra 175 por mês']);
+verdade('com quantas são da empresa e quanto daria por mês', /^O escritório emitiu todas as 8 notas de saída da empresa de 10\/2026 a 11\/2026, sem cobrar à parte no Conta Azul\. A R\$ 40,00 cada, o que as outras pagam, seriam R\$ 160,00 por mês\.$/.test(comNotas[0].detalhe));
+confere('cobradas à parte, ou quase todas da própria empresa: não é porquê', [emite([cobrou('2026-10-05'), cobrou('2026-11-10')]), emite([], { '2026-10': 400, '2026-11': 300 })].map(e => porquesDaLinha(L(base('a', 550, { emissoes: e }))).length), [0, 0]);
 
 // ---------- o placar, os cenários e a ordem ----------
 // o histórico de cada uma no valor dela (24 meses iguais, desde o começo do espelho)

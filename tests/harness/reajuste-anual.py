@@ -10,7 +10,8 @@ Confere:
   1. o link direto (?aba=reajuste): o quadro da meta (o total por mês, o aceito, o proposto e a sugestão, a meta que vem da
      carteira toda no motor e quanto falta), o índice do contrato e os caminhos com a conta de cada um;
   2. a linha: a última mudança do valor, o que cresceu, a régua com o de hoje, o índice e o motor, o campo e o botão; a ordem
-     pelo maior ganho; o nome com HTML como texto; quem tem menos de 12 meses, o MEI e a sem honorário;
+     pelo maior ganho; o nome com HTML como texto; quem tem menos de 12 meses, o MEI e a sem honorário; as notas que o
+     escritório emite sem cobrar à parte são o primeiro porquê (a cobrada à parte, não);
   3. a régua: pelo teclado, muda o campo, o percentual, o botão e o quadro sem gravar nada; pelo campo, o valor fora da
      régua a estica; o valor que não é número volta;
   4. a proposta: grava em revisoes_honorario com a marca, sem mexer no estudo; a lista da Carteira segue com o estudo e diz
@@ -101,6 +102,15 @@ REVISOES = [REV('rv-pad', PAD, 'estudo', 900, 450), REV('rv-ofi', OFI, 'estudo',
 # o Domínio da padaria: as vendas de 500 mil pra 700 mil e a equipe de 3 pra 7 (os 14 meses que a tela lê)
 DOMINIO = [{'codigo': 1, 'cliente_id': PAD, 'competencia': c, 'rbt12': 500000 if c < '2026-06' else 700000, 'meses_rbt12': 12, 'funcionarios_ativos': 3 if c < '2026-06' else 7, 'notas_saida': 60, 'notas_entrada': 20,
     'admissoes': 0, 'desligamentos': 0, 'afastados': 0, 'pro_labore': 1} for c in [mais('2025-10', n) for n in range(15)]]
+# as notas que o escritório emite (a fila dos faturáveis): as 12 do restaurante, sem venda avulsa nenhuma no Conta Azul, e as
+# 12 da oficina, uma por dia, cada uma com a venda de R$ 40 no dia em que saiu da fila (é ela que dá o preço da nota)
+DOMINIO += [{'codigo': 2, 'cliente_id': RES, 'competencia': c, 'notas_saida': 6, 'notas_entrada': 10, 'funcionarios_ativos': 2, 'admissoes': 0, 'desligamentos': 0, 'afastados': 0, 'pro_labore': 1} for c in [mais('2025-10', n) for n in range(15)]]
+FILA = lambda id, cli, dia, texto: {'id': id, 'cliente_id': cli, 'descricao': texto, 'status': 'lancado', 'executado_em': dia, 'criado_em': dia + 'T14:00:00+00:00', 'atualizado_em': dia + 'T18:00:00+00:00'}
+DIAS_OFI = [f'2026-{m}-{d:02d}' for m in ('10', '11') for d in range(5, 11)]
+FATURAVEIS = [FILA('fr1', RES, '2026-10-08', '6 EMISSÕES DE NOTAS FISCAIS'), FILA('fr2', RES, '2026-11-12', '6 EMISSÕES DE NOTAS FISCAIS'), FILA('fr3', RES, '2026-11-20', 'RECÁLCULO DE GUIA')] \
+    + [FILA('fo-' + d, OFI, d, 'EMISSÃO DE NOTA FISCAL') for d in DIAS_OFI]
+PARCELAS += [{'id': 'av-' + d, 'natureza': 'receita', 'fornecedor_cliente_id': 'pes-' + OFI, 'fornecedor_cliente_nome': 'Oficina de Teste', 'descricao': 'Venda avulsa', 'total': 40, 'status': 'ACQUITTED',
+    'cat': 'SERVIÇOS EXTRAS', 'data_competencia': d, 'data_vencimento': d, 'data_criacao': d + 'T15:00:00+00:00', 'categorias': [{'nome': 'SERVIÇOS EXTRAS'}]} for d in DIAS_OFI]
 # o que está em aberto na padaria (o 7b, os detalhes)
 EM_ABERTO = {'tarefas': [{'id': 'ab1', 'titulo': 'GUIA DE TESTE', 'cliente_id': PAD, 'setor': 'fiscal', 'status': 'pendente', 'prazo': '2026-12-10', 'responsavel': 'Thalia'},
         {'id': 'ab2', 'titulo': 'OUTRA GUIA DE TESTE', 'cliente_id': PAD, 'setor': 'fiscal', 'status': 'pendente', 'prazo': '2026-12-30', 'responsavel': 'Thalia'}],
@@ -110,7 +120,7 @@ EM_ABERTO = {'tarefas': [{'id': 'ab1', 'titulo': 'GUIA DE TESTE', 'cliente_id': 
     'receita_empresas': [{'cliente_id': PAD, 'autorizacao': 'ativa', 'autorizacao_ate': '2028-01-01', 'pendencias': [{'orgao': 'Receita', 'titulo': 'A'}, {'orgao': 'PGFN', 'titulo': 'B'}], 'situacao_fiscal_em': '2026-12-07'}],
     'contabil_empresas': [{'cliente_id': PAD, 'faz': True, 'inicio': '2026-01', 'fim': None}], 'contabil_meses': [{'cliente_id': PAD, 'competencia': f'2026-{m:02d}', 'situacao': 'feita'} for m in range(1, 7)], 'transicao_empresas': []}
 MEI_PLANOS = [{'id': 'mp1', 'nome': 'MEI ESSENCIAL (TESTE)', 'slogan': 'o básico', 'valor_mensal': 120, 'ativo': True, 'ordem': 1}]
-X = {'QUESTOES': QUESTOES, 'PARAMS': PARAMS, 'CLIENTES': CLIENTES, 'CARTEIRA': CARTEIRA, 'PARCELAS': PARCELAS, 'LIGACOES': LIGACOES, 'CONFIG': CONFIG, 'REVISOES': REVISOES, 'DOMINIO': DOMINIO, 'MEI_PLANOS': MEI_PLANOS}
+X = {'QUESTOES': QUESTOES, 'PARAMS': PARAMS, 'CLIENTES': CLIENTES, 'CARTEIRA': CARTEIRA, 'PARCELAS': PARCELAS, 'LIGACOES': LIGACOES, 'CONFIG': CONFIG, 'REVISOES': REVISOES, 'DOMINIO': DOMINIO, 'MEI_PLANOS': MEI_PLANOS, 'FATURAVEIS': FATURAVEIS}
 SEMEAR = """
 (() => {
   const X = %s;
@@ -121,7 +131,7 @@ SEMEAR = """
     v.mei_planos = X.MEI_PLANOS; v.mei_servicos = []; v.mei_plano_servicos = [];
     v.clientes = v.clientes || []; v.clientes.length = 0; v.clientes.push(...X.CLIENTES); v.carteira_info = X.CARTEIRA; v.obrigacoes_fiscais = []; v.cliente_obrigacoes = [];
     v.cobrancas_mensais = []; v.cobrancas_config = X.CONFIG; v.ca_parcelas = X.PARCELAS; v.vw_ca_classificada = X.PARCELAS; v.ca_vendas_lancadas = X.LIGACOES;
-    v.revisoes_honorario = X.REVISOES; v.dominio_mensal = X.DOMINIO; v.receita_pgdas = []; v.socios = []; v.fr_empresas = []; v.regularizacoes = []; v.rt_casos = []; v.tarefas = [];
+    v.revisoes_honorario = X.REVISOES; v.dominio_mensal = X.DOMINIO; v.receita_pgdas = []; v.socios = []; v.fr_empresas = []; v.regularizacoes = []; v.rt_casos = []; v.tarefas = []; v.faturaveis = X.FATURAVEIS;
   } });
   window.__copiado = null;
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async t => { window.__copiado = t; } } });
@@ -167,6 +177,7 @@ def main():
         estado = lambda p, i: p.get_attribute(lin(i), 'data-estado')
         ids = lambda p: p.eval_on_selector_all('#raLista .ra-linha', 'e => e.map(x => x.dataset.id)')
         ver = lambda p, f: p.click(f'#raFocos [data-foco="{f}"]')
+        foto_linha = lambda p, i: p.locator(lin(i)).screenshot(path=str(pasta / f'reajuste-linha-{i}.png')) if FOTOS else None
         com_foco = lambda p, s: p.evaluate('s => { const e = document.querySelector(s); return !!e && e === document.activeElement; }', s)
 
         print('1. o link direto: a meta, o índice e os caminhos')
@@ -193,6 +204,11 @@ def main():
         ver(p, 'todas')
         ok(len(ids(p)) == 11 and 'O índice vale a partir de 06/2027, com os 12 meses.' in texto(p, lin(NOV)) and 'O preço do MEI é o do plano.' in texto(p, lin(MEI)) and 'O sistema não achou o honorário de hoje' in texto(p, lin(SEM)) and 'sem reajuste em 2027' in texto(p, lin(HOT)), 'em todas: a nova, o MEI, a sem honorário e a mantida dizem por quê')
         ok('✓ Já no Conta Azul' in texto(p, lin(ESC)) and 'R$ 920' in texto(p, lin(ESC)) and 'R$ 1.050' in texto(p, lin(ESC)), 'a que já tem o valor de 2027 no Conta Azul vem como feita')
+        pqs = p.eval_on_selector_all(lin(RES) + ' .ra-pq', "e => e.map(x => [x.textContent, x.title.replace(/\\u00a0/g, ' '), x.className])")
+        ok(pqs and pqs[0] == ['Emitimos 12 notas em 2 meses', 'O escritório emitiu todas as 12 notas de saída da empresa de 10/2026 a 11/2026, sem cobrar à parte no Conta Azul. A R$ 40,00 cada, o que as outras pagam, seriam R$ 240,00 por mês.', 'ra-pq faz'],
+           f'as notas que o escritório emite sem cobrar são o primeiro porquê, com quantas e quanto daria: {pqs}')
+        ok('Emitimos' not in texto(p, lin(OFI)), 'a que paga cada nota à parte, não')
+        foto_linha(p, RES)
         p.click(lin(NOV) + ' [data-forcar]')
         ok(p.is_visible(lin(NOV) + ' input[type="range"]') and com_foco(p, lin(NOV) + ' input[type="range"]') and p.is_disabled(lin(NOV) + ' [data-propor]'), 'propor mesmo assim abre a régua da nova, no valor de hoje, com o foco nela')
         p.fill('#raBusca', 'padaria')

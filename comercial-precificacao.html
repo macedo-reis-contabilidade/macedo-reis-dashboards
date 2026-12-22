@@ -412,6 +412,7 @@
     // o honorário de hoje (20/12/2026): a mensalidade do Conta Azul (fora a parcela de um parcelamento), a pessoa pelo documento
     // do adicional anual ou pelo nome sem ambiguidade; sem ela, o boleto e a base
     import { mensalidadesDoContaAzul, pessoasDasEmpresas, mensalidadeDaPessoa, honorarioAtual } from './assets/js/honorario-hoje.js';
+    import { emissoesDaEmpresa, vendasAvulsas, vendasPorPessoa, precoDaNota, desdeQuando, COLUNAS_DA_FILA, COLUNAS_DAS_VENDAS } from './assets/js/notas-emitidas.js';
     import { SOCIOS, nomePorEmail } from './assets/js/equipe.js';
     // o reajuste do ano (22/12/2026): a proposta de cada empresa é uma revisão à parte, com a marca dela (reajuste-anual.js); a
     // vista, em reajuste-anual-tela.js, carrega quando abre
@@ -1862,7 +1863,7 @@
         const desdeNfse = (() => { const [a, m] = hoje.slice(0, 7).split('-').map(Number); const t = a * 12 + (m - 1) - 12; const d = Math.floor(t / 12) + '-' + String(t % 12 + 1).padStart(2, '0'); return (d > DESDE_NFSE ? d : DESDE_NFSE) + '-01'; })();
         const retidas = filtro => tudo(() => filtro(supabase.from('nf_documentos').select('id, cliente_id, data_competencia, data_emissao, emit_doc')
           .eq('modelo', 'nfse').eq('tipo', 'entrada').eq('status', 'autorizada').gte('data_emissao', desdeNfse)).order('id'));
-        const [clis, socs, vincs, obrF, frs, regs, rts, cobM, cobC, revs, tars, parcelas, rcs, doms, ligs, ands, sits, nfEmp, retIss, retInss, cadastro, domEmp] = await Promise.all([
+        const [clis, socs, vincs, obrF, frs, regs, rts, cobM, cobC, revs, tars, parcelas, rcs, doms, ligs, ands, sits, nfEmp, retIss, retInss, cadastro, domEmp, fila, avulsas] = await Promise.all([
           emLotes(l => supabase.from('clientes').select('id, nome_principal, nome_fantasia, documento, tipo_pessoa, regime_tributario, natureza_juridica, cnae_principal, cnaes_secundarios, data_abertura, logradouro, numero, bairro, cidade, uf, cep, telefone_principal').in('id', l)),
           emLotes(l => supabase.from('socios').select('cliente_id').in('cliente_id', l)),
           emLotes(l => supabase.from('cliente_obrigacoes').select('cliente_id, obrigacao_id').eq('ativo', true).in('cliente_id', l)),
@@ -1899,7 +1900,11 @@
           ouNada(retidas(q => q.gt('ret_inss', 0))),
           // os outros estabelecimentos com a mesma raiz do CNPJ (A8, A9): o cadastro inteiro e as empresas do Domínio
           ouNada(supabase.todosClientes('id, documento, status, cidade, uf').then(({ data, error }) => { if (error) throw error; return data || []; })),
-          ouNada(tudo(() => supabase.from('dominio_empresas').select('codigo, documento, ativa').order('codigo')))
+          ouNada(tudo(() => supabase.from('dominio_empresas').select('codigo, documento, ativa').order('codigo'))),
+          // as notas que o escritório emite (B3, e o porquê do reajuste): a fila dos faturáveis e, pra saber se são cobradas à
+          // parte, as vendas avulsas do Conta Azul (22/12/2026)
+          ouNada(emLotes(l => supabase.todasLinhas(() => supabase.from('faturaveis').select(COLUNAS_DA_FILA).gte('executado_em', desdeQuando(hoje) + '-01').in('cliente_id', l).order('id')))),
+          ouNada(tudo(() => supabase.from('ca_parcelas').select(COLUNAS_DAS_VENDAS).eq('natureza', 'receita').gte('data_criacao', desdeQuando(hoje) + '-01').order('id')))
         ]);
         const porCli = lista => { const m = new Map(); lista.forEach(x => { const a = m.get(x.cliente_id) || []; a.push(x); m.set(x.cliente_id, a); }); return m; };
         const mSoc = porCli(socs), mVinc = porCli(vincs), mFr = porCli(frs), mReg = porCli(regs), mRt = porCli(rts), mCobM = porCli(cobM), mCobC = porCli(cobC), mTar = porCli(tars), mDom = porCli(doms);
@@ -1919,6 +1924,11 @@
         const naCarteira = new Set(ids);
         const porRaiz = cadastro && domEmp ? estabelecimentosPorRaiz(cadastro, domEmp, naCarteira) : null;
         const raiz = c => String(c.documento || '').replace(/[^0-9A-Za-z]/g, '').toUpperCase().slice(0, 8);
+        const mFila = fila ? porCli(fila) : null, mAvulsas = avulsas ? vendasPorPessoa(vendasAvulsas(avulsas)) : null;
+        // o que saiu da fila de cada empresa e as vendas avulsas dela (null: a leitura falhou, ou ela não foi achada no Conta Azul)
+        const daFila = c => ({ itens: mFila ? mFila.get(c.id) || [] : [], vendas: mAvulsas && pessoaDe.get(c.id) ? mAvulsas.get(pessoaDe.get(c.id)) || [] : null });
+        const saidasDe = c => (mDom.get(c.id) || []).reduce((o, l) => { o[l.competencia] = Math.max(o[l.competencia] || 0, Number(l.notas_saida) || 0); return o; }, {});
+        const precoNota = mFila && mAvulsas ? precoDaNota(clis.map(daFila)) : null;
         const ate = dia(5);
         carteira = ativos.map(k => {
           const c = cliMap.get(k.cliente_id);
@@ -1927,7 +1937,8 @@
           const cfgs = (mCobC.get(c.id) || []).filter(x => x.ativo !== false);
           const base = cfgs.reduce((m, x) => Math.max(m, Number(x.valor_base) || 0), 0);
           const hojeH = honorarioAtual({ mensalidade: mensalidadeDaPessoa(mensais, pessoaDe.get(c.id), ate), boletos, base });
-          const dados = { cliente: c, socios: (mSoc.get(c.id) || []).length, obrigacoes: (mVinc.get(c.id) || []).map(v => nomeObr.get(v.obrigacao_id)).filter(Boolean),
+          const emissoes = emissoesDaEmpresa(daFila(c).itens, { saidas: saidasDe(c), vendas: daFila(c).vendas, hoje });
+          const dados = { cliente: c, emissoes, precoDaNota: precoNota, socios: (mSoc.get(c.id) || []).length, obrigacoes: (mVinc.get(c.id) || []).map(v => nomeObr.get(v.obrigacao_id)).filter(Boolean),
             fatorR: (mFr.get(c.id) || []).length > 0, regularizacoes: (mReg.get(c.id) || []).map(r => r.status), reforma: (mRt.get(c.id) || [])[0] || null,
             carteira: { sistemas: k.sistemas, ramo: k.ramo }, hoje: hojeH, receita: mRc.get(c.id) || null, dominio: mDom.get(c.id) || null,
             andamento: mAnd ? mAnd.get(c.id) || [] : null, situacao: mSit ? mSit.get(c.id) || null : null,
@@ -1938,7 +1949,8 @@
           const mei = ehMei(c);
           const ts = mTar.get(c.id) || [];
           return { cliente: c, pre, hoje: hojeH, mei, piso: mei ? null : calcularMotor(pre.respostas, P).honorario, boletos, temCobranca: cfgs.length > 0,
-            tarefas: ts.length, avulsas: ts.filter(t => t.origem === 'avulsa').length, revisao: ultima.get(c.id) || null, proposta: abertas.get(c.id) || null, entrada: k.entrada };
+            tarefas: ts.length, avulsas: ts.filter(t => t.origem === 'avulsa').length, revisao: ultima.get(c.id) || null, proposta: abertas.get(c.id) || null, entrada: k.entrada,
+            emissoes, precoDaNota: precoNota };
         }).filter(Boolean);
         carteiraLida = true;
         desenharCarteira();
