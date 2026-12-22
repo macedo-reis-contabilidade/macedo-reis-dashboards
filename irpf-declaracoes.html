@@ -16,6 +16,10 @@
     .fc-num { font-size:24px; font-weight:700; color:var(--text); line-height:1; }
     .fc-num.money { font-size:18px; }
     .fc-lbl { font-size:12px; color:var(--text-muted); }
+    button.fa-focus-card { font:inherit; color:inherit; text-align:left; cursor:pointer; min-width:0; }   /* o cartão que filtra a lista */
+    button.fa-focus-card:hover { border-color:rgba(138,174,200,.4); }
+    button.fa-focus-card[aria-pressed="true"] { border-color:var(--brand-primary); background:rgba(91,130,166,.12); }
+    button.fa-focus-card:focus-visible { outline:2px solid var(--text); outline-offset:2px; }
     @media (max-width:760px){ .fa-focus { grid-template-columns:repeat(2,1fr); } }
 
     .bo-toolbar { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; justify-content:space-between; margin-bottom:16px; }
@@ -37,6 +41,8 @@
     td.ant { color:var(--text-muted); text-align:right; white-space:nowrap; width:78px; }
     td.ant .novo { color:var(--brand-light); font-size:11px; font-weight:600; letter-spacing:.04em; }
     .w-obs { min-width:150px; }
+    .ir-sit-ant { display:block; font-size:11px; line-height:1.3; }
+    .ir-obs-ant { width:0; min-width:100%; box-sizing:border-box; padding:3px 6px 1px; font-size:11.5px; line-height:1.3; color:var(--text-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     td.num { color:var(--text-muted); text-align:center; width:30px; }
     table.bo th.num { text-align:center; }
     table.bo th.ant { text-align:right; }
@@ -181,6 +187,22 @@ const CANAIS=[['whatsapp','WhatsApp'],['presencial','Presencial'],['email','E-ma
 let rows=[];     // registros do ano selecionado
 let prevMap={};  // norm(nome) -> registro do ano anterior
 let prevN=0;     // quantos o "Gerar ano" traria do ano anterior (fora os desvinculados)
+// os cartões do alto filtram a lista, como nas outras telas (22/12/2026): o clique liga, o segundo volta pra todos, e o filtro
+// soma com a busca e os dois seletores. O ano e o filtro ficam no endereço (?ano=2026&foco=a_cobrar): o link abre já nele
+const FOCOS={
+  entregues: r=>r.situacao==='entregue',
+  recebidos: r=>['pago','lancado_ca'].includes(r.cobranca),
+  pendentes: r=>['a_contatar','em_andamento'].includes(r.situacao),
+  a_cobrar: r=>r.situacao==='entregue' && r.cobranca==='a_cobrar'
+};
+let foco='';
+const noEndereco=()=>{
+  try{ const u=new URL(location.href);
+    const a=parseInt($('ano').value); if(a) u.searchParams.set('ano',a); else u.searchParams.delete('ano');
+    if(foco) u.searchParams.set('foco',foco); else u.searchParams.delete('foco');
+    history.replaceState(history.state,'',u);
+  }catch(e){}
+};
 // o ano cujos registros estão em rows (20/12/2026, a regra 2f): a troca de ano que falhava deixava na tela os do ano de
 // antes, e o "Gerar ano" e o "+ Adicionar cliente" conferiam os nomes com eles; sem o ano lido, os dois esperam
 let anoNaTela=null;
@@ -194,9 +216,18 @@ async function init(){
   $('btnLogout').addEventListener('click', signOut);
   // a campanha é a do ano de hoje (até 22/12/2026, o 2026 vinha escrito no campo: em janeiro, a tela abriria na campanha
   // que passou)
-  $('ano').value=new Date().getFullYear();
+  const pedido=new URLSearchParams(location.search), anoPedido=parseInt(pedido.get('ano'));
+  $('ano').value = anoPedido>=2020 && anoPedido<=2099 ? anoPedido : new Date().getFullYear();
+  if(Object.hasOwn(FOCOS, pedido.get('foco')||'')) foco=pedido.get('foco');
   await carregarAno();
-  $('ano').addEventListener('change', carregarAno);
+  $('ano').addEventListener('change', ()=>{ noEndereco(); carregarAno(); });
+  $('cards').addEventListener('click', e=>{
+    const b=e.target.closest('[data-foco]'); if(!b) return;
+    const clicado=b.dataset.foco;
+    foco = clicado===foco? '' : clicado;
+    noEndereco(); render();
+    $('cards').querySelector('[data-foco="'+clicado+'"]')?.focus();   // os cartões se redesenham: o foco segue no clicado
+  });
   $('btnGerar').addEventListener('click', gerarAno);
   $('btnAdd').addEventListener('click', abrirAdd);
   $('ovClose').addEventListener('click', ()=>$('ov').classList.remove('open'));
@@ -211,9 +242,9 @@ async function init(){
   $('empty').addEventListener('click', e=>{
     const b=e.target.closest('[data-vazio]'); if(!b) return;
     if(b.dataset.vazio==='trazer') gerarAno().then(()=>{ if(rows.length) $('busca').focus(); });
-    if(b.dataset.vazio==='anterior'){ $('ano').value=anoNaTela-1; carregarAno(); $('ano').focus(); }
+    if(b.dataset.vazio==='anterior'){ $('ano').value=anoNaTela-1; noEndereco(); carregarAno(); $('ano').focus(); }
     if(b.dataset.vazio==='adicionar') abrirAdd();
-    if(b.dataset.vazio==='limpar'){ $('busca').value=''; $('fSit').value=''; $('fCob').value=''; render(); $('busca').focus(); }
+    if(b.dataset.vazio==='limpar'){ $('busca').value=''; $('fSit').value=''; $('fCob').value=''; foco=''; noEndereco(); render(); $('busca').focus(); }
   });
 }
 
@@ -222,7 +253,7 @@ async function carregarAno(){
   msg('Carregando…');
   const [{ data, error }, { data: prev, error: ePrev }] = await Promise.all([
     semRejeitar(supabase.from('irpf_declaracoes').select('*').eq('ano',ano)),
-    semRejeitar(supabase.from('irpf_declaracoes').select('nome,valor,cobranca,situacao').eq('ano',ano-1))
+    semRejeitar(supabase.from('irpf_declaracoes').select('nome,valor,cobranca,situacao,obs').eq('ano',ano-1))
   ]);
   if((parseInt($('ano').value)||new Date().getFullYear())!==ano) return;   // trocaram o ano no meio da leitura
   // o ano de antes que não vem também é falha: sem ele, todo mundo apareceria como "novo"
@@ -275,6 +306,14 @@ async function gerarAno(){
   finally{ btn.disabled=false; btn.textContent='Gerar ano a partir do anterior'; if(daVazia) daVazia.disabled=false; }
 }
 
+// o que ficou do ano passado, enquanto a declaração deste ano não foi entregue: a situação que não terminou em entrega e a
+// observação. O "Gerar ano" traz todo mundo como "A contatar", e o "não fazer" anotado no ano passado sumia da vista
+function doAnoPassado(r,p){
+  if(!p || !FOCOS.pendentes(r)) return { sit:'', obs:'' };
+  const sit=p.situacao==='entregue'? null : SITUACOES.find(s=>s[0]===p.situacao);
+  return { sit: sit? sit[1].charAt(0).toLowerCase()+sit[1].slice(1) : '', obs: String(p.obs||'').trim() };
+}
+
 function render(){
   if(anoNaTela==null) return;   // sem o ano lido, fica o aviso
   const q=norm($('busca').value);
@@ -284,6 +323,7 @@ function render(){
     if(q && !norm(r.nome).includes(q)) return false;
     if(fs && r.situacao!==fs) return false;
     if(fc && r.cobranca!==fc) return false;
+    if(foco && !FOCOS[foco](r)) return false;
     return true;
   });
   const vazia=vis.length? '' : vazioDoIrpf();
@@ -293,11 +333,12 @@ function render(){
     i++;
     const p=prevMap[norm(r.nome)];
     const antTxt = p ? (p.cobranca==='isento' ? 'Isento' : (p.valor!=null ? BRL(p.valor) : '—')) : '<span class="novo">novo</span>';
+    const ant=doAnoPassado(r,p);
     const tr=document.createElement('tr');
     tr.innerHTML=`
       <td class="num">${i}</td>
       <td><input class="ci nome" value="${esc(r.nome)}" data-f="nome"></td>
-      <td class="ant">${antTxt}</td>
+      <td class="ant">${antTxt}${ant.sit? `<small class="ir-sit-ant">${esc(ant.sit)}</small>`:''}</td>
       <td><input class="ci val" type="number" step="0.01" value="${r.valor??''}" placeholder="—" data-f="valor"></td>
       <td><select class="ci sel" data-f="canal">
             ${CANAIS.map(c=>`<option value="${c[0]}"${(r.canal||'whatsapp')===c[0]?' selected':''}>${c[1]}</option>`).join('')}
@@ -310,7 +351,7 @@ function render(){
       <td><select class="cb cb-${r.cobranca}" data-f="cobranca">
             ${COBRANCAS.map(c=>`<option value="${c[0]}"${r.cobranca===c[0]?' selected':''}>${c[1]}</option>`).join('')}
           </select></td>
-      <td class="w-obs"><input class="ci" value="${esc(r.obs||'')}" data-f="obs"></td>
+      <td class="w-obs"><input class="ci" value="${esc(r.obs||'')}" data-f="obs">${ant.obs? `<div class="ir-obs-ant" title="${esc(ant.obs)}">em ${anoNaTela-1}: ${esc(ant.obs)}</div>`:''}</td>
       <td><button class="rm" title="Remover">✕</button></td>`;
     tr.querySelectorAll('[data-f]').forEach(el=>{
       const f=el.dataset.f;
@@ -345,6 +386,16 @@ function render(){
 // filtros que escondem todos
 function vazioDoIrpf(){
   const ano=anoNaTela;
+  // só o cartão escolhido, sem busca nem seletor: diz o que ele quer dizer
+  if(rows.length && foco && !$('busca').value.trim() && !$('fSit').value && !$('fCob').value){
+    const [tipo,titulo,texto]={
+      entregues:['filtro','Nenhuma entregue em '+ano,'As '+rows.length+' declarações do ano ainda não foram entregues.'],
+      recebidos:['filtro','Nada pago nem lançado em '+ano,'Nenhum honorário do ano está como “Pago” ou “Lançado Conta Azul”.'],
+      pendentes:['feito','Nenhuma declaração pendente em '+ano,'Ninguém está “A contatar” nem “Em andamento”.'],
+      a_cobrar:['feito','Nada entregue a cobrar em '+ano,'O que foi entregue já foi cobrado, ou não é pra cobrar.']
+    }[foco];
+    return htmlDoVazio({ tipo, titulo, texto, acoes:[{ acao:'limpar', rotulo:'Ver todos os clientes', principal:true }] });
+  }
   if(rows.length) return htmlDoVazio({ tipo: $('busca').value.trim()? 'busca':'filtro', titulo:'Ninguém com essa busca ou esses filtros',
     texto: rows.length===1? 'Tem 1 cliente em '+ano+'.' : 'São '+rows.length+' clientes em '+ano+'.', acoes:[{ acao:'limpar', rotulo:'Limpar a busca e os filtros', principal:true }] });
   if(prevN) return htmlDoVazio({ titulo:'A campanha de '+ano+' ainda não começou',
@@ -361,13 +412,14 @@ function updateCards(){
   const recebido=rows.filter(r=>['pago','lancado_ca'].includes(r.cobranca)).reduce((s,r)=>s+(Number(r.valor)||0),0);
   const pendEnt=rows.filter(r=>['a_contatar','em_andamento'].includes(r.situacao)).length;
   const pendCob=rows.filter(r=>r.situacao==='entregue' && r.cobranca==='a_cobrar').length;
-  $('cards').innerHTML=`
-    <div class="fa-focus-card"><span class="fc-num">${rows.length}</span><span class="fc-lbl">Clientes no ano</span></div>
-    <div class="fa-focus-card"><span class="fc-num" style="color:var(--ok)">${entregues} <small style="font-size:13px;color:var(--text-muted)">(${pct}%)</small></span><span class="fc-lbl">Entregues</span></div>
-    <div class="fa-focus-card"><span class="fc-num money">${BRL(previstos)}</span><span class="fc-lbl">Honorários previstos</span></div>
-    <div class="fa-focus-card"><span class="fc-num money" style="color:var(--ok)">${BRL(recebido)}</span><span class="fc-lbl">Pago / lançado</span></div>
-    <div class="fa-focus-card"><span class="fc-num" style="color:var(--brand-light)">${pendEnt}</span><span class="fc-lbl">Pendentes de entrega</span></div>
-    <div class="fa-focus-card"><span class="fc-num" style="color:var(--warn)">${pendCob}</span><span class="fc-lbl">Entregues a cobrar</span></div>`;
+  const cartao=(f,num,rotulo)=>`<button type="button" class="fa-focus-card" data-foco="${f}" aria-pressed="${foco===f}">${num}<span class="fc-lbl">${rotulo}</span></button>`;
+  $('cards').innerHTML=
+    cartao('',`<span class="fc-num">${rows.length}</span>`,'Clientes no ano')+
+    cartao('entregues',`<span class="fc-num" style="color:var(--ok)">${entregues} <small style="font-size:13px;color:var(--text-muted)">(${pct}%)</small></span>`,'Entregues')+
+    `<div class="fa-focus-card"><span class="fc-num money">${BRL(previstos)}</span><span class="fc-lbl">Honorários previstos</span></div>`+
+    cartao('recebidos',`<span class="fc-num money" style="color:var(--ok)">${BRL(recebido)}</span>`,'Pago / lançado')+
+    cartao('pendentes',`<span class="fc-num" style="color:var(--brand-light)">${pendEnt}</span>`,'Pendentes de entrega')+
+    cartao('a_cobrar',`<span class="fc-num" style="color:var(--warn)">${pendCob}</span>`,'Entregues a cobrar');
 }
 
 async function removerRow(r){
@@ -432,6 +484,10 @@ async function addCliente(){
   rows.push(nova);
   rows.sort((a,b)=>a.nome.localeCompare(b.nome));
   $('ov').classList.remove('open');
+  // o filtro que esconderia quem acabou de entrar sai: a linha nova tem de aparecer
+  if((foco && !FOCOS[foco](nova)) || ($('fSit').value && $('fSit').value!==nova.situacao) || ($('fCob').value && $('fCob').value!==nova.cobranca) || !norm(nome).includes(norm($('busca').value))){
+    foco=''; $('fSit').value=''; $('fCob').value=''; $('busca').value=''; noEndereco();
+  }
   render(); salvarLinha(nova);
 }
 
