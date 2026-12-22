@@ -423,8 +423,8 @@ function pintarEquipe(ctx, o) {
   // o caminho do período: no início, quem entrou, quem saiu e no fim
   const q4 = [
     ...(e.inicio ? [{ n: String(e.inicio.n), t: mesExtenso(e.inicio.c) }] : []),
-    { n: '+' + e.admissoes, t: e.admissoes === 1 ? 'admissão' : 'admissões' },
-    { n: '−' + e.desligamentos, t: e.desligamentos === 1 ? 'desligamento' : 'desligamentos' },
+    { n: e.admissoes ? '+' + e.admissoes : '0', t: e.admissoes === 1 ? 'admissão' : 'admissões' },
+    { n: e.desligamentos ? '−' + e.desligamentos : '0', t: e.desligamentos === 1 ? 'desligamento' : 'desligamentos' },
     { n: String(e.fim.n), t: mesExtenso(e.fim.c) }
   ];
   const lw = W / q4.length;

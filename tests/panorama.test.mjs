@@ -4,7 +4,7 @@
 // Rodar com: node tests/panorama.test.mjs
 import {
   TITULO, panorama, periodosDe, periodoPadrao, mesesEntre, faixaExtensa, noPeriodo, listaDeMeses, valorCurto, reais, porcento, emCem, regimeDe,
-  textoDaVariacao, vendasDoAnoAnterior, impostosPagos, dasPorCompetencia, lerPassos, textoDosPassos, mensagemDoPanorama, nomeDoArquivo, nomeDoPdf
+  textoDaVariacao, vendasDoAnoAnterior, impostosPagos, dasPorCompetencia, lerPassos, textoDosPassos, mensagemDoPanorama, nomeDoArquivo, nomeDoPdf, nomeCorrido, comArtigo
 } from '../assets/js/panorama.js';
 import { somaMes } from '../assets/js/integracoes.js';
 
@@ -185,6 +185,49 @@ const daImagem = q => JSON.stringify([q.titulo, q.data, q.periodo.titulo, q.vend
 for (const [nome, q] of Object.entries({ confeitaria: p, problemas, presumido, grande, nova, mei })) {
   const t = daImagem(q);
   ok(!/(^|[^\p{L}])(pra|pro|pras|pros|você|vocês|a gente|DAS|PGDAS|Domínio|ponte|vigia|RBT12)([^\p{L}]|$)/u.test(t) && !t.includes('!'), nome, (t.match(/(^|[^\p{L}])(pra|pro|pras|pros|você|vocês|a gente|DAS|PGDAS|Domínio|ponte|vigia|RBT12)([^\p{L}]|$)/u) || [])[0]);
+}
+
+console.log('O que o desenho escreve também é formal, e as peças dele:');
+const { readFileSync } = await import('node:fs');
+const { figurasDaEquipe, curtinho, PINTORES, MAX_FIGURAS } = await import('../assets/js/panorama-imagem.js');
+{
+  const fonte = readFileSync(new URL('../assets/js/panorama-imagem.js', import.meta.url), 'utf8');
+  const informal = /(^|[^\p{L}])(pra|pro|pras|pros|você|vocês|a gente|DAS|PGDAS|Domínio|ponte|vigia)([^\p{L}]|$)/u;
+  const literais = [...fonte.matchAll(/'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g)].map(m => m[1] ?? m[2]).filter(t => informal.test(t));
+  ok(literais.length === 0, 'nenhum texto do desenho com "pra", "pro", "você" ou palavra do sistema', literais);
+}
+ok(p.imagens.every(i => PINTORES[i.id]) && Object.keys(PINTORES).length === 5, 'um desenho pra cada imagem');
+ok([[1, 1, 1], [30, 1, 30], [31, 2, 16], [41, 2, 21], [140, 5, 28], [900, 50, 18]].every(([n, cada, figuras]) => { const x = figurasDaEquipe(n); return x.cada === cada && x.figuras === figuras && x.figuras <= MAX_FIGURAS; }), 'a equipe grande: cada figura representa mais de uma pessoa', figurasDaEquipe(31));
+ok(curtinho(92000) === '92 mil' && curtinho(1250000) === '1,25 mi' && curtinho(0) === '0', 'o valor curto da tabela dos meses', [curtinho(92000), curtinho(1250000), curtinho(0), curtinho(450)]);
+
+console.log('Os nomes dos documentos no meio da frase:');
+ok(nomeCorrido('Alvará de Localização') === 'Alvará de localização' && nomeCorrido('Licença Ambiental') === 'Licença ambiental' && nomeCorrido('Alvará dos Bombeiros') === 'Alvará dos Bombeiros' && nomeCorrido('Alvará AVCB') === 'Alvará AVCB', 'o tipo em minúscula, a sigla e os Bombeiros como são');
+ok(comArtigo('Alvará sanitário') === 'o alvará sanitário' && comArtigo('Licença ambiental') === 'a licença ambiental' && comArtigo('Inscrição municipal') === 'a inscrição municipal' && comArtigo('AVCB') === 'o AVCB', 'o artigo de cada um');
+
+console.log('A leitura (lerPanorama), com um banco de mentira:');
+{
+  const { lerPanorama } = await import('../assets/js/panorama-janela.js');
+  const banco = (tabelas, falha = {}) => {
+    const pedidos = [];
+    const q = t => {
+      const o = { t, eq: null };
+      pedidos.push(o);
+      const c = { select: cols => { o.cols = cols; return c; }, eq: (k, v) => { o.eq = k + '=' + v; return c; }, order: () => c, limit: n => { o.limite = n; return c; }, range: (de, ate) => { o.range = [de, ate]; return c; },
+        then: (ok, nao) => (falha[t] === 'rejeita' ? Promise.reject(new Error('rede')) : Promise.resolve(falha[t] ? { data: null, error: { message: 'x' } } : { data: (tabelas[t] || []).slice(...(o.range ? [o.range[0], o.range[1] + 1] : [])), error: null })).then(ok, nao) };
+      return c;
+    };
+    const s = { from: q, pedidos };
+    s.todasLinhas = async montar => { const tudo = []; for (let i = 0; ; i += 1000) { const { data, error } = await montar().range(i, i + 999); if (error) return { data: tudo, error }; tudo.push(...data); if (data.length < 1000) return { data: tudo, error: null }; } };
+    return s;
+  };
+  const tab = { dominio_mensal: mensal, receita_pgdas: pgdas, receita_pagamentos: Array.from({ length: 1203 }, (_, i) => ({ numero_documento: 'N' + i })), receita_empresas: [receita], certificados_digitais: certificados, alvaras };
+  const b = banco(tab), r = await lerPanorama(b, 'c1');
+  ok(r.falhas.length === 0 && r.mensal.length === mensal.length && r.guias.length === 1203 && r.receita === receita && r.certificados.length === certificados.length && r.alvaras.length === 2, 'as seis leituras, as guias até o fim (mais de mil)', { falhas: r.falhas, guias: r.guias.length });
+  ok(b.pedidos.every(x => x.eq === 'cliente_id=c1' && x.cols && !x.cols.includes('*')), 'só da empresa, e só as colunas do panorama');
+  const f = await lerPanorama(banco(tab, { receita_pagamentos: 'erro', alvaras: 'rejeita' }), 'c1');
+  ok(f.falhas.join() === 'guias,alvaras' && f.guias.length === 0 && f.mensal.length === mensal.length, 'a que falha vira o nome dela em falhas, e as outras vêm', f.falhas);
+  const n = await lerPanorama(banco({}), 'c1');
+  ok(n.receita === null && n.falhas.length === 0 && panorama({ hoje: HOJE, dados: n }) === null, 'sem nada no sistema: sem falha e sem panorama');
 }
 
 console.log(falhas ? `\n${falhas} falha(s)` : '\nTudo certo.');

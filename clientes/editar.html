@@ -184,6 +184,11 @@
               <p id="pageSub"></p>
             </div>
             <div class="page-header-actions">
+              <!-- o panorama (22/12/2026): o material da reunião com o cliente (assets/js/panorama-janela.js) -->
+              <button type="button" class="btn btn-ghost" id="btnPanorama" title="As imagens e o PDF da reunião com o cliente, com o que o sistema já tem da empresa" hidden>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18"/><path d="m4 15 5-6 4 4 7-8"/><path d="M15 5h5v5"/></svg>
+                Panorama
+              </button>
               <!-- o "Abrir em" (21/12/2026): as telas desta empresa, já nela (assets/js/atalhos-tarefa.js, telasDaEmpresa) -->
               <div class="ae-abrir" id="aeAbrir" hidden>
                 <button type="button" class="btn btn-ghost" id="btnAbrirEm" aria-expanded="false" aria-controls="aeMenu">Abrir em
@@ -1749,6 +1754,7 @@
       // a ficha aberta entra nos recentes do Painel central, com o nome da empresa (15/12/2026, assets/js/recentes.js)
       import('../assets/js/recentes.js').then(async m => m.registrarFicha(usuarioEmail || (await getCurrentUser())?.email, clienteId, cliente.nome_fantasia || cliente.nome_principal)).catch(() => {});
       montarAbrirEm();
+      btnPanorama.hidden = cliente.tipo_pessoa !== 'PJ';
 
       document.getElementById('nome_principal').value = cliente.nome_principal || '';
       document.getElementById('lblNome').innerHTML = (cliente.tipo_pessoa === 'PJ' ? 'Razão social' : 'Nome completo') + '<span class="required-mark">*</span>';
@@ -3334,6 +3340,22 @@
       pintarContagem(a.count, b.count || 0);
       return { abertas: a.count, atrasadas: b.count || 0 };
     }
+
+    // o panorama da empresa (22/12/2026): as imagens e o PDF da reunião com o cliente, com o que o sistema já tem dela. A
+    // janela (panorama-janela.js) carrega no clique; só na pessoa jurídica
+    const btnPanorama = document.getElementById('btnPanorama');
+    btnPanorama.addEventListener('click', async () => {
+      btnPanorama.disabled = true;
+      let mod = null;
+      try { mod = await Promise.all([import('../assets/js/panorama-janela.js'), import('../assets/js/cliente-cadastro.js')]); } catch (e) { mod = null; }
+      btnPanorama.disabled = false; btnPanorama.focus();      // o foco volta pra cá quando a janela fecha
+      if (!mod) { showError('Não consegui abrir o panorama agora: confira a internet e tente de novo.'); return; }
+      const [{ abrirPanorama }, { nomeDoCadastro }] = mod;
+      await abrirPanorama({
+        supabase, clienteId, regime: cliente.regime_tributario, empresa: String(cliente.nome_fantasia || '').trim() || nomeDoCadastro(cliente),
+        quem: nomePorEmail(usuarioEmail) || '', hoje: hojeLocal(), logoSrc: '../assets/logo-mr.png'
+      });
+    });
 
     // o "Abrir em" (21/12/2026, o pedido do Samuel dos atalhos: "é sobre o sistema ser inteligente e gerar atalhos pra
     // gente"): as telas desta empresa, por setor, cada uma já nela (telasDaEmpresa de atalhos-tarefa.js). Links de verdade
