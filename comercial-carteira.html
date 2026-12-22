@@ -31,6 +31,7 @@
     .pr-tab td { padding:8px 8px; border-bottom:1px solid var(--line); vertical-align:middle; }
     .ct-emp a { color:var(--text); text-decoration:none; font-weight:600; }
     .ct-emp a:hover { color:var(--brand-pale); }
+    .ct-emp a.chip.c-verm { color:var(--err); } .ct-emp a.chip.c-verm:hover { text-decoration:underline; }
     .ct-emp small { display:block; color:var(--text-dim); font-size:11px; }
     .chip { font-size:11px; padding:3px 9px; border-radius:999px; background:rgba(91,130,166,.16); color:var(--brand-light); border:1px solid rgba(91,130,166,.35); white-space:nowrap; }
     .chip.c-ama { background:rgba(227,179,65,.14); color:var(--warn); border-color:rgba(227,179,65,.35); }
@@ -151,7 +152,7 @@
             <span id="ctAlertaTxt"></span>
             <button class="btn-mini" id="ctAlertaBtn">Revisar</button>
           </div>
-          <div id="ctFalha"></div>
+          <div id="ctFalha"></div><div id="ctFalhaBol"></div>
           <table class="pr-tab"><thead><tr>
             <th>Empresa</th><th>Regime</th><th>Município</th><th>Entrada</th><th>Segmento</th><th>Sistemas</th><th>Contato</th><th>Ramo</th><th>Saída</th>
           </tr></thead><tbody id="ctBody"></tbody></table>
@@ -221,6 +222,7 @@
         <label class="fa-field"><span>Motivo</span><select id="saiMotivo">
           <option>FECHOU</option><option>INADIMPLÊNCIA</option><option>OUTRO ESCRITÓRIO</option><option>ENCERROU ATIVIDADE</option><option>OUTRO</option>
         </select></label>
+        <p id="saiDeve" hidden style="margin:0; font-size:12.5px; line-height:1.5; color:var(--text-2);"></p>
       </div>
       <div class="fa-modal-foot">
         <button class="btn btn-ghost" id="saiLimpar" style="margin-right:auto;">Limpar saída</button>
@@ -240,6 +242,7 @@
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
     import { hojeLocal, dataLocal, formatDocumento } from './assets/js/utils.js';   // dia no fuso local (toISOString é UTC)
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (19/12/2026, a regra 2f)
+    import { COLUNAS_DO_PAGAMENTO, semAsColunas, porEmpresa, historicoDePagamento, textoDoHistorico } from './assets/js/boletos-pagos.js';   // quem deve boleto, pelo Conta Azul (22/12/2026)
     import { erroEmPortugues, erroDaFuncao } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
     // pôr na carteira: a empresa que já está (a chave é a empresa) diz isso, e o resto em português
     const erroAoPor = e => e && e.code === '23505' ? 'Essa empresa já está na carteira.' : 'Não consegui pôr a empresa na carteira: ' + erroEmPortugues(e) + '. Tente de novo.';
@@ -300,6 +303,7 @@
       await carregarForaCarteira();
       preencherFiltros();
       render();
+      carregarDevedores();
       renderAnalise();
       abrirDoEndereco();
     }
@@ -330,6 +334,18 @@
       }
     }
 
+    // quem deve boleto (22/12/2026): o vencido há mais de 5 dias e ainda em aberto no Conta Azul, que o banco confere de 10 em
+    // 10 minutos. A marca à mão (⚠) segue valendo; sem as colunas no banco, a tela fica como era. Sem o valor: a tela é da equipe
+    let devem = new Map();
+    async function carregarDevedores(){
+      const { data, error } = await semRejeitar(supabase.todasLinhas(() => supabase.from('cobrancas_mensais')
+        .select(COLUNAS_DO_PAGAMENTO).eq('ca_situacao', 'aberto').lt('vencimento', hojeLocal()).order('id')));
+      document.getElementById('ctFalhaBol').innerHTML = error && !semAsColunas(error) ? avisoDaLeitura('os boletos em atraso', true) : '';
+      if (error) return;
+      devem = new Map([...porEmpresa(data)].map(([id, l]) => [id, historicoDePagamento(l, hojeLocal())]).filter(([, h]) => h && h.devendo.length));
+      if (devem.size && !document.querySelector('#ctBody .input-inline')) render();   // com um campo aberto na lista, ele se redesenha ao fechar
+    }
+
     // sentinela: PJ ativos no cadastro que não têm registro na carteira
     // (em_transicao fica de fora — é cliente entrando; PF idem — a carteira mensal é PJ)
     async function carregarForaCarteira(){
@@ -356,7 +372,7 @@
     const pendenteSaida = r => r.clientes.status && r.clientes.status !== 'ativo' && r.clientes.status !== 'em_transicao' && !r.saida;
 
     function passa(r){
-      if (filtro.inad && !r.inadimplente_desde) return false;
+      if (filtro.inad && !r.inadimplente_desde && !devem.has(r.cliente_id)) return false;
       if (filtro.soPend && !pendenteSaida(r)) return false;
       if (!filtro.saidas && jaSaiu(r) && !filtro.soPend) return false;
       if (filtro.busca && !r._busca.includes(filtro.busca)) return false;
@@ -382,19 +398,19 @@
         document.getElementById('ctAlertaBtn').textContent = filtro.soPend ? 'Mostrar todos' : 'Revisar';
       }
       const naCarteira = rows.filter(r => !jaSaiu(r));
-      const marcadas = naCarteira.filter(saidaMarcada).length;
+      const marcadas = naCarteira.filter(saidaMarcada).length, devendo = naCarteira.filter(r => devem.has(r.cliente_id)).length;
       document.getElementById('ctCont').textContent =
-        vis.length + ' de ' + naCarteira.length + ' ativos' + (marcadas ? ' · ' + marcadas + ' com saída marcada' : '') + (filtro.saidas ? ' (+saídas)' : '');
+        vis.length + ' de ' + naCarteira.length + ' ativos' + (marcadas ? ' · ' + marcadas + ' com saída marcada' : '') + (devendo ? ' · ' + devendo + (devendo === 1 ? ' deve boleto' : ' devem boleto') : '') + (filtro.saidas ? ' (+saídas)' : '');
       tb.innerHTML = vis.map(r => {
         const c = r.clientes;
         const emTransicao = c.status === 'em_transicao';
         const inativo = c.status && c.status !== 'ativo' && !emTransicao;
-        const inad = !!r.inadimplente_desde;
+        const inad = !!r.inadimplente_desde, deve = devem.get(r.cliente_id) || null, dv = deve ? textoDoHistorico(deve) : null;
         const saiu = jaSaiu(r);
-        const estilo = saiu ? ' style="opacity:.55;"' : (inad ? ' style="background:rgba(208,113,90,.07); box-shadow:inset 3px 0 0 #D0715A;"' : '');
+        const estilo = saiu ? ' style="opacity:.55;"' : (inad || deve ? ' style="background:rgba(208,113,90,.07); box-shadow:inset 3px 0 0 #D0715A;"' : '');
         return `<tr${estilo}>
           <td class="ct-emp"><span data-inad="${r.cliente_id}" title="${inad ? 'Marcar como em dia' : 'Marcar como inadimplente'}" style="cursor:pointer; margin-right:6px; opacity:${inad ? '1' : '.35'};">${inad ? '⚠' : '💰'}</span><a href="clientes/editar.html?id=${c.id}" target="_blank" rel="noopener"${nomeVis(c) !== c.nome_principal ? ` title="Nome oficial: ${esc(c.nome_principal)}"` : ''}>${esc(nomeVis(c))}</a>${/^https?:\/\//i.test(c.drive_folder_url || '') ? ` <a href="${String(c.drive_folder_url).replace(/"/g, '&quot;')}" target="_blank" rel="noopener" title="Abrir a pasta do cliente no Drive" style="text-decoration:none;">📁</a>` : ''}
-            ${c.nome_fantasia ? `<small>${esc(c.nome_fantasia)}</small>` : ''}${emTransicao ? ' <span class="chip" style="background:rgba(91,130,166,.16); color:var(--brand-light);">em transição</span>' : ''}${inativo ? ' <span class="chip c-ama">inativo no cadastro</span>' : ''}${inad ? ` <span class="chip c-verm">⚠ inadimplente desde ${dBR(r.inadimplente_desde)}</span>` : ''}</td>
+            ${c.nome_fantasia ? `<small>${esc(c.nome_fantasia)}</small>` : ''}${emTransicao ? ' <span class="chip" style="background:rgba(91,130,166,.16); color:var(--brand-light);">em transição</span>' : ''}${inativo ? ' <span class="chip c-ama">inativo no cadastro</span>' : ''}${inad ? ` <span class="chip c-verm">⚠ inadimplente desde ${dBR(r.inadimplente_desde)}</span>` : ''}${dv ? ` <a class="chip c-verm" data-deve href="financeiro-boletos.html?competencia=${encodeURIComponent(deve.devendo[0].competencia)}" title="${esc(dv.longo)}">${esc(dv.curto.replace(/^Deve/, 'deve'))}</a>` : ''}</td>
           <td><span class="chip" data-reg="${r.cliente_id}" style="cursor:pointer;" title="Clique para definir o regime — grava direto no cadastro">${esc(c.regime_tributario || '—')}</span></td>
           <td>${c.cidade ? esc(c.cidade) : '<span class="chip c-ama" title="Preencha a cidade no cadastro do cliente">sem cidade</span>'}</td>
           <td>${ed(r, 'entrada', dBR(r.entrada), 'data')}</td>
@@ -486,6 +502,10 @@
       document.getElementById('saiData').value = r.saida ? String(r.saida).slice(0, 10) : hojeLocal();
       document.getElementById('saiMotivo').value = r.motivo_saida || 'FECHOU';
       document.getElementById('saiLimpar').style.display = r.saida ? 'inline-flex' : 'none';
+      // quem sai devendo: o que falta receber, antes de salvar a saída
+      const deve = devem.get(cid), dv = deve ? textoDoHistorico(deve) : null, p = document.getElementById('saiDeve');
+      p.hidden = !dv;
+      p.innerHTML = dv ? `<b style="color:var(--err);">${esc(dv.curto)}.</b> ${esc(dv.longo)} <a href="financeiro-boletos.html?competencia=${encodeURIComponent(deve.devendo[0].competencia)}" style="color:var(--brand-light);">Ver nos boletos</a>` : '';
       saiOverlay.classList.add('is-open');
     }
     const fecharSaida = () => { saiOverlay.classList.remove('is-open'); saiCid = null; };
@@ -1260,6 +1280,7 @@
     });
 
     ouvirTentar(document.getElementById('ctFalha'), () => carregar());
+    ouvirTentar(document.getElementById('ctFalhaBol'), () => carregarDevedores());
     window.addEventListener('online', () => { if (document.getElementById('ctFalha').innerHTML) carregar(); });
     carregar().then(() => {
       // quem chega pelo caminho de uma tarefa veio fazer uma coisa só: o tour fica pra quando abrir a tela por ela mesma

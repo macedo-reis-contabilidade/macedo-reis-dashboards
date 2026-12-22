@@ -10,6 +10,7 @@ import {
   revisaoDaProposta, decisaoDaCampanha, praTrocarNoContaAzul, comunicadoDoReajuste, conviteDaConversa,
 } from './reajuste-anual.js';
 import { mensalidadesDoContaAzul, pessoasDasEmpresas } from './honorario-hoje.js';
+import { COLUNAS_DO_PAGAMENTO, semAsColunas, porEmpresa, historicoDePagamento, textoDoHistorico } from './boletos-pagos.js';
 import { avisoDaLeitura, ouvirTentar } from './leitura-falha.js';
 import { erroEmPortugues } from './erro-banco.js';
 import { htmlDoVazio } from './vazio.js';
@@ -79,6 +80,8 @@ const CSS = `
 .ra-pqs { display:flex; flex-wrap:wrap; gap:5px 12px; margin-top:6px; font-size:12.5px; color:var(--text-2); }
 .ra-pq::before { content:'▲'; font-size:9px; margin-right:5px; color:var(--sol); vertical-align:1px; } .ra-pq.desce { color:var(--text-muted); } .ra-pq.desce::before { content:'▼'; color:var(--text-dim); }
 .ra-pq.faz::before { content:'●'; font-size:8px; }
+.ra-pg::before { content:''; display:inline-block; width:8px; height:8px; margin-right:6px; border-radius:50%; background:var(--text-dim); vertical-align:1px; }
+.ra-pg.ok::before { background:var(--ok); } .ra-pg.warn::before { background:var(--warn); } .ra-pg.err::before { background:var(--err); } .ra-pg.err { color:var(--err); font-weight:600; }
 .ra-regua { position:relative; --t:20px; padding:19px 0 20px; min-width:0; }
 .ra-regua input[type="range"] { -webkit-appearance:none; appearance:none; display:block; width:100%; height:20px; margin:0; background:transparent; cursor:grab; }
 .ra-regua input[type="range"]:active { cursor:grabbing; }
@@ -139,7 +142,7 @@ export function montarReajuste(op) {
   } catch (e) { /* sem o localStorage, valem os do ano */ }
   const guardarCfg = () => { try { localStorage.setItem(CHAVE, JSON.stringify(cfg)); } catch (e) { /* só nesta tela */ } };
 
-  const st = { lido: false, lendo: false, semDominio: false, hist: new Map(), pessoa: new Map(), mensal: new Map(), propostas: new Map(), decisoes: new Map(),
+  const st = { lido: false, lendo: false, semDominio: false, semBoletos: false, pag: new Map(), hist: new Map(), pessoa: new Map(), mensal: new Map(), propostas: new Map(), decisoes: new Map(),
     rascunhos: new Map(), forcadas: new Set(), abertas: new Set(), antes: new Map(), msg: new Map(), linhas: [], ordem: [], filtro: 'conversar', busca: '', confirmar: null, ajuste: false };
   const linhaDe = id => st.linhas.find(x => String(x.id) === String(id));
 
@@ -151,12 +154,16 @@ export function montarReajuste(op) {
     const clis = op.empresas(), ids = clis.map(c => c.id);
     const lotes = []; for (let i = 0; i < ids.length; i += 40) lotes.push(ids.slice(i, i + 40));
     try {
-      const [parcelas, dominio] = await Promise.all([
+      const [parcelas, dominio, boletos] = await Promise.all([
         tudo(() => supabase.from('vw_ca_classificada').select('id, natureza, fornecedor_cliente_id, fornecedor_cliente_nome, descricao, total, status, data_vencimento, data_competencia, categorias')
           .eq('natureza', 'receita').in('cat', ['HONORÁRIOS MENSAIS', 'MEI - CONTRATOS']).gte('data_competencia', ESPELHO_DESDE + '-01').lte('data_competencia', mesMais(vigencia, 2) + '-28').order('id')),
         Promise.all(lotes.map(l => tudo(() => supabase.from('dominio_mensal').select('codigo, ' + COLUNAS_DO_CRESCIMENTO).in('cliente_id', l).gte('competencia', mesMais(String(op.hoje).slice(0, 7), -14)).order('codigo').order('competencia'))))
           .then(x => x.flat(), () => null),
+        // quem paga em dia, pelo Conta Azul (22/12/2026): sem as colunas no banco, a vista fica sem isso, sem aviso
+        tudo(() => supabase.from('cobrancas_mensais').select(COLUNAS_DO_PAGAMENTO).not('ca_situacao', 'is', null).order('id')).catch(e => (semAsColunas(e) ? [] : null)),
       ]);
+      st.semBoletos = !boletos;
+      st.pag = new Map([...porEmpresa(boletos)].map(([id, l]) => [id, textoDoHistorico(historicoDePagamento(l, op.hoje), { valor: true })]).filter(([, t]) => t));
       const mens = mensalidadesDoContaAzul(parcelas.filter(p => p.status !== 'LOST'));
       st.hist = historicoPorPessoa(mens);
       st.pessoa = pessoasDasEmpresas(clis, mens, op.ligacoes());
@@ -352,6 +359,8 @@ export function montarReajuste(op) {
     const v = valorDe(x), ult = textoDoUltimo(x), itens = [];
     itens.push(esc(ult.longo));
     porquesDaLinha(x).forEach(p => itens.push('<b>' + esc(p.texto) + '.</b> ' + esc(p.detalhe)));
+    const pg = st.pag.get(x.id);
+    if (pg && pg.tom !== 'err') itens.push('<b>' + esc(pg.curto) + '.</b> ' + esc(pg.longo));   // o que ela deve está no Antes da conversa, com o caminho
     if (x.motor) itens.push('<b>O motor dá ' + redondo(x.motor.valor) + '</b>' + (x.motor.tipo === 'piso' ? ', só com o que o sistema já sabe dela.' : ', pela revisão gravada.'));
     const planos = op.planos ? op.planos(x.l) : [];
     if (planos.length) itens.push('Nos planos de contabilidade: ' + planos.map(p => esc(p.nome) + ' ' + redondo(p.honorario)).join(' · ') + '.');
@@ -366,11 +375,13 @@ export function montarReajuste(op) {
       + (!com && v > x.valor && indice ? '<p class="ra-sem" style="margin:8px 0 0">Acima do índice do contrato, o reajuste depende do acordo: vai o convite, sem o valor.</p>' : '') + '</div></div>';
   }
   function htmlDaLinha(x) {
-    const c = x.l.cliente, ult = textoDoUltimo(x), pqs = porquesDaLinha(x);
+    const c = x.l.cliente, ult = textoDoUltimo(x), pg = st.pag.get(x.id);
+    const sinais = porquesDaLinha(x).map(p => '<span class="ra-pq' + (p.id === 'emissoes' ? ' faz' : p.sobe ? '' : ' desce') + '" title="' + esc(p.detalhe) + '">' + esc(p.texto) + '</span>');
+    if (pg) sinais.push('<span class="ra-pg ' + pg.tom + '" title="' + esc(pg.longo) + '">' + esc(pg.curto) + '</span>');
     return '<article class="ra-linha" data-id="' + esc(x.id) + '" data-estado="' + x.estado + '" aria-label="' + esc(x.nome) + '"><div class="ra-emp">'
       + '<div class="ra-nome"><a href="clientes/editar.html?id=' + encodeURIComponent(x.id) + '" title="Abrir a ficha da empresa">' + esc(x.nome) + '</a>' + (REGIME[c.regime_tributario] ? '<span class="chip">' + REGIME[c.regime_tributario] + '</span>' : '') + '</div>'
       + '<div class="ra-ult" title="' + esc(ult.longo) + '">' + (x.ultimo && (x.ultimo.tipo === 'aumento' || x.ultimo.tipo === 'reducao') ? 'Última mudança em ' : '') + esc(ult.curto) + '</div>'
-      + (pqs.length ? '<div class="ra-pqs">' + pqs.map(p => '<span class="ra-pq' + (p.id === 'emissoes' ? ' faz' : p.sobe ? '' : ' desce') + '" title="' + esc(p.detalhe) + '">' + esc(p.texto) + '</span>').join('') + '</div>' : '') + '</div>'
+      + (sinais.length ? '<div class="ra-pqs">' + sinais.join('') + '</div>' : '') + '</div>'
       + htmlDoMeio(x) + htmlDoValor(x) + htmlDasAcoes(x) + '<div class="ra-erro" role="alert"></div>' + (st.abertas.has(x.id) ? htmlDosDetalhes(x) : '') + '</article>';
   }
   const elDe = id => [...lugar.querySelectorAll('.ra-linha')].find(e => e.dataset.id === String(id));
@@ -409,7 +420,7 @@ export function montarReajuste(op) {
   function desenhar() {
     lugar.innerHTML = '<section class="ra-placar" id="raPlacar" aria-label="A meta do reajuste"></section><div class="ra-fita" id="raFita" hidden><div class="ra-fita-d" id="raFitaD"></div></div>'
       + '<div class="ra-indice" id="raIndice">' + htmlDoIndice() + '</div><div class="ra-ajuste" id="raAjuste"' + (st.ajuste ? '' : ' hidden') + '>' + htmlDoAjuste() + '</div>'
-      + '<div id="raFalhaDom">' + (st.semDominio ? avisoDaLeitura('o que cresceu (o Domínio)', true) : '') + '</div>'
+      + '<div id="raFalhaDom">' + (st.semDominio ? avisoDaLeitura('o que cresceu (o Domínio)', true) : '') + (st.semBoletos ? avisoDaLeitura('quem paga em dia (os boletos)', true) : '') + '</div>'
       + '<div class="ra-barra"><div class="ra-focos" id="raFocos" role="group" aria-label="O caminho de cada empresa"></div><input type="search" class="input" id="raBusca" placeholder="Buscar empresa" aria-label="Buscar empresa" value="' + esc(st.busca) + '"></div>'
       + '<div class="ra-varias" id="raVarias"></div><div class="ra-lista" id="raLista"></div><div class="ra-ca" id="raCa"></div><div class="ra-aviso" id="raAviso" role="status" hidden></div>';
     pintarPlacar(); desenharLista(); vigiarAlto();

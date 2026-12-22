@@ -2,7 +2,8 @@
 // a grade aberta que acompanha o banco (assets/js/boletos-pagos.js). Os nomes e os valores são inventados.
 import assert from 'node:assert/strict';
 import { temPagamento, emAberto, vencido, pagouParte, diasDeAtraso, linhaDoPagamento, contasDoMes, restoDoMes, devedores, textoDosDevedores,
-  paraGravar, oQueMudou, juntarLeitura, viraramPago, textoDosPagos, paresDaConferencia } from '../assets/js/boletos-pagos.js';
+  paraGravar, oQueMudou, juntarLeitura, viraramPago, textoDosPagos, paresDaConferencia, FOLGA, COLUNAS_DO_PAGAMENTO, semAsColunas, devido, historicoDePagamento,
+  textoDoHistorico, porEmpresa } from '../assets/js/boletos-pagos.js';
 
 const HOJE = '2026-12-22';
 const b = (o = {}) => ({ id: 'b1', cliente_id: 'c1', competencia: '2026-11', valor: 400, vencimento: '2026-12-10', canal: 'whatsapp', destino: null, observacao: null,
@@ -127,5 +128,51 @@ assert.deepEqual(viraramPago([{ id: 'g1', status: 'enviado' }], [{ id: 'g1', sta
 // ---------- quem é quem, pela conferência ----------
 assert.deepEqual(paresDaConferencia([{ parcela_id: 'p1', cliente_id: 'c1', pessoa: 'X', valor: 10 }, { parcela_id: 'p2', cliente_id: null }, { cliente_id: 'c1' }, null]), [{ parcela_id: 'p1', cliente_id: 'c1' }]);
 assert.deepEqual(paresDaConferencia(undefined), []);
+
+// ---------- quem paga em dia ----------
+const venceu = (comp, dia) => ({ id: 'h' + comp, competencia: comp, vencimento: dia });
+const h = l => historicoDePagamento(l, HOJE), t = (l, op) => textoDoHistorico(h(l), op);
+assert.equal(FOLGA, 5);
+assert.equal(devido(aberto(400, { vencimento: '2026-12-17' }), HOJE), false, '5 dias: ainda na folga (o fim de semana, o crédito do banco)');
+assert.equal(devido(aberto(400, { vencimento: '2026-12-16' }), HOJE), true, '6 dias: deve');
+assert.equal(devido(aberto(400, { status: 'pago', vencimento: '2026-10-10' }), HOJE), false, 'o que alguém daqui deu como pago não é dívida');
+// nada pra dizer: sem boletos, só o a vencer, só o da folga, só o que o Conta Azul não tem, e o banco sem as colunas
+for (const l of [[], null, [aberto(400, { vencimento: '2026-12-28' })], [aberto(400, { vencimento: '2026-12-20' })], [b()], [antigo], [pago(null)]]) assert.equal(h(l), null);
+assert.equal(textoDoHistorico(null), null);
+// em dia: até 5 dias depois
+const emDia = [pago('2026-10-13', venceu('2026-09', '2026-10-09')), pago('2026-11-10', venceu('2026-10', '2026-11-10')), pago('2026-12-15')];
+assert.deepEqual(h(emDia), { n: 3, desde: '2026-09', emDia: 3, tarde: [], devendo: [], falta: 0, media: 0 });
+assert.deepEqual(t(emDia), { tom: 'ok', curto: 'Paga em dia', longo: 'Os 3 boletos desde 09/2026 foram pagos até 5 dias depois do vencimento, pelo Conta Azul.' });
+assert.deepEqual(t([pago()]), { tom: 'ok', curto: 'Pagou o boleto em dia', longo: 'O boleto de 11/2026 foi pago até 5 dias depois do vencimento, pelo Conta Azul.' });
+assert.equal(t([pago('2026-12-20', { vencimento: '2026-12-28' })]).curto, 'Pagou o boleto em dia', 'pago antes de vencer conta');
+// atrasou: uma vez em quatro ou mais, sem cor; mais que isso, amarelo, com a média dos que atrasaram
+const tarde = (comp, venc, em) => pago(em, venceu(comp, venc));
+const uma = [...emDia, tarde('2026-08', '2026-09-10', '2026-09-22')];
+assert.deepEqual(t(uma), { tom: '', curto: 'Atrasou 1 de 4 boletos', longo: 'Pago depois do vencimento, pelo Conta Azul, desde 08/2026: 08/2026, 12 dias.' });
+assert.equal(t(uma.slice(1)).tom, 'warn', '1 de 3 já é costume');
+const varias = [...uma, tarde('2026-07', '2026-08-10', '2026-08-30')];
+assert.deepEqual(t(varias), { tom: 'warn', curto: 'Atrasou 2 de 5 boletos, 16 dias em média', longo: 'Pago depois do vencimento, pelo Conta Azul, desde 07/2026: 07/2026, 20 dias e 08/2026, 12 dias.' });
+// deve: o que está em aberto há mais de 5 dias, com o que já pagou; o valor, só onde quem lê são os sócios
+const deve = [...uma, aberto(350, { ...venceu('2026-07', '2026-08-10') }), aberto(400.5, { ...venceu('2026-06', '2026-07-10') }), aberto(400, { vencimento: '2026-12-20', id: 'folga', competencia: '2026-12' })];
+assert.deepEqual(h(deve).devendo, [{ competencia: '2026-06', vencimento: '2026-07-10', falta: 400.5, dias: 165 }, { competencia: '2026-07', vencimento: '2026-08-10', falta: 350, dias: 134 }], 'a mais antiga primeiro, sem a da folga');
+assert.equal(h(deve).falta, 750.5);
+assert.deepEqual(t(deve), { tom: 'err', curto: 'Deve 2 boletos', longo: 'Em aberto no Conta Azul há mais de 5 dias: 06/2026, desde 10/07/2026 e 07/2026, desde 10/08/2026. Dos outros 4, pagou 3 em dia.' });
+assert.equal(t(deve, { valor: true }).curto, 'Deve 2 boletos, R$ 750,50');
+assert.equal(t([aberto()]).longo, 'Em aberto no Conta Azul há mais de 5 dias: 11/2026, desde 10/12/2026.', 'sem nenhum outro, só o que deve');
+assert.match(t([...emDia.slice(0, 2), aberto()]).longo, /\. Dos outros 2, pagou todos em dia\.$/);
+assert.match(t([emDia[0], aberto()]).longo, /\. O outro foi pago em dia\.$/);
+assert.match(t([uma[3], aberto()]).longo, /\. O outro foi pago 12 dias depois do vencimento\.$/);
+assert.match(t([uma[3], varias[4], aberto()]).longo, /\. Dos outros 2, não pagou nenhum em dia\.$/);
+const seis = ['01', '02', '03', '04', '05', '06'].map(m => aberto(100, venceu('2026-' + m, '2026-' + m + '-28')));
+assert.match(t(seis).longo, /04\/2026, desde 28\/04\/2026 e mais 2\.$/, 'até quatro pelo mês');
+assert.deepEqual(h([aberto(400, { status: 'cancelado' })]), null, 'o cancelado não conta');
+// os auxiliares das outras telas
+assert.deepEqual([...porEmpresa([{ cliente_id: 'a', id: 1 }, { cliente_id: 'b', id: 2 }, { cliente_id: 'a', id: 3 }])].map(([k, l]) => [k, l.map(r => r.id)]), [['a', [1, 3]], ['b', [2]]]);
+assert.equal(porEmpresa(null).size, 0);
+assert.equal(semAsColunas({ code: '42703', message: 'column cobrancas_mensais.ca_situacao does not exist' }), true);
+assert.equal(semAsColunas({ message: "Could not find the 'ca_situacao' column of 'cobrancas_mensais' in the schema cache" }), true);
+assert.equal(semAsColunas({ message: 'TypeError: Failed to fetch' }), false);
+assert.equal(semAsColunas(null), false);
+assert.ok(['cliente_id', 'competencia', 'vencimento', 'status', 'ca_situacao', 'ca_falta', 'ca_pago_em'].every(c => COLUNAS_DO_PAGAMENTO.split(', ').includes(c)));
 
 console.log('boletos-pagos: ok');

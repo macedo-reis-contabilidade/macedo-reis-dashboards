@@ -6,7 +6,7 @@
 import {
   chipsDasTarefas, chipsDoVigia, chipsDaCarteira, chipsDosCertificados, chipsDosAlvaras, chipsDaReceita, chipsDaContabilidade,
   chipsDasTransicoes, chipsDoRelance, htmlDoRelance, lerRelance, nomeDoAlvara, mesAno, diasEntre, somarDias, NOMES_DAS_FONTES,
-  faltasNoCadastro, chipsDoCadastro, chipsDasCompras, chipsDeFora, contarTarefas
+  faltasNoCadastro, chipsDoCadastro, chipsDasCompras, chipsDeFora, contarTarefas, chipsDosBoletos
 } from '../assets/js/ficha-relance.js';
 
 let falhas = 0;
@@ -94,6 +94,13 @@ igual('acima de 80% no Simples: o chip amarelo, com o caminho pro perfil dela no
 chk('o título diz o período, o limite e a lei', /de 10\/2026 a 11\/2026/.test(compras(doAno)[0].titulo) && /80%/.test(compras(doAno)[0].titulo) && /LC 123, art\. 29, X/.test(compras(doAno)[0].titulo), compras(doAno)[0].titulo);
 igual('dentro do limite, fora do Simples, no ano em que abriu e sem a leitura: nada', [compras([{ ...doAno[0], compras: 100 }]), compras(doAno, { regime_tributario: 'Lucro Presumido' }), compras(doAno, { data_abertura: '2026-03-01' }), chipsDasCompras(null, '2026-12-22', 'e1')], [[], [], [], []]);
 
+console.log('Os boletos que ela deve (pelo Conta Azul):');
+const BOL = (id, vencimento, extra) => ({ id, cliente_id: 'e1', competencia: String(vencimento).slice(0, 5) + String(+String(vencimento).slice(5, 7) - 1).padStart(2, '0'), vencimento, status: 'enviado', ca_situacao: 'aberto', ca_total: 400, ca_falta: 400, ...extra });
+const devidos = chipsDosBoletos([BOL('b2', '2026-11-10'), BOL('b1', '2026-10-09'), BOL('b3', '2026-12-18')], '2026-12-22');
+igual('o vermelho, com quantos e o caminho pro mês do mais antigo; o vencido há 4 dias ainda não é dívida', devidos.map(c => [c.tom, c.chave, c.texto, c.href]), [['err', 'boletos', 'Deve 2 boletos', '../financeiro-boletos.html?competencia=2026-09']]);
+chk('o título diz os meses, sem o valor (a ficha é de toda a equipe)', /09\/2026, desde 09\/10\/2026 e 10\/2026, desde 10\/11\/2026/.test(devidos[0].titulo) && !/R\$/.test(devidos[0].texto + devidos[0].titulo), devidos[0].titulo);
+igual('em dia, o que alguém deu como pago e sem a leitura: nada', [chipsDosBoletos([BOL('b1', '2026-10-09', { ca_situacao: 'pago', ca_falta: null, ca_pago_em: '2026-11-30' })], HOJE), chipsDosBoletos([BOL('b1', '2026-10-09', { status: 'pago' })], HOJE), chipsDosBoletos([], HOJE), chipsDosBoletos(null, HOJE)], [[], [], [], []]);
+
 console.log('A transição:');
 igual('a entrada em andamento, com o dia', textos(chipsDasTransicoes([{ id: 't1', tipo: 'entrada', status: 'em_andamento', inicio: '2026-12-09', previsao_fim: '2027-03-09' }], HOJE)),
   ['info: Transição (Entrada): dia 12 de 90']);
@@ -122,6 +129,8 @@ const dados = { tarefas: { abertas: 3, atrasadas: 0 }, vigia: [{ regra: 'receita
   certificados: [C('c1', '2026-12-17')], alvaras: [], receita: null, contabil: null, transicoes: [] };
 igual('o vermelho, o amarelo e a informação, na ordem das fontes dentro de cada cor', textos(chipsDoRelance(dados, { hoje: HOJE, clienteId: 'e1' })),
   ['err: Certificado A1 venceu há 3 dias', 'warn: 1 aviso do vigia', 'info: 3 tarefas em aberto', 'info: Na carteira desde 03/2024']);
+const verde = extra => chipsDoRelance({ ...dados, vigia: [], certificados: [], ...extra }, { hoje: HOJE, clienteId: 'e1' })[0].titulo;
+igual('o verde só fala dos boletos quando o banco já segue o Conta Azul', [/boleto em atraso/.test(verde({ boletos: [] })), /boleto/.test(verde({}))], [true, false]);
 igual('com tudo lido e nada vencendo, o verde vem primeiro', textos(chipsDoRelance({ ...dados, vigia: [], certificados: [] }, { hoje: HOJE, clienteId: 'e1' })),
   ['ok: Nada atrasado nem vencendo', 'info: 3 tarefas em aberto', 'info: Na carteira desde 03/2024']);
 igual('com uma leitura que falhou, sem o verde (nunca "nada" do que não veio)', textos(chipsDoRelance({ ...dados, vigia: null, certificados: [] }, { hoje: HOJE, clienteId: 'e1', falhas: ['o vigia'] })),
@@ -197,6 +206,11 @@ igual('a contabilidade junta a empresa e os meses', [lido.dados.contabil.empresa
 const falhou = await lerRelance(banco({ erro: ['vigia_achados', 'contabil_meses'], rejeita: ['alvaras'] }), 'e1', '2026-12-22');
 igual('o erro e a rede que cai viram o nome da fonte, nunca lista vazia', [falhou.falhas, falhou.dados.vigia, falhou.dados.alvaras, falhou.dados.contabil],
   [[NOMES_DAS_FONTES.vigia, NOMES_DAS_FONTES.alvaras, NOMES_DAS_FONTES.contabil], null, null, null]);
+const semColunas = banco({}); const de = semColunas.from;
+semColunas.from = t => { const c = de(t); if (t === 'cobrancas_mensais') c.then = ok => Promise.resolve({ data: null, error: { code: '42703', message: 'column cobrancas_mensais.ca_situacao does not exist' } }).then(ok); return c; };
+const semCol = await lerRelance(semColunas, 'e1', '2026-12-22');
+igual('o banco sem as colunas do Conta Azul não é falha: a faixa só fica sem os boletos', [semCol.falhas, semCol.dados.boletos], [[], null]);
+igual('os boletos que não vieram, sim', (await lerRelance(banco({ rejeita: ['cobrancas_mensais'] }), 'e1', '2026-12-22')).falhas, ['os boletos']);
 igual('o resto segue lido', Array.isArray(falhou.dados.certificados) && Array.isArray(falhou.dados.transicoes), true);
 
 console.log('Fora da ficha (os detalhes do reajuste, na raiz do site):');

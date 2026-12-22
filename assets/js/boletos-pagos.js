@@ -138,3 +138,70 @@ export function textoDosPagos(pagos, nomeDe) {
 
 /** As parcelas que a conferência leu, com a empresa achada pelo CNPJ ou CPF: o que o banco guarda pra ligar quem é quem. */
 export const paresDaConferencia = itens => (itens || []).filter(i => i && i.parcela_id && i.cliente_id).map(i => ({ parcela_id: i.parcela_id, cliente_id: i.cliente_id }));
+
+// ---------- quem paga em dia (o Reajuste, a Carteira e a ficha da empresa, 22/12/2026) ----------
+/** Até quantos dias depois do vencimento o pago ainda é em dia, e o em aberto ainda não é dívida: o fim de semana, o dia
+ *  que o banco leva pra creditar e a baixa lançada depois. */
+export const FOLGA = 5;
+/** As colunas que as outras telas leem. */
+export const COLUNAS_DO_PAGAMENTO = 'id, cliente_id, competencia, vencimento, status, ca_situacao, ca_total, ca_falta, ca_vencimento, ca_pago_em, ca_status';
+/** O banco ainda não tem as colunas do Conta Azul (o erro da leitura): a tela segue como era, sem aviso de falha. */
+export const semAsColunas = error => !!error && (error.code === '42703' || error.code === 'PGRST204' || /ca_situacao/.test(texto(error.message)));
+/** O boleto vencido há mais de FOLGA dias, com o que receber no Conta Azul. */
+export const devido = (r, hoje) => diasDeAtraso(r, hoje) > FOLGA;
+
+/**
+ * Como a empresa paga, pelos boletos que o Conta Azul já diz: { n, desde, emDia, tarde: [{ competencia, dias }], devendo:
+ * [{ competencia, vencimento, falta, dias }], falta, media } — media, os dias dos que atrasaram. Null sem nenhum pra dizer: o
+ * a vencer, o vencido dentro da folga e o que o Conta Azul não tem ficam de fora.
+ */
+export function historicoDePagamento(linhas, hoje) {
+  const h = { n: 0, desde: '', emDia: 0, tarde: [], devendo: [] };
+  const l = (linhas || []).filter(r => vale(r) && r.ca_situacao && iso(r.vencimento)).sort((a, b) => texto(a.competencia).localeCompare(texto(b.competencia)));
+  for (const r of l) {
+    if (r.ca_situacao === 'pago') {
+      if (!iso(r.ca_pago_em)) continue;
+      const d = dias(r.vencimento, r.ca_pago_em);
+      if (d > FOLGA) h.tarde.push({ competencia: r.competencia, dias: d }); else h.emDia++;
+    } else if (devido(r, hoje)) h.devendo.push({ competencia: r.competencia, vencimento: iso(r.vencimento), falta: Number(r.ca_falta) || 0, dias: diasDeAtraso(r, hoje) });
+    else continue;
+    h.n++;
+    h.desde = h.desde || r.competencia;
+  }
+  if (!h.n) return null;
+  h.falta = h.devendo.reduce((s, x) => s + centavos(x.falta), 0) / 100;
+  h.media = h.tarde.length ? Math.round(h.tarde.reduce((s, x) => s + x.dias, 0) / h.tarde.length) : 0;
+  return h;
+}
+const nBoletos = n => (n === 1 ? '1 boleto' : n + ' boletos');
+const mes = c => texto(c).slice(5, 7) + '/' + texto(c).slice(0, 4);
+const emLista = (itens, max = 4) => (itens.length > max ? itens.slice(0, max).join(', ') + ' e mais ' + (itens.length - max)
+  : itens.length < 2 ? itens.join('') : itens.slice(0, -1).join(', ') + ' e ' + itens[itens.length - 1]);
+/**
+ * O histórico em palavras: { tom: 'ok' | 'warn' | 'err' | '', curto, longo } ou null. Com o valor só onde quem lê são os
+ * sócios (valor: true, no Reajuste).
+ */
+export function textoDoHistorico(h, { valor = false } = {}) {
+  if (!h) return null;
+  const tardes = h.tarde.map(x => mes(x.competencia) + ', ' + diasPorExtenso(x.dias));
+  if (h.devendo.length) {
+    const pagos = h.n - h.devendo.length;
+    return { tom: 'err', curto: 'Deve ' + nBoletos(h.devendo.length) + (valor ? ', ' + reais(h.falta) : ''),
+      longo: 'Em aberto no Conta Azul há mais de ' + FOLGA + ' dias: ' + emLista(h.devendo.map(x => mes(x.competencia) + ', desde ' + diaInteiro(x.vencimento))) + '.'
+        + (!pagos ? '' : pagos === 1 ? ' O outro foi pago ' + (h.emDia ? 'em dia.' : h.media + ' dias depois do vencimento.')
+          : ' Dos outros ' + pagos + ', ' + (!h.tarde.length ? 'pagou todos em dia.' : h.emDia ? 'pagou ' + h.emDia + ' em dia.' : 'não pagou nenhum em dia.')) };
+  }
+  if (!h.tarde.length) {
+    return { tom: 'ok', curto: h.n === 1 ? 'Pagou o boleto em dia' : 'Paga em dia',
+      longo: (h.n === 1 ? 'O boleto de ' + mes(h.desde) + ' foi pago' : 'Os ' + h.n + ' boletos desde ' + mes(h.desde) + ' foram pagos') + ' até ' + FOLGA + ' dias depois do vencimento, pelo Conta Azul.' };
+  }
+  const raro = h.tarde.length === 1 && h.n >= 4;
+  return { tom: raro ? '' : 'warn', curto: 'Atrasou ' + h.tarde.length + ' de ' + nBoletos(h.n) + (h.tarde.length > 1 ? ', ' + h.media + ' dias em média' : ''),
+    longo: 'Pago depois do vencimento, pelo Conta Azul, desde ' + mes(h.desde) + ': ' + emLista(tardes) + '.' };
+}
+/** Os boletos por empresa: Map cliente_id → linhas. */
+export function porEmpresa(linhas) {
+  const por = new Map();
+  for (const r of linhas || []) { const a = por.get(r.cliente_id); if (a) a.push(r); else por.set(r.cliente_id, [r]); }
+  return por;
+}
