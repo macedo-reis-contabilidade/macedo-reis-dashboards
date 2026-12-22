@@ -16,6 +16,11 @@ Confere:
   5. a tela que perde o login com ela aberta (o auth-guard ouvindo a sessão, 21/10/2026): a sessão renovada da mesma
      pessoa não muda nada; o "Sair" da própria tela fica com ele; a sessão encerrada de fora leva pro entrar com "A sessão
      terminou" e, entrando, de volta à tela; outra pessoa que entra neste navegador recarrega a tela;
+  6. o login que some do navegador sem o Supabase avisar (os dados do site limpos com a tela aberta, 22/12/2026): na volta
+     pra tela e a cada minuto, a tela vai pro entrar e, entrando, volta pro mesmo lugar, com o # do endereço; com a sessão
+     no lugar, com a que não deu pra renovar (a internet fora) e com a pessoa no meio de um texto, ela fica;
+  7. a outra aba que ficou na tela de entrar segue sozinha quando a pessoa entra por uma delas, menos com a troca da
+     senha aberta;
   e sem erro de JavaScript.
 Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
@@ -156,6 +161,52 @@ def main():
         with p4.expect_navigation(timeout=8000):
             p4.evaluate("() => window.__mockAuthEvento('SIGNED_IN', { user: { email: 'fiscal@macedoereis.com.br' } })")
         ok(True, 'outra pessoa entrou neste navegador (em outra aba): a tela recarrega')
+
+        # 6) o login que some do navegador, sem aviso nenhum do Supabase
+        SUMIU = "() => { const a = JSON.parse(sessionStorage.getItem('mock_auth')); a.logado = false; sessionStorage.setItem('mock_auth', JSON.stringify(a)); }"
+        VOLTOU = "() => { document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('focus')); }"
+        p6 = pagina({'logado': True, 'email': SAM, 'meta': {}, 'senhas': {SAM: 'senha antiga 1'}, 'log': []})
+        p6.clock.install()
+        p6.goto(base + 'fiscal.html?mes=2026-11#aqui'); p6.wait_for_selector(chip + '[role="link"]', timeout=8000)
+        p6.evaluate('window.__marca = 1')
+        segue = lambda: p6.evaluate('window.__marca') == 1 and p6.url.endswith('/fiscal.html?mes=2026-11#aqui')
+        p6.evaluate(VOLTOU); p6.clock.run_for(61000); p6.wait_for_timeout(300)
+        ok(segue(), 'com o login no lugar, a conferência não muda nada')
+        p6.evaluate("window.__mockErroSessao = 'Failed to fetch'")
+        p6.evaluate(VOLTOU); p6.clock.run_for(61000); p6.wait_for_timeout(300)
+        ok(segue(), 'a sessão que não deu pra renovar agora (a internet fora): a tela fica')
+        p6.evaluate("window.__mockErroSessao = null")
+        p6.evaluate("() => { const t = document.createElement('textarea'); t.id = 'meu'; t.value = 'no meio da frase'; document.body.append(t); t.focus(); }")
+        p6.evaluate(SUMIU); p6.clock.run_for(61000); p6.wait_for_timeout(300)
+        ok(segue(), 'no meio de um texto, a conferência de minuto em minuto espera')
+        p6.evaluate("window.__mrSaindo = true"); p6.evaluate(VOLTOU); p6.wait_for_timeout(300)
+        ok(segue(), 'com o "Sair" da própria tela em andamento, não se mete')
+        p6.evaluate("window.__mrSaindo = false")
+        p6.evaluate("document.getElementById('meu').blur()")
+        with p6.expect_navigation(timeout=8000):
+            p6.clock.run_for(61000)
+        p6.wait_for_selector('#btnLogin', timeout=8000)
+        ok('login.html' in p6.url and 'saiu=1' in p6.url and 'redirect=%2Ffiscal.html%3Fmes%3D2026-11%23aqui' in p6.url and p6.inner_text('#loginSub') == 'A sessão terminou. Entre de novo.',
+           f'o login sumiu do navegador: em até um minuto a tela vai pro entrar, dizendo o porquê ({p6.url})')
+        p6.fill('#email', SAM); p6.fill('#password', 'senha antiga 1'); p6.click('#btnLogin')
+        p6.wait_for_url(lambda u: u.endswith('/fiscal.html?mes=2026-11#aqui'), timeout=8000)
+        ok(True, 'entrou: volta pro mesmo lugar, com o recorte e o # do endereço')
+        p6.wait_for_selector(chip + '[role="link"]', timeout=8000)
+        p6.evaluate(SUMIU)
+        with p6.expect_navigation(timeout=8000):
+            p6.evaluate(VOLTOU)
+        p6.wait_for_selector('#btnLogin', timeout=8000)
+        ok('saiu=1' in p6.url, 'na volta pra tela, na hora')
+
+        # 7) as abas que ficaram na tela de entrar seguem quando a pessoa entra por uma delas
+        ENTROU = "() => { const a = JSON.parse(sessionStorage.getItem('mock_auth')); a.logado = true; sessionStorage.setItem('mock_auth', JSON.stringify(a)); window.__mockAuthEvento('SIGNED_IN', { user: { email: a.email, user_metadata: {} } }); }"
+        with p6.expect_navigation(timeout=8000):
+            p6.evaluate(ENTROU)
+        p6.wait_for_selector(chip + '[role="link"]', timeout=8000)
+        ok(p6.url.endswith('/fiscal.html?mes=2026-11#aqui'), 'entrou por outra aba: esta segue sozinha pro lugar dela, sem pedir a senha')
+        p6.goto(base + 'login.html?trocar=1&redirect=/fiscal.html'); p6.wait_for_selector('#blocoSenha:not([hidden])', timeout=8000)
+        p6.evaluate(ENTROU); p6.wait_for_timeout(500)
+        ok(p6.is_visible('#blocoSenha') and 'trocar=1' in p6.url, 'com a troca da senha aberta, a tela fica')
 
         ok(not erros, f'sem erro de JavaScript ({erros[:2]})')
         b.close()

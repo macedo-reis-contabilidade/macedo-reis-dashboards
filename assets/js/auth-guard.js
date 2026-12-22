@@ -14,13 +14,15 @@ document.documentElement.style.visibility = 'hidden';
 
 // a tela de entrar, a partir deste arquivo (vale no site e nos testes, que servem o site em outra pasta)
 const LOGIN = new URL('../../login.html', import.meta.url);
-const aqui = () => window.location.pathname + window.location.search;
+// a volta depois de entrar: a tela com o recorte dela, inclusive o que vem depois do # (o mês dos Relatórios Vivos, a
+// empresa do Fator R, o caso da Reforma)
+const aqui = () => window.location.pathname + window.location.search + window.location.hash;
 
 (async () => {
   const { data: { session } } = await supabase.auth.getSession();
 
   if (!session) {
-    const redirect = encodeURIComponent(window.location.pathname + window.location.search);
+    const redirect = encodeURIComponent(aqui());
     window.location.href = '/macedo-reis-dashboards/login.html?redirect=' + redirect;
   } else if (precisaTrocar(session.user)) {
     // a conta ainda com a senha provisória (21/10/2026): primeiro a senha nova — a tela de entrar pede e volta pra cá
@@ -60,20 +62,47 @@ const aqui = () => window.location.pathname + window.location.search;
 // aviso de que a sessão terminou, e de lá pra cá; outra pessoa entrou neste navegador: a tela recarrega com ela
 function vigiarSessao(email) {
   const eu = String(email || '').toLowerCase();
+  let indo = false;
+  const praEntrar = () => {
+    if (indo || window.__mrSaindo) return;   // o "Sair" desta tela (signOut, em supabase.js) já leva pro entrar
+    indo = true;
+    const u = new URL(LOGIN);
+    u.searchParams.set('saiu', '1');
+    u.searchParams.set('redirect', aqui());
+    window.location.replace(u.href);
+  };
   try {
     supabase.auth.onAuthStateChange((evento, sessao) => {
-      if (window.__mrSaindo) return;   // o "Sair" desta tela (signOut, em supabase.js) já leva pro entrar
-      if (evento === 'SIGNED_OUT') {
-        const u = new URL(LOGIN);
-        u.searchParams.set('saiu', '1');
-        u.searchParams.set('redirect', aqui());
-        window.location.replace(u.href);
-        return;
-      }
+      if (window.__mrSaindo) return;
+      if (evento === 'SIGNED_OUT') { praEntrar(); return; }
       const quem = String((sessao && sessao.user && sessao.user.email) || '').toLowerCase();
       if (quem && eu && quem !== eu) window.location.reload();
     });
   } catch (e) { /* sem o aviso da sessão, a tela segue como antes */ }
+
+  // o login que some do navegador sem o Supabase avisar (22/12/2026): os dados do site limpos com a tela aberta. A tela
+  // seguia parecendo normal, mas falando com o banco como anônima, e a mensagem do chat não ia. A conferência é na volta
+  // pra tela e a cada minuto com ela na frente, sem ir ao servidor (a sessão fica guardada no navegador). Só a sessão que
+  // não está mais lá leva pro entrar: a que não deu pra renovar agora (a internet fora) vem com erro, e a tela fica
+  const conferir = async escrevendo => {
+    if (indo || document.hidden || window.__mrSaindo) return;
+    try {
+      const { data, error } = await supabase.auth.getSession();
+      if (error || !data || data.session || (escrevendo && noMeioDeUmTexto())) return;
+      praEntrar();
+    } catch (e) { /* não deu pra conferir: a próxima confere */ }
+  };
+  document.addEventListener('visibilitychange', () => conferir(false));
+  window.addEventListener('focus', () => conferir(false));
+  setInterval(() => conferir(true), 60 * 1000);
+}
+
+// a pessoa está com o cursor num campo com texto: a conferência de minuto em minuto não troca a tela no meio da frase
+function noMeioDeUmTexto() {
+  const e = document.activeElement;
+  if (!e || !e.matches || !e.matches('textarea, input, [contenteditable]')) return false;
+  if (e.tagName === 'INPUT' && /^(checkbox|radio|button|submit|reset|file|range|color)$/.test(e.type)) return false;
+  return !!String(e.value != null ? e.value : e.textContent).trim();
 }
 
 // trocar a própria senha (21/10/2026): o nome de quem entrou, no alto da tela, abre a troca e volta pra esta tela

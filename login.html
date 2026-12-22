@@ -88,11 +88,20 @@
 
     (async () => {
       const { data: { session } } = await supabase.auth.getSession();
-      if (!session) return;
-      if (precisaTrocar(session.user)) mostrarSenha('primeiro', session.user);
-      else if (params.get('trocar') === '1') mostrarSenha('trocar', session.user);
-      else window.location.href = destinoSeguro(params.get('redirect'));
+      if (session) seguir(session.user);
     })();
+    // entrou por outra aba deste navegador (22/12/2026): as telas que perderam o login juntas voltam juntas, cada uma pro
+    // seu lugar, sem pedir a senha de novo em cada aba. Com a senha sendo trocada ou o Entrar em andamento aqui, não se mete
+    supabase.auth.onAuthStateChange((evento, sessao) => {
+      if (evento === 'SIGNED_IN' && sessao && !modoSenha && !btnLogin.disabled) seguir(sessao.user);
+    });
+
+    // quem entrou segue: a senha provisória primeiro pede a nova, o "trocar a senha" abre a troca, senão a tela de onde veio
+    function seguir(user) {
+      if (precisaTrocar(user)) mostrarSenha('primeiro', user);
+      else if (params.get('trocar') === '1') mostrarSenha('trocar', user);
+      else window.location.href = destinoSeguro(params.get('redirect'));
+    }
 
     function showError(msg) {
       formError.textContent = msg;
@@ -127,10 +136,7 @@
       }
 
       senhaDoLogin = password;
-      const user = data && data.user;
-      if (precisaTrocar(user)) return mostrarSenha('primeiro', user);
-      if (params.get('trocar') === '1') return mostrarSenha('trocar', user);
-      window.location.href = destinoSeguro(params.get('redirect'));
+      seguir(data && data.user);
     }
 
     // a volta depois do login: só pra uma tela do próprio sistema — um link com ?redirect= pra outro site,

@@ -271,7 +271,8 @@ const quemAuth = a => ({ email: a.email, user_metadata: { ...(a.meta || {}) } })
 const quemAgora = () => { if (!AUTH_LIGADO()) return { data: { user: { email: EMAIL() } } }; const a = lerAuth(); return { data: { user: a.logado ? quemAuth(a) : null } }; };
 const authFalso = {
   getUser: async () => { if (window.__mockDelay) await new Promise(r => setTimeout(r, window.__mockDelay)); return quemAgora(); },
-  getSession: async () => { if (!AUTH_LIGADO()) return { data: { session: { user: { email: EMAIL() } } } }; const a = lerAuth(); return { data: { session: a.logado ? { user: quemAuth(a) } : null } }; },
+  // window.__mockErroSessao: a sessão que não deu pra renovar agora (a internet fora), que o Supabase devolve nula e com erro
+  getSession: async () => { if (window.__mockErroSessao) return { data: { session: null }, error: { message: String(window.__mockErroSessao) } }; if (!AUTH_LIGADO()) return { data: { session: { user: { email: EMAIL() } } } }; const a = lerAuth(); return { data: { session: a.logado ? { user: quemAuth(a) } : null } }; },
   signInWithPassword: async ({ email, password }) => {
     const a = lerAuth(), e = String(email || '').toLowerCase();
     a.log.push(['entrar', e]);
