@@ -418,7 +418,7 @@ html.com-busca { overflow: hidden; }
 
 .content {
   flex: 1;
-  padding: 48px 40px;
+  padding: 28px 40px 48px;
   max-width: 1400px;
   margin: 0 auto;
   width: 100%;
@@ -426,9 +426,13 @@ html.com-busca { overflow: hidden; }
 
 .content-narrow { max-width: 900px; }
 
-.page-header { margin-bottom: 40px; }
+/* o alto da tela (22/12/2026, junto com a barra mais limpa): o caminho já diz onde a tela fica e o título, o nome dela; a
+   etiqueta pequena entre os dois repetia um ou outro ("Setor" em cima de "Fiscal", "Controle de tarefas" em cima de "Tarefas") */
+.page-header { margin-bottom: 28px; }
 .page-header .eyebrow { margin-bottom: 10px; }
+.breadcrumb ~ .eyebrow, .breadcrumb ~ .page-header-row .eyebrow { display: none; }
 .page-header h1 { margin-bottom: 8px; }
+@media (min-width: 769px) { .breadcrumb ~ h1, .breadcrumb ~ .page-header-row h1 { font-size: 2rem; } }
 .page-header p { color: var(--text-muted); font-size: 0.95rem; max-width: 600px; }
 /* o cabeçalho mais baixo (20/12/2026, assets/js/cabecalho.js): depois dos primeiros dias em que a pessoa abre a tela,
    a descrição recolhe e o título ganha o "Sobre esta tela" (o "i" redondo), que a abre e a fecha */
@@ -1124,7 +1128,8 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.65); backdrop-filter: blur(4px); 
 
 @media (max-width: 768px) {
   .topbar { padding: 12px 20px; }
-  .content { padding: 32px 20px; }
+  .content { padding: 22px 20px 32px; }
+  .page-header { margin-bottom: 22px; }
   h1 { font-size: 1.75rem; }
   .toolbar-filters { width: 100%; }
   .input-search { min-width: 100%; max-width: 100%; }
