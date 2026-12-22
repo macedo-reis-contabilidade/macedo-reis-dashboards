@@ -301,6 +301,15 @@ function montarEquipe({ meses, porMes, vendas, comFilial, comeco }) {
   };
 }
 
+// o nome do documento no meio da frase: "Alvará de Localização" vira "Alvará de localização" (a sigla e os Bombeiros ficam)
+export const nomeCorrido = nome => String(nome || '').split(' ')
+  .map((w, i) => (i && /^\p{Lu}\p{Ll}{2,}$/u.test(w) && !/^(Corpo|Bombeiros)$/.test(w) ? w.toLowerCase() : w)).join(' ');
+// "o alvará sanitário", "a licença ambiental", "o AVCB"
+export const comArtigo = nome => {
+  const [p, ...resto] = String(nome || '').split(' ');
+  return (/(a|ão)$/.test(p) ? 'a ' : 'o ') + [/^\p{Lu}\p{Ll}/u.test(p) ? p.toLowerCase() : p, ...resto].join(' ');
+};
+
 // ---------- a situação ----------
 // Cada linha tem o id (a caixa dela na janela), o texto do cliente e o estado: ok, andamento ou atencao. O que é falha de
 // quem declara (um mês sem a declaração no meio) não vai na imagem: vira aviso.
@@ -347,11 +356,11 @@ function situacaoDe({ dados, hoje, regime, uf, de, avisos }) {
   // os alvarás: o vencido, o que vence logo e o que está andando, um a um; os outros, numa linha só
   const alvs = (dados.alvaras || []).filter(a => a && !aConfirmar(a)), emDia = [];
   for (const a of [...alvs].sort((x, y) => String(x.vencimento || '9').localeCompare(String(y.vencimento || '9')))) {
-    const v = dia10(a.vencimento), nome = nomeDoAlvara(a), min = nome.charAt(0).toLowerCase() + nome.slice(1);
+    const v = dia10(a.vencimento), nome = nomeCorrido(nomeDoAlvara(a)), renovar = 'Renovar ' + comArtigo(nome);
     if (encaminhado(a)) por('alv:' + a.id, 'andamento', `${nome}: encaminhado, aguardando a emissão`);
     else if (emRenovacao(a)) por('alv:' + a.id, 'andamento', `${nome}: em renovação`);
-    else if (alvaraVencido(a, hoje)) por('alv:' + a.id, 'atencao', `${nome}: vencido em ${fmtData(v)}`, { quando: 'O quanto antes', texto: `Renovar o ${min}` });
-    else if (v && v <= perto) por('alv:' + a.id, 'atencao', `${nome}: vence em ${fmtData(v)}`, { quando: 'Até ' + fmtData(v), texto: `Renovar o ${min}` });
+    else if (alvaraVencido(a, hoje)) por('alv:' + a.id, 'atencao', `${nome}: vencido em ${fmtData(v)}`, { quando: 'O quanto antes', texto: renovar });
+    else if (v && v <= perto) por('alv:' + a.id, 'atencao', `${nome}: vence em ${fmtData(v)}`, { quando: 'Até ' + fmtData(v), texto: renovar });
     else emDia.push({ nome, v });
   }
   const comData = emDia.filter(a => a.v);
@@ -488,6 +497,7 @@ export function panorama({ empresa = '', regime = null, hoje, dados = {}, period
   return {
     titulo: TITULO, empresa: texto(empresa), regime: reg, hoje, data: comMaiuscula(mesExtenso(String(hoje).slice(0, 7))),
     periodo: { id: per.id || null, de, ate, texto: noPeriodo(de, ate), titulo: comMaiuscula(faixaExtensa(de, ate)) },
+    periodos: periodosDe(hoje, tem),
     vendas: blocoVendas, cem, impostos, limite, equipe, situacao, todasAsLinhas: todas, passos: proximos, sugeridos,
     disponiveis: blocos.map(({ id, titulo }) => ({ id, titulo })), imagens, avisos
   };

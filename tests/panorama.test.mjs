@@ -130,9 +130,9 @@ ok(linha(p, 'pgdas').texto === 'Declarações mensais do Simples entregues até 
 ok(linha(p, 'das').estado === 'ok' && linha(p, 'das').texto === 'Guias do Simples pagas até outubro de 2026', 'a de novembro, vencida na véspera da última leitura, não aparece como em aberto', linha(p, 'das'));
 ok(linha(p, 'receita').estado === 'ok' && linha(p, 'receita').texto.includes('07/12/2026'), 'sem pendência na Receita, com o dia do relatório');
 ok(linha(p, 'certificado').texto === 'Certificado digital válido até 10/08/2027', 'o certificado, sem o nome do titular');
-ok(linha(p, 'alv:a2').estado === 'atencao' && linha(p, 'alv:a2').texto === 'Alvará Sanitário: vence em 15/01/2027' && linha(p, 'alvaras').texto === 'Alvará de Localização: válido até 30/06/2027', 'o alvará que vence logo e o em dia', p.situacao);
+ok(linha(p, 'alv:a2').estado === 'atencao' && linha(p, 'alv:a2').texto === 'Alvará sanitário: vence em 15/01/2027' && linha(p, 'alvaras').texto === 'Alvará de localização: válido até 30/06/2027', 'o alvará que vence logo e o em dia', p.situacao);
 ok(p.situacao.map(l => l.estado).join() === 'ok,ok,ok,ok,ok,atencao', 'o que está em dia primeiro');
-ok(p.passos.length === 1 && p.passos[0].quando === 'Até 15/01/2027' && p.passos[0].texto === 'Renovar o alvará Sanitário', 'o passo do alvará', p.passos);
+ok(p.passos.length === 1 && p.passos[0].quando === 'Até 15/01/2027' && p.passos[0].texto === 'Renovar o alvará sanitário', 'o passo do alvará', p.passos);
 const problemas = conf({ dados: { ...dados,
   pgdas: pgdas.filter(x => x.competencia !== '2026-04').map(x => (x.competencia === '2026-08' ? { ...x, das_pago: false } : x)), guias: guias.filter(g => g.numero_documento !== 'D2026-08'),
   receita: { ...receita, pendencias: [{ orgao: 'PGFN', titulo: 'Débito inscrito' }, { orgao: 'Receita', titulo: 'Omissão de DCTFWeb' }] }, certificados: [{ id: 'c9', validade: '2026-12-01', acompanhar: true }], alvaras: [{ id: 'b', tipo: 'Alvará dos Bombeiros (PPCI)', vencimento: '2026-11-01', status: 'vigente' }, { id: 'e', tipo: 'Alvará Ambiental', status: 'encaminhado' }] } });
@@ -148,7 +148,7 @@ ok(!linha(pdfNovo, 'receita') && pdfNovo.avisos.some(a => a.includes('15/12/2026
 const editado = conf({ linhas: { receita: false, 'alv:a2': false }, passos: 'Até 15/01/2027: renovar o alvará\nem janeiro: definir o pró-labore de 2027\nConversar sobre as férias' });
 ok(!linha(editado, 'receita') && editado.todasAsLinhas.some(l => l.id === 'receita') && editado.situacao.length === p.situacao.length - 2, 'a linha desmarcada sai da imagem e fica na janela');
 ok(editado.passos.map(x => x.quando + '>' + x.texto).join('|') === 'Até 15/01/2027>Renovar o alvará|Em janeiro>Definir o pró-labore de 2027|>Conversar sobre as férias', 'os passos escritos na janela', editado.passos);
-ok(textoDosPassos(p.sugeridos) === 'Até 15/01/2027: Renovar o alvará Sanitário' && lerPassos(textoDosPassos(problemas.sugeridos)).length === problemas.sugeridos.length && !lerPassos(' \n ').length, 'os sugeridos vão pra caixa e voltam');
+ok(textoDosPassos(p.sugeridos) === 'Até 15/01/2027: Renovar o alvará sanitário' && lerPassos(textoDosPassos(problemas.sugeridos)).length === problemas.sugeridos.length && !lerPassos(' \n ').length, 'os sugeridos vão pra caixa e voltam');
 
 console.log('O que fica de fora e os avisos:');
 const semEquipe = conf({ incluir: { equipe: false, cem: false } });
