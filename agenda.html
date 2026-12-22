@@ -10,14 +10,15 @@
   <style>
     /* ------------------------------------------------------------------
        A Agenda "Foco" (24/11/2026, pedido do Samuel: "não daria pra ser mais bonita essa agenda?" — a Direção A, aprovada
-       no protótipo): o dia em número grande com a saudação, a semana em cartões no alto, "Comece por aqui" com a primeira
-       tarefa pela prioridade, o resto do dia em listas por prioridade (as do mesmo título num grupo só), "Feito hoje"
-       recolhido e, à direita, o anel do dia, os dias zerados da semana, as rotinas, as atrasadas e as notícias.
+       no protótipo): "Comece por aqui" com a primeira tarefa pela prioridade, o resto do dia em listas por prioridade (as do
+       mesmo título num grupo só) e "Feito hoje" recolhido. Desde 21/12/2026, o dia mora num painel à esquerda (o número
+       dentro do anel do que já foi feito, a saudação, a semana, as listas de todas as datas, as rotinas, a sequência e as
+       notícias), e a lista tem o resto da tela.
        Cores das variáveis de style.css: o champanhe (--sol) é o que é pessoal e o progresso; estado em verde, amarelo e
        vermelho. Controles com 36px de altura.
        ------------------------------------------------------------------ */
     .ag { --ag-h:36px; --ag-r:10px; --ag-tinta:12%; --ag-hover:color-mix(in srgb, var(--surface-2) 70%, var(--surface)); }
-    :root[data-theme="light"] .ag { --ag-tinta:8%; }
+    :root[data-theme="light"] .ag { --ag-tinta:8%; --ag-linha:var(--surface); --ag-linha-b:var(--line); }   /* no claro, a linha de anotar é branca: cinza, parecia desligada */
     .ag [hidden] { display:none !important; }
     .ag-sr { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
     .ag :focus-visible, .ag-toast :focus-visible { outline:2px solid var(--brand-light); outline-offset:2px; }
@@ -166,14 +167,15 @@
     .ag-toolbar .select { height:var(--ag-h); width:auto; min-width:150px; padding:0 32px 0 12px; font-size:13.5px; font-weight:500; border-radius:var(--ag-r); }
     .ag-toolbar .btn-primary { height:var(--ag-h); padding:0 16px; font-size:13.5px; border-radius:var(--ag-r); }
     .ag-toolbar .btn-primary[hidden] { display:none; }
-    /* o painel deixa menos largura pra barra: os filtros mais estreitos, e a Nova tarefa (nas listas de todas as datas) só
-       com o sinal, pra tudo caber numa linha; com a busca aberta, ela sai */
-    @media (min-width:1240px) and (max-width:1420px) { .ag-painel .ag-toolbar .select { min-width:0; width:140px; } }
+    /* o painel deixa menos largura pra barra: ela fica numa linha só, e quem cede são os filtros; a Nova tarefa (nas listas de
+       todas as datas) vira só o sinal, e sai com a busca aberta */
+    .ag-painel .ag-toolbar { flex-wrap:nowrap; }
+    .ag-painel .ag-toolbar .select { min-width:104px; }
     @media (min-width:1240px) and (max-width:1340px) { .ag-painel #btnNovaAv { padding:0 11px; gap:0; font-size:0; } }
     @media (min-width:1240px) and (max-width:1560px) { .ag-painel .ag-toolbar:has(.ag-busca .input:not(:placeholder-shown)) #btnNovaAv { display:none; } }
     .ag-toolbar .btn svg, .ag-foco-acoes .btn svg, .ag-zerado .btn svg { width:16px; height:16px; flex:none; }
 
-    /* ---------- o dia: a lista e a coluna "Seu dia" ---------- */
+    /* ---------- o dia: a lista e o "Seu dia" ---------- */
     .ag-dia-layout { display:grid; grid-template-columns:minmax(0,1fr); }
     .ag-dia-col { min-width:0; display:flex; flex-direction:column; gap:34px; }
     .ag-sec { display:flex; flex-direction:column; gap:14px; min-width:0; }
@@ -364,7 +366,7 @@
     .ag-semprazo details[open] > summary .ag-chev { transform:rotate(180deg); }
     .ag-semprazo details > .ag-lista { margin-top:10px; }
 
-    /* ---------- a coluna da direita ---------- */
+    /* ---------- o "Seu dia" ---------- */
     .sd { display:flex; flex-direction:column; gap:16px; min-width:0; }
     .sd[hidden] { display:none; }
     .ag > .sd { margin-top:34px; }
@@ -453,7 +455,7 @@
     .ag-anotar-linha[hidden] { display:none; }
     /* os atalhos da data na janela de mudar o prazo de várias (Hoje, Próximo dia útil): o escolhido, marcado */
     .lp-atalho[aria-pressed="true"] { border-color:var(--brand-light); color:var(--text); background:color-mix(in srgb, var(--brand-light) 16%, transparent); }
-    .ag-anotar { display:flex; align-items:center; gap:14px; min-width:0; min-height:58px; padding:9px 10px 9px 16px; border:1px solid transparent; border-radius:16px; background:var(--fill-2); transition:border-color .15s, background .15s; }
+    .ag-anotar { display:flex; align-items:center; gap:14px; min-width:0; min-height:58px; padding:9px 10px 9px 16px; border:1px solid var(--ag-linha-b, transparent); border-radius:16px; background:var(--ag-linha, var(--fill-2)); transition:border-color .15s, background .15s; }
     .ag-anotar:hover { border-color:var(--line-strong); }
     .ag-anotar:focus-within { border-color:var(--brand-light); background:var(--surface); }
     .ag-anotar-mais { flex:none; width:26px; height:26px; display:grid; place-items:center; border-radius:50%; border:1.5px solid currentColor; color:var(--brand-light); }
@@ -2042,7 +2044,7 @@
     // o que restringe as listas de todas as datas e a busca, pra frase da tela vazia
     const filtrosDaTela = () => [estado.setor ? 'o setor ' + nomeDoSetor(estado.setor) : '', outraPessoa() ? 'o responsável ' + outraPessoa() : ''].filter(Boolean);
 
-    // ---- as rotinas: na coluna da direita e, no celular, logo depois do "Comece por aqui" ----
+    // ---- as rotinas: no "Seu dia" e, no celular, logo depois do "Comece por aqui" ----
     function botaoDaRotina(r, d){
       const f = rotinaFeita(r, d), nome = rotuloRotina(r);
       return `<button type="button" class="ag-ck ag-ck-s ag-rot-check${f ? ' on' : ''}" data-rotid="${escA(r.id)}" data-feita="${f ? 1 : 0}" aria-pressed="${f}" aria-label="${escA((f ? 'Desfazer a rotina: ' : 'Concluir a rotina: ') + nome)}">${IC.check}</button>`;
@@ -2118,7 +2120,7 @@
       document.getElementById('agDisco').title = sr.textContent;
     }
 
-    // ===================== A COLUNA "SEU DIA" =====================
+    // ===================== O "SEU DIA" =====================
     // O anel do dia está em volta do número, os dias zerados, nos dias da semana, e as atrasadas, na lista delas e em "Ficaram
     // pra trás" (21/12/2026): aqui ficam as rotinas, a sequência com o placar da semana e as notícias
     function montarSeuDia(){ pintarRotinas(); pintarDia(); pintarNoticias(); }
@@ -3427,7 +3429,7 @@
       const primeiraLeitura = recarregarCaches().catch(() => { falha.periodo = true; });
       const user = await getCurrentUser();
       usuarioEmail = user?.email || null;
-      carregarDestaques();   // as notícias da coluna "Seu dia" chegam por conta própria (a agenda não espera por elas)
+      carregarDestaques();   // as notícias do "Seu dia" chegam por conta própria (a agenda não espera por elas)
       if (user){
         const nome = FILTRO_PESSOAL[(user.email||'').toLowerCase()] || user.email?.split('@')[0] || 'Usuário';
         document.getElementById('userName').textContent = nome;
