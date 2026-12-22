@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { normalizar, radical, tokens, secoesDe, criarIndice, buscar, lerMaterial } from '../supabase/functions/reforma-chat/busca.js';
 import { montarSistema, preambulo, INSTRUCOES } from '../supabase/functions/reforma-chat/prompt.js';
 import { DEFINICOES, criarFerramentas, aplicarAlteracoes, acharCaso, situacaoDoCaso, descreverEtapa } from '../supabase/functions/reforma-chat/ferramentas.js';
-import { responder, criarChamador, comCache, fontesDaResposta, erroDoChat, MAX_TOKENS, RECADO_ULTIMA, LIMITE_SAIDA } from '../supabase/functions/reforma-chat/agente.js';
+import { responder, criarChamador, comCache, fontesDaResposta, erroDoChat, juntarResposta, MAX_TOKENS, RECADO_ULTIMA, LIMITE_SAIDA } from '../supabase/functions/reforma-chat/agente.js';
 import { criarServidor, limparTela, limparHistorico, hojeBR, LIMITE_DIA, SIMULTANEAS, mensagemDeErro } from '../supabase/functions/reforma-chat/servidor.js';
 import { linhaDaBase, categoriasDaBase, comLinhaDaBase, semLinhaDaBase, diaDaLeitura } from '../supabase/functions/reforma-chat/procedencia.js';
 import { simular, aliquotas2027, entradaComAliquotas } from '../assets/js/rt-motor.js';
@@ -185,6 +185,21 @@ chk('a última rodada leva o recado de responder com o que tem, depois dos resul
   const deCara = await responder({ chamar: async () => ({ stop_reason: 'end_turn', content: [], usage: {} }), sistema: sis, definicoes: DEFINICOES, ferramentas: fe, mensagem: 'x' });
   chk('sem consulta nenhuma e sem texto: a frase de sempre', deCara.texto === 'Não consegui montar a resposta. Tente perguntar de outro jeito.' && deCara.vazia.ultima === false);
   chk('com texto, sem "vazia"', !res2.vazia);
+}
+{
+  // a resposta escrita junto com o pedido de um cartão (22/12/2026): antes, só o complemento do fim chegava à tela
+  const RESPOSTA = 'Sim: a empresa de teste deve o DAS de agosto e setembro, R$ 1.234,56 pelo relatório de 07/12. O mês de julho está num parcelamento e fica de fora.';
+  const roda = async (blocos1, fim, op = {}) => { let n = 0; return responder({ chamar: async () => (++n === 1 ? { stop_reason: 'tool_use', content: blocos1, usage: {} } : { stop_reason: 'end_turn', content: fim ? [{ type: 'text', text: fim }] : [], usage: {} }),
+    sistema: sis, definicoes: DEFINICOES, ferramentas: { propor_ver_vigia: async () => 'cartão', listar_casos: async () => 'casos' }, mensagem: 'x', guardaTexto: nome => nome.startsWith('propor_'), ...op }); };
+  const T = text => ({ type: 'text', text }), F = (name, id = 'f') => ({ type: 'tool_use', id, name, input: {} });
+  const r1 = await roda([T(RESPOSTA), F('propor_ver_vigia')], 'Abri também o cartão com 85 achados abertos.');
+  chk('a resposta escrita junto com o cartão não se perde: o complemento vem depois dela', r1.texto === RESPOSTA + '\n\nAbri também o cartão com 85 achados abertos.', r1.texto);
+  chk('sem texto no fim, vale a que veio com o cartão', (await roda([T(RESPOSTA), F('propor_ver_vigia')], '')).texto === RESPOSTA);
+  chk('o aviso do que ia fazer sai', (await roda([T('Vou separar as tarefas de amanhã.'), F('propor_ver_vigia')], 'Separei 12 tarefas.')).texto === 'Separei 12 tarefas.');
+  chk('a resposta repetida no fim aparece uma vez só', (await roda([T(RESPOSTA), F('propor_ver_vigia')], RESPOSTA + ' O cartão está embaixo.')).texto === RESPOSTA + ' O cartão está embaixo.'
+    && juntarResposta(RESPOSTA, 'A empresa de teste deve o DAS de agosto e setembro: R$ 1.234,56 pelo relatório de 07/12, e julho está num parcelamento.') === 'A empresa de teste deve o DAS de agosto e setembro: R$ 1.234,56 pelo relatório de 07/12, e julho está num parcelamento.');
+  chk('com uma consulta na mesma rodada, o texto era só o começo: vale o do fim', (await roda([T(RESPOSTA), F('propor_ver_vigia'), F('listar_casos', 'g')], 'Fim.')).texto === 'Fim.');
+  chk('sem o guardaTexto (o chat da Reforma), nada muda', (await roda([T(RESPOSTA), F('propor_ver_vigia')], 'Fim.', { guardaTexto: undefined })).texto === 'Fim.' && juntarResposta('', '') === '' && juntarResposta(null, 'x') === 'x');
 }
 chk('comCache não mexe nas mensagens originais', (() => { const m = [{ role: 'user', content: 'a' }]; comCache(m); return m[0].content === 'a'; })());
 {

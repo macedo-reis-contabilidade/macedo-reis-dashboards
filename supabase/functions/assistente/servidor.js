@@ -244,7 +244,7 @@ export function criarServidor({ env, fetch: f = globalThis.fetch, agora = () => 
       const mensagem = preambulo({ hoje, hora: horaBR(agora()), quem, tela, empresa, ficha, estudo }) + pergunta;
       // a pergunta anterior de outro dia leva a data em que foi feita (a aba pode ter ficado aberta de um dia pro outro)
       const anteriores = historico.map(h => ({ pergunta: marcaOutroDia(h.em, hoje) + h.pergunta, resposta: h.resposta }));
-      res = await responder({ chamar: chamarModelo, sistema, definicoes: DEFINICOES, ferramentas, historico: anteriores, mensagem, aoEtapa, prazoMs, descrever: descreverEtapa, limites: LIMITES_DE_SAIDA });
+      res = await responder({ chamar: chamarModelo, sistema, definicoes: DEFINICOES, ferramentas, historico: anteriores, mensagem, aoEtapa, prazoMs, descrever: descreverEtapa, limites: LIMITES_DE_SAIDA, guardaTexto: nome => nome.startsWith('propor_') });
     } catch (e) { erro = e || new Error('erro'); }
     const detalhe = erro ? String((erro && erro.message) || erro).slice(0, 1000) : null;
     const aviso = erro ? mensagemDeErro(erro) : null;

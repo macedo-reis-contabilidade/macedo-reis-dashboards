@@ -63,6 +63,7 @@ export function comCache(msgs) {
 // responder({ chamar, sistema, definicoes, ferramentas, historico, mensagem, aoEtapa, descrever }) →
 //   { texto, etapas, uso: { entrada, saida, cacheLeitura, cacheEscrita }, modelo, rodadas, cortada, final? }
 // limites: { nome da ferramenta: caracteres } — o tamanho da saída dela, no lugar dos 14 mil (LIMITE_SAIDA)
+// guardaTexto: nome => true quando a ferramenta só mostra um cartão (o texto escrito junto é a resposta: juntarResposta)
 // historico: [{ pergunta, resposta }] das perguntas anteriores da conversa (só o texto)
 // a ferramenta devolve texto (o modelo lê) ou { final: true, texto, cortada?, comoTexto? } (a resposta da pergunta, sem
 // outra rodada, quando é a única ferramenta pedida na rodada; pedida junto com outras, o modelo lê o comoTexto — ou o texto)
@@ -90,8 +91,23 @@ export const MAX_TOKENS = 8000;
 export const RECADO_ULTIMA = 'Acabaram as consultas desta pergunta (o limite de rodadas ou de tempo). Responda agora, só com o que as consultas já trouxeram: '
   + 'o que você conferiu e o que deu. Se não deu pra concluir, diga o que faltou e como afinar a pergunta (uma empresa, um mês). Não diga que vai consultar mais.';
 
+/**
+ * A resposta que o modelo escreve na mesma rodada em que pede o cartão que a acompanha (o prompt do assistente manda "responda
+ * e chame propor_…"): o texto do fim costuma ser só o complemento ("Abri também o cartão do vigia…"), e até 22/12/2026 a
+ * resposta se perdia. Junta as duas. Vale só o fim quando o de antes era o aviso do que ia fazer ("Vou separar as tarefas."),
+ * quando o fim já diz tudo o que o de antes dizia ou quando é a resposta reescrita; sem texto no fim, vale a de antes.
+ */
+export function juntarResposta(antes, fim) {
+  const a = String(antes || '').trim(), f = String(fim || '').trim();
+  if (!a || !f) return a || f;
+  if (a.length < 120 && /^(vou|deixa|deixe|estou|um momento|só um|separando|abrindo|buscando|consultando|preparando)\b/i.test(a)) return f;
+  const palavras = t => [...new Set(t.toLowerCase().match(/[\p{L}\d][\p{L}\d.,/]{3,}/gu) || [])], pa = palavras(a), pf = palavras(f);
+  const contido = (x, y) => (x.length ? x.filter(p => y.includes(p)).length / x.length : 1);
+  return contido(pa, pf) >= 0.6 || (contido(pf, pa) >= 0.6 && f.length > a.length / 2) ? f : a + '\n\n' + f;
+}
+
 export async function responder({ chamar, sistema, definicoes, ferramentas, historico = [], mensagem, aoEtapa = () => {},
-  maxRodadas = 6, prazoMs = 70000, agora = () => Date.now(), maxTokens = MAX_TOKENS, descrever = nome => String(nome), limites = null }) {
+  maxRodadas = 6, prazoMs = 70000, agora = () => Date.now(), maxTokens = MAX_TOKENS, descrever = nome => String(nome), limites = null, guardaTexto = null }) {
   const inicio = agora();
   const ate = inicio + prazoMs + 30000;   // a chamada que começa perto do prazo ainda tem 30 s pra terminar
   const msgs = [];
@@ -99,7 +115,7 @@ export async function responder({ chamar, sistema, definicoes, ferramentas, hist
   msgs.push({ role: 'user', content: mensagem });
   const uso = { entrada: 0, saida: 0, cacheLeitura: 0, cacheEscrita: 0 };
   const etapas = [];
-  let modelo = null;
+  let modelo = null, antes = '';   // antes: o texto escrito junto com o pedido de um cartão (guardaTexto)
   for (let rodada = 1; ; rodada++) {
     const ultima = rodada >= maxRodadas || agora() - inicio > prazoMs;
     // as consultas acabaram no meio (a última mensagem é a dos resultados das ferramentas): o recado vai depois deles
@@ -115,7 +131,7 @@ export async function responder({ chamar, sistema, definicoes, ferramentas, hist
     const blocos = r.content || [];
     const pedidos = blocos.filter(b => b.type === 'tool_use');
     if (ultima || r.stop_reason !== 'tool_use' || !pedidos.length) {
-      const texto = blocos.filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
+      const texto = juntarResposta(antes, blocos.filter(b => b.type === 'text').map(b => b.text).join('\n'));
       // sem texto nenhum e no limite: o pensamento gastou tudo — dividir a pergunta resolve, perguntar de outro jeito não
       const vazia = r.stop_reason === 'max_tokens' ? 'A pergunta pediu conta demais pra caber numa resposta. Divida em partes menores (uma conta por pergunta).'
         : etapas.length ? 'Não consegui fechar a resposta: as consultas desta pergunta acabaram antes de eu concluir (fiz ' + etapas.length + '). '
@@ -125,6 +141,10 @@ export async function responder({ chamar, sistema, definicoes, ferramentas, hist
       // não veio texto (o motivo da parada e os blocos que vieram), pro histórico
       return { texto: texto || vazia, etapas, uso, modelo, rodadas: rodada, cortada: r.stop_reason === 'max_tokens' && !!texto,
         ...(texto ? {} : { vazia: { motivo: r.stop_reason || null, blocos: blocos.map(b => b.type), ultima } }) };
+    }
+    if (typeof guardaTexto === 'function' && pedidos.every(b => guardaTexto(String(b.name)))) {
+      const t = blocos.filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
+      if (t) antes = antes ? antes + '\n\n' + t : t;
     }
     msgs.push({ role: 'assistant', content: blocos });
     const resultados = [];
