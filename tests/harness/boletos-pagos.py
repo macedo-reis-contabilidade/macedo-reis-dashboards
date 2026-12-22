@@ -15,6 +15,7 @@ Confere:
   5. gravar leva só o que mudou: o "Pago" que o banco pôs com a tela aberta não volta atrás;
   6. a empresa que tiraram do mês em outra tela sai desta, com o aviso;
   7. a conferência guarda quem é quem pelo CNPJ, e a tela lê de novo;
+  7b. o sócio que abre a tela pede a comparação na hora, e o que mudou aparece; a equipe não a pede;
   8. sem o mês no endereço, abre no último com boletos; o mês sem nenhum tem o caminho pro último, e quem está devendo;
   9. sem as colunas no banco, a tela de antes;
   10. a leitura que falha não vira "ninguém deve";
@@ -67,6 +68,7 @@ SEMEAR = """
     if (nome === 'boletos_seguir_conta_azul') {
       const g = db.cobrancas_mensais.find(r => r.id === 'b-graf-2026-11');
       if (window.__ligada && g) Object.assign(g, { ca_situacao: 'aberto', ca_total: 400, ca_falta: 400, ca_vencimento: '2026-12-10' });
+      if (window.__acabouDePagar) Object.assign(db.cobrancas_mensais.find(r => r.id === 'b-sapa-2026-11'), { status: 'pago', ca_status: 'pago', ca_antes: 'enviado', ca_situacao: 'pago', ca_falta: null, ca_vencimento: null, ca_pago_em: '2026-12-21' });
       return { data: { ligadas: 0, mudaram: 1 }, error: null };
     }
     return { data: [], error: null };
@@ -197,10 +199,23 @@ def main():
         p.close()
 
         print('7. A conferência guarda quem é quem')
-        p = pagina(); p.wait_for_function("() => window.__chamou.some(c => c.nome === 'boletos_seguir_conta_azul')", timeout=6000)
+        p = pagina(); p.wait_for_function("() => window.__chamou.some(c => c.nome === 'ca_ligar_documentos')", timeout=6000)
         ok(p.evaluate("() => window.__chamou.find(c => c.nome === 'ca_ligar_documentos').args") == {'p': [{'parcela_id': 'pg1', 'cliente_id': 'graf'}]}, 'só a parcela com a empresa achada, e só os ids')
         p.wait_for_function("() => [...document.querySelectorAll('#tbody tr')].some(t => /GRAFICA/.test(t.textContent) && /vencido há 12 dias/.test(t.textContent))", timeout=5000); ok(True, 'o boleto dela passa a acompanhar o Conta Azul, com a tela aberta')
         p.close()
+
+        print('7b. A comparação na hora em que o sócio abre a tela')
+        pedidas = lambda p: p.evaluate("() => window.__chamou.filter(c => c.nome === 'boletos_seguir_conta_azul').length")
+        p = pagina(antes='window.__acabouDePagar = true')
+        p.wait_for_function("() => /SAPATARIA AMOSTRA LTDA pagou, pelo Conta Azul/.test(document.getElementById('msg').textContent)", timeout=6000)
+        x = linhas(p)['SAPATARIA AMOSTRA LTDA']; ok((x['st'], x['pg']) == ('pago', 'pago em 21/12'), f'o que acabou de entrar no Conta Azul aparece ao abrir ({x["st"]}, {x["pg"]!r})')
+        p.wait_for_timeout(1200); n = pedidas(p)   # a que a conferência pede, depois de guardar quem é quem, também conta
+        p.evaluate("() => document.dispatchEvent(new Event('visibilitychange'))"); p.wait_for_timeout(300); ok(pedidas(p) == n, 'voltar pra aba logo depois não pede de novo')
+        p.clock.set_fixed_time('2026-12-22T13:11:00Z'); p.evaluate("() => document.dispatchEvent(new Event('visibilitychange'))"); p.wait_for_timeout(300); ok(pedidas(p) == n + 1, 'depois de 10 minutos, pede')
+        p.close()
+        p = pagina(quem=FISCAL, antes='window.__acabouDePagar = true'); p.wait_for_timeout(700)
+        ok(pedidas(p) == 0 and linhas(p)['SAPATARIA AMOSTRA LTDA']['st'] == 'enviado', 'a equipe não pede: pra ela, vale a conferência de hora em hora'); p.close()
+        p = pagina(antes='window.__semColunas = true'); p.wait_for_timeout(700); ok(pedidas(p) == 0, 'sem as colunas no banco, ninguém pede'); p.close()
 
         print('8. O mês ainda sem boletos')
         p = pagina(quem=FISCAL, url='financeiro-boletos.html'); ok(p.input_value('#comp') == '2026-11', 'sem o mês no endereço, abre no último com boletos')

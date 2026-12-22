@@ -334,8 +334,8 @@
       }
     }
 
-    // quem deve boleto (22/12/2026): o vencido há mais de 5 dias e ainda em aberto no Conta Azul, que o banco confere de 10 em
-    // 10 minutos. A marca à mão (⚠) segue valendo; sem as colunas no banco, a tela fica como era. Sem o valor: a tela é da equipe
+    // quem deve boleto (22/12/2026): o vencido há mais de 5 dias e ainda em aberto no Conta Azul, que o banco confere de
+    // hora em hora. A marca à mão (⚠) segue valendo; sem as colunas no banco, a tela fica como era. Sem o valor: a tela é da equipe
     let devem = new Map();
     async function carregarDevedores(){
       const { data, error } = await semRejeitar(supabase.todasLinhas(() => supabase.from('cobrancas_mensais')

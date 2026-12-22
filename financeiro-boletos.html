@@ -240,7 +240,7 @@ import { somaExtras as somaDosExtras, extrasAtivos, totalDoBoleto, valorParaTota
 import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';
 import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
 import { htmlDoVazio } from './assets/js/vazio.js';
-// os boletos pagos, pelo Conta Azul (22/12/2026): o banco compara de 10 em 10 minutos e a tela mostra
+// os boletos pagos, pelo Conta Azul (22/12/2026): o banco compara de hora em hora e a tela mostra
 import { temPagamento, vencido, linhaDoPagamento, contasDoMes, restoDoMes, devedores, textoDosDevedores, paraGravar, oQueMudou, juntarLeitura,
   viraramPago, textoDosPagos, paresDaConferencia } from './assets/js/boletos-pagos.js';
 
@@ -375,7 +375,7 @@ async function init(){
   $('tbody').addEventListener('focusout', () => setTimeout(() => { if(redesenhar && !$('tbody').contains(document.activeElement)) render(); }, 0));
   // a tela aberta acompanha o banco: de 2 em 2 minutos, e quando volta pra frente
   setInterval(acompanhar, window.__boletosEsperaMs || 120000);
-  document.addEventListener('visibilitychange', () => { if(!document.hidden && Date.now() - lidoEm > 60000) acompanhar(); });
+  document.addEventListener('visibilitychange', () => { if(document.hidden) return; if(Date.now() - lidoEm > 60000) acompanhar(); compararAgora(); });
 }
 const mostrarTodas = () => { $('fStatus').value = ''; $('busca').value = ''; };
 // de um mês (e uma empresa) pro outro, sem mexer no seletor
@@ -439,12 +439,13 @@ async function carregarMes(doMes){
   mesNaTela = comp; lidoEm = Date.now();
   rows=porNome((data||[]).map(r=>({...r, _dirty:false, _lido:paraGravar(r)})));
   render();
-  lerDevedores(); atalhoDoUltimoMes();
+  lerDevedores(); atalhoDoUltimoMes(); compararAgora();
   return true;
 }
 // ---- os boletos pelo Conta Azul (22/12/2026) ----
-// O banco compara os boletos com o que a empresa tem a pagar lá no mês do vencimento, de 10 em 10 minutos, e põe em "Pago" o
-// que foi pago (boletos_seguir_conta_azul). A tela aberta lê de novo e junta: o que a pessoa está digitando fica como está
+// O banco compara os boletos com o que a empresa tem a pagar lá no mês do vencimento, de hora em hora no horário de trabalho, e
+// põe em "Pago" o que foi pago (boletos_seguir_conta_azul). A tela aberta lê de novo e junta: o que a pessoa está digitando
+// fica como está. O sócio que abre a tela, ou volta pra ela, pede a comparação na hora (compararAgora)
 let lidoEm = 0, lendoDeNovo = false, redesenhar = false;
 async function acompanhar(){
   if(lendoDeNovo || document.hidden || !mesNaTela || mesNaTela !== $('comp').value || !cadastroLido) return;
@@ -463,6 +464,15 @@ async function acompanhar(){
     const t = textoDosPagos(viraramPago(antes, rows), nomeDe);
     if(t){ msg(t); window.dispatchEvent(new CustomEvent('mr:comemorar', { detail:{ recado:true, texto:t } })); }
   }finally{ lendoDeNovo = false; }
+}
+// o que ele acabou de lançar no Conta Azul já aparece ao abrir. No máximo uma vez a cada 10 minutos, que é de quanto em quanto
+// tempo o sistema lê o Conta Azul
+let comparadoEm = -Infinity;
+async function compararAgora(){
+  if(!temPagamento(rows) || !SOCIOS.includes(String(emailUsuario).toLowerCase()) || Date.now() - comparadoEm < 600000) return;
+  comparadoEm = Date.now();
+  const { data, error } = await semRejeitar(supabase.rpc('boletos_seguir_conta_azul'));
+  if(!error && data && (data.ligadas || data.mudaram)) await acompanhar();   // a que falha fica pra de hora em hora
 }
 // quem está devendo, de todos os meses, com o caminho pro boleto de cada um
 let vezDosDevedores = 0;

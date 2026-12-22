@@ -1,7 +1,7 @@
 // ============================================================================
 // MACEDO & REIS — Os boletos pagos, pelo Conta Azul (22/12/2026, o Samuel, com a tela do IRPF: "conexão entre os sistemas o
 // máximo possível, vai ser assim que vamos criar um ecossistema"). As regras, puras: o que a tela Boletos diz de cada um,
-// os números do mês e quem está devendo. Quem compara com o Conta Azul e muda o status é o banco, de 10 em 10 minutos
+// os números do mês e quem está devendo. Quem compara com o Conta Azul e muda o status é o banco, de hora em hora
 // (boletos_seguir_conta_azul).
 //
 // As colunas de cobrancas_mensais que o banco mantém: ca_situacao (aberto ou pago: tudo o que a empresa tem a pagar lá no
