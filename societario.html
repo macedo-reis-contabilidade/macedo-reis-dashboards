@@ -101,7 +101,7 @@
           </div>
           <h3>Relatórios</h3>
           <p>Visões consolidadas do setor para acompanhamento e gestão.</p>
-          <div class="dashboard-card-footer"><span>Acessar →</span><span class="badge card-status st-load" data-mod="societario-relatorios.html">·</span></div>
+          <div class="dashboard-card-footer"><span>Acessar →</span></div>
         </a>
             </div>
     </main>
@@ -140,7 +140,21 @@
             card.appendChild(pill);
           }
         },
-        () => ["societario-alvaras.html", "societario-relatorios.html"].forEach(h => setBadge(h, '—')),
+        async () => {
+          // os alvarás: os vencidos; sem nenhum, os que vencem em 30 dias (as abas da tela, assets/js/alvaras-abas.js: os dos
+          // Bombeiros, que o escritório só avisa, ficam de fora). 22/12/2026: antes, o cartão mostrava um traço
+          try {
+            const [{ contarAbas }, { data, error }] = await Promise.all([import('./assets/js/alvaras-abas.js'),
+              supabase.from('alvaras').select('tipo, orgao, status, vencimento')]);
+            if (error) throw error;
+            const hoje = hojeLocal(), d = new Date(hoje + 'T12:00:00'); d.setDate(d.getDate() + 30);
+            const em30 = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+            const c = contarAbas(data, { hoje, em30 });
+            setBadge('societario-alvaras.html', c.vencidos ? c.vencidos + (c.vencidos === 1 ? ' vencido' : ' vencidos')
+              : c.prox30 ? c.prox30 + (c.prox30 === 1 ? ' vence em 30 dias' : ' vencem em 30 dias') : 'Em dia');
+            if (!c.vencidos && !c.prox30) document.querySelector('.card-status[data-mod="societario-alvaras.html"]')?.classList.add('st-clear');
+          } catch (e) { setBadge('societario-alvaras.html', '—'); }
+        },
         async () => {
           // certificados digitais: quantos clientes avisar agora (a regra do vigia, assets/js/certificados.js)
           try {

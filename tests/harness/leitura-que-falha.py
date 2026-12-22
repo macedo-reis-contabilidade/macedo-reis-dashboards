@@ -25,7 +25,9 @@ Confere:
      banco de volta, a lista e os números; a releitura que falha depois deixa a lista, com o aviso;
  12. o Atendimento: "Não consegui ler as conversas agora.", e os números das abas com o traço, não "Minhas 0";
  13. as Admissões, as Rescisões e as aberturas de MEI: o aviso com o "Tentar de novo" e os números com o traço;
- 14. os painéis dos setores: o card da leitura que falhou fica com o traço, nunca com o zero, e os outros seguem;
+ 14. os painéis dos setores: o card da leitura que falhou fica com o traço, nunca com o zero, e os outros seguem; o card que
+     não tem número (os Relatórios, o Custo do funcionário…) fica com o "Acessar →" à vista, sem traço; e o dos Alvarás diz os
+     vencidos, ou os que vencem em 30 dias, sem os dos Bombeiros;
  15. os números dos painéis vêm todos juntos, não um depois do outro (o Fiscal tinha 10 idas ao banco em fila);
  16. a Precificação: as Propostas dizem que não conseguiram ler, não "Nenhuma proposta salva ainda"; sem o questionário,
      o aviso e o total com o traço, não "R$ 0";
@@ -346,6 +348,46 @@ def main():
         p.wait_for_function(espera_selo, arg='comercial-carteira.html', timeout=8000)
         cart = texto(p, '.card-status[data-mod="comercial-carteira.html"]')
         ok(cart.endswith('ativos') or cart.endswith('ativo'), f'14. comercial.html: a Carteira, que leu, segue com o número ({cart})')
+        p.close()
+        # 22/12/2026: o traço diz só "não consegui ler" — o cartão que não tem número (os Relatórios, o Custo do funcionário…)
+        # fica com o "Acessar →" à vista, e o dos Alvarás ganhou o número
+        SEM_NUMERO = {'dp.html': ('dp-relatorios.html', 'dp-custo.html'), 'fiscal.html': ('fiscal-clientes.html', 'fiscal-relatorios.html'),
+                      'contabil.html': ('contabil-relatorios.html',), 'comercial.html': ('comercial-relatorios.html', 'comercial-reunioes.html'),
+                      'societario.html': ('societario-relatorios.html',), 'financeiro.html': ('financeiro-relatorios.html',),
+                      'irpf.html': ('irpf-declaracoes.html', 'irpf-relatorios.html')}
+        p = nova_pagina(b)
+        for tela, cards in SEM_NUMERO.items():
+            p.goto(base + tela)
+            p.wait_for_function("() => [...document.querySelectorAll('.card-status')].every(s => !s.classList.contains('st-load'))", timeout=12000)
+            v = p.evaluate("""hs => hs.map(h => { const c = document.querySelector('.dashboard-card[href="' + h + '"] .dashboard-card-footer');
+                return c ? [c.textContent.trim(), Number(getComputedStyle(c.querySelector('span')).opacity) > 0.5] : null; })""", list(cards))
+            ok(all(x and x[0] == 'Acessar →' and x[1] for x in v), f'14. {tela}: o cartão sem número, com o "Acessar →" à vista, sem traço ({v})')
+        p.close()
+
+        ALVARAS = """(() => {
+          const d = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+          const A = (id, tipo, status, venc) => ({ id, cliente_id: 'c1', tipo, orgao: null, status, vencimento: venc, numero: id });
+          const TODOS = [A('v1', 'Localização', 'vigente', d(-3)), A('v2', 'Sanitário', 'em_renovacao', d(-40)), A('v3', 'Bombeiros', 'vigente', d(-9)),
+                         A('v4', 'Localização', 'a_confirmar', d(-5)), A('p1', 'Localização', 'vigente', d(30)), A('p2', 'Bombeiros', 'vigente', d(5)),
+                         A('l1', 'Localização', 'vigente', d(31)), A('l2', 'Localização', 'encaminhado', null)];
+          const quais = '%s'.split(' ');
+          let db; Object.defineProperty(window, '__mockDb', { configurable: true, get() { return db; }, set(v) { db = v; v.alvaras = TODOS.filter(a => quais.includes(a.id)); } });
+        })();"""
+        SELO = '.card-status[data-mod="societario-alvaras.html"]'
+        for quais, quer, dia in (('v1 v2 v3 v4 p1 p2 l1 l2', '2 vencidos', False), ('v1 l1', '1 vencido', False), ('v3 v4 p1 p2 l1 l2', '1 vence em 30 dias', False),
+                                 ('p2 l1 l2', 'Em dia', True)):
+            p = b.new_page(viewport={'width': 1500, 'height': 1000}); p.on('pageerror', lambda e: ERROS.append(str(e)))
+            p.add_init_script(ALVARAS % quais)
+            p.goto(base + 'societario.html')
+            p.wait_for_function(espera_selo, arg='societario-alvaras.html', timeout=8000)
+            t = texto(p, SELO)
+            ok(t == quer and p.evaluate("s => document.querySelector(s).classList.contains('st-clear')", SELO) == dia,
+               f'14. societario.html: os Alvarás, "{quer}", sem os dos Bombeiros, o a confirmar e o encaminhado ({t})')
+            p.close()
+        p = nova_pagina(b, erro="{ alvaras: 'sem rede (teste)' }")
+        p.goto(base + 'societario.html')
+        p.wait_for_function(espera_selo, arg='societario-alvaras.html', timeout=8000)
+        ok(texto(p, SELO) == '—', f'14. societario.html: sem ler os alvarás, o traço, não "Em dia" ({texto(p, SELO)})')
         p.close()
 
         print('15. Os números dos painéis vêm juntos')

@@ -122,7 +122,7 @@
           </div>
           <h3>Relatórios</h3>
           <p>Visões consolidadas do setor para acompanhamento e gestão.</p>
-          <div class="dashboard-card-footer"><span>Acessar →</span><span class="badge card-status st-load" data-mod="comercial-relatorios.html">·</span></div>
+          <div class="dashboard-card-footer"><span>Acessar →</span></div>
         </a>
 
         <a href="comercial-reunioes.html" class="dashboard-card">
@@ -131,7 +131,7 @@
           </div>
           <h3>Reuniões</h3>
           <p>Registro e acompanhamento das reuniões comerciais.</p>
-          <div class="dashboard-card-footer"><span>Acessar →</span><span class="badge card-status st-load" data-mod="comercial-reunioes.html">·</span></div>
+          <div class="dashboard-card-footer"><span>Acessar →</span></div>
         </a>
             </div>
     </main>
@@ -201,7 +201,6 @@
           const { data: cons, error: eCons } = await supabase.from('consultorias').select('situacao');
           setBadge('comercial-consultorias.html', eCons ? '—' : seloConsultorias(cons || []));
         },
-        () => ["comercial-relatorios.html", "comercial-reunioes.html"].forEach(h => setBadge(h, '—')),
       ]);
     }
   </script>

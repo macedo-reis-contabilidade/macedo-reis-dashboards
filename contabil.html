@@ -81,7 +81,7 @@
           </div>
           <h3>Relatórios</h3>
           <p>Visões consolidadas do setor para acompanhamento e gestão.</p>
-          <div class="dashboard-card-footer"><span>Acessar →</span><span class="badge card-status st-load" data-mod="contabil-relatorios.html">·</span></div>
+          <div class="dashboard-card-footer"><span>Acessar →</span></div>
         </a>
 
         <a href="contabil-dre.html" class="dashboard-card">
@@ -129,7 +129,6 @@
             card.appendChild(pill);
           }
         },
-        () => setBadge('contabil-relatorios.html', '—'),
         async () => {
           // o controle das contabilidades: as pendências abertas (o que falta pra fechar)
           const { count: pend, error: ePend } = await supabase.from('contabil_pendencias').select('id', { count: 'exact', head: true }).is('resolvida_em', null);

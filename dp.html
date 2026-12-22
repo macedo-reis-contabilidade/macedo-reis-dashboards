@@ -138,7 +138,7 @@
           </div>
           <h3>Relatórios</h3>
           <p>Visões consolidadas do setor para acompanhamento e gestão.</p>
-          <div class="dashboard-card-footer"><span>Acessar →</span><span class="badge card-status st-load" data-mod="dp-relatorios.html">·</span></div>
+          <div class="dashboard-card-footer"><span>Acessar →</span></div>
         </a>
 
         <a href="dp-custo.html" class="dashboard-card">
@@ -147,7 +147,7 @@
           </div>
           <h3>Custo do funcionário</h3>
           <p>Simulação de custo de funcionário e encargos para orçamentos.</p>
-          <div class="dashboard-card-footer"><span>Acessar →</span><span class="badge card-status st-load" data-mod="dp-custo.html">·</span></div>
+          <div class="dashboard-card-footer"><span>Acessar →</span></div>
         </a>
             </div>
     </main>
@@ -293,7 +293,6 @@
               : vig + (vig === 1 ? ' vigente' : ' vigentes'));
           }
         },
-        () => ["dp-relatorios.html", "dp-custo.html"].forEach(h => setBadge(h, '—')),
       ]);
     }
   </script>
