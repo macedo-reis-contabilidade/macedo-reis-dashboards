@@ -693,7 +693,7 @@ export function mensagensDoPerfil(mensagens) {
 // ============================================================
 const PARTE = 60;   // ids por pedido (o endereço do pedido tem limite)
 // ordem: as colunas de uma ordem estável (a paginação de mil em mil do todasLinhas precisa dela)
-async function lerPorClientes(supabase, tabela, cols, ids, ordem, filtro) {
+export async function lerPorClientes(supabase, tabela, cols, ids, ordem, filtro) {
   const out = [];
   for (let i = 0; i < ids.length; i += PARTE) {
     const parte = ids.slice(i, i + PARTE);
