@@ -225,7 +225,12 @@
     .ag-emp-linha { display:flex; align-items:center; gap:10px; min-width:0; }
     .ag-emp-linha .ag-emp { flex:0 1 auto; min-width:0; }
     .ag-ir { flex:none; display:inline-flex; vertical-align:1px; }
-    .ag-card-titulo .ag-ir { margin-left:8px; }
+    /* a etiqueta que não cabe do lado do título desce reta com ele: quem a separa é um espaço, que some no fim da linha
+       (com a margem na esquerda, ela descia recuada). Na concluída, o risco do título não passa do nome */
+    .ag-card-titulo > .ag-chip, .ag-card-titulo > .t-hora, .ag-card-titulo > .ag-ir { margin:0; }
+    .t-esp { word-spacing:4px; }
+    .ag-card.feita .t-esp { display:none; }
+    .ag-card.feita .ag-card-titulo > .ag-chip, .ag-card.feita .ag-card-titulo > .t-hora, .ag-card.feita .ag-card-titulo > .ag-ir { margin:0 0 0 8px; }
     .ag-lote-ir { display:flex; align-items:center; padding:7px 16px 7px 58px; background:var(--surface-2); }
     .ag-foco-ir { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; }
     @media (max-width:640px){ .ag-lote-ir { padding-left:44px; } .ag-emp-linha { flex-wrap:wrap; gap:4px 10px; } }
@@ -277,8 +282,12 @@
     .ag-tag.t-prova, .ag-chip.st-ok, .t-hora.t-prova { color:var(--ok); background:color-mix(in srgb, var(--ok) var(--ag-tinta), transparent); }
     /* o aviso de fora (20/12/2026, a situação fiscal com pendências na Receita): amarelo, sem o ✓ */
     .ag-tag.t-pend, .ag-chip.st-pend, .t-hora.t-pend { color:var(--warn); background:color-mix(in srgb, var(--warn) var(--ag-tinta), transparent); }
+    /* o que cobrar no "Faturar" (22/12/2026): sem cor de estado, é o que há pra fazer */
+    .ag-tag.t-cobrar, .ag-chip.t-cobrar, .t-hora.t-cobrar { color:var(--text); background:var(--fill-3); font-variant-numeric:tabular-nums; }
     .d-prova { margin:2px 0 6px; font-size:13px; color:var(--ok); }
     .d-prova.pend { color:var(--warn); }
+    .d-prova.cobrar { color:var(--text); font-weight:600; }
+    .d-prova.cobrar small { font-weight:400; }
     .d-prova small { display:block; color:var(--text-muted); font-size:12px; }
     .d-prova a { color:var(--brand-light); text-decoration:none; }
     .ag-foco-card .ag-foco-corpo > .ag-card-titulo { font-family:var(--font-display); font-size:30px; font-weight:600; line-height:1.18; letter-spacing:-.01em; text-wrap:balance; }
@@ -859,6 +868,8 @@
       NOTA_DA_PROVA as NOTA_DO_DOMINIO, textoDoGrupo as grupoDoDominio, obsDoLote as obsDoDominio } from './assets/js/dominio-prova.js';   // o pró-labore segundo o Domínio (20/12/2026)
     import { carregarProvasSituacao, textoDoChip as chipDaSituacao, textoDaProva as linhaDaSituacao, tituloDaProva as tituloDaSituacao,
       notaDaProva as notaDaSituacao, linkDoPdf as pdfDaSituacao, textoDoGrupo as grupoDaSituacao, obsDoLote as obsDaSituacao } from './assets/js/situacao-prova.js';   // a situação fiscal segundo a Receita (20/12/2026)
+    import { carregarDicas, ehFaturar, textoDoChip as chipDaDica, textoDaDica, tituloDaDica, notaDaDica, resumoDoGrupo as resumoDasDicas,
+      textoDoGrupo as grupoDaDica, obsDoLote as obsDaDica } from './assets/js/faturar-dica.js';   // cobrar quanto e pra quando, ou sem cobrança à parte (22/12/2026)
     import { andamentoHtml } from './assets/js/andamento.js';   // o link do Drive no andamento: a guia do parcelamento (19/12/2026)
     import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026)
     import { lerSequencia, sequenciaDeDias, textoDaSequencia } from './assets/js/sequencia.js';   // os dias zerados seguidos (20/12/2026)
@@ -901,15 +912,33 @@
     function hojeMeiaNoite(){ const d=new Date(); d.setHours(0,0,0,0); return d; }
     // a lista da descrição (☐/☑, assets/js/checklist.js): o chip "☑ 3/13" no cartão
     const chipLista = t => { const r = rotuloDoProgresso(t.descricao); return r ? `<span class="t-hora" title="Itens da lista feitos">${r}</span>` : ''; };
+    // as etiquetas depois do título, cada uma com o espaço que some quando ela desce pra linha de baixo (o .t-esp)
+    const ESP = '<span class="t-esp"> </span>';
+    const comEtiquetas = html => (html ? ESP + html.replace(/<\/span>(?=<span class="(?:t-hora|ag-chip|ag-ir)\b)/g, '</span>' + ESP) : '');
     // a tarefa com a prova de fora: o PGDAS segundo a Receita (assets/js/receita-prova.js, 09/12/2026: "Receita:
     // transmitido dd/mm"), o pró-labore segundo o Domínio (assets/js/dominio-prova.js, 20/12/2026: "Domínio: pró-labore
     // calculado") e a situação fiscal segundo a Receita (assets/js/situacao-prova.js, 20/12/2026: "Receita: sem
     // pendências" ou, amarela e sem o ✓, "Receita: 3 pendências" — a com pendências não é prova, é o aviso do que falta,
     // conclui: false). As provas são lidas junto com as tarefas (recarregarCaches, a busca, o link direto); sem elas, nada
     // aparece. A tela mostra todas do mesmo jeito, pela etiqueta (etiquetaDe)
-    let provas = new Map(), provasDom = new Map(), provasSit = new Map();
-    const lerProvas = ts => Promise.all([carregarProvas(supabase, ts), carregarProvasDominio(supabase, ts), carregarProvasSituacao(supabase, ts)]);
-    const juntarProvas = ([r, d, s]) => { r.forEach((v, k) => provas.set(k, v)); d.forEach((v, k) => provasDom.set(k, v)); s.forEach((v, k) => provasSit.set(k, v)); };
+    let provas = new Map(), provasDom = new Map(), provasSit = new Map(), dicas = new Map();
+    // a dica do "Faturar: …" (assets/js/faturar-dica.js, 22/12/2026): quanto cobrar e o vencimento, ou "sem cobrança à parte",
+    // pelo que a empresa já teve na fila e no Conta Azul. Só com o login de um sócio, e sem segurar a lista: a que demora
+    // mais que isso chega depois e redesenha
+    const ESPERA_DICAS = 700;
+    function dicasDe(ts){
+      if (!SOCIOS.includes(usuarioEmail)) return dicas;
+      let tarde = false;
+      const p = carregarDicas(supabase, ts, { hoje: HOJE_STR });
+      p.then(m => {
+        if (!tarde || !m.size) return;
+        m.forEach((v, k) => dicas.set(k, v));
+        if (!lendo && !ocupado && !janelaDeCima() && !document.querySelector('.arrastando')) render();
+      });
+      return Promise.race([p, new Promise(r => setTimeout(() => { tarde = true; r(dicas); }, ESPERA_DICAS))]);
+    }
+    const lerProvas = ts => Promise.all([carregarProvas(supabase, ts), carregarProvasDominio(supabase, ts), carregarProvasSituacao(supabase, ts), dicasDe(ts)]);
+    const juntarProvas = ([r, d, s, f]) => { r.forEach((v, k) => provas.set(k, v)); d.forEach((v, k) => provasDom.set(k, v)); s.forEach((v, k) => provasSit.set(k, v)); f.forEach((v, k) => dicas.set(k, v)); };
     function etiquetaDe(t){
       if (!t) return null;
       const k = String(t.id), r = provas.get(k), d = provasDom.get(k), s = provasSit.get(k);
@@ -922,12 +951,17 @@
       if (d) return { tipo: 'dominio', prova: d, chip: chipDoDominio(d), titulo: tituloDoDominio(d), linha: linhaDoDominio(d), nota: NOTA_DO_DOMINIO, link: link('integracao-dominio.html', 'Ver no Domínio →') };
       if (s) return { tipo: 'situacao', prova: s, conclui: s.conclui, chip: chipDaSituacao(s), titulo: tituloDaSituacao(s), linha: linhaDaSituacao(s),
         nota: notaDaSituacao(s), pdf: pdfDaSituacao(s), link: link('integracao-receita.html', 'Ver na Receita →') };
+      const f = dicas.get(k);
+      if (f) return { tipo: 'faturar', dica: f, conclui: f.cobra === false, chip: chipDaDica(f), titulo: tituloDaDica(f), linha: textoDaDica(f), nota: notaDaDica(f),
+        link: f.cobra === false ? { href: 'comercial-precificacao.html?aba=carteira', texto: 'Ver o honorário na Carteira →' } : null };
       return null;
     }
-    // a etiqueta na tela: a prova, verde com o ✓; o aviso (conclui: false), amarelo e sem o ✓
+    // a etiqueta na tela: a prova, verde com o ✓; o aviso (conclui: false), amarelo e sem o ✓; o que cobrar no "Faturar", sem
+    // cor (é o que há pra fazer, não um problema)
     const ehProva = e => !!e && e.conclui !== false;
     const marcaDa = e => (ehProva(e) ? '✓ ' : '');
-    const chipProva = t => { const e = etiquetaDe(t); return e ? `<span class="t-hora ${ehProva(e) ? 't-prova' : 't-pend'}" title="${escA(e.titulo)}">${marcaDa(e)}${esc(e.chip)}</span>` : ''; };
+    const corDaEtiqueta = (e, prova, pend) => (ehProva(e) ? prova : e.tipo === 'faturar' ? 't-cobrar' : pend);
+    const chipProva = t => { const e = etiquetaDe(t); return e ? `<span class="t-hora ${corDaEtiqueta(e, 't-prova', 't-pend')}" title="${escA(e.titulo)}">${marcaDa(e)}${esc(e.chip)}</span>` : ''; };
     // o grupo em que parte das que faltam tem a prova (20/12/2026: as do pró-labore de um mês, umas 40 empresas, com o
     // cálculo no Domínio em umas 30): quantas, o que o grupo diz e a linha do histórico de quem conclui só essas
     function provasDoLote(u){
@@ -935,6 +969,9 @@
       if (!com.length) return null;
       const tipo = com[0][1].tipo, so = com.filter(([, e]) => e.tipo === tipo).map(([t]) => t), m = so.length, n = u.abertas.length;
       const dom = tipo === 'dominio', sit = tipo === 'situacao';
+      // o "Faturar": as que a empresa não vem pagando à parte
+      if (tipo === 'faturar') return { tarefas: so, m, todas: m === n, texto: grupoDaDica(m), acao: 'Concluir ' + (m === 1 ? 'a ' : 'as ') + grupoDaDica(m).replace(/^1 /, ''),
+        deTotal: m + ' de ' + n + (m === 1 ? ' costuma' : ' costumam') + ' sair sem cobrança à parte', obs: obsDaDica() };
       const texto = dom ? grupoDoDominio(m) : sit ? grupoDaSituacao(m) : m + (m === 1 ? ' transmitida' : ' transmitidas') + ' segundo a Receita';
       return { tarefas: so, m, todas: m === n, texto,
         acao: sit ? (m === 1 ? 'Concluir a que está sem pendências na Receita' : 'Concluir as ' + texto) : 'Concluir ' + (m === 1 ? 'a ' + texto.replace(/^1 /, '') : 'as ' + texto),
@@ -951,6 +988,9 @@
       return [pend ? pend + ' com pendências na Receita' : '', conf ? conf + (conf === 1 ? ' relatório' : ' relatórios') + ' a conferir' : ''].filter(Boolean);
     }
     const chipAvisoDoLote = (u, n, cls) => {
+      // o grupo "Faturar": quanto há a lançar, pelas dicas
+      const f = resumoDasDicas((u.abertas || []).map(t => dicas.get(String(t.id))));
+      if (f) return `<span class="${cls.replace(/\b(st|t)-pend\b/, 't-cobrar')}" title="Pelo que as empresas vêm pagando: a conta de cada uma está na linha dela.">${esc(f)}</span>`;
       const a = avisosDoLote(u);
       if (!a.length) return '';
       const tit = 'Das ' + n + ' que faltam, ' + a.join(' e ') + '.';
@@ -1114,7 +1154,7 @@
         html += `<div class="ag-card ${classePrio(t.prioridade)}" data-bstask="${t.id}">
           ${loteCheck(t)}
           <div class="ag-card-main">
-            <div class="ag-card-titulo">${t.faturavel ? '💰 ' : ''}${esc(t.titulo) || '(sem título)'}${horaDaTarefa(t) ? `<span class="t-hora">🕐 ${horaDaTarefa(t)}</span>` : ''}${chipLista(t)}${t.competencia_fiscal ? `<span class="t-hora" title="Competência">comp. ${esc(t.competencia_fiscal)}</span>` : ''}${chipProva(t)}${atras}</div>
+            <div class="ag-card-titulo">${t.faturavel ? '💰 ' : ''}${esc(t.titulo) || '(sem título)'}${comEtiquetas(`${horaDaTarefa(t) ? `<span class="t-hora">🕐 ${horaDaTarefa(t)}</span>` : ''}${chipLista(t)}${t.competencia_fiscal ? `<span class="t-hora" title="Competência">comp. ${esc(t.competencia_fiscal)}</span>` : ''}${chipProva(t)}${atras}`)}</div>
             <div class="ag-card-meta"><b style="color:var(--brand-light);">${fData(t.prazo)}</b><span class="sep">·</span>${chip(t.setor)} ${cli} ${resp}${irNaLista(t)}</div>
           </div>
         </div>`;
@@ -1556,7 +1596,7 @@
         html += `<div class="ag-card ${classePrio(t.prioridade)}" data-bstask="${t.id}"${concl ? ' style="opacity:.55;"' : ''}>
           ${loteCheck(t)}
           <div class="ag-card-main">
-            <div class="ag-card-titulo">${concl ? '✓ ' : ''}${esc(t.titulo) || '(sem título)'}${horaDaTarefa(t) ? `<span class="t-hora">🕐 ${horaDaTarefa(t)}</span>` : ''}${chipLista(t)}${t.competencia_fiscal ? `<span class="t-hora" title="Competência">comp. ${esc(t.competencia_fiscal)}</span>` : ''}${chipProva(t)}${t.transicao_id ? '<span class="t-hora" title="tarefa de transição">🔁</span>' : ''}</div>
+            <div class="ag-card-titulo">${concl ? '✓ ' : ''}${esc(t.titulo) || '(sem título)'}${comEtiquetas(`${horaDaTarefa(t) ? `<span class="t-hora">🕐 ${horaDaTarefa(t)}</span>` : ''}${chipLista(t)}${t.competencia_fiscal ? `<span class="t-hora" title="Competência">comp. ${esc(t.competencia_fiscal)}</span>` : ''}${chipProva(t)}${t.transicao_id ? '<span class="t-hora" title="tarefa de transição">🔁</span>' : ''}`)}</div>
             <div class="ag-card-meta"><b style="color:var(--brand-light);">${fData(t.prazo)}</b><span class="sep">·</span>${chip(t.setor)} ${cli} ${resp}${irNaLista(t)}</div>
           </div>
         </div>`;
@@ -1613,7 +1653,7 @@
         const resp = t.responsavel ? chipPessoa(t.responsavel) : '';
         html += `<div class="ag-card ${classePrio(t.prioridade)}" data-sptask="${t.id}">
           <div class="ag-card-main">
-            <div class="ag-card-titulo">${esc(t.titulo) || '(sem título)'}${horaDaTarefa(t) ? `<span class="t-hora">🕐 ${horaDaTarefa(t)}</span>` : ''}${chipLista(t)}${t.competencia_fiscal ? `<span class="t-hora" title="Competência">comp. ${esc(t.competencia_fiscal)}</span>` : ''}${chipProva(t)}${t.transicao_id ? '<span class="t-hora" title="tarefa de transição">🔁</span>' : ''}</div>
+            <div class="ag-card-titulo">${esc(t.titulo) || '(sem título)'}${comEtiquetas(`${horaDaTarefa(t) ? `<span class="t-hora">🕐 ${horaDaTarefa(t)}</span>` : ''}${chipLista(t)}${t.competencia_fiscal ? `<span class="t-hora" title="Competência">comp. ${esc(t.competencia_fiscal)}</span>` : ''}${chipProva(t)}${t.transicao_id ? '<span class="t-hora" title="tarefa de transição">🔁</span>' : ''}`)}</div>
             <div class="ag-card-meta">${chip(t.setor)} ${cli} ${resp}</div>
           </div>
         </div>`;
@@ -1761,7 +1801,6 @@
     }
 
     // ---- as tarefas do dia em unidades: uma tarefa, ou um grupo das de mesmo título (as "Faturar:" juntas) ----
-    const ehFaturar = t => t.origem === 'faturamento' || /^faturar\s*:/i.test(String(t.titulo || ''));
     const chaveDoLote = t => (ehFaturar(t) ? 'faturar' : norm(t.titulo)) + '|' + prioDe(t);
     function unidadesDoDia(tarefas, cmp = cmpDia){
       const grupos = new Map();
@@ -1808,7 +1847,7 @@
       return (h ? `<span class="ag-chip">${IC.hora}${esc(h)}</span>` : '')
         + (lista ? `<span class="ag-chip" title="Itens da lista feitos">${esc(lista)}</span>` : '')
         + (t.competencia_fiscal ? `<span class="ag-chip" title="Competência">comp. ${esc(t.competencia_fiscal)}</span>` : '')
-        + (etiquetaDe(t) ? `<span class="ag-chip ${ehProva(etiquetaDe(t)) ? 'st-ok' : 'st-pend'}" title="${escA(etiquetaDe(t).titulo)}">${marcaDa(etiquetaDe(t))}${esc(etiquetaDe(t).chip)}</span>` : '')
+        + (etiquetaDe(t) ? `<span class="ag-chip ${corDaEtiqueta(etiquetaDe(t), 'st-ok', 'st-pend')}" title="${escA(etiquetaDe(t).titulo)}">${marcaDa(etiquetaDe(t))}${esc(etiquetaDe(t).chip)}</span>` : '')
         + (t.transicao_id ? '<span class="ag-chip" title="Tarefa de transição">🔁</span>' : '')
         + (t.faturavel ? '<span class="ag-chip" title="Faturável: ao concluir, gera a cobrança">💰</span>' : '')
         + (st ? `<span class="ag-chip ${st[0]}">${st[1]}</span>` : '');
@@ -1834,7 +1873,7 @@
       const p = prioDe(t), tit = tituloSemEmpresa(t) || '(sem título)';
       return `<div class="ag-card ag-linha prio-${p}" data-taskid="${escA(t.id)}" data-prio="${p}" draggable="true">`
         + `<button type="button" class="ag-ck prio-${p}" data-concluir="${escA(t.id)}" aria-label="${escA('Concluir: ' + tit)}">${IC.check}</button>`
-        + `<div class="ag-card-main"><div class="ag-card-titulo">${esc(tit)}${chipsDaTarefa(t)}${atras ? chipVenceu(t) : ''}</div>${linhaDaEmpresa(t, irDaTarefa(t))}</div>`
+        + `<div class="ag-card-main"><div class="ag-card-titulo">${esc(tit)}${comEtiquetas(chipsDaTarefa(t) + (atras ? chipVenceu(t) : ''))}</div>${linhaDaEmpresa(t, irDaTarefa(t))}</div>`
         + botoesDaLinha(t.id, tit)
         + `<div class="ag-card-meta">${chip(t.setor)}${avatar(t.responsavel)}</div></div>`;
     }
@@ -1845,7 +1884,7 @@
       const ir = irDoItem(u, t, compacta ? 1 : ATALHOS_NA_LINHA);   // os atalhos só desta (os do grupo inteiro vão em cima)
       return `<div class="ag-card ag-item prio-${p}" data-taskid="${escA(t.id)}">`
         + `<button type="button" class="ag-ck ag-ck-s prio-${p}" data-concluir="${escA(t.id)}" aria-label="${escA('Concluir: ' + rot)}">${IC.check}</button>`
-        + `<div class="ag-card-main"><div class="ag-card-titulo">${esc(x.main)}${chipsDaTarefa(t)}${u.datasVarias ? chipVenceu(t) : ''}${ir ? `<span class="ag-ir">${ir}</span>` : ''}</div>${x.sub ? `<div class="ag-emp">${esc(x.sub)}</div>` : ''}</div>`
+        + `<div class="ag-card-main"><div class="ag-card-titulo">${esc(x.main)}${comEtiquetas(chipsDaTarefa(t) + (u.datasVarias ? chipVenceu(t) : '') + (ir ? `<span class="ag-ir">${ir}</span>` : ''))}</div>${x.sub ? `<div class="ag-emp">${esc(x.sub)}</div>` : ''}</div>`
         + (compacta ? '' : botoesDaLinha(t.id, rot)) + '</div>';
     }
 
@@ -1898,7 +1937,7 @@
         const tags = `<span class="ag-tag t-prio">${PRIO_NOME[p]}</span>${chip(t.setor)}`
           + (h ? `<span class="ag-tag">${IC.hora}${esc(h)}</span>` : '')
           + (t.competencia_fiscal ? `<span class="ag-tag">comp. ${esc(t.competencia_fiscal)}</span>` : '')
-          + (etiquetaDe(t) ? `<span class="ag-tag ${ehProva(etiquetaDe(t)) ? 't-prova' : 't-pend'}" title="${escA(etiquetaDe(t).titulo)}">${marcaDa(etiquetaDe(t))}${esc(etiquetaDe(t).chip)}</span>` : '')
+          + (etiquetaDe(t) ? `<span class="ag-tag ${corDaEtiqueta(etiquetaDe(t), 't-prova', 't-pend')}" title="${escA(etiquetaDe(t).titulo)}">${marcaDa(etiquetaDe(t))}${esc(etiquetaDe(t).chip)}</span>` : '')
           + (t.transicao_id ? '<span class="ag-tag">🔁 Transição</span>' : '')
           + (t.faturavel ? '<span class="ag-tag t-fat">💰 Faturável</span>' : '')
           + (st ? `<span class="ag-tag ag-chip ${st[0]}">${st[1]}</span>` : '')
@@ -3112,7 +3151,8 @@
         // (20/12/2026): a linha, a nota e o perfil da empresa em Integrações
         const pw2 = document.getElementById('dProvaWrap'), e = etiquetaDe(t);
         pw2.hidden = !e;
-        pw2.classList.toggle('pend', !!e && !ehProva(e));
+        pw2.classList.toggle('pend', !!e && !ehProva(e) && e.tipo !== 'faturar');
+        pw2.classList.toggle('cobrar', !!e && !ehProva(e) && e.tipo === 'faturar');
         if (e) pw2.innerHTML = `${marcaDa(e)}${esc(e.linha)}<small>${esc(e.nota)}`
           + (e.pdf ? ` <a href="${escA(e.pdf.href)}" target="_blank" rel="noopener noreferrer">${esc(e.pdf.texto)}</a>` : '')
           + (e.link ? ` <a href="${escA(e.link.href)}">${esc(e.link.texto)}</a>` : '') + '</small>';
@@ -3395,7 +3435,7 @@
         // junto com as tarefas, as obrigações do PGDAS (a etiqueta da Receita precisa delas, e eram lidas só depois)
         await Promise.all([carregarDados(ini, fim), estado.view === 'dia' ? carregarProxDias().catch(() => {}) : null, carregarFoco(), idsDoPgdas(supabase).catch(() => {}), lerTransicoes()]);
         // a etiqueta do PGDAS segundo a Receita: sem ela, a Agenda segue igual
-        try { [provas, provasDom, provasSit] = await lerProvas([...cacheTarefas, ...cacheSemPrazo, ...cacheFoco, ...(proxDias.tarefas || []), ...cacheLink, ...cacheBusca]); } catch (e) { /* segue sem as etiquetas novas */ }
+        try { [provas, provasDom, provasSit, dicas] = await lerProvas([...cacheTarefas, ...cacheSemPrazo, ...cacheFoco, ...(proxDias.tarefas || []), ...cacheLink, ...cacheBusca]); } catch (e) { /* segue sem as etiquetas novas */ }
       } finally { lendo = false; }
     }
     // o assistente do escritório concluiu, criou ou desfez tarefas: a agenda se atualiza
