@@ -222,7 +222,8 @@ function fechar() { if (el) el.classList.remove('is-open'); }
  *                feita = { ids, prazo, responsavel } (o que foi criado, como estava no formulário)
  */
 export function abrirNovaTarefa(opts = {}) {
-  montar(); cfg = opts; clis = [];
+  // clientes: [{ id, nome }] — a empresa já escolhida (o reajuste da carteira, 22/12/2026)
+  montar(); cfg = opts; clis = (opts.clientes || []).filter(c => c && c.id).map(c => ({ id: c.id, nome: c.nome || '' }));
   const resp = $('ntResp');
   const nomes = opts.responsaveis || EQUIPE_PADRAO;
   resp.innerHTML = '<option value="">— ninguém ainda —</option>' + nomes.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');

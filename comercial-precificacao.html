@@ -148,6 +148,7 @@
     .pr-vazio { color:var(--text-muted); padding:24px; text-align:center; }
 
     /* Carteira (19/10/2026): a revisão do honorário dos clientes da casa */
+    .ct-vistas { width:fit-content; margin:0 0 14px; }
     .ct-resumo { display:flex; flex-wrap:wrap; gap:6px 22px; align-items:baseline; margin:0 0 8px; padding:12px 16px; background:var(--fill-1); border:1px solid var(--fill-3); border-radius:12px; font-size:13px; color:var(--text-2); }
     .ct-resumo b { color:var(--text); font-size:15px; }
     .ct-resumo small { color:var(--text-muted); font-size:11.5px; }
@@ -325,6 +326,12 @@
         </div>
 
         <div id="vCarteira" style="display:none;">
+          <div class="seg ct-vistas" id="ctVistas" role="group" aria-label="O que ver da carteira">
+            <button type="button" data-vista="lista" class="is-on" aria-pressed="true">Hoje × motor</button>
+            <button type="button" data-vista="reajuste" aria-pressed="false">Reajuste</button>
+          </div>
+          <div id="raVista" hidden></div>
+          <div id="ctVista">
           <div class="ct-resumo" id="ctResumo" aria-live="polite"></div>
           <p class="ct-nota">Cada cliente da carteira com o que paga <b>hoje</b> (o boleto; sem boleto, o Conta Azul) e o <b>motor</b>. Antes da revisão, o motor é o <b>piso</b>: o cálculo só com o que o sistema já sabe dele — regime, faturamento da ficha da Reforma, obrigações vinculadas, o sistema que usa, parcelamentos, Fator R; o que falta responder quase sempre soma. Depois de revisado, vale o valor da revisão (e, aceito, o combinado). A lista começa por quem está mais abaixo do motor; clique no título de uma coluna pra ordenar por ela (de novo, inverte; a terceira vez volta a essa ordem). Clique no cliente pra revisar — a revisão grava sozinha.</p>
           <div class="ct-filtros">
@@ -342,6 +349,7 @@
           </tr></thead>
           <tbody id="ctLista"></tbody></table></div>
           <div class="pr-vazio" id="ctMsg">Lendo a carteira…</div>
+          </div>
         </div>
 
         <div id="vParams" style="display:none;">
@@ -405,6 +413,9 @@
     // do adicional anual ou pelo nome sem ambiguidade; sem ela, o boleto e a base
     import { mensalidadesDoContaAzul, pessoasDasEmpresas, mensalidadeDaPessoa, honorarioAtual } from './assets/js/honorario-hoje.js';
     import { SOCIOS, nomePorEmail } from './assets/js/equipe.js';
+    // o reajuste do ano (22/12/2026): a proposta de cada empresa é uma revisão à parte, com a marca dela (reajuste-anual.js); a
+    // vista, em reajuste-anual-tela.js, carrega quando abre
+    import { separarPropostas, decisaoDaCampanha, ehDoReajuste, anoDaCampanha, MARCA as MARCA_REAJUSTE } from './assets/js/reajuste-anual.js';
     // os planos do MEI pro WhatsApp (24/11/2026): as duas imagens (os planos com o recomendado e a lista completa) e a mensagem
     import { abrirPlanosMei } from './assets/js/mei-planos-janela.js';
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (19/12/2026, a regra 2f)
@@ -1814,6 +1825,8 @@
     if (ehSocio) document.getElementById('segCarteira').hidden = false;
     let cart = null;                         // a revisão aberta: { linha, revisaoId, mei }
     let carteira = [], carteiraLida = false;
+    // as revisões de cada empresa (com as do reajuste), as empresas lidas e as ligações com o Conta Azul: a vista do reajuste usa
+    let revsPorCli = new Map(), empresasDaCart = [], ligacoesDaCart = [];
     const filtrosCart = { regime: '', abaixo: false, semRevisao: false, busca: '' };
     // a ordem da lista: a de sempre (quem está mais abaixo do motor primeiro) ou a coluna escolhida no título, guardada neste navegador
     const CHAVE_ORDEM_CART = 'mr_carteira_ordem';
@@ -1891,7 +1904,10 @@
         const porCli = lista => { const m = new Map(); lista.forEach(x => { const a = m.get(x.cliente_id) || []; a.push(x); m.set(x.cliente_id, a); }); return m; };
         const mSoc = porCli(socs), mVinc = porCli(vincs), mFr = porCli(frs), mReg = porCli(regs), mRt = porCli(rts), mCobM = porCli(cobM), mCobC = porCli(cobC), mTar = porCli(tars), mDom = porCli(doms);
         const nomeObr = new Map(obrF.map(o => [o.id, o.nome]));
-        const ultima = ultimaPorCliente(revs);
+        // a proposta do reajuste ainda em aberto não é a revisão da empresa: fica à parte (l.proposta)
+        const { abertas, resto } = separarPropostas(revs);
+        const ultima = ultimaPorCliente(resto);
+        revsPorCli = porCli(revs); empresasDaCart = clis; ligacoesDaCart = ligs;
         const mRc = ultimaDeclaracaoPorCliente(rcs);
         const mensais = mensalidadesDoContaAzul(parcelas);
         const pessoaDe = pessoasDasEmpresas(clis, mensais, ligs);
@@ -1922,15 +1938,81 @@
           const mei = ehMei(c);
           const ts = mTar.get(c.id) || [];
           return { cliente: c, pre, hoje: hojeH, mei, piso: mei ? null : calcularMotor(pre.respostas, P).honorario, boletos, temCobranca: cfgs.length > 0,
-            tarefas: ts.length, avulsas: ts.filter(t => t.origem === 'avulsa').length, revisao: ultima.get(c.id) || null };
+            tarefas: ts.length, avulsas: ts.filter(t => t.origem === 'avulsa').length, revisao: ultima.get(c.id) || null, proposta: abertas.get(c.id) || null, entrada: k.entrada };
         }).filter(Boolean);
         carteiraLida = true;
         desenharCarteira();
+        if (vistaCart === 'reajuste') mostrarReajuste();
       } catch (e) {
         msg.style.display = 'block';
         msg.textContent = 'Não consegui ler a carteira agora: ' + erroEmPortugues(e) + '. Tente de novo.';
+        if (vistaCart === 'reajuste') document.getElementById('raVista').innerHTML = avisoDaLeitura('a carteira', true);
       }
     }
+
+    // ---------- a vista do reajuste do ano (22/12/2026): a meta, o caminho de cada empresa e a régua do honorário ----------
+    let vistaCart = 'lista', reajuste = null;
+    const anoDoReajuste = anoDaCampanha(hojeLocal());
+    document.querySelector('#ctVistas [data-vista="reajuste"]').textContent = 'Reajuste de ' + anoDoReajuste;
+    // as revisões da empresa, com as que nasceram nesta tela
+    const revisoesDe = l => { const rs = [...(revsPorCli.get(l.cliente.id) || [])]; [l.revisao, l.proposta].forEach(r => { if (r && !rs.includes(r)) rs.push(r); }); return rs; };
+    // a revisão que a Carteira mostra e a proposta em aberto, de novo, com a lista de agora
+    function separarDeNovo(l, rs = revisoesDe(l)){
+      const id = l.cliente.id, x = separarPropostas(rs);
+      revsPorCli.set(id, rs);
+      l.proposta = x.abertas.get(id) || null;
+      l.revisao = ultimaPorCliente(x.resto).get(id) || null;
+    }
+    function trocarVista(v){
+      if (vistaCart === 'reajuste' && v !== 'reajuste' && reajuste) reajuste.guardar();
+      vistaCart = v;
+      document.querySelectorAll('#ctVistas button').forEach(b => { const on = b.dataset.vista === v; b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', on); });
+      document.getElementById('ctVista').hidden = v !== 'lista';
+      document.getElementById('raVista').hidden = v !== 'reajuste';
+      if (!carteiraLida) return;   // a leitura no ar desenha a vista de agora
+      if (v === 'lista') desenharCarteira(); else mostrarReajuste();
+    }
+    async function mostrarReajuste(){
+      const lugar = document.getElementById('raVista');
+      if (!reajuste) {
+        lugar.innerHTML = '<div class="pr-vazio">Abrindo o reajuste…</div>';
+        let m;
+        try { m = await import('./assets/js/reajuste-anual-tela.js'); } catch (e) { lugar.innerHTML = avisoDaLeitura('a vista do reajuste', true); return; }
+        reajuste = m.montarReajuste({
+          lugar, supabase, email: user.email, hoje: hojeLocal(),
+          carteira: () => carteira, empresas: () => empresasDaCart, ligacoes: () => ligacoesDaCart,
+          revisoes: vig => {
+            const propostas = new Map(), decisoes = new Map();
+            carteira.forEach(l => { const d = decisaoDaCampanha(revisoesDe(l), vig); if (l.proposta) propostas.set(l.cliente.id, l.proposta); if (d) decisoes.set(l.cliente.id, d); });
+            return { propostas, decisoes };
+          },
+          calcular: r => calcularMotor(r, P),
+          foto: l => ({ [MARCA_SISTEMA]: fotoDoSistema(l.pre, hojeLocal()) }),
+          // o preço em cada plano de contabilidade, só com a pergunta do plano ativa no questionário
+          planos: l => (l.mei || !questoes.some(q => q.id === PLANO_QUESTAO) ? [] : precosDosPlanos(l.revisao && l.revisao.respostas ? l.revisao.respostas : l.pre.respostas, P)),
+          aceitar: (l, r) => abrirAceite(l, r),
+          abrirRevisao: l => abrirRevisao(l),
+          tarefa: async (l, titulo, avisar) => {
+            const { abrirNovaTarefa } = await import('./assets/js/nova-tarefa.js');
+            abrirNovaTarefa({ titulo, setor: 'comercial', responsavel: nomePorEmail(user.email), usuarioEmail: user.email, clientes: [{ id: l.cliente.id, nome: l.cliente.nome_principal }],
+              historico: 'Tarefa criada pelo reajuste da carteira.', aoSalvar: () => avisar('Tarefa criada na agenda.') });
+          },
+          // o que a vista gravou ou apagou: a lista da Carteira acompanha
+          aoMudar: (id, { proposta, decisao }) => {
+            const l = linhaPorId(id);
+            if (!l) return;
+            const doAno = r => ehDoReajuste(r) && String(r.respostas[MARCA_REAJUSTE].ano) === String(anoDoReajuste);
+            const rs = revisoesDe(l).filter(r => !doAno(r) || r === proposta || r === decisao);
+            [proposta, decisao].forEach(r => { if (r && !rs.includes(r)) rs.push(r); });
+            separarDeNovo(l, rs);
+          },
+        });
+      }
+      await reajuste.mostrar();
+    }
+    document.getElementById('ctVistas').addEventListener('click', e => { const b = e.target.closest('[data-vista]'); if (b && b.dataset.vista !== vistaCart) trocarVista(b.dataset.vista); });
+    // a carteira ou o módulo que não vieram (o aviso com o Tentar de novo; o da própria vista é dela)
+    ouvirTentar(document.getElementById('raVista'), () => { if (!carteiraLida) return carregarCarteira(); if (!reajuste) return mostrarReajuste(); });
 
     function linhasDaCarteira(){
       const f = filtrosCart, b = semAcento(f.busca).trim();
@@ -2000,6 +2082,7 @@
       } else {
         sitTd = '<button type="button" class="ct-revisar" data-abrir="' + id + '">Revisar</button>';
       }
+      if (l.proposta) sitTd += '<br><small>Reajuste de ' + anoDoReajuste + ': ' + fmt(l.proposta.honorario_novo) + ', proposto</small>';
       return '<tr class="prop' + (r ? ' ct-revisado' : '') + '" data-cli="' + id + '">'
         + '<td><b>' + escHtml(c.nome_principal) + '</b> <span class="chip">' + escHtml(NOME_REGIME[c.regime_tributario] || c.regime_tributario || 'sem regime') + '</span>'
         + (c.nome_fantasia && c.nome_fantasia !== c.nome_principal ? '<br><small>' + escHtml(c.nome_fantasia) + '</small>' : '') + '</td>'
@@ -2035,6 +2118,7 @@
       // sistema dizia no dia (respostas._sistema: se o sistema mudar depois, a tela diz)
       respostas = JSON.parse(JSON.stringify(rev ? rev.respostas || {} : l.pre.respostas));
       if (!rev) respostas[MARCA_SISTEMA] = fotoDoSistema(l.pre, hojeLocal());
+      delete respostas[MARCA_REAJUSTE];
       editandoId = null;
       atualizarBotoesSalvar();
       trocarVisao('form'); renderForm();
@@ -2333,14 +2417,19 @@
       sel.disabled = false;
       if (error) { sel.value = r.status; alert('Não consegui mudar a situação: ' + erroEmPortugues(error) + '.'); return; }
       Object.assign(r, { status: novo, atualizado_em: agora });
+      if (ehDoReajuste(r)) separarDeNovo(l);   // a do reajuste que volta a proposta sai da lista
       desenharCarteira();
     }
-    let aceiteAtual = null;
-    const fecharAceite = () => { document.getElementById('ovAceite').style.display = 'none'; aceiteAtual = null; };
-    function abrirAceite(l){
-      aceiteAtual = l;
-      const r = l.revisao;
-      document.getElementById('acNome').textContent = l.cliente.nome_principal + (l.hoje ? ' · hoje ' + fmt(l.hoje.valor) + '/mês' : '') + ' · revisão ' + fmt(r.honorario_sugerido) + '/mês';
+    let aceiteAtual = null;                  // { l, r }: a linha e a revisão (ou a proposta do reajuste) que está sendo aceita
+    const fecharAceite = () => {
+      const a = aceiteAtual;
+      document.getElementById('ovAceite').style.display = 'none'; aceiteAtual = null;
+      if (a && vistaCart === 'reajuste' && reajuste) reajuste.focar(a.l.cliente.id);
+    };
+    function abrirAceite(l, r = l.revisao){
+      aceiteAtual = { l, r };
+      document.getElementById('acNome').textContent = l.cliente.nome_principal + (l.hoje ? ' · hoje ' + fmt(l.hoje.valor) + '/mês' : '')
+        + (ehDoReajuste(r) ? ' · proposta de ' + fmt(r.honorario_novo) + '/mês' : ' · revisão ' + fmt(r.honorario_sugerido) + '/mês');
       document.getElementById('acValor').value = Number(r.honorario_novo) > 0 ? r.honorario_novo : Math.round(Number(r.honorario_sugerido) || 0) || '';
       const livres = mesesLivres(mesesDaVigencia(hojeLocal()), l.boletos);
       const sel = document.getElementById('acMes');
@@ -2359,18 +2448,19 @@
     document.getElementById('acCancelar').addEventListener('click', fecharAceite);
     document.getElementById('ovAceite').addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); fecharAceite(); } });
     document.getElementById('acConfirmar').addEventListener('click', async () => {
-      const l = aceiteAtual;
-      if (!l) return;
+      if (!aceiteAtual) return;
+      const { l, r } = aceiteAtual;
       const msg = document.getElementById('acMsg'), btn = document.getElementById('acConfirmar');
       const valor = Math.round(Number(document.getElementById('acValor').value) * 100) / 100;
       const mes = document.getElementById('acMes').value;
       if (!(valor > 0)) { msg.style.color = 'var(--err)'; msg.textContent = 'Diga o valor combinado.'; return; }
       if (!/^\d{4}-\d{2}$/.test(mes)) { msg.style.color = 'var(--err)'; msg.textContent = 'Escolha o mês.'; return; }
       btn.disabled = true; msg.style.color = 'var(--text-muted)'; msg.textContent = 'Gravando…';
-      const r = l.revisao, agora = new Date().toISOString();
+      const agora = new Date().toISOString();
       const { error } = await supabase.from('revisoes_honorario').update({ status: 'aceito', honorario_novo: valor, vigencia: mes, atualizado_em: agora }).eq('id', r.id);
       if (error) { btn.disabled = false; msg.style.color = 'var(--err)'; msg.textContent = 'Não consegui gravar: ' + erroEmPortugues(error) + '.'; return; }
       Object.assign(r, { status: 'aceito', honorario_novo: valor, vigencia: mes, atualizado_em: agora });
+      separarDeNovo(l);   // a proposta aceita passa a ser a revisão da empresa
       let texto = '✓ Reajuste aceito: ' + fmt(valor) + '/mês a partir de ' + mesBR(mes) + '.';
       if (l.temCobranca) {
         const a = await aplicarReajusteAgora(supabase, { revisao: r, email: user ? user.email : null });
@@ -2388,6 +2478,7 @@
       btn.style.display = 'none';
       document.getElementById('acCancelar').textContent = 'Fechar';
       desenharCarteira();
+      if (reajuste) reajuste.mudou(l.cliente.id, { proposta: l.proposta, decisao: decisaoDaCampanha(revisoesDe(l), anoDoReajuste + '-01') });
     });
 
     // ---------- visões ----------
@@ -2397,6 +2488,7 @@
         const p = gravarRevisaoJa();
         if (v === 'carteira') p.then(() => { if (carteiraLida && document.getElementById('vCarteira').style.display === 'block') desenharCarteira(); });
       }
+      if (v !== 'carteira' && reajuste) reajuste.guardar();
       document.querySelectorAll('#prSeg button').forEach(b => b.classList.toggle('is-on', b.dataset.v === v));
       document.getElementById('vForm').style.display = v === 'form' ? 'grid' : 'none';
       document.getElementById('vMei').style.display = v === 'mei' ? 'block' : 'none';
@@ -2406,7 +2498,7 @@
       if (v === 'props') carregarProps();
       if (v === 'params') renderParams();
       if (v === 'mei') renderMei();
-      if (v === 'carteira') { if (carteiraLida) desenharCarteira(); else carregarCarteira(); }
+      if (v === 'carteira') { if (!carteiraLida) carregarCarteira(); else if (vistaCart === 'reajuste') mostrarReajuste(); else desenharCarteira(); }
     }
     document.querySelectorAll('#prSeg button').forEach(b => b.addEventListener('click', () => trocarVisao(b.dataset.v)));
 
@@ -2446,6 +2538,8 @@
       ], 'precificacao_v2', new URLSearchParams(location.search).has('tour'), user ? (user.id || user.email) : '');
       // ?aba=carteira abre direto na Carteira (só os sócios)
       if (ehSocio && new URLSearchParams(location.search).get('aba') === 'carteira') trocarVisao('carteira');
+      // ?aba=reajuste, no reajuste do ano, dentro dela (22/12/2026)
+      if (ehSocio && new URLSearchParams(location.search).get('aba') === 'reajuste') { trocarVista('reajuste'); trocarVisao('carteira'); }
       // ?aba=mei abre direto nos planos do MEI (o link da Vitrine de serviços, 24/11/2026)
       if (new URLSearchParams(location.search).get('aba') === 'mei') trocarVisao('mei');
     }
