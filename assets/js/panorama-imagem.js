@@ -2,13 +2,14 @@
 // MACEDO & REIS — As imagens do panorama da empresa (22/12/2026): o material da reunião que cada plano de contabilidade
 // promete, no jeito que o Samuel pediu pro que vai ao cliente ("de forma bem ilustrada, com imagens por exemplo, e não só
 // coisas escritas", sem "que deixe de ser algo formal"). O conteúdo vem pronto de panorama.js; aqui só se desenha. Até
-// cinco, na ordem de mandar, só as que têm dado (p.imagens):
+// seis, na ordem de mandar, só as que têm dado (p.imagens):
 // 1. as vendas: o total no quadro azul-marinho, a comparação com o ano anterior e os meses como uma serra, com a bandeira
 //    no melhor deles e a serra do ano anterior atrás (menos de 6 meses: barras);
 // 2. de cada R$ 100 vendidos: uma nota de R$ 100 cortada nas partes, e a tabela de cada uma;
 // 3. os impostos pagos: o total, cada tipo, as guias pagas com multa e o medidor do limite do Simples;
 // 4. a equipe: as pessoas, quem entrou e quem saiu, e o custo;
-// 5. a situação: a lista do que está em dia e do que pede atenção, e os próximos passos numa linha do tempo.
+// 5. o trabalho do escritório: uma estante, com o que foi feito pela empresa em pé em cada prateleira;
+// 6. a situação: a lista do que está em dia e do que pede atenção, e os próximos passos numa linha do tempo.
 // A primeira leva a capa (o título, a empresa, o período e a loja), seja ela qual for; as outras levam a empresa e o período
 // no alto, pra cada imagem se explicar sozinha quando for encaminhada.
 // O visual formal é o da apresentação do Comparativo e da Reforma: o azul-marinho nos títulos, no quadro e na linha do
@@ -455,7 +456,92 @@ function pintarEquipe(ctx, o) {
   return fim(ctx, o, y);
 }
 
-// ---------- 5. a situação e os próximos passos ----------
+// ---------- 5. o trabalho do escritório ----------
+// O que fica em pé em cada prateleira: 230 px de largura e até 116 de altura, com a base no y = 0.
+// as pastas das notas: mais notas, mais pastas; a última, encostada
+export const pastasDasNotas = v => (v < 100 ? 2 : v < 1000 ? 3 : v < 10000 ? 4 : 5);
+function pastas(ctx, l) {
+  const k = pastasDasNotas(l.valor), cores = [SERRA, COR.champ, MARINHO, COR_PARTE.servicos, SERRA];
+  const uma = (x, cor) => {
+    ret(ctx, x, -112, 38, 112, 4, cor, 3, MARINHO); ret(ctx, x + 8, -98, 22, 38, 3, BRANCO, 0);
+    [-90, -80, -70].forEach((y, i) => ret(ctx, x + 12, y, i === 2 ? 9 : 14, 3, 1.5, BORDA_ANTES, 0));
+    circ(ctx, x + 19, -20, 7, BRANCO, 2.5, MARINHO);
+  };
+  const x0 = (230 - (k * 38 + 22)) / 2;
+  for (let i = 0; i < k - 1; i++) uma(x0 + i * 38, cores[i]);
+  ctx.save(); ctx.translate(x0 + (k - 1) * 38 + 38 + 21, 0); ctx.rotate(-11 * Math.PI / 180); uma(-38, cores[k - 1]); ctx.restore();
+}
+// os livros da contabilidade, deitados, e a calculadora ao lado
+function livros(ctx) {
+  [[8, 128, SERRA], [18, 112, COR.champ], [4, 132, COR_PARTE.servicos], [14, 120, MARINHO]].forEach(([x, w, cor], i) => {
+    const y = -25 * (i + 1);
+    ret(ctx, x, y, w, 25, 4, cor, 3, MARINHO); ret(ctx, x + w - 12, y + 5, 12, 15, 0, BRANCO, 2, MARINHO); ret(ctx, x + 14, y + 10, 34, 5, 2.5, BRANCO, 0);
+  });
+  ret(ctx, 154, -104, 70, 104, 8, BRANCO, 3, MARINHO); ret(ctx, 164, -94, 50, 20, 3, '#DCE8F5', 2, MARINHO);
+  for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) ret(ctx, 164 + b * 18, -64 + a * 19, 13, 13, 3, a === 2 && b === 2 ? COR.champ : FIO, 0);
+}
+// a folha de pagamento: as folhas, com a pessoa na da frente, e o valor
+function folhas(ctx, l, f) {
+  ret(ctx, 74, -112, 92, 108, 6, SUAVE, 3, MARINHO); ret(ctx, 58, -106, 92, 106, 6, BRANCO, 3, MARINHO);
+  pessoa(ctx, 82, -96, 0.42, SERRA);
+  [[106, -86, 32], [106, -74, 24], [70, -48, 66], [70, -35, 52]].forEach(([x, y, w]) => ret(ctx, x, y, w, 5, 2.5, FIO, 0));
+  ret(ctx, 70, -20, 26, 6, 3, COR.champ, 0); ret(ctx, 116, -20, 20, 6, 3, MARINHO, 0);
+  circ(ctx, 172, -28, 26, COR.champ, 3, MARINHO); circ(ctx, 172, -28, 19, null, 2, MARINHO);
+  frase(ctx, 'R$', 172, -21, { peso: 700, tam: 20, cor: MARINHO, fam: f.texto, alinhar: 'center' });
+}
+// o calendário das declarações: um quadrinho por mês, os entregues cheios
+function calendario(ctx, l) {
+  ret(ctx, 58, -104, 114, 104, 8, BRANCO, 3, MARINHO); ret(ctx, 58, -104, 114, 26, 8, MARINHO, 0); ret(ctx, 58, -88, 114, 10, 0, MARINHO, 0);
+  [82, 115, 148].forEach(x => ret(ctx, x - 3, -114, 6, 20, 3, COR.champ, 2, MARINHO));
+  for (let i = 0; i < 12; i++) ret(ctx, 69 + (i % 4) * 24, -68 + Math.floor(i / 4) * 21, 18, 15, 3, i < l.valor ? COR_PARTE.servicos : FIO, 0);
+  marca(ctx, 178, -20, 20, SERRA);
+}
+// o alvará no quadro e o certificado digital (a chave), só o que a empresa tem
+function documentos(ctx, l) {
+  const comAlvara = l.alvaras !== 0, comChave = l.certificados !== 0, x0 = comAlvara && comChave ? 23 : comAlvara ? 50 : 97;
+  if (comAlvara) em(ctx, x0, 0, 1, () => {
+    ret(ctx, 0, -104, 130, 104, 4, COR.champ, 3, MARINHO); ret(ctx, 11, -93, 108, 82, 0, BRANCO, 2.5, MARINHO);
+    [[36, -80, 58], [24, -66, 82], [24, -54, 82]].forEach(([x, y, w], i) => ret(ctx, x, y, w, i ? 5 : 7, 2.5, i ? FIO : MARINHO, 0));
+    ctx.fillStyle = COR_PARTE.servicos; ctx.beginPath(); ctx.moveTo(58, -36); ctx.lineTo(54, -15); ctx.lineTo(65, -22); ctx.lineTo(76, -15); ctx.lineTo(72, -36); ctx.closePath(); ctx.fill();
+    circ(ctx, 65, -36, 10, SERRA, 2, MARINHO);
+  });
+  if (comChave) em(ctx, comAlvara ? x0 + 148 : x0, 0, 1, () => {
+    ret(ctx, 8, -110, 20, 26, 2, '#DCE8F5', 3, MARINHO); [13, 20].forEach(x => ret(ctx, x, -102, 4, 7, 0, MARINHO, 0));
+    ret(ctx, 0, -86, 36, 86, 8, SERRA, 3, MARINHO); circ(ctx, 18, -30, 8, COR.champ, 2.5, MARINHO);
+  });
+}
+const NA_PRATELEIRA = { notas: pastas, lancamentos: livros, folhas, prolabore: folhas, declaracoes: calendario, documentos };
+function pintarTrabalho(ctx, o) {
+  const f = o.fontes, t = o.p.trabalho, n = t.linhas.length, MONTANTE = 12, TABUA = 12;
+  // o vão do desenho e, à direita, o do texto: com poucas prateleiras, elas são altas e o desenho cresce com elas
+  const VAO = n <= 3 ? 299 : 264, x0 = M + MONTANTE + 28, xt = x0 + VAO + 28, lt = M + W - MONTANTE - 26 - xt, GRANDE = VAO / 230;
+  let y = comeco(ctx, o, 'O trabalho do escritório', `O que a Macedo & Reis fez pela empresa ${t.quando}.`) + 30;
+  const eN = { peso: 700, tam: 27, alt: 34, cor: COR.tinta, fam: f.texto }, eD = { peso: 400, tam: 23, alt: 31, cor: COR.cinza, fam: f.texto };
+  const alturaDe = l => 64 + altura(ctx, l.nome, lt, eN) + (l.detalhe ? altura(ctx, l.detalhe, lt, eD) + 4 : 0);
+  const base = t.linhas.map(l => Math.max(116 + 34, alturaDe(l) + 40)), extra = folga(o, n, n <= 3 ? 130 : 70);
+  const y0 = y, total = TABUA + base.reduce((s, h) => s + h + extra + TABUA, 0);
+  ctx.fillStyle = SUAVE; ctx.fillRect(M, y0, W, total);
+  y += TABUA;
+  t.linhas.forEach((l, i) => {
+    const h = base[i] + extra, chao = y + h, S = Math.min(GRANDE, (h - 34) / 116);
+    em(ctx, x0 + (VAO - 230 * S) / 2, chao, S, () => NA_PRATELEIRA[l.id](ctx, l, f));
+    // o número, o que é e o detalhe, no meio da prateleira
+    let yt = y + (h - alturaDe(l)) / 2;
+    frase(ctx, l.valor.toLocaleString('pt-BR'), xt, yt + 50, { peso: 600, tam: 58, cor: MARINHO, fam: f.titulo });
+    yt = paragrafo(ctx, l.nome, xt, yt + 64, lt, eN);
+    if (l.detalhe) paragrafo(ctx, l.detalhe, xt, yt + 4, lt, eD);
+    y = chao + TABUA;
+  });
+  // a estante por cima: os montantes e as tábuas
+  ctx.fillStyle = MARINHO;
+  ctx.fillRect(M, y0, MONTANTE, total); ctx.fillRect(M + W - MONTANTE, y0, MONTANTE, total);
+  let yb = y0;
+  ctx.fillRect(M, yb, W, TABUA);
+  base.forEach(h => { yb += TABUA + h + extra; ctx.fillRect(M, yb, W, TABUA); });
+  return fim(ctx, o, y + 4);
+}
+
+// ---------- 6. a situação e os próximos passos ----------
 // a prancheta com a lista
 function desenhoDaPrancheta(ctx, x, y) {
   em(ctx, x + 22, y - 2, 1, () => {
@@ -505,7 +591,7 @@ function pintarSituacao(ctx, o) {
   return fim(ctx, o, y + h);
 }
 
-export const PINTORES = { vendas: pintarVendas, cem: pintarCem, impostos: pintarImpostos, equipe: pintarEquipe, situacao: pintarSituacao };
+export const PINTORES = { vendas: pintarVendas, cem: pintarCem, impostos: pintarImpostos, equipe: pintarEquipe, trabalho: pintarTrabalho, situacao: pintarSituacao };
 
 /** As imagens do panorama, na ordem de mandar (canvas de 1080 px de largura, todos da mesma altura). p: o que panorama()
  *  devolve; opc: { logo (Image carregada), fontes }. */

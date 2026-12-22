@@ -3,8 +3,8 @@
 // Os planos de contabilidade de 2027 prometem a reunião com cada cliente (uma por ano, a cada quadrimestre ou todo mês) e
 // os relatórios dela, e o sistema já tem os números: as vendas, as compras, a folha e a apuração do Simples (a ponte do
 // Domínio), as guias pagas, as declarações e a situação fiscal (a ponte da Receita), os certificados e os alvarás.
-// O panorama junta tudo em até cinco imagens: as vendas, de cada R$ 100 vendidos, os impostos pagos, a equipe e a
-// situação com os próximos passos. O tom das imagens é o dos outros materiais: formal, ilustrado e sem termo de sistema
+// O panorama junta tudo em até seis imagens: as vendas, de cada R$ 100 vendidos, os impostos pagos, a equipe, o trabalho
+// do escritório (o que o honorário paga, em números) e a situação com os próximos passos. O tom das imagens é o dos outros materiais: formal, ilustrado e sem termo de sistema
 // (o teste confere). O que não dá pra dizer com certeza não entra na imagem: vira aviso pra quem vai mandar (avisos).
 // O desenho é do panorama-imagem.js e a janela, do panorama-janela.js. Puro: sem DOM e sem banco.
 // Teste: tests/panorama.test.mjs.
@@ -12,6 +12,8 @@
 import { juntarMeses, folhaDoMes, encargosDoMes } from './dominio-ficha.js';
 import { ultimoMesFechado, somaMes, ehDasDoMes, mesDaApuracao, mesesSemPagamento, prazoPgdas } from './integracoes.js';
 import { fmtData, isoValida, somaDias, diasEntre } from './rescisao-datas.js';
+import { resumoDaEmpresa } from './contabil-controle.js';
+import { diaEmBrasilia } from './receita-ficha.js';
 import { situacao as situacaoDoCertificado } from './certificados.js';
 import { vencido as alvaraVencido, emRenovacao, encaminhado, aConfirmar } from './alvaras-abas.js';
 import { nomeDoAlvara, DIAS_DO_RELATORIO } from './ficha-relance.js';
@@ -377,6 +379,57 @@ function situacaoDe({ dados, hoje, regime, uf, de, avisos }) {
   return linhas.map((l, i) => ({ l, i })).sort((a, b) => ordem[a.l.estado] - ordem[b.l.estado] || a.i - b.i).map(x => x.l);
 }
 
+// ---------- o trabalho do escritório ----------
+// O que o escritório fez pela empresa no período: é o que o honorário paga e o cliente quase nunca vê. Só o que o sistema
+// prova (as notas escrituradas, os lançamentos, as folhas, as declarações, os documentos acompanhados) e só desde a entrada
+// dela na carteira: o que veio antes foi de outro escritório. A contabilidade conta até o mês feito no Controle das
+// contabilidades. As tarefas ficam de fora: o sistema só as tem desde agosto de 2026, e a conta do ano sairia pela metade.
+function montarTrabalho({ per, hoje, porMes, dados, regime, avisos }) {
+  const conferir = [], entrada = dados.carteira ? dia10(dados.carteira.entrada) : null;
+  if (!entrada) return null;
+  const mes = entrada.slice(0, 7), de = c => porMes.get(c) || {}, n = (c, k) => num(de(c)[k]) || 0;
+  const pg = new Map((regime === 'simples' ? dados.pgdas || [] : []).filter(p => p && p.transmitida_em).map(p => [String(p.competencia), diaEmBrasilia(p.transmitida_em)]));
+  const comFolha = c => n(c, 'salarios') > 0, comPro = c => n(c, 'pro_labore') > 0 || n(c, 'pro_labore_valor') > 0;
+  const algo = c => n(c, 'notas_saida') + n(c, 'notas_entrada') > 0 || comFolha(c) || comPro(c) || pg.has(c);
+  const meses = mesesEntre(per.de > mes ? per.de : mes, per.ate);
+  while (meses.length && !algo(meses[0])) meses.shift();
+  if (!meses.length) return null;
+  const soma = k => meses.reduce((s, c) => s + n(c, k), 0), linhas = [];
+  const por = (id, valor, um, varios, detalhe = '') => { if (valor > 0) linhas.push({ id, valor, nome: valor === 1 ? um : varios, detalhe }); };
+  // as notas
+  const saida = soma('notas_saida'), entradas = soma('notas_entrada'), milhar = v => v.toLocaleString('pt-BR');
+  por('notas', saida + entradas, 'nota fiscal escriturada', 'notas fiscais escrituradas', saida && entradas ? `${milhar(saida)} de saída e ${milhar(entradas)} de entrada` : saida ? 'De saída' : 'De entrada');
+  // os lançamentos, só dos meses que a contabilidade já fez
+  const ctb = dados.contabil || null;
+  if (ctb && ctb.faz !== false) {
+    const feita = resumoDaEmpresa(ctb, ctb.meses || [], hoje).feitaAte;
+    const feitos = feita ? meses.filter(c => c <= feita) : [], total = feitos.reduce((s, c) => s + n(c, 'lancamentos'), 0);
+    if (total) por('lancamentos', total, 'lançamento contábil', 'lançamentos contábeis', `Na contabilidade feita até ${mesExtenso(feitos[feitos.length - 1])}`);
+    else conferir.push('A contabilidade do período não está marcada como feita no Controle das contabilidades: os lançamentos ficaram fora da imagem do trabalho do escritório.');
+  }
+  // as folhas (ou, sem funcionário, os cálculos do pró-labore)
+  const folhas = meses.filter(comFolha).length, pros = meses.filter(comPro).length, adm = soma('admissoes'), desl = soma('desligamentos');
+  if (folhas) {
+    const com = [adm ? plural(adm, 'admissão', 'admissões') : '', desl ? plural(desl, 'desligamento', 'desligamentos') : '', meses.some(c => n(c, 'decimo_terceiro') > 0) ? 'o 13º salário' : '', pros ? 'o pró-labore' : ''].filter(Boolean);
+    por('folhas', folhas, 'folha de pagamento calculada', 'folhas de pagamento calculadas', com.length ? 'Com ' + juntar(com) : '');
+  } else por('prolabore', pros, 'cálculo do pró-labore', 'cálculos do pró-labore', 'Dos sócios, mês a mês');
+  // as declarações do Simples que a Receita mostra entregues
+  const entregues = meses.filter(c => pg.has(c)), noPrazo = entregues.every(c => pg.get(c) && pg.get(c) <= prazoPgdas(c));
+  por('declaracoes', entregues.length, 'declaração mensal do Simples entregue', 'declarações mensais do Simples entregues', !noPrazo ? '' : entregues.length === 1 ? 'Dentro do prazo' : 'Todas dentro do prazo');
+  if (!linhas.length) return null;
+  // os documentos que o escritório acompanha
+  const certs = (dados.certificados || []).filter(c => c && c.acompanhar !== false && dia10(c.validade)).length, alvs = (dados.alvaras || []).filter(a => a && !aConfirmar(a));
+  const nomes = alvs.map(a => nomeCorrido(nomeDoAlvara(a)));
+  por('documentos', certs + alvs.length, 'vencimento acompanhado', 'vencimentos acompanhados', comMaiuscula(juntar([
+    certs === 1 ? 'o certificado digital' : certs ? `${certs} certificados digitais` : '',
+    alvs.length === 1 ? comArtigo(nomes[0]) : alvs.length ? `${alvs.length} alvarás${nomes.every(x => /^alvar/i.test(x)) ? '' : ' e licenças'}` : ''].filter(Boolean))));
+  if (certs + alvs.length) Object.assign(linhas[linhas.length - 1], { certificados: certs, alvaras: alvs.length });
+  if (linhas.length < 2) return null;
+  if (mes > per.de) conferir.push(`A empresa entrou na carteira em ${mesExtenso(mes)}: a imagem do trabalho do escritório conta desde esse mês.`);
+  avisos.push(...conferir);
+  return { de: meses[0], ate: meses[meses.length - 1], quando: noPeriodo(meses[0], meses[meses.length - 1]), linhas };
+}
+
 // ---------- os próximos passos ----------
 /** "Até 12/01/2027: Renovar o certificado digital" → { quando, texto }; sem os dois-pontos perto do começo, só o texto. */
 export function lerPassos(txt) {
@@ -389,9 +442,9 @@ export const textoDosPassos = l => (l || []).map(p => (p.quando ? p.quando + ': 
 
 // ---------- o panorama ----------
 /** As fontes que a janela lê: o nome delas no aviso da leitura que falhou. */
-export const FONTES = { dominio: 'as vendas e a folha', pgdas: 'as declarações do Simples', guias: 'as guias pagas', receita: 'a situação fiscal', certificados: 'os certificados', alvaras: 'os alvarás' };
+export const FONTES = { dominio: 'as vendas e a folha', pgdas: 'as declarações do Simples', guias: 'as guias pagas', receita: 'a situação fiscal', certificados: 'os certificados', alvaras: 'os alvarás', carteira: 'a entrada na carteira', contabil: 'o controle da contabilidade' };
 
-/** Tudo o que as imagens dizem. `dados`: { mensal, pgdas, guias, receita, certificados, alvaras, falhas }; `periodo`: um de
+/** Tudo o que as imagens dizem. `dados`: { mensal, pgdas, guias, receita, certificados, alvaras, carteira, contabil, falhas }; `periodo`: um de
  *  periodosDe; `incluir`: { <id da imagem>: false }; `linhas`: { <id da linha da situação>: false }; `passos`: o texto da
  *  caixa (null: os sugeridos). null quando não há nada pra mostrar no período. */
 export function panorama({ empresa = '', regime = null, hoje, dados = {}, periodo = null, incluir = {}, linhas = {}, passos = null } = {}) {
@@ -492,6 +545,7 @@ export function panorama({ empresa = '', regime = null, hoje, dados = {}, period
   const sugeridos = todas.filter(l => l.passo).map(l => l.passo);
   if (limite && limite.fracao >= PERTO_DO_LIMITE) sugeridos.push({ quando: 'Todo mês', texto: 'Acompanhar as vendas em relação ao limite do Simples Nacional' });
   const situacao = todas.filter(l => linhas[l.id] !== false);
+  const trabalho = montarTrabalho({ per, hoje, porMes, dados, regime: reg, avisos });
   const proximos = passos == null ? sugeridos.slice(0, 6) : lerPassos(passos);
 
   const blocos = [
@@ -499,6 +553,7 @@ export function panorama({ empresa = '', regime = null, hoje, dados = {}, period
     { id: 'cem', titulo: 'De cada R$ 100 vendidos', bloco: cem },
     { id: 'impostos', titulo: 'Os impostos pagos', bloco: impostos || (limite ? {} : null) },
     { id: 'equipe', titulo: 'A equipe', bloco: equipe },
+    { id: 'trabalho', titulo: 'O trabalho do escritório', bloco: trabalho },
     { id: 'situacao', titulo: 'A situação e os próximos passos', bloco: situacao.length || proximos.length ? {} : null }
   ].filter(b => b.bloco);
   if (!blocos.length) return null;
@@ -508,13 +563,13 @@ export function panorama({ empresa = '', regime = null, hoje, dados = {}, period
     titulo: TITULO, empresa: texto(empresa), regime: reg, hoje, data: comMaiuscula(mesExtenso(String(hoje).slice(0, 7))),
     periodo: { id: per.id || null, de, ate, texto: noPeriodo(de, ate), titulo: comMaiuscula(faixaExtensa(de, ate)) },
     periodos: periodosDe(hoje, tem),
-    vendas: blocoVendas, cem, impostos, limite, equipe, situacao, todasAsLinhas: todas, passos: proximos, sugeridos,
+    vendas: blocoVendas, cem, impostos, limite, equipe, trabalho, situacao, todasAsLinhas: todas, passos: proximos, sugeridos,
     disponiveis: blocos.map(({ id, titulo }) => ({ id, titulo })), imagens, avisos
   };
 }
 
 // ---------- a mensagem e os arquivos ----------
-const NA_MENSAGEM = { vendas: 'as vendas mês a mês', cem: 'para onde vai cada R$ 100 vendidos', impostos: 'os impostos pagos', equipe: 'a equipe', situacao: 'a situação e os próximos passos' };
+const NA_MENSAGEM = { vendas: 'as vendas mês a mês', cem: 'para onde vai cada R$ 100 vendidos', impostos: 'os impostos pagos', equipe: 'a equipe', trabalho: 'o trabalho do escritório', situacao: 'a situação e os próximos passos' };
 /** A mensagem pronta (o tom é o da conversa, não o das imagens). */
 export function mensagemDoPanorama(p, { cliente = '', quem = '' } = {}) {
   if (!p) return '';

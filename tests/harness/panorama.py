@@ -5,7 +5,7 @@ em 22/12/2026. As empresas e os números são inventados. O jsPDF é um dublê.
     python tests/harness/panorama.py
 
 Confere:
-  1. o botão na ficha da pessoa jurídica (na física, não) e a janela com as cinco imagens, todas do mesmo tamanho, as
+  1. o botão na ficha da pessoa jurídica (na física, não) e a janela com as seis imagens, todas do mesmo tamanho, as
      legendas, o período do ano, os avisos antes de mandar e a mensagem;
   2. o período: os últimos 3 meses refazem as imagens e a mensagem;
   3. os próximos passos: os sugeridos já escritos, os da pessoa na imagem e o Voltar aos sugeridos;
@@ -44,7 +44,7 @@ VENDA = {c: (50000 if c < '2025-10' else 55000) + (int(c[5:7]) % 5) * 1000 for c
 doze = lambda c: sum(VENDA.get(soma(c, -k), 0) for k in range(1, 13))
 LIDOS = meses('2025-10', '2026-11')
 MENSAL = [{'cliente_id': 'cpan', 'codigo': 901, 'competencia': c, 'receita_bruta': VENDA[c], 'receita_simples': VENDA[c], 'rbt12': doze(c), 'meses_rbt12': 12,
-           'compras': VENDA[c] * 0.4, 'servicos_tomados': VENDA[c] * 0.02, 'funcionarios_ativos': 5 if c < '2026-06' else 6, 'admissoes': 1 if c == '2026-06' else 0, 'desligamentos': 0,
+           'notas_saida': 700, 'notas_entrada': 40, 'lancamentos': 300, 'compras': VENDA[c] * 0.4, 'servicos_tomados': VENDA[c] * 0.02, 'funcionarios_ativos': 5 if c < '2026-06' else 6, 'admissoes': 1 if c == '2026-06' else 0, 'desligamentos': 0,
            'pro_labore': 1, 'salarios': 9000, 'decimo_terceiro': 0, 'pro_labore_valor': 1621, 'fgts': 720, 'inss_empresa': 0, 'inss_rat': 0, 'inss_terceiros': 0} for c in LIDOS]
 PGDAS = [{'cliente_id': 'cpan', 'competencia': c, 'transmitida_em': soma(c, 1) + '-15T12:00:00+00:00', 'das_pago': c < '2026-11', 'receita_mes': VENDA[c], 'receita_12_meses': doze(c)} for c in LIDOS]
 GUIAS = [{'cliente_id': 'cpan', 'numero_documento': 'D' + c, 'tipo_codigo': 9, 'tipo': 'DAS', 'periodo_apuracao': c + '-01', 'vencimento': soma(c, 1) + '-20', 'arrecadado_em': soma(c, 1) + '-18',
@@ -63,6 +63,9 @@ DADOS = {
                                'avisado_em': None, 'avisado_por': None, 'observacao': None}],
     'alvaras': [{'id': 'al1', 'cliente_id': 'cpan', 'tipo': 'Alvará Sanitário (Vigilância Sanitária)', 'numero': '1', 'vencimento': '2027-01-15', 'status': 'vigente', 'orgao': 'Prefeitura',
                  'responsavel': 'Adaini', 'recorrencia': 'anual', 'cidade': 'Três Coroas', 'link_drive': None}],
+    'carteira_info': [{'id': 'ci1', 'cliente_id': 'cpan', 'entrada': '2021-03-10', 'saida': None}],
+    'contabil_empresas': [{'cliente_id': 'cpan', 'faz': True, 'inicio': '2025-01', 'fim': None, 'responsavel': 'Adaini'}],
+    'contabil_meses': [{'cliente_id': 'cpan', 'competencia': c, 'situacao': 'feita', 'feita_em': '2026-12-01'} for c in meses('2025-01', '2026-10')],
     'socios': [], 'tarefas': []
 }
 SEMEAR = """
@@ -137,64 +140,64 @@ def main():
         ficha(p, 'cpf1')
         ok(not p.is_visible('#btnPanorama'), 'na pessoa física, sem o botão')
         ok(abrir(p), 'o "Panorama" do alto da ficha abre a janela')
-        ok(espera(p, PRONTAS, 20000, [5, None]), 'as cinco imagens ficam prontas')
+        ok(espera(p, PRONTAS, 20000, [6, None]), 'as seis imagens ficam prontas')
         tam = p.evaluate("() => [...document.querySelectorAll('#panImagens img')].map(i => [i.naturalWidth, i.naturalHeight])")
-        ok(len(tam) == 5 and all(w == 1080 for w, h in tam) and len({h for w, h in tam}) == 1 and 1350 <= tam[0][1] <= 1600, 'todas com 1080 px de largura e a mesma altura, de 1350 a 1600 → ' + str(tam))
+        ok(len(tam) == 6 and all(w == 1080 for w, h in tam) and len({h for w, h in tam}) == 1 and 1350 <= tam[0][1] <= 1600, 'todas com 1080 px de largura e a mesma altura, de 1350 a 1600 → ' + str(tam))
         leg = p.evaluate(LEGENDAS)
-        ok(leg == ['1 · As vendas', '2 · De cada R$ 100 vendidos', '3 · Os impostos pagos', '4 · A equipe', '5 · A situação e os próximos passos'], 'as legendas, na ordem → ' + str(leg))
+        ok(leg == ['1 · As vendas', '2 · De cada R$ 100 vendidos', '3 · Os impostos pagos', '4 · A equipe', '5 · O trabalho do escritório', '6 · A situação e os próximos passos'], 'as legendas, na ordem → ' + str(leg))
         per = p.evaluate("() => { const s = document.getElementById('panPeriodo'); return [s.selectedOptions[0].textContent, s.options.length]; }")
         ok(per[0] == '2026, janeiro a novembro' and per[1] >= 4, 'o período aberto é o do ano, com os outros na lista → ' + str(per))
         ok(p.input_value('#panEmpresa') == 'Empresa do Panorama', 'a empresa pelo nome fantasia do cadastro')
         ok(not p.is_visible('#panAvisos'), 'tudo lido e certo: nenhum aviso antes de mandar → ' + p.inner_text('#panAvisos'))
         msg = p.input_value('#panMsg')
-        ok('Separei o panorama da Empresa do Panorama de janeiro a novembro de 2026: R$ 626 mil em vendas, 7,7% acima do mesmo período de 2025.' in msg and 'Nas 5 imagens:' in msg, 'a mensagem com as vendas e a comparação → ' + msg.split('\n')[2])
-        ok(p.get_attribute('#panImg1', 'alt') == 'Imagem 1 de 5: As vendas', 'cada imagem com o nome dela pro leitor de tela')
+        ok('Separei o panorama da Empresa do Panorama de janeiro a novembro de 2026: R$ 626 mil em vendas, 7,7% acima do mesmo período de 2025.' in msg and 'Nas 6 imagens:' in msg, 'a mensagem com as vendas e a comparação → ' + msg.split('\n')[2])
+        ok(p.get_attribute('#panImg1', 'alt') == 'Imagem 1 de 6: As vendas', 'cada imagem com o nome dela pro leitor de tela')
         if FOTOS: p.wait_for_timeout(300); p.screenshot(path='.harness/fotos/panorama-escuro.png')
 
         print('2. O período')
         antes = p.get_attribute('#panImg1', 'src')
         p.select_option('#panPeriodo', 'm3')
-        ok(espera(p, PRONTAS, 20000, [5, 'de setembro a novembro de 2026']), 'os últimos 3 meses refazem as imagens → ' + p.inner_text('#panStatus'))
+        ok(espera(p, PRONTAS, 20000, [6, 'de setembro a novembro de 2026']), 'os últimos 3 meses refazem as imagens → ' + p.inner_text('#panStatus'))
         ok(p.get_attribute('#panImg1', 'src') != antes and 'de setembro a novembro de 2026' in p.input_value('#panMsg'), 'a imagem e a mensagem são as do período novo')
         p.select_option('#panPeriodo', 'ano')
-        espera(p, PRONTAS, 20000, [5, 'de janeiro a novembro de 2026'])
+        espera(p, PRONTAS, 20000, [6, 'de janeiro a novembro de 2026'])
 
         print('3. Os próximos passos')
         ok(p.input_value('#panPassos') == 'Até 15/01/2027: Renovar o alvará sanitário' and not p.is_visible('#panSugerido'), 'os sugeridos já vêm escritos → ' + p.input_value('#panPassos'))
-        antes = p.get_attribute('#panImg5', 'src')
+        antes = p.get_attribute('#panImg6', 'src')
         p.fill('#panPassos', 'Até 20/01: definir o pró-labore de 2027\nConversar sobre as férias da equipe')
-        ok(espera(p, "a => document.getElementById('panImg5') && document.getElementById('panImg5').src !== a && /^Pronto/.test(document.getElementById('panStatus').textContent)", 20000, antes), 'os escritos ali refazem a imagem')
+        ok(espera(p, "a => document.getElementById('panImg6') && document.getElementById('panImg6').src !== a && /^Pronto/.test(document.getElementById('panStatus').textContent)", 20000, antes), 'os escritos ali refazem a imagem')
         ok(p.is_visible('#panSugerido') and p.input_value('#panPassos').startswith('Até 20/01'), 'e o texto da pessoa fica')
         p.click('#panSugerido')
         ok(espera(p, "() => document.getElementById('panPassos').value === 'Até 15/01/2027: Renovar o alvará sanitário'") and not p.is_visible('#panSugerido'), 'o Voltar aos sugeridos traz os de antes')
-        espera(p, PRONTAS, 20000, [5, None])
+        espera(p, PRONTAS, 20000, [6, None])
 
         print('4. O que aparece')
         ok(p.is_visible('#panOpcoes') and not p.is_visible('#panImagensLista'), 'a escolha vem recolhida')
         p.click('#panOpcoes > summary')
-        ok(p.is_visible('#panImagensLista') and p.locator('#panImagensLista input').count() == 5, 'aberta, uma caixa por imagem')
+        ok(p.is_visible('#panImagensLista') and p.locator('#panImagensLista input').count() == 6, 'aberta, uma caixa por imagem')
         linhas = p.evaluate("() => [...document.querySelectorAll('#panLinhasLista label')].map(l => l.textContent)")
         ok('Alvará sanitário: vence em 15/01/2027' in linhas and 'Certificado digital válido até 30/08/2027' in linhas and any(l.startswith('Nenhuma pendência na Receita Federal') for l in linhas), 'e uma por linha da situação → ' + str(linhas))
         p.uncheck('[data-pan-imagem="equipe"]')
-        ok(espera(p, PRONTAS, 20000, [4, None]) and p.evaluate(LEGENDAS)[-1] == '4 · A situação e os próximos passos', 'sem a da equipe, quatro imagens')
+        ok(espera(p, PRONTAS, 20000, [5, None]) and p.evaluate(LEGENDAS)[-1] == '5 · A situação e os próximos passos', 'sem a da equipe, cinco imagens')
         p.uncheck('[data-pan-linha="certificado"]')
         ok(espera(p, "() => document.getElementById('panOpcoesN').textContent.includes('2 de fora')", 8000), 'a linha da situação também sai, e o título diz quantas ficaram de fora')
-        for i in ('vendas', 'cem', 'impostos'): p.uncheck(f'[data-pan-imagem="{i}"]')
+        for i in ('vendas', 'cem', 'impostos', 'trabalho'): p.uncheck(f'[data-pan-imagem="{i}"]')
         p.click('[data-pan-imagem="situacao"]')
         ok(p.is_checked('[data-pan-imagem="situacao"]') and 'ao menos uma imagem' in p.inner_text('#panStatus'), 'a última não sai')
         ok(espera(p, PRONTAS, 20000, [1, None]), 'com uma só, uma imagem')
         ok('Na imagem: a situação e os próximos passos.' in p.input_value('#panMsg'), 'e a mensagem no singular')
-        for i in ('vendas', 'cem', 'impostos', 'equipe'): p.check(f'[data-pan-imagem="{i}"]')
-        ok(espera(p, PRONTAS, 20000, [5, None]), 'marcadas de novo, voltam')
+        for i in ('vendas', 'cem', 'impostos', 'equipe', 'trabalho'): p.check(f'[data-pan-imagem="{i}"]')
+        ok(espera(p, PRONTAS, 20000, [6, None]), 'marcadas de novo, voltam')
 
         print('5. O PDF, as cópias e a mensagem')
         with p.expect_download() as d: p.click('#panPdf')
         ok(d.value.suggested_filename == 'Panorama da empresa - Empresa do Panorama.pdf', 'o nome do PDF → ' + d.value.suggested_filename)
         pdf = p.evaluate('() => window.__pdf')
-        ok(len(pdf['paginas']) == 5 and len(pdf['imagens']) == 5 and all(i['x'] == 0 and i['y'] == 0 and i['largura'] == 1080 for i in pdf['imagens']), 'uma página por imagem')
+        ok(len(pdf['paginas']) == 6 and len(pdf['imagens']) == 6 and all(i['x'] == 0 and i['y'] == 0 and i['largura'] == 1080 for i in pdf['imagens']), 'uma página por imagem')
         ok('Empresa do Panorama' in (pdf['props'] or {}).get('title', ''), 'o título do PDF com a empresa')
         with p.expect_download() as d: p.click('[data-pan-baixar="1"]')
-        ok(d.value.suggested_filename == 'Panorama da empresa - Empresa do Panorama (2 de 5).png', 'o nome da imagem → ' + d.value.suggested_filename)
+        ok(d.value.suggested_filename == 'Panorama da empresa - Empresa do Panorama (2 de 6).png', 'o nome da imagem → ' + d.value.suggested_filename)
         p.click('[data-pan-copiar="0"]'); p.wait_for_timeout(200)
         p.fill('#panCliente', 'Maria Souza')
         ok(p.input_value('#panMsg').startswith('Oi, Maria!'), 'a mensagem com o primeiro nome de quem recebe')
@@ -209,28 +212,28 @@ def main():
         p.keyboard.press('Escape')
         ok(espera(p, FECHADA), 'o Esc fecha')
         ok(p.evaluate("() => document.activeElement && document.activeElement.id") == 'btnPanorama', 'o foco volta pro botão')
-        p.click('#btnPanorama'); espera(p, ABERTA); espera(p, PRONTAS, 20000, [5, None])   # a de antes fica desenhada até a janela abrir de novo
+        p.click('#btnPanorama'); espera(p, ABERTA); espera(p, PRONTAS, 20000, [6, None])   # a de antes fica desenhada até a janela abrir de novo
         ok(p.input_value('#panEmpresa') == 'Empresa do Panorama' and p.input_value('#panCliente') == '' and not p.evaluate("() => document.getElementById('panOpcoes').open"), 'aberta de novo, do começo')
         p.close()
 
         print('7. A leitura que falha')
         p = pagina("window.__mockErroTabela = { receita_pagamentos: 'falhou (teste)' };")
         abrir(p)
-        ok(espera(p, PRONTAS, 20000, [5, None]), 'as imagens saem (a dos impostos, só com o limite do Simples)')
+        ok(espera(p, PRONTAS, 20000, [6, None]), 'as imagens saem (a dos impostos, só com o limite do Simples)')
         av = p.inner_text('#panAvisos')
         ok('Não consegui ler as guias pagas agora: o que depende disso ficou de fora.' in av and p.is_visible('#panTentar'), 'o aviso diz o que faltou → ' + av.replace('\n', ' '))
         p.fill('#panPassos', 'Rever o preço de venda'); p.wait_for_timeout(500)
         p.evaluate("() => { delete window.__mockErroTabela; }")
         p.click('#panTentar')
-        ok(espera(p, "() => !document.getElementById('panTentar') && document.getElementById('panAvisos').hidden", 15000) and espera(p, PRONTAS, 20000, [5, None]), 'o Tentar ler de novo traz o que faltava')
+        ok(espera(p, "() => !document.getElementById('panTentar') && document.getElementById('panAvisos').hidden", 15000) and espera(p, PRONTAS, 20000, [6, None]), 'o Tentar ler de novo traz o que faltava')
         ok(p.input_value('#panPassos') == 'Rever o preço de venda', 'sem perder o que a pessoa escreveu')
         p.close()
-        p = pagina("window.__mockErroTabela = { dominio_mensal: 'x', receita_pgdas: 'x', receita_pagamentos: 'x', receita_empresas: 'x', certificados_digitais: 'x', alvaras: 'x' };")
+        p = pagina("window.__mockErroTabela = { dominio_mensal: 'x', receita_pgdas: 'x', receita_pagamentos: 'x', receita_empresas: 'x', certificados_digitais: 'x', alvaras: 'x', carteira_info: 'x', contabil_empresas: 'x', contabil_meses: 'x' };")
         abrir(p)
         ok(espera(p, "() => document.getElementById('panStatus').textContent === 'Não consegui ler os dados da empresa agora.'") and p.locator('#panImagens img').count() == 0, 'com tudo falhando, nenhuma imagem, e o aviso')
         p.evaluate("() => { delete window.__mockErroTabela; }")
         p.click('#panTentar')
-        ok(espera(p, PRONTAS, 20000, [5, None]) and not p.is_visible('#panAvisos'), 'e o Tentar ler de novo monta tudo')
+        ok(espera(p, PRONTAS, 20000, [6, None]) and not p.is_visible('#panAvisos'), 'e o Tentar ler de novo monta tudo')
         p.close()
 
         print('8. A empresa sem nada no sistema')
@@ -243,7 +246,7 @@ def main():
 
         print('9. No celular')
         p = pagina(CLARO, largura=390, altura=700)
-        abrir(p); espera(p, PRONTAS, 20000, [5, None])
+        abrir(p); espera(p, PRONTAS, 20000, [6, None])
         m = p.evaluate("""() => { const cx = document.querySelector('#ovPanorama > div'), r = cx.getBoundingClientRect(), t = document.getElementById('panTitulo').getBoundingClientRect(), b = document.getElementById('panCopiarMsg').getBoundingClientRect();
           return { lado: cx.scrollWidth - cx.clientWidth, dentro: r.left >= 0 && r.right <= innerWidth, titulo: t.top >= 0 && t.bottom <= innerHeight, botao: b.top >= 0 && b.bottom <= innerHeight, pagina: document.documentElement.scrollWidth - document.documentElement.clientWidth }; }""")
         ok(m['lado'] <= 0 and m['dentro'] and m['pagina'] <= 0, 'sem rolar de lado → ' + str(m))
@@ -251,7 +254,7 @@ def main():
         if FOTOS: p.screenshot(path='.harness/fotos/panorama-celular.png')
         p.close()
         if FOTOS:
-            p = pagina(CLARO); abrir(p); espera(p, PRONTAS, 20000, [5, None]); p.wait_for_timeout(300); p.screenshot(path='.harness/fotos/panorama-claro.png'); p.close()
+            p = pagina(CLARO); abrir(p); espera(p, PRONTAS, 20000, [6, None]); p.wait_for_timeout(300); p.screenshot(path='.harness/fotos/panorama-claro.png'); p.close()
 
         b.close()
     srv.shutdown()

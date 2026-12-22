@@ -1,6 +1,6 @@
 // O panorama da empresa (assets/js/panorama.js, 22/12/2026): os períodos da reunião, as vendas e a comparação com o ano
-// anterior, de cada R$ 100 vendidos, os impostos pagos, a equipe, o limite do Simples, a situação, os próximos passos, os
-// avisos antes de mandar, a mensagem e o tom formal das imagens. As empresas são inventadas.
+// anterior, de cada R$ 100 vendidos, os impostos pagos, a equipe, o trabalho do escritório, o limite do Simples, a situação,
+// os próximos passos, os avisos antes de mandar, a mensagem e o tom formal das imagens. As empresas são inventadas.
 // Rodar com: node tests/panorama.test.mjs
 import {
   TITULO, panorama, periodosDe, periodoPadrao, mesesEntre, faixaExtensa, noPeriodo, listaDeMeses, valorCurto, reais, porcento, emCem, regimeDe,
@@ -195,10 +195,49 @@ ok(nomeDoArquivo(p, 0, 5) === 'Panorama da empresa - Confeitaria Inventada (1 de
 
 console.log('O tom das imagens é formal, e nada do sistema aparece nelas:');
 const daImagem = q => JSON.stringify([q.titulo, q.data, q.periodo.titulo, q.vendas && [q.vendas.comparacao && q.vendas.comparacao.texto], q.cem && [q.cem.partes.map(x => [x.nome, x.detalhe]), q.cem.nota],
-  q.impostos && [q.impostos.quando, q.impostos.nota, (q.impostos.grupos || []).map(g => g.nome)], q.limite && q.limite.texto, q.situacao.map(l => l.texto), q.sugeridos, q.disponiveis]);
+  q.impostos && [q.impostos.quando, q.impostos.nota, (q.impostos.grupos || []).map(g => g.nome)], q.limite && q.limite.texto, q.trabalho && [q.trabalho.quando, q.trabalho.linhas.map(l => [l.nome, l.detalhe])], q.situacao.map(l => l.texto), q.sugeridos, q.disponiveis]);
 for (const [nome, q] of Object.entries({ confeitaria: p, problemas, presumido, grande, nova, mei })) {
   const t = daImagem(q);
   ok(!/(^|[^\p{L}])(pra|pro|pras|pros|você|vocês|a gente|DAS|PGDAS|Domínio|ponte|vigia|RBT12)([^\p{L}]|$)/u.test(t) && !t.includes('!'), nome, (t.match(/(^|[^\p{L}])(pra|pro|pras|pros|você|vocês|a gente|DAS|PGDAS|Domínio|ponte|vigia|RBT12)([^\p{L}]|$)/u) || [])[0]);
+}
+
+console.log('O trabalho do escritório:');
+// 100 notas de saída e 20 de entrada por mês, 50 lançamentos por mês; a contabilidade feita até agosto
+const comNotas = mensal.map(m => (m.competencia > '2026-11' ? m : { ...m, notas_saida: 100, notas_entrada: 20, lancamentos: 50 }));
+const controle = (ate, extra = {}) => ({ faz: true, inicio: '2025-01', fim: null, meses: mesesEntre('2025-01', ate).map(c => ({ competencia: c, situacao: 'feita', feita_em: null })), ...extra });
+const doEsc = (extra = {}, opc = {}) => panorama({ empresa: 'Confeitaria Inventada', regime: 'Simples Nacional', hoje: HOJE, dados: { ...dados, mensal: comNotas, carteira: { entrada: '2020-05-11' }, contabil: controle('2026-08'), ...extra }, ...opc });
+{
+  const q = doEsc(), t = q.trabalho, l = id => (t.linhas.find(x => x.id === id) || {});
+  ok(q.imagens.map(x => x.id).join() === 'vendas,cem,impostos,equipe,trabalho,situacao' && q.imagens[4].titulo === 'O trabalho do escritório', 'a imagem entra depois da equipe', q.imagens.map(x => x.id));
+  ok(t.quando === 'de janeiro a novembro de 2026', 'no período da reunião', t.quando);
+  ok(l('notas').valor === 11 * 120 && l('notas').nome === 'notas fiscais escrituradas' && l('notas').detalhe === '1.100 de saída e 220 de entrada', 'as notas dos 11 meses: 11 × (100 + 20)', l('notas'));
+  ok(l('lancamentos').valor === 8 * 50 && l('lancamentos').detalhe === 'Na contabilidade feita até agosto de 2026', 'os lançamentos só até o mês feito: 8 × 50', l('lancamentos'));
+  ok(l('folhas').valor === 11 && l('folhas').detalhe === 'Com 1 admissão, 1 desligamento e o pró-labore', 'as folhas do ano, com quem entrou e quem saiu', l('folhas'));
+  ok(l('declaracoes').valor === 11 && l('declaracoes').detalhe === 'Todas dentro do prazo', 'as declarações entregues no dia 15, todas no prazo', l('declaracoes'));
+  ok(l('documentos').valor === 3 && l('documentos').nome === 'vencimentos acompanhados' && l('documentos').detalhe === 'O certificado digital e 2 alvarás', 'os documentos acompanhados', l('documentos'));
+  ok(!q.avisos.some(a => /trabalho do escritório/.test(a)), 'sem nada a conferir nela');
+  ok(/a equipe, o trabalho do escritório e a situação/.test(mensagemDoPanorama(q)), 'a mensagem fala dela', mensagemDoPanorama(q));
+  ok(!/(^|[^\p{L}])(pra|pro|você|DAS|PGDAS|Domínio|ponte|vigia)([^\p{L}]|$)/u.test(daImagem(q)) && /escrituradas/.test(daImagem(q)), 'e o tom dela é formal também');
+}
+{
+  // a declaração de março, entregue em 21/04 (o prazo foi 20/04); a de novembro às 23h de 21/12 em Brasília (o dia 20 foi domingo)
+  const pg = pgdas.map(x => (x.competencia === '2026-03' ? { ...x, transmitida_em: '2026-04-22T01:30:00+00:00' } : x));
+  ok(doEsc({ pgdas: pg }).trabalho.linhas.find(x => x.id === 'declaracoes').detalhe === '', 'com uma fora do prazo, não diz nada do prazo');
+  const nov = pgdas.map(x => (x.competencia === '2026-11' ? { ...x, transmitida_em: '2026-12-22T02:00:00+00:00' } : x));
+  ok(doEsc({ pgdas: nov }).trabalho.linhas.find(x => x.id === 'declaracoes').detalhe === 'Todas dentro do prazo', 'o dia é o de Brasília, e o prazo, o do dia útil');
+  const saiu = doEsc({ contabil: controle('2025-10') });
+  ok(!saiu.trabalho.linhas.some(x => x.id === 'lancamentos') && saiu.avisos.some(a => /não está marcada como feita no Controle das contabilidades/.test(a)), 'a contabilidade parada antes do período: sem os lançamentos, com o aviso');
+  ok(!doEsc({ contabil: controle('2026-08', { faz: false }) }).trabalho.linhas.some(x => x.id === 'lancamentos') && !doEsc({ contabil: null }).avisos.some(a => /Controle das contabilidades/.test(a)), 'a contabilidade que não é do escritório: sem eles e sem aviso');
+  const nova = doEsc({ carteira: { entrada: '2026-06-15' } });
+  ok(nova.trabalho.quando === 'de junho a novembro de 2026' && nova.trabalho.linhas.find(x => x.id === 'notas').valor === 6 * 120 && nova.avisos.some(a => /entrou na carteira em junho de 2026/.test(a)), 'quem entrou em junho: só o trabalho desde junho, com o aviso', nova.trabalho.quando);
+  ok(doEsc({ carteira: null }).trabalho === null && doEsc({ carteira: null, falhas: ['carteira'] }).avisos.some(a => /a entrada na carteira/.test(a)), 'sem a entrada na carteira, sem a imagem; a leitura que falha avisa');
+  const socio = doEsc({ mensal: comNotas.map(m => ({ ...m, salarios: 0, funcionarios_ativos: 0, admissoes: 0, desligamentos: 0 })) }).trabalho.linhas;
+  ok(!socio.some(x => x.id === 'folhas') && socio.find(x => x.id === 'prolabore').valor === 11 && socio.find(x => x.id === 'prolabore').nome === 'cálculos do pró-labore', 'sem funcionário, os cálculos do pró-labore');
+  const pouco = panorama({ empresa: 'X', regime: 'MEI', hoje: HOJE, dados: { mensal: [{ competencia: '2026-10', codigo: 1, receita_bruta: 900, notas_saida: 2 }], pgdas: [], guias: [], receita: null, certificados: [], alvaras: [], carteira: { entrada: '2024-01-02' }, contabil: null, falhas: [] } });
+  ok(pouco && pouco.trabalho === null, 'uma linha só não faz a imagem');
+  const um = doEsc({ certificados: [], alvaras: [alvaras[0]], pgdas: [] }, { periodo: { id: 'x', de: '2026-11', ate: '2026-11' } }).trabalho.linhas;
+  ok(um.find(x => x.id === 'folhas').nome === 'folha de pagamento calculada' && um.find(x => x.id === 'documentos').nome === 'vencimento acompanhado' && um.find(x => x.id === 'documentos').detalhe === 'O alvará de localização', 'no singular, com um mês só', um.map(x => x.nome + ' | ' + x.detalhe));
+  ok(um.find(x => x.id === 'documentos').certificados === 0 && um.find(x => x.id === 'documentos').alvaras === 1, 'e o desenho sabe o que há em cada documento');
 }
 
 console.log('O que o desenho escreve também é formal, e as peças dele:');
@@ -210,7 +249,7 @@ const { figurasDaEquipe, curtinho, PINTORES, MAX_FIGURAS } = await import('../as
   const literais = [...fonte.matchAll(/'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g)].map(m => m[1] ?? m[2]).filter(t => informal.test(t));
   ok(literais.length === 0, 'nenhum texto do desenho com "pra", "pro", "você" ou palavra do sistema', literais);
 }
-ok(p.imagens.every(i => PINTORES[i.id]) && Object.keys(PINTORES).length === 5, 'um desenho pra cada imagem');
+ok(p.imagens.every(i => PINTORES[i.id]) && Object.keys(PINTORES).length === 6, 'um desenho pra cada imagem');
 ok([[1, 1, 1], [30, 1, 30], [31, 2, 16], [41, 2, 21], [140, 5, 28], [900, 50, 18]].every(([n, cada, figuras]) => { const x = figurasDaEquipe(n); return x.cada === cada && x.figuras === figuras && x.figuras <= MAX_FIGURAS; }), 'a equipe grande: cada figura representa mais de uma pessoa', figurasDaEquipe(31));
 ok(curtinho(92000) === '92 mil' && curtinho(1250000) === '1,25 mi' && curtinho(0) === '0', 'o valor curto da tabela dos meses', [curtinho(92000), curtinho(1250000), curtinho(0), curtinho(450)]);
 
@@ -234,12 +273,16 @@ console.log('A leitura (lerPanorama), com um banco de mentira:');
     s.todasLinhas = async montar => { const tudo = []; for (let i = 0; ; i += 1000) { const { data, error } = await montar().range(i, i + 999); if (error) return { data: tudo, error }; tudo.push(...data); if (data.length < 1000) return { data: tudo, error: null }; } };
     return s;
   };
-  const tab = { dominio_mensal: mensal, receita_pgdas: pgdas, receita_pagamentos: Array.from({ length: 1203 }, (_, i) => ({ numero_documento: 'N' + i })), receita_empresas: [receita], certificados_digitais: certificados, alvaras };
+  const tab = { dominio_mensal: mensal, receita_pgdas: pgdas, receita_pagamentos: Array.from({ length: 1203 }, (_, i) => ({ numero_documento: 'N' + i })), receita_empresas: [receita], certificados_digitais: certificados, alvaras,
+    carteira_info: [{ entrada: '2020-05-11' }], contabil_empresas: [{ faz: true, inicio: '2025-01', fim: null }], contabil_meses: [{ competencia: '2025-01', situacao: 'feita', feita_em: null }] };
   const b = banco(tab), r = await lerPanorama(b, 'c1');
-  ok(r.falhas.length === 0 && r.mensal.length === mensal.length && r.guias.length === 1203 && r.receita === receita && r.certificados.length === certificados.length && r.alvaras.length === 2, 'as seis leituras, as guias até o fim (mais de mil)', { falhas: r.falhas, guias: r.guias.length });
+  ok(r.falhas.length === 0 && r.mensal.length === mensal.length && r.guias.length === 1203 && r.receita === receita && r.certificados.length === certificados.length && r.alvaras.length === 2, 'as nove leituras, as guias até o fim (mais de mil)', { falhas: r.falhas, guias: r.guias.length });
   ok(b.pedidos.every(x => x.eq === 'cliente_id=c1' && x.cols && !x.cols.includes('*')), 'só da empresa, e só as colunas do panorama');
   const f = await lerPanorama(banco(tab, { receita_pagamentos: 'erro', alvaras: 'rejeita' }), 'c1');
   ok(f.falhas.join() === 'guias,alvaras' && f.guias.length === 0 && f.mensal.length === mensal.length, 'a que falha vira o nome dela em falhas, e as outras vêm', f.falhas);
+  ok(r.carteira.entrada === '2020-05-11' && r.contabil.faz === true && r.contabil.meses.length === 1, 'a entrada na carteira e o Controle das contabilidades, com os meses');
+  const g = await lerPanorama(banco(tab, { contabil_meses: 'erro', contabil_empresas: 'erro' }), 'c1');
+  ok(g.falhas.join() === 'contabil' && g.contabil === null, 'sem o Controle, uma falha só, e nenhuma conta com ele pela metade', g.falhas);
   const n = await lerPanorama(banco({}), 'c1');
   ok(n.receita === null && n.falhas.length === 0 && panorama({ hoje: HOJE, dados: n }) === null, 'sem nada no sistema: sem falha e sem panorama');
 }
