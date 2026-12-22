@@ -149,7 +149,7 @@ def main():
 
         print('1. O botão no cartão do produto')
         p.goto(base + 'comercial-servicos.html')
-        ok(espera(p, "() => document.querySelectorAll('#vitrine .sv-card').length === 6"), 'a vitrine com os seis serviços')
+        ok(espera(p, "() => document.documentElement.style.visibility === 'visible' && document.querySelectorAll('#vitrine .sv-card').length === 6"), 'a vitrine com os seis serviços')
         ok(p.evaluate("() => [...document.querySelectorAll('[data-material]')].map(b => b.closest('.sv-card').dataset.slug).sort().join(',')")
            == 'alteracao-empresa,constituicao-cnpj,extincao-empresa,planos-mei,transformacao-mei', 'o botão do material nos cinco produtos que têm, e só neles')
         ok(txt('[data-material="transformacao-mei"]') == '📲 Transformação pro WhatsApp', 'o botão: "Transformação pro WhatsApp"')

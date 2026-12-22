@@ -93,7 +93,8 @@ def main():
 
         print('1. O botão no cartão do produto')
         p.goto(base + 'comercial-servicos.html')
-        ok(espera(p, "() => document.querySelectorAll('#vitrine .sv-card').length === 3"), 'a vitrine com os três serviços')
+        # a página fica escondida até o login conferir: com a máquina cheia, os cards nasciam antes disso, e o texto saía vazio
+        ok(espera(p, "() => document.documentElement.style.visibility === 'visible' && document.querySelectorAll('#vitrine .sv-card').length === 3"), 'a vitrine com os três serviços')
         ok(p.evaluate("() => [...document.querySelectorAll('[data-material]')].map(b => b.closest('.sv-card').dataset.slug).sort().join(',')") == 'honorarios-contabeis,transformacao-mei',
            'o botão do material nos dois produtos que têm, e só neles')
         ok(txt('[data-material="honorarios-contabeis"]') == '📲 Honorários pro WhatsApp', 'o botão: "Honorários pro WhatsApp"')

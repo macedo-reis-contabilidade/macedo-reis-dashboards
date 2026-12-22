@@ -16,7 +16,7 @@ console.log('As partes:');
 igual('numeradas, com o relatório de onde veio cada uma, quanto há e o valor', partesDoRelatorio(J.os2).map(p => [p.n, p.nome, p.fonte, p.quantidade, p.valor]), [
   [1, 'Débitos vencidos', 'A e B', '5 débitos', 3047.2], [2, 'Débitos em processo fiscal, inscritos no Cadin', 'A e B', '5 débitos em 2 processos', 3510], [3, 'Débitos que constam só no relatório do Cadin', 'B', '1 débito', 250],
   [4, 'Parcelamento na Receita Federal', 'A e B', '2 parcelas em atraso', 800], [5, 'Dívida ativa da União, na PGFN', 'A', '2 inscrições negociadas', 'não informado'], [6, 'Débitos a vencer em 24/12/2026', 'A', '2 débitos', 365],
-  [7, 'Declarações não entregues', 'A', 'GFIP, 6 períodos', null], [8, 'Certidão', 'A', '', null]]);
+  [7, 'Declarações não entregues', 'A', 'GFIP, 4 períodos', null], [8, 'Certidão', 'A', '', null]]);
 {
   const p = partesDoRelatorio(J.os2);
   chk('o débito que está nos dois é dito', p[0].textos.includes('1 débito consta também no relatório do Cadin.'), p[0].textos);

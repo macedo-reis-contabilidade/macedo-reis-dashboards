@@ -179,7 +179,7 @@ def main():
         p.on('pageerror', lambda e: erros.append(str(e)))
         p.add_init_script(TOUR); p.add_init_script('window.__catalogoGrande = true'); p.add_init_script(SEMEAR); p.add_init_script(COMPARTILHAR)
         p.goto(base + 'comercial-servicos.html')
-        ok(espera(p, "() => document.querySelectorAll('#vitrine .sv-card').length === 2"), 'a vitrine com os dois serviços')
+        ok(espera(p, "() => document.documentElement.style.visibility === 'visible' && document.querySelectorAll('#vitrine .sv-card').length === 2"), 'a vitrine com os dois serviços')
         ok(p.evaluate("() => [...document.querySelectorAll('[data-material]')].map(b => b.closest('.sv-card').dataset.slug).join(',')") == 'planos-mei',
            'o botão do material só no cartão do produto que tem')
         ok(txt('[data-material="planos-mei"]') == '📲 Planos pro WhatsApp', 'o botão: "Planos pro WhatsApp"')

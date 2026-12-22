@@ -25,9 +25,9 @@ console.log('Do PDF às linhas:');
 igual('qual relatório é', [TUDO.A, TUDO.CADIN, TUDO.B, ['Nota fiscal', 'qualquer'], [], null].map(qualRelatorio), ['situacao', 'cadin', 'situacao', null, null, null]);
 
 console.log('O período de apuração:');
-igual('o mês, o trimestre (nos dois jeitos), o dia da multa e o ano', ['05/2025', 'Maio/2025', '3º TRIM/2026', '2º Trimestre/2025', '17/Novembro/2021', '2025', 'coisa'].map(p => Object.values(periodoDe(p)).join(' ')),
-  ['mes 2025-05', 'mes 2025-05', 'trimestre 2026-T3', 'trimestre 2025-T2', 'dia 2021-11-17', 'ano 2025', 'texto coisa']);
-igual('na linha da tabela', ['05/2025', '3º TRIM/2026', '17/Novembro/2021'].map(p => periodoEscrito(periodoDe(p))), ['05/2025', '3º trim./2026', '17/11/2021']);
+igual('o mês, o trimestre (nos dois jeitos), o dia da multa e o ano', ['05/2025', 'Maio/2025', '3º TRIM/2026', '2º Trimestre/2025', '15/Março/2023', '2025', 'coisa'].map(p => Object.values(periodoDe(p)).join(' ')),
+  ['mes 2025-05', 'mes 2025-05', 'trimestre 2026-T3', 'trimestre 2025-T2', 'dia 2023-03-15', 'ano 2025', 'texto coisa']);
+igual('na linha da tabela', ['05/2025', '3º TRIM/2026', '15/Março/2023'].map(p => periodoEscrito(periodoDe(p))), ['05/2025', '3º trim./2026', '15/03/2023']);
 {
   const P = xs => xs.map(periodoDe);
   igual('curto: a faixa a partir de três', periodosCurtos(P(['05/2025', '06/2025', '07/2025', '10/2025', '2º TRIM/2025', '3º TRIM/2025'])), '05 a 07 e 10/2025; 2º e 3º trim./2025');
@@ -37,7 +37,7 @@ igual('na linha da tabela', ['05/2025', '3º TRIM/2026', '17/Novembro/2021'].map
 
 console.log('A situação fiscal:');
 igual('a empresa, o dia e a hora do relatório, lido até o fim', [a.nome, a.documento, a.raiz, a.emitido, a.hora, a.inteiro, a.sobras], ['MODELO DE TESTE COMERCIAL LTDA', '11222333000181', '11222333', '2026-12-22', '10:15', true, []]);
-igual('o Simples e a última certidão', [a.simples, a.certidao], [[{ de: '2015-04-01', ate: '2024-12-31' }], { nome: 'Certidão Negativa', emissao: '2021-01-03', validade: '2021-07-02' }]);
+igual('o Simples e a última certidão', [a.simples, a.certidao], [[{ de: '2015-04-01', ate: '2022-12-31' }], { nome: 'Certidão Negativa', emissao: '2021-01-03', validade: '2021-07-02' }]);
 igual('os débitos, com o trimestre que quebra de linha e a tabela que passa de página', a.debitos.map(d => [d.codigo, d.pa.k, d.vencimento, d.valor]),
   [['2089-01', '2026-T3', '2026-10-30', 1170], ['2372-01', '2026-T3', '2026-10-30', 702], ['8109-02', '2026-08', '2026-09-25', 122], ['2172-01', '2026-07', '2026-08-25', 492], ['2172-01', '2026-08', '2026-09-25', 561.2]]);
 igual('o principal, a multa e os juros de cada um', a.debitos.map(d => [d.saldo, d.multa, d.juros]).slice(0, 2), [[1000, 160, 10], [600, 96, 6]]);
@@ -45,7 +45,7 @@ igual('o que ainda vai vencer, sem multa e juros', a.suspensos.map(d => [d.codig
 igual('os processos, com o número no jeito da Receita', a.processos.map(p => [p.numero, p.situacao]), [['10100.100100/2026-10', 'DEVEDOR'], ['10200.200200/2026-20', 'DEVEDOR']]);
 igual('os parcelamentos: o da Receita, com o atraso, e o da PGFN', a.parcelamentos.map(p => [p.orgao, p.numero, p.nome, p.emAtraso, p.valor]), [['Receita Federal', '0211.00001.0000123456.26-01', 'Parcelamento Simplificado', 2, 800], ['PGFN', '012345678', 'PARCELAMENTO CONVENCIONAL', null, null]]);
 igual('as inscrições, com o tributo em duas linhas', a.inscricoes.map(i => [i.numero, i.receita, i.situacao]), [['00.6.24.000001-01', 'COFINS', 'ATIVA NAO AJUIZAVEL NEGOCIADA NO SISPAR'], ['00.6.24.000002-02', 'CONTRIBUICAO SOCIAL', 'ATIVA NAO AJUIZAVEL NEGOCIADA NO SISPAR']]);
-igual('a declaração que falta, mês a mês', a.declaracoes, [{ declaracao: 'GFIP', meses: ['2021-03', '2021-04', '2021-05', '2021-06', '2021-07', '2021-08'], anos: [] }]);
+igual('a declaração que falta, mês a mês', a.declaracoes, [{ declaracao: 'GFIP', meses: ['2020-01', '2020-02', '2020-03', '2020-04'], anos: [] }]);
 {
   const t = JSON.stringify([a, b, c]);
   chk('os sócios, o CPF e o endereço não entram no que é devolvido', !/FULANO|123\.?456\.?789|R DO TESTE|CENTRO|95000/.test(t), (t.match(/.{20}(FULANO|R DO TESTE|CENTRO|95000).{20}/) || [])[0]);
@@ -56,9 +56,9 @@ igual('a declaração que falta, mês a mês', a.declaracoes, [{ declaracao: 'GF
 }
 
 console.log('O Cadin:');
-igual('a empresa, desde quando e o dia do relatório', [c.nome, c.documento, c.incluidoEm, c.emitido, c.sobras], ['MODELO DE TESTE COMERCIAL LTDA', '11222333000181', '2026-05-27', '2026-12-22', []]);
+igual('a empresa, desde quando e o dia do relatório', [c.nome, c.documento, c.incluidoEm, c.emitido, c.sobras], ['MODELO DE TESTE COMERCIAL LTDA', '11222333000181', '2026-02-03', '2026-12-22', []]);
 igual('cada linha: o processo ou o parcelamento, o código, o período, o vencimento e o valor', c.itens.map(i => [i.lista, i.processo || i.parcelamento, i.codigo, i.pa && i.pa.k, i.vencimento, i.valor, i.comunicado]), [
-  ['incluido', '10200.200200/2026-20', '5440-01', '2021-11-17', '2022-01-17', 500, '2026-03-13'], ['incluido', '10100.100100/2026-10', '2089-01', '2025-T2', '2025-07-31', 1500, '2025-10-08'],
+  ['incluido', '10200.200200/2026-20', '5440-01', '2023-03-15', '2023-05-15', 500, '2026-03-13'], ['incluido', '10100.100100/2026-10', '2089-01', '2025-T2', '2025-07-31', 1500, '2025-10-08'],
   ['incluido', '10100.100100/2026-10', '2172-01', '2025-05', '2025-06-25', 300, '2025-10-08'], ['incluido', '10100.100100/2026-10', '2172-01', '2025-06', '2025-07-25', 310, '2025-10-08'],
   ['incluido', '10100.100100/2026-10', '2372-01', '2025-T2', '2025-07-31', 900, '2025-10-08'], ['incluido', null, '2172-01', '2026-07', '2026-08-25', 492, '2026-11-10'],
   ['incluido', null, '8109-02', '2025-04', '2025-05-23', 250, '2025-10-08'], ['motivara', '2110000100001234562601', null, null, null, 800, '2026-12-11']]);
@@ -83,9 +83,9 @@ console.log('As linhas do caso:');
   const L = linhasDoCaso(os2);
   igual('o que está em aberto, com o tributo, o período e o valor', L.map(l => [l.orgao, l.descricao, l.valor, l.marcada]), [
     ['Receita Federal', 'IRPJ ref. 3º trim./2026', 1170, true], ['Receita Federal', 'Cofins ref. 07 e 08/2026', 1053.2, true], ['Receita Federal', 'CSLL ref. 3º trim./2026', 702, true], ['Receita Federal', 'PIS ref. 08/2026', 122, true],
-    ['Receita Federal', 'Processo fiscal nº 10100.100100/2026-10 (IRPJ, CSLL e Cofins ref. 05 e 06/2025; 2º trim./2025)', 3010, true], ['Receita Federal', 'Processo fiscal nº 10200.200200/2026-20 (multa da DCTFWeb ref. 11/2021)', 500, true],
+    ['Receita Federal', 'Processo fiscal nº 10100.100100/2026-10 (IRPJ, CSLL e Cofins ref. 05 e 06/2025; 2º trim./2025)', 3010, true], ['Receita Federal', 'Processo fiscal nº 10200.200200/2026-20 (multa da DCTFWeb ref. 03/2023)', 500, true],
     ['Receita Federal', 'PIS ref. 04/2025', 250, true], ['Receita Federal', 'Parcelamento simplificado nº 0211.00001.0000123456.26-01: 2 parcelas em atraso', 800, true], ['PGFN', 'Parcelamento convencional (conta 012345678) com pendência', null, true],
-    ['Receita Federal', 'Declaração não entregue: GFIP ref. 03 a 08/2021', null, false]]);
+    ['Receita Federal', 'Declaração não entregue: GFIP ref. 01 a 04/2020', null, false]]);
   chk('a soma das linhas é o total', somar(L.map(l => l.valor)) === os2.total, somar(L.map(l => l.valor)));
   igual('embaixo de cada uma, quando venceu ou o que há dentro', L.slice(0, 2).concat(L[4]).map(l => l.detalhe), ['venceu em 30/10/2026', '2 débitos, vencidos de 25/08/2026 a 25/09/2026', 'IRPJ 2º trim./2025: R$ 1.500,00 · CSLL 2º trim./2025: R$ 900,00 · Cofins 05 e 06/2025: R$ 610,00']);
   chk('o processo sem o Cadin entra a apurar, com o porquê', linhasDoCaso(so1).filter(l => l.chave === 'processo').every(l => l.valor == null && l.marcada && /relatório do Cadin/.test(l.dica)));
@@ -112,10 +112,10 @@ console.log('O relatório da empresa do Simples, com o que é raro:');
 console.log('Os textos:');
 {
   const t = textoDoResumo(os2);
-  chk('o resumo abre com a empresa, os dois relatórios, o Cadin e o total', t.startsWith('*MODELO DE TESTE COMERCIAL LTDA* (CNPJ 11.222.333/0001-81)\nSituação fiscal de 22/12/2026 e Cadin de 22/12/2026\nInscrita no Cadin desde 27/05/2026\nEm aberto na Receita Federal: *R$ 7.607,20*, com multa e juros\n'), t.slice(0, 260));
+  chk('o resumo abre com a empresa, os dois relatórios, o Cadin e o total', t.startsWith('*MODELO DE TESTE COMERCIAL LTDA* (CNPJ 11.222.333/0001-81)\nSituação fiscal de 22/12/2026 e Cadin de 22/12/2026\nInscrita no Cadin desde 03/02/2026\nEm aberto na Receita Federal: *R$ 7.607,20*, com multa e juros\n'), t.slice(0, 260));
   chk('cada bloco com a soma dele e o que há dentro do processo', t.includes('*Processos fiscais: R$ 3.510,00*\n• nº 10100.100100/2026-10: R$ 3.010,00\n   - IRPJ do 2º trimestre de 2025: R$ 1.500,00\n'), t);
-  chk('o que falta: o próximo vencimento e a declaração', t.includes('• PIS de novembro de 2026: R$ 65,00, vence em 24/12/2026') && t.includes('• GFIP de março a agosto de 2021'));
-  igual('o que o relatório também diz', tambemNoRelatorio(os2), ['Fora do Simples Nacional desde 31/12/2024.', 'Dívida ativa já negociada: 2 inscrições (Cofins e CSLL).', 'A vencer em 24/12/2026: Cofins 11/2026: R$ 300,00 · PIS 11/2026: R$ 65,00.', 'Última certidão: negativa, com validade até 02/07/2021.']);
+  chk('o que falta: o próximo vencimento e a declaração', t.includes('• PIS de novembro de 2026: R$ 65,00, vence em 24/12/2026') && t.includes('• GFIP de janeiro a abril de 2020'));
+  igual('o que o relatório também diz', tambemNoRelatorio(os2), ['Fora do Simples Nacional desde 31/12/2022.', 'Dívida ativa já negociada: 2 inscrições (Cofins e CSLL).', 'A vencer em 24/12/2026: Cofins 11/2026: R$ 300,00 · PIS 11/2026: R$ 65,00.', 'Última certidão: negativa, com validade até 02/07/2021.']);
   const limpo = juntar({ situacao: lerSituacao(TUDO.LIMPO) }, HOJE);
   igual('sem pendência: nenhuma linha, e o resumo diz', [linhasDoCaso(limpo), limpo.total, limpo.inteiro, textoDoResumo(limpo).split('\n').pop()], [[], 0, true, 'O relatório não aponta débito nem pendência.']);
 }

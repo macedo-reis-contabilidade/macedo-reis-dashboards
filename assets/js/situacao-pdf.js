@@ -60,7 +60,7 @@ export function qualRelatorio(linhas) {
 }
 
 // ---------------------------------------------------------------------
-// O período de apuração: { t: 'mes'|'trimestre'|'dia'|'ano'|'decimo'|'texto', k }  ('2025-05', '2025-T2', '2021-11-17', '2023'; o
+// O período de apuração: { t: 'mes'|'trimestre'|'dia'|'ano'|'decimo'|'texto', k }  ('2025-05', '2025-T2', '2023-03-15', '2023'; o
 // 13º salário, com o ano: o INSS dele vem no relatório com o período só do ano)
 // ---------------------------------------------------------------------
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -108,7 +108,7 @@ export function periodosCurtos(pas) {
   return [mesesPorAno(p.mes), anosDe(p.trimestre).map(([a, ns]) => emLista(faixas(ns, (de, ate) => de + 'º a ' + ate + 'º', n => n + 'º')) + ' trim./' + a).join('; '),
     mesesPorAno(p.dia.map(d => d.slice(0, 7))), p.decimo.map(a => '13º/' + a).join(', '), p.ano.join(', '), p.texto.join(', ')].filter(Boolean).join('; ');
 }
-/** O período de um débito só, na linha da tabela: "05/2025", "2º trim./2025", "17/11/2021". */
+/** O período de um débito só, na linha da tabela: "05/2025", "2º trim./2025", "15/03/2023". */
 export const periodoEscrito = pa => (!pa ? '' : pa.t === 'dia' ? brDe(pa.k) : pa.t === 'mes' ? pa.k.slice(5) + '/' + pa.k.slice(0, 4) : pa.t === 'trimestre' ? pa.k.slice(6) + 'º trim./' + pa.k.slice(0, 4) : pa.t === 'decimo' ? '13º/' + pa.k : pa.k);
 /** Os períodos por extenso, pro texto: "maio a julho de 2025", "1º e 2º trimestres de 2026", "outubro de 2025 a julho de
  *  2026"; com `prep`, cada pedaço com a preposição dele ("de maio a julho de 2025; do 2º trimestre de 2025"). */
