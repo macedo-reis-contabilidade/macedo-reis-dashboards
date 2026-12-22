@@ -20,6 +20,7 @@ const LEITURAS = {
   dominio: 'competencia, codigo, notas_saida, notas_entrada, lancamentos, funcionarios_ativos, admissoes, desligamentos, pro_labore, receita_bruta, receita_simples, rbt12, meses_rbt12, compras, servicos_tomados, salarios, decimo_terceiro, pro_labore_valor, fgts, inss_empresa, inss_rat, inss_terceiros',
   pgdas: 'competencia, transmitida_em, das_pago, receita_mes, receita_12_meses',
   guias: 'numero_documento, tipo_codigo, tipo, periodo_apuracao, arrecadado_em, vencimento, receita_codigo, receita, referencia, valor_total, valor_principal, valor_multa, valor_juros, saldo_total, partes',
+  debitos: 'relatorio_em, em_aberto, sem_valor',
   receita: 'autorizacao, autorizacao_ate, pgdas_em, pendencias, situacao_fiscal_em, situacao_fiscal_pdf_em, pagamentos_desde, pagamentos_ate, pagamentos_em',
   certificados: 'id, titular, validade, acompanhar',
   alvaras: 'id, tipo, orgao, vencimento, status',
@@ -33,7 +34,7 @@ const LEITURAS = {
  *  (a regra 2f). */
 export async function lerPanorama(supabase, clienteId) {
   const da = (tabela, cols) => supabase.from(tabela).select(cols).eq('cliente_id', clienteId);
-  const [mensal, pgdas, guias, receita, certificados, alvaras, carteira, contabil, contabilMeses, emitidas] = await Promise.all([
+  const [mensal, pgdas, guias, receita, certificados, alvaras, carteira, contabil, contabilMeses, emitidas, debitos] = await Promise.all([
     semRejeitar(da('dominio_mensal', LEITURAS.dominio).order('competencia', { ascending: false }).order('codigo').limit(300)),
     semRejeitar(da('receita_pgdas', LEITURAS.pgdas).order('competencia', { ascending: false }).limit(60)),
     semRejeitar(supabase.todasLinhas(() => da('receita_pagamentos', LEITURAS.guias).order('arrecadado_em', { ascending: false }).order('numero_documento'))),
@@ -44,12 +45,15 @@ export async function lerPanorama(supabase, clienteId) {
     semRejeitar(da('contabil_empresas', LEITURAS.contabil).limit(1)),
     semRejeitar(da('contabil_meses', LEITURAS.contabilMeses).order('competencia').limit(200)),
     // as notas que o escritório emite pela empresa: a fila dos faturáveis
-    semRejeitar(supabase.todasLinhas(() => da('faturaveis', LEITURAS.emitidas).order('executado_em').order('id')))
+    semRejeitar(supabase.todasLinhas(() => da('faturaveis', LEITURAS.emitidas).order('executado_em').order('id'))),
+    // quanto está em aberto na Receita, da leitura do relatório de situação fiscal (22/12/2026)
+    semRejeitar(da('receita_debitos', LEITURAS.debitos).eq('situacao', 'ok').order('relatorio_em', { ascending: false }).limit(1))
   ]);
   const falhas = [], linhas = (id, r) => { if (!r || r.error) { if (!falhas.includes(id)) falhas.push(id); return []; } return r.data || []; };
   const controle = linhas('contabil', contabil)[0] || null, meses = linhas('contabil', contabilMeses);
   return {
     mensal: linhas('dominio', mensal), pgdas: linhas('pgdas', pgdas), guias: linhas('guias', guias), receita: linhas('receita', receita)[0] || null,
+    debitos: linhas('receita', debitos)[0] || null,
     certificados: linhas('certificados', certificados), alvaras: linhas('alvaras', alvaras),
     carteira: linhas('carteira', carteira)[0] || null, contabil: controle && !falhas.includes('contabil') ? { ...controle, meses } : null, emitidas: linhas('emitidas', emitidas), falhas
   };

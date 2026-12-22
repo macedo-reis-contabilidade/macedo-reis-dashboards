@@ -31,6 +31,9 @@ export const ROTULOS = {
   receita_pgdas_atrasado: 'PGDAS não transmitido, segundo a Receita', receita_mensagem: 'Mensagens na Caixa Postal da Receita',
   receita_pendencia: 'Pendências na Receita', receita_pendencia_dp: 'Pendências do DP na Receita',
   receita_das_nao_pago: 'DAS sem pagar, segundo a Receita', ponte_parada: 'Ponte da Receita parada',
+  // 22/12/2026, com o valor dos débitos (receita_debitos): o caso dado por resolvido que a Receita ainda mostra em aberto, e
+  // quem a Receita mostra saindo do Simples (ou no Simples, com o cadastro dizendo outro regime)
+  receita_caso_aberto: 'Casos de regularização que a Receita ainda mostra em aberto', receita_simples_fim: 'O Simples no relatório da Receita',
   // o Domínio pela ponte (02/11/2026): vigia_regras_dominio()
   dominio_folha_sem_tarefa: 'Funcionários no Domínio sem as tarefas de folha do DP', ponte_dominio_parada: 'Ponte do Domínio parada',
   dominio_notas_paradas: 'Notas de saída que pararam no Domínio', dominio_contabil_parada: 'Contabilidade parada no Domínio',

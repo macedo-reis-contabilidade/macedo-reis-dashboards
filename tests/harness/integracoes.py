@@ -157,6 +157,9 @@ DADOS = {
         {'cliente_id': 'k5', 'competencia': '2026-07', 'transmitida_em': '2026-08-17T13:02:00Z', 'das_pago': False, 'receita_mes': None, 'receita_12_meses': None},
         {'cliente_id': 'k5', 'competencia': '2026-08', 'transmitida_em': '2026-09-16T13:02:00Z', 'das_pago': False, 'receita_mes': None, 'receita_12_meses': None},
         {'cliente_id': 'k5', 'competencia': '2026-09', 'transmitida_em': '2026-10-19T13:02:00Z', 'das_pago': False, 'receita_mes': 18000.0, 'receita_12_meses': 210000.0}],
+    # quanto está em aberto, da leitura do relatório (22/12/2026): o do mesmo dia (k1) e o de outro (k8)
+    'receita_debitos': [{'cliente_id': 'k1', 'relatorio_em': '2026-11-05', 'situacao': 'ok', 'em_aberto': '1550.75', 'sem_valor': 1}, {'cliente_id': 'k1', 'relatorio_em': '2026-10-05', 'situacao': 'ok', 'em_aberto': '9900.10', 'sem_valor': 0},
+                        {'cliente_id': 'k8', 'relatorio_em': '2026-10-05', 'situacao': 'ok', 'em_aberto': '0.00', 'sem_valor': 2}],
     'receita_mensagens': [
         {'cliente_id': 'k1', 'id_receita': 'm1', 'assunto': 'Termo de Exclusão do Simples Nacional', 'enviada_em': '2026-10-20', 'origem': 'Estado', 'lida': False, 'recebida_em': '2026-10-21T12:00:00Z'},
         {'cliente_id': 'k1', 'id_receita': 'm2', 'assunto': 'Assunto de fora ' + XSS, 'enviada_em': '2026-11-10', 'origem': 'Receita', 'lida': False, 'recebida_em': '2026-11-11T12:00:00Z'},
@@ -394,6 +397,7 @@ def main(fotos=False):
         lk = p.locator('#igPerfil a', has_text='Abrir o relatório (PDF)')
         ok(lk.count() == 1 and lk.get_attribute('href') == 'https://drive.google.com/file/d/ARQteste00001/view' and lk.get_attribute('target') == '_blank' and 'noopener' in (lk.get_attribute('rel') or ''), 'o PDF do relatório no Drive, numa aba nova')
         ok(p.get_attribute('#igPerfil a:text-is("Abrir nas Regularizações")', 'href') == 'fiscal-regularizacao.html?cliente=k1', 'com pendência, o caminho pras Regularizações já na empresa')
+        ok('R$ 1.550,75 em aberto na Receita Federal' in t and '9.900,10' not in t and p.get_attribute('#igPerfil a:text-is("Ver débito por débito")', 'href') == 'fiscal-regularizacao.html?debitos=k1', f'quanto está em aberto, do relatório mais novo, e o caminho pra relação ({[l for l in t.splitlines() if "em aberto na Receita" in l]})')
         pg = p.evaluate("() => { const s = [...document.querySelectorAll('#igPerfil .ig-sec')].find(x => x.querySelector('h3').textContent.startsWith('PGDAS')); return [...s.querySelectorAll('tbody tr')].map(tr => tr.innerText.replace(/\\s+/g, ' ').trim()); }")
         ok(len(pg) == 4 and pg[0].startswith('09/2026 transmitida em 18/10/2026 sem pagar na consulta pago em 12/11/2026: R$ 1.250,40 R$ 84.211,50 R$ 912.000,00'), f'o mês com o DAS sem pagar na consulta e a guia paga depois ({pg[0]})')
         ok(pg[1].startswith('08/2026 transmitida em 15/09/2026 pago pago em 21/09/2026: R$ 1.180,00') and pg[2].startswith('07/2026 sem declaração na Receita') and pg[3].startswith('06/2026 transmitida em 15/07/2026 sem pagamento'),

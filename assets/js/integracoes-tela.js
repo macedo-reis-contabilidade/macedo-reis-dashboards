@@ -14,7 +14,7 @@
 import { supabase, getCurrentUser, signOut } from './supabase.js';
 import { formatDocumento, hojeLocal } from './utils.js';
 import { htmlDoDominio } from './dominio-ficha.js';
-import { oRelatorio, diaEmBrasilia } from './receita-ficha.js';
+import { oRelatorio, diaEmBrasilia, valorLido, fraseDoValor } from './receita-ficha.js';
 import { textoDoAndamento, textoDasOrigens } from './contabil-controle.js';
 import { fmtHoras } from './jornada-6x1.js';
 import { assistenteDaTela } from './assistente-escritorio.js';
@@ -689,7 +689,7 @@ export async function initIntegracao(cfg) {
     if (fora) { s.push(sec('Fora da consulta', '<p>' + esc(fora) + '</p>')); return s.join(''); }
     const r = p.receita;
     if (!r) { s.push(sec('Ainda não consultada', '<p>A ponte ainda não consultou esta empresa na Receita: ela entra na próxima rodada (de segunda a sexta às 8h30).</p>')); return s.join(''); }
-    s.push('<div class="ig-duas ig-igual">' + procuracaoHtml(r) + situacaoHtml(emp, r) + '</div>');
+    s.push('<div class="ig-duas ig-igual">' + procuracaoHtml(r) + situacaoHtml(emp, r, p.debitos) + '</div>');
     if (emp.regime === 'Simples Nacional' || p.pgdas.length) s.push(pgdasHtml(r, p));
     s.push(caixaHtml(p));
     s.push('<div id="igGuias">' + guiasHtml(r, p) + '</div>');
@@ -712,15 +712,18 @@ export async function initIntegracao(cfg) {
       + (['vencida', 'sem', 'vencendo'].includes(pr.estado) ? '<p>' + esc(O_QUE_PEDIR) + '</p>' : '')
       + (quando ? '<div class="field-help">Conferida em ' + esc(dataBR(quando)) + '.</div>' : ''));
   }
-  function situacaoHtml(emp, r) {
+  function situacaoHtml(emp, r, debitos) {
     const rel = oRelatorio(r);   // o link do PDF no Drive (HTML já escapado)
+    // quanto está em aberto, pela leitura do relatório (22/12/2026): o número e o caminho pra relação, débito por débito
+    const v = valorLido(debitos), outroDia = v && v.em && v.em !== String(r.situacao_fiscal_em || '').slice(0, 10) ? ' (relatório de ' + dataBR(v.em) + ')' : '';
+    const emAberto = v && (v.emAberto || v.semValor) ? '<p style="margin-top:10px;"><b>' + esc(fraseDoValor(v)) + '</b>' + esc(outroDia) + '. <a href="fiscal-regularizacao.html?debitos=' + encodeURIComponent(emp.id) + '">Ver débito por débito</a></p>' : '';
     let corpo;
     if (Array.isArray(r.pendencias)) {
       const quando = r.situacao_fiscal_em ? ' <small>relatório de ' + esc(dataBR(r.situacao_fiscal_em)) + '</small>' : '';
       corpo = r.pendencias.length
         ? '<p class="ig-forte ig-erro">' + esc(plural(r.pendencias.length, 'pendência', 'pendências')) + '</p><ul>' + r.pendencias.map(x => '<li>' + esc((x && x.orgao) || 'Receita') + ': ' + esc(x && x.titulo) + '</li>').join('') + '</ul>'
         : '<p class="ig-forte ig-ok">Sem pendência na Receita e na PGFN.</p>';
-      return sec('Situação fiscal' + quando, corpo + (rel.depois ? '<p style="margin-top:10px;">' + rel.depois.trim() + '</p>' : '')
+      return sec('Situação fiscal' + quando, corpo + emAberto + (rel.depois ? '<p style="margin-top:10px;">' + rel.depois.trim() + '</p>' : '')
         // o caso de regularização da empresa ou, sem caso, a janela que o abre com as pendências já na lista (22/12/2026)
         + (r.pendencias.length ? '<p style="margin-top:12px;"><a class="btn btn-ghost btn-sm" href="fiscal-regularizacao.html?cliente=' + encodeURIComponent(emp.id) + '">Abrir nas Regularizações</a></p>' : ''));
     }

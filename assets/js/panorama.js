@@ -350,7 +350,10 @@ function situacaoDe({ dados, hoje, regime, uf, de, avisos }) {
     else if (pdf && pdf > em) avisos.push(`O relatório de situação fiscal de ${fmtData(pdf)} não pôde ser lido pelo sistema: abra o PDF na ficha da empresa. A linha da Receita Federal ficou de fora.`);
     else if (!n) por('receita', 'ok', `Nenhuma pendência na Receita Federal nem na Procuradoria (PGFN), pelo relatório de ${fmtData(em)}`);
     else {
-      por('receita', 'atencao', `${plural(n, 'ponto', 'pontos')} a regularizar na Receita Federal ou na Procuradoria (PGFN), pelo relatório de ${fmtData(em)}`, { quando: 'O quanto antes', texto: n === 1 ? 'Regularizar o ponto do relatório da Receita Federal' : 'Regularizar os pontos do relatório da Receita Federal' });
+      // quanto está em aberto, quando a leitura é a do mesmo relatório (receita_debitos, 22/12/2026)
+      const d = dados.debitos || null, aberto = d && dia10(d.relatorio_em) === em ? num(d.em_aberto) || 0 : 0;
+      if (aberto > 0) avisos.push(`O valor em aberto na Receita é o do relatório de ${fmtData(em)}, com a multa e os juros até aquele dia: confira se algo já foi pago ou parcelado antes de mandar.`);
+      por('receita', 'atencao', `${plural(n, 'ponto', 'pontos')} a regularizar na Receita Federal ou na Procuradoria (PGFN)${aberto > 0 ? `, com ${reais(aberto)} em aberto${num(d.sem_valor) > 0 ? ', fora o que o relatório traz sem valor' : ''}` : ''}, pelo relatório de ${fmtData(em)}`, { quando: 'O quanto antes', texto: n === 1 ? 'Regularizar o ponto do relatório da Receita Federal' : 'Regularizar os pontos do relatório da Receita Federal' });
       avisos.push(`As pendências do relatório de ${fmtData(em)}: ${r.pendencias.map(p => texto(p && p.titulo)).filter(Boolean).slice(0, 4).join(' · ')}${n > 4 ? ` · e mais ${n - 4}` : ''}.`);
     }
   } else if (!(dados.falhas || []).includes('receita')) avisos.push('A situação fiscal da empresa na Receita Federal não foi lida pelo sistema: não há linha dela na imagem.');
@@ -451,7 +454,7 @@ export const textoDosPassos = l => (l || []).map(p => (p.quando ? p.quando + ': 
 /** As fontes que a janela lê: o nome delas no aviso da leitura que falhou. */
 export const FONTES = { dominio: 'as vendas e a folha', pgdas: 'as declarações do Simples', guias: 'as guias pagas', receita: 'a situação fiscal', certificados: 'os certificados', alvaras: 'os alvarás', carteira: 'a entrada na carteira', contabil: 'o controle da contabilidade', emitidas: 'as notas que o escritório emitiu' };
 
-/** Tudo o que as imagens dizem. `dados`: { mensal, pgdas, guias, receita, certificados, alvaras, carteira, contabil, emitidas, falhas }; `periodo`: um de
+/** Tudo o que as imagens dizem. `dados`: { mensal, pgdas, guias, receita, debitos, certificados, alvaras, carteira, contabil, emitidas, falhas }; `periodo`: um de
  *  periodosDe; `incluir`: { <id da imagem>: false }; `linhas`: { <id da linha da situação>: false }; `passos`: o texto da
  *  caixa (null: os sugeridos). null quando não há nada pra mostrar no período. */
 export function panorama({ empresa = '', regime = null, hoje, dados = {}, periodo = null, incluir = {}, linhas = {}, passos = null } = {}) {

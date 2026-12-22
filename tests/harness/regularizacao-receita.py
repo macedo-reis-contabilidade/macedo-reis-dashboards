@@ -23,6 +23,8 @@ Confere:
   13. o valor em aberto, do relatório que o sistema já leu (receita_debitos, com a leitura de um relatório inventado): a
       coluna, a ordem e a soma; o clique abre débito por débito; o caso nasce com os valores; a ficha, com o que foi
       digitado e não salvo de pé; o link ?debitos=; a leitura que falha;
+  14. o valor na coluna "Na Receita hoje" dos casos: o botão abre a relação sem abrir a ficha, e o caso parcelado que a
+      Receita ainda mostra em aberto (o aviso do vigia) diz o porquê;
 e nenhum erro de JavaScript.
 Termina com código 1 se alguma checagem falhar. Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -82,6 +84,7 @@ SEMEAR = """
     v.receita_empresas = D.receita; v.receita_pgdas = D.pgdas; v.receita_pagamentos = D.guias; v.vigia_achados = D.avisos;
     v.regularizacoes = D.casos; v.regularizacao_debitos = D.debitos; v.regularizacao_servicos = [];
     if (window.__debitos) v.receita_debitos = window.__debitos;
+    if (window.__avisosMais) v.vigia_achados = (v.vigia_achados || []).concat(window.__avisosMais);
   } });
 })();
 """ % json.dumps({'empresas': EMPRESAS, 'receita': RECEITA, 'pgdas': PGDAS, 'guias': GUIAS, 'avisos': AVISOS, 'casos': CASOS, 'debitos': DEBITOS}, ensure_ascii=False)
@@ -335,6 +338,27 @@ def main():
             p = abrir(largura=390, altura=844, tema=tema, antes=COM); p.click('#rgFunil [data-f="receita"]'); p.wait_for_timeout(200)
             ok(p.evaluate("() => document.documentElement.scrollWidth") == 390 and 'Em aberto' in p.evaluate("() => { const td = document.querySelector('#rgListaReceita [data-ver-debitos=e1]').closest('td'); return getComputedStyle(td, '::before').content; }"), f'{tema}: no celular, o valor com o rótulo, sem rolar de lado')
             foto(p, f'valor-celular-{tema}'); p.close()
+
+        print('14. O valor na linha de cada caso')
+        TITULO = f"Caso parcelado, e a Receita ainda mostra {L['escrito']} em aberto"
+        SEGUE = {'id': 'v9', 'cliente_id': 'e6', 'regra': 'receita_caso_aberto', 'titulo': TITULO, 'gravidade': 'alta', 'situacao': 'aberto', 'so_socios': False, 'setor': 'fiscal', 'responsavel': 'Thalia'}
+        DEB6 = DEB + [V('e6', '2026-12-07', L['total'], L['semValor'], L['dados'])]
+        for tema in ('escuro', 'claro'):
+            p = abrir(antes=f"window.__debitos = {json.dumps(DEB6, ensure_ascii=False)}; window.__avisosMais = {json.dumps([SEGUE], ensure_ascii=False)};", tema=tema)
+            p.click('#rgFunil [data-f="todos"]'); p.select_option('#selCampanha', 'todas'); p.wait_for_selector('#rgLista [data-ver-debitos="e6"]')
+            foto(p, f'valor-casos-{tema}')
+            c6, c7, c4 = (T(p, f'#rgLista tr[data-id="{x}"]') for x in ('rg6', 'rg7', 'rg4'))
+            ok(L['escrito'] in c6 and 'o do caso segue em aberto' in c6 and p.get_attribute('#rgLista tr[data-id="rg6"] .rg-mini.u', 'title') == TITULO, f'{tema}: o parcelado que a Receita ainda mostra em aberto, com o porquê no título ({c6!r})')
+            ok(L['escrito'] in c7 and 'segue em aberto' not in c7 and 'R$ 999,50' in c4, f'{tema}: os outros, só com o valor ({c7!r}, {c4!r})')
+            p.close()
+        p = abrir(antes=f"window.__debitos = {json.dumps(DEB6, ensure_ascii=False)};"); p.click('#rgFunil [data-f="todos"]'); p.select_option('#selCampanha', 'todas'); p.wait_for_selector('#rgLista [data-ver-debitos="e6"]')
+        p.click('#rgLista [data-ver-debitos="e6"]'); p.wait_for_selector('#ovRelatorio.on')
+        ok(T(p, '.rp-total b') == L['escrito'] and p.is_hidden('#ovFicha'), 'o clique no valor abre a relação, sem abrir a ficha por trás')
+        p.keyboard.press('Escape'); p.wait_for_timeout(200)
+        ok(p.is_hidden('#ovRelatorio') and p.evaluate("() => document.activeElement.dataset.verDebitos") == 'e6', 'o Esc fecha, com o foco de volta no valor')
+        p.click('#rgLista tr[data-id="rg6"] td:first-child'); p.wait_for_selector('#ovFicha.on')
+        ok(p.is_visible('#ovFicha'), 'e o clique no resto da linha abre a ficha, como sempre')
+        p.close()
         b.close()
     srv.shutdown()
     ok(not erros, f'nenhum erro de JavaScript ({erros[:3]})')

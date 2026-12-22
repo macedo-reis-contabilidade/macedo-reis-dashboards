@@ -822,7 +822,7 @@ export async function carregarPerfilDominio(supabase, clienteId, hoje) {
 
 /** Tudo o que o perfil da Receita mostra de uma empresa. */
 export async function carregarPerfilReceita(supabase, clienteId) {
-  const [emp, pg, ms, gs, ach] = await Promise.all([
+  const [emp, pg, ms, gs, ach, deb] = await Promise.all([
     supabase.from('receita_empresas').select('cliente_id, autorizacao, autorizacao_ate, autorizacao_via, autorizacao_em, pgdas_em, pendencias, situacao_fiscal_em, situacao_fiscal_pdf_em, situacao_fiscal_pdf_url, pagamentos_desde, pagamentos_ate, pagamentos_em')
       .eq('cliente_id', clienteId).limit(1),
     supabase.from('receita_pgdas').select('competencia, transmitida_em, das_pago, receita_mes, receita_12_meses').eq('cliente_id', clienteId).order('competencia', { ascending: false }).limit(36),
@@ -831,10 +831,14 @@ export async function carregarPerfilReceita(supabase, clienteId) {
     supabase.todasLinhas(() => supabase.from('receita_pagamentos')
       .select('numero_documento, tipo_codigo, tipo, periodo_apuracao, arrecadado_em, vencimento, receita_codigo, receita, referencia, valor_total, valor_principal, valor_multa, valor_juros, saldo_total, partes')
       .eq('cliente_id', clienteId).order('arrecadado_em', { ascending: false }).order('numero_documento')),
-    supabase.from('vigia_achados').select(COLS_AVISO).eq('cliente_id', clienteId).eq('situacao', 'aberto')
+    supabase.from('vigia_achados').select(COLS_AVISO).eq('cliente_id', clienteId).eq('situacao', 'aberto'),
+    supabase.from('receita_debitos').select('relatorio_em, em_aberto, sem_valor').eq('cliente_id', clienteId).eq('situacao', 'ok')
+      .order('relatorio_em', { ascending: false }).limit(1)
   ]);
   const guias = ou(gs);
   return {
+    // quanto está em aberto, da leitura do relatório de situação fiscal (22/12/2026): sem ela, ou com a leitura que falha, fica só a contagem das pendências
+    debitos: ((deb && !deb.error && deb.data) || [])[0] || null,
     receita: ou(emp)[0] || null,
     pgdas: pgdasDoPerfil(ou(pg), guias),
     mensagens: mensagensDoPerfil(ou(ms)),

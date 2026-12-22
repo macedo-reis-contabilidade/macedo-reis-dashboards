@@ -84,4 +84,4 @@ export function textoDeQuemDeve(linhas, { nomeDe, hoje, saiuEm = () => '' }) {
 }
 
 /** O que a resposta não pode deixar de dizer. */
-export const RESSALVA = '\nNa resposta: o essencial primeiro, e diga uma vez que o pagamento ainda não lançado no Conta Azul aparece como vencido. O vencimento é o do boleto. Você só lê: cobrar é com a pessoa.';
+export const RESSALVA = '\nNa resposta: o essencial primeiro, e diga uma vez que o pagamento ainda não lançado no Conta Azul aparece como vencido. O vencimento é o do boleto. Mantenha a ordem das listas e não diga um critério de ordem que não está escrito aqui. Você só lê: cobrar é com a pessoa.';

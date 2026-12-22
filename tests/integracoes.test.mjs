@@ -396,6 +396,7 @@ console.log('As leituras da Receita:');
   chk('sem ninguém com DAS sem pagar, as partes nem são pedidas', sb.pedidos.filter(q => q.tabela === 'receita_pagamentos').length === 1);
   sb = banco(DADOS);
   const perfil = await carregarPerfilReceita(sb, 'k1');
+  chk('o perfil lê quanto está em aberto, do relatório lido mais novo, sem a coluna grande', (() => { const q = sb.pedidos.find(x => x.tabela === 'receita_debitos'); return q && igual(q.cols, ['relatorio_em', 'em_aberto', 'sem_valor']) && perfil.debitos === null; })(), sb.pedidos.find(x => x.tabela === 'receita_debitos'));
   chk('o perfil lê de quem é a procuração e as guias inteiras', sb.pedidos.find(q => q.tabela === 'receita_empresas').cols.includes('autorizacao_via') && perfil.receita.autorizacao_via === 'procurador'
     && sb.pedidos.find(q => q.tabela === 'receita_pagamentos').cols.includes('partes') && perfil.guias.find(x => x.numero === '07202600000011').parcela === true
     && perfil.pgdas.find(m => m.competencia === '2026-06').guias.length === 0, perfil.receita);

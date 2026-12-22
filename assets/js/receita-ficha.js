@@ -22,6 +22,8 @@ export function fraseDoValor(v) {
   if (!v.emAberto) return v.semValor ? itensSemValor(v.semValor) + ' no relatório' : 'nada vencido com valor';
   return dinheiro(v.emAberto) + ' em aberto na Receita Federal, com multa e juros' + (v.semValor ? ', e ' + itensSemValor(v.semValor) : '');
 }
+/** O valor de uma linha da receita_debitos, pra frase: { em, emAberto, semValor }; sem a linha, null. */
+export const valorLido = l => (l ? { em: String(l.relatorio_em || '').slice(0, 10), emAberto: Number(l.em_aberto) || 0, semValor: Number(l.sem_valor) || 0 } : null);
 // o dia de um carimbo com hora, em Brasília
 export function diaEmBrasilia(momento) {
   if (!momento) return null;
@@ -83,7 +85,7 @@ export function htmlDaReceita(d, { regularizar, debitos } = {}) {
     linha('Situação fiscal', rel.depois.trim());
   }
   // o valor, da leitura do PDF (a função debitos-receita); sem nada em aberto nem sem valor, a linha não aparece
-  const v = d.debitos && { em: String(d.debitos.relatorio_em || '').slice(0, 10), emAberto: Number(d.debitos.em_aberto) || 0, semValor: Number(d.debitos.sem_valor) || 0 };
+  const v = valorLido(d.debitos);
   if (v && (v.emAberto || v.semValor)) {
     const outroDia = v.em && v.em !== String(e.situacao_fiscal_em || '').slice(0, 10) ? ' (relatório de ' + esc(dataBR(v.em)) + ')' : '', frase = fraseDoValor(v);
     linha('Em aberto', esc(frase) + outroDia + '.' + (debitos ? ' <a href="' + esc(debitos) + '">Ver débito por débito</a>' : ''), v.emAberto ? VERMELHO : '');

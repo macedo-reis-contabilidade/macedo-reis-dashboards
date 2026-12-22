@@ -89,6 +89,7 @@
     .rg-valor:hover { text-decoration-color:currentColor; }
     .rg-valor.sem { font-weight:400; color:var(--text-muted); }
     .rg-valor:disabled { opacity:.6; cursor:progress; }
+    .rg-valor.rg-no-caso { margin-right:8px; font-size:12.5px; }
     #rgTabReceita td.num .rg-nota-linha { white-space:nowrap; }
     .rg-nada { color:var(--text-dim); }
     .rg-antes { background:none; border:none; padding:2px 0; font:inherit; font-size:11.5px; color:var(--text-muted); text-decoration:underline; text-align:left; cursor:pointer; }
@@ -468,7 +469,8 @@
           render();
         };
       });
-      document.querySelectorAll('#rgLista tr').forEach(tr => tr.onclick = () => abrirFicha(tr.dataset.id));
+      // a linha abre a ficha; o valor da coluna "Na Receita hoje", a relação do que está em aberto
+      document.querySelectorAll('#rgLista tr').forEach(tr => tr.onclick = e => { const deb = e.target.closest('[data-ver-debitos]'); if (deb) verDebitos(deb.dataset.verDebitos, deb); else abrirFicha(tr.dataset.id); });
     }
 
     // as empresas com algo na Receita e sem caso em andamento (o primeiro cartão do funil)

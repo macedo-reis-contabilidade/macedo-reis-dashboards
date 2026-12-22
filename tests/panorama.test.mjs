@@ -141,6 +141,14 @@ ok(linha(problemas, 'das').texto === 'Guias do Simples em aberto na consulta à 
 ok(linha(problemas, 'receita').texto.startsWith('2 pontos a regularizar') && problemas.avisos.some(a => a.includes('Débito inscrito')) && !JSON.stringify(problemas.situacao).includes('DCTFWeb'), 'as pendências: o número na imagem, os títulos só no aviso');
 ok(linha(problemas, 'cert:c9').texto === 'Certificado digital vencido em 01/12/2026' && linha(problemas, 'alv:b').texto === 'Alvará dos Bombeiros: vencido em 01/11/2026' && linha(problemas, 'alv:e').estado === 'andamento', 'o vencido e o encaminhado', problemas.situacao);
 ok(problemas.passos.map(x => x.texto).join(' | ') === 'Regularizar as guias do Simples em aberto | Regularizar os pontos do relatório da Receita Federal | Renovar o certificado digital | Renovar o alvará dos Bombeiros', 'os passos, na ordem', problemas.passos);
+// quanto está em aberto (22/12/2026): da leitura do mesmo relatório, com o aviso de conferir; o de outro dia não entra
+{
+  const pend = { ...receita, pendencias: [{ orgao: 'Receita', titulo: 'Débito (SIEF)' }] }, com = d => conf({ dados: { ...dados, receita: pend, debitos: d } });
+  const lido = com({ relatorio_em: '2026-12-07', em_aberto: '18908.23', sem_valor: 0 }), comDivida = com({ relatorio_em: '2026-12-07', em_aberto: '18908.23', sem_valor: 2 });
+  ok(linha(lido, 'receita').texto === '1 ponto a regularizar na Receita Federal ou na Procuradoria (PGFN), com R$ 18.908 em aberto, pelo relatório de 07/12/2026' && lido.avisos.some(a => a.startsWith('O valor em aberto na Receita é o do relatório de 07/12/2026')), 'o valor em aberto na linha da Receita, com o aviso', linha(lido, 'receita'));
+  ok(linha(comDivida, 'receita').texto === '1 ponto a regularizar na Receita Federal ou na Procuradoria (PGFN), com R$ 18.908 em aberto, fora o que o relatório traz sem valor, pelo relatório de 07/12/2026', 'com a dívida ativa, que vem sem valor, a frase diz que o número não é tudo', linha(comDivida, 'receita'));
+  ok([null, { relatorio_em: '2026-11-05', em_aberto: '500' }, { relatorio_em: '2026-12-07', em_aberto: '0.00' }].every(d => { const q = com(d); return linha(q, 'receita').texto === '1 ponto a regularizar na Receita Federal ou na Procuradoria (PGFN), pelo relatório de 07/12/2026' && !q.avisos.some(a => a.includes('O valor em aberto')); }), 'sem a leitura, de outro dia ou zerado: a linha sem o valor');
+}
 // a regra do vigia: sem débito no relatório, o mês que venceu antes dele foi pago depois ou está num parcelamento
 const semAgosto = { pgdas: pgdas.map(x => (x.competencia === '2026-08' ? { ...x, das_pago: false } : x)), guias: guias.filter(g => g.numero_documento !== 'D2026-08') };
 const parcelado = conf({ dados: { ...dados, ...semAgosto, receita: { ...receita, pendencias: [{ orgao: 'Receita', titulo: 'Omissão de DCTFWeb' }] } } });
@@ -280,7 +288,7 @@ console.log('A leitura (lerPanorama), com um banco de mentira:');
     const q = t => {
       const o = { t, eq: null };
       pedidos.push(o);
-      const c = { select: cols => { o.cols = cols; return c; }, eq: (k, v) => { o.eq = k + '=' + v; return c; }, order: () => c, limit: n => { o.limite = n; return c; }, range: (de, ate) => { o.range = [de, ate]; return c; },
+      const c = { select: cols => { o.cols = cols; return c; }, eq: (k, v) => { o.eq = o.eq || k + '=' + v; return c; }, order: () => c, limit: n => { o.limite = n; return c; }, range: (de, ate) => { o.range = [de, ate]; return c; },
         then: (ok, nao) => (falha[t] === 'rejeita' ? Promise.reject(new Error('rede')) : Promise.resolve(falha[t] ? { data: null, error: { message: 'x' } } : { data: (tabelas[t] || []).slice(...(o.range ? [o.range[0], o.range[1] + 1] : [])), error: null })).then(ok, nao) };
       return c;
     };

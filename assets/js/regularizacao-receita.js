@@ -239,11 +239,15 @@ function celulaDoValor(s) {
     + (notas.length ? '<small class="rg-nota-linha">' + notas.join('; ') + '</small>' : '') + '</td>';
 }
 
-/** O que a Receita mostra hoje, na linha de um caso: as pendências do relatório, o DAS em aberto, ou "sem pendências". */
+/** O que a Receita mostra hoje, na linha de um caso: quanto está em aberto (o botão abre débito por débito), o caso que
+ *  diz parcelado ou regularizado com o que era dele ainda em aberto (o aviso do vigia), as pendências do relatório, o DAS
+ *  em aberto, ou "sem pendências". */
 export function chipsDaReceita(s) {
   if (!s || (!s.lida && !s.das.length)) return '<span title="A ponte da Receita ainda não leu o relatório desta empresa">—</span>';
   const dia = s.em ? dataBR(s.em) : '', velho = s.velho ? ' (o relatório tem mais de ' + DIAS_DO_RELATORIO + ' dias)' : '';
-  const out = [];
+  const out = [], v = s.valor, segue = s.avisos.find(a => a && a.regra === 'receita_caso_aberto');
+  if (v && v.emAberto && s.empresa && s.empresa.id) out.push('<button type="button" class="rg-valor rg-no-caso" data-ver-debitos="' + esc(s.empresa.id) + '" title="' + esc('Em aberto na Receita Federal em ' + dataBR(v.em) + ', com multa e juros: ver débito por débito') + '">' + esc(reais(v.emAberto)) + '</button>');
+  if (segue) out.push(chip('u', 'o do caso segue em aberto', segue.titulo));
   if (s.pendencias.length) out.push(chip('p', plural(s.pendencias.length, 'pendência', 'pendências'), 'Relatório de situação fiscal de ' + dia + velho + ': ' + oQueDiz(s)));
   if (s.das.length) out.push(chip('p', 'DAS: ' + plural(s.das.length, 'mês', 'meses'), doDas(s)));
   if (!out.length) out.push(s.velho || s.naoLido ? chip('n', 'relatório a conferir', 'Sem pendências no relatório de ' + dia + velho + (s.naoLido ? '; o PDF mais novo a ponte não conseguiu ler' : ''))
@@ -302,7 +306,7 @@ export function escolhaDasLinhas(s) {
 // ---------------------------------------------------------------------
 // A leitura
 // ---------------------------------------------------------------------
-const REGRAS_DO_VIGIA = ['receita_pendencia', 'receita_pendencia_dp', 'receita_das_nao_pago'];
+const REGRAS_DO_VIGIA = ['receita_pendencia', 'receita_pendencia_dp', 'receita_das_nao_pago', 'receita_caso_aberto'];
 const DIAS_DOS_VALORES = 100;   // os últimos três relatórios: o mais novo é o que vale
 const COLS_DEBITOS = 'cliente_id, relatorio_em, situacao, em_aberto, vencidos, parcelas, a_vencer, sem_valor, sobras, inteiro';
 const COLS_RECEITA = 'cliente_id, pendencias, situacao_fiscal_em, situacao_fiscal_pdf_em, situacao_fiscal_pdf_url, pgdas_em, pagamentos_ate';

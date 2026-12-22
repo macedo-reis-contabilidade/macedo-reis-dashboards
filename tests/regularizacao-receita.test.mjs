@@ -170,6 +170,13 @@ console.log('O que a tela mostra:');
   chk('a não lida: o traço', chipsDaReceita(sit('a', 'A', null)).includes('>—<') && chipsDaReceita(undefined).includes('>—<'));
   const das = sit('a', 'A', REC([SIEF]), { pgdas: [MES('2026-08')] });
   chk('com o DAS: "DAS: 1 mês" e o mês no título', chipsDaReceita(das).includes('DAS: 1 mês') && chipsDaReceita(das).includes('DAS em aberto: 08/2026'), chipsDaReceita(das));
+  {
+    const VC = { gravidade: 'alta', regra: 'receita_caso_aberto', titulo: 'Caso parcelado, e a Receita ainda mostra R$ 1.200,50 em aberto' };
+    const h = chipsDaReceita(sit('a', 'A', REC([SIEF]), { debitos: [LIDO()], avisos: [VC] }));
+    chk('na linha do caso: o valor em aberto é o botão da relação, e o caso que segue em aberto diz o porquê', /<button type="button" class="rg-valor rg-no-caso" data-ver-debitos="a"[^>]*>R\$ 1\.500,50<\/button>/.test(h.replace(/\u00a0/g, ' ')) && h.includes('o do caso segue em aberto') && h.includes('title="' + VC.titulo), h);
+    const zero = chipsDaReceita(sit('a', 'A', REC([SIEF]), { debitos: [LIDO({ em_aberto: '0', sem_valor: 1 })] }));
+    chk('sem valor em aberto, ou sem a leitura: sem o botão', !zero.includes('data-ver-debitos') && !chipsDaReceita(das).includes('data-ver-debitos') && !zero.includes('segue em aberto'), zero);
+  }
   chk('a linha: o link da ficha, o PDF em aba nova e o Abrir caso', (() => { const h = linhaSemCaso({ ...das, antes: null }); return h.includes('clientes/editar.html?id=a') && h.includes('href="' + PDF + '" target="_blank" rel="noopener noreferrer"') && h.includes('data-abrir-caso="a"') && !h.includes('já teve caso'); })());
   chk('a que já teve caso diz qual, com o botão que o abre', (() => { const h = linhaSemCaso({ ...das, antes: { id: 'c2', status: 'sem_acordo', campanha: 'Exclusão' } }, st => (st === 'sem_acordo' ? 'Sem acordo' : '')); return h.includes('já teve caso: Sem acordo (Exclusão)') && h.includes('data-ver-caso="c2"'); })());
   chk('a faixa da ficha: o relatório, o DAS e os dois links', (() => { const h = faixaDaFicha(das); return h.includes('pelo relatório de 08/12/2026') && h.includes('1 pendência (Receita, Débito (SIEF))') && h.includes('DAS em aberto: 08/2026') && h.includes('integracao-receita.html?empresa=a') && !h.includes('fiTrazer'); })(), faixaDaFicha(das));
