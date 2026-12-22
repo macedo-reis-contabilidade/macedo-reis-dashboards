@@ -209,7 +209,7 @@ def main():
         p.keyboard.press('Escape')
         ok(espera(p, FECHADA), 'o Esc fecha')
         ok(p.evaluate("() => document.activeElement && document.activeElement.id") == 'btnPanorama', 'o foco volta pro botão')
-        p.click('#btnPanorama'); espera(p, PRONTAS, 20000, [5, None])
+        p.click('#btnPanorama'); espera(p, ABERTA); espera(p, PRONTAS, 20000, [5, None])   # a de antes fica desenhada até a janela abrir de novo
         ok(p.input_value('#panEmpresa') == 'Empresa do Panorama' and p.input_value('#panCliente') == '' and not p.evaluate("() => document.getElementById('panOpcoes').open"), 'aberta de novo, do começo')
         p.close()
 
