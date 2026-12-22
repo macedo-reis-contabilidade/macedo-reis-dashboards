@@ -174,6 +174,7 @@
     @media (min-width:1240px) and (max-width:1340px) { .ag-painel #btnNovaAv { padding:0 11px; gap:0; font-size:0; } }
     @media (min-width:1240px) and (max-width:1560px) { .ag-painel .ag-toolbar:has(.ag-busca .input:not(:placeholder-shown)) #btnNovaAv { display:none; } }
     .ag-toolbar .btn svg, .ag-foco-acoes .btn svg, .ag-zerado .btn svg { width:16px; height:16px; flex:none; }
+    .ag-lote-prova .btn svg { width:14px; height:14px; flex:none; }
 
     /* ---------- o dia: a lista e o "Seu dia" ---------- */
     .ag-dia-layout { display:grid; grid-template-columns:minmax(0,1fr); }
@@ -1915,7 +1916,7 @@
         + `<div class="ag-acoes"><button type="button" class="ag-ico" data-lote-adiar="${id}" aria-label="${escA(rotuloAdiar() + ': ' + (n === 1 ? 'a que falta' : 'as ' + n + ' que faltam') + ' de ' + tit)}" title="${escA(rotuloAdiar())}">${IC.adiar}</button></div>`
         + `<div class="ag-card-meta">${chip(u.rep.setor)}${pessoasDoLote(u.abertas)}</div></div>`
         + `<div class="ag-lote-itens" id="${id}-itens"${aberto ? '' : ' hidden'}>${irDoGrupo(u, 'ag-lote-ir')}${barra}${vis.map(t => itemDoLote(u, t)).join('')}`
-        + (n > vis.length ? `<button type="button" class="ag-mais" data-lote-mais="${id}">Mostrar as outras ${n - vis.length}</button>` : '') + '</div></div>';
+        + (n > vis.length ? `<button type="button" class="ag-mais" data-lote-mais="${id}">${n - vis.length === 1 ? 'Mostrar a outra' : 'Mostrar as outras ' + (n - vis.length)}</button>` : '') + '</div></div>';
     }
 
     // ---- "Comece por aqui" ----
@@ -1926,7 +1927,7 @@
       return `<div class="ag-ck-lista"><div class="ag-ck-topo">${segmentos(feitos, itens.length)}<span class="ag-ck-n">${esc(rotuloDoProgresso(t.descricao))}</span></div>`
         + `<div class="ag-subgrade">${vis.map(i => `<button type="button" class="ag-sub${i.feito ? ' on' : ''}" data-item="${i.linha}" data-tarefa="${escA(t.id)}" aria-pressed="${i.feito}">`
           + `<span class="ag-ck ag-ck-s${i.feito ? ' on' : ''}">${IC.check}</span><span class="ag-sub-t">${esc(i.texto)}</span></button>`).join('')}`
-        + (itens.length > vis.length ? `<button type="button" class="ag-mais" data-lista-mais="${escA(t.id)}">Mostrar os outros ${itens.length - vis.length}</button>` : '') + '</div></div>';
+        + (itens.length > vis.length ? `<button type="button" class="ag-mais" data-lista-mais="${escA(t.id)}">${itens.length - vis.length === 1 ? 'Mostrar o outro' : 'Mostrar os outros ' + (itens.length - vis.length)}</button>` : '') + '</div></div>';
     }
     function secaoFoco(u){
       const p = prioDe(u.rep);
@@ -1965,7 +1966,7 @@
         + irDoGrupo(u, 'ag-foco-ir')
         + `<div class="ag-ck-lista"><div class="ag-ck-topo">${segmentos(feitos, total)}<span class="ag-ck-n">${feitos} de ${total}</span></div>`
         + `<div class="ag-subgrade">${vis.map(t => itemDoLote(u, t, { compacta: true })).join('')}`
-        + (n > vis.length ? `<button type="button" class="ag-mais" data-lote-mais="${id}">Mostrar as outras ${n - vis.length}</button>` : '') + '</div></div>'
+        + (n > vis.length ? `<button type="button" class="ag-mais" data-lote-mais="${id}">${n - vis.length === 1 ? 'Mostrar a outra' : 'Mostrar as outras ' + (n - vis.length)}</button>` : '') + '</div></div>'
         + `<div class="ag-foco-acoes"><button type="button" class="btn btn-primary" data-lote-concluir="${id}">${IC.check}${n === 1 ? 'Concluir a que falta' : 'Concluir as ' + n}</button>`
         + (pv && !pv.todas ? `<button type="button" class="btn btn-ghost" data-lote-provadas="${id}">${IC.check}${esc(pv.acao)}</button>` : '')
         + `<button type="button" class="btn btn-ghost" data-lote-adiar="${id}">${IC.adiar}${esc(rotuloAdiar())}</button></div></div></article></section>`;
