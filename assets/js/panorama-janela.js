@@ -10,6 +10,7 @@ import { TITULO, FONTES, panorama, mensagemDoPanorama, nomeDoArquivo, nomeDoPdf,
 import { imagensDoPanorama } from './panorama-imagem.js';
 import { criarJanelaWhats, ROTULO, esc, carregarJsPdf, pdfDeImagens } from './janela-whats.js';
 import { semRejeitar } from './leitura-falha.js';
+import { carregarDasDe } from './das-aberto.js';   // o DAS em aberto, uma regra só no banco (22/12/2026)
 
 const $ = id => document.getElementById(id);
 const CAMPO = 'display:flex; flex-direction:column; gap:4px; min-width:0;';
@@ -29,12 +30,12 @@ const LEITURAS = {
   contabilMeses: 'competencia, situacao, feita_em',
   emitidas: 'id, descricao, status, executado_em, criado_em'
 };
-/** O que o sistema tem da empresa pro panorama: { mensal, pgdas, guias, receita, certificados, alvaras, carteira, contabil,
+/** O que o sistema tem da empresa pro panorama: { mensal, pgdas, guias, das, receita, certificados, alvaras, carteira, contabil,
  *  emitidas, falhas }. A leitura que falha entra em `falhas` (os ids de FONTES): vira aviso e a parte dela fica de fora, nunca zero
  *  (a regra 2f). */
 export async function lerPanorama(supabase, clienteId) {
   const da = (tabela, cols) => supabase.from(tabela).select(cols).eq('cliente_id', clienteId);
-  const [mensal, pgdas, guias, receita, certificados, alvaras, carteira, contabil, contabilMeses, emitidas, debitos] = await Promise.all([
+  const [mensal, pgdas, guias, receita, certificados, alvaras, carteira, contabil, contabilMeses, emitidas, debitos, das] = await Promise.all([
     semRejeitar(da('dominio_mensal', LEITURAS.dominio).order('competencia', { ascending: false }).order('codigo').limit(300)),
     semRejeitar(da('receita_pgdas', LEITURAS.pgdas).order('competencia', { ascending: false }).limit(60)),
     semRejeitar(supabase.todasLinhas(() => da('receita_pagamentos', LEITURAS.guias).order('arrecadado_em', { ascending: false }).order('numero_documento'))),
@@ -47,13 +48,15 @@ export async function lerPanorama(supabase, clienteId) {
     // as notas que o escritório emite pela empresa: a fila dos faturáveis
     semRejeitar(supabase.todasLinhas(() => da('faturaveis', LEITURAS.emitidas).order('executado_em').order('id'))),
     // quanto está em aberto na Receita, da leitura do relatório de situação fiscal (22/12/2026)
-    semRejeitar(da('receita_debitos', LEITURAS.debitos).eq('situacao', 'ok').order('relatorio_em', { ascending: false }).limit(1))
+    semRejeitar(da('receita_debitos', LEITURAS.debitos).eq('situacao', 'ok').order('relatorio_em', { ascending: false }).limit(1)),
+    carregarDasDe(supabase, clienteId).catch(() => null)
   ]);
   const falhas = [], linhas = (id, r) => { if (!r || r.error) { if (!falhas.includes(id)) falhas.push(id); return []; } return r.data || []; };
   const controle = linhas('contabil', contabil)[0] || null, meses = linhas('contabil', contabilMeses);
+  if (!das) falhas.push('das');
   return {
     mensal: linhas('dominio', mensal), pgdas: linhas('pgdas', pgdas), guias: linhas('guias', guias), receita: linhas('receita', receita)[0] || null,
-    debitos: linhas('receita', debitos)[0] || null,
+    debitos: linhas('receita', debitos)[0] || null, das,
     certificados: linhas('certificados', certificados), alvaras: linhas('alvaras', alvaras),
     carteira: linhas('carteira', carteira)[0] || null, contabil: controle && !falhas.includes('contabil') ? { ...controle, meses } : null, emitidas: linhas('emitidas', emitidas), falhas
   };

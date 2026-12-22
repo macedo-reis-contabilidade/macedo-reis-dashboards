@@ -258,7 +258,13 @@ const storageFalso = { from: pasta => ({
   },
   async remove(caminhos) { caminhos.forEach(c => delete ARQUIVOS()[pasta + '/' + c]); console.log('MOCK REMOVE', pasta, caminhos.length); return { data: [], error: null }; }
 }) };
-// rpc: quem responde é o teste, por window.__mockRpc(nome, args) (o admissoes.py usa pro link público); sem ele, lista vazia
+// rpc: quem responde é o teste, por window.__mockRpc(nome, args) (o admissoes.py usa pro link público); sem ele, lista vazia —
+// fora a das_em_aberto (22/12/2026), que só lê e quase toda tela da Receita chama: as linhas dela ficam no
+// window.__mockDb.das_em_aberto, as da empresa pedida (p_cliente) ou todas, com a falha do window.__mockErroTabela
+const lerFuncao = (nome, args) => {
+  const erro = window.__mockErroTabela && window.__mockErroTabela[nome];
+  return responder(erro ? { data: null, error: { message: String(erro) } } : { data: structuredClone((DATA[nome] || []).filter(l => !args.p_cliente || l.cliente_id === args.p_cliente)), error: null });
+};
 // quem está logado: o Samuel (sócio); o teste troca por window.__mockEmail (o precificacao-carteira.py entra como a Thalia)
 const EMAIL = () => (typeof window !== 'undefined' && window.__mockEmail) || 'financeiro@macedoereis.com.br';
 // a sessão de verdade, só no teste que liga (o trocar-senha.py): sessionStorage "mock_auth" = { logado, email, meta, senhas,
@@ -304,7 +310,7 @@ const authFalso = {
   }
 };
 export const supabase = { from: q, auth: authFalso,
-  rpc: async (nome, args) => (typeof window.__mockRpc === 'function' ? window.__mockRpc(nome, args || {}) : { data: [], error:null }) };
+  rpc: async (nome, args) => (typeof window.__mockRpc === 'function' ? window.__mockRpc(nome, args || {}) : nome === 'das_em_aberto' ? lerFuncao(nome, args || {}) : { data: [], error:null }) };
 // o filtro de quem chama (q => q.in('status', …)) só vale com window.__mockFiltrarClientes = true (tests/harness/
 // obrigacoes-transicao.py, 18/11/2026): os outros testes semeiam empresas sem status nem tipo e contam com todas
 supabase.todosClientes = async (cols, filtro) => {

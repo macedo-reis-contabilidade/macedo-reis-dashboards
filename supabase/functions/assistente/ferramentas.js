@@ -52,7 +52,8 @@ import { ROTULO_SETOR, ROTULO_RELEVANCIA } from '../../../assets/js/noticias.js'
 import { pastaDaUrl, filtrarArquivos } from './drive.js';
 import { comparativoDaEmpresa, resumoDoResultado } from './comparativo.js';
 import { COLUNAS_DOS_BOLETOS, linhaDoBoleto, textoDaEmpresa, textoDoMes, textoDeQuemDeve, RESSALVA } from './pagamentos.js';
-import { textoDosDebitos } from './debitos.js';
+import { textoDosDebitos, textoDoDas, dasNaLinha } from './debitos.js';
+import { lerDas, SEM_DAS } from '../../../assets/js/das-aberto.js';
 import { resumoDaEmpresa, textoDasFaixas, rotuloMes, textoDeMeses, textoDaPendencia, andamentoDaEmpresa, encerramentoDaEmpresa, textoDoAndamento,
   mesesQueDiscordam, mapaDosMeses, dominioPorMes, folhaCalculada, causaDaReceita } from '../../../assets/js/contabil-controle.js';
 import { conferirMes, totalDoBoleto, mesDoBoleto, mesSeguinte, mesBR, centavos, extrasDeFora, somaExtras } from '../../../assets/js/boletos-conta-azul.js';
@@ -171,10 +172,10 @@ export const TABELAS = {
       pendencias: 'lista [{orgao, titulo}] do relatório de situação fiscal · vazia = sem pendência · vazio = nunca consultada', situacao_fiscal_em: 'o dia do relatório de situação fiscal',
       pgdas_em: 'a última consulta do PGDAS desta empresa' } },
   receita_pgdas: { rotulo: 'o PGDAS das empresas segundo a Receita',
-    desc: 'O PGDAS de cada empresa do Simples por mês, segundo a Receita (pela ponte): quando a declaração foi transmitida, se o DAS foi pago e, lido da declaração, a receita do mês e a dos 12 meses anteriores (o RBT12, que é o faturamento usado na revisão do honorário). Mês sem linha = não aparece na Receita (ou ainda não consultado: veja receita_empresas.pgdas_em).',
+    desc: 'O PGDAS de cada empresa do Simples por mês, segundo a Receita (pela ponte): quando a declaração foi transmitida, se o DAS aparecia pago na consulta e, lido da declaração, a receita do mês e a dos 12 meses anteriores (o RBT12, que é o faturamento usado na revisão do honorário). Mês sem linha = não aparece na Receita (ou ainda não consultado: veja receita_empresas.pgdas_em).',
     cols: ['cliente_id', 'competencia', 'transmitida_em', 'das_pago', 'receita_mes', 'receita_12_meses', 'consultado_em', 'faturamento_em'],
     padrao: ['cliente_id', 'competencia', 'transmitida_em', 'das_pago', 'receita_mes', 'receita_12_meses'],
-    notas: { competencia: 'AAAA-MM, o mês da declaração (o período de apuração)', das_pago: 'true pago · false não pago · vazio = sem DAS do mês',
+    notas: { competencia: 'AAAA-MM, o mês da declaração (o período de apuração)', das_pago: 'o que a Receita mostrava no dia da consulta, e engana: true pode ter sido pago só em parte · false pode estar num parcelamento ou na PGFN · vazio = sem DAS do mês. Os meses em aberto, com o valor: a linha DAS do ver_empresa ou os avisos do vigia da regra receita_das_nao_pago',
       receita_12_meses: 'a receita bruta dos 12 meses anteriores ao mês (RBT12), da declaração', receita_mes: 'a receita bruta do mês, da declaração' } },
   // as guias pagas (19/11/2026, a ponte 0.4.1): o PAGTOWEB do Integra, todo dia 25
   receita_pagamentos: { rotulo: 'as guias pagas na Receita', pk: 'cliente_id,numero_documento',
@@ -1078,7 +1079,7 @@ export function criarFerramentas({ banco, contexto = {}, usuario = {}, hoje, ago
     const id = a.id;
     const q = (caminho, op) => ler(caminho, op).then(r => r, err => ({ erro: (err && err.message) || 'erro' }));
     const desde30 = inicioBR(maisDias(hoje, -30));
-    const [cad, cart, soc, cont, serv, cobC, cobM, tar, rec, obr, alv, cert, adm, res, rt, reu, trE, reg, prec, fat, dre, fr, vig, nots, rev, rcE, rcP, rcM, rcD, cmp, dmE, dmM, ctE, ctM, ctP, dmA, dmZ] = await Promise.all([
+    const [cad, cart, soc, cont, serv, cobC, cobM, tar, rec, obr, alv, cert, adm, res, rt, reu, trE, reg, prec, fat, dre, fr, vig, nots, rev, rcE, rcP, rcM, rcD, rcA, cmp, dmE, dmM, ctE, ctM, ctP, dmA, dmZ] = await Promise.all([
       q('clientes?select=' + TABELAS.clientes.cols.join(',') + '&id=eq.' + id),
       q('carteira_info?select=entrada,saida,motivo_saida,segmento,sistemas,contab_digital,contato,ramo,observacao,inadimplente_desde&cliente_id=eq.' + id),
       q('socios?select=nome,qualificacao,participacao_percentual,eh_administrador,telefone,email&cliente_id=eq.' + id + '&order=participacao_percentual.desc.nullslast'),
@@ -1114,6 +1115,9 @@ export function criarFerramentas({ banco, contexto = {}, usuario = {}, hoje, ago
       q('receita_mensagens?select=assunto,enviada_em,origem,lida&cliente_id=eq.' + id + '&order=enviada_em.desc.nullslast,recebida_em.desc&limit=5'),
       // quanto ela deve na Receita, da leitura do relatório mais novo (só a lista dos débitos da coluna dados)
       q('receita_debitos?select=relatorio_em,em_aberto,parcelas,sem_valor,debitos:dados-%3Edebitos&situacao=eq.ok&cliente_id=eq.' + id + '&order=relatorio_em.desc&limit=1'),
+      // os meses do DAS em aberto, pela regra única do banco (a mesma do vigia e das telas): sem a leitura, fica o do PGDAS
+      typeof banco.chamar === 'function' ? banco.chamar('das_em_aberto', { p_cliente: id }).then(r => ({ linhas: Array.isArray(r) ? r : [] }), err => ({ erro: (err && err.message) || 'erro' }))
+        : Promise.resolve({ erro: 'sem a leitura de funções' }),
       // o comparativo tributário: o estudo gravado (só o resumo; o porquê e o "e se", pela ferramenta comparativo)
       q('comparativos?select=resultado,atualizado_em,atualizado_por&cliente_id=eq.' + id + '&order=atualizado_em.desc&limit=1'),
       // o Domínio pela ponte (02/11/2026): a folha, as notas e os lançamentos dos últimos 6 meses
@@ -1192,8 +1196,11 @@ export function criarFerramentas({ banco, contexto = {}, usuario = {}, hoje, ago
       if (pend) pedacos.push('situação fiscal de ' + dataBR(r.situacao_fiscal_em) + ': ' + (pend.length ? pend.map(x => (x.orgao || 'Receita') + ', ' + x.titulo).join(' · ') : 'sem pendência'));
       const deve = rcD.erro ? '' : textoDosDebitos(rcD.linhas[0], { brl, dataBR });
       if (deve) pedacos.push(deve);
+      const das = rcA.erro ? null : lerDas(rcA.linhas[0]) || SEM_DAS;
+      const doDas = rcP.linhas.length || (das && das !== SEM_DAS) ? textoDoDas(das, { dataBR }) : '';
+      if (doDas) pedacos.push(doDas);
       if (rcP.linhas.length) pedacos.push('PGDAS: ' + rcP.linhas.map(p => p.competencia + (p.transmitida_em ? ' transmitido em ' + diaDoMomento(p.transmitida_em) : ' sem transmissão')
-        + (p.das_pago === true ? ', DAS pago' : p.das_pago === false ? ', DAS NÃO pago' : '') + (fin(p.receita_12_meses) ? ', receita do mês ' + brl(p.receita_mes) + ' e dos 12 meses ' + brl(p.receita_12_meses) : '')).join(' · '));
+        + dasNaLinha(das, p.competencia, p.das_pago, hoje) + (fin(p.receita_12_meses) ? ', receita do mês ' + brl(p.receita_mes) + ' e dos 12 meses ' + brl(p.receita_12_meses) : '')).join(' · '));
       if (rcM.linhas.length) pedacos.push('Caixa Postal: ' + rcM.linhas.map(m => valorCurto(m.assunto, 90) + (m.enviada_em ? ' (' + dataBR(m.enviada_em) + ')' : '') + (m.origem && m.origem !== 'Receita' ? ' [' + m.origem + ']' : '') + (m.lida ? '' : ', não lida')).join(' · '));
       partes.push('Receita (pela ponte do Integra Contador, só consulta): ' + (pedacos.join(' | ') || 'consultada, sem dado') + (r.pgdas_em ? ' — PGDAS consultado em ' + diaDoMomento(r.pgdas_em) : ''));
     }

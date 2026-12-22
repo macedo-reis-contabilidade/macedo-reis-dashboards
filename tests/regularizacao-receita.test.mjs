@@ -1,8 +1,9 @@
 // As pendências da Receita nas Regularizações (assets/js/regularizacao-receita.js, 22/12/2026): node tests/regularizacao-receita.test.mjs
-import { CASO_ABERTO, partesDoTitulo, familiaDe, mesesPorAno, dasLidoAte, dasEmAberto, situacaoDaEmpresa, resumoDasPendencias, casoDaEmpresa, semCasoAberto,
+import { CASO_ABERTO, partesDoTitulo, familiaDe, situacaoDaEmpresa, resumoDasPendencias, casoDaEmpresa, semCasoAberto,
   numerosDaLista, acharNaLista, linhasDoCaso, linhasMarcadas, linhasComValor, valorDaEmpresa, chipsDaReceita, linhaSemCaso, faixaDaFicha, escolhaDasLinhas,
   carregarSituacoes, carregarDebitos } from '../assets/js/regularizacao-receita.js';
 import { fraseDoValor } from '../assets/js/receita-ficha.js';
+import { lerDas } from '../assets/js/das-aberto.js';
 import { lerSituacao } from '../assets/js/situacao-pdf.js';
 import { readFileSync } from 'node:fs';
 
@@ -15,9 +16,10 @@ const SIEF = P('Pendência - Débito (SIEF)'), PARCSN = P('Pendência - Parcelam
   SISPAR = P('Pendência - Parcelamento (SISPAR)', 'PGFN'), GFIP = P('Pendência - Omissão de GFIP'), ECF = P('Omissão de ECF'), WEB = P('Pendência - Omissão de DCTFWeb*'),
   AGUIA = P('Pendência - Divergência GFIP x GPS (AGUIA)'), CAD = P('Pendência - Irregularidade Cadastral');
 const PDF = 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOp/view';
-const REC = (pendencias, mais = {}) => ({ cliente_id: 'x', pendencias, situacao_fiscal_em: '2026-12-08', situacao_fiscal_pdf_em: '2026-12-08', situacao_fiscal_pdf_url: PDF,
-  pgdas_em: '2026-11-24T20:04:35+00:00', pagamentos_ate: '2026-11-24', ...mais });
-const MES = (competencia, mais = {}) => ({ cliente_id: 'x', competencia, transmitida_em: '2026-01-10', das_pago: false, ...mais });
+const REC = (pendencias, mais = {}) => ({ cliente_id: 'x', pendencias, situacao_fiscal_em: '2026-12-08', situacao_fiscal_pdf_em: '2026-12-08', situacao_fiscal_pdf_url: PDF, ...mais });
+// o DAS em aberto, como a função das_em_aberto do banco devolve (a regra dela é conferida lá; como se lê, em das-aberto.test.mjs)
+const LINHA = (meses, mais = {}) => ({ cliente_id: 'x', relatorio_em: '2026-12-08', abertos: meses.map(c => ({ c, v: 100, venc: null, parte: false })), fora: [], esperando: [], pagos_depois: [], ...mais });
+const DAS = (...meses) => lerDas(LINHA(meses));
 const EMP = (id, nome, mais = {}) => ({ id, nome, regime: 'Simples Nacional', busca: nome.toLowerCase(), ...mais });
 const sit = (id, nome, receita, mais = {}) => situacaoDaEmpresa({ empresa: EMP(id, nome), receita, ...mais }, HOJE);
 
@@ -30,38 +32,6 @@ chk('a sem o "Pendência" na frente', partesDoTitulo(ECF.titulo).titulo === 'Omi
   const fam = [[SIEF, 'debito'], [PARCSN, 'parc_simples'], [SIEFPAR, 'parc_receita'], [PROC, 'processo'], [SIDA, 'divida'], [DIVIDA, 'divida'], [SISPAR, 'parc_pgfn'],
     [GFIP, 'declaracao'], [ECF, 'declaracao'], [WEB, 'declaracao'], [AGUIA, 'divergencia'], [CAD, 'cadastro'], [P('Coisa nova (XPTO)'), 'outra'], [null, 'outra']];
   chk('as ' + fam.length + ' famílias', fam.every(([p, f]) => familiaDe(p).chave === f), fam.filter(([p, f]) => familiaDe(p).chave !== f).map(([p]) => p));
-}
-
-console.log('Os meses, como a equipe escreve:');
-{
-  const ms = (a, de, ate) => Array.from({ length: ate - de + 1 }, (_, i) => a + '-' + String(de + i).padStart(2, '0'));
-  chk('a faixa que passa de um ano pro outro', mesesPorAno([...ms(2025, 4, 12), ...ms(2026, 1, 8)]) === '04 a 12/2025; 01 a 08/2026', mesesPorAno([...ms(2025, 4, 12), ...ms(2026, 1, 8)]));
-  chk('a faixa e o mês solto', mesesPorAno([...ms(2026, 1, 6), '2026-10']) === '01 a 06 e 10/2026', mesesPorAno([...ms(2026, 1, 6), '2026-10']));
-  chk('dois meses seguidos: "e", não "a"', mesesPorAno(['2026-05', '2026-04']) === '04 e 05/2026');
-  chk('faixa, mês e faixa', mesesPorAno([...ms(2026, 1, 3), '2026-05', ...ms(2026, 7, 9)]) === '01 a 03, 05 e 07 a 09/2026');
-  chk('um mês só, o repetido uma vez e o que não é mês fora', mesesPorAno(['2026-08', '2026-08', '2026-13', null]) === '08/2026');
-  chk('nenhum: vazio', mesesPorAno([]) === '' && mesesPorAno(null) === '');
-}
-
-console.log('O DAS em aberto (a regra do vigia, com a espera das guias):');
-{
-  chk('lido até: o último dia de guias', dasLidoAte(REC([])) === '2026-11-24');
-  chk('sem as guias: 10 dias antes da consulta do PGDAS', dasLidoAte(REC([], { pagamentos_ate: null })) === '2026-11-14', dasLidoAte(REC([], { pagamentos_ate: null })));
-  chk('a consulta de hoje não adianta o mês que venceu ontem', dasLidoAte(REC([], { pgdas_em: '2026-12-22T11:40:00+00:00' })) === '2026-12-12', dasLidoAte(REC([], { pgdas_em: '2026-12-22T11:40:00+00:00' })));
-  chk('sem consulta nenhuma: nada a dizer', dasLidoAte({}) === null && dasLidoAte(null) === null && dasEmAberto({ receita: {}, pgdas: [MES('2026-08')], guias: [], hoje: HOJE }).length === 0);
-  const pg = [MES('2026-08'), MES('2026-09'), MES('2026-10'), MES('2026-11')];
-  const das = (rec, mais = {}) => dasEmAberto({ receita: rec, pgdas: pg, guias: [], hoje: HOJE, ...mais });
-  // o de 11/2026 venceu em 21/12 (o dia 20 é domingo): só conta depois que as guias forem lidas
-  chk('com débito no relatório: os vencidos até a leitura das guias', das(REC([SIEF])).join() === '2026-08,2026-09,2026-10', das(REC([SIEF])));
-  chk('com as guias lidas até 24/12, o de novembro conta', dasEmAberto({ receita: REC([SIEF], { pagamentos_ate: '2026-12-24' }), pgdas: pg, guias: [], hoje: '2026-12-26' }).includes('2026-11'));
-  chk('sem débito no relatório: o que venceu antes dele não conta (pode estar num parcelamento)', das(REC([])).length === 0 && das(REC([PARCSN])).length === 0, das(REC([PARCSN])));
-  chk('o que venceu depois do relatório conta mesmo sem débito nele', das(REC([], { situacao_fiscal_em: '2026-11-03' })).join() === '2026-08,2026-09,2026-10' , das(REC([], { situacao_fiscal_em: '2026-11-03' })));
-  chk('o relatório de até 45 dias: só o vencido depois dele', dasEmAberto({ receita: REC([], { situacao_fiscal_em: '2026-11-10' }), pgdas: pg, guias: [], hoje: HOJE }).join() === '2026-10', dasEmAberto({ receita: REC([], { situacao_fiscal_em: '2026-11-10' }), pgdas: pg, guias: [], hoje: HOJE }));
-  const guia = { cliente_id: 'x', numero_documento: '1', tipo_codigo: '9', periodo_apuracao: '2026-09-01', vencimento: '2026-10-20', referencia: null, partes: [] };
-  chk('a guia paga daquele mês tira o mês', das(REC([SIEF]), { guias: [guia] }).join() === '2026-08,2026-10', das(REC([SIEF]), { guias: [guia] }));
-  const parcela = { ...guia, numero_documento: '2', periodo_apuracao: '2026-09-30', vencimento: '2026-09-30' };
-  chk('a parcela de parcelamento não paga o DAS do mês', das(REC([SIEF]), { guias: [parcela] }).length === 3);
-  chk('o mês não transmitido e o pago não entram', dasEmAberto({ receita: REC([SIEF]), pgdas: [MES('2026-08', { transmitida_em: null }), MES('2026-09', { das_pago: true })], guias: [], hoje: HOJE }).length === 0);
 }
 
 console.log('A situação da empresa:');
@@ -91,10 +61,9 @@ console.log('O caso da empresa e a lista das sem caso:');
   chk('o em andamento vale mais que o encerrado depois', casoDaEmpresa(casos, 'b').id === 'c3');
   chk('nenhum: null', casoDaEmpresa(casos, 'z') === null && casoDaEmpresa(null, 'a') === null);
   chk('as quatro situações em andamento', CASO_ABERTO.join() === 'levantamento,apresentado,aprovado_cliente,parcelado');
-  const DOIS = [MES('2026-08'), MES('2026-09')];
   const todas = [
     sit('a', 'ALFA JÁ TEVE CASO', REC([SIEF])), sit('b', 'BETA COM CASO', REC([SIEF])), sit('c', 'CÉU SEM NADA', REC([])), sit('d', 'DELTA SÓ DECLARAÇÃO', REC([GFIP])),
-    sit('e', 'ÉPSILON COM DAS', REC([SIEF]), { pgdas: DOIS }), sit('f', 'FÊNIX URGENTE', REC([PARCSN]), { avisos: [{ gravidade: 'alta', titulo: 'Receita: parcelamento rescindido' }] }),
+    sit('e', 'ÉPSILON COM DAS', REC([SIEF]), { dasAberto: DAS('2026-08', '2026-09') }), sit('f', 'FÊNIX URGENTE', REC([PARCSN]), { avisos: [{ gravidade: 'alta', titulo: 'Receita: parcelamento rescindido' }] }),
     sit('g', 'GAMA DUAS', REC([SIEF, SIDA])), sit('h', 'HERA NÃO LIDA', null),
   ];
   const l = semCasoAberto(todas, casos);
@@ -109,8 +78,7 @@ console.log('O caso da empresa e a lista das sem caso:');
 
 console.log('As linhas do caso:');
 {
-  const DOIS = [MES('2026-08'), MES('2026-09')];
-  const s = sit('e', 'E', REC([SIEF, SIDA, DIVIDA, PARCSN, SIEFPAR, SISPAR, PROC, ECF, WEB, AGUIA, CAD, SIDA]), { pgdas: DOIS });
+  const s = sit('e', 'E', REC([SIEF, SIDA, DIVIDA, PARCSN, SIEFPAR, SISPAR, PROC, ECF, WEB, AGUIA, CAD, SIDA]), { dasAberto: DAS('2026-08', '2026-09') });
   const l = linhasDoCaso(s), de = k => l.filter(x => x.chave === k);
   chk('o DAS primeiro, pelos meses', l[0].orgao === 'Simples Nacional' && l[0].descricao === 'Simples Nacional ref. 08 e 09/2026' && l[0].marcada, l[0]);
   chk('as duas inscrições na dívida ativa, a repetida uma vez', de('divida').map(x => x.orgao + '|' + x.descricao).join() === 'PGFN|Inscrições em dívida ativa da União (SIDA),PGFN|Inscrições em dívida ativa da União (Sistema DIVIDA)', de('divida'));
@@ -151,11 +119,13 @@ const LIDO = (mais = {}) => ({ cliente_id: 'x', relatorio_em: '2026-12-08', situ
 }
 {
   const F = JSON.parse(readFileSync(new URL('./fixtures/receita-pdf/relatorios.json', import.meta.url), 'utf8')), dados = lerSituacao(F.simples.flat());
-  const s = sit('b', 'B', REC([SIEF], { situacao_fiscal_em: '2026-12-15' }), { pgdas: [MES('2026-03'), MES('2026-10'), MES('2026-11')] });
+  const s = sit('b', 'B', REC([SIEF], { situacao_fiscal_em: '2026-12-15' }), { dasAberto: DAS('2026-03', '2026-10', '2026-11') });
   const l = linhasComValor(dados, { ...s, das: ['2026-03', '2026-04', '2026-11'] }, '2027-01-10');
   chk('as linhas do caso vêm da leitura, com o valor de cada uma', l.some(x => x.descricao === 'Simples Nacional ref. 03 e 04/2026' && x.valor === 2530 && x.marcada) && l.some(x => x.chave === 'divida' && x.valor === null), l.map(x => x.descricao + ' ' + x.valor));
   chk('o DAS que venceu depois do relatório entra em cima, a apurar; o que já está nele, não', l[0].descricao === 'Simples Nacional ref. 11/2026' && l[0].valor === null && /depois do relatório/.test(l[0].dica) && l.filter(x => x.orgao === 'Simples Nacional' && /ref\. 03/.test(x.descricao)).length === 1, l[0]);
   chk('sem DAS a mais: só as do relatório', linhasComValor(dados, { das: ['2026-03'] }, '2026-12-22')[0].valor !== null && linhasComValor(null, s, HOJE).length === 0);
+  const pago = linhasComValor(dados, { das: ['2026-04'], dasAberto: lerDas(LINHA(['2026-04'], { pagos_depois: ['2026-03'] })) }, '2027-01-10');
+  chk('o mês pago depois do relatório sai da linha e do valor dela', pago.some(x => x.descricao === 'Simples Nacional ref. 04/2026' && x.valor > 0 && x.valor < 2530) && !pago.some(x => /ref\. 03/.test(x.descricao)), pago.map(x => x.descricao + ' ' + x.valor));
 }
 
 console.log('O que a tela mostra:');
@@ -168,8 +138,12 @@ console.log('O que a tela mostra:');
   chk('sem pendências: o verde, com o dia', /rg-mini ok/.test(chipsDaReceita(ok)) && chipsDaReceita(ok).includes('sem pendências') && chipsDaReceita(ok).includes('em 08/12'));
   chk('sem pendências num relatório velho: a conferir, nunca verde', !/rg-mini ok/.test(chipsDaReceita(sit('a', 'A', REC([], { situacao_fiscal_em: '2026-10-20', situacao_fiscal_pdf_em: '2026-10-20' })))) && chipsDaReceita(sit('a', 'A', REC([], { situacao_fiscal_em: '2026-10-20' }))).includes('relatório a conferir'));
   chk('a não lida: o traço', chipsDaReceita(sit('a', 'A', null)).includes('>—<') && chipsDaReceita(undefined).includes('>—<'));
-  const das = sit('a', 'A', REC([SIEF]), { pgdas: [MES('2026-08')] });
-  chk('com o DAS: "DAS: 1 mês" e o mês no título', chipsDaReceita(das).includes('DAS: 1 mês') && chipsDaReceita(das).includes('DAS em aberto: 08/2026'), chipsDaReceita(das));
+  const das = sit('a', 'A', REC([SIEF]), { dasAberto: DAS('2026-08') });
+  chk('com o DAS: "DAS: 1 mês", com o mês e o valor no título', chipsDaReceita(das).includes('DAS: 1 mês') && chipsDaReceita(das).replace(/\u00a0/g, ' ').includes('DAS em aberto: 08/2026, R$ 100,00'), chipsDaReceita(das));
+  {
+    const emParte = linhaSemCaso(sit('a', 'A', REC([SIEF]), { dasAberto: lerDas(LINHA([], { abertos: [{ c: '2026-01', v: 10, parte: true }, { c: '2026-02', v: 10, parte: true }] })) }));
+    chk('na lista, os meses pagos em parte dizem isso', emParte.includes('01 e 02/2026, pagos em parte') && emParte.includes('title="DAS pago em parte: 01 e 02/2026, faltam') && linhaSemCaso(das).includes('<small class="rg-nota-linha">08/2026</small>'), emParte);
+  }
   {
     const VC = { gravidade: 'alta', regra: 'receita_caso_aberto', titulo: 'Caso parcelado, e a Receita ainda mostra R$ 1.200,50 em aberto' };
     const h = chipsDaReceita(sit('a', 'A', REC([SIEF]), { debitos: [LIDO()], avisos: [VC] }));
@@ -196,12 +170,11 @@ console.log('A leitura:');
       { cliente_id: 'b', entrada: '2025-01-01', saida: '2026-12-31', clientes: { id: 'b', nome_principal: 'BETA LTDA', documento: '11222333000262', tipo_pessoa: 'PJ', regime_tributario: 'Simples Nacional' } },
       { cliente_id: 'c', entrada: '2025-01-01', saida: '2026-10-31', clientes: { id: 'c', nome_principal: 'SAIU LTDA', documento: '11222333000343', tipo_pessoa: 'PJ', regime_tributario: 'Simples Nacional' } }],
     receita_empresas: [{ ...REC([SIEF]), cliente_id: 'a' }, { ...REC([]), cliente_id: 'c' }],
-    receita_pgdas: [{ ...MES('2026-09'), cliente_id: 'a' }, { ...MES('2026-08', { das_pago: true }), cliente_id: 'a' }],
-    receita_pagamentos: [{ cliente_id: 'a', numero_documento: '7', tipo_codigo: '4', periodo_apuracao: '2026-09-01', vencimento: '2026-10-20', partes: [] }],
+    das_em_aberto: [{ ...LINHA(['2026-09']), cliente_id: 'a' }, { ...LINHA(['2026-01']), cliente_id: 'fora' }],
     vigia_achados: [{ id: 'v1', cliente_id: 'a', regra: 'receita_pendencia', titulo: 'Receita: débito', gravidade: 'alta', situacao: 'aberto' }, { id: 'v2', cliente_id: 'a', regra: 'alvara_vencendo', titulo: 'x', gravidade: 'alta', situacao: 'aberto' }],
   };
   DADOS.receita_debitos = [LIDO({ cliente_id: 'a', dados: { nome: 'novo' } }), LIDO({ cliente_id: 'a', relatorio_em: '2026-11-05', em_aberto: '1.00', dados: { nome: 'velho' } }), LIDO({ cliente_id: 'c', relatorio_em: '2026-01-05', dados: {} })];
-  const pedidos = [];
+  const pedidos = [], funcoes = [];
   const banco = (falha = null) => ({
     from(tabela) {
       let linhas = (DADOS[tabela] || []).slice();
@@ -211,17 +184,18 @@ console.log('A leitura:');
       return q;
     },
     todasLinhas(fn) { return fn(); },
+    async rpc(nome, args) { funcoes.push([nome, args]); return falha === nome ? { data: null, error: { message: 'caiu' } } : { data: DADOS[nome] || [], error: null }; },
   });
   const { carteira, por } = await carregarSituacoes(banco(), HOJE, ['c', 'z', null]);
   chk('as de hoje da carteira: a com saída à frente entra, a que saiu, não', carteira.map(s => s.empresa.id).join() === 'a,b', carteira.map(s => s.empresa.id));
   chk('a dos casos que já saiu da carteira vem pelo id', por.get('c').lida && !por.get('c').temAlgo && por.has('z') && !por.get('z').lida);
   chk('o DAS, os avisos só das regras da Receita e o urgente', por.get('a').das.join() === '2026-09' && por.get('a').avisos.length === 1 && por.get('a').urgente, por.get('a'));
-  chk('a guia que não é do DAS não conta (só as do tipo 9 são lidas)', por.get('a').das.length === 1);
+  chk('o DAS vem da função do banco, numa leitura só, e o valor de cada mês junto', JSON.stringify(funcoes) === '[["das_em_aberto",{"p_cliente":null}]]' && por.get('a').dasAberto.valor === 100 && por.get('b').das.length === 0, funcoes);
   chk('o valor do relatório mais novo; o de quase um ano atrás não conta', por.get('a').valor.emAberto === 1500.5 && por.get('c').valor === null && por.get('b').valor === null);
-  chk('nenhuma leitura pede tudo, e a lista não traz a leitura inteira de cada relatório', pedidos.length === 6 && pedidos.every(([, c]) => c && !c.includes('*') && !/\bdados\b/.test(c)), pedidos);
+  chk('nenhuma leitura pede tudo, e a lista não traz a leitura inteira de cada relatório', pedidos.length === 4 && pedidos.every(([, c]) => c && !c.includes('*') && !/\bdados\b/.test(c)), pedidos);
   const um = await carregarDebitos(banco(), 'a'); chk('a leitura inteira, de uma empresa por vez: a mais nova', um.em === '2026-12-08' && um.dados.nome === 'novo' && (await carregarDebitos(banco(), 'z')) === null, um);
   let caiu = null; try { await carregarDebitos(banco('receita_debitos'), 'a'); } catch (e) { caiu = e; } chk('e a que falha rejeita', !!caiu);
-  for (const t of ['carteira_info', 'receita_empresas', 'receita_pgdas', 'vigia_achados', 'receita_pagamentos', 'receita_debitos']) {
+  for (const t of ['carteira_info', 'receita_empresas', 'das_em_aberto', 'vigia_achados', 'receita_debitos']) {
     let deu = null; try { await carregarSituacoes(banco(t), HOJE, []); } catch (e) { deu = e; }
     chk('a leitura de ' + t + ' que falha rejeita (nunca vira "sem pendência")', !!deu);
   }

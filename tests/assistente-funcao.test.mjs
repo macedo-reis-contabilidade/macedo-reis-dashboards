@@ -1325,6 +1325,27 @@ console.log('O comparativo tributário (a mesma conta da tela, com o "e se"):');
 }
 
 {
+  // o DAS em aberto (22/12/2026): os meses e o valor saem da função do banco (a regra do vigia e das telas), nunca do "não pago"
+  // do PGDAS, e a linha de cada mês não a contradiz. Tudo inventado
+  console.log('O DAS em aberto:');
+  const PG = (competencia, das_pago) => ({ cliente_id: ID_A, competencia, transmitida_em: competencia + '-18T12:00:00Z', das_pago, receita_mes: 1000, receita_12_meses: null });
+  const extras = { receita_empresas: [{ cliente_id: ID_A, autorizacao: 'ativa', autorizacao_via: 'escritorio', pgdas_em: '2026-12-21T11:00:00Z', pendencias: [], situacao_fiscal_em: '2026-12-05' }],
+    receita_pgdas: [PG('2026-10', false), PG('2026-09', true), PG('2026-04', false), PG('2026-03', true)] };
+  const pediu = [];
+  const com = resposta => { const { banco } = bancoFalso({ extras }); banco.chamar = async (nome, args) => { pediu.push([nome, args.p_cliente]); if (resposta instanceof Error) throw resposta; return resposta; };
+    return criarFerramentas({ banco, hoje: '2026-12-22', usuario: { nome: 'Thalia', socio: false } }).ver_empresa({ empresa: ID_A }).then(t => t.split('\n').find(l => l.startsWith('Receita (')) || ''); };
+  const cheia = await com([{ cliente_id: ID_A, relatorio_em: '2026-12-05', abertos: [{ c: '2026-09', v: 80.05, venc: '2026-10-20', parte: true }, { c: '2026-10', v: 120.10, venc: '2026-11-20', parte: false }], valor: 200.15, fora: ['2026-04'], esperando: [], pagos_depois: [] }]);
+  chk('ver_empresa: o DAS em aberto pela função do banco, só desta empresa, com os meses, o valor e o dia do relatório', pediu.length === 1 && pediu[0][0] === 'das_em_aberto' && pediu[0][1] === ID_A
+    && /DAS em aberto: 09 e 10\/2026, R\$ 200,15; um deles foi pago em parte \(pelo relatório de situação fiscal de 05\/12\/2026/.test(cheia) && /não é DAS em aberto\): 04\/2026/.test(cheia), cheia);
+  chk('ver_empresa: a linha de cada mês do PGDAS diz o mesmo (o "pago" que foi em parte, o parcelado)', /2026-10 transmitido em [^,]+, DAS em aberto: R\$ 120,10/.test(cheia) && /2026-09 [^,]+, DAS pago em parte, faltam R\$ 80,05/.test(cheia)
+    && /2026-04 [^,]+, DAS fora do relatório/.test(cheia) && /2026-03 [^,]+, DAS pago/.test(cheia) && !/NÃO pago/.test(cheia), cheia);
+  const nada = await com([]);
+  chk('ver_empresa: a empresa que a função não traz não deve DAS', /DAS: nenhum mês em aberto/.test(nada), nada);
+  const caiu = await com(new Error('fora'));
+  chk('ver_empresa: a função que falha não vira "nenhum em aberto": fica o que o PGDAS mostrava', !/nenhum mês em aberto|DAS em aberto/.test(caiu) && /2026-10 [^,]+, DAS sem pagar na consulta/.test(caiu), caiu);
+  chk('o prompt: os meses do DAS em aberto nunca pelo das_pago; de várias, os avisos do vigia', /Nunca liste os meses pelo receita_pgdas\.das_pago/.test(INSTRUCOES) && /regra = receita_das_nao_pago/.test(INSTRUCOES) && /engana/.test(TABELAS.receita_pgdas.notas.das_pago));
+}
+{
   // o controle das contabilidades (04/11/2026): a lista branca e a linha do ver_empresa, com a conta da tela
   console.log('O controle das contabilidades:');
   chk('a lista branca: as três tabelas, com o que é a fazer (o mês sem linha) e o que os lançamentos do Domínio não dizem',

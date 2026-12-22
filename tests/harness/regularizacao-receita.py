@@ -8,7 +8,7 @@ Confere:
   1. a tela dos casos segue como era, com a coluna "Na Receita hoje" e o número das empresas sem caso; o prazo só conta com
      caso sem acordo;
   2. a lista das sem caso: quem entra e a ordem (a urgente primeiro, a que só tem declaração por último), os meses do DAS
-     em aberto (a guia paga sai, o mês que as guias lidas não alcançam espera), o relatório no Drive e o caso de antes;
+     em aberto (os da função das_em_aberto do banco, com o valor na dica), o relatório no Drive e o caso de antes;
   3. a busca (o nome e o que a Receita mostra), com o "Limpar a busca";
   4. o "Abrir caso": as linhas da Receita pra marcar, e o caso nasce com as marcadas ("a apurar"), os serviços de sempre e a
      data do relatório; dois cliques no Criar fazem um caso só;
@@ -49,23 +49,23 @@ EMPRESAS = [
 ]
 P = lambda titulo, orgao='Receita': {'orgao': orgao, 'titulo': titulo}
 def R(id, pend, **mais):
-    return {'cliente_id': id, 'autorizacao': 'ativa', 'pendencias': pend, 'situacao_fiscal_em': '2026-12-07', 'situacao_fiscal_pdf_em': '2026-12-07', 'situacao_fiscal_pdf_url': PDF,
-            'pgdas_em': '2026-12-22T11:45:00+00:00', 'pagamentos_ate': '2026-11-24', **mais}
+    return {'cliente_id': id, 'autorizacao': 'ativa', 'pendencias': pend, 'situacao_fiscal_em': '2026-12-07', 'situacao_fiscal_pdf_em': '2026-12-07', 'situacao_fiscal_pdf_url': PDF, **mais}
 RECEITA = [
     R('e1', [P('Pendência - Débito (SIEF)'), P('Pendência - Inscrição (SIDA)', 'PGFN'), P('Pendência - Parcelamento (PARCSN/PARCMEI)')]),
     R('e2', [P('Pendência - Débito (SIEF)')]),
     R('e3', [P('Pendência – Parcelamento (SIEFPAR)'), P('Aviso novo ' + MAU)]),
     R('e4', [P('Pendência - Débito (SIEF)')], situacao_fiscal_em='2026-11-03', situacao_fiscal_pdf_em='2026-11-03'),
-    R('e5', [P('Omissão de ECF')], pgdas_em=None),
+    R('e5', [P('Omissão de ECF')]),
     R('e6', [P('Pendência - Débito (SIEF)'), P('Pendência - Inscrição (Sistema DIVIDA)', 'PGFN')]),
     R('e7', [P('Pendência - Débito (SIEF)')]),
     R('e8', []),
     R('e9', [P('Pendência - Débito (SIEF)')]),
 ]
-M = lambda id, c: {'cliente_id': id, 'competencia': c, 'transmitida_em': '2026-01-10T12:00:00Z', 'das_pago': False, 'consultado_em': None}
-PGDAS = [M('e1', '2026-%02d' % m) for m in range(4, 12)] + [M('e2', '2026-08'), M('e2', '2026-09'), M('e6', '2026-10')]
-# a guia do DAS de 07/2026 da padaria, paga em 25/08 (o período no dia 1º e o vencimento no mês seguinte: a regra do vigia)
-GUIAS = [{'cliente_id': 'e1', 'numero_documento': 'G1', 'tipo_codigo': '9', 'periodo_apuracao': '2026-07-01', 'vencimento': '2026-08-20', 'referencia': None, 'arrecadado_em': '2026-08-25', 'partes': []}]
+# o DAS em aberto, como a função das_em_aberto do banco devolve: na padaria, o de 07 foi pago depois do relatório e o de 11
+# espera a leitura das guias; na transportadora, pago em parte
+def D(id, meses, valor=410.25, parte=False, **mais):
+    return {'cliente_id': id, 'relatorio_em': '2026-12-07', 'abertos': [{'c': c, 'v': valor, 'venc': None, 'parte': parte} for c in meses], 'fora': [], 'esperando': [], 'pagos_depois': [], **mais}
+DAS = [D('e1', ['2026-%02d' % m for m in (4, 5, 6, 8, 9, 10)], esperando=['2026-11'], pagos_depois=['2026-07']), D('e2', ['2026-08', '2026-09']), D('e6', ['2026-10'], 900, True)]
 AVISOS = [{'id': 'v1', 'cliente_id': 'e2', 'regra': 'receita_pendencia', 'titulo': 'Receita: parcelamento em atraso', 'gravidade': 'alta', 'situacao': 'aberto', 'so_socios': False, 'setor': 'fiscal', 'responsavel': 'Thalia'}]
 def C(id, cli, status, campanha='Exclusão Simples 2026', total=0, **mais):
     return {'id': id, 'cliente_id': cli, 'campanha': campanha, 'data_base': '2026-10-19', 'prazo_final': '2026-10-30', 'status': status, 'total_debitos': total, 'entrada_prevista': 0,
@@ -81,13 +81,13 @@ SEMEAR = """
     const D = %s;
     v.clientes = (v.clientes || []).concat(D.empresas);
     v.carteira_info = D.empresas.map(c => ({ cliente_id: c.id, entrada: '2025-01-01', saida: c.id === 'e9' ? '2026-06-30' : null, clientes: c }));
-    v.receita_empresas = D.receita; v.receita_pgdas = D.pgdas; v.receita_pagamentos = D.guias; v.vigia_achados = D.avisos;
+    v.receita_empresas = D.receita; v.das_em_aberto = D.das; v.vigia_achados = D.avisos;
     v.regularizacoes = D.casos; v.regularizacao_debitos = D.debitos; v.regularizacao_servicos = [];
     if (window.__debitos) v.receita_debitos = window.__debitos;
     if (window.__avisosMais) v.vigia_achados = (v.vigia_achados || []).concat(window.__avisosMais);
   } });
 })();
-""" % json.dumps({'empresas': EMPRESAS, 'receita': RECEITA, 'pgdas': PGDAS, 'guias': GUIAS, 'avisos': AVISOS, 'casos': CASOS, 'debitos': DEBITOS}, ensure_ascii=False)
+""" % json.dumps({'empresas': EMPRESAS, 'receita': RECEITA, 'das': DAS, 'avisos': AVISOS, 'casos': CASOS, 'debitos': DEBITOS}, ensure_ascii=False)
 TOUR = "(() => { const g = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return String(k).startsWith('mr_tour_') ? 'ok' : g.call(this, k); }; })()"
 
 falhas = 0
@@ -139,7 +139,8 @@ def main():
         por = {x[0].split(' ')[0]: x for x in l}
         ok('urgente' in por['CALÇADOS'][1] and 'Débito na Receita' in por['CALÇADOS'][1] and por['CALÇADOS'][3] == '2 meses 08 e 09/2026' and por['CALÇADOS'][2] == '—', f'a urgente do vigia e os meses do DAS ({por["CALÇADOS"]})')
         ok(por['PADARIA'][1] == 'Dívida ativa, parcelamento do Simples e débito na Receita' and por['PADARIA'][3] == '6 meses 04 a 06 e 08 a 10/2026',
-           f'o que a Receita mostra, o que mais pesa primeiro; o mês com a guia paga (07) e o que as guias lidas não alcançam (11) ficam de fora ({por["PADARIA"][1:4]})')
+           f'o que a Receita mostra, o que mais pesa primeiro; o mês pago depois do relatório (07) e o que espera a leitura das guias (11) ficam de fora ({por["PADARIA"][1:4]})')
+        ok((p.get_attribute('#rgListaReceita tr:nth-child(2) .rg-das', 'title') or '').replace('\xa0', ' ') == 'DAS em aberto: 04 a 06 e 08 a 10/2026, R$ 2.461,50', 'e quanto eles somam, na dica')
         ok('Declaração não entregue' in por['STUDIO'][1] and 'Não é débito' in por['STUDIO'][1] and por['STUDIO'][3] == '—', f'a que só tem declaração diz que não é débito ({por["STUDIO"][1:4]})')
         ok('já teve caso: Regularizado (Exclusão Simples 2026)' in por['OFICINA'][0] and 'mais de 45 dias' in por['OFICINA'][1], f'o caso de antes e o relatório velho ({por["OFICINA"][:2]})')
         lk = p.evaluate("() => { const a = document.querySelector('#rgListaReceita .rg-rel a'); return [a.getAttribute('href'), a.target, a.rel, a.textContent, a.getAttribute('aria-label') || a.title]; }")

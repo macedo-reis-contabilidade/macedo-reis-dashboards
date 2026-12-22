@@ -10,7 +10,8 @@
 // Teste: tests/panorama.test.mjs.
 // ============================================================================
 import { juntarMeses, folhaDoMes, encargosDoMes } from './dominio-ficha.js';
-import { ultimoMesFechado, somaMes, ehDasDoMes, mesDaApuracao, mesesSemPagamento, prazoPgdas } from './integracoes.js';
+import { ultimoMesFechado, somaMes, ehDasDoMes, mesDaApuracao, prazoPgdas } from './integracoes.js';
+import { mesesAbertos } from './das-aberto.js';
 import { fmtData, isoValida, somaDias, diasEntre } from './rescisao-datas.js';
 import { resumoDaEmpresa } from './contabil-controle.js';
 import { diaEmBrasilia } from './receita-ficha.js';
@@ -329,20 +330,24 @@ function situacaoDe({ dados, hoje, regime, uf, de, avisos }) {
       if (buracos.length) avisos.push(`Na consulta da Receita, falta a declaração do Simples de ${listaDeMeses(buracos)}: confira antes da reunião (não vai nas imagens).`);
       else por('pgdas', 'ok', `Declarações mensais do Simples entregues até ${mesExtenso(ultima)}`);
     }
-    // só o mês com o vencimento antes do último dia de guias lido: o DAS pago na véspera da consulta ainda aparece sem pagar
-    const vencidos = c => !!lidas && prazoPgdas(c) < lidas;
-    const semPagar = mesesSemPagamento(pg, dados.guias).filter(c => c <= uf && vencidos(c));
-    // o DAS que foi pra parcelamento também aparece sem pagar: o mês que venceu antes do relatório de situação fiscal só
-    // conta quando o relatório traz débito (a regra do vigia, a parte `das` da vigia_regras_receita: mudou lá, mude aqui)
-    const em = r ? dia10(r.situacao_fiscal_em) : null, recente = !!em && diasEntre(em, hoje) <= DIAS_DO_RELATORIO;
-    const comDebito = !!r && Array.isArray(r.pendencias) && r.pendencias.some(p => /débito/i.test(texto(p && p.titulo)));
-    const abertos = semPagar.filter(c => !recente || comDebito || prazoPgdas(c) >= em);
-    const pagos = entregues.filter(c => vencidos(c) && !semPagar.includes(c));
-    if (semPagar.length > abertos.length) avisos.push(`O DAS de ${listaDeMeses(semPagar.filter(c => !abertos.includes(c)))} aparece sem pagar na consulta, mas o relatório de situação fiscal não traz débito: foi pago depois ou está num parcelamento. Não vai nas imagens.`);
+  }
+  // o DAS em aberto (22/12/2026): a regra do banco, a mesma do vigia (das-aberto.js). O mês que está num parcelamento ou na
+  // PGFN não entra, e o pago só em parte é dito como é. Sem a leitura, nada sobre as guias
+  const das = dados.das || null, doRegime = regime === 'mei' ? 'do MEI' : 'do Simples';
+  if (das && ['simples', 'mei'].includes(regime)) {
+    const abertos = mesesAbertos(das), partes = das.abertos.filter(a => a.parte).map(a => a.c), depois = das.abertos.filter(a => a.v == null).map(a => a.c);
+    if (das.fora.length) avisos.push(`O DAS de ${listaDeMeses(das.fora)} aparece sem pagar na consulta, mas o relatório de situação fiscal não traz ${das.fora.length === 1 ? 'esse mês' : 'esses meses'} em aberto: está num parcelamento, na PGFN ou foi pago depois. Não vai nas imagens.`);
     if (abertos.length) {
-      por('das', 'atencao', `Guias do Simples em aberto na consulta à Receita: ${listaDeMeses(abertos)}`, { quando: 'O quanto antes', texto: 'Regularizar as guias do Simples em aberto' });
-      avisos.push(`A Receita mostra o DAS sem pagar de ${listaDeMeses(abertos)}: confira se não está num parcelamento antes de deixar a linha na imagem.`);
-    } else if (pagos.length && !semPagar.length) por('das', 'ok', `Guias do Simples pagas até ${mesExtenso(pagos[pagos.length - 1])}`);
+      por('das', 'atencao', partes.length === abertos.length ? `Guias ${doRegime} pagas em parte, com diferença em aberto: ${listaDeMeses(abertos)}` : `Guias ${doRegime} em aberto na consulta à Receita: ${listaDeMeses(abertos)}`,
+        { quando: 'O quanto antes', texto: `Regularizar as guias ${doRegime} em aberto` });
+      if (das.valor > 0) avisos.push(`O DAS em aberto é o do relatório de situação fiscal de ${fmtData(das.em)}, ${reais(das.valor)} com a multa e os juros até aquele dia: confira se o cliente não pagou depois.`);
+      if (partes.length) avisos.push(`Uma parte do DAS de ${listaDeMeses(partes)} já foi paga, e o que está em aberto é a diferença: veja se a declaração foi retificada antes de levar ao cliente.`);
+      if (depois.length) avisos.push(`O DAS de ${listaDeMeses(depois)} aparece sem pagar na consulta do PGDAS: confira se o cliente não pagou depois.`);
+    } else if (regime === 'simples' && !das.fora.length) {
+      // só o mês com o vencimento antes do último dia de guias lido: o DAS pago na véspera da consulta ainda aparece sem pagar
+      const pagos = pg.filter(p => p.transmitida_em && p.competencia <= uf && !!lidas && prazoPgdas(p.competencia) < lidas).map(p => p.competencia).sort();
+      if (pagos.length) por('das', 'ok', `Guias do Simples pagas até ${mesExtenso(pagos[pagos.length - 1])}`);
+    }
   }
   if (r && Array.isArray(r.pendencias)) {
     const em = dia10(r.situacao_fiscal_em), pdf = dia10(r.situacao_fiscal_pdf_em), n = r.pendencias.length;
@@ -452,9 +457,9 @@ export const textoDosPassos = l => (l || []).map(p => (p.quando ? p.quando + ': 
 
 // ---------- o panorama ----------
 /** As fontes que a janela lê: o nome delas no aviso da leitura que falhou. */
-export const FONTES = { dominio: 'as vendas e a folha', pgdas: 'as declarações do Simples', guias: 'as guias pagas', receita: 'a situação fiscal', certificados: 'os certificados', alvaras: 'os alvarás', carteira: 'a entrada na carteira', contabil: 'o controle da contabilidade', emitidas: 'as notas que o escritório emitiu' };
+export const FONTES = { dominio: 'as vendas e a folha', pgdas: 'as declarações do Simples', guias: 'as guias pagas', das: 'o DAS em aberto', receita: 'a situação fiscal', certificados: 'os certificados', alvaras: 'os alvarás', carteira: 'a entrada na carteira', contabil: 'o controle da contabilidade', emitidas: 'as notas que o escritório emitiu' };
 
-/** Tudo o que as imagens dizem. `dados`: { mensal, pgdas, guias, receita, debitos, certificados, alvaras, carteira, contabil, emitidas, falhas }; `periodo`: um de
+/** Tudo o que as imagens dizem. `dados`: { mensal, pgdas, guias, das, receita, debitos, certificados, alvaras, carteira, contabil, emitidas, falhas }; `periodo`: um de
  *  periodosDe; `incluir`: { <id da imagem>: false }; `linhas`: { <id da linha da situação>: false }; `passos`: o texto da
  *  caixa (null: os sugeridos). null quando não há nada pra mostrar no período. */
 export function panorama({ empresa = '', regime = null, hoje, dados = {}, periodo = null, incluir = {}, linhas = {}, passos = null } = {}) {

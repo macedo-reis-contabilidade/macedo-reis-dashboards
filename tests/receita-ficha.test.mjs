@@ -1,6 +1,7 @@
 // A Receita na ficha da empresa (assets/js/receita-ficha.js, 23/10/2026): o que a ponte da Receita consultou, em texto
 // escapado, e nada quando ela ainda não consultou. Dados inventados. Rodar com: node tests/receita-ficha.test.mjs
 import { htmlDaReceita, temDado, diaEmBrasilia, carregarReceita } from '../assets/js/receita-ficha.js';
+import { lerDas, SEM_DAS } from '../assets/js/das-aberto.js';
 
 let falhas = 0;
 const chk = (nome, cond, extra) => { if (!cond) falhas++; console.log((cond ? '  ✓ ' : '  ✗ ') + nome + (!cond && extra !== undefined ? ' → ' + JSON.stringify(extra) : '')); };
@@ -68,6 +69,20 @@ chk('endereço que não é o de um arquivo do Drive não vira link (nem aparece)
 chk('sem o PDF, a linha fica como era', texto(htmlDaReceita({ empresa: { pendencias: [], situacao_fiscal_em: '2026-11-03' } })).includes('(relatório de 03/11/2026). ')
   && !htmlDaReceita({ empresa: { pendencias: [], situacao_fiscal_em: '2026-11-03' } }).includes('<a '));
 
+console.log('O DAS de cada mês (22/12/2026, a função das_em_aberto do banco):');
+{
+  const P = (competencia, das_pago) => ({ competencia, das_pago, transmitida_em: '2026-10-15T13:00:00Z' });
+  const D = { empresa: { pendencias: [{ orgao: 'Receita', titulo: 'Débito' }], situacao_fiscal_em: '2026-12-07' }, pgdas: [P('2026-07', false), P('2026-08', true), P('2026-09', false), P('2026-10', false), P('2026-11', false)], hoje: '2026-12-21' };
+  const das = lerDas({ relatorio_em: '2026-12-07', abertos: [{ c: '2025-12', v: 100, parte: true }, { c: '2026-08', v: 50.5, parte: true }, { c: '2026-09', v: 1200 }], fora: ['2026-07'], esperando: [], pagos_depois: [] });
+  const h = htmlDaReceita({ ...D, das }, { hoje: D.hoje }), tx = texto(h).replace(/\u00a0/g, ' ');
+  chk('a linha do DAS: todos os meses em aberto, os de antes da lista também, e quanto', tx.includes('DAS Em aberto: 12/2025; 08 e 09/2026, R$ 1.350,50; 2 deles foram pagos em parte.'), tx);
+  chk('em cada mês: em aberto com o valor, pago em parte, fora do relatório, vence e pago depois', tx.includes('09/2026: transmitido em 15/10/2026 · DAS em aberto: R$ 1.200,00') && tx.includes('08/2026: transmitido em 15/10/2026 · DAS pago em parte, faltam R$ 50,50')
+    && tx.includes('07/2026: transmitido em 15/10/2026 · DAS fora do relatório: parcelado, na PGFN ou já pago') && tx.includes('11/2026: transmitido em 15/10/2026 · DAS vence em 21/12/2026') && tx.includes('10/2026: transmitido em 15/10/2026 · DAS pago depois da consulta'), tx);
+  chk('em vermelho só o que se deve, com o porquê na dica', /color:var\(--danger[^"]*" title="Pelo relatório de situação fiscal de 07\/12\/2026[^"]*">DAS em aberto/.test(h) && /<span title="[^"]*não traz ele em aberto">DAS fora do relatório/.test(h), h);
+  const nada = texto(htmlDaReceita({ ...D, das: SEM_DAS }, { hoje: D.hoje })), semLer = texto(htmlDaReceita({ ...D, das: null }, { hoje: D.hoje }));
+  chk('sem nada em aberto, sem a linha do DAS; sem a leitura, cada mês diz o que o PGDAS mostrava', !nada.includes('DAS Em aberto') && !nada.includes('sem pagar') && semLer.includes('09/2026: transmitido em 15/10/2026 · DAS sem pagar na consulta') && !semLer.includes('DAS Em aberto'), semLer);
+}
+
 console.log('Quanto está em aberto, pela leitura do relatório (22/12/2026, receita_debitos):');
 {
   const E = { pendencias: [{ orgao: 'Receita', titulo: 'Débito' }], situacao_fiscal_em: '2026-12-07' }, V = { relatorio_em: '2026-12-07', em_aberto: '3847.20', sem_valor: 3 }, r = '../fiscal-regularizacao.html?debitos=c1';
@@ -79,11 +94,14 @@ console.log('Quanto está em aberto, pela leitura do relatório (22/12/2026, rec
   chk('sem a leitura, ou sem nada em aberto, a linha não aparece (nunca "R$ 0,00")', !tx(null).includes('Em aberto') && !tx(undefined).includes('Em aberto') && !tx({ ...V, em_aberto: '0.00', sem_valor: 0 }).includes('Em aberto'));
   chk('sem o endereço, sem o link; e o endereço entra escapado', !htmlDaReceita({ empresa: E, debitos: V }).includes('Ver débito') && !htmlDaReceita({ empresa: E, debitos: V }, { debitos: '"><img src=x>' }).includes('<img'));
   // a leitura: o valor que falha não derruba a seção (e não vira zero)
-  const banco = respostas => ({ from(t) { const q = {}; for (const m of ['select', 'eq', 'order', 'limit']) q[m] = () => q; q.maybeSingle = () => Promise.resolve(respostas[t] || { data: null, error: null }); q.then = (ok, nao) => Promise.resolve(respostas[t] || { data: [], error: null }).then(ok, nao); return q; } });
+  const banco = respostas => ({ rpc: async (nome, args) => respostas[nome] || (chk('a função pede só a empresa', nome === 'das_em_aberto' && args.p_cliente === 'c1'), { data: [], error: null }), from(t) { const q = {}; for (const m of ['select', 'eq', 'order', 'limit']) q[m] = () => q; q.maybeSingle = () => Promise.resolve(respostas[t] || { data: null, error: null }); q.then = (ok, nao) => Promise.resolve(respostas[t] || { data: [], error: null }).then(ok, nao); return q; } });
   const lida = await carregarReceita(banco({ receita_empresas: { data: E, error: null }, receita_debitos: { data: [V], error: null } }), 'c1');
   const semValor = await carregarReceita(banco({ receita_empresas: { data: E, error: null }, receita_debitos: { data: null, error: { message: 'x' } } }), 'c1');
   const semNada = await carregarReceita(banco({ receita_empresas: { data: null, error: { message: 'x' } } }), 'c1');
   chk('a leitura traz o valor; sem ele, a seção segue; sem a Receita, nada', lida.debitos === V && semValor.debitos === null && semValor.empresa === E && semNada === null, { lida, semValor, semNada });
+  const comDas = await carregarReceita(banco({ receita_empresas: { data: E, error: null }, das_em_aberto: { data: [{ cliente_id: 'c1', abertos: [{ c: '2026-09', v: 5 }] }], error: null } }), 'c1');
+  const dasCaiu = await carregarReceita(banco({ receita_empresas: { data: E, error: null }, das_em_aberto: { data: null, error: { message: 'x' } } }), 'c1');
+  chk('e o DAS em aberto: a empresa sem nada fica vazia, a leitura que falha fica null, e a seção segue', comDas.das.valor === 5 && lida.das === SEM_DAS && dasCaiu.das === null && dasCaiu.empresa === E, { comDas, dasCaiu });
 }
 
 console.log(falhas ? '\n' + falhas + ' falha(s).' : '\nTudo certo.');

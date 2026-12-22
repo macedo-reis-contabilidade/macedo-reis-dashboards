@@ -7,7 +7,7 @@ import {
   diaDeSemana, prazoPgdas, consultaPgdas, proximasConsultas, CONSULTAS, BLOCOS_DO_DOMINIO,
   ultimoMesFechado, emFechamento, carteiraDeHoje, foraDaConsulta, REGIMES_DA_RECEITA, avisosPorCliente,
   linhaDominio, linhasDoDominio, mesesDoDominio, FOCOS_DOMINIO, focosDominio, CAMPOS_DA_LISTA,
-  procuracaoDe, procuracoesPorVia, DE_QUEM, ehDasDoMes, ehParcelaDoSimples, mesesDoDas, valorNoMes, comDasSemPagar, dasPorMes, mesesSemPagamento, naoLidasRecentes, linhaReceita, linhasDaReceita, FOCOS_RECEITA, focosReceita,
+  procuracaoDe, procuracoesPorVia, DE_QUEM, ehDasDoMes, ehParcelaDoSimples, mesesDoDas, valorNoMes, dasPorMes, naoLidasRecentes, linhaReceita, linhasDaReceita, FOCOS_RECEITA, focosReceita,
   contarFocos, filtrar, ordenar, proximaOrdem, COLUNAS,
   conferenciaDoFaturamento, jornadasDoPerfil, resumoDasPartes, guiasDoPerfil, tipoDoFiltro, totaisDasGuias, anosDasGuias, pgdasDoPerfil, mensagensDoPerfil,
   carregarListaReceita, carregarPerfilReceita,
@@ -21,6 +21,7 @@ const JANELAS_DO_PC_NO_PC = (() => {
   return m ? [[+m[1] * 60 + +m[2], +m[3] * 60 + +m[4]], [+m[5] * 60 + +m[6], +m[7] * 60 + +m[8]]] : null;
 })();
 import { dominioPorMes } from '../assets/js/contabil-controle.js';
+import { lerDas } from '../assets/js/das-aberto.js';
 import { ultimoMesFechado as fechadoDoComparativo } from '../assets/js/comparativo-roteiro.js';
 import { ultimoMesFechado as fechadoDoFatorR } from '../assets/js/fator-r-monitor.js';
 import { empresasDaCarteira, REGIME } from '../supabase/functions/ponte/receita.js';
@@ -269,30 +270,24 @@ const PG = [
   { cliente_id: 'k1', competencia: '2026-06', transmitida_em: '2026-07-15T13:00:00Z', das_pago: false },
   { cliente_id: 'k1', competencia: '2026-08', transmitida_em: '2026-09-15T13:00:00Z', das_pago: true, receita_mes: null, receita_12_meses: null },
   { cliente_id: 'k1', competencia: '2026-09', transmitida_em: '2026-10-18T13:02:00Z', das_pago: false, receita_mes: 84211.5, receita_12_meses: 912000 }];
-chk('o DAS sem pagamento: a Receita mostra sem pagar e não há guia do DAS daquele mês (a paga depois da consulta não conta)', igual(mesesSemPagamento(PG, GUIAS), ['2026-06']) && igual(mesesSemPagamento(PG, []), ['2026-06', '2026-09'])
-  && mesesSemPagamento([{ competencia: '2026-05', transmitida_em: null, das_pago: false }], []).length === 0);
 const PG2 = ['2026-02', '2026-03', '2026-04', '2026-06'].map(c => ({ cliente_id: 'k1', competencia: c, transmitida_em: c + '-28T13:00:00Z', das_pago: false }));
-chk('a parcela paga em junho não tira junho do DAS sem pagamento; a guia de vários meses tira os três', igual(mesesSemPagamento(PG2, [PARCELA, VARIOS]), ['2026-06'])
-  && igual(mesesSemPagamento(PG2, [PARCELA]), ['2026-02', '2026-03', '2026-04', '2026-06']));
-chk('sem as partes (a leitura leve da lista), a guia de vários meses só tira o mês dela: por isso a lista lê as partes de quem tem DAS sem pagar',
-  igual(mesesSemPagamento(PG2, [{ ...VARIOS, partes: undefined }]), ['2026-02', '2026-03', '2026-06']) && igual(comDasSemPagar(PG2.concat(PG)), ['k1'])
-  && igual(comDasSemPagar([{ cliente_id: 'k2', competencia: '2026-09', transmitida_em: '2026-10-10T12:00:00Z', das_pago: true }, { cliente_id: 'k3', competencia: '2026-09', transmitida_em: null, das_pago: false }, null]), [])
-  && comDasSemPagar(null).length === 0);
 const MSGS = [
   { cliente_id: 'k1', assunto: 'Termo de Exclusão do Simples Nacional', enviada_em: '2026-10-20', origem: 'Estado', lida: false, recebida_em: '2026-10-21T12:00:00Z' },
   { cliente_id: 'k1', assunto: 'Antiga não lida', enviada_em: '2026-08-01', origem: 'Receita', lida: false, recebida_em: '2026-08-02T12:00:00Z' },
   { cliente_id: 'k1', assunto: 'Lida', enviada_em: '2026-11-10', origem: 'Receita', lida: true, recebida_em: '2026-11-11T12:00:00Z' },
   { cliente_id: 'k1', assunto: 'Sem a data da Receita', enviada_em: null, origem: 'Receita', lida: false, recebida_em: '2026-11-18T12:00:00Z' }];
 chk('as não lidas dos últimos 90 dias (sem a data da Receita, a da chegada)', igual(naoLidasRecentes(MSGS, HOJE).map(m => m.assunto), ['Termo de Exclusão do Simples Nacional', 'Sem a data da Receita']));
+// o DAS em aberto vem pronto da função das_em_aberto do banco (a regra é conferida lá; como se lê, em das-aberto.test.mjs)
+const EM_ABERTO = lerDas({ relatorio_em: '2026-11-05', abertos: [{ c: '2026-06', v: 512.3, venc: '2026-07-20', parte: false }], fora: [], esperando: ['2026-09'], pagos_depois: [] });
 const BASE_R = {
   empresas: [
     { cliente_id: 'k1', autorizacao: 'ativa', autorizacao_ate: '2027-03-31', pendencias: [{ orgao: 'Receita', titulo: 'Débito (SIEF)' }, { orgao: 'PGFN', titulo: 'Inscrição' }], situacao_fiscal_em: '2026-11-05', pagamentos_desde: '2025-01-01', pagamentos_ate: '2026-11-18' },
     { cliente_id: 'k2', autorizacao: 'sem', autorizacao_ate: null, pendencias: null, situacao_fiscal_em: null, pagamentos_ate: null },
     { cliente_id: 'k5', autorizacao: 'ativa', autorizacao_ate: '2026-12-01', pendencias: [], situacao_fiscal_em: '2026-11-05', pagamentos_desde: '2025-01-01', pagamentos_ate: '2026-11-18' }],
-  pgdas: PG, mensagens: MSGS, guias: GUIAS, achados: ACHADOS };
+  pgdas: PG, mensagens: MSGS, guias: GUIAS, achados: ACHADOS, das: new Map([['k1', EM_ABERTO]]) };
 const LR = linhasDaReceita(emps, BASE_R, HOJE), lr = id => LR.find(l => l.id === id);
 chk('a empresa consultada: a procuração, as pendências, o PGDAS, as mensagens e as guias', lr('k1').procuracao.texto === 'ativa até 31/03/2027' && lr('k1').pendencias === 2 && lr('k1').situacaoEm === '2026-11-05'
-  && lr('k1').simples && lr('k1').pgdasAte === '2026-09' && igual(lr('k1').semPagamento, ['2026-06']) && lr('k1').naoLidas === 2 && lr('k1').guias12 === 5 && lr('k1').ultimaGuia === '2026-11-12', lr('k1'));
+  && lr('k1').simples && lr('k1').pgdasAte === '2026-09' && igual(lr('k1').dasEmAberto, ['2026-06']) && lr('k1').das === EM_ABERTO && lr('k2').dasEmAberto.length === 0 && lr('k1').naoLidas === 2 && lr('k1').guias12 === 5 && lr('k1').ultimaGuia === '2026-11-12', lr('k1'));
 chk('a guia de mais de 12 meses atrás fica fora da contagem', lr('k1').guias12 === GUIAS.length - 1);
 chk('sem procuração: nada consultado fica vazio (não zero)', lr('k2').procuracao.estado === 'sem' && lr('k2').pendencias === null && lr('k2').guias12 === null && lr('k2').naoLidas === null && lr('k2').pgdasAte === null && !lr('k2').simples);
 chk('o MEI com a procuração vencendo e sem pendência: a Caixa Postal consultada e vazia é zero', lr('k5').procuracao.texto === 'vence em 12 dias' && lr('k5').pendencias === 0 && lr('k5').guias12 === 0 && lr('k5').naoLidas === 0 && !lr('k5').simples);
@@ -303,6 +298,10 @@ chk('os focos de cada linha', igual([...focosReceita(lr('k1'))], ['todas', 'pend
 chk('os números do alto', igual(contarFocos(LR, focosReceita, FOCOS_RECEITA), { todas: 5, pendencias: 1, das: 1, mensagens: 1, sem_procuracao: 2, fora: 2 }), contarFocos(LR, focosReceita, FOCOS_RECEITA));
 chk('pela procuração: a vencendo primeiro, depois a sem, a ativa e, no fim, as de fora', igual(ordenar(LR, 'receita', { coluna: 'procuracao', sentido: 'asc' }).map(l => l.id), ['k5', 'k2', 'k1', 'k7', 'k8']),
   ordenar(LR, 'receita', { coluna: 'procuracao', sentido: 'asc' }).map(l => l.id));
+chk('pelo DAS em aberto: quem tem mais meses primeiro, o do MEI também; quem não tem PGDAS nem DAS em aberto no fim', (() => {
+  const mei = linhasDaReceita(emps, { ...BASE_R, das: new Map([['k1', EM_ABERTO], ['k5', lerDas({ abertos: [{ c: '2025-10', v: 1 }, { c: '2025-11', v: 1 }] })]]) }, HOJE);
+  return igual(ordenar(mei, 'receita', { coluna: 'pgdas', sentido: 'desc' }).map(l => l.id).slice(0, 2), ['k5', 'k1']) && COLUNAS.receita.pgdas(lr('k5')) === null && COLUNAS.receita.pgdas(lr('k1')) === 1;
+})());
 chk('pelas pendências e pelas guias: os vazios no fim', igual(ordenar(LR, 'receita', { coluna: 'pendencias', sentido: 'desc' }).map(l => l.id), ['k1', 'k5', 'k2', 'k7', 'k8'])
   && igual(ordenar(LR, 'receita', { coluna: 'guias', sentido: 'desc' }).map(l => l.id), ['k1', 'k5', 'k2', 'k7', 'k8']));
 
@@ -340,8 +339,11 @@ chk('o filtro por tipo: DAS, DARF e o resto junto', igual(gp.map(tipoDoFiltro), 
 chk('as somas, em centavos', igual(totaisDasGuias(gp), { n: 6, total: 2450.4, multa: 40.4, juros: 10, comAtraso: 1 }) && igual(totaisDasGuias([]), { n: 0, total: 0, multa: 0, juros: 0, comAtraso: 0 })
   && totaisDasGuias([{ total: 0.1 }, { total: 0.2 }]).total === 0.3, totaisDasGuias(gp));
 chk('os anos com guia, o mais novo primeiro', igual(anosDasGuias(gp), ['2026', '2025']));
-const pp = pgdasDoPerfil(PG, GUIAS);
+const pp = pgdasDoPerfil(PG, GUIAS, EM_ABERTO, HOJE);
 chk('o PGDAS do mais novo pro mais antigo, com o buraco do meio marcado', igual(pp.map(p => [p.competencia, p.falta]), [['2026-09', false], ['2026-08', false], ['2026-07', true], ['2026-06', false]]), pp.map(p => [p.competencia, p.falta]));
+chk('o DAS de cada mês é o da função do banco: em aberto, com o valor; o que espera a leitura das guias; o pago; e o mês sem declaração, nada', pp[3].das.estado === 'aberto' && pp[3].das.devendo && /512,30/.test(pp[3].das.texto)
+  && pp[0].das.estado === 'espera' && !pp[0].das.devendo && pp[1].das.estado === 'pago' && pp[2].das === null, pp.map(p => p.das));
+chk('com a leitura do DAS que falhou, cada mês fica com o que o PGDAS mostrava', (() => { const x = pgdasDoPerfil(PG, GUIAS, null, HOJE); return x[0].das.estado === 'nao_pago' && x[0].das.devendo && x[1].das.estado === 'pago'; })());
 chk('em cada mês, a declaração, o DAS e as guias pagas daquele mês', pp[0].transmitidaEm === '2026-10-18' && pp[0].dasPago === false && pp[0].receitaMes === 84211.5 && pp[0].receita12 === 912000
   && igual(pp[0].guias, [{ pagoEm: '2026-11-12', total: 1250.4, numero: '07202600000002', meses: 1 }]) && pp[1].dasPago === true && pp[1].guias.length === 1 && pp[3].guias.length === 0 && pp[2].dasPago === null, pp[0]);
 {
@@ -358,9 +360,10 @@ chk('as mensagens, a mais recente primeiro (sem a data da Receita, a da chegada)
 console.log('As leituras da Receita:');
 {
   // um banco de mentira que devolve só as colunas pedidas (o do teste de tela devolve a linha inteira): a lista lê as
-  // guias sem as partes e, só de quem a Receita mostra com DAS sem pagar, as partes das guias do DAS
-  const banco = dados => {
-    const pedidos = [];
+  // guias sem as partes, que pesam 3 MB, e o DAS em aberto já vem pronto da função do banco
+  const banco = (dados, falha = null) => {
+    const pedidos = [], funcoes = [];
+    const rpc = async (nome, args) => { funcoes.push([nome, args]); return falha === nome ? { data: null, error: { message: 'caiu' } } : { data: (dados[nome] || []).filter(l => !args.p_cliente || l.cliente_id === args.p_cliente), error: null }; };
     const from = tabela => {
       const q = { tabela, cols: [], filtros: [], em: null, eq: [] };
       const api = {
@@ -372,30 +375,29 @@ console.log('As leituras da Receita:');
       };
       return api;
     };
-    return { from, todasLinhas: async montar => montar(), pedidos };
+    return { from, rpc, todasLinhas: async montar => montar(), pedidos, funcoes };
   };
   const DAS_K2 = guia('k2', '07202600000031', 'DAS', '2026-09-01', '2026-10-20', { partes: [{ receita: 'IRPJ - Simples Nacional', periodo_apuracao: '2026-09-01', valor_total: 100 }] });
   const DARF_K1 = guia('k1', '07202600000032', 'DARF', '2026-09-30', '2026-10-20', { partes: [{ receita: 'IRRF', periodo_apuracao: '2026-09-30', valor_total: 100 }] });
   const DADOS = {
     receita_empresas: [{ cliente_id: 'k1', autorizacao: 'ativa', autorizacao_ate: '2027-03-31', autorizacao_via: 'procurador', pagamentos_ate: '2026-11-18' }, { cliente_id: 'k2', autorizacao: 'ativa', autorizacao_via: 'escritorio' }],
     receita_pgdas: PG2.concat([{ cliente_id: 'k2', competencia: '2026-09', transmitida_em: '2026-10-10T12:00:00Z', das_pago: true }]),
-    receita_mensagens: [], receita_pagamentos: [VARIOS, PARCELA, DAS_K2, DARF_K1], vigia_achados: []
+    receita_mensagens: [], receita_pagamentos: [VARIOS, PARCELA, DAS_K2, DARF_K1], vigia_achados: [],
+    das_em_aberto: [{ cliente_id: 'k1', relatorio_em: '2026-11-05', abertos: [{ c: '2026-06', v: 512.3 }] }]
   };
   let sb = banco(DADOS);
   const base = await carregarListaReceita(sb, ['k1', 'k2']);
-  const pag = sb.pedidos.filter(q => q.tabela === 'receita_pagamentos'), g = n => base.guias.find(x => x.numero_documento === n);
-  chk('a lista lê as guias sem as partes, com o vencimento (que separa o DAS do mês da parcela)', pag.length === 2 && !pag[0].cols.includes('partes') && pag[0].cols.includes('vencimento') && igual(pag[0].em, ['k1', 'k2']), pag.map(q => q.cols));
-  chk('e as partes só das guias do DAS de quem tem DAS sem pagar', igual(pag[1].cols, ['cliente_id', 'numero_documento', 'partes']) && igual(pag[1].em, ['k1']) && igual(pag[1].eq, [['tipo_codigo', '9']]), pag[1]);
-  chk('as partes entram na guia certa (a do DAS de quem deve), e só nela', Array.isArray(g('07202600000012').partes) && g('07202600000012').partes.length === VARIOS.partes.length
-    && Array.isArray(g('07202600000011').partes) && !('partes' in g('07202600000031')) && !('partes' in g('07202600000032')), base.guias.map(x => [x.numero_documento, 'partes' in x]));
+  const pag = sb.pedidos.filter(q => q.tabela === 'receita_pagamentos');
+  chk('a lista lê as guias numa vez só, sem as partes', pag.length === 1 && !pag[0].cols.includes('partes') && pag[0].cols.includes('vencimento') && igual(pag[0].em, ['k1', 'k2']), pag.map(q => q.cols));
   const linhas = linhasDaReceita([{ id: 'k1', nome: 'K1', regime: 'Simples Nacional', documento: '10000000000101', tipo: 'PJ' }, { id: 'k2', nome: 'K2', regime: 'Simples Nacional', documento: '10000000000102', tipo: 'PJ' }], base, HOJE);
-  chk('com as partes, a guia de vários meses tira os três meses e a parcela não tira nenhum', igual(linhas[0].semPagamento, ['2026-06']) && linhas[1].semPagamento.length === 0, linhas[0].semPagamento);
+  chk('e o DAS em aberto, da função do banco, de todas numa leitura', igual(sb.funcoes, [['das_em_aberto', { p_cliente: null }]]) && igual(linhas[0].dasEmAberto, ['2026-06']) && linhas[1].dasEmAberto.length === 0, sb.funcoes);
   chk('de quem é a procuração vem na leitura da lista', sb.pedidos.find(q => q.tabela === 'receita_empresas').cols.includes('autorizacao_via') && linhas[0].procuracao.via === 'procurador' && linhas[1].procuracao.via === 'escritorio');
-  sb = banco({ ...DADOS, receita_pgdas: DADOS.receita_pgdas.filter(p => p.cliente_id === 'k2') });
-  await carregarListaReceita(sb, ['k1', 'k2']);
-  chk('sem ninguém com DAS sem pagar, as partes nem são pedidas', sb.pedidos.filter(q => q.tabela === 'receita_pagamentos').length === 1);
+  chk('na lista, a leitura do DAS que falha derruba a leitura (nunca vira "nada em aberto")', await carregarListaReceita(banco(DADOS, 'das_em_aberto'), ['k1']).then(() => false, () => true));
   sb = banco(DADOS);
-  const perfil = await carregarPerfilReceita(sb, 'k1');
+  const perfil = await carregarPerfilReceita(sb, 'k1', HOJE);
+  chk('o perfil lê o DAS só da empresa, e cada mês diz o dele', igual(sb.funcoes, [['das_em_aberto', { p_cliente: 'k1' }]]) && perfil.das.valor === 512.3 && perfil.pgdas.find(m => m.competencia === '2026-06').das.estado === 'aberto', perfil.das);
+  const semDas = await carregarPerfilReceita(banco(DADOS, 'das_em_aberto'), 'k1', HOJE);
+  chk('no perfil, a que falha deixa cada mês com o que o PGDAS mostrava', semDas.das === null && semDas.pgdas.find(m => m.competencia === '2026-06').das.estado === 'nao_pago');
   chk('o perfil lê quanto está em aberto, do relatório lido mais novo, sem a coluna grande', (() => { const q = sb.pedidos.find(x => x.tabela === 'receita_debitos'); return q && igual(q.cols, ['relatorio_em', 'em_aberto', 'sem_valor']) && perfil.debitos === null; })(), sb.pedidos.find(x => x.tabela === 'receita_debitos'));
   chk('o perfil lê de quem é a procuração e as guias inteiras', sb.pedidos.find(q => q.tabela === 'receita_empresas').cols.includes('autorizacao_via') && perfil.receita.autorizacao_via === 'procurador'
     && sb.pedidos.find(q => q.tabela === 'receita_pagamentos').cols.includes('partes') && perfil.guias.find(x => x.numero === '07202600000011').parcela === true

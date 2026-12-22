@@ -12,8 +12,9 @@
 // Puro, menos o "carregar…" do fim. Tudo que vem do banco sai escapado (regra 2b).
 // Testes: tests/regularizacao-receita.test.mjs e tests/harness/regularizacao-receita.py.
 // =====================================================================
-import { carregarCarteira, lerPorClientes, mesesSemPagamento, comDasSemPagar, prazoPgdas, dataBR, plural } from './integracoes.js';
-import { linkDoRelatorio, diaEmBrasilia, fraseDoValor, itensSemValor } from './receita-ficha.js';
+import { carregarCarteira, lerPorClientes, prazoPgdas, dataBR, plural } from './integracoes.js';
+import { linkDoRelatorio, fraseDoValor, itensSemValor } from './receita-ficha.js';
+import { carregarDas, mesesAbertos, mesesPorAno, resumoDoDas } from './das-aberto.js';   // o DAS em aberto, uma regra só no banco (22/12/2026)
 import { somaDias, diasEntre } from './rescisao-datas.js';
 import { semAcento } from './contabil-controle.js';
 import { juntar, linhasDoCaso as linhasDoRelatorio, reais, somar } from './situacao-pdf.js';
@@ -25,7 +26,6 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&a
 const emLista = xs => (xs.length <= 1 ? (xs[0] || '') : xs.slice(0, -1).join(', ') + ' e ' + xs[xs.length - 1]);
 
 export const DIAS_DO_RELATORIO = 45;   // a regra do vigia: o relatório mais velho que isso pode não dizer o de hoje
-const ESPERA_SEM_GUIAS = 10;           // dias do vencimento do DAS até a consulta, sem a leitura das guias pagas
 
 /** As situações do caso que ainda está em andamento: a empresa com um desses não volta pra lista das sem caso. */
 export const CASO_ABERTO = ['levantamento', 'apresentado', 'aprovado_cliente', 'parcelado'];
@@ -73,50 +73,6 @@ const POR_PESO = [...FAMILIAS.filter(f => !f.conferir), OUTRA, ...FAMILIAS.filte
 const PESO = new Map(POR_PESO.map((f, i) => [f.chave, i]));
 
 // ---------------------------------------------------------------------
-// Os meses do DAS
-// ---------------------------------------------------------------------
-/** Os meses 'AAAA-MM' como a equipe escreve nas linhas dos casos: "04 a 12/2025; 01 a 06 e 10/2026". */
-export function mesesPorAno(meses) {
-  const anos = new Map();
-  for (const c of [...new Set(meses || [])].filter(c => RE_MES.test(String(c))).sort()) {
-    const a = c.slice(0, 4); if (!anos.has(a)) anos.set(a, []);
-    anos.get(a).push(+c.slice(5, 7));
-  }
-  const dois = n => String(n).padStart(2, '0');
-  return [...anos].map(([ano, ms]) => {
-    const partes = [];
-    for (let i = 0; i < ms.length;) {
-      let j = i; while (j + 1 < ms.length && ms[j + 1] === ms[j] + 1) j++;
-      if (j - i >= 2) partes.push(dois(ms[i]) + ' a ' + dois(ms[j]));
-      else for (let k = i; k <= j; k++) partes.push(dois(ms[k]));
-      i = j + 1;
-    }
-    return emLista(partes) + '/' + ano;
-  }).join('; ');
-}
-
-/** Até que vencimento dá pra dizer que o DAS não foi pago: o último dia de guias lido (a ponte lê os pagamentos no dia
- *  25) ou, sem essa leitura, 10 dias antes da consulta do PGDAS. O DAS pago na véspera da consulta ainda aparece sem
- *  pagar: em 24/11/2026, 14 dos 36 avisos do dia sumiram no dia seguinte, com as guias lidas. */
-export function dasLidoAte(receita) {
-  const guias = dia10(receita && receita.pagamentos_ate);
-  const consulta = receita && receita.pgdas_em ? diaEmBrasilia(receita.pgdas_em) : null;
-  return [guias, consulta && somaDias(consulta, -ESPERA_SEM_GUIAS)].filter(Boolean).sort().pop() || null;
-}
-
-/** Os meses do DAS em aberto segundo a Receita. A regra é a do vigia (a parte `das` da vigia_regras_receita: mudou lá, mude
- *  aqui), com a espera da leitura das guias: o mês transmitido, sem pagamento no PGDAS e sem a guia paga; o que venceu
- *  antes do relatório de situação fiscal só conta com débito no relatório (o DAS que foi pra um parcelamento também
- *  aparece sem pagar), e o que venceu depois dele, ou sem relatório recente, conta sempre. */
-export function dasEmAberto({ receita, pgdas, guias, hoje }) {
-  const ate = dasLidoAte(receita);
-  if (!ate) return [];
-  const em = dia10(receita.situacao_fiscal_em), recente = !!em && diasEntre(em, hoje) <= DIAS_DO_RELATORIO;
-  const comDebito = Array.isArray(receita.pendencias) && receita.pendencias.some(p => /d[eé]bito/i.test(texto(p && p.titulo)));
-  return mesesSemPagamento(pgdas, guias).filter(c => prazoPgdas(c) < ate && (!recente || comDebito || prazoPgdas(c) >= em));
-}
-
-// ---------------------------------------------------------------------
 // A situação de cada empresa e a lista das sem caso
 // ---------------------------------------------------------------------
 // O valor, do relatório mais novo que a debitos-receita leu (receita_debitos): { em, emAberto, vencidos, parcelas, aVencer,
@@ -128,19 +84,20 @@ export function valorDaEmpresa(debitos, pdfEm = null) {
   return { em, emAberto: n(l.em_aberto), vencidos: n(l.vencidos), parcelas: n(l.parcelas), aVencer: n(l.a_vencer), semValor: n(l.sem_valor), sobras: n(l.sobras), inteiro: l.inteiro !== false, antigo: !!pdfEm && pdfEm > em };
 }
 
-/** O que a Receita mostra de uma empresa. `lida`: a ponte já leu o relatório dela (a não lida nunca é "sem pendência"). */
-export function situacaoDaEmpresa({ empresa = null, receita = null, pgdas = [], guias = [], avisos = [], debitos = [] }, hoje) {
+/** O que a Receita mostra de uma empresa. `lida`: a ponte já leu o relatório dela (a não lida nunca é "sem pendência").
+ *  `dasAberto`: o DAS dela, o de lerDas; `das` são os meses. */
+export function situacaoDaEmpresa({ empresa = null, receita = null, dasAberto = null, avisos = [], debitos = [] }, hoje) {
   const r = receita || {};
   const lida = Array.isArray(r.pendencias), em = lida ? dia10(r.situacao_fiscal_em) : null, pdfEm = dia10(r.situacao_fiscal_pdf_em);
   const pendencias = (lida ? r.pendencias : []).filter(p => p && texto(p.titulo)).map(p => ({
     orgao: texto(p.orgao) || 'Receita', titulo: texto(p.titulo), familia: familiaDe(p).chave,
   })).sort((a, b) => PESO.get(a.familia) - PESO.get(b.familia));
-  const das = receita ? dasEmAberto({ receita, pgdas, guias, hoje }) : [];
+  const das = mesesAbertos(dasAberto);
   const familias = [...new Set(pendencias.map(p => p.familia))];
   return {
     empresa, lida, em, velho: !!em && diasEntre(em, hoje) > DIAS_DO_RELATORIO,
     pdf: linkDoRelatorio(r.situacao_fiscal_pdf_url), pdfEm, naoLido: !!pdfEm && (!lida || (!!em && pdfEm > em)),
-    pendencias, familias, das, avisos, valor: valorDaEmpresa(debitos, pdfEm),
+    pendencias, familias, das, dasAberto, avisos, valor: valorDaEmpresa(debitos, pdfEm),
     urgente: avisos.some(a => a && a.gravidade === 'alta'),
     soDeclaracao: !das.length && familias.length > 0 && familias.every(f => NAO_E_DEBITO.includes(f)),
     temAlgo: pendencias.length > 0 || das.length > 0,
@@ -204,9 +161,11 @@ export function linhasDoCaso(s) {
 }
 
 /** As linhas do caso com o valor, da leitura gravada (receita_debitos.dados), como as da janela "Ler relatório da Receita".
- *  O DAS que venceu depois do relatório não está nele: entra em cima, com os meses, a apurar. */
+ *  O DAS que venceu depois do relatório não está nele: entra em cima, com os meses, a apurar. O mês do DAS que estava em
+ *  aberto e foi pago depois do relatório fica de fora: não é mais do plano do cliente. */
 export function linhasComValor(dados, s, hoje) {
-  const j = juntar({ situacao: dados }, hoje); if (!j) return [];
+  const pagos = new Set((s && s.dasAberto && s.dasAberto.pagosDepois) || []), doDasPago = d => d && d.pa && d.pa.t === 'mes' && pagos.has(d.pa.k) && /^(simples|mei\b)/.test(semAcento(d.sigla));
+  const j = juntar({ situacao: pagos.size && dados && Array.isArray(dados.debitos) ? { ...dados, debitos: dados.debitos.filter(d => !doDasPago(d)) } : dados }, hoje); if (!j) return [];
   const linhas = linhasDoRelatorio(j), noRelatorio = new Set(j.debitos.filter(d => d.pa && d.pa.t === 'mes' && /^simples/.test(semAcento(d.sigla))).map(d => d.pa.k));
   const depois = ((s && s.das) || []).filter(m => !noRelatorio.has(m) && prazoPgdas(m) >= j.emitido);
   if (depois.length) linhas.unshift({ chave: 'das', orgao: 'Simples Nacional', descricao: 'Simples Nacional ref. ' + mesesPorAno(depois), valor: null, marcada: true, dica: 'Venceu depois do relatório: o valor está no PGDAS.', detalhe: '' });
@@ -223,7 +182,7 @@ const chip = (classe, t, titulo) => '<span class="rg-mini ' + classe + '"' + (ti
 const linkDoPdf = (s, rotulo, empresa) => (s.pdf ? '<a class="rg-link" href="' + esc(s.pdf) + '" target="_blank" rel="noopener noreferrer"'
   + (empresa ? ' aria-label="' + esc('Abrir o relatório de situação fiscal de ' + empresa + ' (PDF)') + '"' : '') + '>' + esc(rotulo) + '</a>' : '');
 const oQueDiz = s => s.pendencias.map(p => p.orgao + ', ' + partesDoTitulo(p.titulo).titulo + partesDoTitulo(p.titulo).sistema).join(' · ');
-const doDas = s => 'DAS em aberto: ' + mesesPorAno(s.das);
+const doDas = s => resumoDoDas(s.dasAberto);
 
 const TITULO_SEM_VALOR = 'O relatório não diz o valor do processo fiscal nem o da inscrição na dívida ativa';
 // quanto está em aberto: o botão que abre os débitos, um por um. Sem a leitura do PDF, o traço (nunca zero)
@@ -270,7 +229,8 @@ export function linhaSemCaso(s, rotuloDaSituacao = () => '') {
     + '<td>' + (s.urgente ? chip('u', 'urgente', porque) : '') + (s.pendencias.length ? '<span title="' + esc(oQueDiz(s)) + '">' + esc(maiuscula(resumoDasPendencias(s))) + '</span>' : s.lida ? 'Sem pendências no relatório' : '—')
     + (notas.length ? '<small class="rg-nota-linha">' + esc(maiuscula(notas.join('; '))) + '</small>' : '') + '</td>'
     + celulaDoValor(s)
-    + (s.das.length ? '<td data-rotulo="DAS em aberto"><span class="rg-das">' + esc(plural(s.das.length, 'mês', 'meses')) + '</span><small class="rg-nota-linha">' + esc(mesesPorAno(s.das)) + '</small></td>'
+    + (s.das.length ? '<td data-rotulo="DAS em aberto"><span class="rg-das" title="' + esc(doDas(s)) + '">' + esc(plural(s.das.length, 'mês', 'meses')) + '</span><small class="rg-nota-linha">'
+        + esc(mesesPorAno(s.das) + (s.dasAberto.abertos.every(a => a.parte) ? ', pagos em parte' : '')) + '</small></td>'
       : '<td class="rg-sem"><span class="rg-nada">—</span></td>')
     + (s.pdf || dia ? '<td class="rg-rel" data-rotulo="Relatório">' + (s.pdf ? linkDoPdf(s, (dia ? dia.slice(0, 5) : 'PDF') + ' (PDF)', e.nome) : esc(dia.slice(0, 5))) + '</td>'
       : '<td class="rg-rel rg-sem"><span class="rg-nada">—</span></td>')
@@ -309,26 +269,22 @@ export function escolhaDasLinhas(s) {
 const REGRAS_DO_VIGIA = ['receita_pendencia', 'receita_pendencia_dp', 'receita_das_nao_pago', 'receita_caso_aberto'];
 const DIAS_DOS_VALORES = 100;   // os últimos três relatórios: o mais novo é o que vale
 const COLS_DEBITOS = 'cliente_id, relatorio_em, situacao, em_aberto, vencidos, parcelas, a_vencer, sem_valor, sobras, inteiro';
-const COLS_RECEITA = 'cliente_id, pendencias, situacao_fiscal_em, situacao_fiscal_pdf_em, situacao_fiscal_pdf_url, pgdas_em, pagamentos_ate';
+const COLS_RECEITA = 'cliente_id, pendencias, situacao_fiscal_em, situacao_fiscal_pdf_em, situacao_fiscal_pdf_url';
 
 /** O que a Receita mostra das empresas de hoje da carteira e das dos casos (`extras`, os ids das que já saíram dela):
  *  { carteira: [situação…], por: Map(id → situação) }. Qualquer leitura que falha rejeita: a tela avisa (regra 2f). */
 export async function carregarSituacoes(supabase, hoje, extras = []) {
   const empresas = await carregarCarteira(supabase, hoje);
   const ids = [...new Set([...empresas.map(e => e.id), ...extras.filter(Boolean)])];
-  const [receitas, pgdas, avisos, debitos] = await Promise.all([
+  const [receitas, das, avisos, debitos] = await Promise.all([
     lerPorClientes(supabase, 'receita_empresas', COLS_RECEITA, ids, ['cliente_id']),
-    lerPorClientes(supabase, 'receita_pgdas', 'cliente_id, competencia, transmitida_em, das_pago', ids, ['cliente_id', 'competencia'], q => q.eq('das_pago', false)),
+    carregarDas(supabase),
     lerPorClientes(supabase, 'vigia_achados', 'id, cliente_id, regra, titulo, gravidade', ids, ['id'], q => q.eq('situacao', 'aberto').in('regra', REGRAS_DO_VIGIA)),
     lerPorClientes(supabase, 'receita_debitos', COLS_DEBITOS, ids, ['cliente_id', 'relatorio_em'], q => q.gte('relatorio_em', somaDias(hoje, -DIAS_DOS_VALORES))),
   ]);
-  // as guias pagas, com as partes (a guia de vários meses diz cada um), só de quem a Receita mostra com DAS sem pagar
-  const devem = comDasSemPagar(pgdas);
-  const guias = devem.length ? await lerPorClientes(supabase, 'receita_pagamentos', 'cliente_id, numero_documento, tipo_codigo, periodo_apuracao, vencimento, referencia, partes',
-    devem, ['cliente_id', 'numero_documento'], q => q.eq('tipo_codigo', '9')) : [];
   const juntaPor = linhas => { const m = new Map(); for (const l of linhas) { if (!m.has(l.cliente_id)) m.set(l.cliente_id, []); m.get(l.cliente_id).push(l); } return m; };
-  const rec = new Map(receitas.map(r => [r.cliente_id, r])), pg = juntaPor(pgdas), gu = juntaPor(guias), av = juntaPor(avisos), de = juntaPor(debitos), emp = new Map(empresas.map(e => [e.id, e]));
-  const por = new Map(ids.map(id => [id, situacaoDaEmpresa({ empresa: emp.get(id) || { id, nome: '' }, receita: rec.get(id) || null, pgdas: pg.get(id) || [], guias: gu.get(id) || [], avisos: av.get(id) || [], debitos: de.get(id) || [] }, hoje)]));
+  const rec = new Map(receitas.map(r => [r.cliente_id, r])), av = juntaPor(avisos), de = juntaPor(debitos), emp = new Map(empresas.map(e => [e.id, e]));
+  const por = new Map(ids.map(id => [id, situacaoDaEmpresa({ empresa: emp.get(id) || { id, nome: '' }, receita: rec.get(id) || null, dasAberto: das.get(id) || null, avisos: av.get(id) || [], debitos: de.get(id) || [] }, hoje)]));
   return { carteira: empresas.map(e => por.get(e.id)), por };
 }
 

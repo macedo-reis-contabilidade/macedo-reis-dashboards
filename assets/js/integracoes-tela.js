@@ -29,6 +29,7 @@ import {
   estadoDoPedido, lerPedidos
 } from './integracoes.js';
 import { comprasDoAno, proporcaoDasCompras, LIMITE_DAS_COMPRAS } from './compras-do-ano.js';
+import { resumoDoDas } from './das-aberto.js';   // o DAS em aberto, uma regra só no banco (22/12/2026)
 
 const ESTILO = `
   .ig-hoje { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:12px; margin:-10px 0 16px; }
@@ -152,6 +153,7 @@ const ESTILO = `
   .ig-sec > h3 small { font-weight:400; font-size:12.5px; color:var(--text-muted); }
   .ig-sec p { margin:0 0 8px; font-size:13.5px; line-height:1.55; color:var(--text-2); }
   .ig-sec p:last-child { margin-bottom:0; }
+  .ig-sec p.ig-das-aberto { margin-bottom:12px; }
   .ig-sec .ig-forte { font-size:1.02rem; font-weight:600; color:var(--text); }
   .ig-sec ul { margin:0; padding-left:18px; font-size:13.5px; line-height:1.6; color:var(--text-2); }
   .ig-sec .field-help { line-height:1.55; }
@@ -479,10 +481,10 @@ export async function initIntegracao(cfg) {
     const p = l.procuracao, fora = p.estado === 'fora';
     const pend = l.pendencias == null ? nd(fora ? '' : 'A situação fiscal ainda não foi consultada')
       : l.pendencias === 0 ? '<span class="ig-ok">sem pendência</span>' : '<span class="ig-erro">' + esc(plural(l.pendencias, 'pendência', 'pendências')) + '</span>';
-    const pg = !l.simples ? nd(fora ? '' : 'Só as empresas do Simples têm PGDAS')
-      : !l.pgdasAte ? nd('Nenhuma declaração na Receita neste ano')
-        : '<div>declarado até ' + esc(mesBR(l.pgdasAte)) + (l.semPagamento.length
-          ? '<small class="ig-alerta" title="' + esc(l.semPagamento.map(mesBR).join(', ')) + '">DAS sem pagamento: ' + esc(plural(l.semPagamento.length, 'mês', 'meses')) + '</small>' : '') + '</div>';
+    // o DAS em aberto, com o valor na dica (o do MEI também: ele não tem PGDAS, mas tem DAS)
+    const daDas = l.dasEmAberto.length ? '<small class="ig-alerta" title="' + esc(resumoDoDas(l.das)) + '">DAS ' + (l.das.abertos.every(a => a.parte) ? 'pago em parte: ' : 'em aberto: ') + esc(plural(l.dasEmAberto.length, 'mês', 'meses')) + '</small>' : '';
+    const pg = l.simples && l.pgdasAte ? '<div>declarado até ' + esc(mesBR(l.pgdasAte)) + daDas + '</div>' : daDas ? '<div>' + daDas + '</div>'
+      : nd(!l.simples ? (fora ? '' : 'Só as empresas do Simples têm PGDAS') : 'Nenhuma declaração na Receita neste ano');
     const cx = l.naoLidas == null ? nd(fora ? '' : 'A Caixa Postal ainda não foi consultada')
       : l.naoLidas > 0 ? '<span class="ig-alerta">' + esc(plural(l.naoLidas, 'não lida', 'não lidas')) + '</span>' : l.mensagens ? '<span class="ig-apagado">tudo lido</span>' : '<span class="ig-apagado">sem mensagem</span>';
     const gs = l.guias12 == null ? nd(fora ? '' : 'Os pagamentos ainda não foram consultados')
@@ -600,7 +602,7 @@ export async function initIntegracao(cfg) {
     if (assistente) assistente.definirContexto({ id: 'cliente:' + id, tipo: 'cliente', clienteId: id, nome: emp.nome, rotulo: 'Sobre a empresa aberta', nota: 'Sobre ' });
     $('igPerfil').innerHTML = cabDoPerfil(emp) + '<div class="ig-lendo"><span class="spinner"></span>Lendo o que a ponte trouxe desta empresa…</div>';
     try {
-      const p = DOMINIO ? await carregarPerfilDominio(supabase, id, HOJE) : await carregarPerfilReceita(supabase, id);
+      const p = DOMINIO ? await carregarPerfilDominio(supabase, id, HOJE) : await carregarPerfilReceita(supabase, id, HOJE);
       if (pedido !== st.pedido) return;
       st.dados = p; st.guias = { ano: 'todos', tipo: 'todas' }; st.abertas = new Set();
       $('igPerfil').innerHTML = cabDoPerfil(emp) + '<div class="ig-secoes">' + (DOMINIO ? perfilDominioHtml(emp, p) : perfilReceitaHtml(emp, p)) + '</div>';
@@ -690,7 +692,7 @@ export async function initIntegracao(cfg) {
     const r = p.receita;
     if (!r) { s.push(sec('Ainda não consultada', '<p>A ponte ainda não consultou esta empresa na Receita: ela entra na próxima rodada (de segunda a sexta às 8h30).</p>')); return s.join(''); }
     s.push('<div class="ig-duas ig-igual">' + procuracaoHtml(r) + situacaoHtml(emp, r, p.debitos) + '</div>');
-    if (emp.regime === 'Simples Nacional' || p.pgdas.length) s.push(pgdasHtml(r, p));
+    if (emp.regime === 'Simples Nacional' || p.pgdas.length || (p.das && p.das.abertos.length)) s.push(pgdasHtml(emp, r, p));
     s.push(caixaHtml(p));
     s.push('<div id="igGuias">' + guiasHtml(r, p) + '</div>');
     return s.join('');
@@ -729,24 +731,24 @@ export async function initIntegracao(cfg) {
     }
     return sec('Situação fiscal', rel.naoLido ? '<p>' + rel.depois.trim() + '</p>' : '<p>A situação fiscal desta empresa ainda não foi consultada: a consulta roda no dia 5 de cada mês.</p>');
   }
-  function pgdasHtml(r, p) {
-    const consulta = diaEmBrasilia(r.pgdas_em);
-    if (!p.pgdas.length) return sec('PGDAS e DAS', '<p>' + (consulta ? 'Na consulta de ' + esc(dataBR(consulta)) + ', a Receita não mostrou declaração do PGDAS desta empresa neste ano.' : 'O PGDAS desta empresa ainda não foi consultado.') + '</p>');
+  function pgdasHtml(emp, r, p) {
+    const consulta = diaEmBrasilia(r.pgdas_em), resumo = resumoDoDas(p.das);   // todos os meses em aberto, os de antes da tabela também
+    const emAberto = resumo ? '<p class="ig-das-aberto"><b class="ig-alerta">' + esc(resumo) + '</b>' + (p.das.em ? ' <span class="ig-apagado">pelo relatório de ' + esc(dataBR(p.das.em)) + '</span>' : '') + '</p>' : '';
+    if (!p.pgdas.length && emp.regime !== 'Simples Nacional') return sec('DAS', emAberto);   // o do MEI: não tem PGDAS
+    if (!p.pgdas.length) return sec('PGDAS e DAS', emAberto + '<p>' + (consulta ? 'Na consulta de ' + esc(dataBR(consulta)) + ', a Receita não mostrou declaração do PGDAS desta empresa neste ano.' : 'O PGDAS desta empresa ainda não foi consultado.') + '</p>');
     const das = m => {
       const guias = m.guias.length ? '<small>' + m.guias.map(g => 'pago em ' + esc(dataBR(g.pagoEm)) + ': ' + esc(dinheiro(g.total))
         + (g.meses > 1 ? ' (numa guia de ' + esc(inteiro(g.meses)) + ' meses)' : '')).join('<br>') + '</small>' : '';
-      if (m.falta) return guias || nd();
-      if (m.dasPago === true) return '<span class="ig-ok">pago</span>' + guias;
-      if (m.dasPago === false) return m.guias.length ? '<span>sem pagar na consulta</span>' + guias : '<span class="ig-alerta">sem pagamento</span>';
-      return guias || nd('A Receita não disse');
+      const x = m.das, diz = x ? '<span class="' + (x.devendo ? 'ig-alerta' : x.estado === 'pago' ? 'ig-ok' : '') + '"' + (x.dica ? ' title="' + esc(x.dica) + '"' : '') + '>' + esc(x.texto) + '</span>' : '';
+      return diz + guias || nd(m.falta ? '' : 'A Receita não disse');
     };
     return sec('PGDAS e DAS, mês a mês' + (consulta ? ' <small>consulta de ' + esc(dataBR(consulta)) + '</small>' : ''),
-      '<div class="ig-rola"><table class="hist-tbl"><thead><tr><th>Mês</th><th>Declaração</th><th>DAS</th><th class="ig-num">Receita do mês</th><th class="ig-num">12 meses anteriores</th></tr></thead><tbody>'
+      emAberto + '<div class="ig-rola"><table class="hist-tbl"><thead><tr><th>Mês</th><th>Declaração</th><th>DAS</th><th class="ig-num">Receita do mês</th><th class="ig-num">12 meses anteriores</th></tr></thead><tbody>'
       + p.pgdas.map(m => '<tr><td>' + esc(mesBR(m.competencia)) + '</td><td>' + (m.falta ? '<span class="ig-erro">sem declaração na Receita</span>' : m.transmitidaEm ? 'transmitida em ' + esc(dataBR(m.transmitidaEm)) : '<span class="ig-erro">sem transmissão</span>')
         + '</td><td>' + das(m) + '</td><td class="ig-num">' + (m.receitaMes == null ? nd() : esc(dinheiro(m.receitaMes))) + '</td><td class="ig-num">' + (m.receita12 == null ? nd() : esc(dinheiro(m.receita12))) + '</td></tr>').join('')
-      + '</tbody></table></div><div class="field-help" style="margin-top:10px;">O "pago" é o que o PGDAS mostrava no dia da consulta. O dia e o valor vêm das guias pagas, que são lidas à parte (no dia 25): '
-      + 'por isso um mês pode aparecer sem pagar na consulta e já ter a guia paga. O DAS que entrou em parcelamento também aparece sem pagamento: '
-      + 'a parcela paga não é o DAS do mês, e fica só nas guias pagas, embaixo. A receita é a da declaração que a ponte leu.</div>');
+      + '</tbody></table></div><div class="field-help" style="margin-top:10px;">O mês em aberto e o valor são os do relatório de situação fiscal, com a multa e os juros até o dia dele; o que venceu depois dele, ou sem ele, é o da consulta do PGDAS. '
+      + 'O dia e o valor pagos vêm das guias, lidas à parte (no dia 25). O mês "fora do relatório" aparece sem pagar no PGDAS e não está em aberto lá: foi pra um parcelamento ou pra PGFN, ou já foi pago. '
+      + 'A parcela de um parcelamento não é o DAS do mês, e fica só nas guias pagas, embaixo. A receita é a da declaração que a ponte leu.</div>');
   }
   function caixaHtml(p) {
     if (!p.mensagens.length) return sec('Caixa Postal do e-CAC', '<p>Nenhuma mensagem lida pela ponte.</p>');

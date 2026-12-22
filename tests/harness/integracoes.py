@@ -157,6 +157,10 @@ DADOS = {
         {'cliente_id': 'k5', 'competencia': '2026-07', 'transmitida_em': '2026-08-17T13:02:00Z', 'das_pago': False, 'receita_mes': None, 'receita_12_meses': None},
         {'cliente_id': 'k5', 'competencia': '2026-08', 'transmitida_em': '2026-09-16T13:02:00Z', 'das_pago': False, 'receita_mes': None, 'receita_12_meses': None},
         {'cliente_id': 'k5', 'competencia': '2026-09', 'transmitida_em': '2026-10-19T13:02:00Z', 'das_pago': False, 'receita_mes': 18000.0, 'receita_12_meses': 210000.0}],
+    # o DAS em aberto, como a função das_em_aberto do banco devolve: na k1, o de setembro foi pago depois do relatório; na k5, a
+    # guia de dois meses pagou julho e agosto, e a parcela paga em setembro não é o DAS de setembro
+    'das_em_aberto': [{'cliente_id': 'k1', 'relatorio_em': '2026-11-05', 'abertos': [{'c': '2026-06', 'v': 512.3, 'venc': '2026-07-20', 'parte': False}], 'fora': [], 'esperando': [], 'pagos_depois': ['2026-09']},
+                      {'cliente_id': 'k5', 'relatorio_em': '2026-11-05', 'abertos': [{'c': '2026-09', 'v': 1830.55, 'venc': '2026-10-20', 'parte': True}], 'fora': [], 'esperando': [], 'pagos_depois': []}],
     # quanto está em aberto, da leitura do relatório (22/12/2026): o do mesmo dia (k1) e o de outro (k8)
     'receita_debitos': [{'cliente_id': 'k1', 'relatorio_em': '2026-11-05', 'situacao': 'ok', 'em_aberto': '1550.75', 'sem_valor': 1}, {'cliente_id': 'k1', 'relatorio_em': '2026-10-05', 'situacao': 'ok', 'em_aberto': '9900.10', 'sem_valor': 0},
                         {'cliente_id': 'k8', 'relatorio_em': '2026-10-05', 'situacao': 'ok', 'em_aberto': '0.00', 'sem_valor': 2}],
@@ -369,14 +373,14 @@ def main(fotos=False):
         ok('teto de 1.500 por mês' in p.inner_text('#igSobre') and 'Só do Simples' in p.inner_text('#igSobre'), 'o que cada consulta traz e o teto')
         linhas = p.evaluate(LISTA)
         alfa = next(l for l in linhas if l['id'] == 'k1')
-        ok(alfa['celulas'][1:] == ['ativa até 31/03/2027 pro CPF do Diego', '2 pendências', 'declarado até 09/2026 DAS sem pagamento: 1 mês', '2 não lidas', '5 última em 12/11'], f'a linha da empresa ({alfa["celulas"][1:]})')
+        ok(alfa['celulas'][1:] == ['ativa até 31/03/2027 pro CPF do Diego', '2 pendências', 'declarado até 09/2026 DAS em aberto: 1 mês', '2 não lidas', '5 última em 12/11'], f'a linha da empresa ({alfa["celulas"][1:]})')
         ok('1 aviso do vigia' in alfa['celulas'][0], 'o aviso do vigia desta integração')
         por = {l['id']: l['celulas'] for l in linhas}
         ok(por['k2'][1] == 'sem procuração' and por['k2'][2] == '—' and por['k2'][5] == '—', 'a sem procuração: o que não foi consultado fica com o traço')
         ok(por['k3'][1] == 'vence em 12 dias pro CNPJ do escritório' and por['k5'][1] == 'vencida em 10/11/2026 pro CPF do Diego' and por['k10'][1] == 'ativa',
            f"vencendo, vencida e ativa sem data, com de quem é a procuração (a que a ponte ainda não disse fica sem) ({por['k3'][1]} · {por['k5'][1]} · {por['k10'][1]})")
-        ok(por['k5'][3] == 'declarado até 09/2026 DAS sem pagamento: 1 mês' and p.get_attribute('#igCorpo tr[data-id="k5"] td:nth-child(4) small', 'title') == '09/2026',
-           f"a parcela de parcelamento paga em setembro não tira setembro do DAS sem pagamento, e a guia de dois meses tira julho e agosto ({por['k5'][3]})")
+        dica = (p.get_attribute('#igCorpo tr[data-id="k5"] td:nth-child(4) small', 'title') or '').replace('\xa0', ' ')
+        ok(por['k5'][3] == 'declarado até 09/2026 DAS pago em parte: 1 mês' and dica == 'DAS pago em parte: 09/2026, faltam R$ 1.830,55', f"o DAS pago só em parte diz isso, com o mês e quanto falta na dica ({por['k5'][3]} · {dica})")
         ok(por['k7'][1] == 'ainda não consultada' and por['k13'][1] == 'fora da consulta' and por['k8'][3] == '—', 'a que ainda não foi consultada, a de fora da consulta e o PGDAS só do Simples')
         ok(por['k3'][2] == 'sem pendência' and por['k3'][4] == 'tudo lido' and por['k4'][4] == 'sem mensagem' and por['k3'][5].startswith('1 última em 20/10'), f'sem pendência, tudo lido, sem mensagem e as guias ({por["k3"][2:]})')
         focos = p.evaluate(FOCOS)
@@ -399,9 +403,10 @@ def main(fotos=False):
         ok(p.get_attribute('#igPerfil a:text-is("Abrir nas Regularizações")', 'href') == 'fiscal-regularizacao.html?cliente=k1', 'com pendência, o caminho pras Regularizações já na empresa')
         ok('R$ 1.550,75 em aberto na Receita Federal' in t and '9.900,10' not in t and p.get_attribute('#igPerfil a:text-is("Ver débito por débito")', 'href') == 'fiscal-regularizacao.html?debitos=k1', f'quanto está em aberto, do relatório mais novo, e o caminho pra relação ({[l for l in t.splitlines() if "em aberto na Receita" in l]})')
         pg = p.evaluate("() => { const s = [...document.querySelectorAll('#igPerfil .ig-sec')].find(x => x.querySelector('h3').textContent.startsWith('PGDAS')); return [...s.querySelectorAll('tbody tr')].map(tr => tr.innerText.replace(/\\s+/g, ' ').trim()); }")
-        ok(len(pg) == 4 and pg[0].startswith('09/2026 transmitida em 18/10/2026 sem pagar na consulta pago em 12/11/2026: R$ 1.250,40 R$ 84.211,50 R$ 912.000,00'), f'o mês com o DAS sem pagar na consulta e a guia paga depois ({pg[0]})')
-        ok(pg[1].startswith('08/2026 transmitida em 15/09/2026 pago pago em 21/09/2026: R$ 1.180,00') and pg[2].startswith('07/2026 sem declaração na Receita') and pg[3].startswith('06/2026 transmitida em 15/07/2026 sem pagamento'),
-           f'o mês pago com o dia e o valor, o mês sem declaração e o sem pagamento ({pg[1:]})')
+        ok(len(pg) == 4 and pg[0].startswith('09/2026 transmitida em 18/10/2026 pago depois do relatório pago em 12/11/2026: R$ 1.250,40 R$ 84.211,50 R$ 912.000,00'), f'o mês pago depois do relatório, com a guia ({pg[0]})')
+        ok(pg[1].startswith('08/2026 transmitida em 15/09/2026 pago pago em 21/09/2026: R$ 1.180,00') and pg[2].startswith('07/2026 sem declaração na Receita') and pg[3].startswith('06/2026 transmitida em 15/07/2026 em aberto: R$ 512,30'),
+           f'o mês pago com o dia e o valor, o mês sem declaração e o em aberto, com o valor ({pg[1:]})')
+        ok('DAS em aberto: 06/2026, R$ 512,30 pelo relatório de 05/11/2026' in ' '.join(t.replace('\xa0', ' ').split()), 'em cima da tabela, o DAS em aberto e de que dia é')
         cx = p.evaluate("() => [...document.querySelectorAll('#igPerfil .ig-msg')].map(m => m.innerText.replace(/\\s+/g, ' ').trim())")
         ok(len(cx) == 4 and cx[0].startswith('10/11/2026 Assunto de fora') and cx[0].endswith('não lida') and cx[1] == '20/10/2026 Termo de Exclusão do Simples Nacional (Estado) não lida' and cx[2] == '19/10/2026 Declaração recepcionada',
            f'a Caixa Postal, a mais recente primeiro ({cx[:2]})')
@@ -430,10 +435,10 @@ def main(fotos=False):
         t = p.inner_text('#igPerfil')
         ok('Venceu em 10/11/2026.' in t and 'Era a procuração pro CPF do Diego.' in t and 'em nome dele' not in t, 'a procuração vencida diz de quem era')
         pg = p.evaluate("() => { const s = [...document.querySelectorAll('#igPerfil .ig-sec')].find(x => x.querySelector('h3').textContent.startsWith('PGDAS')); return [...s.querySelectorAll('tbody tr')].map(tr => tr.innerText.replace(/\\s+/g, ' ').trim()); }")
-        ok(len(pg) == 3 and pg[0].startswith('09/2026 transmitida em 19/10/2026 sem pagamento') and 'pago em' not in pg[0], f'setembro segue sem pagamento: a parcela paga em setembro não é o DAS do mês ({pg[0]})')
-        ok(pg[1].startswith('08/2026 transmitida em 16/09/2026 sem pagar na consulta pago em 30/10/2026: R$ 320,20 (numa guia de 2 meses)')
-           and pg[2].startswith('07/2026 transmitida em 17/08/2026 sem pagar na consulta pago em 30/10/2026: R$ 320,10 (numa guia de 2 meses)'), f'a guia de dois meses aparece nos dois, com a parte de cada um ({pg[1:]})')
-        ok('a parcela paga não é o DAS do mês' in t, 'a nota do PGDAS explica a parcela')
+        ok(len(pg) == 3 and pg[0].startswith('09/2026 transmitida em 19/10/2026 pago em parte, faltam R$ 1.830,55') and 'pago em 25/09' not in pg[0], f'setembro, com quanto falta: a parcela paga em setembro não é o DAS do mês ({pg[0]})')
+        ok(pg[1].startswith('08/2026 transmitida em 16/09/2026 pago depois da consulta pago em 30/10/2026: R$ 320,20 (numa guia de 2 meses)')
+           and pg[2].startswith('07/2026 transmitida em 17/08/2026 pago depois da consulta pago em 30/10/2026: R$ 320,10 (numa guia de 2 meses)'), f'a guia de dois meses aparece nos dois, com a parte de cada um ({pg[1:]})')
+        ok('A parcela de um parcelamento não é o DAS do mês' in t and 'foi pra um parcelamento ou pra PGFN' in t, 'a nota do PGDAS explica a parcela e o mês fora do relatório')
         guias = p.evaluate("() => [...document.querySelectorAll('#igGuias tr.ig-guia')].map(tr => tr.innerText.replace(/\\s+/g, ' ').trim())")
         ok(len(guias) == 2 and guias[0].startswith('30/10/2026 DAS 3333 IRPJ - Simples Nacional') and '08/2026 e mais 1 mês 21/09/2026' in guias[0] and 'parcela de parcelamento' not in guias[0],
            f'a guia de vários meses diz quantos meses pagou ({guias[0]})')
@@ -454,7 +459,16 @@ def main(fotos=False):
            and 'procuração pro C' not in t and 'ainda não disse' not in t, 'a sem procuração: o que pedir ao cliente, e nada de quem é')
         ok(not any(h.startswith('PGDAS') for h in p.locator('#igPerfil .ig-sec h3').all_inner_texts()), 'a do Presumido não tem a seção do PGDAS')
         p.goto(base + 'integracao-receita.html?empresa=k7'); p.wait_for_selector('#igPerfil .ig-sec')
-        ok('Ainda não consultada' in p.inner_text('#igPerfil'), 'a que entra na próxima rodada')
+        ok('Ainda não consultada' in p.inner_text('#igPerfil') and 'DAS' not in p.locator('#igPerfil .ig-sec h3').all_inner_texts(), 'a que entra na próxima rodada')
+        # o MEI não tem PGDAS, e o DAS em aberto dele também aparece (22/12/2026)
+        pm = contexto(semear=semear_com(receita_empresas=[{'cliente_id': 'k7', 'autorizacao': 'ativa', 'autorizacao_ate': '2027-08-20', 'pendencias': [{'orgao': 'Receita', 'titulo': 'Pendência - Débito (SIEF)'}], 'situacao_fiscal_em': '2026-11-05'}],
+            das_em_aberto=[{'cliente_id': 'k7', 'relatorio_em': '2026-11-05', 'abertos': [{'c': '2025-10', 'v': 88.4, 'parte': False}, {'c': '2025-11', 'v': 91.25, 'parte': False}], 'fora': [], 'esperando': [], 'pagos_depois': []}]))
+        pm.goto(base + 'integracao-receita.html'); lista_pronta(pm)
+        ok(next(l for l in pm.evaluate(LISTA) if l['id'] == 'k7')['celulas'][3] == 'DAS em aberto: 2 meses' and pm.evaluate(FOCOS)['das'][:2] == ['1', 'DAS em aberto'], 'o MEI com DAS em aberto, na lista e no número do alto')
+        pm.click('#igCorpo tr[data-id="k7"] .ig-nome'); pm.wait_for_selector('#igPerfil #igGuias', timeout=10000)
+        das = pm.evaluate("() => { const s = [...document.querySelectorAll('#igPerfil .ig-sec')].find(x => x.querySelector('h3').textContent === 'DAS'); return s ? s.innerText.replace(/\\s+/g, ' ').trim() : null; }")
+        ok(das == 'DAS DAS em aberto: 10 e 11/2025, R$ 179,65 pelo relatório de 05/11/2026', f'e no perfil ({das})')
+        pm.context.close()
 
         print('7. O que vem de fora entra como texto')
         for tela, emp in (('integracao-dominio.html', 'k1'), ('integracao-receita.html', 'k1')):

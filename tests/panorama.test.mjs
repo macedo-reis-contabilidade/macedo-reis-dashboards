@@ -7,6 +7,7 @@ import {
   textoDaVariacao, vendasDoAnoAnterior, impostosPagos, dasPorCompetencia, lerPassos, textoDosPassos, mensagemDoPanorama, nomeDoArquivo, nomeDoPdf, nomeCorrido, comArtigo
 } from '../assets/js/panorama.js';
 import { somaMes } from '../assets/js/integracoes.js';
+import { lerDas, SEM_DAS } from '../assets/js/das-aberto.js';
 
 let falhas = 0;
 const ok = (cond, nome, extra) => { if (!cond) falhas++; console.log((cond ? '  ✓ ' : '  ✗ ') + nome + (!cond && extra !== undefined ? ' → ' + (typeof extra === 'string' ? extra : JSON.stringify(extra)) : '')); };
@@ -53,7 +54,9 @@ const pgdas = MESES.map(c => ({ competencia: c, transmitida_em: dia(somaMes(c, 1
 const receita = { autorizacao: 'ativa', pendencias: [], situacao_fiscal_em: '2026-12-07', situacao_fiscal_pdf_em: '2026-12-07', pagamentos_desde: '2025-01-01', pagamentos_ate: '2026-12-21', pagamentos_em: '2026-12-22T11:30:00+00:00' };
 const certificados = [{ id: 'c1', titular: 'CONFEITARIA', validade: '2027-08-10', acompanhar: true }];
 const alvaras = [{ id: 'a1', tipo: 'Alvará de Localização (prefeitura)', vencimento: '2027-06-30', status: 'vigente' }, { id: 'a2', tipo: 'Alvará Sanitário', vencimento: '2027-01-15', status: 'vigente' }];
-const dados = { mensal, pgdas, guias, receita, certificados, alvaras, falhas: [] };
+// o DAS em aberto, como a função das_em_aberto do banco devolve (a regra é conferida lá)
+const emAberto = (abertos, mais = {}) => lerDas({ relatorio_em: '2026-12-07', abertos, fora: [], esperando: [], pagos_depois: [], ...mais });
+const dados = { mensal, pgdas, guias, das: SEM_DAS, receita, certificados, alvaras, falhas: [] };
 const conf = (extra = {}) => panorama({ empresa: 'Confeitaria Inventada', regime: 'Simples Nacional', hoje: HOJE, dados, ...extra });
 const p = conf();
 
@@ -134,10 +137,10 @@ ok(linha(p, 'alv:a2').estado === 'atencao' && linha(p, 'alv:a2').texto === 'Alva
 ok(p.situacao.map(l => l.estado).join() === 'ok,ok,ok,ok,ok,atencao', 'o que está em dia primeiro');
 ok(p.passos.length === 1 && p.passos[0].quando === 'Até 15/01/2027' && p.passos[0].texto === 'Renovar o alvará sanitário', 'o passo do alvará', p.passos);
 const problemas = conf({ dados: { ...dados,
-  pgdas: pgdas.filter(x => x.competencia !== '2026-04').map(x => (x.competencia === '2026-08' ? { ...x, das_pago: false } : x)), guias: guias.filter(g => g.numero_documento !== 'D2026-08'),
+  pgdas: pgdas.filter(x => x.competencia !== '2026-04').map(x => (x.competencia === '2026-08' ? { ...x, das_pago: false } : x)), guias: guias.filter(g => g.numero_documento !== 'D2026-08'), das: emAberto([{ c: '2026-08', v: 5230.4 }]),
   receita: { ...receita, pendencias: [{ orgao: 'PGFN', titulo: 'Débito inscrito' }, { orgao: 'Receita', titulo: 'Omissão de DCTFWeb' }] }, certificados: [{ id: 'c9', validade: '2026-12-01', acompanhar: true }], alvaras: [{ id: 'b', tipo: 'Alvará dos Bombeiros (PPCI)', vencimento: '2026-11-01', status: 'vigente' }, { id: 'e', tipo: 'Alvará Ambiental', status: 'encaminhado' }] } });
 ok(!linha(problemas, 'pgdas') && problemas.avisos.some(a => a.includes('falta a declaração do Simples de abril de 2026')), 'a declaração que falta vira aviso, nunca linha da imagem', problemas.avisos);
-ok(linha(problemas, 'das').texto === 'Guias do Simples em aberto na consulta à Receita: agosto de 2026' && problemas.avisos.some(a => a.includes('num parcelamento')), 'a guia em aberto, com o aviso do parcelamento');
+ok(linha(problemas, 'das').texto === 'Guias do Simples em aberto na consulta à Receita: agosto de 2026' && problemas.avisos.includes('O DAS em aberto é o do relatório de situação fiscal de 07/12/2026, R$ 5.230 com a multa e os juros até aquele dia: confira se o cliente não pagou depois.'), 'a guia em aberto; o valor e o dia do relatório ficam no aviso', problemas.avisos);
 ok(linha(problemas, 'receita').texto.startsWith('2 pontos a regularizar') && problemas.avisos.some(a => a.includes('Débito inscrito')) && !JSON.stringify(problemas.situacao).includes('DCTFWeb'), 'as pendências: o número na imagem, os títulos só no aviso');
 ok(linha(problemas, 'cert:c9').texto === 'Certificado digital vencido em 01/12/2026' && linha(problemas, 'alv:b').texto === 'Alvará dos Bombeiros: vencido em 01/11/2026' && linha(problemas, 'alv:e').estado === 'andamento', 'o vencido e o encaminhado', problemas.situacao);
 ok(problemas.passos.map(x => x.texto).join(' | ') === 'Regularizar as guias do Simples em aberto | Regularizar os pontos do relatório da Receita Federal | Renovar o certificado digital | Renovar o alvará dos Bombeiros', 'os passos, na ordem', problemas.passos);
@@ -149,14 +152,19 @@ ok(problemas.passos.map(x => x.texto).join(' | ') === 'Regularizar as guias do S
   ok(linha(comDivida, 'receita').texto === '1 ponto a regularizar na Receita Federal ou na Procuradoria (PGFN), com R$ 18.908 em aberto, fora o que o relatório traz sem valor, pelo relatório de 07/12/2026', 'com a dívida ativa, que vem sem valor, a frase diz que o número não é tudo', linha(comDivida, 'receita'));
   ok([null, { relatorio_em: '2026-11-05', em_aberto: '500' }, { relatorio_em: '2026-12-07', em_aberto: '0.00' }].every(d => { const q = com(d); return linha(q, 'receita').texto === '1 ponto a regularizar na Receita Federal ou na Procuradoria (PGFN), pelo relatório de 07/12/2026' && !q.avisos.some(a => a.includes('O valor em aberto')); }), 'sem a leitura, de outro dia ou zerado: a linha sem o valor');
 }
-// a regra do vigia: sem débito no relatório, o mês que venceu antes dele foi pago depois ou está num parcelamento
+// o mês que o PGDAS mostra sem pagar e o relatório não traz em aberto foi pago depois ou está num parcelamento
 const semAgosto = { pgdas: pgdas.map(x => (x.competencia === '2026-08' ? { ...x, das_pago: false } : x)), guias: guias.filter(g => g.numero_documento !== 'D2026-08') };
-const parcelado = conf({ dados: { ...dados, ...semAgosto, receita: { ...receita, pendencias: [{ orgao: 'Receita', titulo: 'Omissão de DCTFWeb' }] } } });
-ok(!linha(parcelado, 'das') && parcelado.avisos.some(a => a.startsWith('O DAS de agosto de 2026 aparece sem pagar na consulta, mas o relatório')) && !parcelado.passos.some(x => /guias/.test(x.texto)), 'o relatório sem débito: nem em aberto nem "pagas até", só o aviso', parcelado.avisos);
-const semRelatorio = conf({ dados: { ...dados, ...semAgosto, receita: { ...receita, situacao_fiscal_em: '2026-10-01' } } });
-ok(linha(semRelatorio, 'das').estado === 'atencao', 'sem relatório recente, conta como em aberto');
-const venceuDepois = conf({ dados: { ...dados, pgdas: pgdas.map(x => (x.competencia === '2026-10' ? { ...x, das_pago: false } : x)), guias: guias.filter(g => g.numero_documento !== 'D2026-10'), receita: { ...receita, situacao_fiscal_em: '2026-11-10', situacao_fiscal_pdf_em: '2026-11-10' } } });
+const parcelado = conf({ dados: { ...dados, ...semAgosto, das: emAberto([], { fora: ['2026-08'] }), receita: { ...receita, pendencias: [{ orgao: 'Receita', titulo: 'Omissão de DCTFWeb' }] } } });
+ok(!linha(parcelado, 'das') && parcelado.avisos.some(a => a.startsWith('O DAS de agosto de 2026 aparece sem pagar na consulta, mas o relatório')) && !parcelado.passos.some(x => /guias/.test(x.texto)), 'fora do relatório: nem em aberto nem "pagas até", só o aviso', parcelado.avisos);
+const semRelatorio = conf({ dados: { ...dados, ...semAgosto, das: emAberto([{ c: '2026-08', v: null }], { relatorio_em: null }), receita: { ...receita, situacao_fiscal_em: '2026-10-01' } } });
+ok(linha(semRelatorio, 'das').estado === 'atencao' && !semRelatorio.avisos.some(a => a.startsWith('O DAS em aberto é o do relatório')) && semRelatorio.avisos.includes('O DAS de agosto de 2026 aparece sem pagar na consulta do PGDAS: confira se o cliente não pagou depois.'), 'sem relatório recente, conta como em aberto, sem o valor', semRelatorio.avisos);
+const venceuDepois = conf({ dados: { ...dados, pgdas: pgdas.map(x => (x.competencia === '2026-10' ? { ...x, das_pago: false } : x)), guias: guias.filter(g => g.numero_documento !== 'D2026-10'), das: emAberto([{ c: '2026-10', v: null }], { relatorio_em: '2026-11-10' }), receita: { ...receita, situacao_fiscal_em: '2026-11-10', situacao_fiscal_pdf_em: '2026-11-10' } } });
 ok(linha(venceuDepois, 'das').texto === 'Guias do Simples em aberto na consulta à Receita: outubro de 2026', 'o que venceu depois do relatório conta sempre', linha(venceuDepois, 'das'));
+// a declaração retificada depois do pagamento: o PGDAS diz "pago", e o relatório traz a diferença de cada mês
+const retificada = conf({ dados: { ...dados, das: emAberto(mesesEntre('2025-11', '2026-02').map(c => ({ c, v: 1000, parte: true }))) } });
+ok(linha(retificada, 'das').texto === 'Guias do Simples pagas em parte, com diferença em aberto: novembro de 2025 a fevereiro de 2026' && retificada.avisos.some(a => a.startsWith('Uma parte do DAS de novembro de 2025 a fevereiro de 2026 já foi paga')) && retificada.passos.some(x => x.texto === 'Regularizar as guias do Simples em aberto'), 'as pagas em parte são ditas como são', [linha(retificada, 'das'), retificada.avisos]);
+const semDas = conf({ dados: { ...dados, das: null, falhas: ['das'] } });
+ok(!linha(semDas, 'das') && semDas.avisos.some(a => a.includes('o DAS em aberto')), 'a leitura do DAS que falha: nada sobre as guias na imagem, nunca "pagas até", com o aviso', semDas.avisos);
 const velho = conf({ dados: { ...dados, receita: { ...receita, situacao_fiscal_em: '2026-10-01' } } });
 ok(!linha(velho, 'receita') && velho.avisos.some(a => a.includes('mais de 45 dias')), 'o relatório antigo não vale');
 const pdfNovo = conf({ dados: { ...dados, receita: { ...receita, situacao_fiscal_pdf_em: '2026-12-15' } } });
@@ -192,6 +200,8 @@ const comFalha = conf({ dados: { ...dados, guias: [], receita: null, falhas: ['g
 ok(comFalha.avisos[0] === 'Não consegui ler as guias pagas e a situação fiscal agora: o que depende disso ficou de fora.' && !comFalha.impostos?.total && !linha(comFalha, 'receita'), 'a leitura que falha', comFalha.avisos[0]);
 const mei = conf({ regime: 'MEI', dados: { mensal: [], pgdas: [], guias: [das('2026-03', { valor_total: 80, valor_principal: 80 })], receita, certificados: [], alvaras: [], falhas: [] } });
 ok(mei && !mei.vendas && mei.impostos.grupos[0].nome === 'Guia mensal do MEI' && mei.imagens.map(x => x.id).join() === 'impostos,situacao' && mei.periodo.texto === 'de janeiro a novembro de 2026', 'o MEI sem venda no sistema: os impostos e a situação', mei && mei.imagens);
+const meiDeve = conf({ regime: 'MEI', dados: { mensal: [], pgdas: [], guias: [das('2026-03', { valor_total: 80, valor_principal: 80 })], das: emAberto([{ c: '2025-10', v: 109 }, { c: '2025-11', v: 110 }]), receita, certificados: [], alvaras: [], falhas: [] } });
+ok(linha(meiDeve, 'das').texto === 'Guias do MEI em aberto na consulta à Receita: outubro e novembro de 2025' && meiDeve.passos.some(x => x.texto === 'Regularizar as guias do MEI em aberto') && !linha(mei, 'das'), 'o DAS do MEI em aberto também aparece', linha(meiDeve, 'das'));
 ok(panorama({ hoje: HOJE, dados: { mensal: [], pgdas: [], guias: [], receita: null, certificados: [], alvaras: [] } }) === null, 'sem nada, sem panorama');
 ok(panorama({ hoje: 'x', dados: {} }) === null, 'sem o dia, nada');
 
@@ -204,7 +214,7 @@ ok(nomeDoArquivo(p, 0, 5) === 'Panorama da empresa - Confeitaria Inventada (1 de
 console.log('O tom das imagens é formal, e nada do sistema aparece nelas:');
 const daImagem = q => JSON.stringify([q.titulo, q.data, q.periodo.titulo, q.vendas && [q.vendas.comparacao && q.vendas.comparacao.texto], q.cem && [q.cem.partes.map(x => [x.nome, x.detalhe]), q.cem.nota],
   q.impostos && [q.impostos.quando, q.impostos.nota, (q.impostos.grupos || []).map(g => g.nome)], q.limite && q.limite.texto, q.trabalho && [q.trabalho.quando, q.trabalho.linhas.map(l => [l.nome, l.detalhe])], q.situacao.map(l => l.texto), q.sugeridos, q.disponiveis]);
-for (const [nome, q] of Object.entries({ confeitaria: p, problemas, presumido, grande, nova, mei })) {
+for (const [nome, q] of Object.entries({ confeitaria: p, problemas, retificada, presumido, grande, nova, mei, meiDeve })) {
   const t = daImagem(q);
   ok(!/(^|[^\p{L}])(pra|pro|pras|pros|você|vocês|a gente|DAS|PGDAS|Domínio|ponte|vigia|RBT12)([^\p{L}]|$)/u.test(t) && !t.includes('!'), nome, (t.match(/(^|[^\p{L}])(pra|pro|pras|pros|você|vocês|a gente|DAS|PGDAS|Domínio|ponte|vigia|RBT12)([^\p{L}]|$)/u) || [])[0]);
 }
@@ -283,6 +293,7 @@ ok(comArtigo('Alvará sanitário') === 'o alvará sanitário' && comArtigo('Lice
 console.log('A leitura (lerPanorama), com um banco de mentira:');
 {
   const { lerPanorama } = await import('../assets/js/panorama-janela.js');
+  const funcoes = [];
   const banco = (tabelas, falha = {}) => {
     const pedidos = [];
     const q = t => {
@@ -292,15 +303,19 @@ console.log('A leitura (lerPanorama), com um banco de mentira:');
         then: (ok, nao) => (falha[t] === 'rejeita' ? Promise.reject(new Error('rede')) : Promise.resolve(falha[t] ? { data: null, error: { message: 'x' } } : { data: (tabelas[t] || []).slice(...(o.range ? [o.range[0], o.range[1] + 1] : [])), error: null })).then(ok, nao) };
       return c;
     };
-    const s = { from: q, pedidos };
+    const s = { from: q, pedidos, rpc: async (nome, args) => { funcoes.push([nome, args]); return falha[nome] ? { data: null, error: { message: 'x' } } : { data: tabelas[nome] || [], error: null }; } };
     s.todasLinhas = async montar => { const tudo = []; for (let i = 0; ; i += 1000) { const { data, error } = await montar().range(i, i + 999); if (error) return { data: tudo, error }; tudo.push(...data); if (data.length < 1000) return { data: tudo, error: null }; } };
     return s;
   };
   const tab = { dominio_mensal: mensal, receita_pgdas: pgdas, receita_pagamentos: Array.from({ length: 1203 }, (_, i) => ({ numero_documento: 'N' + i })), receita_empresas: [receita], certificados_digitais: certificados, alvaras,
-    carteira_info: [{ entrada: '2020-05-11' }], contabil_empresas: [{ faz: true, inicio: '2025-01', fim: null }], contabil_meses: [{ competencia: '2025-01', situacao: 'feita', feita_em: null }] };
+    carteira_info: [{ entrada: '2020-05-11' }], contabil_empresas: [{ faz: true, inicio: '2025-01', fim: null }], contabil_meses: [{ competencia: '2025-01', situacao: 'feita', feita_em: null }],
+    das_em_aberto: [{ cliente_id: 'c1', relatorio_em: '2026-12-07', abertos: [{ c: '2026-08', v: 100 }] }] };
   const b = banco(tab), r = await lerPanorama(b, 'c1');
   ok(r.falhas.length === 0 && r.mensal.length === mensal.length && r.guias.length === 1203 && r.receita === receita && r.certificados.length === certificados.length && r.alvaras.length === 2, 'as nove leituras, as guias até o fim (mais de mil)', { falhas: r.falhas, guias: r.guias.length });
   ok(b.pedidos.every(x => x.eq === 'cliente_id=c1' && x.cols && !x.cols.includes('*')), 'só da empresa, e só as colunas do panorama');
+  ok(r.das.valor === 100 && JSON.stringify(funcoes) === '[["das_em_aberto",{"p_cliente":"c1"}]]', 'o DAS em aberto, pela função do banco', funcoes);
+  const semFuncao = await lerPanorama(banco(tab, { das_em_aberto: 'erro' }), 'c1');
+  ok(semFuncao.das === null && semFuncao.falhas.join() === 'das' && semFuncao.pgdas.length === pgdas.length, 'a função que falha: o nome dela em falhas, e as outras vêm', semFuncao.falhas);
   const f = await lerPanorama(banco(tab, { receita_pagamentos: 'erro', alvaras: 'rejeita' }), 'c1');
   ok(f.falhas.join() === 'guias,alvaras' && f.guias.length === 0 && f.mensal.length === mensal.length, 'a que falha vira o nome dela em falhas, e as outras vêm', f.falhas);
   ok(r.carteira.entrada === '2020-05-11' && r.contabil.faz === true && r.contabil.meses.length === 1, 'a entrada na carteira e o Controle das contabilidades, com os meses');
