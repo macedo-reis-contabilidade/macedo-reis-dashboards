@@ -258,7 +258,9 @@ export async function initIntegracao(cfg) {
   const FOCOS = DOMINIO ? FOCOS_DOMINIO : FOCOS_RECEITA;
   const focosDe = DOMINIO ? focosDominio : focosReceita;
   const $ = id => document.getElementById(id);
-  const st = { empresas: [], base: null, linhas: [], foco: 'todas', busca: '', ordem: { coluna: 'nome', sentido: 'asc' }, mes: null, meses: [],
+  // o filtro vem do endereço (`?foco=compras`: o link de uma tarefa abre a lista já nele) e volta pra ele quando muda
+  const focoDoEndereco = () => { let f = null; try { f = new URLSearchParams(location.search).get('foco'); } catch (e) { f = null; } return FOCOS.some(([k]) => k === f) ? f : 'todas'; };
+  const st = { empresas: [], base: null, linhas: [], foco: focoDoEndereco(), busca: '', ordem: { coluna: 'nome', sentido: 'asc' }, mes: null, meses: [],
     visiveis: [], perfil: null, rolagem: 0, pedido: 0, veioDaLista: false, guias: { ano: 'todos', tipo: 'todas' }, lida: false };
 
   // ---------- a estrutura da tela ----------
@@ -514,10 +516,15 @@ export async function initIntegracao(cfg) {
     $('igMes').innerHTML = st.meses.map(m => '<option value="' + esc(m) + '"' + (m === st.mes ? ' selected' : '') + '>' + esc(mesBR(m)) + (emFechamento(m, HOJE) ? ' · em fechamento' : '') + '</option>').join('');
   }
 
+  function guardarFoco() {
+    const u = new URL(location.href);
+    if (st.foco === 'todas') u.searchParams.delete('foco'); else u.searchParams.set('foco', st.foco);
+    history.replaceState(history.state, '', u.pathname + u.search);
+  }
   $('igFocos').addEventListener('click', e => {
     const b = e.target.closest('[data-foco]');
     if (!b) return;
-    st.foco = b.dataset.foco; desenharFocos(); desenharLista();
+    st.foco = b.dataset.foco; guardarFoco(); desenharFocos(); desenharLista();
   });
   $('igBusca').addEventListener('input', e => { st.busca = e.target.value; desenharLista(); });
   $('igCab').addEventListener('click', e => {

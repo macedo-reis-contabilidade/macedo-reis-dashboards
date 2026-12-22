@@ -633,6 +633,7 @@ def main(fotos=False):
         foto(p, 'compras-lista')
         p.click('#igFocos [data-foco="compras"]')
         ok([l['id'] for l in p.evaluate(LISTA)] == ['k9'], 'o filtro mostra só ela')
+        ok(p.evaluate('() => location.search') == '?foco=compras', f'e fica no endereço, pra mandar o link já nele ({p.evaluate("() => location.search")})')
         BLOCO = """() => { const s = [...document.querySelectorAll('#igPerfil .ig-sec')], i = s.findIndex(x => x.querySelector('h3').textContent.startsWith('Compras e faturamento'));
           if (i < 0) return null; const x = s[i], t = q => [...x.querySelectorAll(q)];
           return { i, titulo: x.querySelector('h3').textContent, acima: !!x.querySelector('.is-acima'), frase: x.querySelector('.ig-cf-frase').textContent,
@@ -651,6 +652,19 @@ def main(fotos=False):
         ok(c and c['naPilha'] and not c['acima'] and c['fazer'] == 0 and c['frase'] == 'As compras de 01/2026 a 09/2026 são 80,0% do faturamento, dentro dos 80% que a lei do Simples aceita.', f'dentro dos 80%, o bloco fica ao lado da contabilidade, sem o que fazer ({c and (c["naPilha"], c["frase"])})')
         p.goto(base + 'integracao-dominio.html?empresa=k2'); p.wait_for_selector('#igPerfil .ig-sec', timeout=10000)
         ok(p.evaluate(BLOCO) is None, 'a do Presumido fica sem o bloco: a regra é do Simples')
+        # o link com o filtro (o de uma tarefa): a lista já nele, a ida e a volta de uma empresa, e o filtro que não existe
+        p.goto(base + 'integracao-dominio.html?foco=compras'); lista_pronta(p)
+        ok([l['id'] for l in p.evaluate(LISTA)] == ['k9'] and p.evaluate(FOCOS)['compras'][2] == 'true', 'o link com o filtro abre a lista já nele')
+        p.click('#igCorpo tr[data-id="k9"] .ig-nome'); p.wait_for_selector('#igPerfil .ig-sec', timeout=10000)
+        ida = p.evaluate('() => location.search')
+        p.go_back(); p.wait_for_selector('#igGeral:not([hidden])', timeout=10000)
+        ok(ida == '?foco=compras&empresa=k9' and p.evaluate('() => location.search') == '?foco=compras' and [l['id'] for l in p.evaluate(LISTA)] == ['k9'], f'a volta da empresa encontra a lista no mesmo filtro ({ida})')
+        p.click('#igFocos [data-foco="todas"]')
+        ok(p.evaluate('() => location.search') == '' and len(p.evaluate(LISTA)) == 14, 'Todas tira o filtro do endereço')
+        p.goto(base + 'integracao-dominio.html?foco=inventado'); lista_pronta(p)
+        ok(len(p.evaluate(LISTA)) == 14 and p.evaluate(FOCOS)['todas'][2] == 'true', 'o filtro que não existe abre em Todas')
+        p.goto(base + 'integracao-receita.html?foco=das'); lista_pronta(p)
+        ok(p.evaluate(FOCOS)['das'][2] == 'true', 'na Receita, igual')
         p.close()
         for tema in ('claro', 'escuro'):
             p = contexto(390, 844, tema=tema, semear=semear_com(dominio_mensal=com))
