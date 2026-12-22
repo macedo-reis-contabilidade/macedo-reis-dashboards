@@ -132,6 +132,8 @@ def main():
         ok('Você: Já fechou? 📋 tarefa' in prev and 'http' not in prev, f'a lista das conversas diz "📋 tarefa", não o endereço ({prev!r})')
 
         print('2. "Outra pessoa": a lista, as setas, o Esc só dela e o grupo Escritório; o ✕ da barra')
+        # o voltar põe o foco na primeira conversa um instante depois; antes disso, o Esc seria da janela da tarefa, por baixo
+        p.wait_for_function("() => document.activeElement && document.activeElement.classList.contains('ch-linha')", timeout=3000)
         p.keyboard.press('Escape'); p.wait_for_timeout(200)   # fecha o painel do balão
         if p.evaluate("() => !!document.querySelector('.as-aberto')"): p.click('.as-lancador'); p.wait_for_timeout(200)
         p.click('#dChatWrap [data-tc="menu"]'); p.wait_for_selector('.tarefa-chat-menu', timeout=2000)
