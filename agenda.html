@@ -321,7 +321,8 @@
     .ag-grupo-cab i { width:8px; height:8px; border-radius:50%; background:var(--pc); }
     .ag-grupo-n { color:var(--text-dim); font-weight:600; }
     .ag-lote { display:flex; flex-direction:column; gap:1px; background:var(--line); }
-    .ag-lote-t { flex:1; min-width:0; display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:4px 0; border:none; background:none; color:inherit; font:inherit; cursor:pointer; text-align:left; }
+    .ag-lote-t { flex:1; min-width:0; display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; padding:4px 0; border:none; background:none; color:inherit; font:inherit; cursor:pointer; text-align:left; }
+    .ag-lote-t > .ag-chip, .ag-lote-t > .t-hora { margin-left:0; }   /* o espaço é o do gap: a etiqueta que desce de linha começa embaixo do título */
     .ag-lote-prog { font-size:12.5px; font-weight:700; color:var(--text-2); }
     .ag-lote-fim { display:inline-flex; align-items:center; gap:10px; min-width:0; white-space:nowrap; }
     .ag-chev { width:16px; height:16px; color:var(--text-muted); transition:transform .2s; flex:none; }
@@ -868,14 +869,14 @@
     import { carregarProvasDominio, textoDoChip as chipDoDominio, textoDaProva as linhaDoDominio, tituloDaProva as tituloDoDominio,
       NOTA_DA_PROVA as NOTA_DO_DOMINIO, textoDoGrupo as grupoDoDominio, obsDoLote as obsDoDominio } from './assets/js/dominio-prova.js';   // o pró-labore segundo o Domínio (20/12/2026)
     import { carregarProvasSituacao, textoDoChip as chipDaSituacao, textoDaProva as linhaDaSituacao, tituloDaProva as tituloDaSituacao,
-      notaDaProva as notaDaSituacao, linkDoPdf as pdfDaSituacao, textoDoGrupo as grupoDaSituacao, obsDoLote as obsDaSituacao } from './assets/js/situacao-prova.js';   // a situação fiscal segundo a Receita (20/12/2026)
+      notaDaProva as notaDaSituacao, linkDoPdf as pdfDaSituacao, textoDoGrupo as grupoDaSituacao, obsDoLote as obsDaSituacao, somaEmAberto } from './assets/js/situacao-prova.js';   // a situação fiscal segundo a Receita (20/12/2026)
     import { carregarDicas, ehFaturar, textoDoChip as chipDaDica, textoDaDica, tituloDaDica, notaDaDica, resumoDoGrupo as resumoDasDicas,
       textoDoGrupo as grupoDaDica, obsDoLote as obsDaDica } from './assets/js/faturar-dica.js';   // cobrar quanto e pra quando, ou sem cobrança à parte (22/12/2026)
     import { andamentoHtml } from './assets/js/andamento.js';   // o link do Drive no andamento: a guia do parcelamento (19/12/2026)
     import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026)
     import { lerSequencia, sequenciaDeDias, textoDaSequencia } from './assets/js/sequencia.js';   // os dias zerados seguidos (20/12/2026)
     import { lerPlacar, comDelta, textoDoPlacar, passouAgora, chaveDoPassou, fraseDoPassou } from './assets/js/placar.js';   // o placar da semana (20/12/2026)
-    import { htmlDoVazio, vazioDoDia, vazioDoFoco, vazioDaBusca } from './assets/js/vazio.js';   // a lista vazia diz o porquê e o que fazer (20/12/2026)
+    import { htmlDoVazio, vazioDoDia, vazioDoFoco, vazioDaBusca, emLista } from './assets/js/vazio.js';   // a lista vazia diz o porquê e o que fazer (20/12/2026)
     import { montarFalarNoChat } from './assets/js/chat-links.js';   // falar da tarefa no chat, com ela junto (20/12/2026)
     import { atalhosDaTarefa, atalhosEmComum, semOsComuns, htmlDosAtalhos } from './assets/js/atalhos-tarefa.js';   // as telas de que a tarefa fala (21/12/2026)
     import { carregarTransicoes, empresaNaTela, nomeNaTela, comATransicao, transicoesDaBusca } from './assets/js/empresa-da-tarefa.js';   // a empresa da tarefa de transição (22/12/2026)
@@ -951,7 +952,9 @@
       }
       if (d) return { tipo: 'dominio', prova: d, chip: chipDoDominio(d), titulo: tituloDoDominio(d), linha: linhaDoDominio(d), nota: NOTA_DO_DOMINIO, link: link('integracao-dominio.html', 'Ver no Domínio →') };
       if (s) return { tipo: 'situacao', prova: s, conclui: s.conclui, chip: chipDaSituacao(s), titulo: tituloDaSituacao(s), linha: linhaDaSituacao(s),
-        nota: notaDaSituacao(s), pdf: pdfDaSituacao(s), link: link('integracao-receita.html', 'Ver na Receita →') };
+        nota: notaDaSituacao(s), pdf: pdfDaSituacao(s),
+        // com o valor lido, a relação do que está em aberto (22/12/2026); senão, o perfil da empresa na Receita
+        link: s.emAberto > 0 && t.cliente_id ? { href: 'fiscal-regularizacao.html?debitos=' + encodeURIComponent(t.cliente_id), texto: 'Ver débito por débito →' } : link('integracao-receita.html', 'Ver na Receita →') };
       const f = dicas.get(k);
       if (f) return { tipo: 'faturar', dica: f, conclui: f.cobra === false, chip: chipDaDica(f), titulo: tituloDaDica(f), linha: textoDaDica(f), nota: notaDaDica(f),
         link: f.cobra === false ? { href: 'comercial-precificacao.html?aba=carteira', texto: 'Ver o honorário na Carteira →' } : null };
@@ -986,7 +989,7 @@
     function avisosDoLote(u){
       const com = (u.abertas || []).map(etiquetaDe).filter(e => e && e.tipo === 'situacao' && !ehProva(e));
       const pend = com.filter(e => e.prova.pendencias.length && !e.prova.naoLido).length, conf = com.length - pend;
-      return [pend ? pend + ' com pendências na Receita' : '', conf ? conf + (conf === 1 ? ' relatório' : ' relatórios') + ' a conferir' : ''].filter(Boolean);
+      return [pend ? pend + ' com pendências na Receita' : '', somaEmAberto(com.map(e => e.prova).filter(p => !p.naoLido)), conf ? conf + (conf === 1 ? ' relatório' : ' relatórios') + ' a conferir' : ''].filter(Boolean);
     }
     const chipAvisoDoLote = (u, n, cls) => {
       // o grupo "Faturar": quanto há a lançar, pelas dicas
@@ -994,7 +997,7 @@
       if (f) return `<span class="${cls.replace(/\b(st|t)-pend\b/, 't-cobrar')}" title="Pelo que as empresas vêm pagando: a conta de cada uma está na linha dela.">${esc(f)}</span>`;
       const a = avisosDoLote(u);
       if (!a.length) return '';
-      const tit = 'Das ' + n + ' que faltam, ' + a.join(' e ') + '.';
+      const tit = 'Das ' + n + ' que faltam, ' + emLista(a) + '.';
       return a.map(x => `<span class="${cls}" title="${escA(tit)}">${esc(x)}</span>`).join('');
     };
     function ymd(d){ const y=d.getFullYear(), m=String(d.getMonth()+1).padStart(2,'0'), dd=String(d.getDate()).padStart(2,'0'); return `${y}-${m}-${dd}`; }

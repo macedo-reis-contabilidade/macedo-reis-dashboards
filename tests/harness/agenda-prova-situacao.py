@@ -14,7 +14,9 @@ Confere:
      em Integrações › Receita; o da sem pendências, em verde, com o ✓; o da sem relatório não diz nada;
   4. "Concluir essas 2": a janela de concluir com as 2 e o porquê já escrito; confirmada, só as duas são concluídas, com
      a linha no histórico; as com pendências ficam, com o aviso amarelo, e sem a prova verde;
-  5. a leitura do receita_empresas que falha deixa a Agenda como era, sem a etiqueta e sem erro;
+  5. a leitura do receita_empresas que falha deixa a Agenda como era, sem a etiqueta e sem erro; a do valor em aberto
+     (receita_debitos, 22/12/2026: na etiqueta, no aviso do grupo com a soma e no editor, com o caminho pra relação
+     débito por débito) que falha deixa a etiqueta só com as pendências;
   6. no celular, o grupo aberto com os avisos não faz a tela rolar de lado;
 e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
@@ -54,6 +56,9 @@ RECEITA = [
      'situacao_fiscal_em': '2026-12-07', 'situacao_fiscal_pdf_em': '2026-12-07', 'situacao_fiscal_pdf_url': PDF},
     {'id': 'r5', 'cliente_id': 'c-s5', 'pendencias': [], 'situacao_fiscal_em': '2026-11-05', 'situacao_fiscal_pdf_em': '2026-12-07', 'situacao_fiscal_pdf_url': PDF},
 ]
+# a leitura do valor: a do mesmo relatório vale, a do mês anterior não entra
+DEBITOS = [{'cliente_id': 'c-s3', 'relatorio_em': '2026-12-07', 'situacao': 'ok', 'em_aberto': '12345.67', 'sem_valor': 1},
+           {'cliente_id': 'c-s3', 'relatorio_em': '2026-11-05', 'situacao': 'ok', 'em_aberto': '99000.10', 'sem_valor': 0}]
 OBRIG = [
     {'id': 'o-sit', 'nome': SF, 'periodicidade': 'quadrimestral', 'meses_vencimento': [3, 7, 11], 'dia_prazo': 6, 'gatilho_dias_antes': 0, 'ativo': True, 'regimes_aplicaveis': []},
     {'id': 'o-est', 'nome': 'SITUAÇÃO FISCAL - ESTADUAL', 'periodicidade': 'quadrimestral', 'meses_vencimento': [3, 7, 11], 'dia_prazo': 15, 'gatilho_dias_antes': 0, 'ativo': True, 'regimes_aplicaveis': []},
@@ -62,17 +67,18 @@ SEMEAR = """
 (() => {
   window.__mockEmail = 'fiscal@macedoereis.com.br';
   try { localStorage.setItem('mr_agenda_atras', '1'); } catch (e) {}
-  const EXTRA = %s, REC = %s, OBR = %s;
+  const EXTRA = %s, REC = %s, OBR = %s, DEB = %s;
   let db;
   Object.defineProperty(window, '__mockDb', { configurable: true, get() { return db; }, set(v) {
     db = v;
     // só as daqui contam como da Thalia
     v.tarefas = v.tarefas.filter(t => t.responsavel !== 'Thalia').concat(EXTRA.map(t => ({ ...t })));
     v.receita_empresas = REC.map(l => ({ ...l }));
+    v.receita_debitos = DEB.map(l => ({ ...l }));
     v.obrigacoes_fiscais = (v.obrigacoes_fiscais || []).concat(OBR.map(o => ({ ...o })));
   } });
 })();
-""" % (json.dumps(TAREFAS, ensure_ascii=False), json.dumps(RECEITA, ensure_ascii=False), json.dumps(OBRIG, ensure_ascii=False))
+""" % (json.dumps(TAREFAS, ensure_ascii=False), json.dumps(RECEITA, ensure_ascii=False), json.dumps(OBRIG, ensure_ascii=False), json.dumps(DEBITOS, ensure_ascii=False))
 
 GRUPOS = """() => [...document.querySelectorAll('#agAtrasLista .ag-lote')].map(x => ({
   tit: x.querySelector('.ag-lote-cab .ag-card-titulo').textContent,
@@ -100,7 +106,7 @@ def main():
     erros = []
     with sync_playwright() as pw:
         b = pw.chromium.launch()
-        def nova(largura=1440, altura=1000, erro_receita=False):
+        def nova(largura=1440, altura=1000, erro_receita=False, erro_valor=False):
             p = b.new_page()
             p.set_viewport_size({'width': largura, 'height': altura})
             p.clock.set_fixed_time(TERCA)
@@ -108,6 +114,8 @@ def main():
             p.add_init_script(SEMEAR)
             if erro_receita:
                 p.add_init_script("window.__mockErroTabela = { receita_empresas: 'permission denied for table receita_empresas' };")
+            if erro_valor:
+                p.add_init_script("window.__mockErroTabela = { receita_debitos: 'permission denied for table receita_debitos' };")
             p.on('pageerror', lambda e: erros.append(str(e)))
             return p
 
@@ -122,11 +130,11 @@ def main():
         ok(grupo is not None, f'o grupo, com as 5 empresas ({[x["tit"] for x in g]})')
         if grupo:
             ok(grupo['chip'] == '✓ 2 sem pendências na Receita', f'o grupo diz quantas estão sem pendências ({grupo["chip"]!r})')
-            ok(grupo['aviso'] == '1 com pendências na Receita | 1 relatório a conferir', f'e, em amarelo, as que pedem atenção, um chip por caso ({grupo["aviso"]!r})')
-            ok(grupo['avisoTitle'] == 'Das 5 que faltam, 1 com pendências na Receita e 1 relatório a conferir.', f'com o porquê no título ({grupo["avisoTitle"]!r})')
+            ok(grupo['aviso'] == '1 com pendências na Receita | R$ 12.345,67 em aberto | 1 relatório a conferir', f'e, em amarelo, as que pedem atenção, um chip por caso, com a soma do que está em aberto ({grupo["aviso"]!r})')
+            ok(grupo['avisoTitle'] == 'Das 5 que faltam, 1 com pendências na Receita, R$ 12.345,67 em aberto e 1 relatório a conferir.', f'com o porquê no título ({grupo["avisoTitle"]!r})')
             it = {i['id']: i for i in grupo['itens']}
             ok(it['s1']['ok'] == '✓ Receita: sem pendências' and it['s2']['ok'] == '✓ Receita: sem pendências', f'as sem pendências têm a etiqueta verde ({it["s1"]}, {it["s2"]})')
-            ok(it['s3']['pend'] == 'Receita: 2 pendências' and not it['s3']['ok'], f'a com pendências, a amarela sem o ✓ ({it["s3"]})')
+            ok(it['s3']['pend'] == 'Receita: 2 pendências, R$ 12.345,67' and not it['s3']['ok'], f'a com pendências, a amarela sem o ✓, com quanto está em aberto ({it["s3"]})')
             ok('DCTFWeb não entregue (teste)' in it['s3']['pendTitle'] and 'PGFN, Inscrição em dívida ativa (teste)' in it['s3']['pendTitle'], f'com as pendências no título ({it["s3"]["pendTitle"]!r})')
             ok(it['s5']['pend'] == 'Receita: relatório a conferir', f'a do PDF mais novo que a ponte não leu ({it["s5"]})')
             ok(not it['s4']['ok'] and not it['s4']['pend'], 'a sem o relatório, nenhuma')
@@ -144,11 +152,11 @@ def main():
         pv = p.evaluate("""() => { const w = document.getElementById('dProvaWrap'); const as = [...w.querySelectorAll('a')];
           return { t: w.childNodes[0].textContent, pend: w.classList.contains('pend'), cor: getComputedStyle(w).color, nota: (w.querySelector('small') || {}).textContent || '',
             links: as.map(a => [a.textContent, a.getAttribute('href'), a.getAttribute('target') || '', a.getAttribute('rel') || '']) }; }""")
-        ok(pv['t'] == '2 pendências pelo relatório de situação fiscal de 07/12/2026: Receita, DCTFWeb não entregue (teste) · PGFN, Inscrição em dívida ativa (teste).', f'a linha ({pv["t"]!r})')
+        ok(pv['t'] == '2 pendências pelo relatório de situação fiscal de 07/12/2026: Receita, DCTFWeb não entregue (teste) · PGFN, Inscrição em dívida ativa (teste). Em aberto na Receita: R$ 12.345,67, com multa e juros até esse dia, e 1 item sem valor.', f'a linha, com o valor ({pv["t"]!r})')
         ok(pv['pend'], 'em amarelo (a classe pend)')
         ok('A ponte da Receita lê o relatório todo mês, no dia 5' in pv['nota'], f'a nota ({pv["nota"]!r})')
-        ok(pv['links'] == [['Abrir o relatório (PDF)', PDF, '_blank', 'noopener noreferrer'], ['Ver na Receita →', 'integracao-receita.html?empresa=c-s3', '', '']],
-           f'o PDF no Drive, em aba nova, e o perfil da empresa ({pv["links"]})')
+        ok(pv['links'] == [['Abrir o relatório (PDF)', PDF, '_blank', 'noopener noreferrer'], ['Ver débito por débito →', 'fiscal-regularizacao.html?debitos=c-s3', '', '']],
+           f'o PDF no Drive, em aba nova, e a relação do que está em aberto ({pv["links"]})')
         p.click('#detClose')
         p.wait_for_selector('#detOverlay:not(.is-open)', state='attached', timeout=5000)
         p.click('#agAtrasLista [data-abrir="s1"]', force=True)
@@ -186,7 +194,7 @@ def main():
         p.wait_for_function("() => [...document.querySelectorAll('#agAtrasLista .ag-lote')].some(x => x.querySelectorAll('.ag-item').length === 3 && x.querySelector('[data-taskid=\"s3\"]'))", timeout=5000)
         g2 = p.evaluate(GRUPOS)
         resto = next((x for x in g2 if {i['id'] for i in x['itens']} == {'s3', 's4', 's5'}), None)
-        ok(resto is not None and not resto['chip'] and not resto['barra'] and resto['aviso'] == '1 com pendências na Receita | 1 relatório a conferir',
+        ok(resto is not None and not resto['chip'] and not resto['barra'] and resto['aviso'] == '1 com pendências na Receita | R$ 12.345,67 em aberto | 1 relatório a conferir',
            f'o grupo fica com as outras três, sem a prova verde e com o aviso amarelo ({resto})')
         p.close()
 
@@ -197,6 +205,13 @@ def main():
         p.wait_for_timeout(500)
         sem = p.evaluate("() => ({ chips: document.querySelectorAll('#agAtrasLista .st-ok, #agAtrasLista .t-prova, #agAtrasLista .st-pend, #agAtrasLista .t-pend').length, barra: document.querySelectorAll('.ag-lote-prova').length, itens: document.querySelectorAll('#agAtrasLista .ag-item, #agAtrasLista .ag-card[data-taskid]').length })")
         ok(sem['chips'] == 0 and sem['barra'] == 0 and sem['itens'] >= 6, f'a Agenda como era, sem a etiqueta ({sem})')
+        p.close()
+        p = nova(erro_valor=True)
+        p.goto(base + 'agenda.html')
+        p.wait_for_function("() => document.querySelector('#agAtrasLista .ag-lote-cab .st-ok')", timeout=10000)
+        gv = next(x for x in p.evaluate(GRUPOS) if any(i['id'] == 's3' for i in x['itens']))
+        s3 = next(i for i in gv['itens'] if i['id'] == 's3')
+        ok(s3['pend'] == 'Receita: 2 pendências' and gv['aviso'] == '1 com pendências na Receita | 1 relatório a conferir', f'a leitura do valor que falha: a etiqueta só com as pendências ({s3["pend"]!r}, {gv["aviso"]!r})')
         p.close()
 
         print('6. No celular')
