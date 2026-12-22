@@ -35,11 +35,14 @@ const aqui = () => window.location.pathname + window.location.search + window.lo
     // aparecer, e esta tela entra na lista (assets/js/recentes.js). Import dinâmico e com o erro engolido: o arquivo que
     // não carrega nunca deixa a tela escondida
     // e o cabeçalho mais baixo (20/12/2026): depois dos primeiros dias, a descrição da tela recolhe no "Sobre esta tela"
-    // (assets/js/cabecalho.js). Os dois arquivos vêm juntos, cada um com o erro engolido: nenhum deixa a tela escondida
+    // (assets/js/cabecalho.js), e o menu do nome (22/12/2026, assets/js/menu-nome.js): o tema, a senha, a Ajuda e o Sair,
+    // que eram botões soltos na barra. Os arquivos vêm juntos, cada um com o erro engolido: nenhum deixa a tela escondida
     const eu = session.user && session.user.email;
-    const [rec, cab] = await Promise.allSettled([import('./recentes.js'), import('./cabecalho.js')]);
+    const [rec, cab, men] = await Promise.allSettled([import('./recentes.js'), import('./cabecalho.js'), import('./menu-nome.js')]);
     try { if (rec.status === 'fulfilled') { rec.value.montarRecentes(eu); rec.value.registrarAqui(eu); } } catch (e) { /* atalho: sem ele a tela segue igual */ }
     try { if (cab.status === 'fulfilled') cab.value.recolherDescricao(eu); } catch (e) { /* o cabeçalho fica como está */ }
+    let comMenu = false;
+    try { comMenu = men.status === 'fulfilled' && men.value.montarMenuDoNome({ email: eu, trocarSenha: irTrocarSenha }); } catch (e) { /* a barra fica como era */ }
     document.documentElement.style.visibility = 'visible';
     vigiarSessao(session.user && session.user.email);
     // a conexão que cai (20/12/2026): o aviso embaixo à esquerda enquanto o computador está sem internet (assets/js/sem-internet.js)
@@ -52,7 +55,7 @@ const aqui = () => window.location.pathname + window.location.search + window.lo
     import('./busca-geral.js').then(m => m.iniciarBusca({ supabase, email: session.user && session.user.email })).catch(() => {});
     // os atalhos do teclado (20/12/2026): a tecla ? abre a lista, com os da tela aberta (assets/js/atalhos-teclado.js)
     import('./atalhos-teclado.js').then(m => m.montarAtalhosDoTeclado()).catch(() => {});
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ligarTrocaDeSenha); else ligarTrocaDeSenha();
+    if (!comMenu) { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ligarTrocaDeSenha); else ligarTrocaDeSenha(); }
   }
 })();
 
@@ -105,16 +108,18 @@ function noMeioDeUmTexto() {
   return !!String(e.value != null ? e.value : e.textContent).trim();
 }
 
-// trocar a própria senha (21/10/2026): o nome de quem entrou, no alto da tela, abre a troca e volta pra esta tela
+// trocar a própria senha (21/10/2026): a tela de entrar faz a troca e volta pra esta. Fica no menu do nome (menu-nome.js);
+// sem o menu, o próprio nome de quem entrou, no alto da tela, abre a troca, como era
+function irTrocarSenha() {
+  const u = new URL(LOGIN);
+  u.searchParams.set('trocar', '1');
+  u.searchParams.set('redirect', aqui());
+  window.location.href = u.href;
+}
 function ligarTrocaDeSenha() {
   const chip = document.querySelector('.topbar .user-chip');
   if (!chip || chip.hasAttribute('role')) return;
-  const ir = () => {
-    const u = new URL(LOGIN);
-    u.searchParams.set('trocar', '1');
-    u.searchParams.set('redirect', aqui());
-    window.location.href = u.href;
-  };
+  const ir = irTrocarSenha;
   chip.setAttribute('role', 'link');
   chip.tabIndex = 0;
   chip.title = 'Trocar minha senha';

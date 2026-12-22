@@ -189,7 +189,7 @@
     });
     menu.querySelector('[data-a="rever"]').addEventListener('click', () => {
       menu.classList.remove('is-open');
-      if (registrado && !estado) iniciar(registrado.passos, registrado.chave, true, '', registrado.opcoes);
+      rever();
     });
     document.addEventListener('click', e => {
       if (!menu.contains(e.target) && e.target !== a) menu.classList.remove('is-open');
@@ -199,5 +199,7 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', botaoAjuda);
   else botaoAjuda();
 
-  window.MRTour = { iniciar };
+  // o menu do nome (22/12/2026, menu-nome.js) tem o "Rever o tour desta tela", e a "?" do canto sai (o style.css)
+  const rever = () => { if (registrado && !estado) iniciar(registrado.passos, registrado.chave, true, '', registrado.opcoes); };
+  window.MRTour = { iniciar, rever, temTour: () => !!registrado };
 })();

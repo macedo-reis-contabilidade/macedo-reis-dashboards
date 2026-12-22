@@ -394,7 +394,7 @@ export function iniciarBusca({ supabase = null, email = '' } = {}) {
   b.setAttribute('aria-keyshortcuts', 'Control+K Meta+K');
   b.setAttribute('aria-haspopup', 'dialog');
   b.innerHTML = LUPA;
-  b.append(criar('span', 'tb-busca-t', 'Buscar'), criar('kbd', null, atalho));
+  b.append(criar('span', 'tb-busca-t', 'Buscar tela, empresa ou tarefa'), criar('kbd', null, atalho));
   b.addEventListener('click', () => abrir(ctx));
   acoes.prepend(b);
   // na captura: vale também com o foco num campo que segura as teclas

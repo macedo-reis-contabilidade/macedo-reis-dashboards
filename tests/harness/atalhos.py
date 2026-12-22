@@ -55,7 +55,7 @@ def atalhos(p):
       nome: a.textContent, href: a.getAttribute('href'), target: a.target, rel: a.rel,
       img: a.querySelector('img') ? a.querySelector('img').getAttribute('src') : null,
       carregou: !!(a.querySelector('img') && a.querySelector('img').complete && a.querySelector('img').naturalWidth > 0),
-      nomeVisivel: !!(a.querySelector('span') && a.querySelector('span').offsetWidth > 0) }))""")
+      titulo: a.title, nomeVisivel: !!(a.querySelector('span') && a.querySelector('span').offsetWidth > 1) }))""")
 
 def esperar_atalhos(p):
     p.wait_for_function("() => document.querySelectorAll('.topbar .tb-atalhos a img').length >= 4 && [...document.querySelectorAll('.topbar .tb-atalhos img')].every(i => i.complete)", timeout=8000)
@@ -79,11 +79,11 @@ def main():
         ok([x['href'] for x in a] == [LISTA[0]['url'], LISTA[1]['url'], LISTA[2]['url'], LISTA[3]['url']], 'o endereço de cada um, como está no banco (o webmail em http)')
         ok(all(x['target'] == '_blank' and 'noopener' in x['rel'] and 'noreferrer' in x['rel'] for x in a), 'abrem em aba nova, sem levar o endereço do sistema')
         ok(all(x['carregou'] for x in a) and all(x['img'].endswith('/assets/atalhos/' + n + '.png') for x, n in zip(a, ['onvio', 'drive', 'webmail', 'serpro'])), 'os ícones carregam, de assets/atalhos/')
-        ok(all(x['nomeVisivel'] for x in a), 'com o nome à mostra na tela larga')
+        ok(not any(x['nomeVisivel'] for x in a) and all(x['titulo'] for x in a), f'só os ícones, com o nome na dica do mouse e no leitor de tela ({[x["titulo"] for x in a]})')
         ok(p.evaluate("() => { const n = document.querySelector('.tb-atalhos'); return !!n && n.previousElementSibling.classList.contains('topbar-brand') && n.getAttribute('aria-label') === 'Atalhos'; }"),
            'logo depois da marca, num <nav> "Atalhos"')
-        cx_ = p.evaluate("() => { const m = document.querySelector('.topbar-brand').getBoundingClientRect(), n = document.querySelector('.tb-atalhos').getBoundingClientRect(), u = document.querySelector('.topbar-actions').getBoundingClientRect(); return [m.right, n.left, n.right, u.left]; }")
-        ok(cx_[0] < cx_[1] < cx_[2] < cx_[3] and cx_[1] - cx_[0] < 80, f'na barra: marca, atalhos e só depois os botões da direita ({[round(v) for v in cx_]})')
+        cx_ = p.evaluate("() => { const m = document.querySelector('.topbar-brand').getBoundingClientRect(), n = document.querySelector('.tb-atalhos').getBoundingClientRect(), u = document.querySelector('.topbar .user-chip').getBoundingClientRect(); return [m.right, n.left, n.right, u.left]; }")
+        ok(cx_[0] < cx_[1] < cx_[2] < cx_[3] and cx_[1] - cx_[0] < 80, f'na barra: marca, atalhos e só depois o nome, à direita ({[round(v) for v in cx_]})')
         p.keyboard.press('Tab')
         focado = [p.evaluate("() => document.activeElement && document.activeElement.className")]
         for _ in range(6):
@@ -115,7 +115,7 @@ def main():
            f'o ícone que não carrega vira a letra do nome, sem imagem quebrada; o outro segue com o ícone ({r})')
         p3.set_viewport_size({'width': 1000, 'height': 800}); p3.wait_for_timeout(200)
         ok(p3.evaluate("() => document.querySelector('.tb-atalho-letra').getBoundingClientRect().width") > 20 and
-           p3.evaluate("() => document.querySelector('.tb-atalhos span').offsetWidth") == 0, 'na tela estreita (só os ícones), a letra segue à mostra')
+           p3.evaluate("() => document.querySelector('.tb-atalhos a span').offsetWidth") <= 1, 'na tela estreita, a letra segue à mostra')
         p3.close()
 
         print('4. Guardada na aba')

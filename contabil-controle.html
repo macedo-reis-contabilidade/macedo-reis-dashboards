@@ -222,7 +222,7 @@
     });
 
     // ---------- o tour (04/11/2026, pedido do Samuel pra explicar a tela à Adaini) ----------
-    // O tour da casa (assets/js/tour.js): começa sozinho na primeira visita de cada pessoa, o ? do canto revê e ?tour=1
+    // O tour da casa (assets/js/tour.js): começa sozinho na primeira visita de cada pessoa, o menu do nome revê (menu-nome.js) e ?tour=1
     // força. Ele mesmo abre as opções de um mês e a ficha de uma empresa pra mostrar, sem gravar nada, e fecha tudo no fim.
     // Na tela aberta pelo link de uma ficha (?empresa=), não começa sozinho por cima dela.
     const tour = { cel: null, emp: null };
@@ -279,8 +279,8 @@
         texto: 'Quando começa, quando termina (saída ou baixa) e quem cuida. Se o escritório não faz a contabilidade, desmarque a caixa e diga o motivo. A observação, mais acima, grava sozinha.' },
       { el: '.as-lancador', antes: () => telaDoTour(), titulo: 'Pergunte ao assistente',
         texto: 'Ele lê o controle: “quais empresas têm o ano passado aberto?”, “quais pendências esperam o cliente?”. Com a ficha aberta, “esta empresa” é a da ficha.' },
-      { el: '.mrt-help', antes: () => telaDoTour(), titulo: 'Pra ver de novo',
-        texto: 'Este tour fica aqui: clique no <b>?</b> e em <b>Rever o tour desta página</b>.' }
+      { el: '.topbar .user-chip', antes: () => telaDoTour(), titulo: 'Pra ver de novo',
+        texto: 'Este tour fica no menu do seu nome: clique nele e em <b>Rever o tour desta tela</b>.' }
     ];
     async function iniciarTour(comFicha) {
       if (!window.MRTour) return;

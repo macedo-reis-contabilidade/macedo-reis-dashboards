@@ -321,12 +321,12 @@ def main():
         ok(all(db(p, t) == antes_db[t] for t in antes_db), 'o tour não gravou nada')
         p.reload(); p.wait_for_selector('table.cc-grade', timeout=8000); p.wait_for_timeout(3500)
         ok(p.locator('.mrt-box').count() == 0, 'na visita seguinte ele não começa sozinho')
-        p.click('.mrt-help'); p.click('.mrt-menu [data-a="rever"]'); p.wait_for_selector('.mrt-box', timeout=3000)
+        p.click('.topbar .user-chip'); p.click('.tb-menu [data-m="tour"]'); p.wait_for_selector('.mrt-box', timeout=3000)
         n, ult = 0, ''
         while p.locator('.mrt-box').count() and n < 20:
             ult = tour_tit(p); tour_prox(p); n += 1
         ok(n == 14 and ult == 'Pra ver de novo' and chave_tour(p) == 'ok' and not p.is_visible('#ovEmp') and p.is_hidden('#pop'),
-           f'o ? revê o tour inteiro até o Concluir, e fecha o que abriu ({n} passos, o último: {ult!r})')
+           f'o menu do nome revê o tour inteiro até o Concluir, e fecha o que abriu ({n} passos, o último: {ult!r})')
         p.close()
         p = nova(b, base, erros, 'contabil-controle.html?empresa=c-b', 'tour-ficha', tour_visto=False)
         p.wait_for_selector('#ovEmp.is-open', timeout=8000); p.wait_for_timeout(3500)

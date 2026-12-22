@@ -99,8 +99,8 @@ def main():
         ok(guardado(p, CHAVE_NOV) == 'ok' and guardado(p, CHAVE_PAINEL) == 'ok', '1. o Concluir grava que viu as novidades (as duas levas)')
 
         print('2. O "Rever o tour" é o inteiro')
-        p.click('.mrt-help')
-        p.click('.mrt-menu [data-a="rever"]')
+        p.click('.topbar .user-chip')
+        p.click('.tb-menu [data-m="tour"]')
         p.wait_for_selector('.mrt-box h4', timeout=5000)
         t1 = p.text_content('.mrt-box h4')
         p.click('.mrt-box [data-a="prox"]'); p.wait_for_timeout(150)
