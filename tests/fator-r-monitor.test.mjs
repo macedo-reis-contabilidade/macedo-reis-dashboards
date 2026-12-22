@@ -1,8 +1,8 @@
 // O Fator R que o sistema acompanha sozinho (assets/js/fator-r-monitor.js, 08/11/2026): quem entra na lista (o CNAE
 // e o Anexo V na apuração do Domínio), o FS12 ÷ RBT12 pela ponte e o aviso do anexo apurado diferente do fator.
 // Rodar com: node tests/fator-r-monitor.test.mjs
-import { cnaeDoFatorR, digitosDoCnae, fatorDoPA, juntarPorMes, motivosDaEmpresa, linhaDaEmpresa, ultimoMesFechado, proximoPA, faixaDoFator, mesAntes, proLaboreDos28, textoDoProLabore, TETO_INSS, tetoDoInss } from '../assets/js/fator-r-monitor.js';
-import { TETO_RGPS } from '../assets/js/jornada-6x1.js';
+import { cnaeDoFatorR, digitosDoCnae, fatorDoPA, juntarPorMes, motivosDaEmpresa, linhaDaEmpresa, ultimoMesFechado, proximoPA, faixaDoFator, mesAntes, proLaboreDos28, textoDoProLabore, tetoDoInss } from '../assets/js/fator-r-monitor.js';
+import { TETO_RGPS, doAno } from '../assets/js/tabelas-do-ano.js';
 
 let falhas = 0;
 const chk = (nome, cond, extra) => { if (!cond) falhas++; console.log((cond ? '  ✓ ' : '  ✗ ') + nome + (!cond && extra !== undefined ? ' → ' + extra : '')); };
@@ -108,10 +108,9 @@ chk('e o texto diz', textoDoProLabore(noIII).linhas[2].includes('o DAS não muda
 const folgado = linhaDaEmpresa({ cliente: { cnae_principal: '6201-5/01 - TI' }, linhas: soSocio.map(x => ({ ...x, pro_labore_valor: 3000 })), pgdas: [], hoje: '2026-12-18' });
 igual('no Anexo III pelo fator, sem a conta', folgado.pl28, null);
 igual('sem o último PA, nada', proLaboreDos28({ meses: new Map(), ultimo: null, hoje: '2026-12-18' }), null);
-// o teto: o mesmo da Escala 6x1, e o ano novo usa o último que o sistema tem
-for (const [ano, v] of Object.entries(TETO_RGPS)) igual('o teto de ' + ano + ' igual ao de jornada-6x1.js', TETO_INSS[ano], v);
-igual('os anos do teto iguais', Object.keys(TETO_INSS).join(), Object.keys(TETO_RGPS).join());
-igual('2027 usa o de 2026 até entrar o novo', tetoDoInss(2027).ano, 2026);
+// o teto: o do ano (assets/js/tabelas-do-ano.js), e o ano que ainda não está lá usa o último que o sistema tem
+for (const [ano, v] of Object.entries(TETO_RGPS)) igual('o teto de ' + ano, JSON.stringify(tetoDoInss(Number(ano))), JSON.stringify({ teto: v, ano: Number(ano) }));
+igual('o ano sem o teto usa o último, e diz qual', JSON.stringify(tetoDoInss(2099)), JSON.stringify({ teto: doAno(TETO_RGPS, 2099).valor, ano: Math.max(...Object.keys(TETO_RGPS).map(Number)) }));
 
 console.log(falhas ? '\n' + falhas + ' falha(s)' : '\nTudo certo.');
 process.exit(falhas ? 1 : 0);

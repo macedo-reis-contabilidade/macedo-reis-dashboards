@@ -58,6 +58,7 @@
 // V e VI - 180 dias pro Congresso fazer a lei dos regimes diferenciados (art. 7º, § 3º) e a das ME e EPP (art. 5º),
 //     sem tirar as 40 h nem os 2 repousos.
 // =====================================================================
+import { TETO_RGPS, doAno } from './tabelas-do-ano.js';
 
 export const EMENDA = {
   numero: '141/2026',
@@ -143,13 +144,9 @@ export const ETAPAS = {
   e40: { id: 'e40', desde: DATA_40, horas: 40, folgas: 2, divisor: 200, rotulo: '16/12/2027: 40 h' }
 };
 
-// o teto do RGPS de cada ano (2026: Portaria Interministerial MPS/MF de janeiro; R$ 8.475,55) e o salário do art. 8º
-export const TETO_RGPS = { 2026: 8475.55 };
-export function salarioArt8(ano) {
-  const anos = Object.keys(TETO_RGPS).map(Number).sort((a, b) => a - b);
-  const usa = anos.filter(a => a <= ano).pop() || anos[0];
-  return Math.ceil(TETO_RGPS[usa] * 2.5 * 100) / 100;
-}
+// o teto do RGPS de cada ano (assets/js/tabelas-do-ano.js, com os outros números que mudam com o ano) e o salário do art. 8º
+export { TETO_RGPS };
+export const salarioArt8 = ano => Math.ceil(doAno(TETO_RGPS, ano).valor * 2.5 * 100) / 100;
 
 export const ROTULOS = {
   '6x1': '6x1', '5x2': '5x2', '5x2c': '5x2 com o sábado compensado', '12x36': '12x36', '24x72': '24x72',
@@ -385,7 +382,7 @@ export function diagnostico(g, etapa, { cct = false, art8 = null } = {}) {
     itens.push({ tipo: 'conferir', texto: 'Intermitente: as 2 folgas e o limite valem nos períodos de convocação.', base: 'CLT, art. 452-A — leitura' });
   }
   if (superiorTeto > 0) {
-    itens.push({ tipo: 'fora', texto: superiorTeto + ' com diploma de nível superior e salário a partir de R$ ' + fmtReais(art8 || salarioArt8(Number(DATA_42.slice(0, 4)))) + ': fora do controle de jornada, salvo opção do empregador ou norma coletiva (as 2 folgas valem).',
+    itens.push({ tipo: 'fora', texto: superiorTeto + ' com diploma de nível superior e salário a partir de R$ ' + fmtReais(art8 || salarioArt8(null)) + ': fora do controle de jornada, salvo opção do empregador ou norma coletiva (as 2 folgas valem).',
       base: 'EC 141, art. 8º; ' + textoPortaria + ', art. 9º (o salário variável pela média dos 12 meses)' });
   }
   const precisa = itens.some(i => (i.tipo === 'folgas' || i.tipo === 'horas' || i.tipo === 'diaria') && !i.ok);

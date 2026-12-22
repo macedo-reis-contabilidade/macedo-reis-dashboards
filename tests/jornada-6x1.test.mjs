@@ -7,6 +7,7 @@ import {
   custoMensal, salarioMedio, simular, fmtHoras, fmtReais, PROVISOES,
   informadoValido, precisaDosDias, informadoDe, chaveDaTurma, comOsDiasInformados, diasParaGravar
 } from '../assets/js/jornada-6x1.js';
+import { TETO_RGPS } from '../assets/js/tabelas-do-ano.js';
 import { relatorioJornadaPdf, limpar } from '../assets/js/jornada-6x1-pdf.js';
 
 let falhas = 0;
@@ -26,7 +27,8 @@ console.log('As datas da EC 141/2026 (publicada em 16/10/2026):');
 igual('as 42 h e as 2 folgas: 2 meses depois, 16/12/2026', DATA_42, '2026-12-16');
 igual('as 40 h: 1 ano depois, 16/12/2027', DATA_40, '2027-12-16');
 igual('o salário do art. 8º em 2026: 2,5 × R$ 8.475,55 = R$ 21.188,875 → R$ 21.188,88', salarioArt8(2026), 21188.88);
-igual('ano sem teto cadastrado usa o mais recente', salarioArt8(2031), 21188.88);
+const TETO_NOVO = TETO_RGPS[Math.max(...Object.keys(TETO_RGPS).map(Number))];   // o ano novo não muda o teste
+igual('ano sem teto cadastrado usa o mais recente', salarioArt8(2099), Math.ceil(TETO_NOVO * 2.5 * 100) / 100);
 // o STF (ADI 8.041, 12/11/2026, item I): sem convenção até 15/12/2026, 42 h em 5 dias de até 8h24 (8,4 h × 5 = 42)
 igual('a decisão do STF está ligada, com as 8h24 até 15/12/2027', [DECISAO_STF.vale, DECISAO_STF.diaMax, DECISAO_STF.ate, DECISAO_STF.revisao], [true, 8.4, '2027-12-15', '2027-03-16']);
 igual('o limite que dá pra usar em 5 dias: 42 h em 16/12/2026, com ou sem convenção (STF); 40 h em 2027', [limiteDaEtapa('e42'), limiteDaEtapa('e42', { cct: true }), limiteDaEtapa('e40', { cct: true })], [42, 42, 40]);
@@ -204,7 +206,7 @@ chk('sem a semana no Domínio: a conferir com a empresa', ds.itens[0].tipo === '
 const dext = diagnostico({ ...seis, controle: 2 }, 'e42');
 chk('o externo (art. 62): a conferir, com as folgas', dext.itens.some(i => i.tipo === 'conferir' && i.texto.includes('art. 62')) && dext.itens.some(i => i.tipo === 'folgas'));
 const d8 = diagnostico({ ...seis, superior_teto: 1 }, 'e42');
-chk('o art. 8º aparece com o salário de 2026', d8.itens.some(i => i.tipo === 'fora' && i.texto.includes('21.188,88')));
+chk('o art. 8º aparece com o salário do teto mais recente', d8.itens.some(i => i.tipo === 'fora' && i.texto.includes('a partir de R$ ' + fmtReais(salarioArt8(null)) + ':')), JSON.stringify(d8.itens));
 
 console.log('O resumo da empresa:');
 const grupos = [seis, compensado, doze, semJornada];

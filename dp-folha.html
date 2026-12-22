@@ -404,7 +404,8 @@
     import { TIPOS, EVENTOS, COM_PERIODO, competenciaPadrao, competenciaTexto, competenciaValida, mudarMes, periodoPadrao, primeiroDia, ultimoDia,
       diasDoSalario, diasDeDescanso, dsrSugerido, avos13, avosFerias, inicioAquisitivo, mesesDeFerias, jaPago, linhasIniciais, calcularRecibo,
       itensParaGravar, quantidadeTexto, lerQuantidade, lerNumero, horasTexto, fmtValor, fmtData, centavos, porExtenso, problemaDoFuncionario,
-      problemaDoRecibo, totaisDoMes, ordenarRecibos, ativoNoMes, rotuloDoEvento, GRAUS_INSALUBRIDADE, grauInsalubridade, salarioMinimo, tipoDoRecibo } from './assets/js/folha-recibos.js';
+      problemaDoRecibo, totaisDoMes, ordenarRecibos, ativoNoMes, rotuloDoEvento, GRAUS_INSALUBRIDADE, grauInsalubridade, tipoDoRecibo } from './assets/js/folha-recibos.js';
+    import { SALARIO_MINIMO, doAno, avisoDoMinimo } from './assets/js/tabelas-do-ano.js';   // o salário mínimo do ano da competência (22/12/2026)
     import { VOLTAS } from './assets/js/dp-anuais.js';
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (20/12/2026, a regra 2f)
     import { erroEmPortugues, erroDaFuncao } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
@@ -635,8 +636,9 @@
     $('fInsal').innerHTML = opcoesInsal;
     $('rInsal').innerHTML = opcoesInsal;
     function dicaInsal() {
-      const g = grauInsalubridade($('fInsal').value), sm = salarioMinimo(comp);
-      $('fInsalDica').textContent = g ? g + '% de ' + reais(centavos(sm)) + ' (o salário mínimo de ' + comp.slice(0, 4) + ') = ' + reais(centavos(sm * g / 100)) + ' por mês, pelos dias trabalhados.'
+      const g = grauInsalubridade($('fInsal').value), sm = doAno(SALARIO_MINIMO, comp);
+      $('fInsalDica').textContent = g ? g + '% de ' + reais(centavos(sm.valor)) + ' (o salário mínimo de ' + sm.ano + ') = ' + reais(centavos(sm.valor * g / 100)) + ' por mês, pelos dias trabalhados.'
+          + (sm.certo ? '' : ' ' + avisoDoMinimo(comp))
         : 'Com o grau, a linha da insalubridade vem sozinha no recibo do mês, e as extras saem com o adicional.';
     }
     $('fInsal').addEventListener('change', dicaInsal);
@@ -774,7 +776,8 @@
       if (l.ev === 'insalubridade') {
         if (!ed.insalubridade) return { q: null, texto: 'Sem o grau: escolha a insalubridade no cadastro do funcionário ou em "mudar neste recibo".' };
         const s = ed.de && ed.ate ? diasDoSalario(ed.de, ed.ate, ed.comp) : 30;
-        return { q: s, texto: (ed.de && ed.ate ? 'Dias do período: ' + s : 'O mês inteiro: 30 dias') + ' · ' + ed.insalubridade + '% do salário mínimo (' + reais(centavos(salarioMinimo(ed.comp))) + ')' };
+        const sm = doAno(SALARIO_MINIMO, ed.comp);
+        return { q: s, texto: (ed.de && ed.ate ? 'Dias do período: ' + s : 'O mês inteiro: 30 dias') + ' · ' + ed.insalubridade + '% do salário mínimo' + (sm.certo ? '' : ' de ' + sm.ano) + ' (' + reais(centavos(sm.valor)) + ')' };
       }
       if ((l.ev === 'decimo' || l.ev === 'decimo1') && f.admissao) {
         const ate = ed.tipo === 'decimo2' ? (f.saida && f.saida < ed.comp.slice(0, 4) + '-12-31' ? f.saida : ed.comp.slice(0, 4) + '-12-31') : fim;
@@ -839,7 +842,9 @@
     }
     function avisoDoRecibo() {
       const r = recibos.find(x => x.id !== ed.id && x.funcionario_id === ed.func.id && x.competencia === ed.comp && x.tipo === ed.tipo);
-      $('rAviso').textContent = r ? 'Já tem ' + (TIPOS[ed.tipo] || {}).rotulo.toLowerCase() + ' de ' + competenciaTexto(ed.comp) + ' pra ' + ed.func.nome + ': ' + reais(centavos(r.total)) + '.' : '';
+      // o recibo guarda o valor de cada linha: a insalubridade feita pelo mínimo do ano antes ficaria nele (22/12/2026)
+      const minimo = ed.insalubridade && ed.tipo !== 'adiantamento' ? avisoDoMinimo(ed.comp) : '';
+      $('rAviso').textContent = [r ? 'Já tem ' + (TIPOS[ed.tipo] || {}).rotulo.toLowerCase() + ' de ' + competenciaTexto(ed.comp) + ' pra ' + ed.func.nome + ': ' + reais(centavos(r.total)) + '.' : '', minimo].filter(Boolean).join(' ');
     }
     $('rLinhas').addEventListener('input', e => {
       const iq = e.target.dataset.q, id = e.target.dataset.desc;
@@ -1300,6 +1305,7 @@
         if (outraEmpresa(c)) avisos.push('cartão de ' + c.empresa);
         if (st.escolha && contaFunc.get(st.escolha) > 1) avisos.push('outro cartão também é deste funcionário');
         if (st.como === 'parecido') avisos.push('achado pelo nome parecido: confira');
+        if (rec && rec.r.insalubridade && avisoDoMinimo(rec.r.competencia)) avisos.push('insalubridade pelo salário mínimo de ' + doAno(SALARIO_MINIMO, rec.r.competencia).ano);
         const ext = [h.he50 ? hhmm(h.he50) + ' a 50%' : '', h.he100 ? hhmm(h.he100) + ' a 100%' : ''].filter(Boolean).join('<br>') || '—';
         const dsrL = rec && rec.linhas.find(l => l.ev === 'dsr');
         const dsrTxt = rec && rec.f.tipo_valor !== 'mes' ? (dsrL && dsrL.q ? hhmm(dsrL.q) + (h.dsr == null || $('pDsr').value === 'sugestao' ? '<span class="fp-pt-sub">pelos domingos e feriados</span>' : '') : '—') : (h.dsr != null ? hhmm(h.dsr) : '—');

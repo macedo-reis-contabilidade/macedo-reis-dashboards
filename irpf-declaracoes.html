@@ -20,6 +20,7 @@
 
     .bo-toolbar { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; justify-content:space-between; margin-bottom:16px; }
     .bo-left, .bo-right { display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap; }
+    @media (min-width:769px) { .bo-right .input-search { width:220px; } .bo-right .select { width:170px; } }   /* sem a largura, os filtros quebravam em duas linhas numa tela larga */
     .bo-comp { display:flex; flex-direction:column; gap:5px; font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--brand-light); }
 
     .bo-tablewrap { background:var(--fill-1); border:1px solid var(--line); border-radius:14px; overflow-x:auto; }
@@ -58,7 +59,7 @@
 
     .bo-foot { display:flex; justify-content:flex-start; align-items:center; gap:12px; flex-wrap:wrap; margin-top:14px; }
     .bo-msg { font-size:13px; color:var(--text-muted); min-height:18px; }
-    .bo-empty { text-align:center; padding:46px 20px; color:var(--text-muted); }
+    .ir-vazio { padding:16px; }
     .spin { display:inline-block; width:13px; height:13px; border:2px solid var(--line-strong); border-top-color:var(--text); border-radius:50%; animation:sp .7s linear infinite; vertical-align:-2px; margin-right:6px; }
     @keyframes sp { to { transform:rotate(360deg); } }
 
@@ -102,7 +103,7 @@
       <div class="bo-toolbar">
         <div class="bo-left">
           <label class="bo-comp">Ano-campanha
-            <input type="number" id="ano" class="input" value="2026" min="2020" max="2099" style="max-width:110px;">
+            <input type="number" id="ano" class="input" min="2020" max="2099" style="max-width:110px;">
           </label>
           <button class="btn btn-primary" id="btnGerar">Gerar ano a partir do anterior</button>
           <button class="btn btn-ghost" id="btnAdd">+ Adicionar cliente</button>
@@ -142,7 +143,7 @@
           </thead>
           <tbody id="tbody"></tbody>
         </table>
-        <div class="bo-empty" id="empty" style="display:none;">Nenhum cliente nesse ano ainda. Use <b>“Gerar ano a partir do anterior”</b> para trazer a carteira, ou adicione clientes um a um.</div>
+        <div class="ir-vazio" id="empty" style="display:none;"></div>
       </div>
 
       <div class="bo-foot">
@@ -166,6 +167,7 @@
 import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
 import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (a regra 2f)
 import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
+import { htmlDoVazio } from './assets/js/vazio.js';   // a tela vazia: por quê, e o botão do que fazer
 
 const $ = id => document.getElementById(id);
 const BRL = n => 'R$ ' + (Number(n)||0).toLocaleString('pt-BR',{minimumFractionDigits:2, maximumFractionDigits:2});
@@ -178,6 +180,7 @@ const CANAIS=[['whatsapp','WhatsApp'],['presencial','Presencial'],['email','E-ma
 
 let rows=[];     // registros do ano selecionado
 let prevMap={};  // norm(nome) -> registro do ano anterior
+let prevN=0;     // quantos o "Gerar ano" traria do ano anterior (fora os desvinculados)
 // o ano cujos registros estão em rows (20/12/2026, a regra 2f): a troca de ano que falhava deixava na tela os do ano de
 // antes, e o "Gerar ano" e o "+ Adicionar cliente" conferiam os nomes com eles; sem o ano lido, os dois esperam
 let anoNaTela=null;
@@ -189,6 +192,9 @@ async function init(){
       $('userName').textContent=n; $('userAvatar').textContent=n.charAt(0).toUpperCase(); }
   }catch(e){}
   $('btnLogout').addEventListener('click', signOut);
+  // a campanha é a do ano de hoje (até 22/12/2026, o 2026 vinha escrito no campo: em janeiro, a tela abriria na campanha
+  // que passou)
+  $('ano').value=new Date().getFullYear();
   await carregarAno();
   $('ano').addEventListener('change', carregarAno);
   $('btnGerar').addEventListener('click', gerarAno);
@@ -201,6 +207,14 @@ async function init(){
   $('busca').addEventListener('input', render);
   $('fSit').addEventListener('change', render);
   $('fCob').addEventListener('change', render);
+  // os botões da tela vazia
+  $('empty').addEventListener('click', e=>{
+    const b=e.target.closest('[data-vazio]'); if(!b) return;
+    if(b.dataset.vazio==='trazer') gerarAno().then(()=>{ if(rows.length) $('busca').focus(); });
+    if(b.dataset.vazio==='anterior'){ $('ano').value=anoNaTela-1; carregarAno(); $('ano').focus(); }
+    if(b.dataset.vazio==='adicionar') abrirAdd();
+    if(b.dataset.vazio==='limpar'){ $('busca').value=''; $('fSit').value=''; $('fCob').value=''; render(); $('busca').focus(); }
+  });
 }
 
 async function carregarAno(){
@@ -208,7 +222,7 @@ async function carregarAno(){
   msg('Carregando…');
   const [{ data, error }, { data: prev, error: ePrev }] = await Promise.all([
     semRejeitar(supabase.from('irpf_declaracoes').select('*').eq('ano',ano)),
-    semRejeitar(supabase.from('irpf_declaracoes').select('nome,valor,cobranca').eq('ano',ano-1))
+    semRejeitar(supabase.from('irpf_declaracoes').select('nome,valor,cobranca,situacao').eq('ano',ano-1))
   ]);
   if((parseInt($('ano').value)||new Date().getFullYear())!==ano) return;   // trocaram o ano no meio da leitura
   // o ano de antes que não vem também é falha: sem ele, todo mundo apareceria como "novo"
@@ -222,6 +236,7 @@ async function carregarAno(){
   rows=(data||[]).map(r=>({...r}));
   rows.sort((a,b)=>a.nome.localeCompare(b.nome));
   prevMap=Object.fromEntries((prev||[]).map(p=>[norm(p.nome),p]));
+  prevN=(prev||[]).filter(p=>p.situacao!=='desvinculado').length;
   anoNaTela=ano;
   render(); msg('');
 }
@@ -230,7 +245,10 @@ const anoAberto=oque=>{ if(anoNaTela===parseInt($('ano').value)) return true; ms
 async function gerarAno(){
   const ano=parseInt($('ano').value);
   if(!anoAberto('gerar o ano')) return;
-  const btn=$('btnGerar'); btn.disabled=true; btn.innerHTML='<span class="spin"></span>Gerando…';
+  const btn=$('btnGerar');
+  if(btn.disabled) return;   // já está gerando (o clique duplo no botão da tela vazia)
+  btn.disabled=true; btn.innerHTML='<span class="spin"></span>Gerando…';
+  const daVazia=$('empty').querySelector('[data-vazio="trazer"]'); if(daVazia) daVazia.disabled=true;
   try{
     // quem já está no ano: o que está no banco, e não só a lista da tela (outra pessoa pode ter gerado com a tela aberta)
     const [{ data: prev, error }, { data: ja, error: eJa }] = await Promise.all([
@@ -254,7 +272,7 @@ async function gerarAno(){
     await carregarAno();
     msg(novos.length? `${novos.length} cliente(s) trazido(s) de ${ano-1}.` : 'Ano já estava completo (nada novo a gerar).');
   }catch(e){ msg('Não consegui gerar o ano: '+erroEmPortugues(e)+'. Gere de novo: quem já está no ano não entra outra vez.'); }
-  finally{ btn.disabled=false; btn.textContent='Gerar ano a partir do anterior'; }
+  finally{ btn.disabled=false; btn.textContent='Gerar ano a partir do anterior'; if(daVazia) daVazia.disabled=false; }
 }
 
 function render(){
@@ -268,7 +286,8 @@ function render(){
     if(fc && r.cobranca!==fc) return false;
     return true;
   });
-  $('empty').style.display = rows.length? 'none':'block';
+  const vazia=vis.length? '' : vazioDoIrpf();
+  $('empty').innerHTML=vazia; $('empty').style.display = vazia? 'block':'none';
   let i=0;
   for(const r of vis){
     i++;
@@ -320,6 +339,18 @@ function render(){
     tb.appendChild(tr);
   }
   updateCards();
+}
+
+// a lista sem ninguém: a campanha que ainda não começou (com os clientes do ano anterior num clique), o ano sem ninguém, ou os
+// filtros que escondem todos
+function vazioDoIrpf(){
+  const ano=anoNaTela;
+  if(rows.length) return htmlDoVazio({ tipo: $('busca').value.trim()? 'busca':'filtro', titulo:'Ninguém com essa busca ou esses filtros',
+    texto: rows.length===1? 'Tem 1 cliente em '+ano+'.' : 'São '+rows.length+' clientes em '+ano+'.', acoes:[{ acao:'limpar', rotulo:'Limpar a busca e os filtros', principal:true }] });
+  if(prevN) return htmlDoVazio({ titulo:'A campanha de '+ano+' ainda não começou',
+    texto:'Traga os clientes de '+(ano-1)+': entram todos como “A contatar”, com o honorário em branco e o de '+(ano-1)+' ao lado, na coluna “Ano ant.”.',
+    acoes:[{ acao:'trazer', rotulo: prevN===1? 'Trazer o cliente de '+(ano-1) : 'Trazer os '+prevN+' clientes de '+(ano-1), principal:true }, { acao:'anterior', rotulo:'Ver a campanha de '+(ano-1) }] });
+  return htmlDoVazio({ titulo:'Nenhum cliente em '+ano, texto:'E nenhum em '+(ano-1)+' pra trazer: adicione um a um.', acoes:[{ acao:'adicionar', rotulo:'Adicionar cliente', principal:true }] });
 }
 
 function updateCards(){

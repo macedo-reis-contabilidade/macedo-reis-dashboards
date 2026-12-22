@@ -10,8 +10,9 @@
 // D de cada uma, seguem na tabela precificacao_obrigacoes; daqui vem o que a lei diz de cada uma, pela chave da linha
 // (CHAVE_DA_LINHA junta as duas linhas da DMED e as duas da DIMOB). As colunas multa_* da tabela ficaram sem uso.
 //
-// Puro, sem import. Lei nova, ou a UPF-RS de um ano novo (a Instrução Normativa da Receita Estadual sai no fim do ano):
-// mude aqui e no teste (tests/obrigacoes-regime.test.mjs).
+// Puro (só importa os números do ano). Lei nova: mude aqui e no teste (tests/obrigacoes-regime.test.mjs). A UPF-RS de um
+// ano novo (a Instrução Normativa da Receita Estadual sai no fim do ano): em assets/js/tabelas-do-ano.js.
+import { UPF_RS, doAno } from './tabelas-do-ano.js';
 
 export const CONFERIDO_EM = '2026-12-21';
 
@@ -28,13 +29,12 @@ export const EXIGE = {
 };
 export const ORDEM_EXIGE = ['obrigatoria', 'condicional', 'facultativa', 'dispensada'];
 
-// a UPF-RS de cada ano (2025: R$ 27,13; 2026: R$ 28,3264, IN RE 111/2025). O ano sem valor usa o mais recente.
-export const UPF_RS = { 2025: 27.13, 2026: 28.3264 };
+// a UPF-RS de cada ano (assets/js/tabelas-do-ano.js, com os outros números que mudam com o ano). O ano sem valor usa o mais
+// recente, e o texto diz
+export { UPF_RS };
 export function upfDoAno(ano) {
-  const anos = Object.keys(UPF_RS).map(Number).sort((a, b) => a - b);
-  const n = Number(ano);
-  const usado = anos.includes(n) ? n : (anos.filter(a => a <= n).pop() || anos[0]);   // antes do primeiro, o primeiro; depois do último, o último
-  return { ano: usado, valor: UPF_RS[usado], doAno: usado === n };
+  const r = doAno(UPF_RS, ano);
+  return { ano: r.ano, valor: r.valor, doAno: r.certo };
 }
 
 const centavos = v => Math.round(Number(v) * 100) / 100;

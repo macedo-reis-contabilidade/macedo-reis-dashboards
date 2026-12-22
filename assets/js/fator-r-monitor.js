@@ -8,6 +8,7 @@
 // 28% ou mais, os serviços do §5º-I tributam no Anexo III; abaixo, no V (§5º-J e §5º-M).
 
 import { aliqEfetiva } from './rt-motor.js';
+import { TETO_RGPS, doAno } from './tabelas-do-ano.js';
 
 // As classes da CNAE das atividades do §5º-I (Anexo V, ou III pelo fator r). A lista é pelo começo do código; a
 // conferência fina (a atividade de verdade de cada empresa) fica com quem cuida do PGDAS.
@@ -163,11 +164,10 @@ export function motivosDaEmpresa(cliente, meses, comps) {
 // - Por ano: o DAS da receita no Anexo V dos 12 meses do último PA, pela alíquota do V e pela do III (as do RBT12), e o
 //   INSS dos sócios, 11% do pró-labore de cada um até o teto (no Simples, a parte da empresa dos Anexos III e V está no
 //   DAS). O IR dos sócios fica de fora: depende das outras rendas de cada um.
-export const TETO_INSS = { 2026: 8475.55 }; // o teto do RGPS: o mesmo TETO_RGPS de jornada-6x1.js (o teste confere)
+// o teto do RGPS do ano (assets/js/tabelas-do-ano.js): sem o do ano, o último antes dele, e o texto diz de qual ano é
 export function tetoDoInss(ano) {
-  const anos = Object.keys(TETO_INSS).map(Number).sort((a, b) => a - b);
-  const usa = anos.filter(a => a <= ano).pop() || anos[0];
-  return { teto: TETO_INSS[usa], ano: usa };
+  const r = doAno(TETO_RGPS, ano);
+  return { teto: r.valor, ano: r.ano };
 }
 const acima = v => Math.ceil(Math.round(v * 1e6) / 1e4) / 100; // pra cima, no centavo
 const centavo = v => Math.round(v * 100) / 100;

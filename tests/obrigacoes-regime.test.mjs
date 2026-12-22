@@ -82,13 +82,15 @@ console.log('As multas, pela lei:');
 console.log('A UPF-RS (a EFD, a GIA e a DeSTDA do RS):');
 {
   chk('a de 2026', upfDoAno(2026).valor === 28.3264 && upfDoAno(2026).doAno && UPF_RS[2025] === 27.13);
-  chk('o ano sem a UPF usa a mais recente, e diz', upfDoAno(2027).ano === 2026 && !upfDoAno(2027).doAno && upfDoAno(2019).ano === 2025);
+  const ult = Math.max(...Object.keys(UPF_RS).map(Number));   // a mais recente que o sistema tem (o ano novo não muda o teste)
+  chk('o ano sem a UPF usa a mais recente, e diz', upfDoAno(2099).ano === ult && !upfDoAno(2099).doAno && upfDoAno(2019).ano === 2025);
   const efd = multaEstimada('efd_icms_ipi', LP, { ano: 2026 }), des = multaEstimada('destda', SN, { ano: 2026 }), gia = multaEstimada('gia', LR, { ano: 2026 });
   chk('a EFD ICMS/IPI: 120 UPF por mês, R$ 3.399,17', efd.minimo === 3399.17 && efd.curto === '120 UPF · R$ 3.399,17' && efd.formal === '120 UPF-RS (R$ 3.399,17)', efd);
   chk('a GIA: 120 UPF por guia', gia.minimo === 3399.17 && /por guia não entregue/.test(gia.longo));
   chk('a DeSTDA: 60 UPF por mês, R$ 1.699,58', des.minimo === 1699.58 && /2,5% da diferença/.test(des.longo), des);
   chk('em 2025, a UPF de 2025', multaEstimada('gia', LP, { ano: 2025 }).minimo === 3255.6);
-  chk('em 2027, a de 2026, dito', multaEstimada('gia', LP, { ano: 2027 }).minimo === 3399.17 && /2026, a mais recente/.test(multaEstimada('gia', LP, { ano: 2027 }).longo));
+  const adiante = multaEstimada('gia', LP, { ano: 2099 });
+  chk('no ano sem a UPF, a mais recente, dito', adiante.minimo === Math.round(120 * UPF_RS[ult] * 100) / 100 && adiante.longo.includes(ult + ', a mais recente'), adiante.longo);
 }
 
 console.log('As multas pela receita e pelo lucro:');

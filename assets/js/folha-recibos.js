@@ -19,10 +19,12 @@
 // "Insalubridade 20%" vem sozinha no recibo do mês e na rescisão, pelos dias do período (÷ 30; o mês inteiro conta 30). A
 // hora das extras e das faltas leva o adicional (o salário mais o adicional do mês ÷ as horas do mês comercial — OJ 47 da
 // SDI-1 do TST), e o 13º, as férias e o aviso saem sobre o salário mais o adicional (Súmula 139 do TST). O adiantamento
-// segue só sobre o salário, como na planilha. O salário mínimo é o do ano da competência (SALARIO_MINIMO).
+// segue só sobre o salário, como na planilha. O salário mínimo é o do ano da competência (SALARIO_MINIMO, de
+// assets/js/tabelas-do-ano.js, com os outros números que mudam com o ano).
 // Dinheiro sempre em centavos inteiros (nada de 0,1 + 0,2).
 // ============================================================
 import { feriado, isoValida, somaDias, diasEntre } from './rescisao-datas.js';
+import { SALARIO_MINIMO, doAno } from './tabelas-do-ano.js';
 
 // ---------- números ----------
 export const centavos = v => Math.round(Number(((Number(v) || 0) * 100).toFixed(6)));
@@ -79,14 +81,11 @@ export const horasMes = (hs = 44) => arred2(hs * 5);
 export const horasDoMes = (comp, hs = 44) => arred2(hs / 6 * diasNoMes(comp));
 
 // ---------- a insalubridade ----------
-// o salário mínimo nacional de cada ano (o de 2026: o extrato da folha de setembro mostra a insalubridade de 20% = 324,20);
-// ano que não está aqui usa o mais recente da lista — ano novo, ponha o valor do decreto
-export const SALARIO_MINIMO = { 2025: 1518, 2026: 1621 };
-export function salarioMinimo(comp) {
-  const anos = Object.keys(SALARIO_MINIMO).map(Number).sort((a, b) => a - b);
-  const ano = Number(String(comp || '').slice(0, 4));
-  return SALARIO_MINIMO[ano] || SALARIO_MINIMO[anos[anos.length - 1]];
-}
+// o salário mínimo nacional de cada ano mora em assets/js/tabelas-do-ano.js (o de 2026: o extrato da folha de setembro
+// mostra a insalubridade de 20% = 324,20). A competência de um ano que ainda não está lá usa o do ano antes, e a tela diz
+// (avisoDoMinimo): em janeiro, a insalubridade nunca sai calada pelo mínimo velho
+export { SALARIO_MINIMO };
+export const salarioMinimo = comp => doAno(SALARIO_MINIMO, comp).valor;
 // os graus (CLT, art. 192): 0 = não tem
 export const GRAUS_INSALUBRIDADE = [
   { v: 0, rotulo: 'Não tem' }, { v: 10, rotulo: '10% (grau mínimo)' }, { v: 20, rotulo: '20% (grau médio)' }, { v: 40, rotulo: '40% (grau máximo)' },
