@@ -101,6 +101,14 @@ REVISOES = [REV('rv-pad', PAD, 'estudo', 900, 450), REV('rv-ofi', OFI, 'estudo',
 # o Domínio da padaria: as vendas de 500 mil pra 700 mil e a equipe de 3 pra 7 (os 14 meses que a tela lê)
 DOMINIO = [{'codigo': 1, 'cliente_id': PAD, 'competencia': c, 'rbt12': 500000 if c < '2026-06' else 700000, 'meses_rbt12': 12, 'funcionarios_ativos': 3 if c < '2026-06' else 7, 'notas_saida': 60, 'notas_entrada': 20,
     'admissoes': 0, 'desligamentos': 0, 'afastados': 0, 'pro_labore': 1} for c in [mais('2025-10', n) for n in range(15)]]
+# o que está em aberto na padaria (o 7b, os detalhes)
+EM_ABERTO = {'tarefas': [{'id': 'ab1', 'titulo': 'GUIA DE TESTE', 'cliente_id': PAD, 'setor': 'fiscal', 'status': 'pendente', 'prazo': '2026-12-10', 'responsavel': 'Thalia'},
+        {'id': 'ab2', 'titulo': 'OUTRA GUIA DE TESTE', 'cliente_id': PAD, 'setor': 'fiscal', 'status': 'pendente', 'prazo': '2026-12-30', 'responsavel': 'Thalia'}],
+    'vigia_achados': [{'id': 'vg1', 'cliente_id': PAD, 'regra': 'cliente_sem_obrigacao', 'gravidade': 'media', 'situacao': 'aberto', 'ref_id': None, 'titulo': 'Aviso de teste', 'so_socios': False}],
+    'certificados_digitais': [{'id': 'cd1', 'cliente_id': PAD, 'titular': 'PADARIA DO TESTE LTDA', 'tipo': 'A1', 'validade': '2026-12-31', 'acompanhar': True}],
+    'alvaras': [{'id': 'al1', 'cliente_id': PAD, 'tipo': 'Alvará Sanitário', 'vencimento': '2026-11-30', 'status': 'vigente', 'orgao': 'Município'}],
+    'receita_empresas': [{'cliente_id': PAD, 'autorizacao': 'ativa', 'autorizacao_ate': '2028-01-01', 'pendencias': [{'orgao': 'Receita', 'titulo': 'A'}, {'orgao': 'PGFN', 'titulo': 'B'}], 'situacao_fiscal_em': '2026-12-07'}],
+    'contabil_empresas': [{'cliente_id': PAD, 'faz': True, 'inicio': '2026-01', 'fim': None}], 'contabil_meses': [{'cliente_id': PAD, 'competencia': f'2026-{m:02d}', 'situacao': 'feita'} for m in range(1, 7)], 'transicao_empresas': []}
 MEI_PLANOS = [{'id': 'mp1', 'nome': 'MEI ESSENCIAL (TESTE)', 'slogan': 'o básico', 'valor_mensal': 120, 'ativo': True, 'ordem': 1}]
 X = {'QUESTOES': QUESTOES, 'PARAMS': PARAMS, 'CLIENTES': CLIENTES, 'CARTEIRA': CARTEIRA, 'PARCELAS': PARCELAS, 'LIGACOES': LIGACOES, 'CONFIG': CONFIG, 'REVISOES': REVISOES, 'DOMINIO': DOMINIO, 'MEI_PLANOS': MEI_PLANOS}
 SEMEAR = """
@@ -309,6 +317,34 @@ def main():
         ok(espera(p, "window.__mockDb.tarefas.length === 1") and p.evaluate('window.__mockDb.tarefas[0].cliente_id') == PAD and espera(p, "document.getElementById('raAviso').textContent.includes('Tarefa criada na agenda.')"), 'criada, fica ligada à empresa, e a tela avisa')
         p.click(lin(PAD) + ' [data-revisar]')
         ok(espera(p, "document.getElementById('vForm').style.display === 'grid' && document.getElementById('vCarteira').style.display === 'none'") and 'PADARIA DO TESTE' in p.inner_text('#vForm'), 'Abrir no motor abre a revisão dela')
+
+        print('7b. antes da conversa: o que está em aberto na empresa')
+        p = abrir()
+        p.evaluate('X => Object.assign(window.__mockDb, X)', EM_ABERTO)
+        p.evaluate("window.addEventListener('mr:ver-vigia', e => { window.__vv = e.detail.cliente_id; })")
+        chips = lambda i: p.eval_on_selector_all(lin(i) + ' [data-antes] .ra-ch', "e => e.map(x => [x.className.replace('ra-ch ', ''), x.textContent, x.getAttribute('href')])")
+        ver(p, 'conversar'); p.click(lin(PAD) + ' [data-det]')
+        ok(espera(p, f"document.querySelectorAll('{lin(PAD)} [data-antes] .ra-ch').length === 6") and chips(PAD) == [['err', '1 tarefa atrasada', f'clientes/editar.html?id={PAD}&aba=historico'],
+            ['err', 'Alvará Sanitário vencido', 'societario-alvaras.html?a=al1'], ['warn', '1 aviso do vigia', None], ['warn', 'Certificado A1 vence em 9 dias', 'societario-certificados.html?c=cd1'],
+            ['warn', '2 pendências na Receita', f'integracao-receita.html?empresa={PAD}'], ['info', 'Contabilidade feita até 06/2026', f'contabil-controle.html?empresa={PAD}']], 'o que está atrasado, vencendo e pendente nela, cada um com a tela dele: ' + str(chips(PAD)))
+        ok(com_foco(p, lin(PAD) + ' [data-det]'), 'e o foco segue no botão dos detalhes')
+        p.click(lin(PAD) + ' [data-antes-acao="vigia"]')
+        ok(p.evaluate('window.__vv') == PAD, 'o aviso do vigia abre o cartão só com os desta empresa')
+        p.evaluate('window.__mockDelay = 700')
+        p.click(lin(MER) + ' [data-det]')
+        ok('Vendo o que está em aberto nela…' in texto(p, lin(MER) + ' [data-antes]'), 'enquanto lê, diz')
+        p.fill(lin(MER) + ' [data-texto]', 'O texto que eu mudei')
+        ok(espera(p, f"!!document.querySelector('{lin(MER)} [data-antes] .ra-ch')") and chips(MER) == [['ok', 'Nada atrasado nem vencendo', None]], 'sem nada pedindo atenção, o verde')
+        ok(p.input_value(lin(MER) + ' [data-texto]') == 'O texto que eu mudei' and com_foco(p, lin(MER) + ' [data-texto]'), 'e a leitura que chega não apaga o que já foi digitado na mensagem, nem tira o foco')
+        p.evaluate("window.__mockDelay = 0; window.__mockErroTabela = { vigia_achados: 'x', tarefas: 'x' }")
+        p.click(lin(TRA) + ' [data-det]')
+        ok(espera(p, f"!!document.querySelector('{lin(TRA)} [data-antes-tentar]')") and 'Não consegui ler as tarefas e o vigia agora.' in texto(p, lin(TRA) + ' [data-antes]') and chips(TRA) == [], 'a fonte que falha é dita, sem o verde')
+        p.evaluate('window.__mockErroTabela = null')
+        p.focus(lin(TRA) + ' [data-antes-tentar]'); p.keyboard.press('Enter')
+        ok(espera(p, f"!document.querySelector('{lin(TRA)} [data-antes-tentar]')") and chips(TRA) == [['ok', 'Nada atrasado nem vencendo', None]], 'e o Tentar de novo lê')
+        p.evaluate("p => window.__mockDb.tarefas.forEach(t => { if (t.cliente_id === p) t.status = 'concluida'; })", PAD)
+        p.click(lin(PAD) + ' [data-det]'); p.click(lin(PAD) + ' [data-det]')
+        ok(espera(p, f"document.querySelectorAll('{lin(PAD)} [data-antes] .ra-ch').length === 5") and 'atrasada' not in texto(p, lin(PAD) + ' [data-antes]'), 'abrir de novo lê de novo: a tarefa concluída sai')
 
         print('8. a meta e o índice ficam no navegador')
         p = abrir()

@@ -101,6 +101,10 @@ const CSS = `
 .ra-erro { grid-column:1 / -1; font-size:12.5px; color:var(--err); } .ra-erro:empty { display:none; }
 .ra-det { grid-column:1 / -1; display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:14px 26px; margin-top:8px; padding-top:14px; border-top:1px solid var(--border-soft); font-size:13.5px; line-height:1.55; color:var(--text-2); }
 .ra-det h4 { margin:0 0 6px; font-size:13px; color:var(--text); } .ra-det ul { margin:0; padding-left:18px; } .ra-det li { margin:3px 0; }
+.ra-antes { grid-column:1 / -1; display:flex; flex-wrap:wrap; gap:8px; align-items:center; } .ra-det .ra-antes h4 { margin:0 4px 0 0; }
+.ra-ch { display:inline-flex; align-items:center; gap:7px; max-width:100%; padding:4px 11px 4px 9px; border-radius:999px; border:1px solid var(--border); background:var(--surface); color:var(--text); font:inherit; font-size:12.5px; line-height:1.4; text-align:left; text-decoration:none; }
+.ra-ch::before { content:''; flex:none; width:8px; height:8px; border-radius:50%; background:var(--text-dim); } .ra-ch.err::before { background:var(--err); } .ra-ch.warn::before { background:var(--warn); } .ra-ch.ok::before { background:var(--ok); }
+.ra-ch.ok { color:var(--ok); font-weight:600; } a.ra-ch, button.ra-ch { cursor:pointer; } a.ra-ch:hover, button.ra-ch:hover { background:var(--surface-hover); } .ra-ch:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 .ra-det textarea { width:100%; min-height:190px; font-size:13px; line-height:1.5; } .ra-det-b { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; margin-top:8px; }
 .ra-ca { margin:18px 0 0; padding:14px 18px; border:1px solid var(--border-soft); border-radius:14px; background:var(--fill-1); font-size:13.5px; color:var(--text-2); } .ra-ca h3 { margin:0 0 4px; font-size:15px; font-family:var(--font-body); }
 .ra-ca ul { margin:8px 0; padding-left:18px; } .ra-ca li { margin:3px 0; font-variant-numeric:tabular-nums; } .ra-ca:empty { display:none; }
@@ -135,7 +139,7 @@ export function montarReajuste(op) {
   const guardarCfg = () => { try { localStorage.setItem(CHAVE, JSON.stringify(cfg)); } catch (e) { /* só nesta tela */ } };
 
   const st = { lido: false, lendo: false, semDominio: false, hist: new Map(), pessoa: new Map(), mensal: new Map(), propostas: new Map(), decisoes: new Map(),
-    rascunhos: new Map(), forcadas: new Set(), abertas: new Set(), msg: new Map(), linhas: [], ordem: [], filtro: 'conversar', busca: '', confirmar: null, ajuste: false };
+    rascunhos: new Map(), forcadas: new Set(), abertas: new Set(), antes: new Map(), msg: new Map(), linhas: [], ordem: [], filtro: 'conversar', busca: '', confirmar: null, ajuste: false };
   const linhaDe = id => st.linhas.find(x => String(x.id) === String(id));
 
   // ---------- a leitura: o histórico do Conta Azul e o que cresceu no Domínio ----------
@@ -317,6 +321,32 @@ export function montarReajuste(op) {
     const v = valorDe(x);
     return '<div class="ra-acoes"><button type="button" class="btn btn-ghost btn-sm" data-propor' + (v > x.valor ? '' : ' disabled') + '>' + (v > x.valor ? 'Propor ' + dinheiro(v) : 'Propor') + '</button>' + outros(['<button type="button" class="ra-link" data-manter title="Fica o honorário de hoje">Manter</button>']) + '</div>';
   }
+  // antes da conversa: o que está em aberto na empresa em todo o sistema (a faixa do alto da ficha, ficha-relance.js), pra não
+  // chegar na reunião sem saber. Lido quando os detalhes abrem, e de novo a cada vez; o que falha é dito, nunca "nada"
+  const emLista = l => (l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' e ' + l[l.length - 1]);
+  function htmlDoAntes(id) {
+    const a = st.antes.get(id), titulo = '<h4>Antes da conversa</h4>';
+    if (!a) return titulo + '<span class="ra-sem">Vendo o que está em aberto nela…</span>';
+    return titulo + a.chips.map(c => {
+      const at = 'class="ra-ch ' + esc(c.tom) + '"' + (c.titulo ? ' title="' + esc(c.titulo) + '"' : '');
+      return c.href ? '<a ' + at + ' href="' + esc(c.href) + '">' + esc(c.texto) + '</a>' : c.acao ? '<button type="button" ' + at + ' data-antes-acao="' + esc(c.acao) + '">' + esc(c.texto) + '</button>' : '<span ' + at + '>' + esc(c.texto) + '</span>';
+    }).join('') + (a.falhas.length ? '<span class="ra-sem">Não consegui ler ' + esc(emLista(a.falhas)) + ' agora.</span><button type="button" class="ra-link" data-antes-tentar>Tentar de novo</button>' : '');
+  }
+  async function verAntes(id) {
+    let a;
+    try {
+      const { lerRelance, contarTarefas, chipsDoRelance, chipsDeFora } = await import('./ficha-relance.js');
+      const [lido, tarefas] = await Promise.all([lerRelance(supabase, id, op.hoje), contarTarefas(supabase, id, op.hoje)]);
+      const falhas = (tarefas ? [] : ['as tarefas']).concat(lido.falhas);
+      a = { falhas, chips: chipsDeFora(chipsDoRelance({ ...lido.dados, tarefas }, { hoje: op.hoje, clienteId: id, falhas }), id) };
+    } catch (e) { a = { falhas: ['o que está em aberto nela'], chips: [] }; }
+    st.antes.set(id, a);
+    const el = elDe(id), q = el && el.querySelector('[data-antes]');
+    if (!q) return;   // fecharam os detalhes no meio
+    const foco = q.contains(document.activeElement);
+    q.innerHTML = htmlDoAntes(id);
+    if (foco) { const b = q.querySelector('a, button'); if (b) b.focus(); }
+  }
   function htmlDosDetalhes(x) {
     const v = valorDe(x), ult = textoDoUltimo(x), itens = [];
     itens.push(esc(ult.longo));
@@ -327,7 +357,7 @@ export function montarReajuste(op) {
     const indice = indiceDoContrato(cfg);
     const com = v > x.valor && indice && cfg.ate ? comunicadoDoReajuste(x, { valor: v, selic: cfg.selic || 0, ipca: cfg.ipca || 0, ate: cfg.ate }) : null;
     const qual = st.msg.get(x.id) || (com ? 'comunicado' : 'convite'), texto = qual === 'comunicado' && com ? com : conviteDaConversa(x);
-    return '<div class="ra-det" id="raDet-' + esc(x.id) + '"><div><h4>Pra conversa</h4><ul>' + itens.map(t => '<li>' + t + '</li>').join('') + '</ul>'
+    return '<div class="ra-det" id="raDet-' + esc(x.id) + '"><div class="ra-antes" data-antes aria-live="polite">' + htmlDoAntes(x.id) + '</div><div><h4>Pra conversa</h4><ul>' + itens.map(t => '<li>' + t + '</li>').join('') + '</ul>'
       + '<div class="ra-det-b"><button type="button" class="ra-link" data-revisar>Abrir no motor</button><a class="ra-link" href="clientes/editar.html?id=' + encodeURIComponent(x.id) + '">Abrir a ficha</a>' + (x.l.cliente.tipo_pessoa === 'PF' ? '' : '<a class="ra-link" href="clientes/editar.html?id=' + encodeURIComponent(x.id) + '&amp;panorama=1" title="As imagens e o PDF da reunião: as vendas, os impostos, a equipe e o trabalho do escritório">Panorama da reunião</a>') + '<button type="button" class="ra-link" data-tarefa>Marcar a conversa na agenda</button></div></div>'
       + '<div><h4>Pro cliente</h4>' + (com ? '<div class="ra-det-b" style="margin:0 0 8px"><button type="button" class="ra-foco" data-msg="comunicado" aria-pressed="' + (qual === 'comunicado') + '">O comunicado do índice</button><button type="button" class="ra-foco" data-msg="convite" aria-pressed="' + (qual === 'convite') + '">O convite da reunião</button></div>' : '')
       + '<textarea class="textarea" data-texto aria-label="' + esc('A mensagem pra ' + x.nome) + '">' + esc(texto) + '</textarea>'
@@ -520,7 +550,10 @@ export function montarReajuste(op) {
     if (alvo('[data-copiar-ca]')) { const b = alvo('[data-copiar-ca]'); copiar(praTrocarNoContaAzul(st.linhas).map(x => x.nome + ': de ' + dinheiro(x.de) + ' pra ' + dinheiro(x.para) + ', a partir de ' + mesBR(x.decisao.vigencia)).join('\n'), b.parentNode.querySelector('[data-copiado]')); return; }
     const lin = alvo('.ra-linha'), x = lin && linhaDe(lin.dataset.id);
     if (!x) return;
-    if (alvo('[data-det]')) { if (st.abertas.has(x.id)) st.abertas.delete(x.id); else st.abertas.add(x.id); pintarLinha(x.id, { foco: '[data-det]' }); return; }
+    if (alvo('[data-det]')) { const abrir = !st.abertas.has(x.id); if (abrir) st.abertas.add(x.id); else st.abertas.delete(x.id); pintarLinha(x.id, { foco: '[data-det]' }); if (abrir) verAntes(x.id); return; }
+    const tn = alvo('[data-antes-tentar]');
+    if (tn) { tn.disabled = true; verAntes(x.id); return; }
+    if (alvo('[data-antes-acao="vigia"]')) { window.dispatchEvent(new CustomEvent('mr:ver-vigia', { detail: { cliente_id: x.id } })); return; }
     if (alvo('[data-forcar]')) { st.forcadas.add(x.id); pintarLinha(x.id, { foco: 'input[type="range"]' }); return; }
     if (alvo('[data-revisar]')) { op.abrirRevisao(x.l); return; }
     if (alvo('[data-tarefa]')) { op.tarefa(x.l, 'Conversar sobre o reajuste de ' + ano + ': ' + x.nome, t => avisar(t)); return; }

@@ -109,6 +109,12 @@ def main():
         ok(p.input_value('#dTituloInp') == 'Entregar a EFD de novembro (teste)', '2. o clique abre a Agenda com a janela da tarefa')
         p.close()
 
+        q = pagina()
+        q.goto(base + 'clientes/editar.html?id=c9&aba=historico')
+        q.wait_for_selector('#histLista .hist-tbl', timeout=10000)
+        ok(q.is_visible('#paneHistorico') and not q.is_visible('#paneDados') and 'is-active' in (q.get_attribute('#tabHistorico', 'class') or ''), '2. o link com o ?aba=historico abre a ficha já no Histórico')
+        q.close()
+
         print('3. A empresa sem tarefa aberta')
         p = pagina()
         p.goto(base + 'clientes/editar.html?id=c8')

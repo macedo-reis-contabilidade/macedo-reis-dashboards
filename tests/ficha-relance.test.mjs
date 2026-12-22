@@ -6,7 +6,7 @@
 import {
   chipsDasTarefas, chipsDoVigia, chipsDaCarteira, chipsDosCertificados, chipsDosAlvaras, chipsDaReceita, chipsDaContabilidade,
   chipsDasTransicoes, chipsDoRelance, htmlDoRelance, lerRelance, nomeDoAlvara, mesAno, diasEntre, somarDias, NOMES_DAS_FONTES,
-  faltasNoCadastro, chipsDoCadastro, chipsDasCompras
+  faltasNoCadastro, chipsDoCadastro, chipsDasCompras, chipsDeFora, contarTarefas
 } from '../assets/js/ficha-relance.js';
 
 let falhas = 0;
@@ -198,6 +198,30 @@ const falhou = await lerRelance(banco({ erro: ['vigia_achados', 'contabil_meses'
 igual('o erro e a rede que cai viram o nome da fonte, nunca lista vazia', [falhou.falhas, falhou.dados.vigia, falhou.dados.alvaras, falhou.dados.contabil],
   [[NOMES_DAS_FONTES.vigia, NOMES_DAS_FONTES.alvaras, NOMES_DAS_FONTES.contabil], null, null, null]);
 igual('o resto segue lido', Array.isArray(falhou.dados.certificados) && Array.isArray(falhou.dados.transicoes), true);
+
+console.log('Fora da ficha (os detalhes do reajuste, na raiz do site):');
+const daFicha = chipsDoRelance({ tarefas: { abertas: 3, atrasadas: 1 }, vigia: [{ regra: 'cliente_sem_obrigacao', gravidade: 'media' }], carteira: { entrada: '2024-03-01' },
+  certificados: [{ id: 'c1', tipo: 'A1', validade: '2026-12-30' }], alvaras: [], transicoes: [], receita: { autorizacao: 'ativa', autorizacao_ate: '2028-01-01', pendencias: [{}, {}], situacao_fiscal_em: '2026-12-07' },
+  contabil: { empresa: { faz: true, inicio: '2026-01', fim: null }, meses: [{ competencia: '2026-01', situacao: 'feita' }] } }, { hoje: HOJE, clienteId: 'e1' });
+const fora = chipsDeFora(daFicha, 'e1');
+igual('o que pede atenção, e até quando a contabilidade está feita (o "Na carteira desde", não)', textos(fora),
+  ['err: 1 tarefa atrasada', 'warn: 1 aviso do vigia', 'warn: Certificado A1 vence em 10 dias', 'warn: 2 pendências na Receita', 'info: Contabilidade feita até 01/2026']);
+igual('cada um com o endereço pela raiz do site, já na empresa', fora.map(c => c.href || c.acao), ['clientes/editar.html?id=e1&aba=historico', 'vigia', 'societario-certificados.html?c=c1',
+  'integracao-receita.html?empresa=e1', 'contabil-controle.html?empresa=e1']);
+chk('o título da Receita não fala da seção da ficha', fora[3].titulo.includes('Integrações › Receita') && !fora.some(c => /aqui embaixo/.test(c.titulo || '')), fora[3].titulo);
+igual('os da ficha ficam como estavam', daFicha.map(c => c.acao || c.href || ''), ['historico', 'vigia', '../societario-certificados.html?c=c1', 'receita', '', '../contabil-controle.html?empresa=e1']);
+igual('sem nada pedindo atenção, só o verde', textos(chipsDeFora(chipsDoRelance({ carteira: { entrada: '2024-03-01' } }, { hoje: HOJE, clienteId: 'e1' }), 'e1')), ['ok: Nada atrasado nem vencendo']);
+
+console.log('As tarefas da empresa, contadas:');
+const contador = (abertas, atrasadas, erro) => ({ pedidos: [], from(t) {
+  const p = { tabela: t, filtros: [] }; this.pedidos.push(p);
+  const c = { select(col, o) { p.so = o && o.head === true && o.count; return c; }, eq(a, v) { p.filtros.push([a, v]); return c; }, neq(a, v) { p.filtros.push([a, '≠' + v]); return c; }, lt(a, v) { p.filtros.push([a, '<' + v]); return c; },
+    then(ok, ko) { const atr = p.filtros.some(f => f[0] === 'prazo'); return (erro === 'rede' && atr ? Promise.reject(new Error('rede')) : Promise.resolve(erro === 'banco' ? { count: null, error: { message: 'x' } } : { count: atr ? atrasadas : abertas, error: null })).then(ok, ko); } };
+  return c; } });
+const conta = contador(5, 2);
+igual('as abertas e as atrasadas', await contarTarefas(conta, 'e1', HOJE), { abertas: 5, atrasadas: 2 });
+igual('só o número, só da empresa, sem as concluídas', conta.pedidos.map(p => [p.tabela, p.so, ...p.filtros.map(f => f.join(' '))]), [['tarefas', 'exact', 'cliente_id e1', 'status ≠concluida'], ['tarefas', 'exact', 'cliente_id e1', 'status ≠concluida', 'prazo <' + HOJE]]);
+igual('a que falha é nula, nunca zero', [await contarTarefas(contador(5, 2, 'rede'), 'e1', HOJE), await contarTarefas(contador(0, 0, 'banco'), 'e1', HOJE)], [null, null]);
 
 console.log(falhas ? `\n${falhas} falha(s).` : '\nTudo certo.');
 process.exit(falhas ? 1 : 0);

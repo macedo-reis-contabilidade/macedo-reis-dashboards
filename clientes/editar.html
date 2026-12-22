@@ -881,7 +881,7 @@
     import { retirantesDe, sociosQueFicam, retiranteQueE, mesmaPessoa, avisoDaSoma, linhaDoRetirante } from '../assets/js/leitura-socios.js';
     import { carregarReceita, htmlDaReceita } from '../assets/js/receita-ficha.js';
     import { carregarDominio, htmlDoDominio } from '../assets/js/dominio-ficha.js';
-    import { lerRelance, chipsDoRelance, htmlDoRelance } from '../assets/js/ficha-relance.js';   // a empresa num relance (20/12/2026)
+    import { lerRelance, chipsDoRelance, htmlDoRelance, contarTarefas } from '../assets/js/ficha-relance.js';   // a empresa num relance (20/12/2026)
     import { telasDaEmpresa, RAIZ as RAIZ_DO_SITE } from '../assets/js/atalhos-tarefa.js';   // o "Abrir em" (21/12/2026)
     import { precisaDeSocios, lerQsaDaReceita, textoDoErroDaReceita } from '../assets/js/cadastro-faltas.js';   // os sócios da Receita (20/12/2026)
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from '../assets/js/leitura-falha.js';   // a leitura que falha (20/12/2026, a regra 2f)
@@ -1739,6 +1739,7 @@
       preencheCampos(servicosRes.data || []);
       document.getElementById('loader').hidden = true;
       document.getElementById('formArea').hidden = false;
+      if (urlParams.get('aba') === 'historico') document.getElementById('tabHistorico').click();   // o link que leva às tarefas dela
       panoramaDoEndereco();
     }
 
@@ -3336,11 +3337,9 @@
       if (rot) { tab.setAttribute('aria-label', rot); tab.title = rot.replace(/^Histórico: /, ''); } else { tab.removeAttribute('aria-label'); tab.removeAttribute('title'); }
     }
     async function contarTarefasDaEmpresa(){
-      const conta = () => supabase.from('tarefas').select('id', { count: 'exact', head: true }).eq('cliente_id', clienteId).neq('status', 'concluida');
-      const [a, b] = await Promise.all([semRejeitar(conta()), semRejeitar(conta().lt('prazo', hojeLocal()))]);
-      if (a.error || b.error || typeof a.count !== 'number') return null;
-      pintarContagem(a.count, b.count || 0);
-      return { abertas: a.count, atrasadas: b.count || 0 };
+      const t = await contarTarefas(supabase, clienteId, hojeLocal());
+      if (t) pintarContagem(t.abertas, t.atrasadas);
+      return t;
     }
 
     // o panorama da empresa (22/12/2026): as imagens e o PDF da reunião com o cliente, com o que o sistema já tem dela. A

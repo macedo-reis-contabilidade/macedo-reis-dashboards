@@ -252,6 +252,30 @@ export function htmlDoRelance(chips, falhas = []) {
 }
 
 /**
+ * Os chips numa tela da raiz do site, fora da ficha (os detalhes do reajuste, na Precificação): só o que pede atenção, com
+ * até quando a contabilidade está feita; o endereço, sem o "../"; e o que na ficha é um botão vira o link de onde aquilo
+ * está (o Histórico da ficha, a empresa em Integrações › Receita). O do vigia segue como ação: o cartão abre em toda tela.
+ */
+export function chipsDeFora(chips, clienteId) {
+  const id = encodeURIComponent(clienteId);
+  const onde = { historico: 'clientes/editar.html?id=' + id + '&aba=historico', receita: 'integracao-receita.html?empresa=' + id };
+  return (chips || []).filter(c => c.tom !== 'info' || c.chave === 'contabil').map(c => {
+    if (c.href) return { ...c, href: c.href.replace(/^\.\.\//, '') };
+    if (!onde[c.acao]) return c;
+    const { acao, ...resto } = c;
+    return { ...resto, href: onde[acao], titulo: String(c.titulo || '').replace('Abre a seção da Receita, aqui embaixo.', 'Abre a empresa em Integrações › Receita.') };
+  });
+}
+
+/** Quantas tarefas da empresa estão abertas, e quantas delas atrasadas: duas contagens (só o número), ou null quando uma falha. */
+export async function contarTarefas(supabase, clienteId, hoje) {
+  const q = consulta => Promise.resolve().then(consulta).then(r => r, error => ({ error: error || new Error('falhou') }));
+  const abertas = () => supabase.from('tarefas').select('id', { count: 'exact', head: true }).eq('cliente_id', clienteId).neq('status', 'concluida');
+  const [a, b] = await Promise.all([q(abertas), q(() => abertas().lt('prazo', hoje))]);
+  return a.error || b.error || typeof a.count !== 'number' ? null : { abertas: a.count, atrasadas: b.count || 0 };
+}
+
+/**
  * As leituras da empresa, todas ao mesmo tempo, só as colunas da faixa: { dados, falhas } — dados com null no que não
  * veio, falhas com o nome de cada fonte que falhou (a consulta que rejeita, como a rede que cai, também conta). As
  * tarefas, a ficha já conta (o número da aba Histórico) e passa a contagem. hoje: o dia, pro ano das compras.
