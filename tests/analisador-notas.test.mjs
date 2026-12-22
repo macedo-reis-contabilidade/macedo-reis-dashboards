@@ -5,7 +5,8 @@ import {
   ALIQ_PADRAO, FRACAO_SIMPLES, aliquotasDe, prepararTabela, ncmCabe, tratamento, candidatosDoNcm, classificarNcm, itemDaLc,
   classificarServico, naturezaDaSaida, naturezaDaCompra, classificarSaida, regimeDoFornecedor, creditoDoItem, analisar,
   mesDaNota, mesesEntre, periodoPadrao, descricaoConfere, cabecaDoAnexo, ncmComPontos, brl,
-  empresasDasNotas, notasDaEmpresa, periodoDasNotas, regimeDoCrt, REGIMES_DA_EMPRESA, vendeUsoPessoal
+  empresasDasNotas, notasDaEmpresa, periodoDasNotas, regimeDoCrt, REGIMES_DA_EMPRESA, vendeUsoPessoal,
+  periodoPorExtenso, mesesPorExtenso, mesesDaMedia, textoDaCobertura
 } from '../assets/js/analisador-notas.js';
 
 let falhas = 0;
@@ -254,6 +255,72 @@ chk('a média do mês (1 mês)', a.compras.meses === 1 && a.compras.porMes.estim
 chk('o aviso do Simples (sem crédito no regime de hoje)', a.avisos.some(t => /Simples Nacional/.test(t)));
 const vazio = analisar({ notas: [], itens: [], tabela: tab, empresa: {}, periodo: { de: '2026-10', ate: '2026-12' } });
 chk('sem notas: os avisos de importar e de compras', vazio.avisos.length === 2 && vazio.compras.meses === 3);
+
+console.log('A média por mês das compras: só os meses com as notas inteiras (22/12/2026)');
+{
+  // as compras de um dia ao outro, de tantos em tantos dias (inventadas)
+  const soma = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10);
+  const compras = (de, ate, passo = 1, o = {}) => { const r = []; for (let d = de; d <= ate; d = soma(d, passo)) r.push({ tipo: 'entrada', modelo: '55', data_emissao: soma(d, -2), data_entrada: d, emit_doc: '99888777000166', ...o }); return r; };
+  const set_nov = { de: '2026-09', ate: '2026-11' }, HOJE = '2026-12-22';
+  const m = (notas, periodo = set_nov, hoje = HOJE) => mesesDaMedia({ notas, periodo, hoje, documento: EMP });
+  const igual = (r, meses, desde = null, ate = null, vazios = '', emCurso = null) => r.meses.join(' ') === meses && r.desde === desde && r.ate === ate
+    && r.vazios.map(v => v.de + '/' + v.ate).join(' ') === vazios && r.emCurso === emCurso;
+  let r;
+  r = m(compras('2026-10-22', '2026-11-30')); chk('as notas que começam em 22/10: só novembro', igual(r, '2026-11', '2026-10-22'), r);
+  r = m(compras('2026-09-28', '2026-11-30', 2)); chk('as que começam em 28/09: outubro e novembro', igual(r, '2026-10 2026-11', '2026-09-28'), r);
+  r = m(compras('2026-08-04', '2026-12-10')); chk('com as notas de antes do período, os três meses', igual(r, '2026-09 2026-10 2026-11'), r);
+  r = m(compras('2026-10-06', '2026-11-30'), { de: '2026-10', ate: '2026-11' }); chk('até 5 dias sem as notas não cortam o mês', igual(r, '2026-10 2026-11'), r);
+  r = m(compras('2026-10-07', '2026-11-30'), { de: '2026-10', ate: '2026-11' }); chk('do sexto em diante, cortam', igual(r, '2026-11', '2026-10-07'), r);
+  r = m(compras('2026-08-20', '2026-11-30', 20)); chk('quem compra de 20 em 20 dias está com as notas inteiras', igual(r, '2026-09 2026-10 2026-11'), r);
+  r = m(compras('2026-09-28', '2026-11-30', 20)); chk('ou começou em 28/09, pelo ritmo dele', igual(r, '2026-10 2026-11', '2026-09-28'), r);
+  r = m(compras('2026-11-07', '2026-11-08')); chk('com dois dias de compra, não dá pra saber: o período fica como está', igual(r, '2026-09 2026-10 2026-11'), r);
+  r = m(compras('2026-08-04', '2026-11-10')); chk('as que terminam em 10/11: sem novembro', igual(r, '2026-09 2026-10', null, '2026-11-10'), r);
+  r = m(compras('2026-08-04', '2026-11-22')); chk('uns dias sem comprar no fim do mês não são nota que falta', igual(r, '2026-09 2026-10 2026-11'), r);
+  const semSetembro = [...compras('2026-08-01', '2026-08-31'), ...compras('2026-09-28', '2026-11-30')];
+  r = m(semSetembro); chk('o mês que ninguém importou, no começo do período: as notas começam depois dele', igual(r, '2026-10 2026-11', '2026-09-28'), r);
+  r = m(semSetembro, { de: '2026-08', ate: '2026-11' }); chk('e no meio: agosto, outubro e novembro', igual(r, '2026-08 2026-10 2026-11', null, null, '2026-09-01/2026-09-27'), r);
+  r = m(compras('2026-08-03', '2026-10-28', 14)); chk('quem compra todo mês, com o último mês sem nenhuma: ele não conta como zero', igual(r, '2026-09 2026-10', null, null, '2026-11-01/2026-11-30'), r);
+  const out_dez = { de: '2026-10', ate: '2026-12' };
+  r = m(compras('2026-08-04', '2026-11-30'), out_dez); chk('o mês de hoje não entra', igual(r, '2026-10 2026-11', null, null, '', '2026-12'), r);
+  r = m(compras('2026-08-04', '2026-12-28'), out_dez, '2027-01-04'); chk('terminado, entra', igual(r, '2026-10 2026-11 2026-12'), r);
+  r = m(compras('2026-08-04', '2026-11-30'), out_dez, '2027-01-04'); chk('no começo do mês seguinte, as notas dele ainda não chegaram', igual(r, '2026-10 2026-11', null, '2026-11-30'), r);
+  r = m([...compras('2026-10-22', '2026-11-30'), ...compras('2026-08-01', '2026-11-30', 1, { modelo: 'nfse' }), ...compras('2026-08-01', '2026-11-30', 1, { emit_doc: '11222333000262' })]);
+  chk('a NFS-e e a nota de entrada que a própria empresa emitiu (a filial também) não contam', igual(r, '2026-11', '2026-10-22'), r);
+  chk('sem período ou sem nota', mesesDaMedia({}).meses.length === 0 && igual(m([]), '2026-09 2026-10 2026-11'));
+
+  chk('o período por extenso', periodoPorExtenso('2026-10', '2026-10') === 'outubro de 2026' && periodoPorExtenso('2026-10', '2026-11') === 'outubro e novembro de 2026'
+    && periodoPorExtenso('2026-09', '2026-11') === 'setembro a novembro de 2026' && periodoPorExtenso('2026-12', '2027-01') === 'dezembro de 2026 e janeiro de 2027'
+    && periodoPorExtenso('2026-12', '2027-02') === 'dezembro de 2026 a fevereiro de 2027' && periodoPorExtenso('', '2026-10') === '');
+  chk('os meses com um de fora no meio', mesesPorExtenso(['2026-08', '2026-10', '2026-11']) === 'agosto, outubro e novembro de 2026'
+    && mesesPorExtenso(['2026-11', '2027-01', '2027-02']) === 'novembro de 2026, janeiro e fevereiro de 2027' && mesesPorExtenso([]) === '');
+  const t = (notas, periodo, hoje, formal) => textoDaCobertura(m(notas, periodo, hoje), { formal, meses: mesesEntre((periodo || set_nov).de, (periodo || set_nov).ate).length });
+  chk('o texto da tela', t(compras('2026-10-22', '2026-11-30')) === 'As notas de compra de mercadoria começam em 22/10/2026. A média por mês usa só o mês com as notas inteiras: novembro de 2026. Se a empresa comprou antes disso, importe os XML das compras.', t(compras('2026-10-22', '2026-11-30')));
+  chk('o do relatório, formal e sem o que fazer', t(compras('2026-10-22', '2026-11-30'), set_nov, HOJE, true) === 'As notas de compra de mercadorias analisadas começam em 22/10/2026. A média mensal considera apenas o mês com as notas completas: novembro de 2026.');
+  chk('o mês que falta no meio', t(semSetembro, { de: '2026-08', ate: '2026-11' }) === 'Não há nota de compra de mercadoria de 01/09/2026 a 27/09/2026. A média por mês usa só os meses com as notas inteiras: agosto, outubro e novembro de 2026. Se a empresa comprou nesses dias, importe os XML das compras.');
+  chk('só o mês de hoje de fora', t(compras('2026-08-04', '2026-11-30'), out_dez) === 'Dezembro de 2026 ainda não terminou. A média por mês usa só os meses que já terminaram: outubro e novembro de 2026.'
+    && t(compras('2026-08-04', '2026-11-30'), out_dez, HOJE, true) === 'A média mensal considera apenas os meses já encerrados: outubro e novembro de 2026.');
+  chk('nenhum mês inteiro', t(compras('2026-10-22', '2026-11-30'), { de: '2026-09', ate: '2026-10' }) === 'As notas de compra de mercadoria começam em 22/10/2026. Nenhum mês do período tem as notas inteiras: a média por mês não aparece. Se a empresa comprou antes disso, importe os XML das compras.');
+  chk('num mês só, sem falar de média', t(compras('2026-10-22', '2026-11-30'), { de: '2026-10', ate: '2026-10' }) === 'As notas de compra de mercadoria começam em 22/10/2026. Se a empresa comprou antes disso, importe os XML das compras.');
+  chk('as notas inteiras: nada a dizer', t(compras('2026-08-04', '2026-12-10')) === '' && textoDaCobertura(null) === '');
+
+  // na análise: uma nota de R$ 100,00 por dia do fornecedor normal, de 22/10 a 30/11 (10 em outubro, 30 em novembro), a 11%
+  const lista = compras('2026-10-22', '2026-11-30').map((n, i) => ({ ...n, id: 'd' + i, status: 'autorizada', emit_nome: 'DISTRIBUIDORA', emit_crt: 3 }));
+  const seus = lista.map(n => ({ documento_id: n.id, codigo: 'B', descricao: 'BALANÇA', ncm: '84238190', cfop: '5102', valor_total: 100 }));
+  const an = (periodo, hoje = HOJE, ns = lista, is = seus) => analisar({ notas: ns, itens: is, tabela: tab, aliq, empresa: { documento: EMP, cnae: '4711302', regime: 'presumido' }, periodo, hoje });
+  let c = an(set_nov).compras;
+  chk('a média é a de novembro, não a soma por três', perto(c.total.estimado, 440) && perto(c.porMes.estimado, 330) && c.porMes.meses.join() === '2026-11' && c.meses === 3, c.porMes);
+  c = an({ de: '2026-10', ate: '2026-10' }).compras;
+  chk('num mês só, o total dele', perto(c.porMes.estimado, 110) && c.porMes.meses.join() === '2026-10' && c.meses === 1, c.porMes);
+  c = an({ de: '2026-09', ate: '2026-10' }).compras;
+  chk('sem nenhum mês inteiro, sem média', c.porMes.estimado === 0 && c.porMes.meses.length === 0 && perto(c.total.estimado, 110), c.porMes);
+  chk('o aviso na análise', an(set_nov).avisos.some(x => /começam em 22\/10\/2026/.test(x)));
+  const inteiras = [...lista, ...compras('2026-08-04', '2026-10-21').map((n, i) => ({ ...n, id: 'e' + i, status: 'autorizada', emit_nome: 'DISTRIBUIDORA', emit_crt: 3 }))];
+  const ai = an(set_nov, HOJE, inteiras, inteiras.map(n => ({ documento_id: n.id, codigo: 'B', descricao: 'BALANÇA', ncm: '84238190', cfop: '5102', valor_total: 100 })));
+  chk('com as notas inteiras, a soma pelos três meses, sem aviso', perto(ai.compras.porMes.estimado, 91 * 11 / 3) && ai.compras.porMes.meses.length === 3 && !ai.avisos.some(x => /média por mês/.test(x)), ai.compras.porMes);
+  const serv = [{ id: 'n1', modelo: 'nfse', tipo: 'entrada', status: 'autorizada', data_emissao: '2026-10-20', emit_doc: '66555444000133', emit_nome: 'CONTABILIDADE', emit_crt: 3 }];
+  const as = an(set_nov, HOJE, serv, [{ documento_id: 'n1', codigo: '171901', descricao: 'Honorários', valor_total: 600 }]);
+  chk('só com serviço tomado: o aviso de que não há nota de mercadoria', as.avisos.some(x => /são só de serviços/.test(x)) && as.compras.porMes.meses.length === 3, as.avisos);
+}
 
 console.log('A empresa que não é cliente: as notas lidas dos XML, sem gravar');
 {

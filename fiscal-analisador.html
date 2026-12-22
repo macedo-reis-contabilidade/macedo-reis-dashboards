@@ -191,8 +191,9 @@
     import { ligarBuscaNoCadastro, nomeDoCadastro, COLS_CADASTRO } from './assets/js/cliente-cadastro.js';
     import { importarLote, parseXml, expandirArquivos } from './assets/js/importar-xml.js';
     import { ALIQ_PADRAO, aliquotasDe, prepararTabela, analisar, periodoPadrao, mesesEntre, brl, ncmComPontos, rotuloDaNatureza,
-      ROTULO_REGIME, empresasDasNotas, notasDaEmpresa, periodoDasNotas, regimeDoCrt, REGIMES_DA_EMPRESA, vendeUsoPessoal } from './assets/js/analisador-notas.js';
-    import { relatorioDoAnalisador, nomeDoArquivo, periodoPorExtenso } from './assets/js/analisador-pdf.js';
+      ROTULO_REGIME, empresasDasNotas, notasDaEmpresa, periodoDasNotas, regimeDoCrt, REGIMES_DA_EMPRESA, vendeUsoPessoal,
+      periodoPorExtenso, mesesPorExtenso } from './assets/js/analisador-notas.js';
+    import { relatorioDoAnalisador, nomeDoArquivo } from './assets/js/analisador-pdf.js';
 
     const $ = id => document.getElementById(id);
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -301,7 +302,7 @@
         progresso(0, 0);
         analise = analisar({ notas, itens, tabela: tab, aliq,
           empresa: { documento: empresa.documento, cnae: empresa.cnae_principal, regime: empresa.regime_tributario, porFora: porFora() },
-          periodo: { de, ate } });
+          periodo: { de, ate }, hoje: hojeLocal() });
         analise.periodo = { de, ate };
         mostrar = POR_PAGINA; abertos.clear();
         if (aba === 'servicos' && !analise.vendas.servicos.length) aba = 'vendas';
@@ -418,7 +419,7 @@
       analise = analisar({ notas: fora.notas, itens: fora.itens, tabela: tab, aliq,
         empresa: { documento: empresa.documento, cnae: empresa.cnae_principal, regime: empresa.regime_tributario, porFora: porFora(),
           comercio: vendeUsoPessoal(fora.notas, fora.itens) },
-        periodo: { de, ate } });
+        periodo: { de, ate }, hoje: hojeLocal() });
       analise.periodo = { de, ate };
       mostrar = POR_PAGINA; abertos.clear();
       if (aba === 'servicos' && !analise.vendas.servicos.length) aba = 'vendas';
@@ -431,12 +432,15 @@
       const a = analise;
       $('res').hidden = false;
       const nVendas = a.vendas.produtos.length + a.vendas.servicos.length;
-      const meses = a.compras.meses;
+      // a média por mês é a dos meses com as notas de compra inteiras; de quando elas são vai ao lado do total (22/12/2026)
+      const pm = a.compras.porMes, c = a.compras.cobertura, dia = d => d.split('-').reverse().join('/');
+      const media = a.compras.meses > 1 && pm.meses.length ? `R$ ${brl(pm.estimado)} por mês${pm.meses.length < a.compras.meses ? ', pelas notas de ' + mesesPorExtenso(pm.meses) : ''} · ` : '';
+      const notasDe = c.desde && c.ate ? ` · notas de ${dia(c.desde)} a ${dia(c.ate)}` : c.desde ? ` · notas desde ${dia(c.desde)}` : c.ate ? ` · notas até ${dia(c.ate)}` : '';
       $('cards').innerHTML = [
         { num: 'R$ ' + brl(a.vendas.total), lbl: 'Vendas no período', sub: `${a.vendas.notas} ${a.vendas.notas === 1 ? 'nota' : 'notas'} · ${nVendas} ${nVendas === 1 ? 'item' : 'itens'}` },
         { num: String(a.vendas.conferir), lbl: 'Itens a conferir', sub: a.vendas.conferir ? 'a classificação depende da descrição' : 'todos pelo código fiscal', cls: a.vendas.conferir ? 'an-card-warn' : 'an-card-ok' },
-        { num: 'R$ ' + brl(a.compras.total.valor), lbl: 'Compras no período', sub: `${a.compras.fornecedores.length} ${a.compras.fornecedores.length === 1 ? 'fornecedor' : 'fornecedores'}` },
-        { num: 'R$ ' + brl(a.compras.total.estimado), lbl: 'Crédito de CBS e IBS (estimado)', sub: `${meses > 1 ? 'R$ ' + brl(a.compras.porMes.estimado) + ' por mês · ' : ''}até R$ ${brl(a.compras.total.maximo)}` }
+        { num: 'R$ ' + brl(a.compras.total.valor), lbl: 'Compras no período', sub: `${a.compras.fornecedores.length} ${a.compras.fornecedores.length === 1 ? 'fornecedor' : 'fornecedores'}${a.compras.fornecedores.length ? notasDe : ''}` },
+        { num: 'R$ ' + brl(a.compras.total.estimado), lbl: 'Crédito de CBS e IBS (estimado)', sub: `${media}até R$ ${brl(a.compras.total.maximo)}` }
       ].map(c => `<div class="an-card ${c.cls || ''}"><span class="an-num">${esc(c.num)}</span><span class="an-lbl">${esc(c.lbl)}</span><span class="an-sub">${esc(c.sub)}</span></div>`).join('');
       $('mix').innerHTML = a.vendas.porTratamento.map(t => `<span>${esc(t.rotulo)}: <b>R$ ${esc(brl(t.valor))}</b> (${esc(String(t.pct.toFixed(1)).replace('.', ','))}%)</span>`).join('')
         + (a.vendas.total ? `<span>Para empresas: <b>${esc(String((a.vendas.para.empresas / a.vendas.total * 100).toFixed(0)))}%</b> das vendas</span>` : '');

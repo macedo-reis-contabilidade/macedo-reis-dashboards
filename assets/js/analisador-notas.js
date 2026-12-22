@@ -479,6 +479,121 @@ export function periodoPadrao(hoje) {
   return { de: mes(a, m - 3), ate: mes(a, m - 1) };
 }
 
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const nomeDoMes = m => MESES[(Number(String(m).split('-')[1]) || 1) - 1];
+const mesExtenso = m => `${nomeDoMes(m)} de ${Number(String(m).split('-')[0])}`;
+const mesmoAno = (a, b) => a.slice(0, 4) === b.slice(0, 4);
+/** O período por extenso: "outubro de 2026", "outubro e novembro de 2026", "setembro a novembro de 2026", "dezembro de 2026 a
+ *  fevereiro de 2027". */
+export function periodoPorExtenso(de, ate) {
+  if (!de || !ate) return '';
+  if (de === ate) return mesExtenso(de);
+  return `${mesmoAno(de, ate) ? nomeDoMes(de) : mesExtenso(de)} ${mesesEntre(de, ate).length === 2 ? 'e' : 'a'} ${mesExtenso(ate)}`;
+}
+/** Os meses de uma lista, em ordem: os seguidos, como o período; com um mês de fora no meio, um por um. */
+export function mesesPorExtenso(ms = []) {
+  if (!ms.length) return '';
+  const ult = ms[ms.length - 1];
+  if (mesesEntre(ms[0], ult).length === ms.length) return periodoPorExtenso(ms[0], ult);
+  const nomes = ms.map((m, i) => (i < ms.length - 1 && mesmoAno(m, ms[i + 1]) ? nomeDoMes(m) : mesExtenso(m)));
+  return `${nomes.slice(0, -1).join(', ')} e ${nomes[nomes.length - 1]}`;
+}
+
+// ---------- os meses com as notas de compra inteiras (22/12/2026) ----------
+// A ponte do Domínio só alcança o XML das compras dos últimos dois meses e pouco: na maior parte das empresas as notas começam
+// no fim de setembro ou de outubro de 2026, e o crédito das compras dividido por todos os meses do período dava uma média por
+// mês menor que a de verdade. A média passa a usar só os meses com as notas inteiras, e a tela e o relatório dizem quais.
+
+const RX_DIA = /^\d{4}-\d{2}-\d{2}$/;
+const DIA_MS = 864e5;
+const diasEntre = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DIA_MS);
+const maisDias = (d, n) => new Date(Date.parse(d) + n * DIA_MS).toISOString().slice(0, 10);
+const primeiroDoMes = (m, mais = 0) => { const [a, mm] = m.split('-').map(Number); return new Date(Date.UTC(a, mm - 1 + mais, 1)).toISOString().slice(0, 10); };
+const fimDoMes = m => maisDias(primeiroDoMes(m, 1), -1);
+const maisTarde = (a, b) => (a > b ? a : b), maisCedo = (a, b) => (a < b ? a : b);
+
+const DIAS_PRA_SABER = 3;     // com menos dias de compra que isto, não dá pra dizer se falta nota
+const DIAS_QUE_FALTAM = 5;    // até 5 dias sem as notas não deixam o mês pela metade
+const TODO_MES = 31;          // quem nunca ficou mais que isto sem comprar compra todo mês: o mês vazio é nota que falta
+const BURACO = { dias: 10, vao: 25, vezes: 3 };   // o mês que ficou sem importar, no meio dos outros
+
+/**
+ * Os meses do período que entram na média por mês das compras: { meses, desde, ate, vazios, emCurso }.
+ *   desde / ate: o dia em que as notas de compra de mercadoria começam ou terminam, quando é no meio do período (senão, null);
+ *   vazios: os dias do período sem nota nenhuma, [{ de, ate }] — o mês que ninguém importou, ou que ainda não chegou;
+ *   emCurso: o primeiro mês do período que ainda não terminou (senão, null): ele e os seguintes ficam fora.
+ * Quem compra de 20 em 20 dias não está com as notas pela metade porque passou 15 sem comprar: a régua é o maior intervalo entre
+ * os dias de compra da própria empresa — o dobro dele pra dizer que as notas começam depois (as de antes do período também são
+ * lidas), o triplo pra dizer que terminam antes. A NFS-e não conta (vem do Ambiente Nacional, desde janeiro), nem a nota de
+ * entrada que a própria empresa emitiu.
+ */
+export function mesesDaMedia({ notas = [], periodo = {}, hoje = '', documento = '' } = {}) {
+  const ms = mesesEntre(periodo.de, periodo.ate);
+  const mesDeHoje = RX_DIA.test(hoje) ? hoje.slice(0, 7) : '9999-12';
+  const fechados = ms.filter(m => m < mesDeHoje);
+  const r = { meses: fechados, desde: null, ate: null, vazios: [], emCurso: ms.find(m => m >= mesDeHoje) || null };
+  if (!fechados.length) return r;
+  const inicio = primeiroDoMes(fechados[0]), fim = fimDoMes(fechados[fechados.length - 1]);
+  const dias = [...new Set(notas.filter(n => n.tipo === 'entrada' && String(n.modelo) !== 'nfse' && !mesmaEmpresa(n.emit_doc, documento))
+    .map(n => String(n.data_entrada || n.data_emissao || '').slice(0, 10)).filter(d => RX_DIA.test(d)))].sort();
+  if (dias.length < DIAS_PRA_SABER) return r;
+
+  const vaos = dias.slice(1).map((d, i) => ({ n: diasEntre(dias[i], d), de: maisDias(dias[i], 1), ate: maisDias(d, -1) })).sort((a, b) => b.n - a.n);
+  // o buraco: um ou dois intervalos de quase um mês ou mais, muito maiores que os outros da empresa
+  let k = 0;
+  if (dias.length >= BURACO.dias) [0, 1].forEach(i => { if (vaos[i].n > BURACO.vao && vaos[i].n > BURACO.vezes * vaos[i + 1].n) k = i + 1; });
+  const maior = vaos[k].n, primeira = dias[0], ultima = dias[dias.length - 1];
+  const faltas = vaos.slice(0, k).map(v => ({ de: v.de, ate: v.ate, depois: maisDias(v.ate, 1) }));
+  if (diasEntre(inicio, primeira) > DIAS_QUE_FALTAM && diasEntre(primeiroDoMes(fechados[0], -1), primeira) > Math.max(7, 2 * maior)) faltas.push({ de: inicio, ate: maisDias(primeira, -1), depois: primeira });
+  else if (maior <= TODO_MES && primeira > fimDoMes(fechados[0])) faltas.push({ de: inicio, ate: maisDias(primeiroDoMes(primeira.slice(0, 7)), -1) });
+  if (diasEntre(ultima, fim) > Math.max(10, 3 * maior)) faltas.push({ de: maisDias(ultima, 1), ate: fim, antes: ultima });
+  else if (maior <= TODO_MES && ultima < primeiroDoMes(fechados[fechados.length - 1])) faltas.push({ de: primeiroDoMes(ultima.slice(0, 7), 1), ate: fim });
+
+  // só o que cai no período; o que encosta no começo diz desde quando as notas são, e o que encosta no fim, até quando
+  const noPeriodo = faltas.map(f => ({ ...f, de: maisTarde(f.de, inicio), ate: maisCedo(f.ate, fim) })).filter(f => f.de <= f.ate).sort((a, b) => (a.de < b.de ? -1 : 1));
+  for (const f of noPeriodo) {
+    if (f.depois && f.de === inicio && f.depois <= fim) r.desde = f.depois;
+    else if (f.antes && f.antes >= inicio) r.ate = f.antes;
+    else r.vazios.push({ de: f.de, ate: f.ate });
+  }
+  const falta = m => noPeriodo.reduce((s, f) => {
+    const de = maisTarde(f.de, primeiroDoMes(m)), ate = maisCedo(f.ate, fimDoMes(m));
+    return s + (de <= ate ? diasEntre(de, ate) + 1 : 0);
+  }, 0);
+  r.meses = fechados.filter(m => falta(m) <= DIAS_QUE_FALTAM);
+  return r;
+}
+
+const diaExt = d => String(d).split('-').reverse().join('/');
+/**
+ * O que dizer da média por mês: na tela, no tom da casa e com o que fazer; no relatório do cliente (formal), sem isso. Vazio
+ * quando as notas cobrem o período inteiro. meses: quantos meses o período tem (com um só, não há média).
+ */
+export function textoDaCobertura(c, { formal = false, meses = 0 } = {}) {
+  if (!c || !(c.desde || c.ate || c.vazios.length || c.emCurso)) return '';
+  const partes = [];
+  const notas = formal ? 'As notas de compra de mercadorias analisadas' : 'As notas de compra de mercadoria';
+  if (c.desde && c.ate) partes.push(`${notas} vão de ${diaExt(c.desde)} a ${diaExt(c.ate)}.`);
+  else if (c.desde) partes.push(`${notas} começam em ${diaExt(c.desde)}.`);
+  else if (c.ate) partes.push(`${notas} terminam em ${diaExt(c.ate)}.`);
+  c.vazios.forEach(v => partes.push(formal ? `Não há notas de compra de mercadorias entre ${diaExt(v.de)} e ${diaExt(v.ate)}.` : `Não há nota de compra de mercadoria de ${diaExt(v.de)} a ${diaExt(v.ate)}.`));
+  const falta = partes.length > 0;
+  if (meses > 1) {
+    const um = c.meses.length === 1, quais = mesesPorExtenso(c.meses);
+    if (!formal && c.emCurso) partes.push(`${mesExtenso(c.emCurso).replace(/^./, x => x.toUpperCase())} ainda não terminou.`);
+    if (!c.meses.length) partes.push(formal ? 'A média mensal não é apresentada, pois nenhum mês do período tem as notas completas.' : 'Nenhum mês do período tem as notas inteiras: a média por mês não aparece.');
+    else if (c.meses.length < meses) {
+      partes.push(formal ? `A média mensal considera apenas ${um ? 'o mês' : 'os meses'} ${falta ? 'com as notas completas' : (um ? 'já encerrado' : 'já encerrados')}: ${quais}.`
+        : `A média por mês usa só ${um ? 'o mês' : 'os meses'} ${falta ? 'com as notas inteiras' : (um ? 'que já terminou' : 'que já terminaram')}: ${quais}.`);
+    }
+  }
+  if (!formal && falta) {
+    const quando = c.vazios.length ? (c.desde || c.ate ? 'nos dias que faltam' : 'nesses dias') : c.desde && c.ate ? 'fora desses dias' : c.desde ? 'antes disso' : 'depois disso';
+    partes.push(`Se a empresa comprou ${quando}, importe os XML das compras.`);
+  }
+  return partes.join(' ');
+}
+
 // ---------- a empresa que não é cliente (18/12/2026, a Fase 2): as notas lidas dos XML na tela, sem gravar nada ----------
 
 const raizOuDoc = d => (d.length === 14 ? d.slice(0, 8) : d);
@@ -573,8 +688,9 @@ export function vendeUsoPessoal(notas = [], itens = []) {
 
 /** A análise das notas de uma empresa num período.
  *  notas: as de nf_documentos; itens: os de nf_itens; tabela: prepararTabela(...); empresa: { documento, cnae, regime }
- *  (e, na empresa sem o CNAE, comercio: se ela revende os bens de uso pessoal, vendeUsoPessoal). */
-export function analisar({ notas = [], itens = [], tabela, aliq = ALIQ_PADRAO, empresa = {}, periodo = {} }) {
+ *  (e, na empresa sem o CNAE, comercio: se ela revende os bens de uso pessoal, vendeUsoPessoal); hoje: 'AAAA-MM-DD', pra média
+ *  por mês não contar o mês que ainda não terminou (mesesDaMedia). */
+export function analisar({ notas = [], itens = [], tabela, aliq = ALIQ_PADRAO, empresa = {}, periodo = {}, hoje = '' }) {
   const tab = tabela;
   const perfil = { bares: /^56/.test(dig(empresa.cnae)) };
   const comercio = typeof empresa.comercio === 'boolean' && !dig(empresa.cnae) ? empresa.comercio : ehComercio(empresa.cnae);
@@ -607,7 +723,8 @@ export function analisar({ notas = [], itens = [], tabela, aliq = ALIQ_PADRAO, e
   const fornecedores = new Map();
   const vendasPara = { empresas: 0, pessoas: 0 };
   const docEmp = dig(empresa.documento);
-  let notasVenda = 0, notasCompra = 0;
+  let notasVenda = 0, notasCompra = 0, notasMercadoria = 0;
+  const creditoDoMes = new Map();   // o crédito das compras de cada mês, pra média dos meses com as notas inteiras
 
   for (const [id, nota] of porDoc) {
     const its = itensPorDoc.get(id) || [];
@@ -648,6 +765,9 @@ export function analisar({ notas = [], itens = [], tabela, aliq = ALIQ_PADRAO, e
     }
     // compra: a nota que outro emitiu pra empresa, ou a de entrada que a própria empresa emitiu
     notasCompra++;
+    if (dfe !== 'NFS-e') notasMercadoria++;
+    const mes = mesDaNota(nota), doMes = creditoDoMes.get(mes) || { estimado: 0, maximo: 0 };
+    creditoDoMes.set(mes, doMes);
     const regime = regimeDoFornecedor(nota, docEmp);
     const fDoc = entradaPropria ? dig(nota.dest_doc) : emitDoc;
     const fNome = (entradaPropria ? nota.dest_nome : nota.emit_nome) || '';
@@ -661,6 +781,7 @@ export function analisar({ notas = [], itens = [], tabela, aliq = ALIQ_PADRAO, e
       f.notas.add(id);
       f.valor = r2(f.valor + valor); f.base = r2(f.base + cr.base);
       f.cheio = r2(f.cheio + cr.cheio); f.estimado = r2(f.estimado + cr.estimado); f.maximo = r2(f.maximo + cr.maximo);
+      doMes.estimado = r2(doMes.estimado + cr.estimado); doMes.maximo = r2(doMes.maximo + cr.maximo);
       if (cr.semCredito) f.semCredito = r2(f.semCredito + valor);
       if (cr.presumido) f.presumido = true;
       if (cr.motivo) { const m = f.motivos.get(cr.motivo) || { motivo: cr.motivo, valor: 0, itens: 0 }; m.valor = r2(m.valor + valor); m.itens++; f.motivos.set(cr.motivo, m); }
@@ -701,8 +822,15 @@ export function analisar({ notas = [], itens = [], tabela, aliq = ALIQ_PADRAO, e
   }
   const soma = k => r2(listaForn.reduce((s, f) => s + f[k], 0));
   const totalCompras = { valor: soma('valor'), base: soma('base'), cheio: soma('cheio'), estimado: soma('estimado'), maximo: soma('maximo'), semCredito: soma('semCredito') };
+  // a média por mês: do período inteiro ou, quando as notas começam no meio dele, só dos meses com elas inteiras
   const nMeses = Math.max(1, meses.size || 1);
-  const porMes = { estimado: r2(totalCompras.estimado / nMeses), maximo: r2(totalCompras.maximo / nMeses) };
+  const cobertura = mesesDaMedia({ notas, periodo, hoje, documento: empresa.documento });
+  const parcial = nMeses > 1 && cobertura.meses.length < nMeses;
+  const media = k => {
+    if (!parcial) return r2(totalCompras[k] / nMeses);
+    return cobertura.meses.length ? r2(cobertura.meses.reduce((s, m) => s + ((creditoDoMes.get(m) || {})[k] || 0), 0) / cobertura.meses.length) : 0;
+  };
+  const porMes = { estimado: media('estimado'), maximo: media('maximo'), meses: parcial ? cobertura.meses : [...meses] };
   const presumido = listaForn.filter(f => f.presumido);
 
   const avisos = [];
@@ -716,11 +844,14 @@ export function analisar({ notas = [], itens = [], tabela, aliq = ALIQ_PADRAO, e
   }
   if (perfil.bares) avisos.push('Empresa do ramo de alimentação (CNAE 56): o regime de bares e restaurantes vale para o alimento preparado no estabelecimento.');
   if (!listaProdutos.length && !listaServicos.length) avisos.push('Sem notas de venda no período: importe os XML das vendas para a classificação.');
+  const daCobertura = textoDaCobertura(cobertura, { meses: nMeses });
   if (!listaForn.length) avisos.push('Sem notas de compra no período.');
+  else if (daCobertura) avisos.push(daCobertura);
+  if (listaForn.length && !notasMercadoria && !cobertura.vazios.length) avisos.push('As compras do período são só de serviços (NFS-e): não há nota de compra de mercadoria. Se a empresa comprou mercadoria, importe os XML das compras.');
 
   return {
     vendas: { produtos: listaProdutos, servicos: listaServicos, outras: listaOutras, total: totalVendas, porTratamento, conferir: conferir.length, notas: notasVenda, para: vendasPara },
-    compras: { fornecedores: listaForn, porRegime: Object.values(porRegime).sort((a, b) => b.maximo - a.maximo), total: totalCompras, meses: nMeses, porMes, notas: notasCompra, presumido: presumido.length },
+    compras: { fornecedores: listaForn, porRegime: Object.values(porRegime).sort((a, b) => b.maximo - a.maximo), total: totalCompras, meses: nMeses, porMes, cobertura, notas: notasCompra, presumido: presumido.length },
     fora, avisos, perfil, aliq
   };
 }

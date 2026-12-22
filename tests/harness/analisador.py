@@ -17,6 +17,8 @@ Confere:
   6. as compras: as somas por regime, o fornecedor do Simples (15% do cheio), o MEI sem crédito, a pessoa física com o
      crédito presumido, o detalhe dos itens;
   7. o endereço acompanha, e o link ?empresa=…&de=…&ate=… abre a análise sozinho;
+  7b. as notas de compra que começam no meio do período (22/12/2026): a média por mês só do mês com elas inteiras, a data ao
+     lado do total, o aviso e o relatório que dizem; o período sem nenhum mês inteiro, sem média; e o mês de hoje de fora;
   8. o relatório pro cliente (o jsPDF como dublê): o nome do arquivo, o conteúdo, sem travessão e sem nada interno;
   9. a importação de um XML de venda: a nota entra e a análise refaz;
  10. texto de fora entra como texto (a descrição do produto com <img onerror>);
@@ -58,7 +60,9 @@ SEMEAR = """
     v.rt_parametros = (v.rt_parametros || []).filter(p => p.chave !== 'aliq_ref_2027').concat([{ chave: 'aliq_ref_2027', valor: { cbs: 10.5, cbs_aplicada: 10.4, ibs: 0.1 } }]);
     v.clientes = (v.clientes || []).filter(c => c.id !== 'c5').concat([
       { id: 'c5', nome_principal: 'MERCADO INVENTADO LTDA', nome_fantasia: 'MERCADO DO TESTE', documento: '%(emp)s', status: 'ativo',
-        tipo_pessoa: 'PJ', regime_tributario: 'Simples Nacional', natureza_juridica: '206-2', cnae_principal: '4711302', cidade: 'TRES COROAS', uf: 'RS' }]);
+        tipo_pessoa: 'PJ', regime_tributario: 'Simples Nacional', natureza_juridica: '206-2', cnae_principal: '4711302', cidade: 'TRES COROAS', uf: 'RS' },
+      { id: 'c6', nome_principal: 'FERRAGEM INVENTADA LTDA', nome_fantasia: '', documento: '55666777000188', status: 'ativo',
+        tipo_pessoa: 'PJ', regime_tributario: 'Lucro Presumido', natureza_juridica: '206-2', cnae_principal: '4744001', cidade: 'IGREJINHA', uf: 'RS' }]);
     v.rt_casos = [{ id: 'rc5', cliente_id: 'c5', decisao: 'por_fora', status: 'opcao_registrada', atualizado_em: '2026-12-17T10:00:00Z' }];
     v.nf_documentos = [
       N({ id: 'v1', tipo: 'saida', data_emissao: '2026-10-05', emit_doc: '%(emp)s', dest_doc: '44555666000177', valor_total: 4050 }),
@@ -68,7 +72,7 @@ SEMEAR = """
       N({ id: 's1', modelo: 'nfse', tipo: 'saida', data_emissao: '2026-12-03', data_competencia: '2026-11-30', emit_doc: '%(emp)s', dest_doc: '44555666000177', valor_total: 2000 }),
       N({ id: 'c1', tipo: 'entrada', data_emissao: '2026-09-29', data_entrada: '2026-10-02', emit_doc: '99888777000166', emit_nome: 'DISTRIBUIDORA NORMAL', emit_crt: 3, emit_uf: 'SC' }),
       N({ id: 'c2', tipo: 'entrada', data_emissao: '2026-10-10', emit_doc: '88777666000155', emit_nome: 'LOJA DO SIMPLES', emit_crt: 1, emit_uf: 'RS' }),
-      N({ id: 'c3', tipo: 'entrada', data_emissao: '2026-10-11', emit_doc: '77666555000144', emit_nome: 'MEI DA ESQUINA', emit_crt: 4 }),
+      N({ id: 'c3', tipo: 'entrada', data_emissao: '2026-11-12', emit_doc: '77666555000144', emit_nome: 'MEI DA ESQUINA', emit_crt: 4 }),
       N({ id: 'c4', tipo: 'entrada', tp_nf: 0, data_emissao: '2026-10-12', emit_doc: '%(emp)s', dest_doc: '12345678909', dest_nome: 'PRODUTOR INVENTADO' }),
     ];
     v.nf_itens = [
@@ -86,6 +90,14 @@ SEMEAR = """
       { id: 'i12', documento_id: 'c3', codigo: 'W', descricao: 'EMBALAGEM', ncm: '48191000', cfop: '5102', valor_total: 300 },
       { id: 'i13', documento_id: 'c4', codigo: 'K', descricao: 'MILHO', ncm: '10059010', cfop: '1102', valor_total: 700 },
     ];
+    // a empresa com as notas de compra só de 22/10 a 28/11: uma por dia, fora os domingos (9 em outubro e 24 em novembro),
+    // de R$ 100,00 cada, do regime normal (R$ 10,50 de crédito cada uma)
+    for (let d = Date.UTC(2026, 9, 22), i = 0; d <= Date.UTC(2026, 10, 28); d += 864e5) {
+      if (new Date(d).getUTCDay() === 0) continue;
+      const dia = new Date(d).toISOString().slice(0, 10), id = 'f' + (++i);
+      v.nf_documentos.push(N({ id, cliente_id: 'c6', tipo: 'entrada', data_emissao: dia, data_entrada: dia, emit_doc: '99888777000166', emit_nome: 'DISTRIBUIDORA NORMAL', emit_crt: 3, valor_total: 100 }));
+      v.nf_itens.push({ id: 'fi' + i, documento_id: id, codigo: 'M', descricao: 'MARTELO', ncm: '82052000', cfop: '5102', valor_total: 100, quantidade: 1 });
+    }
   } });
 })();
 """ % {'emp': EMP}
@@ -243,6 +255,35 @@ def main():
         p.wait_for_selector('#res:not([hidden]) .an-card', timeout=8000)
         ok(p.input_value('#emp') == 'MERCADO INVENTADO LTDA' and p.input_value('#de') == '2026-10' and 'R$ 4.000,00' in p.inner_text('#cards'),
            'o link abre a empresa e o período, e analisa sozinho (só outubro)')
+
+        print('7b. As notas de compra que começam no meio do período')
+        def abrir(de, ate):
+            p.goto(base + f'fiscal-analisador.html?empresa=c6&de={de}&ate={ate}')
+            p.wait_for_selector('#res:not([hidden]) .an-card', timeout=8000)
+            return p.eval_on_selector_all('#cards .an-card', 'els => els.map(e => e.innerText.replace(/\\n/g, " | "))'), p.inner_text('#avisos')
+        cards, av = abrir('2026-09', '2026-11')
+        # 33 notas x 10,50 = 346,50; a média é a de novembro (24 x 10,50), não 346,50 / 3
+        ok('R$ 3.300,00' in cards[2] and '1 fornecedor · notas desde 22/10/2026' in cards[2], f'o total das compras diz de quando são as notas ({cards[2]!r})')
+        ok('R$ 346,50' in cards[3] and 'R$ 252,00 por mês, pelas notas de novembro de 2026 · até R$ 346,50' in cards[3], f'a média é a do mês com as notas inteiras ({cards[3]!r})')
+        ok('As notas de compra de mercadoria começam em 22/10/2026. A média por mês usa só o mês com as notas inteiras: novembro de 2026. Se a empresa comprou antes disso, importe os XML das compras.' in av, f'o aviso ({av!r})')
+        p.click('#btnPdf')
+        p.wait_for_function('() => window.__pdf', timeout=4000)
+        txt = ' '.join(p.evaluate('() => window.__pdf.textos'))
+        ok('Período analisado: setembro a novembro de 2026' in txt and '(cerca de R$ 252,00 por mês). As notas de compra de mercadorias analisadas começam em 22/10/2026. A média mensal considera apenas o mês com as notas completas: novembro de 2026.' in txt
+           and 'importe os XML' not in txt, 'o relatório diz de quando são as notas e de qual mês é a média')
+        cards, av = abrir('2026-09', '2026-10')
+        ok('R$ 94,50' in cards[3] and 'por mês' not in cards[3] and 'Nenhum mês do período tem as notas inteiras' in av, f'sem nenhum mês inteiro, sem a média ({cards[3]!r})')
+        p.click('#btnPdf')
+        p.wait_for_function('() => window.__pdf', timeout=4000)
+        txt = ' '.join(p.evaluate('() => window.__pdf.textos'))
+        ok('Período analisado: setembro e outubro de 2026' in txt and 'por mês' not in txt and 'A média mensal não é apresentada, pois nenhum mês do período tem as notas completas.' in txt, 'e o relatório também')
+        cards, av = abrir('2026-11', '2026-12')
+        ok('R$ 252,00 por mês, pelas notas de novembro de 2026' in cards[3] and 'Dezembro de 2026 ainda não terminou. A média por mês usa só o mês que já terminou: novembro de 2026.' in av
+           and 'notas desde' not in cards[2], f'o mês de hoje fica fora da média ({cards[3]!r}, {av!r})')
+        cards, av = abrir('2026-11', '2026-11')
+        ok('por mês' not in cards[3] and av.strip() == 'Sem notas de venda no período: importe os XML das vendas para a classificação.', f'num mês inteiro, nada a dizer ({av!r})')
+        p.goto(base + 'fiscal-analisador.html?empresa=c5&de=2026-10&ate=2026-10')
+        p.wait_for_selector('#res:not([hidden]) .an-card', timeout=8000)
 
         print('8. O relatório pro cliente')
         p.click('#btnPdf')

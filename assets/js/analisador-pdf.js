@@ -5,22 +5,14 @@
 // Só a fonte padrão do jsPDF: nada de travessão nem de seta. Quem chama passa o construtor (window.jspdf.jsPDF): o teste de
 // tela usa um dublê.
 // ============================================================
-import { brl, ncmComPontos, ROTULO_REGIME } from './analisador-notas.js';
+import { brl, ncmComPontos, ROTULO_REGIME, periodoPorExtenso, textoDaCobertura } from './analisador-notas.js';
 import { RT_NOTAS } from './rt-prazos.js';
 
 export const PAGINA = { MX: 40, MR: 555, TOPO: 50, FUNDO: 788 };
 const LARGURA = PAGINA.MR - PAGINA.MX;
 const TINTA = [30, 34, 42], CINZA = [90, 98, 112], LINHA = [200, 206, 216], FUNDO_CAB = [236, 241, 247], AZUL = [37, 74, 120];
 
-const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
-const mesExtenso = m => { const [a, mm] = String(m).split('-').map(Number); return MESES[(mm || 1) - 1] + ' de ' + a; };
-/** O período por extenso: "outubro de 2026", "setembro a novembro de 2026", "dezembro de 2026 a fevereiro de 2027". */
-export function periodoPorExtenso(de, ate) {
-  if (!de || !ate) return '';
-  if (de === ate) return mesExtenso(de);
-  const [a1] = de.split('-'), [a2] = ate.split('-');
-  return a1 === a2 ? `${MESES[Number(de.split('-')[1]) - 1]} a ${mesExtenso(ate)}` : `${mesExtenso(de)} a ${mesExtenso(ate)}`;
-}
+export { periodoPorExtenso };
 const docFmt = d => { const s = String(d || '').replace(/\D/g, ''); if (s.length === 14) return s.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5'); if (s.length === 11) return s.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4'); return String(d || ''); };
 // o que a fonte padrão do jsPDF não tem vira o equivalente
 const limpo = t => String(t ?? '').replace(/[\u2013\u2014]/g, '-').replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/\u2026/g, '...').replace(/[\u2192\u2190]/g, '-').replace(/[^\x20-\x7E\u00A0-\u00FF\n]/g, '');
@@ -129,10 +121,12 @@ export function relatorioDoAnalisador({ jsPDF, empresa = {}, periodo = {}, anali
   }
   const c = a.compras;
   if (c.fornecedores.length) {
+    const cobertura = textoDaCobertura(c.cobertura, { formal: true, meses: c.meses });
     par(ctx, `As compras do período somaram R$ ${brl(c.total.valor)}, de ${c.fornecedores.length} ${c.fornecedores.length === 1 ? 'fornecedor' : 'fornecedores'}. `
       + `Com as alíquotas de 2027, elas gerariam um crédito estimado de R$ ${brl(c.total.estimado)} de IBS e CBS`
-      + `${c.meses > 1 ? ` (cerca de R$ ${brl(c.porMes.estimado)} por mês)` : ''}`
-      + `${c.total.maximo > c.total.estimado + 0.009 ? `, que pode chegar a R$ ${brl(c.total.maximo)} se os fornecedores do Simples Nacional optarem pelo regime regular` : ''}.`);
+      + `${c.meses > 1 && c.porMes.meses.length ? ` (cerca de R$ ${brl(c.porMes.estimado)} por mês)` : ''}`
+      + `${c.total.maximo > c.total.estimado + 0.009 ? `, que pode chegar a R$ ${brl(c.total.maximo)} se os fornecedores do Simples Nacional optarem pelo regime regular` : ''}.`
+      + (cobertura ? ' ' + cobertura : ''));
   }
   if (empresa.simples) {
     par(ctx, empresa.porFora
