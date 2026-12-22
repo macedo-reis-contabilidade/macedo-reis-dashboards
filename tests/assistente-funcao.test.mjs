@@ -40,7 +40,7 @@ chk('o prompt: as notícias (triadas, a principal do grupo, a leitura da IA a co
   /as que valem são as triadas \(situacao = triada\)/.test(INSTRUCOES) && /consultar noticias com clientes contem o id dela/.test(INSTRUCOES) && /são a leitura da IA do feed/.test(INSTRUCOES)
   && /as revisões de honorário são só dos sócios/.test(INSTRUCOES));
 chk('o dicionário do prompt lista as tabelas e não tem credenciais', Object.keys(TABELAS).every(t => dicionario().includes('## ' + t + ' ')) && !/credenciais/.test(dicionario()));
-chk('as definições: as oito de ler e as catorze propostas, consultar só com as tabelas da lista', DEFINICOES.map(d => d.name).join() === 'buscar_empresa,ver_empresa,agenda,consultar,perguntar_reforma,buscar_arquivos,comparativo,conferir_boletos,propor_concluir_tarefas,propor_alterar_tarefas,propor_registrar_historico,propor_marcar_pago,propor_avancar_boletos,propor_criar_tarefa,propor_enviar_mensagem,propor_revisao_atrasadas,propor_ver_vigia,propor_criar_lembrete,propor_ver_lembretes,propor_incluir_reforma,propor_por_na_competencia,propor_ajustar_obrigacoes'
+chk('as definições: as nove de ler e as catorze propostas, consultar só com as tabelas da lista', DEFINICOES.map(d => d.name).join() === 'buscar_empresa,ver_empresa,agenda,consultar,perguntar_reforma,buscar_arquivos,comparativo,conferir_boletos,pagamentos_dos_clientes,propor_concluir_tarefas,propor_alterar_tarefas,propor_registrar_historico,propor_marcar_pago,propor_avancar_boletos,propor_criar_tarefa,propor_enviar_mensagem,propor_revisao_atrasadas,propor_ver_vigia,propor_criar_lembrete,propor_ver_lembretes,propor_incluir_reforma,propor_por_na_competencia,propor_ajustar_obrigacoes'
   && JSON.stringify(DEFINICOES.find(d => d.name === 'consultar').input_schema.properties.tabela.enum) === JSON.stringify(Object.keys(TABELAS)));
 chk('o prompt: a Reforma sozinha na rodada (a resposta dela vai direto, com as fontes); a tela pelo nome e a situação por extenso',
   /Chame sozinha na rodada/.test(INSTRUCOES) && /mantenha as fontes dele entre colchetes/.test(INSTRUCOES) && /não financeiro-boletos\.html/.test(INSTRUCOES) && /não em_transicao/.test(INSTRUCOES)
@@ -143,7 +143,7 @@ function bancoFalso({ tarefas = [], rotinas = [], extras = {} } = {}) {
   chk('buscar_empresa: a exata primeiro, com documento, regime e a carteira', b.indexOf('LOJA DA ESQUINA LTDA') < b.indexOf('ESQUINA DO PÃO') && /10\.000\.000\/0001-91/.test(b) && /na carteira desde 10\/01\/2025, inadimplente desde 01\/09\/2026/.test(b), b);
   const v = await fs.ver_empresa({ empresa: ID_A });
   chk('ver_empresa: cadastro, carteira, sócios, boletos e a Reforma num lugar só', /EMPRESA: LOJA DA ESQUINA LTDA/.test(v) && /INADIMPLENTE desde 01\/09\/2026/.test(v) && /Sócios: FULANO 100% \(Sócio-Administrador\), administrador/.test(v)
-    && /2026-10: R\$\s?450,00, vence 10\/10\/2026, enviado/.test(v) && /caso simulado, decisão gravada: pendente, triagem simular, já simulado — o resultado da simulação e o porquê: perguntar_reforma/.test(v)
+    && /Últimos boletos \(o total, com os extras\): 10\/2026: R\$\s?450,00, vence 10\/10\/2026, enviado/.test(v) && !/Como paga o honorário/.test(v) && /caso simulado, decisão gravada: pendente, triagem simular, já simulado — o resultado da simulação e o porquê: perguntar_reforma/.test(v)
     && !/1\.000|1\.200/.test(v), v);
   chk('ver_empresa lê os sócios sem CPF/RG', log.filter(x => x.caminho.startsWith('socios?')).every(x => !/cpf|rg|endereco|nascimento/.test(x.caminho)));
   const amb = await fs.ver_empresa({ empresa: 'esquin' });
@@ -1477,6 +1477,62 @@ console.log('A conferência dos boletos com o Conta Azul (05/11/2026: as pergunt
     && linhas[0].fontes.vazia.motivo === 'end_turn' && linhas[0].fontes.vazia.blocos[0] === 'thinking', JSON.stringify(linhas[0] && linhas[0].fontes));
 }
 
+console.log('Quem pagou, quem está devendo e quem costuma atrasar (22/12/2026: os boletos com o que o Conta Azul diz de cada um):');
+{
+  // dados inventados, com hoje em 22/12/2026: uma que deve dois meses, uma que deve só uma parte, uma que paga em dia, uma que
+  // atrasa sempre, uma que já saiu da carteira devendo, uma sem nada lá e uma a vencer
+  const E = n => 'e0000000-0000-4000-8000-00000000000' + n;
+  const clientes = ['LOJA DO TESTE LTDA', 'PADARIA INVENTADA LTDA', 'OFICINA DE MENTIRA LTDA', 'MERCADO FAZ DE CONTA LTDA', 'SALAO QUE SAIU LTDA', 'FULANO DE TAL 00000000000']
+    .map((nome_principal, i) => ({ id: E(i + 1), nome_principal }));
+  const mesDepois = c => { const [a, m] = c.split('-').map(Number); return m === 12 ? (a + 1) + '-01' : a + '-' + String(m + 1).padStart(2, '0'); };
+  const bol = (n, competencia, ca, extra = {}) => ({ id: 'p' + n + competencia, cliente_id: E(n), competencia, valor: 500, itens_extras: [], vencimento: mesDepois(competencia) + '-10', status: ca && ca.pago ? 'pago' : 'enviado',
+    ca_situacao: !ca ? null : ca.pago ? 'pago' : 'aberto', ca_total: ca ? 500 : null, ca_falta: !ca ? null : ca.pago ? 0 : ca.falta ?? 500, ca_vencimento: null, ca_pago_em: ca && ca.pago ? mesDepois(competencia) + '-' + ca.pago : null,
+    ca_status: ca && ca.pago ? 'pago' : null, ...extra });
+  const cobrancas_mensais = [bol(1, '2026-09', { pago: '10' }), bol(1, '2026-10', {}, { itens_extras: [{ descricao: 'Extra', valor: 100, ca_parcela_id: 'x' }], ca_total: 600, ca_falta: 600, ca_vencimento: '2026-12-30' }), bol(1, '2026-11', {}),
+    bol(2, '2026-10', { pago: '12' }), bol(2, '2026-11', { falta: 200 }), bol(3, '2026-09', { pago: '09' }), bol(3, '2026-10', { pago: '10' }), bol(3, '2026-11', { pago: '11' }),
+    bol(4, '2026-09', { pago: '25' }), bol(4, '2026-10', { pago: '20' }), bol(4, '2026-11', { pago: '10' }), bol(5, '2026-08', {}), bol(6, '2026-11', null),
+    bol(3, '2026-12', {}, { vencimento: '2027-01-11' }), bol(4, '2026-08', {}, { status: 'cancelado' })];
+  const carteira_info = [{ cliente_id: E(1), entrada: '2025-01-10', saida: null }, { cliente_id: E(5), entrada: '2025-01-10', saida: '2026-10-31' }, { cliente_id: E(4), entrada: '2025-01-10', saida: '2026-12-31' }];
+  const { banco, log } = bancoFalso({ extras: { clientes, cobrancas_mensais, carteira_info } });
+  const daThalia = (extra = {}) => criarFerramentas({ banco, hoje: '2026-12-22', usuario: { email: 'fiscal@macedoereis.com.br', nome: 'Thalia', socio: false }, ...extra });
+  const r = t => t.replace(/ /g, ' ');
+  chk('a ferramenta está nas definições e o prompt manda usá-la; o pago vem sozinho, e o propor_marcar_pago diz isso', DEFINICOES.some(d => d.name === 'pagamentos_dos_clientes' && /quem tá devendo/.test(d.description))
+    && /pagamentos_dos_clientes, numa chamada só/.test(INSTRUCOES) && /marcar como pago aqui não dá a baixa no Conta Azul/.test(INSTRUCOES)
+    && /entra no boleto sozinho, de 10 em 10 minutos/.test(DEFINICOES.find(d => d.name === 'propor_marcar_pago').description));
+  chk('a etapa na tela', descreverEtapa('pagamentos_dos_clientes', {}) === 'Vendo quem pagou e quem está devendo' && descreverEtapa('pagamentos_dos_clientes', { empresa: 'Loja' }) === 'Vendo quem pagou e quem está devendo (Loja)'
+    && descreverEtapa('pagamentos_dos_clientes', { empresa: 'esta' }) === 'Vendo quem pagou e quem está devendo');
+  const t = r(await daThalia().pagamentos_dos_clientes({}));
+  chk('quem deve: a que deve mais primeiro, com os meses, há quantos dias e o total', /^Devendo hoje, pelo Conta Azul: 4 boletos vencidos, de 3 empresas: R\$ 1\.800,00\. A que deve mais primeiro:\n- LOJA DO TESTE LTDA: R\$ 1\.100,00, 2 boletos, 10\/2026, 11\/2026, o mais antigo vencido há 42 dias \(10\/11\/2026\)\n/.test(t), t);
+  chk('a que já saiu da carteira sai com o dia; a parte que falta, só ela; o vencimento é o do boleto, não a data de lá', /- SALAO QUE SAIU LTDA \(saiu da carteira em 31\/10\/2026\): R\$ 500,00, o boleto de 08\/2026, vencido há 103 dias \(10\/09\/2026\)/.test(t)
+    && /- PADARIA INVENTADA LTDA: R\$ 200,00, o boleto de 11\/2026, vencido há 12 dias/.test(t) && !/30\/12/.test(t), t);
+  chk('quem costuma atrasar: dois ou mais, com a média (a saída marcada pra frente não é "saiu")', /Costumam atrasar[^\n]*:\n- MERCADO FAZ DE CONTA LTDA: 2 de 3 boletos, 13 dias de atraso em média\n/.test(t), t);
+  chk('quantos pagam sempre em dia, e desde quando', /Pagam sempre em dia \(até 5 dias depois do vencimento\): 1 de 5 empresas, nos boletos desde 08\/2026\./.test(t), t);
+  chk('o pagamento ainda não lançado lá aparece como vencido: vai no recado pro modelo', /ainda não lançado no Conta Azul aparece como vencido/.test(t));
+  const m11 = r(await daThalia().pagamentos_dos_clientes({ competencia: '2026-11' }));
+  chk('um mês: os pagos, os vencidos e os sem cobrança lá, pelo nome', /^Boletos da competência 11\/2026, pelo Conta Azul: 5 boletos, R\$ 2\.500,00\.\n2 pagos, R\$ 1\.000,00 · 2 vencidos, faltam R\$ 700,00 · 1 sem cobrança no Conta Azul\.\nVencidos:\n- LOJA DO TESTE LTDA: R\$ 500,00, vence 10\/12\/2026, vencido há 12 dias\n- PADARIA INVENTADA LTDA: R\$ 200,00 \(falta esta parte, de R\$ 500,00\)/.test(m11)
+    && /Sem cobrança desta empresa no Conta Azul[^\n]*: FULANO DE TAL 00000000000\./.test(m11), m11);
+  const m12 = r(await daThalia().pagamentos_dos_clientes({ competencia: '2026-12' }));
+  chk('o mês que ainda vence: a vencer, nenhum vencido', /nenhum vencido · 1 a vencer, R\$ 500,00\.\nA vencer:\n- OFICINA DE MENTIRA LTDA: R\$ 500,00, vence 11\/01\/2027/.test(m12), m12);
+  const uma = r(await daThalia().pagamentos_dos_clientes({ empresa: E(1) }));
+  chk('uma empresa: como paga e os boletos, do mais novo pro mais antigo, com o total (os extras dentro)', /^LOJA DO TESTE LTDA: Deve 2 boletos, R\$ 1\.100,00\. /.test(uma)
+    && /\n- 11\/2026: R\$ 500,00, vence 10\/12\/2026\. VENCIDO há 12 dias\. No Conta Azul, faltam R\$ 500,00\.\n- 10\/2026: R\$ 600,00, vence 10\/11\/2026\. VENCIDO há 42 dias\. No Conta Azul, faltam R\$ 600,00 \(lá, com a data em 30\/12\/2026\)\.\n- 09\/2026: R\$ 500,00, vence 10\/10\/2026\. Pago no Conta Azul em 10\/10\/2026\./.test(uma), uma);
+  const aberta = r(await daThalia({ contexto: { cliente_id: E(3) } }).pagamentos_dos_clientes({ empresa: 'esta' }));
+  chk('a aberta na tela ("esta"): paga em dia, e o a vencer', /^OFICINA DE MENTIRA LTDA: Paga em dia\. Os 3 boletos desde 09\/2026 foram pagos/.test(aberta) && /- 12\/2026: R\$ 500,00, vence 11\/01\/2027, enviado, a vencer\n/.test(aberta), aberta);
+  chk('a empresa sem boleto e a competência fora do formato', /não tem boleto de honorário no sistema\.$/.test(await daThalia().pagamentos_dos_clientes({ empresa: 'e0000000-0000-4000-8000-000000000009' }))
+    && /'AAAA-MM'/.test(await daThalia().pagamentos_dos_clientes({ competencia: 'novembro' })) && /^Nenhum boleto na competência 01\/2020\.$/.test(await daThalia().pagamentos_dos_clientes({ competencia: '2020-01' })));
+  chk('lê em páginas, com ordem estável', log.some(l => /^cobrancas_mensais\?select=[^&]*ca_situacao[^&]*&order=competencia\.asc,id\.asc&limit=1000&offset=0$/.test(l.caminho)));
+  const semColuna = { async ler() { throw new Error('column cobrancas_mensais.ca_situacao does not exist'); } };
+  chk('com o banco ainda sem a ligação: diz, sem o erro técnico', /ainda não compara os boletos com o Conta Azul/.test(await criarFerramentas({ banco: semColuna, hoje: '2026-12-22', usuario: { nome: 'Samuel', socio: true } }).pagamentos_dos_clientes({}))
+    && /outra coisa/.test(await erroAsync(() => criarFerramentas({ banco: { async ler() { throw new Error('outra coisa'); } }, hoje: '2026-12-22', usuario: {} }).pagamentos_dos_clientes({}))));
+  const nada = r(await criarFerramentas({ banco: bancoFalso({ extras: { clientes, cobrancas_mensais: [bol(3, '2026-11', { pago: '10' })], carteira_info } }).banco, hoje: '2026-12-22', usuario: {} }).pagamentos_dos_clientes({}));
+  chk('ninguém devendo: diz', /^Pelo Conta Azul, nenhum boleto de honorário vencido hoje\.\nPagam sempre em dia[^\n]*: 1 de 1 empresa,/.test(nada), nada);
+  const v = r(await daThalia().ver_empresa({ empresa: E(4) }));
+  chk('na ver_empresa: os últimos boletos com o pago do Conta Azul e a linha de como ela paga', /Últimos boletos \(o total, com os extras\): [^\n]*11\/2026: R\$ 500,00, vence 10\/12\/2026\. Pago no Conta Azul em 10\/12\/2026\./.test(v)
+    && /Como paga o honorário: Atrasou 2 de 3 boletos, 13 dias em média\. Pago depois do vencimento, pelo Conta Azul/.test(v), v.split('\n').filter(l => /oletos|Como paga/.test(l)).join(' ¶ '));
+  chk('o IRPF e os boletos na lista branca com o que o Conta Azul diz, e o que é cada coluna', ['ca_situacao', 'ca_total', 'ca_falta', 'ca_vencimento', 'ca_pago_em'].every(c => TABELAS.cobrancas_mensais.cols.includes(c) && TABELAS.cobrancas_mensais.notas[c])
+    && ['ca_pessoa_nome', 'ca_situacao', 'ca_total', 'ca_vencimento', 'ca_pago_em'].every(c => TABELAS.irpf_declaracoes.cols.includes(c) && TABELAS.irpf_declaracoes.notas[c]) && /perdida/.test(TABELAS.irpf_declaracoes.notas.ca_situacao));
+}
+
 console.log('Commit fixado na função (o código cru do GitHub):');
 const idx = readFileSync(raiz + 'supabase/functions/assistente/index.ts', 'utf8');
 const m = /raw\.githubusercontent\.com\/macedo-reis-contabilidade\/macedo-reis-dashboards\/([0-9a-f]{40})\/supabase\/functions\/assistente\/servidor\.js/.exec(idx);
@@ -1493,8 +1549,8 @@ function importados(inicio) {
   return [...vistos];
 }
 const ARQS = importados('supabase/functions/assistente/servidor.js');
-chk('a trava segue os imports: o servidor, as ferramentas, o prompt, o laço da Reforma, as rotinas, a equipe, os eventos e os boletos × Conta Azul', ['supabase/functions/assistente/ferramentas.js', 'supabase/functions/assistente/prompt.js',
-  'supabase/functions/reforma-chat/agente.js', 'assets/js/rotinas-dia.js', 'assets/js/equipe.js', 'assets/js/eventos-sse.js', 'assets/js/boletos-conta-azul.js'].every(a => ARQS.includes(a)), ARQS.join(', '));
+chk('a trava segue os imports: o servidor, as ferramentas, o prompt, o laço da Reforma, as rotinas, a equipe, os eventos, os boletos × Conta Azul e quem paga', ['supabase/functions/assistente/ferramentas.js', 'supabase/functions/assistente/prompt.js',
+  'supabase/functions/reforma-chat/agente.js', 'assets/js/rotinas-dia.js', 'assets/js/equipe.js', 'assets/js/eventos-sse.js', 'assets/js/boletos-conta-azul.js', 'assets/js/boletos-pagos.js'].every(a => ARQS.includes(a)), ARQS.join(', '));
 if (m) {
   const atrasados = ARQS.filter(a => {
     let noCommit = null;

@@ -32,6 +32,9 @@
 // da contabilidade do mês, as vendas pelo CST do PIS/Cofins e pelo CFOP, o ICMS, o ISS e as apurações do Domínio.
 // Desde 05/11/2026, a conferência dos boletos com o Conta Azul (conferir_boletos: a mesma da tela Boletos, pela função
 // ca-vendas com o login de quem pergunta — só os sócios —, e a regra de assets/js/boletos-conta-azul.js).
+// Desde 22/12/2026, quem pagou, quem está devendo e quem costuma atrasar (pagamentos_dos_clientes, em pagamentos.js: os
+// boletos com o que o Conta Azul diz de cada um, que o banco compara de 10 em 10 minutos) — e no ver_empresa —, e o que o
+// Conta Azul diz da cobrança de cada declaração de IRPF.
 // Lista branca: só as tabelas e colunas daqui são lidas. Ficam fora a senha/credencial do cadastro, o RG e o nascimento
 // das pessoas físicas do cadastro (o CPF e o endereço do cadastro entram: são o dado de trabalho do IRPF), os documentos
 // pessoais dos sócios (CPF, RG, endereço, nascimento), as respostas dos formulários de admissão e rescisão, as
@@ -48,9 +51,11 @@ import { rotuloDaRegra } from '../../../assets/js/vigia.js';
 import { ROTULO_SETOR, ROTULO_RELEVANCIA } from '../../../assets/js/noticias.js';
 import { pastaDaUrl, filtrarArquivos } from './drive.js';
 import { comparativoDaEmpresa, resumoDoResultado } from './comparativo.js';
+import { COLUNAS_DOS_BOLETOS, linhaDoBoleto, textoDaEmpresa, textoDoMes, textoDeQuemDeve, RESSALVA } from './pagamentos.js';
 import { resumoDaEmpresa, textoDasFaixas, rotuloMes, textoDeMeses, textoDaPendencia, andamentoDaEmpresa, encerramentoDaEmpresa, textoDoAndamento,
   mesesQueDiscordam, mapaDosMeses, dominioPorMes, folhaCalculada, causaDaReceita } from '../../../assets/js/contabil-controle.js';
 import { conferirMes, totalDoBoleto, mesDoBoleto, mesSeguinte, mesBR, centavos, extrasDeFora, somaExtras } from '../../../assets/js/boletos-conta-azul.js';
+import { historicoDePagamento, textoDoHistorico } from '../../../assets/js/boletos-pagos.js';
 
 // ---------- a lista branca: tabela → colunas lidas, as que vêm sem pedir, o que é cada coisa ----------
 // notas: o que o modelo precisa saber da coluna (valores possíveis, unidade); enums: colunas de tipo enumerado no banco
@@ -71,7 +76,7 @@ export const TABELAS = {
     desc: 'A carteira de clientes (os atendidos pelo escritório): cliente hoje = entrada preenchida e saída vazia (ou no futuro).',
     cols: ['cliente_id', 'entrada', 'saida', 'motivo_saida', 'segmento', 'sistemas', 'contab_digital', 'contato', 'ramo', 'observacao', 'inadimplente_desde', 'atualizado_em'],
     padrao: ['cliente_id', 'entrada', 'saida', 'segmento', 'ramo', 'inadimplente_desde'],
-    notas: { inadimplente_desde: 'preenchido = inadimplente desde a data', segmento: 'COMÉRCIO | SERVIÇO | INDÚSTRIA | COMÉRCIO + SERVIÇO | INDÚSTRIA + SERVIÇO | PESSOA FÍSICA | ASSOCIAÇÃO' } },
+    notas: { inadimplente_desde: 'preenchido = marcado à mão como inadimplente desde a data (quem deve boleto hoje, pelo Conta Azul: pagamentos_dos_clientes)', segmento: 'COMÉRCIO | SERVIÇO | INDÚSTRIA | COMÉRCIO + SERVIÇO | INDÚSTRIA + SERVIÇO | PESSOA FÍSICA | ASSOCIAÇÃO' } },
   carteira_pendentes: { rotulo: 'as entradas na carteira sem cadastro',
     desc: 'Empresas que entraram na carteira e ainda não têm cadastro.', cols: ['id', 'empresa', 'entrada', 'segmento', 'sistemas', 'contato', 'ramo', 'criado_em'],
     padrao: ['empresa', 'entrada', 'segmento', 'ramo'] },
@@ -114,12 +119,16 @@ export const TABELAS = {
   cobrancas_config: { rotulo: 'a base de cobrança', desc: 'Quem é cobrado (honorários): valor base, dia do vencimento, canal.',
     cols: ['id', 'cliente_id', 'valor_base', 'dia_vencimento', 'canal', 'contato_envio', 'destino', 'responsavel', 'ativo', 'observacao_fixa'],
     padrao: ['cliente_id', 'valor_base', 'dia_vencimento', 'canal', 'ativo'] },
-  cobrancas_mensais: { rotulo: 'os boletos', desc: 'Boletos de honorários do mês (tela Boletos). O total do boleto é o valor (a mensalidade) mais os itens_extras — o que vence no Conta Azul vem como extra. Bate com o Conta Azul? Use conferir_boletos.',
-    cols: ['id', 'cliente_id', 'competencia', 'valor', 'vencimento', 'canal', 'contato_envio', 'destino', 'responsavel', 'observacao', 'status', 'itens_extras'],
+  cobrancas_mensais: { rotulo: 'os boletos', desc: 'Boletos de honorários do mês (tela Boletos). O total do boleto é o valor (a mensalidade) mais os itens_extras — o que vence no Conta Azul vem como extra. Bate com o Conta Azul? Use conferir_boletos. Quem pagou, quem deve, quem atrasa? Use pagamentos_dos_clientes.',
+    cols: ['id', 'cliente_id', 'competencia', 'valor', 'vencimento', 'canal', 'contato_envio', 'destino', 'responsavel', 'observacao', 'status', 'itens_extras',
+      'ca_situacao', 'ca_total', 'ca_falta', 'ca_vencimento', 'ca_pago_em'],
     padrao: ['cliente_id', 'competencia', 'valor', 'vencimento', 'status', 'canal'],
     notas: { competencia: "'AAAA-MM' (o boleto da competência M vence no mês seguinte)", valor: 'a mensalidade — sozinha, não é o total do boleto',
       itens_extras: 'os extras do boleto, somados à mensalidade no total: [{descricao, valor, ca_parcela_id (veio do Conta Azul) ou adicional_id (o adicional anual), ignorado (tirado do boleto: fora da soma)}]',
-      status: 'a_emitir | emitido | enviado | pago | cancelado (pago = recebido; a_emitir, emitido e enviado = em aberto)' } },
+      status: 'a_emitir | emitido | enviado | pago | cancelado (pago = recebido; a_emitir, emitido e enviado = em aberto). O pago vem sozinho do Conta Azul, que o banco compara de 10 em 10 minutos',
+      ca_situacao: 'o que o Conta Azul diz do boleto: pago | aberto | vazio = nada desta empresa lá no mês do vencimento', ca_total: 'o que vence da empresa no Conta Azul no mês do boleto (R$)',
+      ca_falta: 'quanto disso ainda falta receber (R$)', ca_vencimento: 'pra quando está marcado lá hoje o que falta (a data de lá pode ter sido empurrada: o atraso se conta pelo vencimento do boleto)',
+      ca_pago_em: 'o dia do pagamento no Conta Azul' } },
   faturaveis: { rotulo: 'os faturáveis', desc: 'Serviços extras a cobrar no boleto (tela Faturáveis).',
     cols: ['id', 'cliente_id', 'setor', 'descricao', 'valor', 'executado_por', 'executado_em', 'destino', 'status', 'competencia_boleto', 'referencia', 'obs'],
     padrao: ['cliente_id', 'setor', 'descricao', 'valor', 'executado_em', 'status'], notas: { status: 'a_faturar | lancado' } },
@@ -316,8 +325,12 @@ export const TABELAS = {
   documentos_dp: { rotulo: 'os pareceres do DP', desc: 'Pareceres e informativos do DP (tela Pareceres).', cols: ['id', 'tipo', 'titulo', 'cliente', 'assunto', 'contexto', 'conteudo', 'created_by', 'created_at'],
     padrao: ['id', 'tipo', 'titulo', 'cliente', 'assunto', 'created_at'] },
   irpf_declaracoes: { rotulo: 'as declarações de IRPF', desc: 'Declarações de IRPF por ano (pelo nome da pessoa, sem cadastro).',
-    cols: ['id', 'ano', 'nome', 'canal', 'data_contato', 'situacao', 'data_entrega', 'valor', 'cobranca', 'obs'], padrao: ['ano', 'nome', 'situacao', 'data_entrega', 'valor', 'cobranca'],
-    notas: { situacao: 'a_contatar | em_andamento | entregue | ja_fez | nao_declara | desvinculado', cobranca: 'a_cobrar | pago | lancado_ca | isento | nao_cobrar' } },
+    cols: ['id', 'ano', 'nome', 'canal', 'data_contato', 'situacao', 'data_entrega', 'valor', 'cobranca', 'obs', 'ca_pessoa_nome', 'ca_situacao', 'ca_total', 'ca_vencimento', 'ca_pago_em'],
+    padrao: ['ano', 'nome', 'situacao', 'data_entrega', 'valor', 'cobranca', 'ca_situacao'],
+    notas: { situacao: 'a_contatar | em_andamento | entregue | ja_fez | nao_declara | desvinculado',
+      cobranca: 'a_cobrar (sem a venda no Conta Azul) | lancado_ca (a venda está lá, em aberto) | pago | isento | nao_cobrar. Com a venda ligada, o lancado_ca e o pago vêm sozinhos do Conta Azul, de 10 em 10 minutos',
+      ca_pessoa_nome: 'quem paga lá (pode ser outra pessoa: o casal, a empresa)', ca_situacao: 'a venda no Conta Azul: aberto | pago | perdida | vazio = nenhuma ligada', ca_total: 'o valor da venda lá (R$; a mesma venda pode pagar mais de uma declaração)',
+      ca_vencimento: 'quando vence lá', ca_pago_em: 'o dia do pagamento lá' } },
   precificacoes: { rotulo: 'as propostas de honorários', desc: 'Precificações e propostas (tela Precificação).',
     cols: ['id', 'cliente_nome', 'contato', 'cliente_id', 'origem', 'status', 'honorario', 'taxa_unica', 'observacao', 'criado_por', 'criado_em', 'atualizado_em'],
     padrao: ['cliente_nome', 'status', 'honorario', 'taxa_unica', 'criado_em'], notas: { status: 'recebida | calculada | apresentada | fechada | descartada', honorario: 'mensal (R$)' } },
@@ -476,7 +489,7 @@ export const DEFINICOES = [
     input_schema: { type: 'object', properties: { termo: { type: 'string', description: 'nome, parte do nome ou CNPJ/CPF' },
       limite: { type: 'integer', minimum: 1, maximum: 15, description: 'quantas (padrão 8)' } }, required: ['termo'] } },
   { name: 'ver_empresa',
-    description: 'Tudo o que o sistema tem de uma empresa num lugar só: cadastro, carteira, sócios, contatos, serviços contratados, honorários (base e últimos boletos), tarefas abertas, tarefas recorrentes, obrigações, alvarás, admissões e rescisões, Reforma (situação do caso), reuniões, transições, regularizações, propostas, faturáveis, DRE, Fator R, o que o vigia achou dela, as notícias do feed que a alcançam (30 dias), o que a ponte da Receita consultou, os números do Domínio dos últimos meses (a folha, as notas e os lançamentos) e, pros sócios, a revisão do honorário. Sem "empresa", usa a empresa aberta na tela.',
+    description: 'Tudo o que o sistema tem de uma empresa num lugar só: cadastro, carteira, sócios, contatos, serviços contratados, honorários (base, últimos boletos e como ela paga, pelo Conta Azul), tarefas abertas, tarefas recorrentes, obrigações, alvarás, admissões e rescisões, Reforma (situação do caso), reuniões, transições, regularizações, propostas, faturáveis, DRE, Fator R, o que o vigia achou dela, as notícias do feed que a alcançam (30 dias), o que a ponte da Receita consultou, os números do Domínio dos últimos meses (a folha, as notas e os lançamentos) e, pros sócios, a revisão do honorário. Sem "empresa", usa a empresa aberta na tela.',
     input_schema: { type: 'object', properties: { empresa: { type: 'string', description: 'id, nome ou CNPJ; vazio = a empresa aberta na tela' } } } },
   { name: 'agenda',
     description: 'A agenda de uma pessoa da equipe (ou de todos) num dia ou período: as tarefas não concluídas com prazo no período, as atrasadas (prazo antes de hoje) e as rotinas do escritório que caem no período (com a regra da agenda: dia útil, adiamento, fim de semana sem rotina). Sem "pessoa", é a agenda de quem pergunta.',
@@ -540,6 +553,11 @@ export const DEFINICOES = [
     input_schema: { type: 'object', properties: {
       competencia: { type: 'string', description: "'AAAA-MM': a competência dos boletos (os de outubro, 2026-10, vencem em novembro); sem: a mais recente com boleto a emitir" },
       empresa: { type: 'string', description: 'opcional: só o boleto desta empresa (id, nome ou CNPJ)' } } } },
+  { name: 'pagamentos_dos_clientes',
+    description: 'Quem pagou o honorário, quem está devendo e como cada cliente costuma pagar: os boletos do escritório com o que o Conta Azul diz de cada um (pago em que dia, vencido, quanto falta), que o banco compara de 10 em 10 minutos. Sem nada: quem está devendo hoje (quanto, quais meses, há quantos dias), a que deve mais primeiro, quem costuma atrasar e quantos pagam sempre em dia. Com competencia: aquele mês (quantos pagos, quanto entrou, os vencidos e os a vencer, pelo nome). Com empresa: como ela paga e os boletos dela, um a um. Use pra "a X pagou?", "quem tá devendo?", "quem atrasa sempre?", "quanto falta entrar dos boletos de novembro?". Só lê.',
+    input_schema: { type: 'object', properties: {
+      empresa: { type: 'string', description: 'opcional: só esta empresa (id, nome ou CNPJ; "esta" = a aberta na tela)' },
+      competencia: { type: 'string', description: "opcional, 'AAAA-MM': só os boletos desta competência (os de novembro, 2026-11, vencem em dezembro)" } } } },
   // as propostas: nada muda aqui — a tela mostra o cartão, a pessoa confirma (e pode desfazer)
   { name: 'propor_concluir_tarefas',
     description: 'Prepara a conclusão de tarefas pra pessoa confirmar na tela — nada é concluído aqui: a tela mostra a lista (ela pode desmarcar alguma) com o botão "Concluir" e, depois, o "Desfazer". Só quando a pessoa pedir pra concluir ou marcar como feita(s). Diga quais: ids (de consultar), ou empresa, pessoa e/ou parte do título — prazo, setor e "atrasadas" afinam. Só tarefas abertas; até 300. Pediu pra deixar escrito no histórico o que foi feito ("conclui e anota que…"): mensagem — vai no histórico de cada uma, junto com a conclusão (a pessoa confere e edita no cartão).',
@@ -578,7 +596,7 @@ export const DEFINICOES = [
       atrasadas: { type: 'boolean', description: 'só as com prazo antes de hoje' },
       mensagem: { type: 'string', description: 'o que vai no histórico de cada uma, nas palavras da pessoa, curto' } }, required: ['mensagem'] } },
   { name: 'propor_marcar_pago',
-    description: 'Prepara boletos de honorários pra pessoa marcar como pagos na tela — nada muda aqui: a tela mostra os boletos com o botão "Marcar como pago" e, depois, o "Desfazer". Só quando a pessoa disser que foram pagos. Diga quais: a empresa (uma ou várias) e a competência, ou os ids. Só os em aberto (a emitir, emitido, enviado); até 100.',
+    description: 'Prepara boletos de honorários pra pessoa marcar como pagos na tela — nada muda aqui: a tela mostra os boletos com o botão "Marcar como pago" e, depois, o "Desfazer". Só quando a pessoa disser que foram pagos: o pago que já está no Conta Azul entra no boleto sozinho, de 10 em 10 minutos. Diga quais: a empresa (uma ou várias) e a competência, ou os ids. Só os em aberto (a emitir, emitido, enviado); até 100.',
     input_schema: { type: 'object', properties: {
       empresas: { type: 'array', items: { type: 'string' }, description: 'id, nome ou CNPJ de cada empresa' },
       competencia: { type: 'string', description: "'AAAA-MM'" },
@@ -1058,7 +1076,7 @@ export function criarFerramentas({ banco, contexto = {}, usuario = {}, hoje, ago
       q('contatos?select=nome,papel,telefone,email,eh_principal&cliente_id=eq.' + id),
       q('servicos_contratados?select=setor,responsavel_escritorio,data_inicio,data_fim,ativo&cliente_id=eq.' + id),
       q('cobrancas_config?select=valor_base,dia_vencimento,canal,contato_envio,destino,responsavel,ativo,observacao_fixa&cliente_id=eq.' + id),
-      q('cobrancas_mensais?select=competencia,valor,vencimento,status,canal&cliente_id=eq.' + id + '&order=competencia.desc&limit=6'),
+      q('cobrancas_mensais?select=' + COLUNAS_DOS_BOLETOS + '&cliente_id=eq.' + id + '&order=competencia.desc&limit=24'),
       q('tarefas?select=setor,titulo,responsavel,prazo,status,prioridade&cliente_id=eq.' + id + '&status=neq.concluida&order=prazo.asc.nullslast,id.asc&limit=500', { contar: true }),
       q('tarefas_recorrentes?select=setor,titulo,periodicidade,dia_vencimento,dia_util_n,mes_vencimento,responsavel&cliente_id=eq.' + id + '&ativo=eq.true&order=setor.asc,id.asc&limit=40', { contar: true }),
       q('cliente_obrigacoes?select=obrigacao_id,responsavel,dia_prazo_override&cliente_id=eq.' + id + '&ativo=eq.true'),
@@ -1125,7 +1143,10 @@ export function criarFerramentas({ banco, contexto = {}, usuario = {}, hoje, ago
     sec('Serviços contratados', serv, ls => ls.map(s => s.setor + (s.responsavel_escritorio ? ' (' + s.responsavel_escritorio + ')' : '') + (s.ativo === false || s.data_fim ? ' — encerrado' + (s.data_fim ? ' em ' + dataBR(s.data_fim) : '') : '')).join(' · '), 'nenhum registrado');
     sec('Honorários (base de cobrança)', cobC, ls => ls.map(b => brl(b.valor_base) + ' · vence dia ' + (b.dia_vencimento || '—') + ' · ' + (b.canal || '—') + (b.ativo === false ? ' · PARADA (não é mais cobrada)' : '')
       + (b.responsavel ? ' · ' + b.responsavel : '') + (b.observacao_fixa ? ' · ' + valorCurto(b.observacao_fixa, 120) : '')).join(' | '), 'sem cobrança cadastrada');
-    sec('Últimos boletos', cobM, ls => ls.map(b => b.competencia + ': ' + brl(b.valor) + ', vence ' + dataBR(b.vencimento) + ', ' + situacao(b.status)).join(' · '));
+    sec('Últimos boletos (o total, com os extras)', cobM, ls => ls.slice(0, 6).map(b => linhaDoBoleto(b, hoje)).join(' · '));
+    // como ela paga, pelo Conta Azul (22/12/2026): só com algum boleto pago ou vencido lá
+    const paga = cobM.erro ? null : textoDoHistorico(historicoDePagamento(cobM.linhas, hoje), { valor: true });
+    if (paga) partes.push('Como paga o honorário: ' + paga.curto + '. ' + paga.longo);
     // as tarefas abertas: as contas de todas (atrasadas, da semana, por setor e pessoa) e as primeiras por prazo
     sec('Tarefas abertas', tar, (ls, total) => {
       const n = Math.max(total || 0, ls.length), semana = maisDias(hoje, 7);
@@ -1434,6 +1455,43 @@ export function criarFerramentas({ banco, contexto = {}, usuario = {}, hoje, ago
   // a lista das tarefas da proposta, pro modelo (as 12 primeiras)
   const listaTarefas = com => com.slice(0, 12).map(t => '- ' + valorCurto(t.titulo, 80) + (t.cliente_id ? ' · ' + t.empresa : '') + ' · prazo ' + dataBR(t.prazo) + ' · ' + (t.responsavel || 'sem responsável')).join('\n')
     + (com.length > 12 ? '\n… e mais ' + (com.length - 12) : '');
+  // quem pagou, quem está devendo e quem costuma atrasar (22/12/2026): os boletos com o que o Conta Azul diz de cada um
+  async function pagamentos_dos_clientes(e) {
+    const x = e && typeof e === 'object' ? e : {};
+    const comp = String(x.competencia || '').trim(), qual = String(x.empresa || '').trim();
+    if (comp && !COMPETENCIA_ISO.test(comp)) return "A competência vai em 'AAAA-MM' (a de novembro, 2026-11, vence em dezembro).";
+    let empresa = null;
+    if (qual) {
+      const a = await acharEmpresa(/^(esta|essa|ela|aberta)$/i.test(qual) ? '' : qual);
+      if (a.erro) return a.erro;
+      empresa = a.id;
+    }
+    // todos os que servem, em páginas de 1000
+    const base = 'cobrancas_mensais?select=' + COLUNAS_DOS_BOLETOS + (empresa ? '&cliente_id=eq.' + empresa : '') + (comp ? '&competencia=eq.' + comp : '') + '&order=competencia.asc,id.asc&limit=1000';
+    const boletos = [];
+    try {
+      for (let p = 0; p < 20; p++) {
+        const { linhas } = await ler(base + '&offset=' + p * 1000);
+        boletos.push(...linhas);
+        if (linhas.length < 1000) break;
+      }
+    } catch (err) {
+      if (!/ca_situacao/.test(String((err && err.message) || ''))) throw err;
+      return 'O sistema ainda não compara os boletos com o Conta Azul: diga isso na resposta (a situação de cada boleto está na tela Boletos, e a inadimplência, nos Relatórios Vivos).';
+    }
+    const cad = await cadastroDe([...boletos.map(b => b.cliente_id), ...(empresa ? [empresa] : [])]);
+    const nomeDe = id => (cad.get(id) || {}).nome_principal || '(cadastro não encontrado)';
+    if (empresa) return textoDaEmpresa(nomeDe(empresa), boletos, hoje) + (boletos.length ? RESSALVA : '');
+    if (comp) return textoDoMes(comp, boletos, { nomeDe, hoje }) + (boletos.length ? RESSALVA : '');
+    // quem já saiu da carteira sai com o dia da saída
+    const saidas = new Map(), ids = [...new Set(boletos.map(b => b.cliente_id).filter(i => UUID.test(String(i))))];
+    for (let i = 0; i < ids.length; i += 80) {
+      const { linhas } = await ler('carteira_info?select=cliente_id,saida&cliente_id=in.(' + ids.slice(i, i + 80).join(',') + ')');
+      linhas.forEach(k => { if (k.saida && String(k.saida).slice(0, 10) <= hoje) saidas.set(k.cliente_id, String(k.saida).slice(0, 10)); });
+    }
+    return textoDeQuemDeve(boletos, { nomeDe, hoje, saiuEm: id => saidas.get(id) || '' }) + RESSALVA;
+  }
+
   // a mensagem no histórico (20/10/2026): a da pessoa, numa linha, até 1000 caracteres (a regra da tela, limparMensagem)
   const comMsg = (acao, m) => (m ? { ...acao, mensagem: m } : acao);
   const avisoMsg = m => (m ? '\nCom a mensagem no histórico de cada uma (a pessoa confere e edita no cartão): “' + m + '”' : '');
@@ -2178,7 +2236,7 @@ export function criarFerramentas({ banco, contexto = {}, usuario = {}, hoje, ago
       + '\nNa resposta: o essencial em uma ou duas frases; cancelar é no cartão (não diga que cancelou).';
   }
 
-  return { buscar_empresa, ver_empresa, agenda, consultar, perguntar_reforma, buscar_arquivos, comparativo, conferir_boletos, propor_concluir_tarefas, propor_alterar_tarefas, propor_registrar_historico,
+  return { buscar_empresa, ver_empresa, agenda, consultar, perguntar_reforma, buscar_arquivos, comparativo, conferir_boletos, pagamentos_dos_clientes, propor_concluir_tarefas, propor_alterar_tarefas, propor_registrar_historico,
     propor_marcar_pago, propor_avancar_boletos, propor_criar_tarefa, propor_enviar_mensagem, propor_revisao_atrasadas, propor_ver_vigia,
     propor_incluir_reforma, propor_por_na_competencia, propor_ajustar_obrigacoes, propor_criar_lembrete, propor_ver_lembretes };
 }
@@ -2196,6 +2254,7 @@ export function descreverEtapa(nome, e = {}) {
   if (nome === 'comparativo') return (x.e_se && typeof x.e_se === 'object' && Object.keys(x.e_se).length ? 'Refazendo o comparativo com o "e se"' : 'Fazendo a conta do comparativo')
     + (x.empresa && !UUID.test(String(x.empresa)) ? ' de ' + s(x.empresa, 60) : '');
   if (nome === 'conferir_boletos') return 'Conferindo os boletos com o Conta Azul' + (x.empresa && !UUID.test(String(x.empresa)) ? ' (' + s(x.empresa, 60) + ')' : '');
+  if (nome === 'pagamentos_dos_clientes') return 'Vendo quem pagou e quem está devendo' + (x.empresa && !UUID.test(String(x.empresa)) && !/^(esta|essa|ela|aberta)$/i.test(String(x.empresa).trim()) ? ' (' + s(x.empresa, 60) + ')' : '');
   if (nome === 'propor_concluir_tarefas') return 'Separando as tarefas pra você confirmar';
   if (nome === 'propor_alterar_tarefas') return 'Separando o que muda pra você confirmar';
   if (nome === 'propor_registrar_historico') return 'Preparando a mensagem pro histórico';
