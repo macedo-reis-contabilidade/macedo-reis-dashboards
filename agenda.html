@@ -28,10 +28,13 @@
     /* a página centrada, até 1700 px (20/10/2026); o fim rola pra cima do balão do assistente */
     main.content.ag { max-width:1700px; padding-top:28px; padding-bottom:140px; }
 
-    /* ---------- o painel do dia, à esquerda (21/12/2026): só na visão Dia, de 1160 px pra cima ---------- */
-    main.content.ag.ag-painel { display:grid; grid-template-columns:344px minmax(0,1fr); column-gap:44px; align-content:start; max-width:none; width:100%; min-height:calc(100vh - var(--ag-topo,73px)); padding:0 44px 140px 0; box-sizing:border-box; }
+    /* ---------- o painel do dia, à esquerda (21/12/2026): só na visão Dia, de 1240 px pra cima ---------- */
+    /* a margem da direita é a do balão do assistente: ele fica do lado da lista, nunca em cima dos botões dela. A última linha
+       da grade fica com a sobra da altura, senão ela se espalharia entre as de cima quando a lista é curta */
+    main.content.ag.ag-painel { display:grid; grid-template-columns:344px minmax(0,1fr); grid-template-rows:repeat(5,auto) 1fr; column-gap:44px; max-width:none; width:100%; min-height:calc(100vh - var(--ag-topo,73px)); padding:0 96px 0 0; box-sizing:border-box; }
     .ag-painel > * { grid-column:2; min-width:0; width:100%; max-width:1400px; justify-self:center; }
-    .ag-painel > .ag-cab { grid-column:1; grid-row:1 / span 20; align-self:start; position:sticky; top:var(--ag-topo,73px); height:calc(100vh - var(--ag-topo,73px)); box-sizing:border-box; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:var(--line-strong) transparent;
+    .ag-painel > #agConteudo { padding-bottom:140px; }   /* aqui, e não na página: o painel fica preso até o fim da rolagem */
+    .ag-painel > .ag-cab { grid-column:1; grid-row:1 / -1; align-self:start; position:sticky; top:var(--ag-topo,73px); height:calc(100vh - var(--ag-topo,73px)); box-sizing:border-box; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:var(--line-strong) transparent;
       display:flex; flex-direction:column; align-items:stretch; gap:18px; margin:0; padding:22px 28px 40px;
       background:linear-gradient(180deg, color-mix(in srgb, var(--brand-primary) 17%, var(--surface)) 0, var(--surface) 420px); border-right:1px solid var(--line); }
     .ag-painel .ag-cab > * { flex:none; }
@@ -41,10 +44,9 @@
     .ag-painel .ag-num { font-size:94px; }
     .ag-painel .ag-data-txt { align-items:center; gap:6px; }
     .ag-painel .ag-dow { font-size:27px; }
-    .ag-painel .ag-mesano { font-size:14px; font-weight:500; }
+    .ag-painel .ag-mesano-l { justify-content:center; font-size:14px; font-weight:500; }
     .ag-painel .ag-frase { font-size:15px; line-height:1.45; text-align:center; }
     .ag-painel .ag-oi { display:block; }
-    .ag-painel .ag-feitas { margin-top:-8px; text-align:center; }
     .ag-painel .ag-tira { flex-wrap:nowrap; gap:4px; }
     .ag-painel .ag-wk { flex:1 1 0; width:auto; min-width:0; height:74px; padding:9px 0 8px; align-items:center; border-color:transparent; background:transparent; }
     .ag-painel .ag-wk:hover { background:var(--fill-2); }
@@ -61,17 +63,20 @@
     .ag-painel .ag-foco .fc-lbl::first-letter { text-transform:uppercase; }
     .ag-painel .ag-foco .fc-num { order:2; font-size:14px; }
     .ag-painel .ag-toolbar { margin:26px 0 22px; }
-    .ag-painel .ag-toolbar .select { max-width:160px; }
     .ag-painel .sd { gap:14px; }
     .ag-painel .sd-bloco { padding:14px 0 0; border:0; border-top:1px solid var(--line); border-radius:0; background:transparent; }
     .ag-painel #sdDia .sd-t { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
-    .ag-painel .sd-semana { margin-top:0; padding-top:0; border-top:0; }
+    .ag-painel .sd-semana { margin-top:0; }
     main.ag-painel .sd-seq, main.ag-painel .sd-placar { margin:0; padding:0; background:transparent; }
-    /* as atrasadas já estão na lista do painel e em "Ficaram pra trás": aqui fica só a revisão com o assistente */
-    .ag-painel #sdAtras { order:-1; padding-top:0; border-top:0; }
-    .ag-painel #sdAtras:has(.zero), .ag-painel .sd-atras, .ag-painel .sd-atr-lista, .ag-painel #sdVerAtras { display:none; }
-    .ag-painel .sd-acoes { margin-top:0; }
-    .ag-painel #sdRevisar { width:100%; }
+    /* a janela baixa (o notebook, com as barras do navegador): o anel e os dias encolhem, e as listas ficam à vista */
+    @media (max-height:780px) {
+      .ag-painel > .ag-cab { gap:14px; padding-top:18px; }
+      .ag-painel .ag-disco { width:136px; height:136px; }
+      .ag-painel .ag-num { font-size:72px; }
+      .ag-painel .ag-dow { font-size:24px; }
+      .ag-painel .ag-wk { height:66px; padding:6px 0; }
+      .ag-painel .ag-foco .fa-focus-card { height:32px; }
+    }
 
     /* ---------- a abertura: o dia, a saudação, as listas e a semana ---------- */
     .ag-cab { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:14px 40px; margin-bottom:26px; }
@@ -90,12 +95,12 @@
     .ag-data.sem-num .ag-disco { display:none; }
     .ag-data-txt { display:flex; flex-direction:column; gap:7px; }
     .ag-dow { font-family:var(--font-display); font-size:32px; font-weight:600; line-height:1; letter-spacing:-.01em; color:var(--text); }
-    .ag-mesano { font-family:var(--font-body); font-size:15px; font-weight:600; color:var(--text-muted); letter-spacing:0; }
+    .ag-mesano-l { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 6px; font-family:var(--font-body); font-size:15px; font-weight:600; line-height:1.35; color:var(--text-muted); letter-spacing:0; }
+    .ag-feitas::before { content:'·'; margin-right:6px; }
+    .ag-feitas[hidden] { display:none; }
     .ag-frase { margin:0; font-size:17px; line-height:1.5; max-width:62ch; color:var(--text-2); }
     .ag-oi { color:var(--sol); font-weight:700; }
     /* a lista em zero não aparece (21/12/2026) */
-    .ag-feitas { margin:0; font-size:13.5px; color:var(--text-muted); }
-    .ag-feitas[hidden] { display:none; }
     .ag-foco { display:flex; flex-wrap:wrap; gap:4px; }
     .ag-foco .fa-focus-card[hidden] { display:none; }
     .ag-foco .fa-focus-card { display:inline-flex; align-items:center; gap:5px; height:30px; padding:0 10px; border-radius:999px; border:1px solid transparent; background:transparent; color:var(--text-muted); font:inherit; font-size:13.5px; font-weight:500; cursor:pointer; white-space:nowrap; transition:background .15s, border-color .15s, color .15s; }
@@ -156,7 +161,7 @@
     .ag-toolbar .select { height:var(--ag-h); width:auto; min-width:150px; padding:0 32px 0 12px; font-size:13.5px; font-weight:500; border-radius:var(--ag-r); }
     .ag-toolbar .btn-primary { height:var(--ag-h); padding:0 16px; font-size:13.5px; border-radius:var(--ag-r); }
     .ag-toolbar .btn-primary[hidden] { display:none; }
-    .ag-toolbar .btn svg, .ag-foco-acoes .btn svg, .sd-acoes .btn svg, .ag-zerado .btn svg { width:16px; height:16px; flex:none; }
+    .ag-toolbar .btn svg, .ag-foco-acoes .btn svg, .ag-zerado .btn svg { width:16px; height:16px; flex:none; }
 
     /* ---------- o dia: a lista e a coluna "Seu dia" ---------- */
     .ag-dia-layout { display:grid; grid-template-columns:minmax(0,1fr); }
@@ -174,6 +179,10 @@
     .ag-feito-btn { height:32px; padding:0 10px; font-size:13px; font-weight:600; border-radius:var(--ag-r); }
     .ag-feito-btn svg { width:16px; height:16px; transition:transform .2s; }
     .ag-feito-btn[aria-expanded="true"] svg { transform:rotate(180deg); }
+    /* "Revisar com o assistente", nas que ficaram pra trás e na lista das atrasadas: onde a linha não cabe inteira, só "Revisar" */
+    .ag-atras-acoes { display:inline-flex; flex-wrap:wrap; gap:8px; }
+    .ag-revisar svg { width:15px; height:15px; flex:none; }
+    @media (min-width:641px) and (max-width:920px), (min-width:1240px) and (max-width:1330px) { .ag-revisar-c { display:none; } }
 
     /* o círculo de concluir: a cor da prioridade (--pc), cheio de verde quando feito */
     .ag-ck { --pc:var(--line-strong); width:26px; height:26px; flex:none; border-radius:50%; border:2px solid var(--pc); background:color-mix(in srgb, var(--pc) 10%, transparent); color:var(--pc); display:grid; place-items:center; padding:0; cursor:pointer; transition:background .15s, border-color .15s; }
@@ -264,7 +273,7 @@
     .ag-foco-card .ag-emp { font-size:12px; white-space:normal; }
     .ag-foco-l2 { font-size:14px; font-weight:600; color:var(--text-muted); }
     .ag-foco-acoes { display:flex; flex-wrap:wrap; gap:10px; padding-top:4px; }
-    .ag-foco-acoes .btn, .sd-acoes .btn, .ag-zerado .btn { height:var(--ag-h); padding:0 16px; font-size:13.5px; font-weight:600; border-radius:var(--ag-r); }
+    .ag-foco-acoes .btn, .ag-zerado .btn { height:var(--ag-h); padding:0 16px; font-size:13.5px; font-weight:600; border-radius:var(--ag-r); }
     .ag-ck-lista { display:flex; flex-direction:column; gap:10px; padding-top:14px; border-top:1px solid var(--line); }
     .ag-ck-topo { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
     .ag-segs { display:inline-flex; flex-wrap:wrap; gap:3px; }
@@ -349,31 +358,10 @@
     .sd { display:flex; flex-direction:column; gap:16px; min-width:0; }
     .sd[hidden] { display:none; }
     .ag > .sd { margin-top:34px; }
-    /* o anel e os dias zerados saíram daqui: o anel está em volta do dia, e o ✓ nos dias da semana (21/12/2026) */
-    .sd .sd-anel-linha, .sd .sd-dots, .sd .sd-zerados { display:none; }
     .sd-bloco { min-width:0; background:var(--surface); border:1px solid var(--line); border-radius:18px; padding:18px 18px 16px; }
     .sd-t { margin:0; font-family:var(--font-display); font-size:17px; font-weight:600; letter-spacing:-.005em; color:var(--text); }
     .sd-cab { display:flex; align-items:center; gap:10px; }
-    .sd-anel-linha { display:flex; align-items:center; gap:18px; margin-top:14px; }
-    .sd-anel { position:relative; width:112px; height:112px; flex:none; }
-    .sd-anel svg { width:112px; height:112px; transform:rotate(-90deg); }
-    .sd-anel circle { fill:none; stroke-width:11; }
-    .sd-anel .f { stroke:var(--fill-3); }
-    .sd-anel .a { stroke:var(--sol-forte); stroke-linecap:round; transition:stroke-dashoffset .5s; }
-    .sd-anel-pct { position:absolute; inset:0; display:grid; place-items:center; font-size:24px; font-weight:800; letter-spacing:-.02em; color:var(--text); }
-    .sd-anel-n { margin:0; font-size:26px; font-weight:800; line-height:1.1; letter-spacing:-.02em; color:var(--text); }
-    .sd-anel-d { margin:4px 0 0; font-size:13px; line-height:1.4; color:var(--text-muted); }
-    .sd-semana { display:flex; flex-direction:column; gap:10px; margin-top:18px; padding-top:16px; border-top:1px solid var(--line); }
-    .sd-dots { display:flex; flex-wrap:wrap; gap:14px; }
-    .sd-dot { display:flex; flex-direction:column; align-items:center; gap:6px; font-size:11.5px; font-weight:700; color:var(--text-dim); }
-    .sd-dot-c { width:26px; height:26px; border-radius:50%; border:2px solid var(--line-strong); display:grid; place-items:center; color:var(--sol-tinta); }
-    .sd-dot-c svg { width:13px; height:13px; opacity:0; }
-    .sd-dot.on .sd-dot-c { background:var(--sol-forte); border-color:var(--sol-forte); }
-    .sd-dot.on .sd-dot-c svg { opacity:1; }
-    .sd-dot.hoje { color:var(--sol); }
-    .sd-dot.hoje .sd-dot-c { border-color:var(--sol); border-style:dashed; }
-    .sd-zerados { margin:0; font-size:13px; font-weight:600; color:var(--sol); }
-    .sd-zerados.nada { color:var(--text-muted); font-weight:500; }
+    .sd-semana { display:flex; flex-direction:column; gap:10px; margin-top:12px; }
     /* a sequência de dias zerados (20/12/2026, assets/js/sequencia.js): o fogo e o número no champanhe (o que é pessoal);
        sem sequência, o fogo apagado e o convite */
     .sd-seq { display:flex; align-items:center; gap:12px; margin-top:2px; padding:10px 12px; border-radius:14px; background:var(--fill-2); background:color-mix(in srgb, var(--sol-forte) 9%, transparent); }
@@ -414,18 +402,6 @@
     .sd-rot-ir:hover, .ag-pil-ir:hover { background:var(--fill-2); }
     .sd-rot-ir svg, .ag-pil-ir svg { width:14px; height:14px; }
     .ag-pil-ir { margin-right:-8px; padding:6px 8px; }
-    .sd-atras { margin:0; display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 8px; font-size:15px; font-weight:700; color:var(--text); }
-    .sd-atras .n { font-family:var(--font-display); font-size:40px; font-weight:600; line-height:1; color:var(--err); }
-    .sd-atras small { flex-basis:100%; font-size:13px; font-weight:500; color:var(--text-muted); }
-    .sd-atras.zero { font-size:14px; font-weight:600; color:var(--text-muted); }
-    .sd-atr-lista { list-style:none; margin:12px 0 0; padding:0; display:flex; flex-direction:column; gap:2px; }
-    .sd-atr { display:flex; align-items:flex-start; gap:10px; width:100%; padding:6px 8px; border:none; border-radius:10px; background:none; color:var(--text); font:inherit; text-align:left; cursor:pointer; }
-    .sd-atr:hover { background:var(--fill-2); }
-    .sd-atr > i { width:8px; height:8px; flex:none; margin-top:7px; border-radius:50%; background:var(--pc); }
-    .sd-atr > span { min-width:0; }
-    .sd-atr .t { display:block; font-size:14px; font-weight:600; line-height:1.35; overflow-wrap:anywhere; }
-    .sd-atr .d { display:block; margin-top:2px; font-size:12px; color:var(--text-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-    .sd-acoes { display:flex; flex-wrap:wrap; gap:8px; margin-top:16px; }
     .sd-tit { display:flex; align-items:baseline; justify-content:space-between; gap:8px; }
     .sd-tit a { font-size:12.5px; font-weight:600; }
     .sd-nts { display:flex; flex-direction:column; gap:10px; margin-top:12px; }
@@ -472,6 +448,7 @@
     .ag-anotar-mais svg { width:13px; height:13px; }
     .ag-anotar-in { flex:1 1 auto; min-width:0; height:38px; padding:0; border:0; background:transparent; color:var(--text); font:inherit; font-size:15px; font-weight:600; outline:none; }
     .ag-anotar-in::placeholder { color:var(--text-muted); font-weight:500; opacity:1; }
+    .ag-anotar-in:placeholder-shown { text-overflow:ellipsis; }
     .ag .ag-anotar-in:focus-visible { outline:none; }   /* o foco é a borda da linha inteira (o :focus-within) */
     .ag-anotar .ag-anotar-ok { flex:none; height:36px; padding:0 16px; font-size:13.5px; border-radius:var(--ag-r); }
     .ag-anotar-in:placeholder-shown ~ .ag-anotar-ok { display:none; }
@@ -524,11 +501,19 @@
       .ag-wk-c { font-size:10.5px; }
       .ag-busca:focus-within, .ag-busca:has(.input:not(:placeholder-shown)) { flex-basis:100%; max-width:none; }
       .ag-toolbar .select { flex:1 1 140px; min-width:0; }
+      .ag-sec-nota { flex-basis:100%; margin-left:0; }
+      #agTitFoco + .ag-sec-nota { display:none; }
       .ag-dia-col { gap:26px; }
       .ag-anotar-linha { margin-bottom:22px; }
       .ag-anotar { gap:10px; padding-left:12px; }
-      .ag-foco-card { gap:14px; padding:18px; border-radius:20px; }
+      .ag-card.ag-foco-card { gap:14px; padding:20px 18px; border-radius:20px; }
       .ag-foco-card .ag-foco-corpo > .ag-card-titulo { font-size:23px; }
+      .ag-foco-card .ag-ck-g { width:36px; height:36px; }
+      .ag-foco-acoes { gap:8px; margin-left:-50px; }   /* os botões na largura do cartão: o Concluir numa linha, os outros embaixo */
+      .ag-foco-acoes .btn { flex:1 1 auto; }
+      .ag-foco-acoes .btn-primary { flex-basis:100%; }
+      .ag-mesano-l { flex-direction:column; }
+      .ag-feitas::before { content:none; }
       .ag-subgrade { grid-template-columns:minmax(0,1fr); }
       .ag-card { gap:10px; padding:10px 12px; }
       .ag-dia-col .ag-card-meta .setor-chip { display:none; }
@@ -537,6 +522,15 @@
       .ag-zerado { padding:44px 20px 36px; }
       .ag-zerado h2 { font-size:38px; }
       .ag-toast { bottom:96px; }
+    }
+    /* o celular estreito: a navegação e as visões numa linha só */
+    @media (max-width:400px) {
+      .ag-toolbar { gap:8px; }
+      .ag-toolbar .select { flex-basis:110px; padding:0 24px 0 9px; font-size:12.5px; }
+      .ag-nav .ag-hoje-btn { padding:0 10px; }
+      .ag-view-btn { padding:0 10px; }
+      .ag-anotar { gap:8px; }
+      .ag-anotar-det { padding:0 6px; }
     }
     @media (hover:none) { .ag-acoes { opacity:1; } }
     @media (prefers-reduced-motion:reduce) { .ag *, .ag-toast { transition:none !important; animation:none !important; } }
@@ -661,12 +655,12 @@
             <span>Agenda</span>
           </div>
           <h1 class="ag-data" id="agData">
-            <span class="ag-disco" aria-hidden="true"><svg viewBox="0 0 120 120"><circle class="f" cx="60" cy="60" r="55"/><circle class="a" id="agDiscoA" cx="60" cy="60" r="55" pathLength="100"/></svg><span class="ag-num" id="agNum"></span></span>
-            <span class="ag-data-txt" aria-hidden="true"><span class="ag-dow" id="agDow"></span><span class="ag-mesano" id="agMesAno"></span></span>
+            <span class="ag-disco" id="agDisco" aria-hidden="true"><svg viewBox="0 0 120 120"><circle class="f" cx="60" cy="60" r="55"/><circle class="a" id="agDiscoA" cx="60" cy="60" r="55" pathLength="100"/></svg><span class="ag-num" id="agNum"></span></span>
+            <span class="ag-data-txt" aria-hidden="true"><span class="ag-dow" id="agDow"></span><span class="ag-mesano-l"><span class="ag-mesano" id="agMesAno"></span><span class="ag-feitas" id="agFeitas" hidden></span></span></span>
             <span class="ag-sr" id="agPeriodo">—</span>
           </h1>
+          <p class="ag-sr" id="agFeitasSr"></p>
           <p class="ag-frase" id="agFrase"></p>
-          <p class="ag-feitas" id="agFeitas" hidden></p>
         </div>
         <nav class="ag-tira" id="agSemana" aria-label="Dias da semana"></nav>
         <!-- as listas de todas as datas (a mesma faixa dos setores): clica pra ver a lista, clica de novo pra voltar ao dia -->
@@ -723,9 +717,8 @@
 
       <!-- o "Seu dia": mora no painel do dia na tela larga e, na estreita, depois da lista (arrumarPainel) -->
       <aside class="sd" id="agSeuDia" aria-label="Seu dia" hidden>
-        <section class="sd-bloco" id="sdDia"></section>
         <section class="sd-bloco" id="sdRotinas" hidden></section>
-        <section class="sd-bloco" id="sdAtras" hidden></section>
+        <section class="sd-bloco" id="sdDia" hidden></section>
         <section class="sd-bloco" id="sdNoticias"></section>
       </aside>
     </main>
@@ -1075,15 +1068,16 @@
       ['atrasadas', 'hoje'].forEach(k => { document.querySelector(`#agFoco [data-foco="${k}"]`).hidden = focoLido && !b[k].length && estado.foco !== k; });
       document.querySelector('#agFoco [data-foco="atrasadas"]').classList.toggle('tem', focoLido && b.atrasadas.length > 0);   // o número vermelho só quando há atrasada
     }
-    const FOCO_LBL = { atrasadas: '⚠ Atrasadas', hoje: 'Vencem hoje', '7dias': 'Próximos 7 dias', mes: 'Este mês' };
+    const FOCO_LBL = { atrasadas: 'Atrasadas', hoje: 'Vencem hoje', '7dias': 'Próximos 7 dias', mes: 'Este mês' };
     // os atalhos na linha das listas de todas as datas e da busca (21/12/2026): no fim da linha de baixo
     const irNaLista = t => { const h = irDaTarefa(t); return h ? `<span class="ag-ir">${h}</span>` : ''; };
+    const diasDeAtraso = prazo => { const n = Math.round((hojeMeiaNoite() - new Date(prazo + 'T00:00:00')) / 86400000); return n === 1 ? '1 dia de atraso' : n + ' dias de atraso'; };
     function renderFoco(){
       const b = bucketsFoco(); const itens = ordenarLista(b[estado.foco] || []);
       const fData = p => p ? String(p).slice(0, 10).split('-').reverse().join('/') : 'Sem prazo';
       const hS = ymd(hojeMeiaNoite());
       let html = `<div class="ag-dia-secao">${FOCO_LBL[estado.foco]} <span class="cont">${itens.length}</span>
-        <button class="btn btn-ghost btn-sm" id="agFocoLimpar" style="margin-left:4px;">Voltar ao dia</button>
+        <button class="btn btn-ghost btn-sm" id="agFocoLimpar" style="margin-left:4px;">Voltar ao dia</button>${estado.foco === 'atrasadas' ? botaoRevisar() : ''}
         <span style="font-weight:400; font-size:12px; color:var(--text-dim);">tarefas abertas, de todas as datas, com os filtros de setor e responsável</span></div>`;
       html += loteBarra(itens);
       if (!itens.length) html += htmlDoVazio(vazioDoFoco({ foco: estado.foco, eu: !!estado.resp && !outraPessoa(), filtros: filtrosDaTela() }));
@@ -1091,7 +1085,7 @@
       itens.forEach(t => {
         const cli = t.clientes?.nome_principal ? `<span>${esc(t.clientes.nome_principal)}</span><span class="sep">·</span>` : '';
         const resp = t.responsavel ? chipPessoa(t.responsavel) : '';
-        const atras = t.prazo < hS ? `<span class="t-hora" style="color:var(--err);">${Math.round((hojeMeiaNoite() - new Date(t.prazo + 'T00:00:00')) / 86400000)} dia(s) atrasada</span>` : '';
+        const atras = t.prazo < hS ? `<span class="t-hora" style="color:var(--err);">${diasDeAtraso(t.prazo)}</span>` : '';
         html += `<div class="ag-card ${classePrio(t.prioridade)}" data-bstask="${t.id}">
           ${loteCheck(t)}
           <div class="ag-card-main">
@@ -1640,6 +1634,7 @@
         if (!focoLido) { c.innerHTML = lendo || !falha.foco ? CARREGANDO : avisoDaFalha(true); return; }
         c.innerHTML = (falha.foco ? avisoDaFalha(false) : '') + renderFoco();
         document.getElementById('agFocoLimpar')?.addEventListener('click', () => { estado.foco = null; render(); });
+        c.querySelector('[data-revisar]')?.addEventListener('click', () => revisarAtrasadas(estado.resp || meuNome()));
         document.querySelectorAll('[data-bstask]').forEach(el => el.addEventListener('click', e => { if (!e.target.closest('a')) abrirDetalhe(el.dataset.bstask); }));
         wireLote(ordenarLista(bucketsFoco()[estado.foco] || [])); wireOrdem();
         return;
@@ -1945,9 +1940,9 @@
       const n = ts.length;
       return `<section class="ag-sec ag-atras" id="agAtras" aria-labelledby="agTitAtras"><div class="ag-sec-cab">`
         + `<h2 class="ag-sec-t" id="agTitAtras">Ficaram pra trás</h2><span class="ag-cont atr">${n}</span>`
+        + `<button type="button" class="btn ag-btn-q ag-feito-btn" id="agAtrasBtn" aria-expanded="${verAtras}" aria-controls="agAtrasLista" aria-label="${escA((verAtras ? 'Esconder' : 'Mostrar') + ' as que ficaram pra trás')}">${verAtras ? 'Esconder' : 'Mostrar'}${IC.chev}</button>`
         + `<span class="ag-sec-nota">${esc(quandoVenceram(ts))}</span>`
-        + `<button type="button" class="btn btn-ghost btn-sm" id="agAtrasHoje" title="${escA('Abre a janela de mudar o prazo já em hoje: dá pra desmarcar as que ficam onde estão.')}">Trazer pra hoje</button>`
-        + `<button type="button" class="btn ag-btn-q ag-feito-btn" id="agAtrasBtn" aria-expanded="${verAtras}" aria-controls="agAtrasLista" aria-label="${escA((verAtras ? 'Esconder' : 'Mostrar') + ' as que ficaram pra trás')}">${verAtras ? 'Esconder' : 'Mostrar'}${IC.chev}</button></div>`
+        + `<span class="ag-atras-acoes"><button type="button" class="btn btn-ghost btn-sm" id="agAtrasHoje" title="${escA('Abre a janela de mudar o prazo já em hoje: dá pra desmarcar as que ficam onde estão.')}">Trazer pra hoje</button>${botaoRevisar()}</span></div>`
         + `<div class="ag-lista" id="agAtrasLista"${verAtras ? '' : ' hidden'}>${abertas.map(u => (u.lote ? blocoLote(u) : linhaTarefa(u.t, { atras: true }))).join('')}</div></section>`;
     }
     function alternarAtras(abrir){
@@ -2062,7 +2057,7 @@
     // LARGO pra cima, a abertura vira o painel da esquerda, preso na tela, com o "Seu dia" dentro dele, e a lista ganha o
     // resto da tela. Na Semana e no Mês, que precisam da largura, e na tela estreita, a abertura fica em cima, e o "Seu
     // dia", depois da lista. Só muda de lugar quando muda o caso: o foco e a rolagem do painel ficam.
-    const LARGO = window.matchMedia('(min-width:1160px)');
+    const LARGO = window.matchMedia('(min-width:1240px)');
     const mainEl = document.querySelector('main.ag'), cabEl = document.getElementById('agCab'), ladoEl = document.getElementById('agSeuDia');
     const temPainel = () => LARGO.matches && estado.view === 'dia';
     function arrumarPainel(){
@@ -2074,6 +2069,7 @@
       if (ver) montarSeuDia();
     }
     LARGO.addEventListener('change', () => arrumarPainel());
+    arrumarPainel();   // antes da primeira leitura: a tela já nasce com o painel no lugar
     // a barra do alto muda de altura com a largura: o painel começa logo embaixo dela
     {
       const barra = document.querySelector('.topbar');
@@ -2083,7 +2079,7 @@
     }
     // o anel em volta do dia: quanto das tarefas e das rotinas dele já foi feito
     function pintarDisco(){
-      const a = document.getElementById('agDiscoA'), tx = document.getElementById('agFeitas');
+      const a = document.getElementById('agDiscoA'), tx = document.getElementById('agFeitas'), sr = document.getElementById('agFeitasSr');
       let total = 0, feitas = 0, rotinas = 0;
       if (estado.view === 'dia' && periodoLido()) {
         const d = estado.cursor, ts = tarefasDoDia(d), rs = rotinasDoDia(d);
@@ -2092,34 +2088,23 @@
       }
       a.style.strokeDashoffset = String(100 - (total ? feitas / total * 100 : 0));
       a.style.opacity = feitas ? '1' : '0';
-      tx.hidden = !total;
-      tx.textContent = total ? `${feitas} de ${total} ${total === 1 ? 'feita' : 'feitas'}${rotinas ? ', com as rotinas' : ''}` : '';
+      const txt = total ? `${feitas} de ${total} ${total === 1 ? 'feita' : 'feitas'}` : '';
+      tx.hidden = !total; tx.textContent = txt;
+      sr.textContent = txt ? txt + (rotinas ? ', com as rotinas.' : '.') : '';   // o leitor de tela, e a dica do anel
+      document.getElementById('agDisco').title = sr.textContent;
     }
 
     // ===================== A COLUNA "SEU DIA" =====================
-    function montarSeuDia(){ pintarDia(); pintarRotinas(); pintarAtrasadas(); pintarNoticias(); }
+    // O anel do dia está em volta do número, os dias zerados, nos dias da semana, e as atrasadas, na lista delas e em "Ficaram
+    // pra trás" (21/12/2026): aqui ficam as rotinas, a sequência com o placar da semana e as notícias
+    function montarSeuDia(){ pintarRotinas(); pintarDia(); pintarNoticias(); }
     const diasUteisDaSemana = () => { const seg = segundaDaSemana(estado.cursor); return [0, 1, 2, 3, 4].map(i => addDias(seg, i)); };
     function pintarDia(){
       const el = document.getElementById('sdDia');
       if (!el) return;
-      const d = estado.cursor, ehHoje = ymd(d) === HOJE_STR;
-      const ts = tarefasDoDia(d), rs = rotinasDoDia(d);
-      const total = ts.length + rs.length, feitas = ts.filter(t => t.status === 'concluida').length + rs.filter(r => rotinaFeita(r, d)).length;
-      const pct = total ? Math.round(feitas / total * 100) : 0, C = 2 * Math.PI * 50;
-      const anel = `<div class="sd-anel" role="progressbar" aria-label="Feitas no dia" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}">`
-        + `<svg viewBox="0 0 120 120" aria-hidden="true"><circle class="f" cx="60" cy="60" r="50"/><circle class="a" cx="60" cy="60" r="50" style="stroke-dasharray:${C.toFixed(1)};stroke-dashoffset:${(C * (1 - pct / 100)).toFixed(1)};opacity:${pct ? 1 : 0}"/></svg>`
-        + `<span class="sd-anel-pct" aria-hidden="true">${total ? pct + '%' : '–'}</span></div>`;
-      const texto = total
-        ? `<p class="sd-anel-n">${feitas} de ${total}</p><p class="sd-anel-d">${rs.length ? 'tarefas e rotinas' : 'tarefas'} feitas ${ehHoje ? 'hoje' : 'neste dia'}</p>`
-        : `<p class="sd-anel-n">Nada marcado</p><p class="sd-anel-d">pra ${ehHoje ? 'hoje' : 'este dia'}</p>`;
-      // a semana: os dias zerados (os que passaram, só pelas tarefas; hoje, com as rotinas)
-      const dias = diasUteisDaSemana(), ests = dias.map(estadoDoDia);
-      const comecou = ests.some(x => x.s <= HOJE_STR), zerados = ests.filter(x => x.zerado);
-      const dots = ests.map((x, i) => `<span class="sd-dot${x.zerado ? ' on' : x.ehHoje ? ' hoje' : ''}"><span class="sd-dot-c">${IC.check}</span>${DIA_CURTO[dias[i].getDay()]}</span>`).join('');
-      const rotulo = zerados.length ? 'Dias zerados nesta semana: ' + zerados.map(x => DIA_LONGO[new Date(x.s + 'T12:00:00').getDay()]).join(', ') : 'Nenhum dia zerado nesta semana';
-      const frase = !comecou ? '' : zerados.length ? (zerados.length === 1 ? '1 dia zerado nesta semana' : zerados.length + ' dias zerados nesta semana') : 'Nenhum dia zerado nesta semana ainda.';
-      el.innerHTML = `<h2 class="sd-t">Seu dia</h2><div class="sd-anel-linha">${anel}<div>${texto}</div></div>`
-        + `<div class="sd-semana"><div class="sd-dots" role="img" aria-label="${escA(rotulo)}">${dots}</div>${frase ? `<p class="sd-zerados${zerados.length ? '' : ' nada'}">${frase}</p>` : ''}${blocoDaSequencia()}${blocoDoPlacar(ymd(segundaDaSemana(d)))}</div>`;
+      const html = blocoDaSequencia() + blocoDoPlacar(ymd(segundaDaSemana(estado.cursor)));
+      el.hidden = !html;
+      el.innerHTML = html ? `<h2 class="sd-t">Seu dia</h2><div class="sd-semana">${html}</div>` : '';
     }
 
     // ---- a sequência de dias zerados (20/12/2026, assets/js/sequencia.js): quantos dias seguidos a pessoa zerou o dia ----
@@ -2222,24 +2207,14 @@
         + `<div class="sd-rots">${rs.map(r => `<div class="sd-rot${rotinaFeita(r, d) ? ' on' : ''}">${botaoDaRotina(r, d)}<button type="button" class="sd-rot-t" data-rotcard="${escA(r.id)}" title="Renomear, pôr a tela ou adiar">`
           + `${esc(rotuloRotina(r))}${r.adiada_para === ymd(d) ? '<small>↪ adiada pra hoje</small>' : ''}</button>${irDaRotina(r, 'sd-rot-ir')}</div>`).join('')}</div>`;
     }
-    // as atrasadas da pessoa do filtro (sem filtro, de quem entrou): de todos os setores, as mesmas da revisão do assistente
-    function pintarAtrasadas(){
-      const el = document.getElementById('sdAtras');
-      if (!el) return;
+    // "Revisar com o assistente" (20/10/2026): as atrasadas da pessoa do filtro (sem filtro, de quem entrou), de todos os
+    // setores, grupo por grupo. Desde 21/12/2026, junto das atrasadas: em "Ficaram pra trás" e na lista de todas as datas
+    function botaoRevisar(){
       const pessoa = estado.resp || meuNome();
-      el.hidden = !pessoa || !focoLido;
-      if (!pessoa || !focoLido) { el.innerHTML = ''; return; }
+      if (!pessoa || !focoLido || !atrasadasDe(pessoa).length) return '';
       const eu = norm(pessoa) === norm(meuNome());
-      const atr = atrasadasDe(pessoa).sort((a, b) => cmpTxt(String(a.prazo), String(b.prazo)) || (PRIO_ORDEM[prioDe(a)] - PRIO_ORDEM[prioDe(b)]));
-      const n = atr.length;
-      if (!n) { el.innerHTML = `<h2 class="ag-sr">Atrasadas</h2><p class="sd-atras zero">Nenhuma atrasada ${esc(eu ? 'sua' : doDa(pessoa))}.</p>`; return; }
-      const antiga = atr[0].prazo, ontem = antiga === ymd(addDias(hojeMeiaNoite(), -1));
-      const desde = n === 1 ? (ontem ? 'de ontem' : 'de ' + ddmmaa(antiga)) : (ontem ? 'desde ontem' : 'desde ' + ddmmaa(antiga));
-      el.innerHTML = `<h2 class="ag-sr">Atrasadas</h2><p class="sd-atras"><span class="n">${n}</span> ${n === 1 ? 'atrasada' : 'atrasadas'} ${esc(eu ? (n === 1 ? 'sua' : 'suas') : doDa(pessoa))} ${desde}<small>de todos os setores</small></p>`
-        + `<ul class="sd-atr-lista">${atr.slice(0, 3).map(t => `<li><button type="button" class="sd-atr prio-${prioDe(t)}" data-sdtask="${escA(t.id)}"><i></i><span>`
-          + `<span class="t">${esc(tituloSemEmpresa(t) || '(sem título)')}</span><span class="d">${esc([t.clientes?.nome_principal, 'desde ' + ddmmaa(t.prazo)].filter(Boolean).join(', '))}</span></span></button></li>`).join('')}</ul>`
-        + `<div class="sd-acoes"><button type="button" class="btn btn-ghost" id="sdRevisar">${IC.carinha}Revisar com o assistente</button>`
-        + `<button type="button" class="btn ag-btn-q" id="sdVerAtras">${n === 1 ? 'Ver a atrasada' : 'Ver as ' + n}</button></div>`;
+      return `<button type="button" class="btn btn-ghost btn-sm ag-revisar" data-revisar="1" aria-label="Revisar com o assistente" title="${escA('Ele pergunta, grupo por grupo, se as atrasadas ' + (eu ? 'suas' : doDa(pessoa)) + ' já foram feitas, de todos os setores.')}">`
+        + `${IC.carinha}<span>Revisar<span class="ag-revisar-c"> com o assistente</span></span></button>`;
     }
     // a revisão é do assistente do escritório (assets/js/assistente-escritorio.js, que ouve o pedido e marca "atendido");
     // sem ele na tela, a lista das atrasadas
@@ -2335,7 +2310,8 @@
     function pintarTira(){
       const el = document.getElementById('agSemana');
       if (!el) return;
-      if (estado.view !== 'dia' || !periodoLido()) { el.hidden = true; el.innerHTML = ''; return; }
+      const lido = periodoLido();
+      if (estado.view !== 'dia' || (!lido && !(lendo && !falha.periodo))) { el.hidden = true; el.innerHTML = ''; return; }
       el.hidden = false;
       const dias = diasUteisDaSemana();
       if (diaSemanaISO(estado.cursor) > 5) dias.push(new Date(estado.cursor));
@@ -2344,13 +2320,14 @@
         const e = ests[i], sel = ymd(d) === ymd(estado.cursor);
         // o número e a palavra separados: na tela estreita, a palavra que não cabe some e fica o número (ou o ✓)
         let num = '', pal, cls = '', ico = '';
-        if (e.zerado) { pal = 'zerado'; cls = ' zerado'; ico = IC.check; }
+        if (!lido) pal = '';   // enquanto lê, os dias já no lugar, sem os números
+        else if (e.zerado) { pal = 'zerado'; cls = ' zerado'; ico = IC.check; }
         else if (e.abertas) { num = String(e.abertas); pal = e.passado ? (e.abertas === 1 ? 'atrasada' : 'atrasadas') : (e.abertas === 1 ? 'aberta' : 'abertas'); if (e.passado) cls = ' atrasou'; }
         else if (e.ehHoje && e.rotFaltam) pal = 'só rotinas';
         else if (e.total) pal = 'feito';
         else { pal = e.passado ? '–' : 'livre'; cls = ' livre'; }
         const txt = num ? num + ' ' + pal : pal;
-        const rot = (e.ehHoje ? 'Hoje, ' : '') + DIA_LONGO[d.getDay()] + ', ' + d.getDate() + ' de ' + MES_NOME[d.getMonth()] + ': ' + (txt === '–' ? 'nada marcado' : txt);
+        const rot = (e.ehHoje ? 'Hoje, ' : '') + DIA_LONGO[d.getDay()] + ', ' + d.getDate() + ' de ' + MES_NOME[d.getMonth()] + (lido ? ': ' + (txt === '–' ? 'nada marcado' : txt) : '');
         return `<button type="button" class="ag-wk${e.passado ? ' passado' : ''}${e.ehHoje ? ' hoje' : ''}${sel ? ' sel' : ''}${e.abertas ? ' tem' : ''}${cls}" data-sddia="${ymd(d)}" aria-pressed="${sel}"${e.ehHoje ? ' aria-current="date"' : ''} aria-label="${escA(rot)}">`
           + `<span class="ag-wk-d">${e.ehHoje ? 'hoje' : DIA_CURTO[d.getDay()]}</span><span class="ag-wk-n">${d.getDate()}</span>`
           + `<span class="ag-wk-pe"><span class="ag-wk-c">${ico}${num ? `<b>${num}</b> ` : ''}<span class="ag-wk-p">${esc(pal)}</span></span><span class="ag-wk-bar"><i style="width:${e.abertas ? Math.round(e.abertas / max * 100) : 0}%"></i></span></span></button>`;
@@ -2444,7 +2421,7 @@
     }
     const rotuloDoAnotar = () => 'Anotar uma tarefa ' + (outraPessoa() ? doDa(outraPessoa()) + ' ' : '') + 'pra ' + quandoDoAnotar(diaDoAnotar());
     function pintarAnotar(){
-      const ver = !modoBusca && !estado.foco && estado.view === 'dia' && ymd(estado.cursor) >= HOJE_STR && periodoLido() && !!usuarioEmail;
+      const ver = !modoBusca && !estado.foco && estado.view === 'dia' && ymd(estado.cursor) >= HOJE_STR && (periodoLido() || (lendo && !falha.periodo)) && !!usuarioEmail;
       anotarLinha.hidden = !ver;
       document.getElementById('btnNovaAv').hidden = ver;   // um jeito só de criar: com a linha na tela, o formulário abre por ela
       if (!ver) return;
@@ -2712,15 +2689,13 @@
         else if (ds.listaMais) { lotesInteiros.add('ck|' + ds.listaMais); render(); }
         else if (ds.item !== undefined && ds.tarefa) marcarItemDaLista(ds.tarefa, Number(ds.item));
         else if (ds.sddia) irParaDia(ds.sddia);
-        else if (ds.sdtask) abrirDetalhe(ds.sdtask);
         else if (ds.rotid) alternarRotina(b);
         else if (ds.rotcard) abrirAdiarRotina(ds.rotcard);
         else if (b.id === 'agFeitoBtn') alternarFeito();
         else if (b.id === 'agAtrasBtn') alternarAtras();
         else if (b.id === 'agAtrasHoje') abrirPrazoLote(atrasadasDaTela(), { data: HOJE_STR });
         else if (b.id === 'agVerFeito') { if (!verFeitas) alternarFeito(); document.getElementById('agFeito')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
-        else if (b.id === 'sdRevisar') revisarAtrasadas(estado.resp || meuNome());
-        else if (b.id === 'sdVerAtras') { estado.foco = 'atrasadas'; render(); }
+        else if (ds.revisar) revisarAtrasadas(estado.resp || meuNome());
         return;
       }
       if (ev.target.closest('a, summary')) return;
@@ -3443,6 +3418,7 @@
       }
       carregarSequencia();   // a sequência de dias zerados chega por conta própria (a agenda não espera por ela)
       carregarPlacar();      // e o placar da semana também
+      if (lendo) render();   // o dia, a barra e a linha de anotar já no lugar: a lista entra quando chega, sem a tela pular
       await primeiraLeitura;
       render();
     })();
@@ -3523,14 +3499,14 @@
       const forca = new URLSearchParams(location.search).has('tour');
       // os passos das novidades de 20/12/2026 (as melhorias da tarde), que o tour inteiro também mostra
       const ANOTAR = { el: () => { const l = document.getElementById('agAnotarLinha'); return l && !l.hidden ? document.getElementById('agAnotar') : null; }, titulo: 'Anote direto aqui', texto: 'Escreva a tarefa e aperte Enter: ela entra no dia aberto, pra você, com o Desfazer. Escreva o dia no fim (amanhã, sexta, dia 28, 15/01) e ela vai pra ele. A tecla N traz o cursor pra cá.' };
-      const ATRAS = { el: '#agAtras', titulo: 'Ficaram pra trás', texto: 'As atrasadas aparecem no dia de hoje, aqui, sem precisar mudar o prazo de cada uma. O círculo conclui, e o Trazer pra hoje muda o prazo de todas de uma vez.' };
+      const ATRAS = { el: '#agAtras', titulo: 'Ficaram pra trás', texto: 'As atrasadas aparecem no dia de hoje, aqui, sem precisar mudar o prazo de cada uma. O círculo conclui, o Trazer pra hoje muda o prazo de todas de uma vez, e o Revisar com o assistente pergunta, grupo por grupo, se já foram feitas.' };
       const SEQ = { el: '.sd-seq', titulo: 'A sua sequência e a sua semana', texto: 'Quantos dias seguidos você zerou o dia e quantas tarefas concluiu nesta semana, contra a semana passada. Na sexta, às 15h, a carinha conta como foi a semana.' };
       const BUSCA = { el: '.tb-busca', titulo: 'Buscar e anotar de qualquer tela', texto: 'O Buscar (ou Ctrl+K) acha uma tela, uma empresa ou uma tarefa aberta, e anota uma tarefa: escreva e aperte Enter. A tecla ? mostra os atalhos de cada tela.' };
       // a Agenda nova (24/11/2026): o tour mudou de chave, pra cada um ver uma vez como ela funciona agora (com as
       // novidades de 20/12/2026 no meio)
       // a composição nova (21/12/2026): quem já conhecia a Agenda vê uma vez pra onde foi cada coisa
       const PAINEL = [
-        { el: () => (mainEl.classList.contains('ag-painel') ? document.querySelector('.ag-abre') : null), titulo: 'O dia num painel só', texto: 'O anel em volta do dia fecha conforme as tarefas e as rotinas são feitas. A semana, as listas de todas as datas e o Seu dia ficam embaixo dele, sempre à vista.' },
+        { el: () => (mainEl.classList.contains('ag-painel') ? document.querySelector('.ag-abre') : null), titulo: 'O dia num painel só', texto: 'O anel em volta do dia fecha conforme as tarefas e as rotinas são feitas. A semana, as listas de todas as datas, as rotinas e as notícias ficam embaixo dele, sempre à vista.' },
         { el: '.ag-busca', titulo: 'A busca virou a lupa', texto: 'Clique nela, ou aperte /, pra procurar uma tarefa ou uma empresa em qualquer data.' },
         { el: '#agAnotarDet', titulo: 'A Nova tarefa mora aqui', texto: 'O formulário completo abre por aqui, já com o que você escreveu na linha. Na Semana e no Mês, o botão azul continua.' }
       ];
@@ -3540,7 +3516,7 @@
         { el: '.ag-sec-foco', titulo: 'Comece por aqui', texto: 'A primeira do dia, pela prioridade. O círculo conclui, e o aviso que aparece embaixo tem o "Desfazer". "Passar pra amanhã" leva pro próximo dia útil.' },
         { el: '#agResto', titulo: 'O resto do dia', texto: 'Separado por prioridade. As de mesmo título viram um grupo só, que abre e fecha. Arraste uma tarefa, ou um grupo pelo cabeçalho, pra mudar a ordem, ou pra outra prioridade.' },
         ATRAS,
-        { el: '#agSeuDia', titulo: 'Seu dia', texto: 'A sequência de dias zerados, o placar da semana, as rotinas, a revisão das suas atrasadas com o assistente e as notícias do seu setor.' },
+        { el: '#agSeuDia', titulo: 'Seu dia', texto: 'As rotinas do dia, a sequência de dias zerados, o placar da semana e as notícias do seu setor.' },
         { el: '#agFoco', titulo: 'As listas de todas as datas', texto: 'Atrasadas, as que vencem hoje, as dos próximos 7 dias e as do mês: marque várias pra concluir, registrar andamento ou mudar o prazo de uma vez.' },
         { el: '#agAnotarDet', titulo: 'Com detalhes', texto: 'Abre o formulário completo (empresa, responsável, prioridade, descrição, repetição), já com o que você escreveu na linha. Só o título é obrigatório.' },
         BUSCA
