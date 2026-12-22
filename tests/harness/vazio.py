@@ -246,7 +246,10 @@ def main():
             c = p.evaluate(CORES, '#agConteudo')
             ok(c['tema'] == ('light' if tema == 'claro' else 'dark') and c['titulo'] >= 4.5 and c['texto'] >= 4.5 and c['icone'] >= 3,
                f'no {tema}, o dia livre lê (o título {c["titulo"]:.1f}, o texto {c["texto"]:.1f}, o ícone {c["icone"]:.1f})')
-            p.click('#agFoco [data-foco="atrasadas"]')
+            # a lista dela está em zero e não aparece no alto: abre com as de todos e volta pra ela
+            p.select_option('#fResp', ''); p.click('#agFoco [data-foco="atrasadas"]')
+            p.wait_for_selector('#agConteudo [data-bstask]', timeout=6000)
+            p.select_option('#fResp', 'Vitória')
             p.wait_for_function("() => document.querySelector('#agConteudo .vazio-caixa')?.dataset.tipo === 'feito'", timeout=6000)
             c = p.evaluate(CORES, '#agConteudo')
             ok(c['titulo'] >= 4.5 and c['texto'] >= 4.5 and c['icone'] >= 3, f'no {tema}, o "tudo feito" lê (o título {c["titulo"]:.1f}, o texto {c["texto"]:.1f}, o ícone {c["icone"]:.1f})')

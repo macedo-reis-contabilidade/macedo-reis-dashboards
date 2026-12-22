@@ -89,7 +89,12 @@ def main():
         geo = p.evaluate("() => { const a = document.querySelector('#agAnotar').getBoundingClientRect(), c = document.querySelector('.ag-dia-col').getBoundingClientRect(); return [Math.round(a.left), Math.round(c.left), Math.round(a.right), Math.round(c.right), Math.round(a.bottom), Math.round(c.top)]; }")
         ok(abs(geo[0] - geo[1]) <= 1 and abs(geo[2] - geo[3]) <= 1 and geo[4] < geo[5], f'1. alinhada com a lista do dia, em cima dela ({geo})')
         ok(not p.is_visible('#agAnotarOk'), '1. sem texto, sem o botão Anotar')
+        # o foco esconde a tecla N; ela fica antes do Detalhes, senão o botão sairia de baixo do ponteiro no meio do clique
+        det = lambda: p.evaluate("() => Math.round(document.getElementById('agAnotarDet').getBoundingClientRect().left)")
+        p.evaluate("() => document.activeElement && document.activeElement.blur()")
+        antes, tecla = det(), p.is_visible('.ag-anotar-tecla')
         p.click('#agAnotarTxt')
+        ok(tecla and not p.is_visible('.ag-anotar-tecla') and det() == antes, f'1. com o foco na linha, o N some e o Detalhes não sai do lugar ({antes}, {det()})')
         p.keyboard.type('Ligar pro contador da Esmero (teste)')
         ok(p.is_visible('#agAnotarOk'), '1. com texto, o botão Anotar')
 
