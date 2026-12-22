@@ -84,6 +84,12 @@
     .rg-dia { margin-left:8px; font-size:11.5px; color:var(--text-dim); white-space:nowrap; }
     .rg-nota-linha { display:block; margin-top:2px; font-size:11.5px; color:var(--text-muted); }
     .rg-das { font-weight:600; color:var(--text); white-space:nowrap; }
+    /* o valor em aberto, da leitura do relatório (receita_debitos): abre débito por débito */
+    .rg-valor { background:none; border:none; padding:0; font:inherit; font-weight:700; color:var(--text); white-space:nowrap; font-variant-numeric:tabular-nums; text-decoration:underline; text-decoration-color:var(--line-strong); text-underline-offset:3px; cursor:pointer; }
+    .rg-valor:hover { text-decoration-color:currentColor; }
+    .rg-valor.sem { font-weight:400; color:var(--text-muted); }
+    .rg-valor:disabled { opacity:.6; cursor:progress; }
+    #rgTabReceita td.num .rg-nota-linha { white-space:nowrap; }
     .rg-nada { color:var(--text-dim); }
     .rg-antes { background:none; border:none; padding:2px 0; font:inherit; font-size:11.5px; color:var(--text-muted); text-decoration:underline; text-align:left; cursor:pointer; }
     .rg-antes:hover { color:var(--text); }
@@ -149,6 +155,7 @@
       #rgTabReceita td.rg-sem { display:none; }
       #rgTabReceita td[data-rotulo]::before { content:attr(data-rotulo) ': '; font-size:11.5px; color:var(--text-dim); }
       #rgTabReceita td .rg-nota-linha { display:inline; margin-left:6px; }
+      #rgTabReceita td.num { text-align:left; }
       #rgTabReceita .rg-acao { text-align:left; padding-top:8px; }
     }
   </style>
@@ -204,14 +211,14 @@
       </div>
 
       <p class="rg-aviso" id="rgAviso" role="status" hidden></p>
-      <p class="rg-dica" id="rgDica" hidden>As empresas de hoje da carteira com pendência no relatório de situação fiscal, ou com DAS em aberto, e sem caso em andamento aqui. A ponte da Receita lê o relatório todo mês, no dia 5, e as guias pagas, no dia 25: o que foi pago ou parcelado depois disso ainda aparece. Abra o relatório antes de falar com o cliente.</p>
+      <p class="rg-dica" id="rgDica" hidden>As empresas de hoje da carteira com pendência no relatório de situação fiscal, ou com DAS em aberto, e sem caso em andamento aqui. A ponte da Receita lê o relatório todo mês, no dia 5, e as guias pagas, no dia 25: o que foi pago ou parcelado depois disso ainda aparece. O valor em aberto é o do relatório, com multa e juros até o dia dele: clique nele pra ver débito por débito.</p>
 
       <table class="rg-tabela rg-sp" id="rgTabCasos">
         <thead><tr><th>Cliente</th><th class="num">Total de débitos</th><th class="num">Entrada prevista</th><th class="oculta-m">Débitos</th><th class="oculta-m" title="O que a ponte da Receita leu por último: as pendências do relatório de situação fiscal e o DAS em aberto">Na Receita hoje</th><th>Status</th></tr></thead>
         <tbody id="rgLista"></tbody>
       </table>
       <table class="rg-tabela rg-sp" id="rgTabReceita" hidden>
-        <thead><tr><th>Cliente</th><th>O que a Receita mostra</th><th>DAS em aberto</th><th>Relatório</th><th></th></tr></thead>
+        <thead><tr><th>Cliente</th><th>O que a Receita mostra</th><th class="num" title="O que o relatório traz vencido, com multa e juros, e as parcelas em atraso. Clique no valor pra ver débito por débito">Em aberto</th><th>DAS em aberto</th><th>Relatório</th><th></th></tr></thead>
         <tbody id="rgListaReceita"></tbody>
       </table>
       <div id="rgVazio" class="empty-state" hidden>Nenhum caso neste filtro.</div>
@@ -468,7 +475,8 @@
     function mostrarSemCaso(lista) {
       const n = lista && rec.numerosDaLista(lista), vis = lista ? rec.acharNaLista(lista, busca) : [];
       const kpi = (v, l, alerta) => '<div class="rg-kpi' + (alerta ? ' alerta' : '') + '"><span class="n">' + escapeHtml(v) + '</span><span class="l">' + escapeHtml(l) + '</span></div>';
-      $('rgResumo').innerHTML = n ? kpi(n.empresas, n.empresas === 1 ? 'empresa sem caso' : 'empresas sem caso') + kpi(n.urgentes, 'com aviso urgente do vigia', n.urgentes > 0)
+      $('rgResumo').innerHTML = n ? kpi(n.empresas, n.empresas === 1 ? 'empresa sem caso' : 'empresas sem caso')
+        + (n.comValor ? kpi(brl(n.emAberto), 'em aberto na Receita' + (n.comValor < n.empresas ? ', em ' + n.comValor + ' delas' : '')) : '') + kpi(n.urgentes, 'com aviso urgente do vigia', n.urgentes > 0)
         + kpi(n.comDas, 'com DAS em aberto') + (n.ate ? kpi(fmtData(n.ate), 'relatório mais recente') : '') : '';
       $('rgListaReceita').innerHTML = vis.map(x => rec.linhaSemCaso(x, rotuloDoStatus)).join('');
       $('rgTabReceita').hidden = !vis.length;
@@ -486,8 +494,9 @@
     }
     $('rgVazio').addEventListener('click', e => { if (e.target.closest('[data-vazio="limpar"]')) { $('searchInput').value = ''; busca = ''; render(); $('searchInput').focus(); } });
     $('rgListaReceita').onclick = e => {
-      const abrir = e.target.closest('[data-abrir-caso]'), ver = e.target.closest('[data-ver-caso]');
-      if (abrir) abrirNovo(daReceita(abrir.dataset.abrirCaso));
+      const abrir = e.target.closest('[data-abrir-caso]'), ver = e.target.closest('[data-ver-caso]'), deb = e.target.closest('[data-ver-debitos]');
+      if (deb) verDebitos(deb.dataset.verDebitos, deb);
+      else if (abrir) abrirNovo(daReceita(abrir.dataset.abrirCaso), abrir);
       else if (ver) abrirFicha(ver.dataset.verCaso);
     };
 
@@ -595,11 +604,18 @@
       const html = s ? rec.faixaDaFicha(s, !document.querySelector('#fiDebitos tr')) : '';
       $('fiReceita').hidden = !html; $('fiReceita').innerHTML = html;
     }
-    $('fiReceita').onclick = e => {
-      if (!e.target.closest('#fiTrazer')) return;
-      const c = casos.find(x => x.id === fichaId), linhas = c ? rec.linhasMarcadas(daReceita(c.cliente_id)) : [];
-      $('fiDebitos').insertAdjacentHTML('beforeend', linhas.map(l => linhaDeb({ orgao: l.orgao, descricao: l.descricao, status: 'pendente' })).join(''));
-      ligarRemocoes(); pintarFaixa();
+    $('fiReceita').onclick = async e => {
+      const deb = e.target.closest('[data-ver-debitos]'), trazer = e.target.closest('#fiTrazer');
+      if (deb) { verDebitos(deb.dataset.verDebitos, deb); return; }
+      if (!trazer || trazer.disabled) return;
+      const c = casos.find(x => x.id === fichaId), s = c && daReceita(c.cliente_id); if (!s) return;
+      trazer.disabled = true;
+      const lido = await lerDebitos(s, m => { $('fiMsg').style.color = 'var(--err)'; $('fiMsg').textContent = m; });
+      trazer.disabled = false;
+      if (lido === undefined || fichaId !== c.id) return;
+      const linhas = lido ? rec.linhasComValor(lido.dados, s, hojeLocal()).filter(l => l.marcada) : rec.linhasMarcadas(s);
+      $('fiDebitos').insertAdjacentHTML('beforeend', linhas.map(l => linhaDeb({ orgao: l.orgao, descricao: l.descricao, valor: l.valor, status: 'pendente' })).join(''));
+      ligarRemocoes(); totalEntradas(); pintarFaixa();
       $('fiMsg').style.color = 'var(--text-muted)'; $('fiMsg').textContent = (linhas.length === 1 ? '1 linha da Receita' : linhas.length + ' linhas da Receita') + ' na lista: confira e clique em Salvar.';
     };
     function ligarRemocoes() {
@@ -803,11 +819,20 @@
       $('nvCaso').textContent = aberto ? 'Esta empresa já tem um caso em andamento: ' + rotuloDoStatus(aberto.status) + (aberto.campanha ? ' (' + aberto.campanha + ')' : '') + '.' : '';
       $('nvCaso').hidden = !aberto;
     }
-    const linhasDoPdfHtml = d => d.linhas.map((l, i) => '<label class="rg-escolha"><input type="checkbox" data-linha="' + i + '" checked><span class="rp-txt"><b>' + escapeHtml(l.orgao) + '</b> · ' + escapeHtml(l.descricao) + '</span><span class="rp-valor' + (l.valor == null ? ' sem">a apurar' : '">' + brl(l.valor)) + '</span></label>').join('')
+    const linhasDoPdfHtml = d => d.linhas.map((l, i) => '<label class="rg-escolha"><input type="checkbox" data-linha="' + i + '"' + (l.marcada === false ? '' : ' checked') + '><span class="rp-txt"><b>' + escapeHtml(l.orgao) + '</b> · ' + escapeHtml(l.descricao) + (l.dica ? '<small>' + escapeHtml(l.dica) + '</small>' : '') + '</span><span class="rp-valor' + (l.valor == null ? ' sem">a apurar' : '">' + brl(l.valor)) + '</span></label>').join('')
       + '<p class="rg-escolha-nota">Do relatório de ' + fmtData(d.base) + ', com multa e juros até esse dia.</p>';
     $('nvCliente').onchange = pintarNovo;
     $('nvBase').oninput = () => { nvBaseMexida = true; };
-    const abrirNovo = s => { if (s) mostrarNovo('<option value="' + escapeHtml(s.empresa.id) + '">' + escapeHtml(s.empresa.razao || s.empresa.nome) + '</option>', s.empresa.id, CAMPANHA_DA_RECEITA); };
+    // da lista da Receita: com o relatório já lido, as linhas vêm com o valor (22/12/2026, a receita_debitos)
+    async function abrirNovo(s, botao) {
+      if (!s || (botao && botao.disabled)) return;
+      if (botao) botao.disabled = true; avisar('');
+      const lido = await lerDebitos(s, avisar);
+      if (botao) botao.disabled = false;
+      if (lido === undefined) return;
+      mostrarNovo('<option value="' + escapeHtml(s.empresa.id) + '">' + escapeHtml(s.empresa.razao || s.empresa.nome) + '</option>', s.empresa.id, CAMPANHA_DA_RECEITA,
+        lido ? { linhas: rec.linhasComValor(lido.dados, s, hojeLocal()), base: lido.dados.emitido || lido.em } : null);
+    }
     $('btnNovo').onclick = async () => {
       if ($('btnNovo').disabled) return;
       $('btnNovo').disabled = true; avisar('');
@@ -853,7 +878,8 @@
     const CASA = { nome: 'Macedo & Reis Contabilidade', linhas: ['CRC/RS 006418/O', 'Três Coroas – RS'], logo: new URL('assets/logo-mr.png', location.href).href };
     // a linha que já está na lista (a mesma descrição) recebe o valor do relatório novo, em vez de entrar de novo
     function porNaFicha(caso, linhas) {
-      abrirFicha(caso.id);
+      // a ficha do mesmo caso já aberta (o "Ver débito por débito" dela) segue com o que foi digitado e ainda não foi salvo
+      if (!$('ovFicha').classList.contains('on') || fichaId !== caso.id) abrirFicha(caso.id);
       const plano = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
       const naLista = [...document.querySelectorAll('#fiDebitos tr')].filter(tr => !tr.querySelector('.d-jt').checked);
       const novas = [], trocadas = new Set();
@@ -869,25 +895,51 @@
       $('fiMsg').style.color = 'var(--text-muted)';
       $('fiMsg').textContent = !feito ? 'O que foi marcado já está na lista, com o mesmo valor.' : feito + ': confira e clique em Salvar.' + (repete ? ' As que já estavam sem valor podem repetir estas: tire as repetidas.' : '');
     }
+    // o que o sistema já leu do relatório que a ponte guarda no Drive (receita_debitos), uma empresa por vez: { em, dados }, null
+    // sem nenhum, undefined quando a leitura falha (com o aviso)
+    async function lerDebitos(s, dizer) {
+      if (!s || !s.valor) return null;
+      try { return await rec.carregarDebitos(supabase, s.empresa.id); }
+      catch (e) { dizer('Não consegui ler os débitos agora: ' + erroEmPortugues(e) + '. Tente de novo.'); return undefined; }
+    }
+    async function verDebitos(id, botao) {
+      const s = daReceita(id); if (!s || !s.valor || (botao && botao.disabled)) return;
+      const naFicha = $('ovFicha').classList.contains('on'), dizer = m => { if (naFicha) { $('fiMsg').style.color = 'var(--err)'; $('fiMsg').textContent = m; } else avisar(m); };
+      if (botao) botao.disabled = true; dizer('');
+      const lido = await lerDebitos(s, dizer);
+      if (botao) botao.disabled = false;
+      if (!lido) return;
+      const cli = clientesMap[id] || {};
+      await abrirJanela({ arquivo: 'de ' + fmtData(lido.em) + ', lido pelo sistema', dados: lido.dados,
+        empresa: { id, nome_principal: s.empresa.razao || cli.nome_principal || s.empresa.nome, documento: s.empresa.documento || cli.documento || '', status: s.empresa.status || null } }, botao, dizer);
+    }
+    async function abrirJanela(lido, voltarPara, dizer) {
+      try {
+        const m = await import('./assets/js/situacao-janela.js');
+        m.abrirLeitor({ supabase, hoje: hojeLocal(), rotuloDoStatus, escritorio: CASA, voltarPara, lido,
+          casosLidos: () => casosLidos, casoAberto: id => casos.find(c => c.cliente_id === id && emAndamento(c)) || null, porNoCaso: porNaFicha,
+          abrirCaso: ({ empresa, linhas, base }) => mostrarNovo('<option value="' + escapeHtml(empresa.id) + '">' + escapeHtml(empresa.nome) + '</option>', empresa.id, CAMPANHA_DA_RECEITA, { linhas, base }) });
+      } catch (e) { dizer('Não consegui abrir a janela agora. Confira a internet e tente de novo.'); }
+    }
     $('btnRelatorio').onclick = async () => {
       if ($('btnRelatorio').disabled) return;
       $('btnRelatorio').disabled = true; avisar('');
-      try {
-        const m = await import('./assets/js/situacao-janela.js');
-        m.abrirLeitor({ supabase, hoje: hojeLocal(), rotuloDoStatus, escritorio: CASA, voltarPara: $('btnRelatorio'),
-          casosLidos: () => casosLidos, casoAberto: id => casos.find(c => c.cliente_id === id && emAndamento(c)) || null, porNoCaso: porNaFicha,
-          abrirCaso: ({ empresa, linhas, base }) => mostrarNovo('<option value="' + escapeHtml(empresa.id) + '">' + escapeHtml(empresa.nome) + '</option>', empresa.id, CAMPANHA_DA_RECEITA, { linhas, base }) });
-      } catch (e) { avisar('Não consegui abrir o leitor agora. Confira a internet e tente de novo.'); }
+      await abrirJanela(null, $('btnRelatorio'), avisar);
       $('btnRelatorio').disabled = false;
     };
 
-    // ---------- o link de fora: ?cliente=<id> (22/12/2026, a regra 2d) ----------
+    // ---------- o link de fora: ?cliente=<id> (22/12/2026, a regra 2d); ?debitos=<id> já abre o que está em aberto dela ----------
     // o caso em andamento da empresa; sem ele, ela na lista da Receita; sem nada lá, o último caso dela. Uma vez só, depois
     // da primeira leitura que deu certo (o Tentar de novo volta aqui)
     let enderecoVisto = false;
     async function abrirDoEndereco() {
-      const id = new URLSearchParams(location.search).get('cliente');
+      const p = new URLSearchParams(location.search), debitos = p.get('debitos'), id = p.get('cliente') || debitos;
       if (enderecoVisto || !id || !casosLidos) return;
+      if (debitos) {
+        if (receitaNoAr) await receitaNoAr;
+        const v = !receitaFalhou && daReceita(debitos);
+        if (v && v.valor) { enderecoVisto = true; await verDebitos(debitos, null); return; }
+      }
       const dela = casos.filter(c => c.cliente_id === id).sort((a, b) => String(b.atualizado_em || '').localeCompare(String(a.atualizado_em || '')));
       const abrir = c => { if (filtroCampanha !== 'todas') { filtroCampanha = c.campanha || 'Sem campanha'; $('selCampanha').value = filtroCampanha; } render(); abrirFicha(c.id); };
       const aberto = dela.find(emAndamento);

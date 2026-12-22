@@ -4,6 +4,8 @@
 // em grupos, com o que há dentro de cada linha. Daí, o resumo pra copiar, o relatório pra empresa (situacao-relatorio.js,
 // neutro por padrão) e o caso de regularização com as linhas marcadas, já com o valor. O PDF é lido aqui, no navegador
 // (situacao-pdf.js, com o pdf.js do cdnjs): não é enviado nem guardado. Nada vai pro banco até a pessoa abrir o caso.
+// A mesma janela mostra a situação fiscal que o sistema já leu do Drive (op.lido, da receita_debitos, que a função
+// debitos-receita grava): aí ela abre com o relatório dentro, e dá pra soltar o do Cadin junto.
 // Carregado só no clique do botão. Teste de tela: tests/harness/regularizacao-pdf.py.
 // =====================================================================
 import { brDe, documentoEscrito, juntar, lerCadin, lerSituacao, linhasDoCaso, linhasDoPdf, qualRelatorio, reais, somar, tambemNoRelatorio, textoDoResumo } from './situacao-pdf.js';
@@ -121,14 +123,16 @@ export function empresaDoDocumento(lista, documento, raiz) {
 }
 async function acharEmpresa() {
   const lugar = $('rpCadastro'), minha = j; if (!lugar) return;
-  if (!cadastro) {
+  // a que veio com a leitura do sistema já se sabe de quem é; o PDF solto, de qualquer empresa, procura no cadastro
+  const dela = op.lido && op.lido.empresa, conhecida = dela && soDoc(dela.documento).slice(0, 8) === String(j.raiz || '').slice(0, 8);
+  if (!conhecida && !cadastro) {
     lugar.textContent = 'Procurando no cadastro…';
     const { data, error } = await semRejeitar(op.supabase.todosClientes('id, nome_principal, documento, status'));
     if (error) { if (minha === j) { lugar.innerHTML = 'Não consegui ler o cadastro agora. <button type="button" class="rg-antes" id="rpDeNovo">Tentar de novo</button>'; $('rpDeNovo').onclick = acharEmpresa; } return; }
     cadastro = data || [];
   }
   if (minha !== j) return;
-  empresa = empresaDoDocumento(cadastro, j.documento, j.raiz);
+  empresa = conhecida ? dela : empresaDoDocumento(cadastro, j.documento, j.raiz);
   const caso = empresa && op.casoAberto(empresa.id);
   lugar.innerHTML = empresa ? '<a class="rg-link" href="clientes/editar.html?id=' + encodeURIComponent(empresa.id) + '" target="_blank" rel="noopener">Abrir a ficha da empresa</a>' + (empresa.status && empresa.status !== 'ativo' ? ' (' + esc(empresa.status === 'inativo' ? 'inativa no cadastro' : 'em transição') + ')' : '')
     + (caso ? ' · caso em andamento: ' + esc(op.rotuloDoStatus(caso.status)) : '')
@@ -176,12 +180,15 @@ function ligar() {
   $('rpCopiar').addEventListener('click', copiar); $('rpPapel').addEventListener('click', imprimir); $('rpCaso').addEventListener('click', pronto);
 }
 
-/** Abre a janela, vazia. op: { supabase, hoje, casosLidos(), casoAberto(clienteId), rotuloDoStatus, abrirCaso({ empresa, linhas, base }),
- *  porNoCaso(caso, linhas), escritorio, voltarPara }. */
+/** Abre a janela: vazia, ou com a situação fiscal que o sistema já leu (`lido`: { arquivo, dados, empresa: { id, nome_principal,
+ *  documento, status } }). op: { supabase, hoje, casosLidos(), casoAberto(clienteId), rotuloDoStatus, abrirCaso({ empresa, linhas,
+ *  base }), porNoCaso(caso, linhas), escritorio, voltarPara, lido }. */
 export function abrirLeitor(opcoes) {
   op = opcoes; ligar();
-  lidos = {}; dizer(''); aviso(''); montar();
+  lidos = op.lido ? { situacao: { arquivo: op.lido.arquivo, dados: op.lido.dados } } : {}; dizer(''); aviso(''); montar();
+  $('rpTitulo').textContent = op.lido ? 'O que está em aberto na Receita' : 'Ler o relatório da Receita';
   $('ovRelatorio').classList.add('on');
+  if (op.lido) { $('ovRelatorio').querySelector('.rg-card').scrollTop = 0; $('rpFechar').focus({ preventScroll: true }); return; }   // já lida: o leitor de PDF só vem se soltarem outro
   $('rpSolta').focus();
   leitor().catch(() => {});   // o leitor começa a vir; se não vier, a leitura avisa
 }

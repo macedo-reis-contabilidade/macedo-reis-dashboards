@@ -29,6 +29,8 @@ const ABERTAS = {
   'ca-oauth': ['o retorno da autorização do Conta Azul: o state guardado no banco', s => /ca_oauth_state/.test(s)],
   'noticias': ['o feed: a chave do pg_cron ou um sócio logado', s => /x-chave/.test(s) && /auth\/v1\/user/.test(s)],
   'ponte': ['a ponte do PC do escritório: a impressão digital da chave dela', s => /x-chave/.test(s) && /ponte_chave_sha256/.test(s)],
+  // 22/12/2026: lê do Drive o relatório de situação fiscal que a ponte guardou; só o pg_cron chama, com a chave que nasceu no banco
+  'debitos-receita': ['a leitura dos relatórios da Receita: a chave do pg_cron, conferida antes do pedido', s => /x-chave/.test(s) && /'debitos_chave'/.test(s) && /status = 200/.test(s) && /'Sem permissão\.' \}, 401\)/.test(s)],
   'assistente': ['o assistente: confere o login (e o domínio) por conta própria', s => /auth\/v1\/user/.test(s) && /@macedoereis\.com\.br/.test(s)],
   'reforma-chat': ['o chat da Reforma: confere o login (e o domínio) por conta própria', s => /auth\/v1\/user/.test(s) && /@macedoereis\.com\.br/.test(s)],
   // 31/10/2026: lança vendas no Conta Azul — só os sócios (o login conferido no Auth e a lista SOCIOS); a consulta também

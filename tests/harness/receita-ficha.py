@@ -6,8 +6,8 @@ só neste teste; empresas e mensagens inventadas).
 
 Confere:
   1. a empresa que a ponte já consultou: a seção "Receita" aparece com a autorização, a situação fiscal (com o link do
-     PDF do relatório no Drive, numa aba nova — 09/11/2026), o PGDAS dos meses (transmitido, DAS pago ou não), o
-     faturamento da declaração e a Caixa Postal;
+     PDF do relatório no Drive, numa aba nova — 09/11/2026), quanto está em aberto, com o caminho pra ver débito por
+     débito (22/12/2026), o PGDAS dos meses (transmitido, DAS pago ou não), o faturamento da declaração e a Caixa Postal;
   2. o que vem de fora entra como texto (o assunto com <img onerror> não vira imagem nem roda código);
   3. a empresa que a ponte ainda não consultou: sem a seção;
 e nenhum erro de JavaScript. Tira a foto da seção em .harness/receita-ficha.png, pra conferir o visual.
@@ -28,6 +28,7 @@ DADOS = {
     'receita_pgdas': [
         {'cliente_id': 'c1', 'competencia': '2026-09', 'transmitida_em': '2026-10-18T13:02:00Z', 'das_pago': False, 'receita_mes': 84211.5, 'receita_12_meses': 912000},
         {'cliente_id': 'c1', 'competencia': '2026-08', 'transmitida_em': '2026-09-15T13:00:00Z', 'das_pago': True, 'receita_mes': None, 'receita_12_meses': None}],
+    'receita_debitos': [{'cliente_id': 'c1', 'relatorio_em': '2026-10-05', 'situacao': 'ok', 'em_aberto': 3847.2, 'sem_valor': 3}],
     'receita_mensagens': [
         {'cliente_id': 'c1', 'assunto': 'Termo de Exclusão do Simples Nacional', 'enviada_em': '2026-10-20', 'origem': 'Estado', 'lida': False, 'recebida_em': '2026-10-21T12:00:00Z'},
         {'cliente_id': 'c1', 'assunto': '<img src=x onerror="window.__xss=1">', 'enviada_em': '2026-10-19', 'origem': 'Receita', 'lida': True, 'recebida_em': '2026-10-20T12:00:00Z'}],
@@ -74,6 +75,8 @@ def main():
            and lk.get_attribute('target') == '_blank' and 'noopener' in (lk.get_attribute('rel') or ''),
            'o link do PDF do relatório de situação fiscal no Drive, numa aba nova')
         ok(p.get_attribute('#receitaConteudo a:text-is("Abrir nas Regularizações")', 'href') == '../fiscal-regularizacao.html?cliente=c1', 'com pendência, o caminho pras Regularizações já na empresa')
+        ok('R$ 3.847,20 em aberto na Receita Federal, com multa e juros, e 3 itens sem valor. Ver débito por débito' in t.replace('\xa0', ' ')
+           and p.get_attribute('#receitaConteudo a:text-is("Ver débito por débito")', 'href') == '../fiscal-regularizacao.html?debitos=c1', 'quanto está em aberto, com o caminho pra ver débito por débito')
         ok('em FISCAL › SITUAÇÃO FISCAL' in t, 'o rodapé diz onde o PDF fica no Drive')
         ok('09/2026: transmitido em 18/10/2026 · DAS não pago' in t and '08/2026: transmitido em 15/09/2026 · DAS pago' in t, 'o PGDAS de cada mês, o mais recente primeiro')
         ok('Receita bruta de 09/2026: R$ 84.211,50 · nos 12 meses anteriores: R$ 912.000,00' in t, 'o faturamento da declaração, em reais')

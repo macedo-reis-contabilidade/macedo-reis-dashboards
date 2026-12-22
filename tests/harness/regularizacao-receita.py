@@ -20,6 +20,9 @@ Confere:
   10. o link de fora (?cliente=): o caso em andamento, a lista da Receita, o último caso e a empresa sem nada;
   11. as linhas que não entram com o caso criado: o aviso diz qual parte não deu;
   12. no celular: cartões, sem rolar de lado;
+  13. o valor em aberto, do relatório que o sistema já leu (receita_debitos, com a leitura de um relatório inventado): a
+      coluna, a ordem e a soma; o clique abre débito por débito; o caso nasce com os valores; a ficha, com o que foi
+      digitado e não salvo de pé; o link ?debitos=; a leitura que falha;
 e nenhum erro de JavaScript.
 Termina com código 1 se alguma checagem falhar. Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -78,6 +81,7 @@ SEMEAR = """
     v.carteira_info = D.empresas.map(c => ({ cliente_id: c.id, entrada: '2025-01-01', saida: c.id === 'e9' ? '2026-06-30' : null, clientes: c }));
     v.receita_empresas = D.receita; v.receita_pgdas = D.pgdas; v.receita_pagamentos = D.guias; v.vigia_achados = D.avisos;
     v.regularizacoes = D.casos; v.regularizacao_debitos = D.debitos; v.regularizacao_servicos = [];
+    if (window.__debitos) v.receita_debitos = window.__debitos;
   } });
 })();
 """ % json.dumps({'empresas': EMPRESAS, 'receita': RECEITA, 'pgdas': PGDAS, 'guias': GUIAS, 'avisos': AVISOS, 'casos': CASOS, 'debitos': DEBITOS}, ensure_ascii=False)
@@ -130,10 +134,10 @@ def main():
            f'quem entra e a ordem: a urgente, a com mais DAS em aberto, a com mais tipos de pendência e, por último, a que só tem declaração ({nomes})')
         ok(not any('SAIU' in n or 'BAZAR' in n or 'NUNCA' in n or 'TRANSPORTES' in n or 'FLORICULTURA' in n for n in nomes), 'fora: a sem pendência, a nunca lida, a que saiu da carteira e as com caso em andamento')
         por = {x[0].split(' ')[0]: x for x in l}
-        ok('urgente' in por['CALÇADOS'][1] and 'Débito na Receita' in por['CALÇADOS'][1] and por['CALÇADOS'][2] == '2 meses 08 e 09/2026', f'a urgente do vigia e os meses do DAS ({por["CALÇADOS"]})')
-        ok(por['PADARIA'][1] == 'Dívida ativa, parcelamento do Simples e débito na Receita' and por['PADARIA'][2] == '6 meses 04 a 06 e 08 a 10/2026',
-           f'o que a Receita mostra, o que mais pesa primeiro; o mês com a guia paga (07) e o que as guias lidas não alcançam (11) ficam de fora ({por["PADARIA"][1:3]})')
-        ok('Declaração não entregue' in por['STUDIO'][1] and 'Não é débito' in por['STUDIO'][1] and por['STUDIO'][2] == '—', f'a que só tem declaração diz que não é débito ({por["STUDIO"][1:3]})')
+        ok('urgente' in por['CALÇADOS'][1] and 'Débito na Receita' in por['CALÇADOS'][1] and por['CALÇADOS'][3] == '2 meses 08 e 09/2026' and por['CALÇADOS'][2] == '—', f'a urgente do vigia e os meses do DAS ({por["CALÇADOS"]})')
+        ok(por['PADARIA'][1] == 'Dívida ativa, parcelamento do Simples e débito na Receita' and por['PADARIA'][3] == '6 meses 04 a 06 e 08 a 10/2026',
+           f'o que a Receita mostra, o que mais pesa primeiro; o mês com a guia paga (07) e o que as guias lidas não alcançam (11) ficam de fora ({por["PADARIA"][1:4]})')
+        ok('Declaração não entregue' in por['STUDIO'][1] and 'Não é débito' in por['STUDIO'][1] and por['STUDIO'][3] == '—', f'a que só tem declaração diz que não é débito ({por["STUDIO"][1:4]})')
         ok('já teve caso: Regularizado (Exclusão Simples 2026)' in por['OFICINA'][0] and 'mais de 45 dias' in por['OFICINA'][1], f'o caso de antes e o relatório velho ({por["OFICINA"][:2]})')
         lk = p.evaluate("() => { const a = document.querySelector('#rgListaReceita .rg-rel a'); return [a.getAttribute('href'), a.target, a.rel, a.textContent, a.getAttribute('aria-label') || a.title]; }")
         ok(lk[0] == PDF and lk[1] == '_blank' and 'noopener' in lk[2] and lk[3] == '07/12 (PDF)', f'o relatório no Drive, numa aba nova ({lk})')
@@ -268,6 +272,69 @@ def main():
             cx = p.evaluate("() => { const r = document.querySelector('#ovNovo .rg-card').getBoundingClientRect(), b = document.getElementById('nvCriar').getBoundingClientRect(); return [r.left, r.right, b.top, b.bottom, innerHeight]; }")
             ok(cx[0] >= 0 and cx[1] <= 390 and cx[2] >= 0 and cx[3] <= cx[4], f'{tema}: a janela cabe, com o Criar à vista ({[round(x) for x in cx]})')
             p.close()
+
+        print('13. O valor em aberto, do relatório que o sistema já leu')
+        # a leitura de um relatório inventado, pelo leitor de verdade (assets/js/situacao-pdf.js): a CNPJ dele tem a raiz das empresas daqui
+        lida = b.new_page(); lida.goto(base + 'assets/favicon.ico')
+        L = lida.evaluate("""async linhas => { const m = await import('/assets/js/situacao-pdf.js'); const dados = m.lerSituacao(linhas), j = m.juntar({ situacao: dados }, '2026-12-07');
+          return { dados, total: j.total, escrito: m.reais(j.total), semValor: j.semValor + j.inscricoes.length + j.parcelamentosPgfn.length, linhas: m.linhasDoCaso(j).map(l => [l.orgao, l.descricao, l.valor, l.marcada]) }; }""",
+          [l for pag in json.loads((RAIZ / 'tests/fixtures/receita-pdf/relatorios.json').read_text(encoding='utf-8'))['situacao'] for l in pag])
+        lida.close()
+        L['escrito'] = L['escrito'].replace('\xa0', ' ')
+        V = lambda id, em, valor, sem, dados=None, **mais: {'cliente_id': id, 'relatorio_em': em, 'situacao': 'ok', 'em_aberto': valor, 'vencidos': valor, 'parcelas': 0, 'a_vencer': 0, 'sem_valor': sem, 'sobras': 0, 'inteiro': True, 'dados': dados, **mais}
+        DEB = [V('e1', '2026-12-07', L['total'], L['semValor'], L['dados']), V('e1', '2026-11-03', 1, 0, L['dados']), V('e2', '2026-12-07', 0, 2, L['dados']), V('e4', '2026-10-05', 999.5, 0, L['dados']),
+               V('e5', '2026-12-07', 0, 0, L['dados']), V('e7', '2026-12-07', L['total'], L['semValor'], L['dados']), {**V('e3', '2026-12-07', None, None), 'situacao': 'erro'}]
+        COM = f"window.__debitos = {json.dumps(DEB, ensure_ascii=False)};"
+        p = abrir(antes=COM); p.click('#rgFunil [data-f="receita"]')
+        pedidos = []; p.on('request', lambda r: pedidos.append(r.url) if 'pdf' in r.url and 'cdnjs' in r.url else None)
+        l = linhas(p); por = {x[0].split(' ')[0]: x for x in l}
+        ok([x[0].split(' ')[0] for x in l] == ['CALÇADOS', 'PADARIA', 'OFICINA', 'MERCADO', 'STUDIO'], f'a urgente primeiro, e as outras por quanto devem; a que só tem declaração por último ({[x[0].split(" ")[0] for x in l]})')
+        ok(por['PADARIA'][2] == f"{L['escrito']} + {L['semValor']} itens sem valor" and por['CALÇADOS'][2] == '2 itens sem valor' and por['STUDIO'][2] == 'nada vencido', f'o valor com o que vem sem ele, só o que vem sem ele, nada vencido ({[por[n][2] for n in ("PADARIA", "CALÇADOS", "STUDIO")]})')
+        ok(por['OFICINA'][2] == 'R$ 999,50 no relatório de 05/10' and por['MERCADO'][2] == '—', f'o valor de um relatório antes do último diz de qual; o que não deu pra ler é o traço, nunca zero ({por["OFICINA"][2]!r}, {por["MERCADO"][2]!r})')
+        soma = p.evaluate("v => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })", L['total'] + 999.5).replace('\xa0', ' ')
+        ok(soma in T(p, '#rgResumo') and 'em aberto na Receita, em 4 delas'.lower() in T(p, '#rgResumo').lower(), f'a soma, dizendo de quantas ({T(p, "#rgResumo")!r})')
+        foto(p, 'valor-lista')
+        p.click('#rgListaReceita [data-ver-debitos="e1"]'); p.wait_for_selector('#ovRelatorio.on')
+        ok(T(p, '#rpTitulo') == 'O que está em aberto na Receita' and T(p, '.rp-total b') == L['escrito'] and 'de 07/12/2026, lido pelo sistema' in T(p, '#rpLista') and p.locator('#rpResultado .rp-linha').count() == len(L['linhas']),
+           f'o clique no valor abre débito por débito, sem soltar PDF ({T(p, ".rp-total")!r}, {T(p, "#rpLista")!r})')
+        ok('Abrir a ficha da empresa' in T(p, '#rpCadastro') and p.is_enabled('#rpCaso') and not pedidos and p.evaluate("() => document.activeElement.id") == 'rpFechar', f'a empresa já é a da lista, sem ler o cadastro nem baixar o leitor de PDF ({T(p, "#rpCadastro")!r}, {pedidos})')
+        foto(p, 'valor-janela')
+        p.keyboard.press('Escape'); p.wait_for_timeout(200)
+        ok(p.is_hidden('#ovRelatorio') and p.evaluate("() => document.activeElement.dataset.verDebitos") == 'e1', 'o Esc fecha, com o foco de volta no valor')
+        p.click('#rgListaReceita [data-abrir-caso="e1"]'); p.wait_for_selector('#ovNovo.on')
+        esc = p.evaluate("() => [...document.querySelectorAll('#nvReceita label')].map(l => [l.querySelector('input').checked, l.querySelector('.rp-txt').firstElementChild.textContent, l.querySelector('.rp-valor').textContent.replace(/\\u00a0/g, ' ')])")
+        quer = [[m, o, 'a apurar' if v is None else p.evaluate("v => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })", v).replace('\xa0', ' ')] for o, d, v, m in L['linhas']]
+        ok([x for x in esc if x in quer] == quer and p.input_value('#nvBase') == L['dados']['emitido'], f'o "Abrir caso" traz as linhas com o valor, marcadas como na janela, e a data do relatório ({len(esc)} de {len(quer)}; {p.input_value("#nvBase")})')
+        p.click('#nvCriar'); p.wait_for_selector('#ovFicha.on')
+        d = p.evaluate("() => { const c = window.__mockDb.regularizacoes.find(x => x.cliente_id === 'e1'); return { total: c.total_debitos, ds: window.__mockDb.regularizacao_debitos.filter(x => x.regularizacao_id === c.id).map(x => [x.orgao, x.descricao, x.valor]) }; }")
+        ok([x for x in d['ds'] if x[2] is not None] == [[o, ds, v] for o, ds, v, m in L['linhas'] if m and v is not None] and abs((d['total'] or 0) - L['total']) < 0.005, f'e o caso nasce com os valores e o total ({d["total"]}, {len(d["ds"])} linhas)')
+        ok(f"{L['escrito']} em aberto na Receita Federal" in T(p, '#fiReceita') and p.locator('#fiReceita [data-ver-debitos="e1"]').count() == 1, f'a faixa da ficha diz o valor, com o caminho pra ele ({T(p, "#fiReceita")!r})')
+        foto(p, 'valor-ficha'); p.click('#fiFechar')
+        # a ficha com algo digitado e não salvo: a janela por cima e as linhas entrando não jogam fora
+        p.click('#rgFunil [data-f="todos"]'); p.select_option('#selCampanha', 'todas'); p.click('#rgLista tr[data-id="rg7"]')
+        p.fill('#fiObs', 'digitado e não salvo'); p.click('#fiReceita [data-ver-debitos="e7"]'); p.wait_for_selector('#ovRelatorio.on')
+        ok(T(p, '#rpCaso') == 'Pôr no caso em andamento' and p.evaluate("() => { const r = document.getElementById('rpFechar').getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2).id; }") == 'rpFechar', 'da ficha, a janela abre por cima, com o botão do caso dela')
+        p.click('#rpCaso'); p.wait_for_function("() => document.querySelectorAll('#fiDebitos tr').length > 0")
+        ok(p.input_value('#fiObs') == 'digitado e não salvo' and p.locator('#fiDebitos tr').count() == len([1 for x in L['linhas'] if x[3]]) and 'confira e clique em Salvar' in T(p, '#fiMsg'), f'as linhas entram, e o que foi digitado fica ({T(p, "#fiMsg")!r})')
+        p.close()
+        p = abrir(antes=COM); p.click('#rgFunil [data-f="todos"]'); p.select_option('#selCampanha', 'todas'); p.click('#rgLista tr[data-id="rg7"]'); p.click('#fiTrazer'); p.wait_for_function("() => document.querySelectorAll('#fiDebitos tr').length > 0")
+        vals = p.evaluate("() => [...document.querySelectorAll('#fiDebitos .d-valor')].filter(x => x.value.trim()).length")
+        ok(vals == len([1 for x in L['linhas'] if x[3] and x[2] is not None]) and not p.evaluate("() => window.__mockDb.regularizacao_debitos.some(x => x.regularizacao_id === 'rg7')"), f'o "trazer pra lista" também vem com o valor, sem gravar ({vals})')
+        p.close()
+        p = abrir('fiscal-regularizacao.html?debitos=e7', antes=COM); p.wait_for_selector('#ovRelatorio.on')
+        ok(T(p, '.rp-total b') == L['escrito'] and p.is_hidden('#ovFicha'), 'o link ?debitos= já abre o que está em aberto da empresa'); p.close()
+        p = abrir('fiscal-regularizacao.html?debitos=e8', antes=COM); p.wait_for_selector('#rgAviso:not([hidden])')
+        ok('SEM NADA LTDA (TESTE) não tem caso aqui' in T(p, '#rgAviso') and p.is_hidden('#ovRelatorio'), 'a sem leitura segue o caminho do ?cliente='); p.close()
+        p = abrir(antes=COM); p.click('#rgFunil [data-f="receita"]'); p.evaluate("() => { window.__mockErroTabela = { receita_debitos: 'Failed to fetch' }; }")
+        p.click('#rgListaReceita [data-ver-debitos="e1"]'); p.wait_for_selector('#rgAviso:not([hidden])')
+        ok('Não consegui ler os débitos agora' in T(p, '#rgAviso') and 'fetch' not in T(p, '#rgAviso') and p.is_hidden('#ovRelatorio') and p.is_enabled('#rgListaReceita [data-ver-debitos="e1"]'), f'a leitura que falha avisa, e dá pra tentar de novo ({T(p, "#rgAviso")!r})')
+        p.click('#rgListaReceita [data-abrir-caso="e1"]'); p.wait_for_timeout(300)
+        ok(p.is_hidden('#ovNovo'), 'e o "Abrir caso" não abre sem os valores que existem')
+        p.close()
+        for tema in ('escuro', 'claro'):
+            p = abrir(largura=390, altura=844, tema=tema, antes=COM); p.click('#rgFunil [data-f="receita"]'); p.wait_for_timeout(200)
+            ok(p.evaluate("() => document.documentElement.scrollWidth") == 390 and 'Em aberto' in p.evaluate("() => { const td = document.querySelector('#rgListaReceita [data-ver-debitos=e1]').closest('td'); return getComputedStyle(td, '::before').content; }"), f'{tema}: no celular, o valor com o rótulo, sem rolar de lado')
+            foto(p, f'valor-celular-{tema}'); p.close()
         b.close()
     srv.shutdown()
     ok(not erros, f'nenhum erro de JavaScript ({erros[:3]})')

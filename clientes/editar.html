@@ -3380,7 +3380,7 @@
 
     // a Receita pela ponte (Integra Contador): a seção só aparece quando a ponte já consultou esta empresa
     async function mostrarReceita(){
-      const html = htmlDaReceita(await carregarReceita(supabase, clienteId), { regularizar: '../fiscal-regularizacao.html?cliente=' + encodeURIComponent(clienteId) });
+      const html = htmlDaReceita(await carregarReceita(supabase, clienteId), { regularizar: '../fiscal-regularizacao.html?cliente=' + encodeURIComponent(clienteId), debitos: '../fiscal-regularizacao.html?debitos=' + encodeURIComponent(clienteId) });
       document.getElementById('receitaConteudo').innerHTML = html;
       document.getElementById('sectionReceita').hidden = !html;
     }

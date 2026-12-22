@@ -14,6 +14,14 @@ const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g,
 const dataBR = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || '')); return m ? m[3] + '/' + m[2] + '/' + m[1] : '—'; };
 const mesBR = c => { const m = /^(\d{4})-(\d{2})$/.exec(String(c || '')); return m ? m[2] + '/' + m[1] : String(c || ''); };
 const dinheiro = v => 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export const itensSemValor = n => n + (n === 1 ? ' item sem valor' : ' itens sem valor');
+/** Quanto está em aberto, pela leitura do relatório de situação fiscal (receita_debitos): "R$ 3.847,20 em aberto na Receita
+    Federal, com multa e juros, e 3 itens sem valor". Sem a leitura, '' (nunca zero). */
+export function fraseDoValor(v) {
+  if (!v) return '';
+  if (!v.emAberto) return v.semValor ? itensSemValor(v.semValor) + ' no relatório' : 'nada vencido com valor';
+  return dinheiro(v.emAberto) + ' em aberto na Receita Federal, com multa e juros' + (v.semValor ? ', e ' + itensSemValor(v.semValor) : '');
+}
 // o dia de um carimbo com hora, em Brasília
 export function diaEmBrasilia(momento) {
   if (!momento) return null;
@@ -43,8 +51,9 @@ export function oRelatorio(e) {
 }
 
 /** O HTML da seção (já escapado), ou '' quando a ponte ainda não consultou a empresa. O regularizar é o endereço das
-    Regularizações já na empresa: com pendência, o link vem depois do relatório (22/12/2026). */
-export function htmlDaReceita(d, { regularizar } = {}) {
+    Regularizações já na empresa: com pendência, o link vem depois do relatório (22/12/2026). O debitos é o da janela com o
+    que está em aberto, débito por débito. */
+export function htmlDaReceita(d, { regularizar, debitos } = {}) {
   if (!temDado(d)) return '';
   const e = d.empresa || {};
   const linhas = [];
@@ -73,6 +82,12 @@ export function htmlDaReceita(d, { regularizar } = {}) {
   } else if (rel.naoLido) {
     linha('Situação fiscal', rel.depois.trim());
   }
+  // o valor, da leitura do PDF (a função debitos-receita); sem nada em aberto nem sem valor, a linha não aparece
+  const v = d.debitos && { em: String(d.debitos.relatorio_em || '').slice(0, 10), emAberto: Number(d.debitos.em_aberto) || 0, semValor: Number(d.debitos.sem_valor) || 0 };
+  if (v && (v.emAberto || v.semValor)) {
+    const outroDia = v.em && v.em !== String(e.situacao_fiscal_em || '').slice(0, 10) ? ' (relatório de ' + esc(dataBR(v.em)) + ')' : '', frase = fraseDoValor(v);
+    linha('Em aberto', esc(frase) + outroDia + '.' + (debitos ? ' <a href="' + esc(debitos) + '">Ver débito por débito</a>' : ''), v.emAberto ? VERMELHO : '');
+  }
 
   const pg = (d.pgdas || []).slice().sort((a, b) => String(b.competencia).localeCompare(String(a.competencia)));
   if (pg.length) {
@@ -100,15 +115,16 @@ export function htmlDaReceita(d, { regularizar } = {}) {
 /** Lê o que a ponte trouxe desta empresa. Erro na leitura: sem a seção (a ficha segue igual). */
 export async function carregarReceita(supabase, clienteId) {
   try {
-    const [e, p, m] = await Promise.all([
+    const [e, p, m, v] = await Promise.all([
       supabase.from('receita_empresas').select('autorizacao, autorizacao_ate, autorizacao_via, autorizacao_em, pgdas_em, pendencias, situacao_fiscal_em, situacao_fiscal_pdf_em, situacao_fiscal_pdf_url')
         .eq('cliente_id', clienteId).maybeSingle(),
       supabase.from('receita_pgdas').select('competencia, transmitida_em, das_pago, receita_mes, receita_12_meses').eq('cliente_id', clienteId).order('competencia', { ascending: false }).limit(12),
       supabase.from('receita_mensagens').select('assunto, enviada_em, origem, lida, recebida_em').eq('cliente_id', clienteId)
-        .order('enviada_em', { ascending: false, nullsFirst: false }).order('recebida_em', { ascending: false }).limit(5)
+        .order('enviada_em', { ascending: false, nullsFirst: false }).order('recebida_em', { ascending: false }).limit(5),
+      supabase.from('receita_debitos').select('relatorio_em, em_aberto, sem_valor').eq('cliente_id', clienteId).eq('situacao', 'ok').order('relatorio_em', { ascending: false }).limit(1)
     ]);
     if (e.error || p.error || m.error) return null;
-    return { empresa: e.data || null, pgdas: p.data || [], mensagens: m.data || [] };
+    return { empresa: e.data || null, pgdas: p.data || [], mensagens: m.data || [], debitos: v.error ? null : (v.data || [])[0] || null };   // sem o valor, a seção segue
   } catch (err) {
     return null;
   }

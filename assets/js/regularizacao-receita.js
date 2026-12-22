@@ -2,7 +2,10 @@
 // MACEDO & REIS — As pendências da Receita nas Regularizações (22/12/2026)
 // O item 8 das sugestões das pontes, decidido com o Samuel em 16/11/2026: a situação fiscal que a ponte da Receita lê
 // todo mês alimenta Fiscal › Regularizações e monta o caso em parte — a empresa, cada pendência numa linha (o órgão e do
-// que é) e o link do relatório. O valor de cada débito fica pra uma etapa seguinte: a linha entra "a apurar".
+// que é) e o link do relatório. Desde a noite do mesmo dia, com o valor: a função debitos-receita lê o PDF que a ponte
+// guarda no Drive e grava em receita_debitos o que há em aberto (os totais, pra lista, e a leitura inteira, de que saem as
+// linhas do caso, pelo situacao-pdf.js). O que o relatório não traz com valor (o processo fiscal, a inscrição na dívida
+// ativa) entra "a apurar", como tudo da empresa cujo relatório ainda não foi lido.
 // A tela (fiscal-regularizacao.html) usa em três lugares: a lista das empresas com pendência e sem caso aberto, a janela
 // do caso novo (as linhas já prontas, pra conferir) e o que a Receita mostra hoje em cada caso.
 // Só leitura do que a ponte já gravou (receita_*) e dos avisos do vigia; quem grava é a tela, com o clique da pessoa.
@@ -10,9 +13,10 @@
 // Testes: tests/regularizacao-receita.test.mjs e tests/harness/regularizacao-receita.py.
 // =====================================================================
 import { carregarCarteira, lerPorClientes, mesesSemPagamento, comDasSemPagar, prazoPgdas, dataBR, plural } from './integracoes.js';
-import { linkDoRelatorio, diaEmBrasilia } from './receita-ficha.js';
+import { linkDoRelatorio, diaEmBrasilia, fraseDoValor, itensSemValor } from './receita-ficha.js';
 import { somaDias, diasEntre } from './rescisao-datas.js';
 import { semAcento } from './contabil-controle.js';
+import { juntar, linhasDoCaso as linhasDoRelatorio, reais, somar } from './situacao-pdf.js';
 
 const RE_MES = /^\d{4}-(0[1-9]|1[0-2])$/;
 const dia10 = v => (/^\d{4}-\d{2}-\d{2}/.test(String(v || '')) ? String(v).slice(0, 10) : null);
@@ -115,8 +119,17 @@ export function dasEmAberto({ receita, pgdas, guias, hoje }) {
 // ---------------------------------------------------------------------
 // A situação de cada empresa e a lista das sem caso
 // ---------------------------------------------------------------------
+// O valor, do relatório mais novo que a debitos-receita leu (receita_debitos): { em, emAberto, vencidos, parcelas, aVencer,
+// semValor, sobras, inteiro, antigo }. `antigo`: já há um PDF mais novo, ainda não lido. Sem leitura, null (nunca zero)
+export function valorDaEmpresa(debitos, pdfEm = null) {
+  const l = (debitos || []).filter(d => d && d.situacao === 'ok' && d.em_aberto != null && dia10(d.relatorio_em)).sort((a, b) => String(b.relatorio_em).localeCompare(String(a.relatorio_em)))[0];
+  if (!l) return null;
+  const em = dia10(l.relatorio_em), n = v => (v == null ? 0 : Number(v));
+  return { em, emAberto: n(l.em_aberto), vencidos: n(l.vencidos), parcelas: n(l.parcelas), aVencer: n(l.a_vencer), semValor: n(l.sem_valor), sobras: n(l.sobras), inteiro: l.inteiro !== false, antigo: !!pdfEm && pdfEm > em };
+}
+
 /** O que a Receita mostra de uma empresa. `lida`: a ponte já leu o relatório dela (a não lida nunca é "sem pendência"). */
-export function situacaoDaEmpresa({ empresa = null, receita = null, pgdas = [], guias = [], avisos = [] }, hoje) {
+export function situacaoDaEmpresa({ empresa = null, receita = null, pgdas = [], guias = [], avisos = [], debitos = [] }, hoje) {
   const r = receita || {};
   const lida = Array.isArray(r.pendencias), em = lida ? dia10(r.situacao_fiscal_em) : null, pdfEm = dia10(r.situacao_fiscal_pdf_em);
   const pendencias = (lida ? r.pendencias : []).filter(p => p && texto(p.titulo)).map(p => ({
@@ -127,7 +140,7 @@ export function situacaoDaEmpresa({ empresa = null, receita = null, pgdas = [], 
   return {
     empresa, lida, em, velho: !!em && diasEntre(em, hoje) > DIAS_DO_RELATORIO,
     pdf: linkDoRelatorio(r.situacao_fiscal_pdf_url), pdfEm, naoLido: !!pdfEm && (!lida || (!!em && pdfEm > em)),
-    pendencias, familias, das, avisos,
+    pendencias, familias, das, avisos, valor: valorDaEmpresa(debitos, pdfEm),
     urgente: avisos.some(a => a && a.gravidade === 'alta'),
     soDeclaracao: !das.length && familias.length > 0 && familias.every(f => NAO_E_DEBITO.includes(f)),
     temAlgo: pendencias.length > 0 || das.length > 0,
@@ -144,19 +157,23 @@ export function casoDaEmpresa(casos, clienteId) {
   return dela.find(c => CASO_ABERTO.includes(c.status)) || dela[0] || null;
 }
 
+const quanto = s => (s.valor ? s.valor.emAberto : -1);
 /** As empresas com algo na Receita e sem caso em andamento, a urgente primeiro, a que só tem declaração a entregar por
- *  último. A que já teve um caso (regularizado ou sem acordo) entra, com ele em `antes`. */
+ *  último; em cada parte, a que deve mais primeiro. A que já teve um caso (regularizado ou sem acordo) entra, com ele em
+ *  `antes`. */
 export function semCasoAberto(situacoes, casos) {
   return (situacoes || []).filter(s => s && s.temAlgo && s.empresa).map(s => ({ ...s, antes: casoDaEmpresa(casos, s.empresa.id) }))
     .filter(s => !s.antes || !CASO_ABERTO.includes(s.antes.status))
-    .sort((a, b) => (Number(b.urgente) - Number(a.urgente)) || (Number(a.soDeclaracao) - Number(b.soDeclaracao)) || (b.das.length - a.das.length)
+    .sort((a, b) => (Number(b.urgente) - Number(a.urgente)) || (Number(a.soDeclaracao) - Number(b.soDeclaracao)) || (quanto(b) - quanto(a)) || (b.das.length - a.das.length)
       || (b.familias.length - a.familias.length) || String(a.empresa.nome).localeCompare(String(b.empresa.nome), 'pt-BR'));
 }
 
-/** Os números de cima da lista: quantas, as urgentes, as com DAS em aberto e de quando a quando são os relatórios. */
+/** Os números de cima da lista: quantas, quanto devem (e de quantas se sabe), as urgentes, as com DAS em aberto e de quando
+ *  a quando são os relatórios. */
 export function numerosDaLista(lista) {
   const dias = lista.map(s => s.em).filter(Boolean).sort();
-  return { empresas: lista.length, urgentes: lista.filter(s => s.urgente).length, comDas: lista.filter(s => s.das.length).length, de: dias[0] || null, ate: dias[dias.length - 1] || null };
+  const comValor = lista.filter(s => s.valor);
+  return { empresas: lista.length, comValor: comValor.length, emAberto: somar(comValor.map(s => s.valor.emAberto)), urgentes: lista.filter(s => s.urgente).length, comDas: lista.filter(s => s.das.length).length, de: dias[0] || null, ate: dias[dias.length - 1] || null };
 }
 
 /** A busca da lista: o nome, o fantasia, o CNPJ e o que a Receita mostra ("dívida ativa"), sem acento, todas as palavras. */
@@ -186,6 +203,16 @@ export function linhasDoCaso(s) {
   return out;
 }
 
+/** As linhas do caso com o valor, da leitura gravada (receita_debitos.dados), como as da janela "Ler relatório da Receita".
+ *  O DAS que venceu depois do relatório não está nele: entra em cima, com os meses, a apurar. */
+export function linhasComValor(dados, s, hoje) {
+  const j = juntar({ situacao: dados }, hoje); if (!j) return [];
+  const linhas = linhasDoRelatorio(j), noRelatorio = new Set(j.debitos.filter(d => d.pa && d.pa.t === 'mes' && /^simples/.test(semAcento(d.sigla))).map(d => d.pa.k));
+  const depois = ((s && s.das) || []).filter(m => !noRelatorio.has(m) && prazoPgdas(m) >= j.emitido);
+  if (depois.length) linhas.unshift({ chave: 'das', orgao: 'Simples Nacional', descricao: 'Simples Nacional ref. ' + mesesPorAno(depois), valor: null, marcada: true, dica: 'Venceu depois do relatório: o valor está no PGDAS.', detalhe: '' });
+  return linhas;
+}
+
 /** As que vão sozinhas: as marcadas (o caso sem nenhuma linha as recebe pelo Trazer pra lista). */
 export const linhasMarcadas = s => linhasDoCaso(s).filter(l => l.marcada);
 
@@ -197,6 +224,20 @@ const linkDoPdf = (s, rotulo, empresa) => (s.pdf ? '<a class="rg-link" href="' +
   + (empresa ? ' aria-label="' + esc('Abrir o relatório de situação fiscal de ' + empresa + ' (PDF)') + '"' : '') + '>' + esc(rotulo) + '</a>' : '');
 const oQueDiz = s => s.pendencias.map(p => p.orgao + ', ' + partesDoTitulo(p.titulo).titulo + partesDoTitulo(p.titulo).sistema).join(' · ');
 const doDas = s => 'DAS em aberto: ' + mesesPorAno(s.das);
+
+const TITULO_SEM_VALOR = 'O relatório não diz o valor do processo fiscal nem o da inscrição na dívida ativa';
+// quanto está em aberto: o botão que abre os débitos, um por um. Sem a leitura do PDF, o traço (nunca zero)
+function celulaDoValor(s) {
+  const v = s.valor;
+  if (!v) return '<td class="num rg-sem"><span class="rg-nada" title="' + (s.pdf ? 'O sistema ainda não leu os valores deste relatório' : 'Sem o PDF do relatório no Drive') + '">—</span></td>';
+  const notas = [];
+  if (v.emAberto && v.semValor) notas.push('<span title="' + TITULO_SEM_VALOR + '">+ ' + esc(itensSemValor(v.semValor)) + '</span>');
+  if (v.antigo) notas.push(esc('no relatório de ' + dataBR(v.em).slice(0, 5)));
+  if (v.sobras || !v.inteiro) notas.push('<span title="Uma parte do relatório o sistema não reconheceu">confira no PDF</span>');
+  const rotulo = v.emAberto ? reais(v.emAberto) : v.semValor ? itensSemValor(v.semValor) : 'nada vencido';
+  return '<td class="num" data-rotulo="Em aberto"><button type="button" class="rg-valor' + (v.emAberto ? '' : ' sem') + '" data-ver-debitos="' + esc(s.empresa.id) + '" title="' + esc(v.emAberto ? 'Em aberto na Receita Federal em ' + dataBR(v.em) + ', com multa e juros: ver débito por débito' : 'Ver o que o relatório diz') + '" aria-label="' + esc(rotulo + ' em aberto, ' + s.empresa.nome + ': ver débito por débito') + '">' + esc(rotulo) + '</button>'
+    + (notas.length ? '<small class="rg-nota-linha">' + notas.join('; ') + '</small>' : '') + '</td>';
+}
 
 /** O que a Receita mostra hoje, na linha de um caso: as pendências do relatório, o DAS em aberto, ou "sem pendências". */
 export function chipsDaReceita(s) {
@@ -224,6 +265,7 @@ export function linhaSemCaso(s, rotuloDaSituacao = () => '') {
     + (s.antes ? '<br><button type="button" class="rg-antes" data-ver-caso="' + esc(s.antes.id) + '">' + esc('já teve caso: ' + rotuloDaSituacao(s.antes.status) + (s.antes.campanha ? ' (' + s.antes.campanha + ')' : '')) + '</button>' : '') + '</td>'
     + '<td>' + (s.urgente ? chip('u', 'urgente', porque) : '') + (s.pendencias.length ? '<span title="' + esc(oQueDiz(s)) + '">' + esc(maiuscula(resumoDasPendencias(s))) + '</span>' : s.lida ? 'Sem pendências no relatório' : '—')
     + (notas.length ? '<small class="rg-nota-linha">' + esc(maiuscula(notas.join('; '))) + '</small>' : '') + '</td>'
+    + celulaDoValor(s)
     + (s.das.length ? '<td data-rotulo="DAS em aberto"><span class="rg-das">' + esc(plural(s.das.length, 'mês', 'meses')) + '</span><small class="rg-nota-linha">' + esc(mesesPorAno(s.das)) + '</small></td>'
       : '<td class="rg-sem"><span class="rg-nada">—</span></td>')
     + (s.pdf || dia ? '<td class="rg-rel" data-rotulo="Relatório">' + (s.pdf ? linkDoPdf(s, (dia ? dia.slice(0, 5) : 'PDF') + ' (PDF)', e.nome) : esc(dia.slice(0, 5))) + '</td>'
@@ -238,11 +280,12 @@ export function faixaDaFicha(s, semLinhas = false) {
   if (!s || (!s.lida && !s.das.length)) return '';
   const partes = [];
   if (s.lida) partes.push(s.pendencias.length ? plural(s.pendencias.length, 'pendência', 'pendências') + ' (' + oQueDiz(s) + ')' : 'sem pendências');
+  if (s.valor) partes.push(fraseDoValor(s.valor));
   if (s.das.length) partes.push(doDas(s));
   const onde = s.empresa && s.empresa.id ? '<a class="rg-link" href="integracao-receita.html?empresa=' + encodeURIComponent(s.empresa.id) + '">Ver em Integrações › Receita</a>' : '';
   return '<div class="rg-rec-txt"><b>' + esc('Na Receita' + (s.em ? ', pelo relatório de ' + dataBR(s.em) : '') + ':') + '</b> ' + esc(partes.join('. ')) + '.'
     + (s.velho ? ' ' + esc('O relatório tem mais de ' + DIAS_DO_RELATORIO + ' dias.') : '') + (s.naoLido ? ' ' + esc('O relatório mais novo a ponte não conseguiu ler: abra o PDF.') : '') + '</div>'
-    + '<div class="rg-rec-acoes">' + linkDoPdf(s, 'Abrir o relatório (PDF)') + onde
+    + '<div class="rg-rec-acoes">' + (s.valor ? '<button type="button" class="rg-valor" data-ver-debitos="' + esc(s.empresa.id) + '">Ver débito por débito</button>' : '') + linkDoPdf(s, 'Abrir o relatório (PDF)') + onde
     + (semLinhas && linhasMarcadas(s).length ? '<button type="button" class="rg-add" id="fiTrazer">+ trazer pra lista de débitos</button>' : '') + '</div>';
 }
 
@@ -260,6 +303,8 @@ export function escolhaDasLinhas(s) {
 // A leitura
 // ---------------------------------------------------------------------
 const REGRAS_DO_VIGIA = ['receita_pendencia', 'receita_pendencia_dp', 'receita_das_nao_pago'];
+const DIAS_DOS_VALORES = 100;   // os últimos três relatórios: o mais novo é o que vale
+const COLS_DEBITOS = 'cliente_id, relatorio_em, situacao, em_aberto, vencidos, parcelas, a_vencer, sem_valor, sobras, inteiro';
 const COLS_RECEITA = 'cliente_id, pendencias, situacao_fiscal_em, situacao_fiscal_pdf_em, situacao_fiscal_pdf_url, pgdas_em, pagamentos_ate';
 
 /** O que a Receita mostra das empresas de hoje da carteira e das dos casos (`extras`, os ids das que já saíram dela):
@@ -267,17 +312,26 @@ const COLS_RECEITA = 'cliente_id, pendencias, situacao_fiscal_em, situacao_fisca
 export async function carregarSituacoes(supabase, hoje, extras = []) {
   const empresas = await carregarCarteira(supabase, hoje);
   const ids = [...new Set([...empresas.map(e => e.id), ...extras.filter(Boolean)])];
-  const [receitas, pgdas, avisos] = await Promise.all([
+  const [receitas, pgdas, avisos, debitos] = await Promise.all([
     lerPorClientes(supabase, 'receita_empresas', COLS_RECEITA, ids, ['cliente_id']),
     lerPorClientes(supabase, 'receita_pgdas', 'cliente_id, competencia, transmitida_em, das_pago', ids, ['cliente_id', 'competencia'], q => q.eq('das_pago', false)),
     lerPorClientes(supabase, 'vigia_achados', 'id, cliente_id, regra, titulo, gravidade', ids, ['id'], q => q.eq('situacao', 'aberto').in('regra', REGRAS_DO_VIGIA)),
+    lerPorClientes(supabase, 'receita_debitos', COLS_DEBITOS, ids, ['cliente_id', 'relatorio_em'], q => q.gte('relatorio_em', somaDias(hoje, -DIAS_DOS_VALORES))),
   ]);
   // as guias pagas, com as partes (a guia de vários meses diz cada um), só de quem a Receita mostra com DAS sem pagar
   const devem = comDasSemPagar(pgdas);
   const guias = devem.length ? await lerPorClientes(supabase, 'receita_pagamentos', 'cliente_id, numero_documento, tipo_codigo, periodo_apuracao, vencimento, referencia, partes',
     devem, ['cliente_id', 'numero_documento'], q => q.eq('tipo_codigo', '9')) : [];
-  const juntar = linhas => { const m = new Map(); for (const l of linhas) { if (!m.has(l.cliente_id)) m.set(l.cliente_id, []); m.get(l.cliente_id).push(l); } return m; };
-  const rec = new Map(receitas.map(r => [r.cliente_id, r])), pg = juntar(pgdas), gu = juntar(guias), av = juntar(avisos), emp = new Map(empresas.map(e => [e.id, e]));
-  const por = new Map(ids.map(id => [id, situacaoDaEmpresa({ empresa: emp.get(id) || { id, nome: '' }, receita: rec.get(id) || null, pgdas: pg.get(id) || [], guias: gu.get(id) || [], avisos: av.get(id) || [] }, hoje)]));
+  const juntaPor = linhas => { const m = new Map(); for (const l of linhas) { if (!m.has(l.cliente_id)) m.set(l.cliente_id, []); m.get(l.cliente_id).push(l); } return m; };
+  const rec = new Map(receitas.map(r => [r.cliente_id, r])), pg = juntaPor(pgdas), gu = juntaPor(guias), av = juntaPor(avisos), de = juntaPor(debitos), emp = new Map(empresas.map(e => [e.id, e]));
+  const por = new Map(ids.map(id => [id, situacaoDaEmpresa({ empresa: emp.get(id) || { id, nome: '' }, receita: rec.get(id) || null, pgdas: pg.get(id) || [], guias: gu.get(id) || [], avisos: av.get(id) || [], debitos: de.get(id) || [] }, hoje)]));
   return { carteira: empresas.map(e => por.get(e.id)), por };
+}
+
+/** A leitura inteira do relatório mais novo de uma empresa: { em, dados }, ou null sem nenhuma. A leitura que falha rejeita. */
+export async function carregarDebitos(supabase, clienteId) {
+  const { data, error } = await supabase.from('receita_debitos').select('relatorio_em, dados').eq('cliente_id', clienteId).eq('situacao', 'ok').order('relatorio_em', { ascending: false }).limit(1);
+  if (error) throw error;
+  const l = (data || [])[0];
+  return l && l.dados ? { em: dia10(l.relatorio_em), dados: l.dados } : null;
 }

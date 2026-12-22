@@ -8,6 +8,8 @@
 // Puro e sem import nenhum: a tela (Fiscal › Regularizações, por assets/js/situacao-janela.js) entrega as linhas do PDF,
 // que não saem do navegador. O que a leitura não reconhece vai em `sobras` e em `outras`, nunca some calado (a regra 2f).
 // Os sócios, os CPFs e o endereço do relatório não entram no que é devolvido.
+// A função debitos-receita lê com ele, todo mês, o relatório que a ponte guarda no Drive: ela importa este arquivo num commit
+// fixado. Mudou aqui? Troque o commit no index.ts dela e reimplante (tests/debitos-receita.test.mjs avisa).
 // Testes: tests/situacao-pdf.test.mjs (relatórios inventados, no formato dos de verdade).
 // =====================================================================
 
