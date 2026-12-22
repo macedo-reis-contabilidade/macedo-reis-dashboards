@@ -60,6 +60,8 @@ console.log('O que a lei exige em cada regime:');
     && exigencia('dirbi', LP) === 'condicional');
   chk('o quando por regime e o de todos', /dezembro/.test(quandoNo('efd_contrib', LP)) && /sem faturamento/.test(quandoNo('pgdas', SN))
     && quandoNo('pgdas', LP) === quandoNo('pgdas', SN) && /não entrega/.test(quandoNo('ecf', SN)));
+  // IN RFB 1.115/2010, art. 1º, IV, e § 3º (22/12/2026: faltavam a holding de imóveis e a dispensa sem operação)
+  chk('a DIMOB: a holding de imóveis também, e no ano sem operação ninguém entrega', REGIMES.every(rg => /imóvel próprio ou dos sócios/.test(quandoNo('dimob_lplr', rg)) && /sem operação, não entrega/.test(quandoNo('dimob_lplr', rg))), quandoNo('dimob_lplr', LP));
 }
 
 console.log('As multas, pela lei:');

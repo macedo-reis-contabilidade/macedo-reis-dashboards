@@ -197,7 +197,8 @@ export const OBRIGACOES = {
   dimob: {
     sigla: 'DIMOB', periodicidade: 'anual',
     exige: { SN: 'condicional', LP: 'condicional', LR: 'condicional' },
-    quando: 'Constrói, incorpora ou loteia imóvel pra venda, intermedeia compra, venda ou aluguel, administra aluguel ou subloca.',
+    // IN RFB 1.115/2010, art. 1º, I a IV, e § 3º (sem operação no ano, não apresenta)
+    quando: 'Constrói, incorpora ou loteia imóvel pra venda, intermedeia compra, venda ou aluguel, administra aluguel, subloca, ou foi aberta pra construir, administrar, alugar ou vender imóvel próprio ou dos sócios (a holding de imóveis). No ano sem operação, não entrega.',
     prazo: 'Último dia útil de fevereiro do ano seguinte.',
     multa: { tipo: 'fixa_mes', valor: { SN: 500, LP: 500, LR: 1500 } },
     base: 'IN RFB 1.115/2010; MP 2.158-35/2001, art. 57, I',
