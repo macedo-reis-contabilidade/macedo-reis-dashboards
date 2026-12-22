@@ -1786,10 +1786,10 @@ export function criarFerramentas({ banco, contexto = {}, usuario = {}, hoje, ago
   const ehMatriz = c => String((c && c.documento) || '').replace(/\D/g, '').slice(8, 12) === '0001';
   // a empresa da campanha pelo nome: só empresa (PJ); das parecidas, a da carteira (sem nenhuma, as ativas); da mesma
   // empresa (a raiz do CNPJ), a matriz — a opção é da empresa; ainda várias, as que começam com o nome, e a de nome exato.
-  // Senão, a lista pra escolher (o "Mercado Muller" que o Samuel pediu em 30/10/2026: o de nome exato estava fora da carteira).
-  // O nome se compara sem o que vem entre parênteses e sem o LTDA, ME, EPP… do fim ("Móveis Raupp" é o nome de uma empresa,
-  // MOVEIS RAUPP LTDA, e a fantasia de outra: as duas batem, e a lista mostra as duas); na lista, a empresa com filiais
-  // aparece pela matriz, e a que já está na campanha vem marcada
+  // Senão, a lista pra escolher (num pedido do Samuel, em 30/10/2026, a de nome exato estava fora da carteira).
+  // O nome se compara sem o que vem entre parênteses e sem o LTDA, ME, EPP… do fim (o nome de uma empresa pode
+  // ser a fantasia de outra: as duas batem, e a lista mostra as duas); na lista, a empresa com filiais aparece pela matriz, e
+  // a que já está na campanha vem marcada
   const semForma = s => normalizarBusca(s).replace(/\([^)]*\)/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim()
     .replace(/(?:\s+(?:ltda|limitada|me|epp|eireli|mei|ss|sa|s a))+$/, '').replace(/\s+/g, '');
   async function acharParaCampanha(termo) {

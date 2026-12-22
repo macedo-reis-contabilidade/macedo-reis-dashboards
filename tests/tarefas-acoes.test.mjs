@@ -500,9 +500,20 @@ console.log('Resolver no cartão do vigia, a terceira leva:');
   chk('a tarefa do mês: fiscal, recorrente, com a obrigação, a competência, a descrição e o prazo no dia da obrigação',
     t.setor === 'fiscal' && t.titulo === 'PGDAS' && t.cliente_id === 'k1' && t.responsavel === 'Thalia' && t.prazo === '2026-10-20' && t.status === 'pendente' && t.prioridade === 'media'
     && t.origem === 'recorrente' && t.obrigacao_id === 'om' && t.competencia === '2026-10' && t.competencia_fiscal === '09/2026' && t.descricao === 'Competência 09/2026 · Gerada pelo módulo Obrigações', JSON.stringify(t));
-  chk('o prazo: o dia do vínculo vale; no sábado ou domingo, a segunda; o dia 31 em fevereiro, o último dia',
-    tarefaDaObrigacao(mensal, { cliente_id: 'k1', dia_prazo_override: 17 }, 2026, 10).prazo === '2026-10-19' && tarefaDaObrigacao(mensal, { cliente_id: 'k1', dia_prazo_override: 31 }, 2026, 2).prazo === '2026-03-02'
+  chk('o prazo: o dia do vínculo vale; no sábado ou domingo, a segunda; o dia 31 em fevereiro, o último dia — sábado, a sexta: não passa pro mês seguinte',
+    tarefaDaObrigacao(mensal, { cliente_id: 'k1', dia_prazo_override: 17 }, 2026, 10).prazo === '2026-10-19' && tarefaDaObrigacao(mensal, { cliente_id: 'k1', dia_prazo_override: 31 }, 2026, 2).prazo === '2026-02-27'
     && tarefaDaObrigacao({ ...mensal, dia_prazo: 31 }, { cliente_id: 'k1' }, 2026, 4).prazo === '2026-04-30' && tarefaDaObrigacao(mensal, { cliente_id: 'k1' }, 2026, 10).responsavel === null);
+  const ecf = { ...mensal, id: 'oe', nome: 'ECF', dia_prazo: 31, meses_vencimento: [7], competencia_formato: 'AAAA' };
+  chk('o prazo do fim do mês que cai no fim de semana fica no mês: a ECF de 31/07/2027 (sábado) vai pra sexta, 30/07; o dia 30 de janeiro (sábado), pra 29/01; o 30 de maio (domingo), pra segunda, 31/05',
+    tarefaDaObrigacao(ecf, { cliente_id: 'k1' }, 2027, 7).prazo === '2027-07-30' && tarefaDaObrigacao({ ...mensal, dia_prazo: 30 }, { cliente_id: 'k1' }, 2027, 1).prazo === '2027-01-29'
+    && tarefaDaObrigacao({ ...mensal, dia_prazo: 30 }, { cliente_id: 'k1' }, 2027, 5).prazo === '2027-05-31');
+  chk('em dez anos de meses e com qualquer dia, o prazo é sempre um dia de semana do próprio mês', (() => {
+    for (let a = 2026; a < 2036; a++) for (let m = 1; m <= 12; m++) for (let d = 1; d <= 31; d++) {
+      const p = tarefaDaObrigacao({ ...mensal, dia_prazo: d }, { cliente_id: 'k1' }, a, m).prazo, dow = new Date(p + 'T12:00:00').getDay();
+      if (p.slice(0, 7) !== a + '-' + String(m).padStart(2, '0') || dow === 0 || dow === 6) return false;
+    }
+    return true;
+  })());
   const db = { obrigacoes_fiscais: [mensal, { id: 'oa', nome: 'DEFIS', dia_prazo: 31, meses_vencimento: [3], competencia_formato: 'AAAA', competencia_offset_meses: 1, ativo: true },
       { id: 'ox', nome: 'Velha', dia_prazo: 10, meses_vencimento: [10], ativo: false }],
     cliente_obrigacoes: [{ id: 'v1', cliente_id: 'k1', obrigacao_id: 'om', responsavel: 'Thalia', dia_prazo_override: 15, ativo: true },

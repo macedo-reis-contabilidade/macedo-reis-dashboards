@@ -700,7 +700,7 @@ export async function obrigacoesParaVincular(sb, clienteId) {
 // que já teve vínculo e foi desligada volta a valer (como a chave da tela). As tarefas saem na geração do mês, na tela
 // (ou, na tela Obrigações fiscais, já no vincular: a do mês escolhido). Desde 20/10/2026 é a regra do vincular nas três
 // telas — o cartão do vigia, Obrigações fiscais e a ficha da empresa —: antes, o vínculo desligado aparecia na tela como
-// "já vinculado" (caso da Pizzaria Arsenal), e na ficha a escolha dele derrubava o lote inteiro (a chave única).
+// "já vinculado", e na ficha a escolha dele derrubava o lote inteiro (a chave única).
 // dia: o dia do prazo do vínculo (1 a 31; null = o da obrigação) — sem passar, o novo nasce com o da obrigação e o
 // religado fica com o que tinha
 // → { feitos: [{ id, obrigacao_id, novo, antes }], jaTinha: [obrigacao_id], erro }
@@ -767,12 +767,22 @@ export async function desfazerVinculoObrigacoes(sb, clienteId, feitos) {
 // ---- a tarefa da obrigação de um vínculo num mês (20/10/2026) ----
 // A mesma montagem do "Gerar rotinas do mês", do "Gerar a deste mês" e do vincular da tela Obrigações fiscais — e do
 // cartão do vigia ("sem a tarefa do mês", "religar"). O prazo é o dia do vínculo (ou o da obrigação) naquele mês, no
-// próximo dia útil (sábado e domingo; feriado, não — como a tela sempre fez); a competência fiscal, pelo deslocamento da
-// obrigação ("09/2026", ou o ano, nas anuais)
+// próximo dia útil (sábado e domingo; feriado, não — como a tela sempre fez) do mesmo mês: o que passaria pro mês
+// seguinte volta pro último dia de semana dele (22/12/2026: a ECF vence no último dia útil de julho, e 31/07/2027 é um
+// sábado — a tarefa sairia pra 02/08, já fora do prazo); a competência fiscal, pelo deslocamento da obrigação
+// ("09/2026", ou o ano, nas anuais)
 const pad2 = n => String(n).padStart(2, '0');
 const ultimoDiaDoMes = (a, m) => new Date(a, m, 0).getDate();
 const ymdLocal = d => d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
-const proximoDiaUtil = d => { const x = new Date(d); while (x.getDay() === 0 || x.getDay() === 6) x.setDate(x.getDate() + 1); return x; };
+const ehFimDeSemana = d => d.getDay() === 0 || d.getDay() === 6;
+const diaUtilNoMes = d => {
+  const x = new Date(d);
+  while (ehFimDeSemana(x)) x.setDate(x.getDate() + 1);
+  if (x.getMonth() === d.getMonth()) return x;
+  x.setTime(d.getTime());
+  while (ehFimDeSemana(x)) x.setDate(x.getDate() - 1);
+  return x;
+};
 export function competenciaFiscal(r, anoOcc, M) {
   if (r.competencia_formato === 'AAAA') return String(anoOcc - (r.competencia_offset_meses || 0));
   let m = M - (r.competencia_offset_meses || 0), a = anoOcc;
@@ -781,7 +791,7 @@ export function competenciaFiscal(r, anoOcc, M) {
 }
 export function tarefaDaObrigacao(r, v, anoOcc, M) {
   const dia = Math.min(v.dia_prazo_override || r.dia_prazo, ultimoDiaDoMes(anoOcc, M));
-  const prazoD = proximoDiaUtil(new Date(anoOcc, M - 1, dia));
+  const prazoD = diaUtilNoMes(new Date(anoOcc, M - 1, dia));
   const cf = competenciaFiscal(r, anoOcc, M);
   return {
     setor: 'fiscal', titulo: r.nome, cliente_id: v.cliente_id,
