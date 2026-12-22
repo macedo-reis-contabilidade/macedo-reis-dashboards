@@ -140,3 +140,9 @@ export function textosDaFase(f) {
   const titulo = j.tipo === 'cancelamento' ? 'O que fazer até ' + ateExtenso : 'A recomendação do sistema';
   return { fase: f.fase, sub, legenda, nota, titulo, ateExtenso };
 }
+
+// ---------- a entrada no Simples Nacional pra valer em 1º de janeiro de um ano ----------
+// De 01 a 30/09 do ano anterior (LC 123, art. 16, na redação da LC 214) · pra 2027, e só pra ele, até 15/10/2026 (Res. CGSN
+// 194/2026). Uma fonte só pro Comparativo tributário: a tela, o assistente e a apresentação pro cliente.
+export const ultimoDiaDaEntrada = ano => (Number(ano) === 2027 ? RT_PRAZO.simples.split('/').reverse().join('-') : (Number(ano) - 1) + '-09-30');
+export const janelaDaEntrada = ano => { const f = ultimoDiaDaEntrada(ano); return '01' + (f.slice(5, 7) === '09' ? '' : '/09') + ' a ' + fmtData(f); };

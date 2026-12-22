@@ -317,7 +317,7 @@ def main():
         p.wait_for_selector('#resultado table.ct', timeout=3000)
         ok(celula(p, 'Simples Nacional', 1).startswith('R$ 63.360,00'), f'Simples: fator r de 31,6%, Anexo III, 3ª faixa ({celula(p, "Simples Nacional", 1)!r})')
         ok(celula(p, 'Lucro Presumido', 1).startswith('R$ 131.340,00'), f'Presumido dos 12 meses ({celula(p, "Lucro Presumido", 1)!r})')
-        ok('A janela de 2027 fechou em 30/09/2026' in p.inner_text('#resultado'), 'quem está no Presumido: a janela do Simples de 2027 fechou')
+        ok('A janela de 2027 fechou em 15/10/2026' in p.inner_text('#resultado'), 'quem está no Presumido: a janela do Simples de 2027 fechou')
         p.click('details.ct-det > summary')
         ok('31,6%' in p.inner_text('details.ct-det'), 'o fator r no detalhe')
 

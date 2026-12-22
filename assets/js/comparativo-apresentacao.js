@@ -22,7 +22,7 @@
 import { REGIMES, ROTULO_REGIME, LIMITE_SIMPLES } from './comparativo-motor.js';
 import { janelaDaReceita, rotuloComp, exclusaoObrigatoria } from './comparativo-dados.js';
 import { isoValida, fmtData } from './rescisao-datas.js';
-import { RT_PRAZO } from './rt-prazos.js';
+import { janelaDaEntrada, ultimoDiaDaEntrada } from './rt-prazos.js';
 import { primeiroNome, artigo } from './mei-planos.js';
 
 export const TITULO = 'Estudo tributário';
@@ -86,10 +86,6 @@ export function textosDosGrupos(ano, { ipi = false } = {}) {
   };
 }
 
-// ---------- a janela da entrada no Simples pra valer no ano ----------
-// de 01 a 30/09 do ano anterior; pra 2027, e só pra ele, até 15/10/2026 (a Res. CGSN 194/2026; a data é a de rt-prazos.js)
-const ultimoDiaDaEntrada = ano => (ano === 2027 ? RT_PRAZO.simples.split('/').reverse().join('-') : (ano - 1) + '-09-30');
-const janelaDaEntrada = ano => { const f = ultimoDiaDaEntrada(ano); return '01' + (f.slice(5, 7) === '09' ? '' : '/09') + ' a ' + fmtData(f); };
 
 // ---------- o que a empresa pode adotar no ano da decisão ----------
 // por que não dá pra adotar o regime no ano (null = dá). hoje: 'AAAA-MM-DD' (sem ele, as datas não contam)

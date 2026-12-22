@@ -13,6 +13,7 @@
 import { TIPOS, ROTULO_REGIME, ehObjetivo, rotuloDoTipo, PIS_CUM, COFINS_CUM, LC224_ALIQ_ZERO, LC224_MES_PISCOFINS } from './comparativo-motor.js';
 import { digitosCnae } from './dominio-relatorios.js';
 import { diaUtil, somaDias, fmtData } from './rescisao-datas.js';
+import { janelaDaEntrada, ultimoDiaDaEntrada } from './rt-prazos.js';
 
 const num = (v, def = 0) => { if (v == null || v === '') return def; const n = Number(v); return Number.isFinite(n) ? n : def; };
 const MES_CURTO = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
@@ -1148,7 +1149,8 @@ export function premissasParaTestar(entrada, origens, regimes = null) {
 }
 
 // ---------- os prazos da escolha ----------
-// hoje: 'AAAA-MM-DD' · ano: o ano da decisão. Entrada no Simples: 1º a 30/09 do ano anterior, com cancelamento até 30/11
+// hoje: 'AAAA-MM-DD' · ano: o ano da decisão. Entrada no Simples: 1º a 30/09 do ano anterior (pra 2027,
+// até 15/10/2026, a Res. CGSN 194/2026: as datas são as de rt-prazos.js)
 // (LC 123, art. 16, na redação da LC 214; Res. CGSN 140, art. 6º, na redação da Res. CGSN 190/2026). Saída por opção:
 // a qualquer tempo, com efeitos em 1º de janeiro do ano seguinte (Res. CGSN 140, art. 81, I, na redação da Res. 190,
 // em vigor desde 01/01/2027; até 2026 a comunicação de dezembro já valia pra janeiro seguinte e a de janeiro, pro
@@ -1207,9 +1209,9 @@ export function prazosDaEscolha(hoje, regimeAtual, ano = 2027, situacao = null, 
       : { titulo: 'Sair do Simples', texto: 'A exclusão por opção comunicada agora vale a partir de 01/01 do ano seguinte (Res. CGSN 140, art. 81, I, na redação da Res. CGSN 190/2026).' });
     if (comSimples) out.push({ titulo: 'IBS/CBS por fora, sem sair do Simples', texto: 'Janelas em março (efeito em julho) e setembro (efeito em janeiro), na ficha da Reforma Tributária.' });
   } else if ((regimeAtual === 'presumido' || regimeAtual === 'real') && comSimples) {
-    out.push(antes((ano - 1) + '-09-30')
-      ? { titulo: 'Entrar no Simples em ' + ano, texto: 'A opção vai de 01 a 30/09/' + (ano - 1) + ', no Portal do Simples (LC 123, art. 16, na redação da LC 214).' + impedida }
-      : { titulo: 'Entrar no Simples', texto: 'A janela de ' + ano + ' fechou em 30/09/' + (ano - 1) + '. A próxima é de 01 a 30/09/' + ano + ', pra ' + (ano + 1) + '.' + impedida });
+    out.push(antes(ultimoDiaDaEntrada(ano))
+      ? { titulo: 'Entrar no Simples em ' + ano, texto: 'A opção vai de ' + janelaDaEntrada(ano) + ', no Portal do Simples (LC 123, art. 16, na redação da LC 214).' + impedida }
+      : { titulo: 'Entrar no Simples', texto: 'A janela de ' + ano + ' fechou em ' + fmtData(ultimoDiaDaEntrada(ano)) + '. A próxima é de ' + janelaDaEntrada(ano + 1) + ', pra ' + (ano + 1) + '.' + impedida });
   }
   if (regimeAtual !== 'mei') out.push({ titulo: 'Presumido ou Real em ' + ano, texto: 'A escolha se faz no primeiro pagamento do IRPJ de ' + ano + ': no Presumido e no Real trimestral, a quota do 1º trimestre, que vence no fim de abril (Lei 9.430, art. 26, §1º); no Real anual, a estimativa de janeiro, que vence no fim de fevereiro (Lei 9.430, art. 3º, parágrafo único).'
     + (comSimples ? '' : ' A escolha vale pro ano inteiro: não dá pra trocar no meio de ' + ano + ' (Lei 9.718, art. 13, §1º; Lei 9.430, art. 3º).') });

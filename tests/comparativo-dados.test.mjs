@@ -102,9 +102,9 @@ console.log('=== prazos da escolha ===');
 const p1 = prazosDaEscolha('2026-11-01', 'simples', 2027);
 ok('Simples em 01/11/2026: sair até 31/12/2026', /31\/12\/2026/.test(p1[0].texto) && /2028/.test(p1[0].texto));
 const p2 = prazosDaEscolha('2026-11-01', 'presumido', 2027);
-ok('Presumido em 01/11/2026: a janela do Simples de 2027 fechou', /fechou em 30\/09\/2026/.test(p2[0].texto) && /2028/.test(p2[0].texto));
+ok('Presumido em 01/11/2026: a janela do Simples de 2027 fechou', /fechou em 15\/10\/2026/.test(p2[0].texto) && /2028/.test(p2[0].texto));
 const p3 = prazosDaEscolha('2026-08-15', 'presumido', 2027);
-ok('Presumido em agosto: a janela de setembro ainda vem', /01 a 30\/09\/2026/.test(p3[0].texto));
+ok('Presumido em agosto: a janela que abre em setembro ainda vem', /01\/09 a 15\/10\/2026/.test(p3[0].texto));
 ok('sempre diz como escolher entre Presumido e Real', p2.some(p => /Presumido ou Real/.test(p.titulo)));
 console.log('=== a exclusão obrigatória (o limite) ===');
 ok('o último dia útil: janeiro de 2027 é dia 29 (o 30 e o 31 caem no fim de semana)', ultimoDiaUtil(2027, 1) === '2027-01-29', ultimoDiaUtil(2027, 1));
@@ -340,10 +340,13 @@ console.log('=== qual comparativo: a sugestão do sistema (11/11/2026) ===');
   ok('Presumido × Real: sem o prazo de entrar no Simples, e a escolha que vale pro ano inteiro', pG.length === 1 && pG[0].titulo === 'Presumido ou Real em 2027'
     && /A escolha vale pro ano inteiro: não dá pra trocar no meio de 2027 \(Lei 9\.718, art\. 13, §1º; Lei 9\.430, art\. 3º\)\.$/.test(pG[0].texto), pG);
   const pT = prazosDaEscolha('2026-11-11', 'presumido', 2027, null, { objetivo: 'todos' });
-  ok('com o Simples: a janela de entrada (a de 2027 fechou em 30/09/2026) e o Presumido ou Real sem a frase do ano inteiro', pT.length === 2 && pT[0].titulo === 'Entrar no Simples' && /A janela de 2027 fechou em 30\/09\/2026/.test(pT[0].texto)
+  ok('com o Simples: a janela de entrada (a de 2027 fechou em 15/10/2026, a Res. CGSN 194/2026) e o Presumido ou Real sem a frase do ano inteiro', pT.length === 2 && pT[0].titulo === 'Entrar no Simples' && /^A janela de 2027 fechou em 15\/10\/2026\. A próxima é de 01 a 30\/09\/2027, pra 2028\.$/.test(pT[0].texto)
     && !/vale pro ano inteiro/.test(pT[1].texto), pT);
   ok('com o Simples vedado: antes, tirar os impedimentos', /Antes, a empresa precisa tirar os impedimentos do cadastro\.$/.test(prazosDaEscolha('2026-11-11', 'presumido', 2027, null, { objetivo: 'todos', vedado: true })[0].texto)
     && /Antes, a empresa precisa tirar os impedimentos do cadastro\.$/.test(prazosDaEscolha('2026-08-11', 'real', 2027, null, { vedado: true })[0].texto));
+  ok('até 15/10/2026, a de 2027 ainda aberta; nos outros anos, de 01 a 30/09', /^A opção vai de 01\/09 a 15\/10\/2026, /.test(prazosDaEscolha('2026-10-15', 'real', 2027)[0].texto)
+    && prazosDaEscolha('2026-10-16', 'real', 2027)[0].titulo === 'Entrar no Simples' && /^A opção vai de 01 a 30\/09\/2027, /.test(prazosDaEscolha('2027-09-30', 'real', 2028)[0].texto)
+    && /^A janela de 2028 fechou em 30\/09\/2027\. A próxima é de 01 a 30\/09\/2028, pra 2029\.$/.test(prazosDaEscolha('2027-10-01', 'real', 2028)[0].texto));
   ok('sem as opções, como antes (com o Simples)', prazosDaEscolha('2026-11-11', 'presumido', 2027).length === 2);
   const pS = prazosDaEscolha('2026-11-11', 'simples', 2027, null, { objetivo: 'presumido_real' });
   ok('a do Simples que compara só o Presumido com o Real: o prazo de sair fica, o do IBS/CBS por fora sai', pS.some(x => x.titulo === 'Sair do Simples em 2027') && !pS.some(x => /IBS\/CBS por fora/.test(x.titulo)) && pS.some(x => x.titulo === 'Presumido ou Real em 2027'));
