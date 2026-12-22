@@ -29,7 +29,7 @@ import { reais } from './mei-planos.js';
 // ---------- 1. a apresentação: o mapa e a documentação ----------
 // as cores do mapa (as do desenho de 14/12/2026): o fundo do mapa e os pontinhos, o azul-marinho do título e dos
 // traços, o verde do ✓, as árvores, a borda da estrada e a sombra no chão
-const MAPA = {
+export const MAPA = {
   fundo: '#EEF4FA', ponto: '#DCE6F1', marinho: '#1E3554', bronze: '#8A6327', verde: '#2E8B57', folha1: '#A9CFB4',
   folha2: '#8FC09D', tronco: '#8A6327', borda: '#C6D5E5', sombra: '#D3DFEC', piso: '#F2F6FA', tela: '#4A6084',
   grama: '#CFE3D4', porta: '#DCE3EC', fechada: '#7D8B9C'
@@ -39,13 +39,13 @@ const ALFINETE = 'M0 40 C-10 24 -18 16 -18 2 A18 18 0 1 1 18 2 C18 16 10 24 0 40
 
 // os traços: o contorno azul-marinho, de 3 px e redondo, como no desenho
 function linha(ctx, lw = 3, cor = MAPA.marinho) { ctx.strokeStyle = cor; ctx.lineWidth = lw; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; }
-function ret(ctx, x, y, w, h, r, fill, lw = 3, cor = MAPA.marinho) {
+export function ret(ctx, x, y, w, h, r, fill, lw = 3, cor = MAPA.marinho) {
   if (r) caixa(ctx, x, y, w, h, Math.min(r, w / 2, h / 2));
   else { ctx.beginPath(); ctx.rect(x, y, w, h); }
   if (fill) { ctx.fillStyle = fill; ctx.fill(); }
   if (lw) { linha(ctx, lw, cor); ctx.stroke(); }
 }
-function circ(ctx, cx, cy, r, fill, lw = 0, cor = MAPA.marinho) {
+export function circ(ctx, cx, cy, r, fill, lw = 0, cor = MAPA.marinho) {
   ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
   if (fill) { ctx.fillStyle = fill; ctx.fill(); }
   if (lw) { linha(ctx, lw, cor); ctx.stroke(); }
@@ -55,7 +55,7 @@ function caminho(ctx, d, fill, lw = 3, cor = MAPA.marinho) {
   if (fill) { ctx.fillStyle = fill; ctx.fill(p); }
   if (lw) { linha(ctx, lw, cor); ctx.stroke(p); }
 }
-function traco(ctx, x1, y1, x2, y2, lw = 3, cor = MAPA.marinho) {
+export function traco(ctx, x1, y1, x2, y2, lw = 3, cor = MAPA.marinho) {
   linha(ctx, lw, cor); ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
 }
 function texto(ctx, t, x, y, peso, tam, cor, f, alinhar = 'center') {
@@ -68,10 +68,10 @@ function girar(ctx, graus, cx, cy, fn) {
   ctx.save(); ctx.translate(cx, cy); ctx.rotate(graus * Math.PI / 180); ctx.translate(-cx, -cy); fn(); ctx.restore();
 }
 // desenha no lugar e no tamanho (o desenho é feito em coordenadas próprias)
-function em(ctx, x, y, s, fn) { ctx.save(); ctx.translate(x, y); ctx.scale(s, s); fn(); ctx.restore(); }
+export function em(ctx, x, y, s, fn) { ctx.save(); ctx.translate(x, y); ctx.scale(s, s); fn(); ctx.restore(); }
 
 function sombra(ctx, cx, cy, rx) { ctx.beginPath(); ctx.ellipse(cx, cy, rx, 7, 0, 0, Math.PI * 2); ctx.fillStyle = MAPA.sombra; ctx.fill(); }
-function arvore(ctx, cx, cy, s = 1) {
+export function arvore(ctx, cx, cy, s = 1) {
   ret(ctx, cx - 3 * s, cy, 6 * s, 15 * s, 2 * s, MAPA.tronco, 0);
   circ(ctx, cx - 10 * s, cy - 2 * s, 12 * s, MAPA.folha2);
   circ(ctx, cx + 10 * s, cy - 2 * s, 12 * s, MAPA.folha2);
@@ -144,7 +144,7 @@ function caminhao(ctx) {
 }
 // a loja: a empresa (no começo, a de hoje; no fim, a do caminho feito). placa: 'ME', 'alfinete' (o endereço novo) ou
 // 'linhas'; festa: os confetes; fechada: a porta de enrolar descida (a extinção); visto: o ✓ verde; lapis: a alteração
-function loja(ctx, f, { placa = 'linhas', festa = false, fechada = false, visto: ok = false, lapis = false } = {}) {
+export function loja(ctx, f, { placa = 'linhas', festa = false, fechada = false, visto: ok = false, lapis = false } = {}) {
   sombra(ctx, 140, 186, 132);
   if (festa) {
     [[-6, 20, 10, 6, 25, COR.azul], [22, -8, 8, 8, -15, COR.champ], [52, 18, 10, 5, 40, MAPA.verde], [210, -6, 10, 6, -30, COR.azul],
