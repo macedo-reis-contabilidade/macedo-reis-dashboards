@@ -141,6 +141,14 @@ ok(linha(problemas, 'das').texto === 'Guias do Simples em aberto na consulta à 
 ok(linha(problemas, 'receita').texto.startsWith('2 pontos a regularizar') && problemas.avisos.some(a => a.includes('Débito inscrito')) && !JSON.stringify(problemas.situacao).includes('DCTFWeb'), 'as pendências: o número na imagem, os títulos só no aviso');
 ok(linha(problemas, 'cert:c9').texto === 'Certificado digital vencido em 01/12/2026' && linha(problemas, 'alv:b').texto === 'Alvará dos Bombeiros: vencido em 01/11/2026' && linha(problemas, 'alv:e').estado === 'andamento', 'o vencido e o encaminhado', problemas.situacao);
 ok(problemas.passos.map(x => x.texto).join(' | ') === 'Regularizar as guias do Simples em aberto | Regularizar os pontos do relatório da Receita Federal | Renovar o certificado digital | Renovar o alvará dos Bombeiros', 'os passos, na ordem', problemas.passos);
+// a regra do vigia: sem débito no relatório, o mês que venceu antes dele foi pago depois ou está num parcelamento
+const semAgosto = { pgdas: pgdas.map(x => (x.competencia === '2026-08' ? { ...x, das_pago: false } : x)), guias: guias.filter(g => g.numero_documento !== 'D2026-08') };
+const parcelado = conf({ dados: { ...dados, ...semAgosto, receita: { ...receita, pendencias: [{ orgao: 'Receita', titulo: 'Omissão de DCTFWeb' }] } } });
+ok(!linha(parcelado, 'das') && parcelado.avisos.some(a => a.startsWith('O DAS de agosto de 2026 aparece sem pagar na consulta, mas o relatório')) && !parcelado.passos.some(x => /guias/.test(x.texto)), 'o relatório sem débito: nem em aberto nem "pagas até", só o aviso', parcelado.avisos);
+const semRelatorio = conf({ dados: { ...dados, ...semAgosto, receita: { ...receita, situacao_fiscal_em: '2026-10-01' } } });
+ok(linha(semRelatorio, 'das').estado === 'atencao', 'sem relatório recente, conta como em aberto');
+const venceuDepois = conf({ dados: { ...dados, pgdas: pgdas.map(x => (x.competencia === '2026-10' ? { ...x, das_pago: false } : x)), guias: guias.filter(g => g.numero_documento !== 'D2026-10'), receita: { ...receita, situacao_fiscal_em: '2026-11-10', situacao_fiscal_pdf_em: '2026-11-10' } } });
+ok(linha(venceuDepois, 'das').texto === 'Guias do Simples em aberto na consulta à Receita: outubro de 2026', 'o que venceu depois do relatório conta sempre', linha(venceuDepois, 'das'));
 const velho = conf({ dados: { ...dados, receita: { ...receita, situacao_fiscal_em: '2026-10-01' } } });
 ok(!linha(velho, 'receita') && velho.avisos.some(a => a.includes('mais de 45 dias')), 'o relatório antigo não vale');
 const pdfNovo = conf({ dados: { ...dados, receita: { ...receita, situacao_fiscal_pdf_em: '2026-12-15' } } });
@@ -164,6 +172,12 @@ const falta = conf({ dados: { ...dados, mensal: mensal.filter(m => m.competencia
 ok(falta.periodo.texto === 'de janeiro a outubro de 2026' && falta.avisos.some(a => a === 'As vendas de novembro de 2026 não estão no sistema: o panorama vai até outubro de 2026.'), 'o mês que ainda não foi lido não conta como zero', falta.avisos);
 const zero = conf({ dados: { ...dados, mensal: mensal.map(m => (m.competencia === '2026-06' ? { ...m, receita_simples: 0, receita_bruta: 0 } : m)), pgdas: pgdas.filter(x => x.competencia !== '2026-06') } });
 ok(zero.avisos.some(a => a.startsWith('Nenhuma venda em junho de 2026')) && zero.vendas.meses.length === 11, 'o mês zerado no meio fica, com o aviso');
+const ate27 = conf({ dados: { ...dados, receita: { ...receita, pagamentos_ate: '2026-11-27' } } }), ate15 = conf({ dados: { ...dados, receita: { ...receita, pagamentos_ate: '2026-11-15' } } });
+ok(ate27.impostos.quando === 'de 01/01/2026 a 27/11/2026' && !ate27.avisos.some(a => a.startsWith('As guias pagas estão')) && ate15.avisos.some(a => a.startsWith('As guias pagas estão no sistema de 01/01/2025 a 15/11/2026')), 'as guias lidas até depois do dia 20: a imagem diz até que dia, sem aviso', [ate27.impostos.quando, ate27.avisos]);
+const dobrou = conf({ dados: { ...dados, pgdas: [], mensal: mensal.map(m => (m.competencia >= '2026-01' && m.receita_simples ? { ...m, receita_simples: m.receita_simples * 2, receita_bruta: m.receita_bruta * 2, rbt12: doze(m.competencia) + mesesEntre('2026-01', somaMes(m.competencia, -1)).reduce((t, c) => t + (VENDA[c] || 0), 0) } : m)) } });
+ok(dobrou.vendas.comparacao && dobrou.vendas.comparacao.variacao > 0.5 && dobrou.avisos.some(a => /^As vendas subiram \d+% em relação ao ano anterior: confira/.test(a)), 'a variação de metade ou mais pede pra conferir', dobrou.avisos);
+const equipeGrande = conf({ dados: { ...dados, mensal: mensal.map(m => ({ ...m, salarios: 900000 })) } });
+ok(equipeGrande.equipe.fracao === null && equipeGrande.avisos.some(a => a.startsWith('A equipe custou mais que as vendas')), 'a equipe que passa das vendas: sem a comparação na imagem', equipeGrande.avisos);
 const difere = conf({ dados: { ...dados, pgdas: pgdas.map(x => (x.competencia === '2026-02' ? { ...x, receita_mes: x.receita_mes + 500 } : x)) } });
 ok(difere.avisos.some(a => a.includes('são diferentes em fevereiro de 2026')), 'a declaração diferente da venda');
 const comFalha = conf({ dados: { ...dados, guias: [], receita: null, falhas: ['guias', 'receita'] } });

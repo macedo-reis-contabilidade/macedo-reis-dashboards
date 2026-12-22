@@ -20,6 +20,7 @@ import { primeiroNome, artigo } from './mei-planos.js';
 export const TITULO = 'Panorama da empresa';
 export const LIMITE_SIMPLES = 4800000;      // LC 123/2006, art. 3º, II: a receita bruta do ano-calendário
 export const PERTO_DO_LIMITE = 0.8;
+const VARIACAO_GRANDE = 0.5;               // metade a mais ou a menos que no ano anterior: confira antes de mostrar
 export const DIAS_PERTO = 60;               // o certificado ou o alvará que vence até aqui é assunto da reunião
 const QUASE_IGUAL = 0.01;                   // até 1% de diferença, "praticamente igual"
 const IGUAL_NA_CONTA = 1;                   // R$ 1,00: a apuração e a declaração batem
@@ -327,12 +328,18 @@ function situacaoDe({ dados, hoje, regime, uf, de, avisos }) {
     }
     // só o mês com o vencimento antes do último dia de guias lido: o DAS pago na véspera da consulta ainda aparece sem pagar
     const vencidos = c => !!lidas && prazoPgdas(c) < lidas;
-    const abertos = mesesSemPagamento(pg, dados.guias).filter(c => c <= uf && vencidos(c));
-    const pagos = entregues.filter(c => vencidos(c) && !abertos.includes(c));
+    const semPagar = mesesSemPagamento(pg, dados.guias).filter(c => c <= uf && vencidos(c));
+    // o DAS que foi pra parcelamento também aparece sem pagar: o mês que venceu antes do relatório de situação fiscal só
+    // conta quando o relatório traz débito (a regra do vigia, a parte `das` da vigia_regras_receita: mudou lá, mude aqui)
+    const em = r ? dia10(r.situacao_fiscal_em) : null, recente = !!em && diasEntre(em, hoje) <= DIAS_DO_RELATORIO;
+    const comDebito = !!r && Array.isArray(r.pendencias) && r.pendencias.some(p => /débito/i.test(texto(p && p.titulo)));
+    const abertos = semPagar.filter(c => !recente || comDebito || prazoPgdas(c) >= em);
+    const pagos = entregues.filter(c => vencidos(c) && !semPagar.includes(c));
+    if (semPagar.length > abertos.length) avisos.push(`O DAS de ${listaDeMeses(semPagar.filter(c => !abertos.includes(c)))} aparece sem pagar na consulta, mas o relatório de situação fiscal não traz débito: foi pago depois ou está num parcelamento. Não vai nas imagens.`);
     if (abertos.length) {
       por('das', 'atencao', `Guias do Simples em aberto na consulta à Receita: ${listaDeMeses(abertos)}`, { quando: 'O quanto antes', texto: 'Regularizar as guias do Simples em aberto' });
       avisos.push(`A Receita mostra o DAS sem pagar de ${listaDeMeses(abertos)}: confira se não está num parcelamento antes de deixar a linha na imagem.`);
-    } else if (pagos.length) por('das', 'ok', `Guias do Simples pagas até ${mesExtenso(pagos[pagos.length - 1])}`);
+    } else if (pagos.length && !semPagar.length) por('das', 'ok', `Guias do Simples pagas até ${mesExtenso(pagos[pagos.length - 1])}`);
   }
   if (r && Array.isArray(r.pendencias)) {
     const em = dia10(r.situacao_fiscal_em), pdf = dia10(r.situacao_fiscal_pdf_em), n = r.pendencias.length;
@@ -421,6 +428,7 @@ export function panorama({ empresa = '', regime = null, hoje, dados = {}, period
     if (completo && somaAntes > 0) {
       const f = total / somaAntes - 1;
       comparacao = { antes: somaAntes, variacao: f, texto: textoDaVariacao(f, ref), ref: ref.curta };
+      if (Math.abs(f) >= VARIACAO_GRANDE) avisos.push(`As vendas ${f > 0 ? 'subiram' : 'caíram'} ${porcento(Math.abs(f), 0)} em relação ao ano anterior: confira se todas as notas dos dois anos estão no sistema antes de mostrar.`);
       meses = meses.map(m => ({ ...m, ant: antes.get(m.c) }));
     } else avisos.push('Sem as vendas dos mesmos meses do ano anterior no sistema: a comparação ficou de fora.');
     blocoVendas = { de, ate, total, media: total / conhecidos.length, melhor: { c: melhor.c, v: melhor.v }, meses, comparacao };
@@ -439,6 +447,7 @@ export function panorama({ empresa = '', regime = null, hoje, dados = {}, period
   const das = dasPorCompetencia(dados.guias);
   const cem = blocoVendas && !comFilial ? montarCem({ meses: daEscrita, porMes, vendas, das, regime: reg, avisos }) : null;
   const equipe = daEscrita.length ? montarEquipe({ meses: daEscrita, porMes, vendas, comFilial, comeco }) : null;
+  if (equipe && equipe.fracao > 1) { equipe.fracao = null; avisos.push('A equipe custou mais que as vendas do período: a imagem dela não compara as duas. Confira se as vendas estão todas no sistema.'); }
 
   // os impostos pagos: o que a Receita registrou no período, até o último dia lido
   let impostos = null;
@@ -458,7 +467,8 @@ export function panorama({ empresa = '', regime = null, hoje, dados = {}, period
       const inteiro = de === pDe && ate === fimDoPeriodo;
       impostos = { ...x, de, ate, inteiro, quando: inteiro ? noPeriodo(de.slice(0, 7), ate.slice(0, 7)) : `de ${fmtData(de)} a ${fmtData(ate)}`, aliquota,
         nota: 'O que foi pago à Receita Federal. O FGTS e os tributos do Estado e do Município não fazem parte desta lista.' };
-      if (!inteiro) avisos.push(`As guias pagas estão no sistema de ${fmtData(lidasDe)} a ${fmtData(lidasAte)}: a imagem dos impostos vai até onde foi lido.`);
+      // no fim do período, depois do dia 20 não vence mais nada do mês: a imagem já diz até que dia vai
+      if (de !== pDe || ate < per.ate + '-21') avisos.push(`As guias pagas estão no sistema de ${fmtData(lidasDe)} a ${fmtData(lidasAte)}: a imagem dos impostos vai até onde foi lido.`);
     }
   } else if (!falhas.includes('guias') && !falhas.includes('receita')) avisos.push('As guias pagas da empresa não foram lidas pelo sistema: a imagem dos impostos ficou de fora.');
 
