@@ -39,6 +39,13 @@ const sem = texto(htmlDaReceita({ empresa: { autorizacao: 'sem' }, pgdas: [], me
 chk('sem autorização: o que fazer', sem.includes('A Receita recusou a consulta') && sem.includes('Minhas Autorizações de Acesso'));
 const pend = texto(htmlDaReceita({ empresa: { pendencias: [{ orgao: 'PGFN', titulo: 'Inscrição <x>' }], situacao_fiscal_em: '2026-10-05' } }));
 chk('uma pendência, com o órgão', pend.includes('1 pendência (relatório de 05/10/2026): PGFN, Inscrição &lt;x&gt;.'), pend);
+{
+  // o caminho pro caso de regularização (22/12/2026): só com pendência, e o endereço entra escapado
+  const E = { pendencias: [{ orgao: 'Receita', titulo: 'Débito' }], situacao_fiscal_em: '2026-10-05' }, r = '../fiscal-regularizacao.html?cliente=c1';
+  chk('com pendência, o link das Regularizações na empresa', htmlDaReceita({ empresa: E }, { regularizar: r }).includes(' <a href="' + r + '">Abrir nas Regularizações</a>'));
+  chk('sem pendência, ou sem o endereço, sem o link', !htmlDaReceita({ empresa: { ...E, pendencias: [] } }, { regularizar: r }).includes('Regularizações') && !htmlDaReceita({ empresa: E }).includes('Regularizações'));
+  chk('o endereço entra escapado', !htmlDaReceita({ empresa: E }, { regularizar: '"><img src=x>' }).includes('<img'));
+}
 chk('o dia em Brasília de um carimbo', diaEmBrasilia('2026-10-24T02:59:00Z') === '2026-10-23' && diaEmBrasilia(null) === null && diaEmBrasilia('x') === null);
 
 console.log('O PDF do relatório de situação fiscal no Drive (09/11/2026):');

@@ -632,7 +632,7 @@ export async function initIntegracao(cfg) {
     if (fora) { s.push(sec('Fora da consulta', '<p>' + esc(fora) + '</p>')); return s.join(''); }
     const r = p.receita;
     if (!r) { s.push(sec('Ainda não consultada', '<p>A ponte ainda não consultou esta empresa na Receita: ela entra na próxima rodada (de segunda a sexta às 8h30).</p>')); return s.join(''); }
-    s.push('<div class="ig-duas ig-igual">' + procuracaoHtml(r) + situacaoHtml(r) + '</div>');
+    s.push('<div class="ig-duas ig-igual">' + procuracaoHtml(r) + situacaoHtml(emp, r) + '</div>');
     if (emp.regime === 'Simples Nacional' || p.pgdas.length) s.push(pgdasHtml(r, p));
     s.push(caixaHtml(p));
     s.push('<div id="igGuias">' + guiasHtml(r, p) + '</div>');
@@ -655,7 +655,7 @@ export async function initIntegracao(cfg) {
       + (['vencida', 'sem', 'vencendo'].includes(pr.estado) ? '<p>' + esc(O_QUE_PEDIR) + '</p>' : '')
       + (quando ? '<div class="field-help">Conferida em ' + esc(dataBR(quando)) + '.</div>' : ''));
   }
-  function situacaoHtml(r) {
+  function situacaoHtml(emp, r) {
     const rel = oRelatorio(r);   // o link do PDF no Drive (HTML já escapado)
     let corpo;
     if (Array.isArray(r.pendencias)) {
@@ -663,7 +663,9 @@ export async function initIntegracao(cfg) {
       corpo = r.pendencias.length
         ? '<p class="ig-forte ig-erro">' + esc(plural(r.pendencias.length, 'pendência', 'pendências')) + '</p><ul>' + r.pendencias.map(x => '<li>' + esc((x && x.orgao) || 'Receita') + ': ' + esc(x && x.titulo) + '</li>').join('') + '</ul>'
         : '<p class="ig-forte ig-ok">Sem pendência na Receita e na PGFN.</p>';
-      return sec('Situação fiscal' + quando, corpo + (rel.depois ? '<p style="margin-top:10px;">' + rel.depois.trim() + '</p>' : ''));
+      return sec('Situação fiscal' + quando, corpo + (rel.depois ? '<p style="margin-top:10px;">' + rel.depois.trim() + '</p>' : '')
+        // o caso de regularização da empresa ou, sem caso, a janela que o abre com as pendências já na lista (22/12/2026)
+        + (r.pendencias.length ? '<p style="margin-top:12px;"><a class="btn btn-ghost btn-sm" href="fiscal-regularizacao.html?cliente=' + encodeURIComponent(emp.id) + '">Abrir nas Regularizações</a></p>' : ''));
     }
     return sec('Situação fiscal', rel.naoLido ? '<p>' + rel.depois.trim() + '</p>' : '<p>A situação fiscal desta empresa ainda não foi consultada: a consulta roda no dia 5 de cada mês.</p>');
   }

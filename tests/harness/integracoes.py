@@ -390,6 +390,7 @@ def main(fotos=False):
         ok('2 pendências' in t and 'PGFN: Inscrição em Dívida Ativa' in t and 'relatório de 05/11/2026' in t, 'a situação fiscal, com as pendências')
         lk = p.locator('#igPerfil a', has_text='Abrir o relatório (PDF)')
         ok(lk.count() == 1 and lk.get_attribute('href') == 'https://drive.google.com/file/d/ARQteste00001/view' and lk.get_attribute('target') == '_blank' and 'noopener' in (lk.get_attribute('rel') or ''), 'o PDF do relatório no Drive, numa aba nova')
+        ok(p.get_attribute('#igPerfil a:text-is("Abrir nas Regularizações")', 'href') == 'fiscal-regularizacao.html?cliente=k1', 'com pendência, o caminho pras Regularizações já na empresa')
         pg = p.evaluate("() => { const s = [...document.querySelectorAll('#igPerfil .ig-sec')].find(x => x.querySelector('h3').textContent.startsWith('PGDAS')); return [...s.querySelectorAll('tbody tr')].map(tr => tr.innerText.replace(/\\s+/g, ' ').trim()); }")
         ok(len(pg) == 4 and pg[0].startswith('09/2026 transmitida em 18/10/2026 sem pagar na consulta pago em 12/11/2026: R$ 1.250,40 R$ 84.211,50 R$ 912.000,00'), f'o mês com o DAS sem pagar na consulta e a guia paga depois ({pg[0]})')
         ok(pg[1].startswith('08/2026 transmitida em 15/09/2026 pago pago em 21/09/2026: R$ 1.180,00') and pg[2].startswith('07/2026 sem declaração na Receita') and pg[3].startswith('06/2026 transmitida em 15/07/2026 sem pagamento'),

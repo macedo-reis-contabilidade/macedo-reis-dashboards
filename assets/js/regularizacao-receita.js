@@ -253,7 +253,7 @@ export function escolhaDasLinhas(s) {
   return linhas.map((l, i) => '<label class="rg-escolha"><input type="checkbox" data-linha="' + i + '"' + (l.marcada ? ' checked' : '') + '>'
     + '<span><b>' + esc(l.orgao) + '</b> · ' + esc(l.descricao) + (l.dica ? '<small>' + esc(l.dica) + '</small>' : '') + '</span></label>').join('')
     + '<p class="rg-escolha-nota">' + (s.em ? esc('Do relatório de situação fiscal de ' + dataBR(s.em)) + (s.das.length ? ' e da consulta do PGDAS' : '') : 'Da consulta do PGDAS') + '. '
-    + (s.pdf ? linkDoPdf(s, 'Abrir o relatório (PDF)') + ' ' : '') + 'O valor de cada linha entra “a apurar”.</p>';
+    + 'O valor de cada linha entra “a apurar”.' + (s.pdf ? ' ' + linkDoPdf(s, 'Abrir o relatório (PDF)') : '') + '</p>';
 }
 
 // ---------------------------------------------------------------------

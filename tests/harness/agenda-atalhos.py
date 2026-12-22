@@ -22,7 +22,7 @@ Confere:
      do certificado com o "Abrir a ficha da empresa" (no certificado, ele acompanha a troca da empresa no seletor);
   7. as Tarefas do Fiscal: a janela da tarefa também tem o "Ir para";
   8. no celular, a Agenda com os atalhos não rola de lado;
- 10. a ficha da empresa: o "Abrir em" abre as telas dela, por setor, cada uma já na empresa (as 15 de TELAS_NA_EMPRESA);
+ 10. a ficha da empresa: o "Abrir em" abre as telas dela, por setor, cada uma já na empresa (as 16 de TELAS_NA_EMPRESA);
      as setas andam, o Esc fecha com o foco de volta no botão, o clique fora fecha; pelo teclado, o foco vai pra primeira;
 e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
@@ -371,8 +371,8 @@ def main():
           caixa: (() => { const r = document.getElementById('aeMenu').getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right), window.innerWidth]; })() })""")
         ok(m['aberto'] and m['exp'] == 'true', 'o clique abre')
         ok(m['grupos'] == ['Comercial e financeiro', 'Fiscal', 'Integrações', 'Contábil', 'Departamento pessoal', 'Societário'], f'as telas por setor ({m["grupos"]})')
-        ok(len(m['links']) == 15 and all((f'?cliente={PAD}' in h or f'?empresa={PAD}' in h) for _, h in m['links']),
-           f'as 15 telas, cada uma já na empresa ({m["links"][:3]}…)')
+        ok(len(m['links']) == 16 and all((f'?cliente={PAD}' in h or f'?empresa={PAD}' in h) for _, h in m['links']),
+           f'as 16 telas, cada uma já na empresa ({m["links"][:3]}…)')
         ok(m['links'][:2] == [['Carteira de clientes', f'comercial-carteira.html?cliente={PAD}'], ['Boletos', f'financeiro-boletos.html?empresa={PAD}']]
            and ['Obrigações fiscais', f'fiscal-obrigacoes.html?cliente={PAD}'] in m['links'], f'os nomes e os endereços ({m["links"][:3]})')
         ok(m['caixa'][0] >= 0 and m['caixa'][1] <= m['caixa'][2], f'o menu cabe na tela ({m["caixa"]})')

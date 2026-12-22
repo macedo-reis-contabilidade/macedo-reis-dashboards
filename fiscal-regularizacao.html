@@ -74,6 +74,7 @@
     .rg-mini.n { background:var(--fill-2); color:var(--text-muted); }
     .rg-aviso { margin:-10px 0 16px; font-size:13px; color:var(--warn); }
     .rg-dica { margin:0 0 16px; max-width:880px; font-size:13px; line-height:1.5; color:var(--text-muted); }
+    #rgTabReceita { margin-bottom:44px; }   /* no fim da lista, o balão do assistente não cobre o último Abrir caso */
     #rgTabReceita tbody tr { cursor:default; }
     #rgTabReceita td { vertical-align:top; line-height:1.45; }
     #rgTabReceita .rg-acao { text-align:right; white-space:nowrap; vertical-align:middle; }
@@ -184,7 +185,7 @@
       <div class="rg-rec" id="fiReceita" hidden></div>
 
       <div class="rg-sec">Débitos levantados</div>
-      <table class="rg-ed"><thead><tr><th style="width:110px">Órgão</th><th>Descrição / referências</th><th style="width:110px">Valor (R$)</th><th style="width:110px" title="O que se paga agora pra começar: a entrada do parcelamento, ou o valor todo se for à vista. Soma na entrada prevista da apresentação">Entrada (R$)</th><th style="width:230px">Condição de parcelamento</th><th style="width:110px">Andamento</th><th style="width:48px" title="Faz parte do MESMO parcelamento do débito de cima: valor e condição ficam na linha de cima e saem mesclados na apresentação">↳ Junto</th><th style="width:44px" title="Linha que não soma no total — ex.: consolidação, outra forma de quitar itens já listados">Ñ soma</th><th style="width:72px"></th></tr></thead><tbody id="fiDebitos"></tbody></table>
+      <table class="rg-ed"><thead><tr><th style="width:134px">Órgão</th><th>Descrição / referências</th><th style="width:110px">Valor (R$)</th><th style="width:110px" title="O que se paga agora pra começar: a entrada do parcelamento, ou o valor todo se for à vista. Soma na entrada prevista da apresentação">Entrada (R$)</th><th style="width:206px">Condição de parcelamento</th><th style="width:110px">Andamento</th><th style="width:48px" title="Faz parte do MESMO parcelamento do débito de cima: valor e condição ficam na linha de cima e saem mesclados na apresentação">↳ Junto</th><th style="width:44px" title="Linha que não soma no total — ex.: consolidação, outra forma de quitar itens já listados">Ñ soma</th><th style="width:72px"></th></tr></thead><tbody id="fiDebitos"></tbody></table>
       <div class="rg-tot-srv" id="fiTotEnt"></div>
       <button class="rg-add" id="fiAddDeb">+ adicionar débito</button>
 
@@ -282,12 +283,14 @@
     const daReceita = id => (situacoes && situacoes.por.get(id)) || null;
     const semCaso = () => (situacoes && casosLidos ? rec.semCasoAberto(situacoes.carteira, casos) : null);   // null: ainda não dá pra dizer
     const emAndamento = c => c.status !== 'regularizado' && c.status !== 'sem_acordo';
+    const SEM_ACORDO = ['levantamento', 'apresentado', 'aprovado_cliente'];   // ainda sem o parcelamento feito: o prazo vale
 
     // a leitura que falha (19/12/2026): fica o que estava, com o aviso no lugar do "Nenhum caso neste filtro"
     let leituraFalhou = false;
     const tentarDeNovo = async () => {
       if (leituraFalhou || !casosLidos) await load();
       if (receitaFalhou) await lerReceita(casos.map(c => c.cliente_id));
+      await abrirDoEndereco();
     };
     ouvirTentar($('rgVazio'), tentarDeNovo);
     window.addEventListener('online', () => { if (leituraFalhou || receitaFalhou) tentarDeNovo(); });
@@ -329,13 +332,15 @@
       const base = filtroCampanha === 'todas' ? casos : casos.filter(c => (c.campanha || 'Sem campanha') === filtroCampanha);
       const totD = base.reduce((a, c) => a + (+c.total_debitos || 0), 0);
       const totE = base.reduce((a, c) => a + (+c.entrada_prevista || 0), 0);
-      const prazoMin = base.map(c => c.prazo_final).filter(Boolean).sort()[0];
-      const dias = prazoMin ? Math.ceil((new Date(prazoMin) - new Date(hoje)) / 864e5) : null;
+      // o prazo só conta enquanto há caso sem acordo: depois do parcelamento, ele foi cumprido (22/12/2026: a campanha de
+      // outubro, toda resolvida, seguia com "-53 dias até o prazo")
+      const prazoMin = base.filter(c => SEM_ACORDO.includes(c.status || 'levantamento')).map(c => c.prazo_final).filter(Boolean).sort()[0];
+      const dias = prazoMin ? Math.round((new Date(prazoMin) - new Date(hoje)) / 864e5) : null;
       $('rgResumo').innerHTML =
         '<div class="rg-kpi"><span class="n">' + base.length + '</span><span class="l">' + (filtroCampanha === 'todas' ? 'clientes em regularização' : 'clientes na campanha') + '</span></div>' +
         '<div class="rg-kpi"><span class="n">' + brl(totD) + '</span><span class="l">débitos levantados</span></div>' +
         '<div class="rg-kpi"><span class="n">' + brl(totE) + '</span><span class="l">entradas previstas</span></div>' +
-        (dias != null ? '<div class="rg-kpi alerta"><span class="n">' + dias + ' dias</span><span class="l">até o prazo (' + fmtData(prazoMin) + ')</span></div>' : '');
+        (dias != null ? '<div class="rg-kpi alerta"><span class="n">' + (dias === 0 ? 'Hoje' : Math.abs(dias) + (Math.abs(dias) === 1 ? ' dia' : ' dias')) + '</span><span class="l">' + (dias > 0 ? 'até o prazo' : dias < 0 ? 'depois do prazo' : 'é o prazo') + ' (' + fmtData(prazoMin) + ')</span></div>' : '');
       const cont = { levantamento:0, apresentado:0, aprovado_cliente:0, parcelado:0, regularizado:0 };
       base.forEach(c => { if (cont[c.status] != null) cont[c.status]++; });
       $('fLev').textContent = cont.levantamento; $('fApr').textContent = cont.apresentado; $('fAcl').textContent = cont.aprovado_cliente;
@@ -750,7 +755,7 @@
       const campanha = $('nvCampanha').value.trim() || 'Regularização';
       const linhas = nvLinhas.filter((l, i) => { const cx = $('nvReceita').querySelector('[data-linha="' + i + '"]'); return !!(cx && cx.checked); });
       const { data, error } = await semRejeitar(supabase.from('regularizacoes').insert({
-        cliente_id: cid, campanha,
+        cliente_id: cid, campanha, status: 'levantamento',
         data_base: $('nvBase').value || null, prazo_final: $('nvPrazo').value || null
       }).select('id').single());
       if (error) { $('nvCriar').disabled = false; $('nvMsg').textContent = 'Não consegui criar o caso: ' + erroEmPortugues(error) + '. Tente de novo.'; return; }
@@ -771,20 +776,25 @@
     };
 
     // ---------- o link de fora: ?cliente=<id> (22/12/2026, a regra 2d) ----------
-    // o caso em andamento da empresa; sem ele, ela na lista da Receita; sem nada lá, o último caso dela
+    // o caso em andamento da empresa; sem ele, ela na lista da Receita; sem nada lá, o último caso dela. Uma vez só, depois
+    // da primeira leitura que deu certo (o Tentar de novo volta aqui)
+    let enderecoVisto = false;
     async function abrirDoEndereco() {
       const id = new URLSearchParams(location.search).get('cliente');
-      if (!id || !casosLidos) return;
+      if (enderecoVisto || !id || !casosLidos) return;
       const dela = casos.filter(c => c.cliente_id === id).sort((a, b) => String(b.atualizado_em || '').localeCompare(String(a.atualizado_em || '')));
       const abrir = c => { if (filtroCampanha !== 'todas') { filtroCampanha = c.campanha || 'Sem campanha'; $('selCampanha').value = filtroCampanha; } render(); abrirFicha(c.id); };
       const aberto = dela.find(emAndamento);
-      if (aberto) { abrir(aberto); return; }
+      if (aberto) { enderecoVisto = true; abrir(aberto); return; }
       if (receitaNoAr) await receitaNoAr;
+      if (receitaFalhou) { verNoFunil('receita'); return; }   // o aviso, com o Tentar de novo: sem a Receita, não dá pra dizer
+      enderecoVisto = true;
       const s = (semCaso() || []).find(x => x.empresa.id === id);
       if (s) { $('searchInput').value = s.empresa.nome; busca = s.empresa.nome.toLowerCase(); verNoFunil('receita'); return; }
       if (dela.length) { abrir(dela[0]); return; }
-      const nome = daReceita(id) && daReceita(id).empresa.nome;
-      avisar((nome || 'Esta empresa') + ' não tem caso aqui' + (receitaFalhou ? ', e não consegui ler agora o que a Receita mostra dela.' : ' nem pendência na Receita. Pra abrir um caso, use o + Novo caso.'));
+      const r = daReceita(id);
+      avisar(((r && r.empresa.nome) || 'Esta empresa') + ' não tem caso aqui, e ' + (r && r.lida ? 'o relatório da Receita' + (r.em ? ' de ' + fmtData(r.em) : '') + ' não mostra pendência dela.' : 'a ponte não leu o relatório da Receita dela.')
+        + ' Pra abrir um caso, use o + Novo caso.');
     }
 
     load().then(abrirDoEndereco);

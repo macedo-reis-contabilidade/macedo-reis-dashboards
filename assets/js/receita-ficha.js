@@ -42,8 +42,9 @@ export function oRelatorio(e) {
   return { depois: ' ' + a(!dia || dia === lidas ? 'Abrir o relatório (PDF)' : 'Abrir o relatório de ' + dataBR(dia) + ' (PDF)') };
 }
 
-/** O HTML da seção (já escapado), ou '' quando a ponte ainda não consultou a empresa. */
-export function htmlDaReceita(d) {
+/** O HTML da seção (já escapado), ou '' quando a ponte ainda não consultou a empresa. O regularizar é o endereço das
+    Regularizações já na empresa: com pendência, o link vem depois do relatório (22/12/2026). */
+export function htmlDaReceita(d, { regularizar } = {}) {
   if (!temDado(d)) return '';
   const e = d.empresa || {};
   const linhas = [];
@@ -67,7 +68,8 @@ export function htmlDaReceita(d) {
     const quando = e.situacao_fiscal_em ? ' (relatório de ' + esc(dataBR(e.situacao_fiscal_em)) + ')' : '';
     if (!e.pendencias.length) linha('Situação fiscal', 'Sem pendência na Receita e na PGFN' + quando + '.' + rel.depois);
     else linha('Situação fiscal', e.pendencias.length + (e.pendencias.length === 1 ? ' pendência' : ' pendências') + quando + ': '
-      + e.pendencias.map(p => esc((p && p.orgao) || 'Receita') + ', ' + esc(p && p.titulo)).join(' · ') + '.' + rel.depois, VERMELHO);
+      + e.pendencias.map(p => esc((p && p.orgao) || 'Receita') + ', ' + esc(p && p.titulo)).join(' · ') + '.' + rel.depois
+      + (regularizar ? ' <a href="' + esc(regularizar) + '">Abrir nas Regularizações</a>' : ''), VERMELHO);
   } else if (rel.naoLido) {
     linha('Situação fiscal', rel.depois.trim());
   }

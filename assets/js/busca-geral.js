@@ -74,7 +74,7 @@ export const PALAVRAS = {
   'fiscal-reforma.html': 'ibs cbs opcao por fora',
   'fiscal-comparativo.html': 'simples presumido real regime',
   'fiscal-analisador.html': 'cclasstrib classtrib credito ncm',
-  'fiscal-regularizacao.html': 'parcelamento debitos divida',
+  'fiscal-regularizacao.html': 'parcelamento debitos divida pendencias',
   'fiscal-obrigacoes.html': 'pgdas dctf efd guias',
   'fiscal-destda.html': 'difal icms st',
   'fiscal-nfse-tomadas.html': 'nfse nota servico',

@@ -73,6 +73,7 @@ def main():
         ok(lk.count() == 1 and lk.get_attribute('href') == 'https://drive.google.com/file/d/ARQteste00001/view'
            and lk.get_attribute('target') == '_blank' and 'noopener' in (lk.get_attribute('rel') or ''),
            'o link do PDF do relatório de situação fiscal no Drive, numa aba nova')
+        ok(p.get_attribute('#receitaConteudo a:text-is("Abrir nas Regularizações")', 'href') == '../fiscal-regularizacao.html?cliente=c1', 'com pendência, o caminho pras Regularizações já na empresa')
         ok('em FISCAL › SITUAÇÃO FISCAL' in t, 'o rodapé diz onde o PDF fica no Drive')
         ok('09/2026: transmitido em 18/10/2026 · DAS não pago' in t and '08/2026: transmitido em 15/09/2026 · DAS pago' in t, 'o PGDAS de cada mês, o mais recente primeiro')
         ok('Receita bruta de 09/2026: R$ 84.211,50 · nos 12 meses anteriores: R$ 912.000,00' in t, 'o faturamento da declaração, em reais')

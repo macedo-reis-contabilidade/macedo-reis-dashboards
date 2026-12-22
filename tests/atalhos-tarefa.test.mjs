@@ -37,9 +37,18 @@ console.log('As obrigações fiscais (a tarefa do mês):');
   chk('as guias: a obrigação, a empresa e o mês da tarefa (o da Agenda), com a janela aberta',
     caminho(l, 'guias') === 'fiscal-obrigacoes.html?obrigacao=' + OBR + '&cliente=' + EMP + '&mes=2026-12&guias=1', caminho(l, 'guias'));
   l = atalhosDaTarefa(tarefa({ ...base, titulo: 'SITUAÇÃO FISCAL - FEDERAL' }));
-  chk('a situação fiscal federal leva à Receita da empresa', chaves(l) === 'receita,guias' && caminho(l, 'receita') === 'integracao-receita.html?empresa=' + EMP, l);
+  chk('a situação fiscal federal leva à Receita da empresa, às guias e, por último, às Regularizações (de onde se abre o caso)', chaves(l) === 'receita,guias,regularizacao'
+    && caminho(l, 'receita') === 'integracao-receita.html?empresa=' + EMP && caminho(l, 'regularizacao') === 'fiscal-regularizacao.html?cliente=' + EMP, l);
   l = atalhosDaTarefa(tarefa({ ...base, titulo: 'SITUAÇÃO FISCAL - ESTADUAL' }));
   chk('a estadual não (a ponte não lê): só as guias', chaves(l) === 'guias', chaves(l));
+  l = atalhosDaTarefa(tarefa({ ...base, titulo: 'EMISSÃO DA GUIA DE PARCELAMENTO - SIMPLES NACIONAL' }));
+  chk('a guia do parcelamento é a central da obrigação, não as Regularizações', chaves(l) === 'guias', chaves(l));
+  l = atalhosDaTarefa(tarefa({ titulo: 'ADESÃO DE PARCELAMENTOS', setor: 'fiscal' }));
+  chk('a adesão de parcelamentos: as Regularizações da empresa', chaves(l) === 'regularizacao' && caminho(l, 'regularizacao') === 'fiscal-regularizacao.html?cliente=' + EMP, l);
+  chk('a dívida ativa também; a autorregularização e o débito próprio da GIA, não',
+    chaves(atalhosDaTarefa(tarefa({ titulo: 'Ver a dívida ativa', setor: 'fiscal' }))) === 'regularizacao'
+    && !chaves(atalhosDaTarefa(tarefa({ titulo: 'Autorregularização do ICMS do Simples', setor: 'geral' }))).includes('regularizacao')
+    && !chaves(atalhosDaTarefa(tarefa({ ...base, titulo: 'GIA - DÉBITO PRÓPRIO, ICMS ST E CRÉDITOS' }))).includes('regularizacao'));
   l = atalhosDaTarefa(tarefa({ ...base, titulo: 'PGDAS' }));
   chk('o PGDAS também leva à Receita', chaves(l) === 'receita,guias', chaves(l));
   l = atalhosDaTarefa(tarefa({ ...base, titulo: 'EFD REINF - MENSAL' }));
@@ -223,7 +232,8 @@ console.log('As telas que abrem numa empresa (a busca geral):');
   const pelosTitulos = { 'comercial-carteira.html': 'Carteira', 'financeiro-boletos.html': 'boletos', 'fiscal-obrigacoes.html': 'obrigações fiscais',
     'societario-alvaras.html': 'alvará', 'societario-certificados.html': 'certificado', 'integracao-dominio.html': 'Domínio', 'integracao-receita.html': 'procuração',
     'contabil-controle.html': 'contabilidade', 'fiscal-nfse-tomadas.html': 'NFS-e tomadas', 'fiscal-nfse-prestadas.html': 'NFS-e prestadas',
-    'fiscal-comparativo.html': 'comparativo', 'dp-folha.html': 'frios', 'dp-decimo-terceiro.html': '13º salário', 'dp-ferias.html': 'férias', 'dp-jornada.html': 'escala' };
+    'fiscal-comparativo.html': 'comparativo', 'dp-folha.html': 'frios', 'dp-decimo-terceiro.html': '13º salário', 'dp-ferias.html': 'férias', 'dp-jornada.html': 'escala',
+    'fiscal-regularizacao.html': 'regularização' };
   chk('as mesmas telas', Object.keys(pelosTitulos).sort().join() === Object.keys(TELAS_NA_EMPRESA).sort().join(), Object.keys(TELAS_NA_EMPRESA));
   for (const [href, tit] of Object.entries(pelosTitulos)) {
     const a = atalhosDaTarefa(tarefa({ titulo: tit, setor: 'comercial' })).find(x => x.caminho.split('?')[0] === href);
@@ -234,7 +244,7 @@ console.log('As telas que abrem numa empresa (a busca geral):');
   chk('a tela que não abre numa empresa e o id que não é um id: nada', telaNaEmpresa('fator-r.html', EMP) === null && telaNaEmpresa('financeiro-boletos.html', 'x') === null && telaNaEmpresa('financeiro-boletos.html', null) === null);
   // o "Abrir em" da ficha: todas as telas, uma vez cada, por setor, com o nome e o endereço já na empresa
   const g = telasDaEmpresa(EMP), todas = g.flatMap(x => x.telas);
-  chk('o "Abrir em": as 15 telas, uma vez cada', todas.length === Object.keys(TELAS_NA_EMPRESA).length && new Set(todas.map(t => t.href.split('?')[0])).size === todas.length
+  chk('o "Abrir em": as 16 telas, uma vez cada', todas.length === Object.keys(TELAS_NA_EMPRESA).length && new Set(todas.map(t => t.href.split('?')[0])).size === todas.length
     && Object.keys(TELAS_NA_EMPRESA).every(h => todas.some(t => t.href === telaNaEmpresa(h, EMP))), todas.map(t => t.href));
   chk('o "Abrir em": por setor, com o nome do card (a Obrigações diz de quê)', g.map(x => x.grupo).join('|') === 'Comercial e financeiro|Fiscal|Integrações|Contábil|Departamento pessoal|Societário'
     && todas.every(t => t.nome && !t.nome.endsWith('.html')) && todas.some(t => t.nome === 'Obrigações fiscais') && todas.some(t => t.nome === 'Carteira de clientes'), g);

@@ -46,7 +46,7 @@ export const TELAS = {
   contabil: 'Contabilidade', destda: 'SEDIF/DeSTDA', nfseTomadas: 'NFS-e tomadas', nfsePrestadas: 'NFS-e prestadas',
   guias: 'Guias', obrigacoes: 'Obrigações', decimo: '13º salário', ferias: 'Férias', escala: 'Escala 6x1', folha: 'Recibos dos frios',
   convencoes: 'Convenções', comparativo: 'Comparativo', reforma: 'Reforma', fatorR: 'Fator R', irpf: 'IRPF', recorrentes: 'Recorrentes',
-  transicao: 'Transição', ficha: 'Ficha', mei: 'Pedido de MEI', drive: 'Drive',
+  transicao: 'Transição', ficha: 'Ficha', mei: 'Pedido de MEI', drive: 'Drive', regularizacao: 'Regularizações',
 };
 
 // as telas que abrem já numa empresa pelo endereço, com o nome do parâmetro de cada uma (a mesma das regras abaixo: o
@@ -57,6 +57,7 @@ export const TELAS_NA_EMPRESA = {
   'integracao-receita.html': 'empresa', 'contabil-controle.html': 'empresa', 'fiscal-nfse-tomadas.html': 'empresa',
   'fiscal-nfse-prestadas.html': 'empresa', 'fiscal-comparativo.html': 'cliente', 'dp-folha.html': 'cliente',
   'dp-decimo-terceiro.html': 'empresa', 'dp-ferias.html': 'empresa', 'dp-jornada.html': 'empresa',
+  'fiscal-regularizacao.html': 'cliente',
 };
 // o endereço de uma dessas telas já na empresa (null pra tela que não abre numa empresa, ou sem o id)
 export function telaNaEmpresa(href, id){
@@ -68,7 +69,7 @@ export function telaNaEmpresa(href, id){
 // (modulos.js), menos a Obrigações, que na ficha diz de quê; o endereço, já na empresa
 const GRUPOS_DA_EMPRESA = [
   ['Comercial e financeiro', ['comercial-carteira.html', 'financeiro-boletos.html']],
-  ['Fiscal', ['fiscal-obrigacoes.html', 'fiscal-nfse-tomadas.html', 'fiscal-nfse-prestadas.html', 'fiscal-comparativo.html']],
+  ['Fiscal', ['fiscal-obrigacoes.html', 'fiscal-nfse-tomadas.html', 'fiscal-nfse-prestadas.html', 'fiscal-regularizacao.html', 'fiscal-comparativo.html']],
   ['Integrações', ['integracao-receita.html', 'integracao-dominio.html']],
   ['Contábil', ['contabil-controle.html']],
   ['Departamento pessoal', ['dp-folha.html', 'dp-decimo-terceiro.html', 'dp-ferias.html', 'dp-jornada.html']],
@@ -114,6 +115,13 @@ const REGRAS = [
     titulo: n => (n ? 'Abrir ' + n + ' em Integrações › Receita' : 'Abrir Integrações › Receita') },
   { chave: 'receita', re: /\bprocuracao\b/, caminho: (t, c) => 'integracao-receita.html' + consulta({ empresa: c }),
     titulo: n => (n ? 'A procuração de ' + n + ' em Integrações › Receita' : 'Abrir Integrações › Receita') },
+  // a Regularização: o caso da empresa ou, sem caso, o que a Receita mostra dela (22/12/2026). A situação fiscal vai antes
+  // pra Integrações › Receita, que é onde o relatório mora; daqui se abre o caso (a guia do parcelamento é a central da obrigação)
+  { chave: 'regularizacao', forte: true, re: /\bregularizac(ao|oes)\b|\badesao (de|do|a|ao) parcelamentos?\b|\bparcelar\b|\bdividas? ativas?\b/,
+    caminho: (t, c) => 'fiscal-regularizacao.html' + consulta({ cliente: c }),
+    titulo: n => 'Abrir as Regularizações' + (n ? ' com ' + n : '') },
+  { chave: 'regularizacao', re: /situacao fiscal(?!\s*-?\s*(estadual|municipal))/, caminho: (t, c) => 'fiscal-regularizacao.html' + consulta({ cliente: c }),
+    titulo: n => (n ? 'As pendências de ' + n + ' nas Regularizações' : 'Abrir as Regularizações') },
   { chave: 'contabil', forte: true, re: /\bcontabilidades?\b/, caminho: (t, c) => 'contabil-controle.html' + consulta({ empresa: c }),
     titulo: n => 'Abrir ' + (n ? n + ' no ' : 'o ') + 'Controle das contabilidades' },
   // (o "extrato mensal da folha" é do DP, não da contabilidade)
@@ -193,7 +201,7 @@ const PAGINA_CHAVE = {
   'fiscal-obrigacoes.html': 'obrigacoes', 'dp-decimo-terceiro.html': 'decimo', 'dp-ferias.html': 'ferias', 'dp-jornada.html': 'escala', 'dp-folha.html': 'folha',
   'dp-convencoes.html': 'convencoes', 'fiscal-comparativo.html': 'comparativo', 'fiscal-reforma.html': 'reforma', 'fator-r.html': 'fatorR', 'irpf.html': 'irpf',
   'comercial-precificacao.html': 'precificacao', 'comercial-transicao.html': 'transicao', 'comercial-reunioes.html': 'reunioes',
-  'financeiro-faturaveis.html': 'faturaveis',
+  'financeiro-faturaveis.html': 'faturaveis', 'fiscal-regularizacao.html': 'regularizacao',
 };
 // as telas do sistema que um link da descrição pode abrir: as dos painéis e as que não ficam num painel
 const FORA_DOS_PAINEIS = { 'clientes/editar.html': 'Ficha', 'relatorios-vivos.html': 'Relatórios Vivos', 'integracao-receita.html': 'Receita',
