@@ -13,6 +13,7 @@ Confere:
   4. a leitura lenta não segura a lista: ela aparece antes, e a dica chega depois;
   5. com outro login (as vendas só os sócios leem), a Agenda não tem dica; e a leitura que falha deixa a Agenda como era;
   6. no celular, a lista com as dicas não rola de lado;
+  7. o grupo diz quantas empresas há nele e, com a mesma empresa duas vezes, quantas tarefas;
 e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -62,7 +63,7 @@ BANCO = {
     'cobrancas_mensais': [{'id': 'b1', 'cliente_id': 'c-alfa', 'competencia': '2026-11', 'vencimento': '2026-12-10', 'status': 'enviado'},
                           {'id': 'b2', 'cliente_id': 'c-beta', 'competencia': '2026-11', 'vencimento': '2026-12-15', 'status': 'enviado'}],
 }
-SEMEAR = """
+SEMEAR = lambda tarefas: """
 (() => {
   const EXTRA = %s, BANCO = %s;
   let db;
@@ -73,7 +74,7 @@ SEMEAR = """
     for (const [t, ls] of Object.entries(BANCO)) v[t] = ls.map(l => ({ ...l }));
   } });
 })();
-""" % (json.dumps(TAREFAS, ensure_ascii=False), json.dumps(BANCO, ensure_ascii=False))
+""" % (json.dumps(tarefas, ensure_ascii=False), json.dumps(BANCO, ensure_ascii=False))
 
 GRUPO = """() => {
   const x = document.querySelector('[data-lote] [data-taskid="f1"]')?.closest('[data-lote]');
@@ -97,13 +98,13 @@ def main():
     erros = []
     with sync_playwright() as pw:
         b = pw.chromium.launch()
-        def nova(largura=1440, altura=1000, antes='', escala=1, tema=None):
+        def nova(largura=1440, altura=1000, antes='', escala=1, tema=None, tarefas=TAREFAS):
             p = b.new_page(device_scale_factor=escala)
             p.set_viewport_size({'width': largura, 'height': altura})
             p.clock.set_fixed_time(TERCA)
             p.add_init_script(TOUR)
             if tema: p.add_init_script(f"try {{ localStorage.setItem('mr_tema', '{tema}'); }} catch (e) {{}}")
-            p.add_init_script(SEMEAR)
+            p.add_init_script(SEMEAR(tarefas))
             if antes: p.add_init_script(antes)
             p.on('pageerror', lambda e: erros.append(str(e)))
             return p
@@ -194,6 +195,12 @@ def main():
         ok(larg['doc'] <= larg['win'] and larg['chips'] <= larg['win'], f'sem rolar de lado ({larg})')
         if FOTOS: p.screenshot(path='.harness/fotos/agenda-faturar-celular.png')
         p.close()
+
+        print('7. Quantas empresas no grupo')
+        QUANTAS = "() => { const x = document.querySelector('[data-lote] [data-taskid=\"f1\"]').closest('[data-lote]'); return (x.querySelector('.ag-foco-l2') || x.querySelector('.ag-tag')).textContent.trim(); }"
+        for tarefas, quer in ((TAREFAS, '6 empresas'), (TAREFAS + [T('f7', '1 RECÁLCULO DE INSS', 'alfa')], '7 tarefas')):
+            p = nova(tarefas=tarefas); p.goto(base + 'agenda.html'); p.wait_for_selector('[data-taskid="f1"]', timeout=10000)
+            q = p.evaluate(QUANTAS); ok(q == quer, f'{len(tarefas)} tarefas de {len({x["cliente_id"] for x in tarefas})} empresas: {quer!r} ({q!r})'); p.close()
         b.close()
     srv.shutdown()
     ok(not erros, f'sem erro de JavaScript ({erros[:3]})')

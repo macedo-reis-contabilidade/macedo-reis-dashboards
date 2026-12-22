@@ -148,7 +148,7 @@ const PR = { objetivo: 'presumido_real', regimeAtual: 'presumido', atividades: [
     quase.economia.quaseEmpate && quase.resposta.frase.startsWith('de impostos em 2027: fica quase empatado com o ') && msgDe(quase).includes(', quase empatado com o '), JSON.stringify({ ec: quase.economia, f: quase.resposta.frase }));
 }
 
-console.log('=== 3. a empresa do Presumido com o Simples mais barato: a entrada pra 2027 fechou em 30/09 ===');
+console.log('=== 3. a empresa do Presumido com o Simples mais barato: a entrada pra 2027 fechou em 15/10 ===');
 const JANELA = { objetivo: 'todos', regimeAtual: 'presumido', atividades: [{ tipo: 'comercio', receita: 1000000 }], compras: 600000, folha: 100000, proLabore: 30000, lucroContabil: 200000 };
 {
   const sr = serieDe(1000000 / 12);
@@ -156,17 +156,20 @@ const JANELA = { objetivo: 'todos', regimeAtual: 'presumido', atividades: [{ tip
   const r = decisao(conta);
   const maisBarato = ['simples', 'presumido', 'real'].filter(g => r[g].disponivel).sort((x, y) => r[x].total - r[y].total)[0];
   verdade('pela conta, o Simples é o mais barato de 2027', maisBarato === 'simples');
-  verdade('mas a entrada fechou: o recomendado é o mais barato entre os outros dois', a.resposta.regime !== 'simples' && a.naoDa && a.naoDa.id === 'simples' && a.naoDa.porque === 'a entrada no Simples para 2027 fechou em 30/09/2026' &&
+  verdade('mas a entrada fechou: o recomendado é o mais barato entre os outros dois', a.resposta.regime !== 'simples' && a.naoDa && a.naoDa.id === 'simples' && a.naoDa.porque === 'a entrada no Simples para 2027 fechou em 15/10/2026' &&
     perto(a.naoDa.diferenca, a.resposta.total - r.simples.total, 0.01), JSON.stringify(a.naoDa));
   verdade('a linha do Simples diz por que não dá', a.linhas.find(l => l.id === 'simples').impede === a.naoDa.porque);
-  verdade('o ano a ano termina dizendo por que o Simples não dá', a.fraseDosAnos.endsWith(' Porém, a entrada no Simples para 2027 fechou em 30/09/2026.'), a.fraseDosAnos);
+  verdade('o ano a ano termina dizendo por que o Simples não dá', a.fraseDosAnos.endsWith(' Porém, a entrada no Simples para 2027 fechou em 15/10/2026.'), a.fraseDosAnos);
   verdade('o limite aparece (o Simples importa: é o mais barato que não dá)', a.limite && a.limite.modo === 'ano', a.limite && a.limite.frase);
   if (a.anos.find(x => x.ano === 2028).melhor === 'simples')
     verdade('com o Simples na frente também em 2028: a próxima janela, de 01 a 30/09/2027', a.passos.some(p => p.quando === 'De 01 a 30/09/2027' && p.titulo === 'A entrada no Simples para 2028'), JSON.stringify(a.passos.map(p => p.titulo)));
   // em setembro de 2026, a janela estava aberta
   const set = estudo(JANELA, { serie: sr, hoje: '2026-09-15' }).a;
   verdade('em 15/09/2026, a janela aberta: o Simples é o recomendado, com o prazo da entrada',
-    set.resposta.regime === 'simples' && !set.naoDa && set.passos[0].quando === 'De 01 a 30/09/2026' && set.passos[0].titulo === 'Pedir a entrada no Simples', JSON.stringify(set.passos[0]));
+    set.resposta.regime === 'simples' && !set.naoDa && set.passos[0].quando === 'De 01/09 a 15/10/2026' && set.passos[0].titulo === 'Pedir a entrada no Simples', JSON.stringify(set.passos[0]));
+  // a janela de 2027 foi até 15/10/2026 (Res. CGSN 194/2026): dizia que tinha fechado em 30/09
+  const [no15, no16] = ['2026-10-15', '2026-10-16'].map(hoje => estudo(JANELA, { serie: sr, hoje }).a);
+  verdade('em 15/10/2026 ainda dava, em 16/10 não', no15.resposta.regime === 'simples' && !no15.naoDa && no16.resposta.regime !== 'simples' && no16.naoDa.id === 'simples', JSON.stringify([no15.resposta.regime, no16.resposta.regime]));
 }
 
 console.log('=== 4. a empresa do Simples que sai mais barato no Real ===');

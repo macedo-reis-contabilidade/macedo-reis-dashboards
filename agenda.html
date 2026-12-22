@@ -1829,7 +1829,11 @@
       if (u.faturar) return { main: tituloSemEmpresa({ ...t, titulo: String(t.titulo || '').replace(/^faturar\s*:\s*/i, '') }) || 'Faturar', sub: empDe(t) };
       return { main: empDe(t) || 'Sem empresa', sub: '' };
     }
-    const quantasDoLote = (u, n) => (u.todas.every(t => ['tarefa', 'transicao'].includes(empresaNaTela(t, transicoes)?.de)) ? n + (n === 1 ? ' empresa' : ' empresas') : n + (n === 1 ? ' tarefa' : ' tarefas'));
+    // "7 empresas" só quando cada tarefa é de uma empresa; a mesma empresa duas vezes no grupo, "7 tarefas"
+    const quantasDoLote = (u, n) => {
+      const delas = u.todas.map(t => empresaNaTela(t, transicoes)).filter(e => e && ['tarefa', 'transicao'].includes(e.de)).map(e => e.id || e.nome);
+      return n + (delas.length === u.todas.length && new Set(delas).size === delas.length ? (n === 1 ? ' empresa' : ' empresas') : (n === 1 ? ' tarefa' : ' tarefas'));
+    };
 
     // ---- os atalhos da tarefa (21/12/2026, o pedido do Samuel: "pq não por exemplo eu acessar a carteira por aí? na tarefa
     // da agenda? é sobre o sistema ser inteligente e gerar atalhos pra gente"): as telas de que ela fala, já na empresa e no

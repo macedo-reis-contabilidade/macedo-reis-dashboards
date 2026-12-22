@@ -14,7 +14,7 @@
 //    limite de R$ 4,8 milhões por ano;
 // 5. os próximos passos, com os prazos.
 // O recomendado é o mais barato entre os regimes que a empresa pode adotar no ano da decisão. O mais barato da conta pode
-// não dar: a entrada no Simples pra 2027 fechou em 30/09/2026; a saída do Simples comunicada depois de 31/12 só vale pro ano
+// não dar: a entrada no Simples pra 2027 fechou em 15/10/2026; a saída do Simples comunicada depois de 31/12 só vale pro ano
 // seguinte; o faturamento que passa do limite; o cadastro que impede o Simples; a troca entre o Presumido e o Real depois
 // do primeiro pagamento do IRPJ do ano. Aí a imagem diz quanto ele sairia mais barato e por que não dá.
 // Nas imagens, o recomendado é o champanhe (a cor do "Recomendado pra você" dos planos do MEI) e os outros, o cinza-azulado.
@@ -22,6 +22,7 @@
 import { REGIMES, ROTULO_REGIME, LIMITE_SIMPLES } from './comparativo-motor.js';
 import { janelaDaReceita, rotuloComp, exclusaoObrigatoria } from './comparativo-dados.js';
 import { isoValida, fmtData } from './rescisao-datas.js';
+import { RT_PRAZO } from './rt-prazos.js';
 import { primeiroNome, artigo } from './mei-planos.js';
 
 export const TITULO = 'Estudo tributário';
@@ -85,6 +86,11 @@ export function textosDosGrupos(ano, { ipi = false } = {}) {
   };
 }
 
+// ---------- a janela da entrada no Simples pra valer no ano ----------
+// de 01 a 30/09 do ano anterior; pra 2027, e só pra ele, até 15/10/2026 (a Res. CGSN 194/2026; a data é a de rt-prazos.js)
+const ultimoDiaDaEntrada = ano => (ano === 2027 ? RT_PRAZO.simples.split('/').reverse().join('-') : (ano - 1) + '-09-30');
+const janelaDaEntrada = ano => { const f = ultimoDiaDaEntrada(ano); return '01' + (f.slice(5, 7) === '09' ? '' : '/09') + ' a ' + fmtData(f); };
+
 // ---------- o que a empresa pode adotar no ano da decisão ----------
 // por que não dá pra adotar o regime no ano (null = dá). hoje: 'AAAA-MM-DD' (sem ele, as datas não contam)
 function impedimento(g, { atual, ano, hoje, rDec, conta }) {
@@ -97,7 +103,7 @@ function impedimento(g, { atual, ano, hoje, rDec, conta }) {
   if (g === 'simples') {
     if (conta.limite) return 'pelo faturamento de ' + (ano - 1) + ', a empresa passa do limite do Simples';
     if (conta.vedado) return 'a atividade ou o quadro de sócios impede o Simples hoje';
-    if (hoje && (atual === 'presumido' || atual === 'real') && hoje > (ano - 1) + '-09-30') return 'a entrada no Simples para ' + ano + ' fechou em 30/09/' + (ano - 1);
+    if (hoje && (atual === 'presumido' || atual === 'real') && hoje > ultimoDiaDaEntrada(ano)) return 'a entrada no Simples para ' + ano + ' fechou em ' + fmtData(ultimoDiaDaEntrada(ano));
     return null;
   }
   if (hoje && atual === 'simples' && simplesFica && hoje > (ano - 1) + '-12-31') return 'a saída do Simples comunicada agora só vale para ' + (ano + 1);
@@ -122,7 +128,7 @@ function proximosPassos({ atual, rec, ano, anos, naoDa, exObr, situacao }) {
     else if (!exObr) out.push({ quando: null, titulo: 'Seguir no Simples Nacional', texto: 'Nada a mudar: a empresa segue no Simples em ' + ano + '.' });
   } else if (atual === 'presumido' || atual === 'real') {
     if (rec === atual) out.push({ quando: quandoIrpj(rec), titulo: 'Seguir no ' + R[rec], texto: 'Nada a mudar: o ' + R[rec] + ' se confirma no primeiro pagamento do IRPJ de ' + ano + ' (' + prazoIrpj(rec) + ') e vale para o ano inteiro.' });
-    else if (rec === 'simples') out.push({ quando: 'De 01 a 30/09/' + (ano - 1), titulo: 'Pedir a entrada no Simples', texto: 'No Portal do Simples, para valer a partir de janeiro de ' + ano + '.' });
+    else if (rec === 'simples') out.push({ quando: 'De ' + janelaDaEntrada(ano), titulo: 'Pedir a entrada no Simples', texto: 'No Portal do Simples, para valer a partir de janeiro de ' + ano + '.' });
     else out.push({ quando: quandoIrpj(rec), titulo: 'Passar para o ' + R[rec], texto: 'A troca se faz no primeiro pagamento do IRPJ de ' + ano + ' (' + prazoIrpj(rec) + ') e vale para o ano inteiro: não é possível trocar no meio do ano.' });
   } else {
     out.push({ quando: null, titulo: 'Escolher o ' + R[rec] + ' para ' + ano, texto: rec === 'simples' ? 'A opção pelo Simples se faz no Portal do Simples, no prazo do caso da empresa.' : 'A escolha se faz no primeiro pagamento do IRPJ de ' + ano + ' (' + prazoIrpj(rec) + ') e vale para o ano inteiro.' });
@@ -131,7 +137,7 @@ function proximosPassos({ atual, rec, ano, anos, naoDa, exObr, situacao }) {
   // também o põe na frente
   const seguinte = anos.find(a => a.ano === ano + 1);
   if (naoDa && naoDa.id === 'simples' && /fechou/.test(naoDa.porque || '') && seguinte && seguinte.melhor === 'simples')
-    out.push({ quando: 'De 01 a 30/09/' + ano, titulo: 'A entrada no Simples para ' + (ano + 1), texto: 'Se os números seguirem assim, o Simples fica mais barato em ' + (ano + 1) + ': a opção vai de 01 a 30/09/' + ano + '.' });
+    out.push({ quando: 'De ' + janelaDaEntrada(ano + 1), titulo: 'A entrada no Simples para ' + (ano + 1), texto: 'Se os números seguirem assim, o Simples fica mais barato em ' + (ano + 1) + ': a opção vai de ' + janelaDaEntrada(ano + 1) + '.' });
   out.push({ quando: 'Fim de ' + ano, titulo: 'Rever o estudo', texto: 'Com os números do ano, para conferir se o regime segue sendo o que custa menos em ' + (ano + 1) + '.' });
   return out;
 }
