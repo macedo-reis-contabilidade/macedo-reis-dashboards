@@ -32,10 +32,10 @@
     /* ---------- o painel do dia, à esquerda (21/12/2026): só na visão Dia, de 1240 px pra cima ---------- */
     /* a margem da direita é a do balão do assistente: ele fica do lado da lista, nunca em cima dos botões dela. A última linha
        da grade fica com a sobra da altura, senão ela se espalharia entre as de cima quando a lista é curta */
-    main.content.ag.ag-painel { display:grid; grid-template-columns:344px minmax(0,1fr); grid-template-rows:repeat(5,auto) 1fr; column-gap:44px; max-width:none; width:100%; min-height:calc(100vh - var(--ag-topo,73px)); padding:0 96px 0 0; box-sizing:border-box; }
+    main.content.ag.ag-painel { display:grid; grid-template-columns:344px minmax(0,1fr); grid-template-rows:repeat(5,auto) 1fr; column-gap:44px; max-width:none; width:100%; min-height:calc(100vh - var(--ag-topo,67px)); padding:0 96px 0 0; box-sizing:border-box; }
     .ag-painel > * { grid-column:2; min-width:0; width:100%; max-width:1400px; justify-self:center; }
     .ag-painel > #agConteudo { padding-bottom:140px; }   /* aqui, e não na página: o painel fica preso até o fim da rolagem */
-    .ag-painel > .ag-cab { grid-column:1; grid-row:1 / -1; align-self:start; position:sticky; top:var(--ag-topo,73px); height:calc(100vh - var(--ag-topo,73px)); box-sizing:border-box; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:var(--line-strong) transparent;
+    .ag-painel > .ag-cab { grid-column:1; grid-row:1 / -1; align-self:start; position:sticky; top:var(--ag-topo,67px); height:calc(100vh - var(--ag-topo,67px)); box-sizing:border-box; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:var(--line-strong) transparent;
       display:flex; flex-direction:column; align-items:stretch; gap:18px; margin:0; padding:22px 28px 40px;
       background:linear-gradient(180deg, color-mix(in srgb, var(--brand-primary) 17%, var(--surface)) 0, var(--surface) 420px); border-right:1px solid var(--line); }
     .ag-painel .ag-cab > * { flex:none; }

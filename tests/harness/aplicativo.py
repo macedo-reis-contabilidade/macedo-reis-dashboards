@@ -104,9 +104,9 @@ def main():
         print('2) a cor da barra de título')
         cor = lambda: p.evaluate("() => { const m = document.querySelector('meta[name=\"theme-color\"]'); return m ? m.content : null; }")
         ok(cor() == '#0B111E', f'no tema escuro, a barra do alto escura ({cor()})')
-        p.click('.tema-btn'); p.wait_for_timeout(100)
+        p.click('.topbar .user-chip'); p.click('.tb-menu [data-m="tema-claro"]'); p.wait_for_timeout(100)
         ok(cor() == '#FFFFFF', f'no tema claro, a barra branca ({cor()})')
-        p.click('.tema-btn'); p.wait_for_timeout(100)
+        p.click('.tb-menu [data-m="tema-escuro"]'); p.wait_for_timeout(100); p.keyboard.press('Escape')
 
         # 3) o número no ícone: as 3 mensagens novas da Thalia; lidas (o chat confere de novo quando a internet volta), sai
         print('3) o número das mensagens novas no ícone')

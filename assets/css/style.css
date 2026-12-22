@@ -190,6 +190,8 @@
 /* com uma janela aberta, a "?" do tour sai do canto (o Salvar da janela alta fica bem ali, no celular); quem marca o
    html.com-janela é o assistente do escritório (assistente-escritorio.js) */
 html.com-janela .mrt-help { display:none; }
+/* com o menu do nome (22/12/2026, menu-nome.js), a Ajuda e o "Rever o tour" moram nele: o canto fica só com o balão */
+html.com-menu-nome .mrt-help, html.com-menu-nome .mrt-menu { display:none; }
 
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -251,7 +253,7 @@ a:hover { color: var(--brand-pale); }
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 20px 40px;
+  padding: 12px 40px;
   border-bottom: 1px solid var(--border-soft);
   background: var(--topbar-bg);
   backdrop-filter: blur(12px);
@@ -264,26 +266,49 @@ a:hover { color: var(--brand-pale); }
 .topbar-logo { width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; }
 .topbar-name { font-family: var(--font-display); font-weight: 600; font-size: 1.1rem; letter-spacing: -0.01em; }
 .topbar-name span { color: var(--sol); font-weight: 500; }
-.topbar-actions { display: flex; align-items: center; gap: 16px; }
+.topbar-actions { display: flex; align-items: center; justify-content: flex-end; gap: 16px; flex: 1 1 auto; position: relative; }
+/* o menu do nome (22/12/2026, assets/js/menu-nome.js): o tema e o Sair saem da barra só quando ele foi montado */
+.tb-com-menu .tema-btn, .tb-com-menu #btnLogout { display: none; }
+.uc-seta { flex: none; color: var(--text-dim); margin-left: -2px; transition: transform 0.15s ease; }
+.user-chip[aria-expanded="true"] .uc-seta { transform: rotate(180deg); }
+.tb-menu { position: absolute; top: calc(100% + 19px); right: 0; z-index: 20; width: 264px; max-width: calc(100vw - 28px); padding: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); }
+.tb-menu[hidden] { display: none; }
+.tb-menu-quem { padding: 10px 12px 12px; line-height: 1.35; }
+.tb-menu-quem b { display: block; font-weight: 600; color: var(--text); }
+.tb-menu-quem span { display: block; font-size: 0.8rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-menu-tema { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; margin: 0 6px 8px; padding: 3px; border-radius: 10px; background: var(--fill-2); }
+.tb-menu-tema button { border: 0; border-radius: 8px; padding: 7px 8px; background: transparent; color: var(--text-muted); font: inherit; font-size: 0.85rem; cursor: pointer; }
+.tb-menu-tema button:hover { color: var(--text); }
+.tb-menu-tema button[aria-checked="true"] { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22); }
+.tb-menu-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; border: 0; border-radius: 9px; padding: 10px 12px; background: transparent; color: var(--text); font: inherit; font-size: 0.9rem; text-align: left; cursor: pointer; }
+.tb-menu-item:hover, .tb-menu-item:focus { background: var(--fill-2); outline: 0; }
+.tb-menu-item:focus-visible, .tb-menu-tema button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.tb-menu-item kbd { font: inherit; font-size: 0.72rem; line-height: 1; padding: 3px 6px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 5px; color: var(--text-dim); }
+.tb-menu-linha { height: 1px; margin: 6px 12px; background: var(--border-soft); }
+@media print { .tb-menu { display: none !important; } }
 /* os atalhos do alto (23/10/2026, assets/js/atalhos.js): Onvio, Drive e webmail em todas as telas com login */
-.tb-atalhos { display: flex; align-items: center; gap: 4px; margin: 0 auto 0 32px; padding-left: 22px; border-left: 1px solid var(--border-soft); }
-.tb-atalho { display: flex; align-items: center; gap: 9px; padding: 5px 12px 5px 5px; border: 1px solid transparent; border-radius: 10px; color: var(--text-muted); font-size: 0.85rem; text-decoration: none; transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease; }
+/* só os ícones (22/12/2026, a barra mais limpa): o nome fica pra quem usa o leitor de tela e na dica do mouse */
+.tb-atalhos { display: flex; align-items: center; gap: 2px; margin-left: 26px; padding-left: 20px; border-left: 1px solid var(--border-soft); flex: none; }
+.tb-atalho { position: relative; display: flex; align-items: center; padding: 5px; border: 1px solid transparent; border-radius: 10px; color: var(--text-muted); font-size: 0.85rem; text-decoration: none; transition: background 0.15s ease, border-color 0.15s ease; }
+.tb-atalho span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .tb-atalho:hover { background: var(--fill-1); border-color: var(--border); color: var(--text); }
 .tb-atalho:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .tb-atalho img { width: 26px; height: 26px; border-radius: 7px; display: block; flex: none; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12); }
 .tb-atalho-letra { width: 26px; height: 26px; border-radius: 7px; flex: none; display: grid; place-items: center; background: var(--fill-1); box-shadow: 0 0 0 1px var(--border); color: var(--text); font-size: 0.8rem; font-weight: 700; }
-@media (max-width: 1100px) { .tb-atalhos { margin-left: 20px; padding-left: 14px; } .tb-atalho { padding: 5px; } .tb-atalho span { display: none; } }
+@media (max-width: 1100px) { .tb-atalhos { margin-left: 18px; padding-left: 12px; } }
 @media (max-width: 640px) { .tb-atalhos { display: none; } }
 /* a busca geral (19/12/2026, assets/js/busca-geral.js): o botão Buscar no alto de toda tela com login e a janela do
-   Ctrl+K. O botão: a lupa, o nome e o atalho; até 1100 px sem o nome, até 760 px só a lupa. A janela nasce no primeiro
+   Ctrl+K. O botão: um campo largo no meio da barra (22/12/2026), a lupa, o texto e o atalho; até 900 px sem o texto,
+   até 760 px só a lupa. A janela nasce no primeiro
    uso, por cima do assistente (8000) e da Base legal (8500) e por baixo do tour (9000); o [hidden] de cada parte está
    escrito porque o display das classes venceria o atributo. */
-.tb-busca { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 7px 0 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--fill-1); color: var(--text-muted); font: inherit; font-size: 0.85rem; line-height: 1; cursor: pointer; flex: none; transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease; }
+.tb-busca { display: inline-flex; align-items: center; gap: 9px; height: 38px; padding: 0 9px 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--fill-1); color: var(--text-muted); font: inherit; font-size: 0.85rem; line-height: 1; cursor: pointer; flex: 0 1 400px; margin-inline: auto; transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease; }
+.tb-busca-t { flex: 1 1 auto; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.3; }
 .tb-busca:hover { background: var(--fill-2); border-color: var(--line-strong); color: var(--text); }
 .tb-busca:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .tb-busca svg { flex: none; display: block; }
 .tb-busca kbd { font: inherit; font-size: 0.72rem; line-height: 1; padding: 3px 5px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 5px; color: var(--text-dim); background: var(--surface); }
-@media (max-width: 1100px) { .tb-busca-t { display: none; } }
+@media (max-width: 900px) { .tb-busca { flex: none; margin-inline: 0; } .tb-busca-t { display: none; } }
 @media (max-width: 760px) { .tb-busca kbd { display: none; } .tb-busca { padding: 0 9px; } }
 html.com-busca { overflow: hidden; }
 .bu-ov { position: fixed; inset: 0; z-index: 8600; background: var(--overlay); display: flex; justify-content: center; align-items: flex-start; padding: max(10vh, 16px) max(16px, env(safe-area-inset-right, 0px)) 16px max(16px, env(safe-area-inset-left, 0px)); }
@@ -338,9 +363,9 @@ html.com-busca { overflow: hidden; }
 .tk-item kbd { display: inline-block; min-width: 1.7em; padding: 1px 6px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 6px; background: var(--surface-2); color: var(--text); font: 600 0.78rem/1.5 var(--font-body); text-align: center; }
 .tk-mais { font-size: 0.72rem; color: var(--text-dim); }
 @media print { .bu-feito { display: none !important; } }
-/* a barra do alto no celular (19/12/2026): a marca, o tema, o nome de quem entrou e o Sair numa linha só, sem a tela
-   inteira rolar de lado. Até 560 px o nome encurta com reticências e, até 480 px, fica só a inicial (o clique segue
-   trocando a senha) */
+/* a barra do alto no celular (19/12/2026): a marca, a busca e o nome de quem entrou numa linha só, sem a tela inteira
+   rolar de lado. Até 560 px o nome encurta com reticências e, até 480 px, fica só a inicial (o clique segue abrindo o
+   menu) */
 @media (max-width: 560px) {
   .topbar { gap: 10px; }
   .topbar-brand { gap: 10px; flex: none; }
@@ -371,10 +396,11 @@ html.com-busca { overflow: hidden; }
   border-radius: 999px;
   font-size: 0.85rem;
 }
-/* o nome de quem entrou abre o "Trocar a senha" (21/10/2026, assets/js/auth-guard.js) */
-.user-chip[role="link"] { cursor: pointer; transition: border-color 0.15s ease; }
-.user-chip[role="link"]:hover { border-color: var(--brand-primary); }
-.user-chip[role="link"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* o nome de quem entrou abre o menu dele (22/12/2026, assets/js/menu-nome.js) ou, sem o menu, o "Trocar a senha"
+   (21/10/2026, assets/js/auth-guard.js) */
+.user-chip:is([role="link"], [role="button"]) { cursor: pointer; transition: border-color 0.15s ease; }
+.user-chip:is([role="link"], [role="button"]):hover, .user-chip[aria-expanded="true"] { border-color: var(--brand-primary); }
+.user-chip:is([role="link"], [role="button"]):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .user-avatar {
   flex: none;
@@ -1097,7 +1123,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.65); backdrop-filter: blur(4px); 
 }
 
 @media (max-width: 768px) {
-  .topbar { padding: 16px 20px; }
+  .topbar { padding: 12px 20px; }
   .content { padding: 32px 20px; }
   h1 { font-size: 1.75rem; }
   .toolbar-filters { width: 100%; }
@@ -1783,7 +1809,7 @@ a.fd-titulo:hover { color:var(--text); text-decoration:underline; text-decoratio
 .fd-contagem { margin:12px 0 0; font-size:12.5px; color:var(--text-muted); }
 .fd-mais { margin-top:18px; }
 .fd-mais[hidden] { display:none; }
-.fd-lado { position:sticky; top:86px; display:flex; flex-direction:column; gap:16px; }
+.fd-lado { position:sticky; top:80px; display:flex; flex-direction:column; gap:16px; }
 .fd-bloco { padding:16px 18px; border:1px solid var(--line); border-radius:var(--radius); background:var(--fill-1); }
 .fd-bloco[hidden] { display:none; }
 .fd-bloco h2 { margin:0 0 6px; font-size:16px; }

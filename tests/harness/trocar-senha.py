@@ -77,7 +77,7 @@ def main():
            and not any(x[0] == 'atualizar' for x in estado(p)['log']),
            'as regras barram antes de ir ao servidor: 8 caracteres, as duas iguais, diferente da provisória')
         p.fill('#senhaNova', 'cafe com leite 2026'); p.fill('#senhaRepete', 'cafe com leite 2026'); p.press('#senhaRepete', 'Enter')
-        p.wait_for_url('**/index.html', timeout=8000); p.wait_for_selector('.topbar .user-chip[role="link"]', timeout=8000)
+        p.wait_for_url('**/index.html', timeout=8000); p.wait_for_selector('.topbar .user-chip[aria-haspopup="menu"]', timeout=8000)
         e = estado(p)
         trocas = [x for x in e['log'] if x[0] == 'atualizar']
         ok(e['senhas'][NOVA_EMAIL] == 'cafe com leite 2026' and 'trocar_senha' not in e['meta'] and len(trocas) == 1
@@ -114,19 +114,22 @@ def main():
         p4 = pagina({'logado': True, 'email': SAM, 'meta': {}, 'senhas': {SAM: 'senha antiga 1'}, 'log': []})
         p4.goto(base + 'login.html'); p4.wait_for_url('**/index.html', timeout=8000)
         ok(True, 'a tela de entrar com sessão e sem a marca segue direto pro painel')
-        p4.goto(base + 'fiscal.html'); p4.wait_for_selector('.topbar .user-chip[role="link"]', timeout=8000)
+        p4.goto(base + 'fiscal.html'); p4.wait_for_selector('.topbar .user-chip[aria-haspopup="menu"]', timeout=8000)
         chip = '.topbar .user-chip'
-        ok(p4.get_attribute(chip, 'title') == 'Trocar minha senha' and p4.get_attribute(chip, 'tabindex') == '0'
+        ok(p4.get_attribute(chip, 'role') == 'button' and p4.get_attribute(chip, 'tabindex') == '0'
            and p4.evaluate('s => getComputedStyle(document.querySelector(s)).cursor', chip) == 'pointer',
-           'o nome no alto: link com dica "Trocar minha senha", alcançável pelo Tab')
-        p4.click(chip); p4.wait_for_selector('#blocoSenha:not([hidden])', timeout=8000)
+           'o nome no alto abre o menu, alcançável pelo Tab')
+        p4.click(chip); p4.click('.tb-menu [data-m="senha"]'); p4.wait_for_selector('#blocoSenha:not([hidden])', timeout=8000)
         ok('trocar=1' in p4.url and 'redirect=%2Ffiscal.html' in p4.url and p4.inner_text('#loginSub') == 'Trocar a senha'
            and p4.inner_text('#rotuloAtual') == 'Senha atual' and p4.inner_text('#btnSenhaVoltar') == 'Voltar',
            f'o clique abre "Trocar a senha", pedindo a atual, com "Voltar" ({p4.url})')
         p4.click('#btnSenhaVoltar'); p4.wait_for_url('**/fiscal.html', timeout=8000)
         ok(estado(p4)['senhas'][SAM] == 'senha antiga 1', '"Voltar" volta pra tela sem trocar nada')
-        p4.wait_for_selector(chip + '[role="link"]', timeout=8000)
-        p4.focus(chip); p4.keyboard.press('Enter'); p4.wait_for_selector('#blocoSenha:not([hidden])', timeout=8000)
+        p4.wait_for_selector(chip + '[aria-haspopup="menu"]', timeout=8000)
+        p4.focus(chip); p4.keyboard.press('Enter'); p4.wait_for_selector('.tb-menu:not([hidden])', timeout=3000)
+        p4.keyboard.press('ArrowDown'); p4.keyboard.press('ArrowDown')
+        while p4.evaluate("() => document.activeElement.dataset.m") != 'senha': p4.keyboard.press('ArrowUp')
+        p4.keyboard.press('Enter'); p4.wait_for_selector('#blocoSenha:not([hidden])', timeout=8000)
         p4.fill('#senhaAtual', 'nao e essa'); p4.fill('#senhaNova', 'senha nova 2026'); p4.fill('#senhaRepete', 'senha nova 2026'); p4.click('#btnSenha')
         p4.wait_for_function("() => document.getElementById('formError').textContent.trim() !== ''", timeout=5000)
         ok(erro(p4) == 'A senha atual não confere.', f'pelo teclado também; a atual errada não troca ({erro(p4)!r})')
@@ -134,7 +137,7 @@ def main():
         ok(estado(p4)['senhas'][SAM] == 'senha nova 2026', 'a atual certa: troca e volta pra tela de onde veio')
 
         # 5) a tela que perde o login com ela aberta (o Sair em outra aba, a sessão encerrada em outro lugar)
-        p4.wait_for_selector(chip + '[role="link"]', timeout=8000)
+        p4.wait_for_selector(chip + '[aria-haspopup="menu"]', timeout=8000)
         p4.evaluate('window.__marca = 1')
         p4.evaluate("() => window.__mockAuthEvento('TOKEN_REFRESHED', { user: { email: '%s' } })" % SAM)
         p4.wait_for_timeout(400)
@@ -152,7 +155,7 @@ def main():
            f'a sessão terminou com a tela aberta: volta pro entrar, dizendo o porquê ({p4.url}, {p4.inner_text("#loginSub")!r})')
         p4.fill('#email', SAM); p4.fill('#password', 'senha nova 2026'); p4.click('#btnLogin'); p4.wait_for_url('**/fiscal.html', timeout=8000)
         ok(True, 'entrou de novo: volta pra tela onde estava')
-        p4.wait_for_selector(chip + '[role="link"]', timeout=8000)
+        p4.wait_for_selector(chip + '[aria-haspopup="menu"]', timeout=8000)
         with p4.expect_navigation(timeout=8000):
             p4.evaluate("() => window.__mockAuthEvento('SIGNED_IN', { user: { email: 'fiscal@macedoereis.com.br' } })")
         ok(True, 'outra pessoa entrou neste navegador (em outra aba): a tela recarrega')

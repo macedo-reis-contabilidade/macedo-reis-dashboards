@@ -248,8 +248,12 @@ export function montarAssistente(op) {
   const texto = q('.as-entrada textarea'), enviarBtn = q('.as-enviar'), novaBtn = q('[data-a="nova"]'), statusTxt = q('.as-status-txt');
   const ctxBox = q('.as-ctx'), ctxCheck = q('.as-ctx input'), ctxNome = q('.as-ctx b'), ctxRot = q('.as-ctx-rot');
 
-  // a "?" da ajuda (tour) mora no mesmo canto: o balão sobe pra cima dela
-  const conferirAjuda = () => raiz.classList.toggle('as-com-ajuda', !!document.querySelector('.mrt-help'));
+  // a "?" da ajuda (tour) mora no mesmo canto: o balão sobe pra cima dela. Com o menu do nome (menu-nome.js), ela sai da
+  // tela, e o balão fica no lugar
+  const conferirAjuda = () => {
+    const q = document.querySelector('.mrt-help');
+    raiz.classList.toggle('as-com-ajuda', !!q && getComputedStyle(q).display !== 'none');
+  };
   conferirAjuda(); setTimeout(conferirAjuda, 1500); setTimeout(conferirAjuda, 4000);
   // leitor de tela: só o que acabou de acontecer (a conversa não é relida a cada mudança)
   const anunciar = t => { vivo.textContent = ''; setTimeout(() => { vivo.textContent = t; }, 60); };
