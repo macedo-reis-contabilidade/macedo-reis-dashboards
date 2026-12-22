@@ -15,6 +15,8 @@ Confere:
   4. o "Baixar o card (PDF)" aponta pro PDF, com o nome do download, e o PDF responde no servidor;
   5. Esc fecha a janela;
   6. a transição de CNPJ novo não tem o botão;
+  7. o atalho da tarefa (?transicao=…&pedir=1, 22/12/2026) abre a janela já na transição, uma vez só: o pedir=1 sai do
+     endereço, e recarregar não abre de novo; na de CNPJ novo, só a transição;
 e nenhum erro de JavaScript.
 Termina com código 1 se alguma checagem falhar. Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -111,6 +113,17 @@ def main():
         # com 4 testes rodando juntos, o título chegava antes e o "visível" dava falso (21/12/2026)
         p.wait_for_function("() => document.documentElement.style.visibility === 'visible'", timeout=8000)
         ok(not p.is_visible('#btnPedirDocs') and p.is_visible('#btnEditar'), 'no CNPJ novo, sem o "Pedir documentos"')
+
+        print('7. O atalho da tarefa')
+        p.goto(base + 'comercial-transicao.html?transicao=tx1&pedir=1')
+        p.wait_for_selector('#ovPedido.aberto', timeout=8000)
+        ok('Setor Fiscal - Enviar até dia 23/10/2026.' in p.input_value('#pdMensagem'), 'a janela abre sozinha, com a mensagem pronta')
+        ok(p.evaluate('() => location.search') == '?transicao=tx1', f'o pedir=1 sai do endereço ({p.evaluate("() => location.search")!r})')
+        p.reload(); p.wait_for_selector('#painelDetalhe #detTitulo:not(:empty)', timeout=8000); p.wait_for_timeout(500)
+        ok(p.evaluate("() => !document.getElementById('ovPedido').classList.contains('aberto')"), 'recarregar abre só a transição')
+        p.goto(base + 'comercial-transicao.html?transicao=txn&pedir=1')
+        p.wait_for_function("() => document.getElementById('detTitulo').textContent === 'ABERTURA TESTE LTDA'", timeout=8000); p.wait_for_timeout(400)
+        ok(p.evaluate("() => !document.getElementById('ovPedido').classList.contains('aberto')"), 'na de CNPJ novo, que não tem o pedido, só a transição')
 
         ok(not erros, f'sem erro de JavaScript ({erros[:3]})')
         b.close()

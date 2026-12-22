@@ -124,8 +124,10 @@ function q(table){
   // consulta dessa tabela voltar com o erro, como o banco de verdade quando a regra de acesso recusa
   if (window.__mockErroTabela && window.__mockErroTabela[table]) self._err = { message: String(window.__mockErroTabela[table]) };
   // o "or" simples (tests/harness/saida-marcada.py, 30/11/2026): só com window.__mockOr = true, e só termos
-  // "coluna.is.null" e "coluna.gt|gte|lt|lte|eq|neq.valor" (o resto segue ignorado, como sempre foi nos outros testes)
-  const umTermo = (r, [col, op, val]) => { const x = r[col]; if (op==='is') return x==null; if (x==null) return false; if (op==='eq') return String(x)===val; if (op==='neq') return String(x)!==val; if (op==='gt') return String(x)>val; if (op==='gte') return String(x)>=val; if (op==='lt') return String(x)<val; return String(x)<=val; };
+  // "coluna.is.null" e "coluna.gt|gte|lt|lte|eq|neq.valor" (o resto segue ignorado, como sempre foi nos outros testes); com
+  // window.__mockOr = 'ilike', também "coluna.ilike.*texto*" (a busca da Agenda, 22/12/2026)
+  const comoIlike = val => new RegExp('^' + String(val).replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/[*%]/g, '.*').replace(/_/g, '.') + '$', 'is');
+  const umTermo = (r, [col, op, val]) => { const x = r[col]; if (op==='is') return x==null; if (x==null) return false; if (op==='ilike') return comoIlike(val).test(String(x)); if (op==='eq') return String(x)===val; if (op==='neq') return String(x)!==val; if (op==='gt') return String(x)>val; if (op==='gte') return String(x)>=val; if (op==='lt') return String(x)<val; return String(x)<=val; };
   const passa = r => (self._f||[]).every(([k,col,v,v2]) => { if (k==='or') return col.some(t => umTermo(r, t)); const x = r[col]; if (k==='in') return v.includes(x); if (k==='eq') return x===v; if (k==='neq') return x!==v; if (k==='is') return x==v; if (k==='not') return !(x==v2); if (x==null) return false; if (k==='lt') return x<v; if (k==='lte') return x<=v; if (k==='gt') return x>v; if (k==='gte') return x>=v; return true; });
   // executa a consulta montada: insert já feito, update/delete aplicados aqui (uma vez só)
   const executar = () => {
@@ -187,7 +189,7 @@ function q(table){
     if (['lt','lte','gt','gte','eq','neq','is','not'].includes(k)) return (col, v, v2) => { (self._f ||= []).push([k,col,v,v2]); return chain; };
     if (k==='or') return (expr) => {
       if (!window.__mockOr) return chain;
-      const termos = String(expr || '').split(',').map(t => /^(\w+)\.(is)\.null$/.exec(t) || /^(\w+)\.(gt|gte|lt|lte|eq|neq)\.(.+)$/.exec(t));
+      const termos = String(expr || '').split(',').map(t => /^(\w+)\.(is)\.null$/.exec(t) || /^(\w+)\.(gt|gte|lt|lte|eq|neq)\.(.+)$/.exec(t) || (window.__mockOr === 'ilike' && /^(\w+)\.(ilike)\.(.+)$/.exec(t)));
       if (termos.length && termos.every(Boolean)) (self._f ||= []).push(['or', termos.map(m => [m[1], m[2], m[3]])]);
       return chain;
     };

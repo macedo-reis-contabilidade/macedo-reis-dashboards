@@ -866,6 +866,7 @@
     import { htmlDoVazio, vazioDoDia, vazioDoFoco, vazioDaBusca } from './assets/js/vazio.js';   // a lista vazia diz o porquê e o que fazer (20/12/2026)
     import { montarFalarNoChat } from './assets/js/chat-links.js';   // falar da tarefa no chat, com ela junto (20/12/2026)
     import { atalhosDaTarefa, atalhosEmComum, semOsComuns, htmlDosAtalhos } from './assets/js/atalhos-tarefa.js';   // as telas de que a tarefa fala (21/12/2026)
+    import { carregarTransicoes, empresaNaTela, nomeNaTela, comATransicao, transicoesDaBusca } from './assets/js/empresa-da-tarefa.js';   // a empresa da tarefa de transição (22/12/2026)
 
     // ---- identidade visual por setor ----
     const SETOR_INFO = {
@@ -1001,6 +1002,12 @@
     let cacheSemPrazo = [];
     let cacheLink = [];   // a tarefa do link direto (?tarefa=<id>), que pode não estar no período na tela
     let cacheRange = null;   // o período que está em cacheTarefas (na visão Dia, a semana do dia aberto)
+    // as transições, com a empresa de cada uma (22/12/2026): a tarefa do kit sem a empresa mostra a da transição, e os
+    // atalhos dela já abrem na empresa. A leitura que falha deixa a de antes, sem aviso: é só o nome a mais na linha
+    let transicoes = new Map(), transicoesP = null;
+    const lerTransicoes = () => (transicoesP = carregarTransicoes(supabase).then(m => { if (m) transicoes = m; }).catch(() => {}));
+    const empDe = t => nomeNaTela(t, transicoes);
+    const atalhosDe = t => atalhosDaTarefa(comATransicao(t, transicoes));
     // as colunas das tarefas que a tela usa (regra 3: coluna nova entra aqui) — o 💰, a competência e as fichas de origem
     // (admissão, rescisão, alvará: o prazo de algumas vem de lá); o mês da tarefa (competencia), pros atalhos (21/12/2026)
     const CAMPOS_TAREFA = 'id, titulo, descricao, setor, responsavel, prazo, status, prioridade, cliente_id, proposta_id, hora, transicao_id, posicao, obrigacao_id, origem, faturavel, competencia, competencia_fiscal, admissao_id, rescisao_id, alvara_id, clientes(nome_principal, documento), concluida_em, concluida_por';
@@ -1043,7 +1050,7 @@
     const ORDENS = { prazo_cliente: 'Prazo, depois cliente A–Z', prazo_titulo: 'Prazo, depois título A–Z', cliente: 'Cliente A–Z', titulo: 'Título A–Z' };
     let ordemLista = localStorage.getItem('mr_agenda_ordem') || 'prazo_cliente';
     if (!ORDENS[ordemLista]) ordemLista = 'prazo_cliente';
-    const nomeCli = t => (t.clientes?.nome_principal || '\uffff').toLowerCase();   // sem cliente vai pro fim
+    const nomeCli = t => (empDe(t) || '\uffff').toLowerCase();   // sem cliente vai pro fim
     const cmpTxt = (a, b) => a.localeCompare(b, 'pt-BR');
     function ordenarLista(arr){
       const concl = t => t.status === 'concluida' ? 1 : 0;
@@ -1088,6 +1095,7 @@
     const FOCO_LBL = { atrasadas: 'Atrasadas', hoje: 'Vencem hoje', '7dias': 'Próximos 7 dias', mes: 'Este mês' };
     // os atalhos na linha das listas de todas as datas e da busca (21/12/2026): no fim da linha de baixo
     const irNaLista = t => { const h = irDaTarefa(t); return h ? `<span class="ag-ir">${h}</span>` : ''; };
+    const empNaLista = t => (empDe(t) ? `<span>${esc(empDe(t))}</span><span class="sep">·</span>` : '');
     const diasDeAtraso = prazo => { const n = Math.round((hojeMeiaNoite() - new Date(prazo + 'T00:00:00')) / 86400000); return n === 1 ? '1 dia de atraso' : n + ' dias de atraso'; };
     function renderFoco(){
       const b = bucketsFoco(); const itens = ordenarLista(b[estado.foco] || []);
@@ -1100,7 +1108,7 @@
       if (!itens.length) html += htmlDoVazio(vazioDoFoco({ foco: estado.foco, eu: !!estado.resp && !outraPessoa(), filtros: filtrosDaTela() }));
       else html += '<div class="ag-lista">';
       itens.forEach(t => {
-        const cli = t.clientes?.nome_principal ? `<span>${esc(t.clientes.nome_principal)}</span><span class="sep">·</span>` : '';
+        const cli = empNaLista(t);
         const resp = t.responsavel ? chipPessoa(t.responsavel) : '';
         const atras = t.prazo < hS ? `<span class="t-hora" style="color:var(--err);">${diasDeAtraso(t.prazo)}</span>` : '';
         html += `<div class="ag-card ${classePrio(t.prioridade)}" data-bstask="${t.id}">
@@ -1189,18 +1197,20 @@
         supabase.from('clientes').select('id')
           .or(`nome_principal.ilike.*${t}*,nome_fantasia.ilike.*${t}*,nome_busca.ilike.*${t.toLowerCase().replace(/[^a-z0-9]/g, '') || t}*`).limit(20)
       ]);
-      let porCliente = { data: [] };
       const ids = (cli.data || []).map(c => c.id);
-      if (ids.length) {
-        porCliente = await supabase.from('tarefas')
-          .select('*, clientes(nome_principal, nome_fantasia, documento)')
-          .in('cliente_id', ids).limit(BUSCA_MAX);
-      }
+      await transicoesP;
+      const trIds = transicoesDaBusca(transicoes, { termo: t, empresas: ids });
+      // as da empresa e, desde 22/12/2026, as da transição dela que estão sem a empresa
+      const daBusca = () => supabase.from('tarefas').select('*, clientes(nome_principal, nome_fantasia, documento)');
+      const [porCliente, porTransicao] = await Promise.all([
+        ids.length ? daBusca().in('cliente_id', ids).limit(BUSCA_MAX) : { data: [] },
+        trIds.length ? daBusca().in('transicao_id', trIds).is('cliente_id', null).limit(BUSCA_MAX) : { data: [] },
+      ]);
       // a busca que falhou diz que falhou, e não "nada encontrado" (19/12/2026)
-      buscaFalhou = !!(porTexto.error || cli.error || porCliente.error);
+      buscaFalhou = !!(porTexto.error || cli.error || porCliente.error || porTransicao.error);
       buscaCheia = (porTexto.data || []).length >= BUSCA_MAX || (porCliente.data || []).length >= BUSCA_MAX;
       const mapa = new Map();
-      [...(porTexto.data || []), ...(porCliente.data || [])].forEach(x => mapa.set(x.id, x));
+      [...(porTexto.data || []), ...(porCliente.data || []), ...(porTransicao.data || [])].forEach(x => mapa.set(x.id, x));
       cacheBusca = ordenarLista([...mapa.values()]);
       termoBusca = termo; modoBusca = true;
       juntarProvas(await lerProvas(cacheBusca));
@@ -1379,7 +1389,7 @@
         <div id="lpLista" style="max-height:230px; overflow:auto; border:1px solid var(--line); border-radius:10px; padding:4px 0;">${abertas.map(t => `
           <label style="display:flex; gap:10px; align-items:center; padding:6px 12px; cursor:pointer; font-size:13px; color:var(--text);">
             <input type="checkbox" data-id="${esc(t.id)}" checked style="margin:0; flex:none; width:15px; height:15px; accent-color:var(--ok);">
-            <span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(t.clientes?.nome_principal || 'Interno (sem empresa)')}${titulos.n > 1 ? ' · ' + esc(t.titulo || '(sem título)') : ''}</span>
+            <span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(empDe(t) || 'Interno (sem empresa)')}${titulos.n > 1 ? ' · ' + esc(t.titulo || '(sem título)') : ''}</span>
             <span style="flex:none; font-size:12px; color:var(--text-dim);">${dataBR(t.prazo) || 'sem prazo'} · ${esc(t.responsavel || 'sem responsável')}</span>
           </label>`).join('')}
         </div>
@@ -1504,7 +1514,7 @@
       if (!t || t.status === 'concluida' || !t.prazo || !t.titulo) return;
       const prazo = String(t.prazo).slice(0, 10);
       const { data, error } = await supabase.from('tarefas')
-        .select('id, titulo, prazo, status, responsavel, setor, cliente_id, obrigacao_id, origem, clientes(nome_principal)')
+        .select('id, titulo, prazo, status, responsavel, setor, cliente_id, obrigacao_id, transicao_id, origem, clientes(nome_principal)')
         .eq('titulo', t.titulo).eq('prazo', prazo).neq('status', 'concluida').limit(1000);
       if (error || procAtual !== t || String(t.prazo || '').slice(0, 10) !== prazo) return;
       const lista = (data || []).filter(x => String(x.id) === String(t.id) || passaFiltro(x));
@@ -1541,7 +1551,7 @@
       else html += '<div class="ag-lista">';
       visiveis.forEach(t => {
         const concl = t.status === 'concluida';
-        const cli = t.clientes?.nome_principal ? `<span>${esc(t.clientes.nome_principal)}</span><span class="sep">·</span>` : '';
+        const cli = empNaLista(t);
         const resp = t.responsavel ? chipPessoa(t.responsavel) : '';
         html += `<div class="ag-card ${classePrio(t.prioridade)}" data-bstask="${t.id}"${concl ? ' style="opacity:.55;"' : ''}>
           ${loteCheck(t)}
@@ -1599,7 +1609,7 @@
       let html =`<details${semPrazoAberto ? ' open' : ''}><summary>${IC.alerta}<span>Sem prazo definido</span><span class="ag-cont">${itens.length}</span>`
         + `${ocultas > 0 ? `<small>+${ocultas} fora do filtro</small>` : ''}${IC.chev}</summary><div class="ag-lista">`;
       itens.forEach(t => {
-        const cli = t.clientes?.nome_principal ? `<span>${esc(t.clientes.nome_principal)}</span><span class="sep">·</span>` : '';
+        const cli = empNaLista(t);
         const resp = t.responsavel ? chipPessoa(t.responsavel) : '';
         html += `<div class="ag-card ${classePrio(t.prioridade)}" data-sptask="${t.id}">
           <div class="ag-card-main">
@@ -1776,21 +1786,20 @@
     const tituloDoLote = u => (u.faturar ? 'Faturar' : String(u.rep.titulo || '(sem título)'));
     // o que diferencia cada uma do grupo: a empresa (no "Faturar", o serviço, com a empresa embaixo)
     function textoDoItem(u, t){
-      const emp = t.clientes?.nome_principal || '';
-      if (u.faturar) return { main: tituloSemEmpresa({ ...t, titulo: String(t.titulo || '').replace(/^faturar\s*:\s*/i, '') }) || 'Faturar', sub: emp };
-      return { main: emp || 'Sem empresa', sub: '' };
+      if (u.faturar) return { main: tituloSemEmpresa({ ...t, titulo: String(t.titulo || '').replace(/^faturar\s*:\s*/i, '') }) || 'Faturar', sub: empDe(t) };
+      return { main: empDe(t) || 'Sem empresa', sub: '' };
     }
-    const quantasDoLote = (u, n) => (u.todas.every(t => t.clientes?.nome_principal) ? n + (n === 1 ? ' empresa' : ' empresas') : n + (n === 1 ? ' tarefa' : ' tarefas'));
+    const quantasDoLote = (u, n) => (u.todas.every(t => ['tarefa', 'transicao'].includes(empresaNaTela(t, transicoes)?.de)) ? n + (n === 1 ? ' empresa' : ' empresas') : n + (n === 1 ? ' tarefa' : ' tarefas'));
 
     // ---- os atalhos da tarefa (21/12/2026, o pedido do Samuel: "pq não por exemplo eu acessar a carteira por aí? na tarefa
     // da agenda? é sobre o sistema ser inteligente e gerar atalhos pra gente"): as telas de que ela fala, já na empresa e no
     // mês dela (atalhos-tarefa.js). Na linha, até dois; no grupo, o que é igual pra todas vai uma vez só, em cima ----
     const ATALHOS_NA_LINHA = 2;
-    const irDaTarefa = (t, max = ATALHOS_NA_LINHA) => htmlDosAtalhos(atalhosDaTarefa(t), { max });
-    const comunsDoGrupo = u => (u.irComuns ||= atalhosEmComum(u.abertas.map(t => atalhosDaTarefa(t))));
-    const irDoItem = (u, t, max) => htmlDosAtalhos(semOsComuns(atalhosDaTarefa(t), comunsDoGrupo(u)), { max });
+    const irDaTarefa = (t, max = ATALHOS_NA_LINHA) => htmlDosAtalhos(atalhosDe(t), { max });
+    const comunsDoGrupo = u => (u.irComuns ||= atalhosEmComum(u.abertas.map(t => atalhosDe(t))));
+    const irDoItem = (u, t, max) => htmlDosAtalhos(semOsComuns(atalhosDe(t), comunsDoGrupo(u)), { max });
     // a empresa e os atalhos numa linha (a empresa encolhe com as reticências; sem empresa, só os atalhos)
-    const linhaDaEmpresa = (emp, ir) => (emp || ir ? `<div class="ag-emp-linha">${emp ? `<div class="ag-emp">${esc(emp)}</div>` : ''}${ir ? `<span class="ag-ir">${ir}</span>` : ''}</div>` : '');
+    const linhaDaEmpresa = (t, ir) => (empDe(t) || ir ? `<div class="ag-emp-linha">${empDe(t) ? `<div class="ag-emp">${esc(empDe(t))}</div>` : ''}${ir ? `<span class="ag-ir">${ir}</span>` : ''}</div>` : '');
 
     // ---- os pedaços dos cartões ----
     const STATUS_CHIP = { em_andamento: ['', 'em andamento'], aguardando: ['st-espera', 'aguardando terceiro'], bloqueada: ['st-bloq', 'bloqueada'] };
@@ -1822,10 +1831,10 @@
     const chipVenceu = t => `<span class="ag-chip st-atras" title="${escA('O prazo era ' + dataBR(t.prazo) + '.')}">venceu ${esc(ddmmaa(t.prazo))}</span>`;
     // uma tarefa no resto do dia (e nas que ficaram pra trás, com a data em que venceu)
     function linhaTarefa(t, { atras = false } = {}){
-      const p = prioDe(t), tit = tituloSemEmpresa(t) || '(sem título)', emp = t.clientes?.nome_principal;
+      const p = prioDe(t), tit = tituloSemEmpresa(t) || '(sem título)';
       return `<div class="ag-card ag-linha prio-${p}" data-taskid="${escA(t.id)}" data-prio="${p}" draggable="true">`
         + `<button type="button" class="ag-ck prio-${p}" data-concluir="${escA(t.id)}" aria-label="${escA('Concluir: ' + tit)}">${IC.check}</button>`
-        + `<div class="ag-card-main"><div class="ag-card-titulo">${esc(tit)}${chipsDaTarefa(t)}${atras ? chipVenceu(t) : ''}</div>${linhaDaEmpresa(emp, irDaTarefa(t))}</div>`
+        + `<div class="ag-card-main"><div class="ag-card-titulo">${esc(tit)}${chipsDaTarefa(t)}${atras ? chipVenceu(t) : ''}</div>${linhaDaEmpresa(t, irDaTarefa(t))}</div>`
         + botoesDaLinha(t.id, tit)
         + `<div class="ag-card-meta">${chip(t.setor)}${avatar(t.responsavel)}</div></div>`;
     }
@@ -1884,7 +1893,7 @@
       const p = prioDe(u.rep);
       const cab = '<div class="ag-sec-cab"><h2 class="ag-sec-t" id="agTitFoco">Comece por aqui</h2><span class="ag-sec-nota">a primeira pela prioridade</span></div>';
       if (!u.lote) {
-        const t = u.t, tit = tituloSemEmpresa(t) || '(sem título)', emp = t.clientes?.nome_principal, h = horaDaTarefa(t), st = STATUS_TAG[t.status];
+        const t = u.t, tit = tituloSemEmpresa(t) || '(sem título)', h = horaDaTarefa(t), st = STATUS_TAG[t.status];
         const itens = itensDoChecklist(t.descricao);
         const tags = `<span class="ag-tag t-prio">${PRIO_NOME[p]}</span>${chip(t.setor)}`
           + (h ? `<span class="ag-tag">${IC.hora}${esc(h)}</span>` : '')
@@ -1898,7 +1907,7 @@
           + `<article class="ag-card ag-foco-card prio-${p}" data-taskid="${escA(t.id)}">`
           + `<button type="button" class="ag-ck ag-ck-g prio-${p}" data-concluir="${escA(t.id)}" aria-label="${escA('Concluir: ' + tit)}">${IC.check}</button>`
           + `<div class="ag-foco-corpo"><div class="ag-foco-tags">${tags}</div><div class="ag-card-titulo">${esc(tit)}</div>`
-          + linhaDaEmpresa(emp, irDaTarefa(t, 4)) + (itens.length ? listaDoFoco(t, itens) : '')
+          + linhaDaEmpresa(t, irDaTarefa(t, 4)) + (itens.length ? listaDoFoco(t, itens) : '')
           + `<div class="ag-foco-acoes"><button type="button" class="btn btn-primary" data-concluir="${escA(t.id)}">${IC.check}Concluir</button>`
           + `<button type="button" class="btn btn-ghost" data-adiar="${escA(t.id)}">${IC.adiar}${esc(rotuloAdiar())}</button>`
           + `<button type="button" class="btn ag-btn-q" data-abrir="${escA(t.id)}">${IC.abrir}Abrir</button></div></div></article></section>`;
@@ -1982,13 +1991,13 @@
     // ---- o que foi feito (recolhido; a escolha fica no navegador) ----
     let verFeitas = lerLocal('mr_agenda_feito') === '1';
     function linhaFeita(t, { u = null } = {}){
-      const p = prioDe(t), emp = t.clientes?.nome_principal;
+      const p = prioDe(t);
       const tit = u ? textoDoItem(u, t).main : (tituloSemEmpresa(t) || '(sem título)');
       const c = diaLocal(t.concluida_em);
       const quando = t.concluida_em ? (c !== ymd(estado.cursor) ? ddmm(c) + ' ' : '') + 'às ' + horaLocal(t.concluida_em) : '';
       const quem = t.concluida_por && String(t.concluida_por).toLowerCase() !== String(usuarioEmail || '').toLowerCase() ? 'por ' + nomePorEmail(t.concluida_por) : '';
       return `<div class="ag-card ag-linha feita prio-${p}" data-taskid="${escA(t.id)}"><span class="ag-ck on" aria-hidden="true">${IC.check}</span>`
-        + `<div class="ag-card-main"><div class="ag-card-titulo">${esc(tit)}</div>${emp && !u ? `<div class="ag-emp">${esc(emp)}</div>` : ''}</div>`
+        + `<div class="ag-card-main"><div class="ag-card-titulo">${esc(tit)}</div>${empDe(t) && !u ? `<div class="ag-emp">${esc(empDe(t))}</div>` : ''}</div>`
         + `<span class="ag-quando">${esc([quando, quem].filter(Boolean).join(' · '))}</span>`
         + (u ? '' : `<div class="ag-card-meta">${chip(t.setor)}</div>`) + '</div>';
     }
@@ -3051,10 +3060,12 @@
       document.getElementById('dTituloInp').value = t.titulo || '';
       document.getElementById('dHoraInp').value = t.hora ? String(t.hora).slice(0, 5) : '';
       detCli = { id: t.cliente_id || null, mudou: false };
-      linkDaFicha(t.cliente_id, t.clientes?.nome_principal);
+      // sem a empresa na tarefa, a única da transição (22/12/2026): a ficha e os atalhos abrem nela; salvar não a liga
+      const e = empresaNaTela(t, transicoes), daTransicao = e?.de === 'transicao';
+      linkDaFicha(t.cliente_id || (daTransicao ? e.id : null), daTransicao ? e.nome : t.clientes?.nome_principal);
       document.getElementById('dCliBusca').value = '';
       document.getElementById('dCliRes').style.display = 'none';
-      document.getElementById('dEmpresa').textContent = (t.clientes?.nome_principal || 'Interno (sem empresa)') + (t.competencia_fiscal ? ' · competência ' + t.competencia_fiscal : '');
+      document.getElementById('dEmpresa').textContent = (daTransicao ? e.nome + ' (a da transição)' : t.clientes?.nome_principal || 'Interno (sem empresa)') + (t.competencia_fiscal ? ' · competência ' + t.competencia_fiscal : '');
       const hEl = document.getElementById('dHora'), hV = horaDaTarefa(t);
       hEl.style.display = hV ? 'inline-block' : 'none';
       if (hV) hEl.textContent = '🕐 ' + hV;
@@ -3187,7 +3198,7 @@
     function atalhosDoDetalhe(id, nome){
       const el = document.getElementById('dAtalhos'), t = procAtual;
       const sem = ['ficha', 'transicao', 'admissao', 'rescisao', 'mei'].concat(t?.proposta_id ? ['precificacao'] : []);
-      const lista = t ? atalhosDaTarefa({ ...t, cliente_id: id || null, clientes: id ? { nome_principal: nome || '' } : null }, { sem }) : [];
+      const lista = t ? atalhosDaTarefa(comATransicao({ ...t, cliente_id: id || null, clientes: id ? { nome_principal: nome || '' } : null }, transicoes), { sem }) : [];
       el.innerHTML = htmlDosAtalhos(lista, { rotulo: 'Ir para' });
       el.hidden = !lista.length;
     }
@@ -3382,7 +3393,7 @@
       lendo = true;
       try {
         // junto com as tarefas, as obrigações do PGDAS (a etiqueta da Receita precisa delas, e eram lidas só depois)
-        await Promise.all([carregarDados(ini, fim), estado.view === 'dia' ? carregarProxDias().catch(() => {}) : null, carregarFoco(), idsDoPgdas(supabase).catch(() => {})]);
+        await Promise.all([carregarDados(ini, fim), estado.view === 'dia' ? carregarProxDias().catch(() => {}) : null, carregarFoco(), idsDoPgdas(supabase).catch(() => {}), lerTransicoes()]);
         // a etiqueta do PGDAS segundo a Receita: sem ela, a Agenda segue igual
         try { [provas, provasDom, provasSit] = await lerProvas([...cacheTarefas, ...cacheSemPrazo, ...cacheFoco, ...(proxDias.tarefas || []), ...cacheLink, ...cacheBusca]); } catch (e) { /* segue sem as etiquetas novas */ }
       } finally { lendo = false; }
@@ -3499,7 +3510,7 @@
         const { data: tl } = await supabase.from('tarefas')
           .select(CAMPOS_TAREFA)
           .eq('id', tidLink).maybeSingle();
-        if (tl) { cacheLink = [tl]; juntarProvas(await lerProvas(cacheLink)); abrirDetalhe(tl.id); }
+        if (tl) { cacheLink = [tl]; juntarProvas((await Promise.all([lerProvas(cacheLink), transicoesP]))[0]); abrirDetalhe(tl.id); }
       }
     }
 

@@ -143,6 +143,9 @@
     .sr-erro { color:var(--err); font-size:13px; }
     .sr-ok { margin:0 0 10px; padding:9px 12px; border-radius:var(--radius); background:color-mix(in srgb, var(--ok) 14%, transparent); border:1px solid color-mix(in srgb, var(--ok) 40%, transparent); color:var(--text); font-size:13px; line-height:1.45; }
     .sr-ok:focus { outline:2px solid var(--ok); outline-offset:2px; }
+    .sr-kit { display:flex; align-items:center; gap:8px 12px; flex-wrap:wrap; margin:0 0 10px; padding:9px 12px; border-radius:var(--radius); background:color-mix(in srgb, var(--accent) 10%, transparent); border:1px solid color-mix(in srgb, var(--accent) 35%, transparent); color:var(--text); font-size:13px; line-height:1.45; }
+    .sr-kit[hidden] { display:none; }
+    #sectionSocios, #sectionReceita { scroll-margin-top:84px; }   /* o título fica abaixo da barra do alto quando a tela vai até a seção */
   </style>
 </head>
 <body>
@@ -499,6 +502,7 @@
               Adicionar sócio
             </button>
           </div>
+          <div id="sociosKit" class="sr-kit" role="status" hidden></div>
           <div id="sociosList" class="item-list"></div>
         </section>
 
@@ -793,6 +797,7 @@
         <label><span style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Dia de vencimento</span><input type="number" id="kitVencimento" class="input" style="width:100%;" min="1" max="31" value="10"></label>
         <label><span style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Regime (cláusula fiscal)</span><input id="kitRegime" class="input" style="width:100%;"></label>
       </div>
+      <div id="kitHonorNota" role="status" style="font-size:12px; color:var(--text-muted); line-height:1.45; margin-top:6px;"></div>
       <label style="display:block; margin-top:10px;"><span style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Data do documento</span><input type="date" id="kitData" class="input" style="width:180px;"></label>
       <div id="kitMsg" style="min-height:16px; font-size:12.5px; margin-top:8px;"></div>
       <div class="janela-pe" style="bottom:-20px; display:flex; gap:10px; justify-content:flex-end; margin:4px -24px -20px; padding:8px 24px 20px; border-radius:0 0 16px 16px;">
@@ -876,7 +881,7 @@
 
   <script type="module">
     import { supabase, getCurrentUser, signOut } from '../assets/js/supabase.js';
-    import { vincularObrigacoes } from '../assets/js/tarefas-acoes.js';
+    import { vincularObrigacoes, dadosDaCobranca } from '../assets/js/tarefas-acoes.js';
     import { saiuDaEquipe, SOCIOS } from '../assets/js/equipe.js';
     import { retirantesDe, sociosQueFicam, retiranteQueE, mesmaPessoa, avisoDaSoma, linhaDoRetirante } from '../assets/js/leitura-socios.js';
     import { carregarReceita, htmlDaReceita } from '../assets/js/receita-ficha.js';
@@ -893,7 +898,7 @@
     } from '../assets/js/utils.js';
 
     let usuarioEmail = null;
-    (async () => {
+    const quemEntrou = (async () => {   // o link que abre o distrato (?distrato=1) espera por ela: só os sócios o geram
       const user = await getCurrentUser();
       if (user) {
         usuarioEmail = user.email;
@@ -948,22 +953,26 @@
       if (cent) s += ' e ' + extensoNum(cent) + (cent === 1 ? ' centavo' : ' centavos');
       return s;
     }
+    // quem pode assinar (22/12/2026): os sócios do cadastro; no MEI e no empresário individual sem ninguém em Sócios, o
+    // titular, pelo nome da empresa, como no distrato. O dado que falta sai com a linha em branco no PDF
+    let sociosDoKit = [];
     function linhaSocioKit(s, rotulo){
       if (!s) return '';
       const faltas = [];
+      if (!fmtCpfKit(s.cpf)) faltas.push('CPF');
       if (!s.rg) faltas.push('RG');
       if (!s.endereco_residencial) faltas.push('endereço residencial');
       if (!s.estado_civil) faltas.push('estado civil');
       if (!s.data_nascimento) faltas.push('nascimento');
       const dados = [s.rg ? 'RG ' + s.rg : null, s.data_nascimento ? 'nasc. ' + String(s.data_nascimento).split('-').reverse().join('/') : null, s.estado_civil || null, s.profissao || null, s.endereco_residencial || null].filter(Boolean).join(' · ');
-      return `<div style="margin-bottom:8px;"><b style="color:var(--text);">${escH(rotulo)}: ${escH(s.nome)}</b><br><span style="color:var(--text-muted);">${escH(dados) || 'sem dados documentais no cadastro'}</span>${faltas.length ? `<br><span style="color:var(--warn);">⚠ faltam: ${faltas.join(', ')} — complete na seção Sócios desta página e reabra o kit</span>` : ''}</div>`;
+      return `<div style="margin-bottom:8px;"><b style="color:var(--text);">${escH(rotulo)}: ${escH(s.nome)}</b><br><span style="color:var(--text-muted);">${escH(dados) || 'sem dados documentais no cadastro'}</span>${faltas.length ? `<br><span style="color:var(--warn);">⚠ faltam: ${faltas.join(', ')} (${faltas.length === 1 ? 'sai' : 'saem'} em branco no PDF). Pra sair completo, ${s.titular ? 'inclua o titular' : 'complete pelo lápis'} na seção Sócios desta página e reabra o kit.</span>` : ''}</div>`;
     }
     function resumoSociosKit(){
-      const s1 = socios.find(x => x.id === document.getElementById('kitSocio').value);
+      const s1 = sociosDoKit.find(x => x.id === document.getElementById('kitSocio').value);
       const s2id = document.getElementById('kitSocio2').value;
-      const s2 = s2id && s1 && s2id !== s1.id ? socios.find(x => x.id === s2id) : null;
+      const s2 = s2id && s1 && s2id !== s1.id ? sociosDoKit.find(x => x.id === s2id) : null;
       document.getElementById('kitResumoSocios').innerHTML = linhaSocioKit(s1, 'Assinante 1') + linhaSocioKit(s2, 'Assinante 2')
-        + '<div style="font-size:11px; color:var(--text-dim);">Dados importados do cadastro de sócios (fonte: contrato social) — pra corrigir, edite o sócio na seção Sócios.</div>';
+        + `<div style="font-size:11px; color:var(--text-dim);">${s1 && s1.titular ? 'O titular, pelo nome da empresa: confira.' : 'Dados importados do cadastro de sócios (fonte: contrato social) — pra corrigir, edite o sócio na seção Sócios.'}</div>`;
     }
 
     // ---------- geração dos PDFs do kit (padrão GOV.br: folga de assinatura) ----------
@@ -1204,22 +1213,80 @@
       doc.save(`Autorização de Logomarca - ${v.RAZAO_SOCIAL}.pdf`);
     }
 
-    document.getElementById('btnKitBoasVindas').addEventListener('click', () => {
-      if (!socios.length) { alert('Cadastre ao menos um sócio antes de gerar o kit.'); return; }
+    // abre pelo botão e pelo link da tarefa do kit (?kit=1, 22/12/2026)
+    let kitGen = 0;
+    async function abrirKit() {
+      if (!cliente) return;
+      const gen = ++kitGen;
+      let quem = socios.slice();
+      if (!quem.length && cliente.tipo_pessoa === 'PJ' && !precisaDeSocios(cliente)) {
+        let D = null;
+        try { D = await import('../assets/js/distrato.js'); } catch (e) { D = null; }   // as regras do titular são as do distrato
+        if (gen !== kitGen) return;
+        if (!D) { showError('Não consegui abrir o kit agora: confira a internet e tente de novo.'); return; }
+        const nome = D.ehEmpresarioIndividual(cliente) ? D.titularDoNome(cliente.nome_principal) : '';
+        if (nome) quem = [{ id: 'titular', nome, cpf: D.cpfDoNome(cliente.nome_principal), titular: true }];
+      }
+      if (!quem.length) { faltaQuemAssina(); return; }
+      esperaDoKit = false; pintarEsperaDoKit();
+      sociosDoKit = quem;
+      const rot = s => escH(s.nome) + (s.eh_administrador ? ' (administrador)' : s.titular ? ' (titular, pelo nome da empresa)' : '');
       const sel = document.getElementById('kitSocio');
-      sel.innerHTML = socios.map(s => `<option value="${s.id}">${escH(s.nome)}${s.eh_administrador ? ' (administrador)' : ''}</option>`).join('');
-      const adm = socios.find(s => s.eh_administrador);
+      sel.innerHTML = quem.map(s => `<option value="${s.id}">${rot(s)}</option>`).join('');
+      const adm = quem.find(s => s.eh_administrador);
       if (adm) sel.value = adm.id;
       const sel2 = document.getElementById('kitSocio2');
-      sel2.innerHTML = '<option value="">— só um assinante</option>' + socios.map(s => `<option value="${s.id}">${escH(s.nome)}${s.eh_administrador ? ' (administrador)' : ''}</option>`).join('');
-      const admins = socios.filter(s => s.eh_administrador);
+      sel2.innerHTML = '<option value="">— só um assinante</option>' + quem.map(s => `<option value="${s.id}">${rot(s)}</option>`).join('');
+      const admins = quem.filter(s => s.eh_administrador);
       sel2.value = admins.length === 2 ? (admins.find(a => a.id !== sel.value)?.id || '') : '';
       resumoSociosKit();
       document.getElementById('kitRegime').value = cliente.regime_tributario || '';
       document.getElementById('kitData').value = hojeLocal();
       document.getElementById('kitMsg').textContent = '';
       document.getElementById('ovKit').style.display = 'flex';
-    });
+      honorarioNoKit(gen);
+    }
+    document.getElementById('btnKitBoasVindas').addEventListener('click', () => abrirKit());
+
+    // o honorário e o dia do vencimento que o sistema já tem (22/12/2026): os da base de boletos, senão o da última proposta
+    // fechada. Vêm preenchidos, com a nota de onde saíram; o que a pessoa digitou fica como está
+    async function honorarioNoKit(gen) {
+      const nota = document.getElementById('kitHonorNota'), v = document.getElementById('kitHonorario'), d = document.getElementById('kitVencimento');
+      nota.textContent = 'Procurando o honorário no sistema…';
+      let r = null;
+      try { r = await dadosDaCobranca(supabase, clienteId); } catch (e) { r = null; }
+      if (gen !== kitGen) return;
+      if (!r || r.erro) { nota.textContent = 'Não consegui ler o honorário no sistema agora: digite o do contrato.'; return; }
+      const daTela = (campo, padrao) => !campo.value.trim() || campo.value === (campo.dataset.doSistema || padrao);   // ninguém digitou
+      const por = (campo, texto) => { campo.value = texto; campo.dataset.doSistema = texto; };
+      const reais = r.valor == null ? '' : r.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      if (reais && daTela(v, '')) por(v, reais);
+      if (r.config && daTela(d, '10')) por(d, String(r.dia));
+      const daBase = r.config && Number(r.config.valor_base) > 0;
+      nota.textContent = daBase ? `No sistema: R$ ${reais}, com vencimento no dia ${r.dia}, pela base de boletos${r.config.ativo ? '' : ' (parada)'}. Confira antes de gerar.`
+        : reais ? `No sistema: R$ ${reais}, pela proposta fechada. Confira o honorário e o dia do vencimento.`
+          : 'Sem honorário no sistema (nem na base de boletos, nem em proposta fechada): digite o do contrato.';
+    }
+
+    // sem ninguém pra assinar (22/12/2026): em vez do aviso que não levava a lugar nenhum, a seção Sócios, com o que resolve
+    // (na sociedade, o quadro da Receita) e, com alguém incluído, o caminho de volta pro kit
+    let esperaDoKit = false;
+    function pintarEsperaDoKit() {
+      const n = document.getElementById('sociosKit');
+      n.hidden = !esperaDoKit;
+      n.innerHTML = !esperaDoKit ? '' : socios.length
+        ? '<span>Já dá pra gerar o kit de boas-vindas.</span><button type="button" class="btn btn-primary btn-sm" data-kit-seguir>Continuar o kit</button>'
+        : `<span>Pra gerar o kit de boas-vindas, falta quem assina pela empresa: ${precisaDeSocios(cliente) && ehCnpj(normalizarDocumento(cliente.documento)) ? 'traga os sócios da Receita, aqui embaixo, ou inclua pelo Adicionar sócio' : 'inclua a pessoa pelo Adicionar sócio'}.</span>`;
+    }
+    function faltaQuemAssina() {
+      if (cliente.tipo_pessoa !== 'PJ') { showError('O kit de boas-vindas é da pessoa jurídica: o contrato sai com o CNPJ da empresa.'); return; }
+      esperaDoKit = true; pintarEsperaDoKit();
+      if (document.getElementById('paneDados').style.display === 'none') document.getElementById('tabDados').click();
+      const secao = document.getElementById('sectionSocios');
+      secao.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      (secao.querySelector('[data-sr="trazer"]') || document.getElementById('btnAddSocio')).focus({ preventScroll: true });
+    }
+    document.getElementById('sociosKit').addEventListener('click', ev => { if (ev.target.closest('[data-kit-seguir]')) abrirKit(); });
     document.getElementById('kitSocio').addEventListener('change', () => {
       const sel2 = document.getElementById('kitSocio2');
       if (sel2.value === document.getElementById('kitSocio').value) sel2.value = '';
@@ -1234,7 +1301,7 @@
       const querCarta = document.getElementById('chkCarta').checked;
       const querTermo = document.getElementById('chkTermo').checked;
       if (!querContrato && !querCarta && !querTermo) { msg.style.color = 'var(--err)'; msg.textContent = 'Escolhe ao menos um documento.'; return; }
-      const s = socios.find(x => x.id === document.getElementById('kitSocio').value);
+      const s = sociosDoKit.find(x => x.id === document.getElementById('kitSocio').value);
       if (!s) { msg.style.color = 'var(--err)'; msg.textContent = 'Escolhe o sócio.'; return; }
       let honor = 0, honorTxt = '';
       if (querContrato) {
@@ -1251,7 +1318,7 @@
         ENDERECO_EMPRESA: [cliente.logradouro ? `${cliente.logradouro}, nº ${cliente.numero || 's/n'}` : '', cliente.bairro ? `bairro ${cliente.bairro}` : ''].filter(Boolean).join(', '),
         CIDADE_UF: `${cliente.cidade || ''}/${cliente.uf || 'RS'}`,
         SOCIO_NOME: s.nome || '',
-        SOCIO_CPF: fmtCpfKit(s.cpf),
+        SOCIO_CPF: fmtCpfKit(s.cpf) || '____________',
         SOCIO_RG: s.rg || '____________',
         SOCIO_NACIONALIDADE: s.nacionalidade || 'brasileiro(a)',
         SOCIO_ESTADO_CIVIL: s.estado_civil || '____________',
@@ -1265,8 +1332,8 @@
         REGIME: document.getElementById('kitRegime').value.trim() || cliente.regime_tributario || '—',
       };
       const s2id = document.getElementById('kitSocio2').value;
-      const s2 = s2id && s2id !== s.id ? socios.find(x => x.id === s2id) : null;
-      valores.SOCIO2_QUALIFICACAO = s2 ? `Representada, em conjunto, também por seu(a) sócio(a), Sr(a). ${s2.nome}, ${s2.nacionalidade || 'brasileiro(a)'}, ${s2.profissao || 'empresário(a)'}, ${s2.estado_civil || ''}${s2.data_nascimento ? ', nascido(a) em ' + String(s2.data_nascimento).split('-').reverse().join('/') : ''}, inscrito(a) no CPF sob nº ${fmtCpfKit(s2.cpf)}${s2.rg ? ', portador(a) da cédula de identidade nº ' + s2.rg : ''}${s2.endereco_residencial ? ', residente e domiciliado(a) na ' + s2.endereco_residencial : ''}.` : '';
+      const s2 = s2id && s2id !== s.id ? sociosDoKit.find(x => x.id === s2id) : null;
+      valores.SOCIO2_QUALIFICACAO = s2 ? `Representada, em conjunto, também por seu(a) sócio(a), Sr(a). ${s2.nome}, ${s2.nacionalidade || 'brasileiro(a)'}, ${s2.profissao || 'empresário(a)'}, ${s2.estado_civil || '____________'}${s2.data_nascimento ? ', nascido(a) em ' + String(s2.data_nascimento).split('-').reverse().join('/') : ''}, inscrito(a) no CPF sob nº ${fmtCpfKit(s2.cpf) || '____________'}${s2.rg ? ', portador(a) da cédula de identidade nº ' + s2.rg : ''}${s2.endereco_residencial ? ', residente e domiciliado(a) na ' + s2.endereco_residencial : ''}.` : '';
       valores.ASS2_NOME = s2 ? (s2.nome || '') : '';
       msg.style.color = 'var(--text-muted)'; msg.textContent = 'Gerando…';
       try {
@@ -1740,7 +1807,7 @@
       document.getElementById('loader').hidden = true;
       document.getElementById('formArea').hidden = false;
       if (urlParams.get('aba') === 'historico') document.getElementById('tabHistorico').click();   // o link que leva às tarefas dela
-      panoramaDoEndereco();
+      janelaDoEndereco();
     }
 
     function preencheCampos(servicos) {
@@ -1949,6 +2016,7 @@
     // ============================================================
     function renderSocios() {
       pintarRelance();   // os sócios mudaram: o "Falta no cadastro" da faixa do alto acompanha
+      pintarEsperaDoKit();   // e o kit que esperava alguém pra assinar
       const wrap = document.getElementById('sociosList');
       if (socios.length === 0) { wrap.innerHTML = htmlDosSociosDaReceita(); return; }
       wrap.innerHTML = socios.map(s => `
@@ -3358,12 +3426,31 @@
       });
     });
 
-    // o ?panorama=1 (o Panorama da reunião da vista do reajuste, na Precificação): a ficha abre com ele por cima, uma vez só
-    function panoramaDoEndereco(){
-      if (urlParams.get('panorama') !== '1' || btnPanorama.hidden) return;
-      urlParams.delete('panorama');
+    // a tela só aparece depois da conferência do login (o auth-guard.js), e o foco posto antes disso não pega: a janela que o
+    // endereço pede espera por ela, e mais dois quadros (os botões têm transição, e no primeiro ainda contam como escondidos)
+    async function telaAberta(){
+      const raiz = document.documentElement, escondida = () => raiz.style.visibility === 'hidden';
+      if (escondida()) await new Promise(pronto => {
+        const olheiro = new MutationObserver(() => { if (!escondida()) { olheiro.disconnect(); pronto(); } });
+        olheiro.observe(raiz, { attributes: true, attributeFilter: ['style'] });
+      });
+      await new Promise(pronto => requestAnimationFrame(() => requestAnimationFrame(pronto)));
+    }
+
+    // o link que abre a ficha já com uma janela dela por cima: ?panorama=1 (o Panorama da reunião da vista do reajuste, na
+    // Precificação) e, desde 22/12/2026, ?distrato=1 e ?kit=1 (os atalhos da tarefa: atalhos-tarefa.js). Uma vez só: o
+    // pedido sai do endereço, e recarregar não abre de novo
+    async function janelaDoEndereco(){
+      const qual = ['panorama', 'distrato', 'kit'].find(k => urlParams.get(k) === '1');
+      if (!qual) return;
+      urlParams.delete(qual);
       history.replaceState(null, '', location.pathname + (urlParams.toString() ? '?' + urlParams : '') + location.hash);
-      btnPanorama.click();
+      await telaAberta();
+      if (qual === 'panorama') { if (!btnPanorama.hidden) btnPanorama.click(); return; }
+      if (qual === 'kit') { abrirKit(); return; }
+      await quemEntrou.catch(() => {});
+      if (SOCIOS.includes(String(usuarioEmail || '').toLowerCase())) abrirDistrato();
+      else showError('Quem gera o distrato são os sócios: os honorários em aberto vêm do Conta Azul, que só eles leem.');
     }
 
     // o "Abrir em" (21/12/2026, o pedido do Samuel dos atalhos: "é sobre o sistema ser inteligente e gerar atalhos pra

@@ -24,6 +24,11 @@ Confere:
   8. no celular, a Agenda com os atalhos não rola de lado;
  10. a ficha da empresa: o "Abrir em" abre as telas dela, por setor, cada uma já na empresa (as 16 de TELAS_NA_EMPRESA);
      as setas andam, o Esc fecha com o foco de volta no botão, o clique fora fecha; pelo teclado, o foco vai pra primeira;
+ 11. a tarefa de transição sem empresa (22/12/2026, empresa-da-tarefa.js): na Agenda, a linha diz a empresa da transição e
+     o Distrato, o Kit de boas-vindas e o Pedir documentos abrem nela, já na janela de cada um; a transição de duas
+     empresas mostra o nome dela, sem o atalho de uma empresa só; a janela da tarefa diz "(a da transição)" e leva à ficha;
+     a busca acha pela empresa e pelo nome da transição; nas Tarefas do Fiscal, a coluna da empresa, a busca e a janela
+     dizem o mesmo; a leitura das transições que falha deixa a tarefa só com o título, sem aviso; nada é gravado;
 e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -45,6 +50,8 @@ LOJ = '11111111-2222-4333-8444-555555555503'   # sem boleto no mês, sem víncul
 OB = '11111111-2222-4333-8444-5555555555a1'    # o PGDAS
 OB2 = '11111111-2222-4333-8444-5555555555a2'   # a SEDIF/DeSTDA
 TX = '11111111-2222-4333-8444-5555555555b1'    # a transição
+TE = '11111111-2222-4333-8444-5555555555b2'    # a de entrada, com uma empresa
+TG = '11111111-2222-4333-8444-5555555555b3'    # a de duas empresas
 NOMES = {RF: 'SAPATARIA DE TESTE LTDA', PAD: 'PADARIA DE TESTE LTDA', LOJ: 'LOJA DE TESTE LTDA'}
 
 def T(id, titulo, cli, setor='fiscal', prio='media', **extra):
@@ -67,11 +74,19 @@ TAREFAS = [
     T('x7', 'Estudar a Reforma Tributária', LOJ),
     # a do kit da saída, sem empresa: na sala de guerra, ganha a da transição (a única)
     T('x8', 'Alvarás (localização, sanitário, bombeiros e ambiental), se houver', None, setor='societario', origem='transicao', transicao_id=TX, prazo='2026-12-28'),
+    # as do kit sem empresa, fora da sala de guerra: a Agenda e as Tarefas do setor mostram a da transição
+    T('y1', 'Distrato de prestação de serviços', None, setor='geral', origem='transicao', transicao_id=TX),
+    T('y2', 'Contrato de prest. de serviço + carta de responsabilidade + autorização de logotipo', None, setor='geral', origem='transicao', transicao_id=TE),
+    T('y3', 'Solicitação de documentos ao cliente', None, setor='geral', origem='transicao', transicao_id=TE),
+    T('y4', 'Distrato e contrato', None, setor='geral', origem='transicao', transicao_id=TG),
+    T('y5', 'Vínculo das obrigações fiscais no sistema', None, origem='transicao', transicao_id=TE),
 ]
 TRANSICOES = [{'id': TX, 'titulo': NOMES[RF], 'tipo': 'saida', 'inicio': '2026-12-01', 'previsao_fim': '2026-12-31', 'tera_funcionarios': None, 'contato': None,
                'observacao': None, 'padrinho': None, 'proposta_id': None, 'status': 'em_andamento', 'concluida_em': None, 'criado_em': '2026-12-01T12:00:00Z',
-               'transicao_empresas': [{'cliente_id': RF}]}]
-TRANSICAO_EMPRESAS = [{'transicao_id': TX, 'cliente_id': RF, 'clientes': {'nome_principal': NOMES[RF], 'cidade': 'Três Coroas'}}]
+               'transicao_empresas': [{'cliente_id': RF, 'clientes': {'nome_principal': NOMES[RF]}}]}]
+TRANSICOES += [{**TRANSICOES[0], 'id': i, 'titulo': t, 'tipo': k, 'transicao_empresas': [{'cliente_id': c, 'clientes': {'nome_principal': NOMES[c]}} for c in cs]}
+               for i, t, k, cs in ((TE, 'A LOJA QUE CHEGA', 'entrada', [LOJ]), (TG, 'GRUPO DE TESTE', 'saida', [PAD, LOJ]))]
+TRANSICAO_EMPRESAS = [{'transicao_id': t, 'cliente_id': c, 'clientes': {'nome_principal': NOMES[c], 'cidade': 'Três Coroas'}} for t, c in ((TX, RF), (TE, LOJ), (TG, PAD), (TG, LOJ))]
 CLIENTES = [{'id': k, 'nome_principal': v, 'nome_fantasia': None, 'documento': '0000000000000' + str(i), 'status': 'ativo', 'tipo_pessoa': 'PJ',
              'regime_tributario': 'Simples Nacional', 'cidade': 'Três Coroas', 'uf': 'RS'} for i, (k, v) in enumerate(NOMES.items())]
 CARTEIRA = [
@@ -396,6 +411,62 @@ def main():
             ok(cel[0] >= 0 and cel[1] <= cel[2] and cel[3] <= cel[2], f'a {larg} px, o menu cabe e a tela não rola de lado ({cel})')
             if FOTOS and larg == 390: p.wait_for_timeout(300); p.screenshot(path=str(fotos / 'atalhos-ficha-celular.png'))
             p.close()
+
+        print('11. A tarefa de transição sem a empresa')
+        p = nova()
+        p.add_init_script("window.__mockOr = 'ilike';")   # a busca de verdade: só o que tem o texto
+        p.goto(base + 'agenda.html')
+        p.wait_for_selector('[data-taskid="y1"] a.tf-atalho', timeout=10000)
+        emp = lambda i: p.evaluate("(i) => { const e = document.querySelector('[data-taskid=\"' + i + '\"] .ag-emp'); return e ? e.textContent.trim() : ''; }", i)
+        ok([emp(i) for i in ('y1', 'y2', 'y3', 'y4')] == ['SAPATARIA DE TESTE LTDA', 'LOJA DE TESTE LTDA', 'LOJA DE TESTE LTDA', 'GRUPO DE TESTE'],
+           f'a linha diz a empresa da transição e, com duas, o nome dela ({[emp(i) for i in ("y1", "y2", "y3", "y4")]})')
+        ir = {i: p.evaluate(ATALHOS, f'[data-taskid="{i}"]') for i in ('y1', 'y2', 'y3', 'y4')}
+        ok([a[:2] for a in ir['y1']] == [['Distrato', f'clientes/editar.html?id={RF}&distrato=1'], ['Transição', f'comercial-transicao.html?transicao={TX}']],
+           f'o Distrato, na janela dele, da empresa ({ir["y1"]})')
+        ok([a[:2] for a in ir['y2']] == [['Kit de boas-vindas', f'clientes/editar.html?id={LOJ}&kit=1'], ['Transição', f'comercial-transicao.html?transicao={TE}']],
+           f'o Kit de boas-vindas ({ir["y2"]})')
+        ok([a[:2] for a in ir['y3']] == [['Pedir documentos', f'comercial-transicao.html?transicao={TE}&pedir=1']], f'o Pedir documentos, no lugar da Transição ({ir["y3"]})')
+        ok([a[:2] for a in ir['y4']] == [['Transição', f'comercial-transicao.html?transicao={TG}']], f'com duas empresas, só a Transição ({ir["y4"]})')
+        if FOTOS: p.screenshot(path=str(fotos / 'atalhos-transicao-agenda.png'), full_page=True)
+        p.click('[data-taskid="y1"] .ag-card-titulo')
+        p.wait_for_selector('#detOverlay.is-open', timeout=5000)
+        d = p.evaluate("""() => ({ emp: document.getElementById('dEmpresa').textContent, ficha: document.getElementById('dFichaLink').hidden ? '' : document.getElementById('dFichaLink').getAttribute('href') })""")
+        ok(d['emp'] == 'SAPATARIA DE TESTE LTDA (a da transição)' and d['ficha'].endswith(f'clientes/editar.html?id={RF}'), f'a janela diz de onde veio a empresa e leva à ficha dela ({d})')
+        det = p.evaluate(ATALHOS, '#dAtalhos')
+        ok([a[0] for a in det] == ['Distrato'], f'e o "Ir para" com o Distrato (a transição tem o link dela) ({[a[0] for a in det]})')
+        if FOTOS: p.screenshot(path=str(fotos / 'atalhos-transicao-janela.png'))
+        p.click('#detClose')
+        achadas = lambda: sorted(p.evaluate("() => [...document.querySelectorAll('[data-bstask]')].map(e => e.dataset.bstask)"))
+        p.keyboard.press('/'); p.fill('#agBusca', 'loja de teste'); p.wait_for_timeout(900)
+        ok(achadas() == ['x4', 'x7', 'y2', 'y3', 'y4', 'y5'], f'a busca pela empresa acha as dela e as das transições dela ({achadas()})')
+        p.fill('#agBusca', 'grupo de teste'); p.wait_for_timeout(900)
+        ok(achadas() == ['y4'], f'e pelo nome da transição ({achadas()})')
+        ok(p.evaluate("() => window.__mockDb.tarefas.filter(t => t.id[0] === 'y').every(t => !t.cliente_id)"), 'nada foi gravado: a tarefa segue sem a empresa')
+        p.close()
+        p = nova()
+        p.goto(base + 'fiscal-tarefas.html')
+        p.wait_for_selector('tr.fa-row-proc[data-id="y5"]', state='attached', timeout=10000)
+        p.evaluate("() => document.querySelectorAll('details.fa-grupo').forEach(d => { d.open = true; })")
+        cel = p.evaluate("() => document.querySelector('tr.fa-row-proc[data-id=\"y5\"]').textContent.replace(/\\s+/g, ' ')")
+        ok('LOJA DE TESTE LTDA' in cel and 'Interna' not in cel, f'nas Tarefas do Fiscal, a coluna da empresa ({cel.strip()[:120]!r})')
+        ir5 = p.evaluate(ATALHOS, 'tr.fa-row-proc[data-id="y5"]')
+        ok([a[:2] for a in ir5] == [['Obrigações', f'fiscal-obrigacoes.html?cliente={LOJ}'], ['Transição', f'comercial-transicao.html?transicao={TE}']],
+           f'os atalhos, já na empresa ({ir5})')
+        p.fill('#searchInput', 'loja de teste'); p.wait_for_timeout(400)
+        vis = sorted(p.evaluate("() => [...document.querySelectorAll('tr.fa-row-proc')].map(t => t.dataset.id)"))
+        ok(vis == ['x7', 'y5'], f'a busca da tela acha pela empresa da transição ({vis})')
+        p.evaluate("() => { const tr = document.querySelector('tr.fa-row-proc[data-id=\"y5\"]'); const d = tr.closest('details'); if (d) d.open = true; tr.click(); }")
+        p.wait_for_selector('#detOverlay.is-open', timeout=5000)
+        d = p.evaluate("() => ({ emp: document.getElementById('dEmpresa').textContent, ficha: document.getElementById('dFichaLink').hidden ? '' : document.getElementById('dFichaLink').getAttribute('href') })")
+        ok(d['emp'] == 'LOJA DE TESTE LTDA (a da transição)' and d['ficha'].endswith(f'clientes/editar.html?id={LOJ}'), f'e a janela da tarefa ({d})')
+        p.close()
+        p = nova()
+        p.add_init_script("window.__mockErroTabela = { transicoes: 'TypeError: Failed to fetch' };")
+        p.goto(base + 'agenda.html')
+        p.wait_for_selector('[data-taskid="y1"]', timeout=10000); p.wait_for_timeout(400)
+        sem = p.evaluate("() => ({ emp: !!document.querySelector('[data-taskid=\"y1\"] .ag-emp'), aviso: !!document.querySelector('.ag-falha') })")
+        ok(sem == {'emp': False, 'aviso': False}, f'as transições que não leem: a tarefa só com o título, e a Agenda sem aviso ({sem})')
+        p.close()
 
         b.close()
     srv.shutdown()

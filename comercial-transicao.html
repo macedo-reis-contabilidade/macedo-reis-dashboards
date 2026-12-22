@@ -319,6 +319,7 @@
     let tarefaEd = null;
     let encItens = null;   // o que ainda está ligado no escritório (saída): null = conferindo
     let usuarioEmail = null;
+    let pedirAoAbrir = null;   // a transição do &pedir=1: abre já com a janela "Pedir documentos"
 
     // a lista e o cadastro começam junto com a leitura de quem entrou (20/12/2026: eram uma depois da outra); o cadastro,
     // que só serve pra escolher a empresa na Nova transição e no Editar, não segura a lista
@@ -334,8 +335,12 @@
         document.getElementById('userAvatar').textContent = nome.charAt(0).toUpperCase();
       }
       await cedoLista;
-      const tid = new URLSearchParams(location.search).get('transicao');
-      if (tid) abrirDetalhe(tid);
+      const q = new URLSearchParams(location.search), tid = q.get('transicao');
+      if (!tid) return;
+      // o atalho da tarefa que pede os documentos do escritório anterior (&pedir=1, 22/12/2026): uma vez só, o pedido sai
+      // do endereço, e recarregar não abre a janela de novo
+      if (q.get('pedir') === '1') { pedirAoAbrir = tid; q.delete('pedir'); history.replaceState(null, '', location.pathname + '?' + q + location.hash); }
+      abrirDetalhe(tid);
     })();
 
     document.getElementById('btnLogout').addEventListener('click', signOut);
@@ -480,7 +485,8 @@
       }
       // o kit (assets/js/transicao-kit.js): o que é só de quem tem funcionários entra conforme o "Terá funcionários", e os
       // documentos do DP (do escritório anterior, na entrada; pro novo escritório, na saída) viram uma tarefa só, com a lista
-      const eKit = await criarKit({ id: tr.id, tipo, inicio, tera_funcionarios: funcV === '' ? null : funcV === 'true' }, null);
+      // e com a empresa, quando é uma só (22/12/2026: as tarefas nasciam sem ela, e a Agenda não dizia de quem era cada uma)
+      const eKit = await criarKit({ id: tr.id, tipo, inicio, tera_funcionarios: funcV === '' ? null : funcV === 'true' }, empSelecionadas.length === 1 ? empSelecionadas[0].id : null);
       if (eKit) avisos.push('as tarefas do kit não entraram (' + erroEmPortugues(eKit) + '): crie pelo "Criar as tarefas do kit", na transição');
       ovNova.classList.remove('aberto');
       await abrirDetalhe(tr.id);
@@ -531,6 +537,7 @@
       encItens = null;
       renderDetalhe();
       carregarEncerramento();
+      if (pedirAoAbrir === id) { pedirAoAbrir = null; if (tr.tipo === 'entrada') abrirPedido(); }
     }
 
     // Encerrar no escritório (12/11/2026): o que ainda está ligado pras empresas da saída — só leitura; cada coisa se
@@ -752,13 +759,14 @@
       document.getElementById('pdMensagem').value = mensagemDoPedido(d);
       document.getElementById('pdRetorno').textContent = '';
     }
-    document.getElementById('btnPedirDocs').addEventListener('click', () => {
+    document.getElementById('btnPedirDocs').addEventListener('click', () => abrirPedido());
+    function abrirPedido(){
       const d = datasPadrao(hojeISO());
       Object.entries(PEDIDO).forEach(([k, id]) => { document.getElementById(id).value = d[k]; });
       refazerPedido();
       ovPedido.classList.add('aberto');
       document.getElementById('pdCopiar').focus();
-    });
+    }
     Object.values(PEDIDO).forEach(id => document.getElementById(id).addEventListener('input', refazerPedido));
     document.getElementById('pdFechar').addEventListener('click', () => ovPedido.classList.remove('aberto'));
     document.getElementById('pdCopiar').addEventListener('click', async () => {
@@ -852,7 +860,7 @@
       if (mudouFunc) {
         const clis = [...new Set(tarefasAtual.map(x => x.cliente_id).filter(Boolean))];
         const falta = tarefasQueFaltam(kit, tarefasAtual, { teraFuncionarios: campos.tera_funcionarios, inicio: campos.inicio, hoje: hojeISO(),
-          transicaoId: atual.id, clienteId: clis.length === 1 ? clis[0] : null });
+          transicaoId: atual.id, clienteId: edtSel.length === 1 ? edtSel[0].id : clis.length === 1 ? clis[0] : null });
         if (atual.tipo === 'saida') falta.novas.forEach(x => { x.fase = faseDaSaida(x); });
         let erroKit = null;
         if (falta.novas.length) { const { error: e1 } = await supabase.from('tarefas').insert(falta.novas); erroKit = erroKit || e1; }
@@ -872,15 +880,28 @@
       }
       const antes = empresasAtual.map(e => e.cliente_id);
       const agora = edtSel.map(e => e.id);
+      let ligou = true;
       const tirar = antes.filter(id => !agora.includes(id));
       const por = agora.filter(id => !antes.includes(id));
       if (tirar.length) {
         const { error: eTirar } = await supabase.from('transicao_empresas').delete().eq('transicao_id', atual.id).in('cliente_id', tirar);
+        if (eTirar) ligou = false;
         if (eTirar) avisos.push('Não consegui tirar ' + (tirar.length === 1 ? 'a empresa' : 'as empresas') + ' da transição: ' + erroEmPortugues(eTirar) + '.');
       }
       if (por.length) {
         const { error: ePor } = await supabase.from('transicao_empresas').insert(por.map(id => ({ transicao_id: atual.id, cliente_id: id })));
-        if (ePor) avisos.push('Não consegui ligar ' + (por.length === 1 ? 'a empresa' : 'as empresas') + ' à transição: ' + erroEmPortugues(ePor) + '. Tente de novo pelo ✎ Editar.');
+        if (ePor) { ligou = false; avisos.push('Não consegui ligar ' + (por.length === 1 ? 'a empresa' : 'as empresas') + ' à transição: ' + erroEmPortugues(ePor) + '. Tente de novo pelo ✎ Editar.'); }
+      }
+      // as tarefas acompanham a empresa da transição (22/12/2026): com uma só, as que estavam sem empresa ganham ela, e as da
+      // empresa que saiu passam pra ela (com mais de uma, ficam sem: a tarefa é de todas)
+      if (ligou) {
+        const unica = agora.length === 1 ? agora[0] : null;
+        const daTransicao = () => supabase.from('tarefas').update({ cliente_id: unica }).eq('transicao_id', atual.id);
+        const rs = [];
+        if (tirar.length && tarefasAtual.some(x => tirar.includes(x.cliente_id))) rs.push(await daTransicao().in('cliente_id', tirar));
+        if (unica && (tarefasAtual.some(x => !x.cliente_id))) rs.push(await daTransicao().is('cliente_id', null));
+        const eTar = rs.map(r => r.error).find(Boolean);
+        if (eTar) avisos.push('As tarefas não ganharam a empresa da transição: ' + erroEmPortugues(eTar) + '. Salve de novo pelo ✎ Editar.');
       }
       ovEditar.classList.remove('aberto');
       await abrirDetalhe(atual.id);
@@ -891,10 +912,12 @@
     const ovTarefa = document.getElementById('ovTarefa');
     // as telas de que a tarefa fala (21/12/2026): "cadastrar em Alvarás", "(Obrigações fiscais)", "na ficha da empresa"…, já na
     // empresa (a tarefa do kit sem empresa, com a da transição quando ela tem uma só), sem a transição, que já está aberta
+    // (e sem o Pedir documentos, que é o botão do alto)
+    const empresaUnica = () => (empresasAtual.length === 1 && empresasAtual[0].cliente_id ? empresasAtual[0] : null);
     function atalhosDaTransicao(x){
-      const unica = empresasAtual.length === 1 && empresasAtual[0].cliente_id ? empresasAtual[0] : null;
+      const unica = empresaUnica();
       const t = x.cliente_id || !unica ? x : { ...x, cliente_id: unica.cliente_id, clientes: { nome_principal: unica.clientes?.nome_principal || null } };
-      return atalhosDaTarefa(t, { sem: ['transicao'] });
+      return atalhosDaTarefa(t, { sem: ['transicao', 'pedido'] });
     }
     function abrirTarefa(tid){
       tarefaEd = tarefasAtual.find(x => x.id === tid);
@@ -935,7 +958,7 @@
       const etapa = atual.tipo === 'saida' ? ETAPAS_SAIDA.find(e => e.chave === chave) : null;
       const { data, error } = await supabase.from('tarefas').insert({
         setor: etapa ? etapa.setor : chave, tipo: 'tarefa', titulo: 'Nova tarefa', status: 'pendente',
-        origem: 'transicao', transicao_id: atual.id, cliente_id: null,
+        origem: 'transicao', transicao_id: atual.id, cliente_id: empresaUnica()?.cliente_id || null,
         fase: etapa ? etapa.rotulo : null,
         prazo: hojeISO()
       }).select('*').single();

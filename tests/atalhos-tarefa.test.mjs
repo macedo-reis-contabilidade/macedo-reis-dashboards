@@ -133,6 +133,50 @@ console.log('O que a tarefa tem ligado:');
   chk('a reunião', chaves(l) === 'reunioes', chaves(l));
 }
 
+console.log('Os documentos do escritório com o cliente (o distrato, o kit e o pedido dos documentos):');
+{
+  const ir = o => atalhosDaTarefa(tarefa(o));
+  for (const titulo of ['Distrato de prestação de serviços', 'Distrato e Contrato', 'Distrato: gerar na ficha da empresa (📄 Gerar distrato) e colher as assinaturas']) {
+    const l = ir({ titulo, setor: 'comercial', origem: 'transicao', transicao_id: TRA });
+    chk('"' + titulo.slice(0, 34) + '": a janela do distrato na ficha da empresa, sem a ficha à parte', chaves(l) === 'distrato,transicao'
+      && caminho(l, 'distrato') === 'clientes/editar.html?id=' + EMP + '&distrato=1' && l[0].titulo === 'Gerar o distrato de EMPRESA EXEMPLO LTDA', l);
+  }
+  for (const titulo of ['Contrato de prest. de serviço + carta de responsabilidade + autorização de logotipo', 'Contrato de prestação de serviços',
+    'Kit de boas-vindas: gerar na ficha da empresa e colher as assinaturas', 'Autorização de logomarca']) {
+    const l = ir({ titulo, setor: 'comercial' });
+    chk('"' + titulo.slice(0, 34) + '": a janela do kit na ficha da empresa', chaves(l) === 'kit' && caminho(l, 'kit') === 'clientes/editar.html?id=' + EMP + '&kit=1'
+      && l[0].titulo === 'Gerar o kit de boas-vindas de EMPRESA EXEMPLO LTDA (o contrato, a carta e a autorização da logomarca)', l);
+  }
+  let l = ir({ titulo: 'Distrato e contrato de prestação de serviços' });
+  chk('os dois no mesmo título: os dois, na ordem em que ele fala', chaves(l) === 'distrato,kit', chaves(l));
+  for (const titulo of ['Distrato social', 'Registrar o distrato social na Junta', 'Distrato da sociedade e a baixa']) {
+    const x = ir({ titulo, setor: 'societario' });
+    chk('"' + titulo + '" é o documento da Junta: nunca a janela do distrato do escritório', !x.some(a => a.chave === 'distrato'), x);
+  }
+  chk('o distrato social mora na ficha', chaves(ir({ titulo: 'Distrato social', setor: 'societario' })) === 'ficha');
+  chk('os outros contratos não são o kit', ['Contrato de Aluguel', 'Contrato de Exp. - 45 dias', 'Contrato PJ x PJ', 'Contratos sociais', 'Contrato social consolidado e as alterações',
+    'Enviar prorrogação de contrato', 'Estudo Contrato', 'Impressão de 17 páginas de contrato', 'Verificação contratos de empréstimo']
+    .every(titulo => !ir({ titulo }).some(a => ['kit', 'distrato'].includes(a.chave))));
+  const semEmp = atalhosDaTarefa({ titulo: 'Distrato e contrato de prestação de serviços' });
+  chk('sem a empresa, nem o distrato nem o kit (a janela é da ficha)', !semEmp.length, semEmp);
+
+  // o pedido dos documentos: a janela da transição da entrada, no lugar do atalho da transição
+  const pedido = 'comercial-transicao.html?transicao=' + TRA + '&pedir=1';
+  for (const titulo of ['Solicitação de documentos ao cliente', 'Pedir os documentos do escritório anterior (📨 Pedir documentos, na transição)']) {
+    const x = ir({ titulo, setor: 'societario', origem: 'transicao', transicao_id: TRA, transicao_tipo: 'entrada' });
+    chk('"' + titulo.slice(0, 34) + '": a janela do pedido, na transição, no lugar do atalho dela', chaves(x) === 'pedido' && caminho(x, 'pedido') === pedido && x[0].rotulo === 'Pedir documentos', x);
+  }
+  const t = { titulo: 'Solicitação de documentos ao cliente', origem: 'transicao', transicao_id: TRA };
+  chk('sem saber o tipo da transição, também (a que não tem a janela só abre a transição)', chaves(ir(t)) === 'pedido');
+  chk('sem a empresa, igual: o pedido é da transição', chaves(atalhosDaTarefa(t)) === 'pedido' && caminho(atalhosDaTarefa(t), 'pedido') === pedido);
+  chk('na saída, no CNPJ novo e no MEI virando ME (sem a janela do pedido), a transição', ['saida', 'cnpj_novo', 'mei_me']
+    .every(transicao_tipo => chaves(ir({ ...t, transicao_tipo })) === 'transicao'));
+  chk('sem a transição, nada', !ir({ titulo: t.titulo }).length);
+  chk('as outras tarefas que falam de documentos seguem com a transição', ['Solicitação de documentos ao Pólo', 'Análise dos documentos contábeis recebidos', 'Documentos da transformação (contrato social e CNPJ)']
+    .every(titulo => !ir({ ...t, titulo, transicao_tipo: 'entrada' }).some(a => a.chave === 'pedido')));
+  chk('na própria Transição, que tira os dois, nada', !atalhosDaTarefa(tarefa({ ...t, transicao_tipo: 'entrada' }), { sem: ['transicao', 'pedido'] }).length);
+}
+
 console.log('Os links da descrição:');
 {
   const l = atalhosDaTarefa(tarefa({ titulo: 'Consultoria Exemplo: montar a sessão de 07/12', origem: 'consultoria', setor: 'comercial',
@@ -215,7 +259,7 @@ console.log('As telas existem e os meses:');
   const todas = new Set();
   const exemplos = ['Carteira', 'boletos', 'cobrança', 'alvará', 'certificado', 'Domínio', 'PGDAS', 'procuração', 'contabilidade', 'balancete', 'SEDIF',
     'NFS-e tomadas', 'NFS-E X', 'DEISS', 'obrigações fiscais', '13º salário', 'férias', 'escala', 'frios', 'convenção', 'comparativo', 'reforma tributária', 'fator r',
-    'IRPF', 'reajuste', 'faturar', 'consultoria', 'reunião', 'rotinas contábeis', 'rotinas de dp', 'rotinas fiscais', 'senha'];
+    'IRPF', 'reajuste', 'faturar', 'consultoria', 'reunião', 'rotinas contábeis', 'rotinas de dp', 'rotinas fiscais', 'senha', 'distrato', 'kit de boas-vindas'];
   for (const e of exemplos) atalhosDaTarefa(tarefa({ titulo: e, setor: 'comercial' })).forEach(a => todas.add(a.caminho.split(/[?#]/)[0]));
   const falta = [...todas].filter(p => !existsSync(new URL('../' + p, import.meta.url)));
   chk('todas as ' + todas.size + ' telas das regras existem', !falta.length && todas.size >= 25, falta);

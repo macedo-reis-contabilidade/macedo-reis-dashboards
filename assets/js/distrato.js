@@ -253,10 +253,11 @@ export function tratamentoPeloNome(nome) {
   if (/A$/.test(primeiro)) return 'f';
   return FEMININOS.some(f => primeiro.endsWith(f)) ? 'f' : 'm';
 }
-// o titular do MEI pelo nome da empresa: sem a raiz do CNPJ na frente e o CPF no fim ("12.345.678 FULANO 12345678901")
+// o titular do MEI e do empresário individual pelo nome da empresa: sem a raiz do CNPJ na frente e o CPF no fim
+// ("12.345.678 FULANO 12345678901") e sem o ME ou o EPP que o nome antigo traz no fim ("FULANO - ME")
 export function titularDoNome(nome) {
   return String(nome || '').replace(/^\s*\d{2}\.?\d{3}\.?\d{3}\s+/, '').replace(/\s+\d{3}\.?\d{3}\.?\d{3}-?\d{2}\s*$/, '')
-    .replace(/\s+/g, ' ').trim();
+    .replace(/\s+(-\s*)?(ME|MEI|EPP)\.?\s*$/i, '').replace(/\s+/g, ' ').trim();
 }
 // o CPF que o nome do MEI traz no fim, formatado; só o que confere pelos dígitos
 export function cpfDoNome(nome) {
@@ -296,7 +297,7 @@ export function inicioDaExclusao(data, termino) {
 }
 export function ehEmpresarioIndividual(cliente) {
   const n = norm(cliente && cliente.natureza_juridica);
-  return (cliente && cliente.regime_tributario === 'MEI') || n.includes('EMPRESARIO (INDIVIDUAL)') || n.startsWith('213-5');
+  return (cliente && cliente.regime_tributario === 'MEI') || n.includes('EMPRESARIO (INDIVIDUAL)') || /^213-?5/.test(n);   // o código também sem o traço
 }
 export function enderecoDaEmpresa(c) {
   if (!c) return '';

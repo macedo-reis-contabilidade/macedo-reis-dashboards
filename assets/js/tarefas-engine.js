@@ -25,6 +25,7 @@ import { erroEmPortugues } from './erro-banco.js';   // o erro do banco em portu
 import { htmlDoVazio, vazioDasTarefas, periodosDepois } from './vazio.js';   // a lista vazia diz o porquê e o que fazer (20/12/2026)
 import { montarFalarNoChat } from './chat-links.js';   // falar da tarefa no chat, com ela junto (20/12/2026)
 import { atalhosDaTarefa, atalhosEmComum, semOsComuns, htmlDosAtalhos } from './atalhos-tarefa.js';   // as telas de que a tarefa fala, a um clique (21/12/2026)
+import { carregarTransicoes, empresaNaTela, nomeNaTela, comATransicao } from './empresa-da-tarefa.js';   // a empresa da tarefa de transição (22/12/2026)
 
 const CSS = `
   /* o visual da Agenda nova (24/11/2026): as listas em pílulas, os grupos em cartão, o progresso em champanhe e as
@@ -766,6 +767,10 @@ export function initTarefas(userCfg) {
   // a primeira leitura que dá certo, e a lista que já estava na tela fica, com o aviso de que pode estar desatualizada
   let tarefasLidas = false, tarefasFalhou = false;
   const oQueSeLe = (fem ? 'as ' : 'os ') + C.item + 's';
+  // a tarefa de transição sem a empresa mostra a da transição, e os atalhos já abrem nela (22/12/2026, empresa-da-tarefa.js)
+  let transicoes = new Map();
+  const empDe = t => nomeNaTela(t, transicoes);
+  const atalhosDe = (t, op) => atalhosDaTarefa(comATransicao(t, transicoes), op);
   async function carregarTarefas() {
     if (MODO_ROTINAS) return;   // a tela só das rotinas não tem a lista das tarefas (o aviso do assistente, mr:tarefas-mudaram, chega aqui também)
     // todas as do setor, de mil em mil (20/12/2026): o banco entrega no máximo mil por leitura, e a lista de uma vez
@@ -775,7 +780,8 @@ export function initTarefas(userCfg) {
       if (C.filtroObrigacaoNull) q = q.is('obrigacao_id', null);
       return q.order('prazo', { ascending: true, nullsFirst: false }).order('id');
     };
-    const { data, error } = await semRejeitar(supabase.todasLinhas(montar));
+    const [{ data, error }, trs] = await Promise.all([semRejeitar(supabase.todasLinhas(montar)), carregarTransicoes(supabase).catch(() => null)]);
+    if (trs) transicoes = trs;   // a que falha deixa a de antes: é só o nome a mais na linha
     await esperaQuem;
     if (error) { tarefasFalhou = true; render(); return; }
     tarefasFalhou = false; tarefasLidas = true;
@@ -804,7 +810,7 @@ export function initTarefas(userCfg) {
     return t.status !== 'concluida';
   }
   function noResp(t){ const v = filterResp.value; return !v || t.responsavel === v; }
-  function noBusca(t){ const s = searchInput.value.toLowerCase().trim(); if(!s) return true; return (t.titulo+' '+(t.clientes?.nome_principal||'')+' '+(t.responsavel||'')).toLowerCase().includes(s); }
+  function noBusca(t){ const s = searchInput.value.toLowerCase().trim(); if(!s) return true; return (t.titulo+' '+empDe(t)+' '+(t.responsavel||'')).toLowerCase().includes(s); }
 
   function atualizarFoco(){
     if (!tarefasLidas) {
@@ -876,13 +882,13 @@ export function initTarefas(userCfg) {
       const abertas = itens.filter(t => t.status !== 'concluida').length;
       // as telas de que a tarefa fala (21/12/2026): o que vale pro grupo inteiro (a mesma tela, no mesmo recorte) vai uma
       // vez só, em cima da tabela; em cada linha, só o dela (a tela já na empresa da linha), até 2
-      const irDe = new Map(itens.map(t => [t.id, atalhosDaTarefa(t)]));
+      const irDe = new Map(itens.map(t => [t.id, atalhosDe(t)]));
       const abertasDoGrupo = itens.filter(t => t.status !== 'concluida');
       const irComuns = abertasDoGrupo.length > 1 ? atalhosEmComum(abertasDoGrupo.map(t => irDe.get(t.id))) : [];
       const irDoGrupo = htmlDosAtalhos(irComuns, { max: 4, rotulo: 'Ir para' });
       const linhas = itens.map(t => {
         const atrasada = t.prazo && t.prazo < hojeStr && t.status !== 'concluida';
-        const cli = t.clientes?.nome_principal ? esc(t.clientes.nome_principal) : '<span style="color:var(--text-dim)">Interna</span>';
+        const cli = empDe(t) ? esc(empDe(t)) : '<span style="color:var(--text-dim)">Interna</span>';
         const ir = htmlDosAtalhos(semOsComuns(irDe.get(t.id), irComuns), { max: 2 });
         // caixa só em linha aberta: concluída não entra no lote
         const caixa = t.status === 'concluida' ? '' : '<input type="checkbox" class="fa-chk" data-sel="'+t.id+'" aria-label="Selecionar">';
@@ -969,7 +975,7 @@ export function initTarefas(userCfg) {
     // um render() no meio descartaria a barra de progresso e devolveria caixas em cima de dados velhos
     const travados = [searchInput, filterStatus, filterResp, ...document.querySelectorAll('.fa-focus-card'), ...elGrupos.querySelectorAll('input.fa-chk'), ...elGrupos.querySelectorAll('[data-lote-ok],[data-lote-and],[data-lote-limpar]')];
     travados.forEach(el => { if (el !== btn && el !== limpar) { el.dataset.loteTrava = el.disabled ? '1' : ''; el.disabled = true; } });
-    const nomeDe = id => { const t = tarefas.find(x => x.id === id); return t ? (t.clientes?.nome_principal || t.titulo || 'sem cliente') : id; };
+    const nomeDe = id => { const t = tarefas.find(x => x.id === id); return t ? (empDe(t) || t.titulo || 'sem cliente') : id; };
     const descricao = C.historicoConcluida + (obs ? ' ' + obs : '');
     // dependências entre tarefas do mesmo processo (best-effort: falha aqui não desfaz a conclusão)
     const avisarDependentes = async (tarefa) => { try { await _avisarDependentes(tarefa); } catch (e) { console.warn('dependentes', e); } };
@@ -1028,7 +1034,7 @@ export function initTarefas(userCfg) {
     barra.classList.add('is-rodando');
     const travados = [searchInput, filterStatus, filterResp, ...document.querySelectorAll('.fa-focus-card'), ...elGrupos.querySelectorAll('input.fa-chk'), ...elGrupos.querySelectorAll('[data-lote-ok],[data-lote-and],[data-lote-limpar]')];
     travados.forEach(el => { if (el !== btn && el !== limpar) { el.dataset.loteTrava = el.disabled ? '1' : ''; el.disabled = true; } });
-    const nomeDe = id => { const t = tarefas.find(x => x.id === id); return t ? (t.clientes?.nome_principal || t.titulo || 'sem cliente') : id; };
+    const nomeDe = id => { const t = tarefas.find(x => x.id === id); return t ? (empDe(t) || t.titulo || 'sem cliente') : id; };
     const descricao = obs + ' (registrado em lote, ' + rotuloItens(ids.length) + ')';
     let feitas = 0; const falhas = [];
     const titulo = det.dataset.titulo;
@@ -1215,13 +1221,15 @@ export function initTarefas(userCfg) {
     const concl = t.status === 'concluida';
     falarNoChat.mostrar(t);
     $('dTipo').textContent = t.titulo || 'Tarefa';
-    $('dEmpresa').textContent = (t.clientes?.nome_principal || C.semClienteDetalhe) + (t.competencia_fiscal ? ' · competência ' + t.competencia_fiscal : '');
+    // sem a empresa na tarefa, a única da transição (22/12/2026): a ficha e os atalhos abrem nela
+    const e = empresaNaTela(t, transicoes), daTransicao = e?.de === 'transicao', fichaDe = t.cliente_id || (daTransicao ? e.id : null);
+    $('dEmpresa').textContent = (daTransicao ? e.nome + ' (a da transição)' : t.clientes?.nome_principal || C.semClienteDetalhe) + (t.competencia_fiscal ? ' · competência ' + t.competencia_fiscal : '');
     // a ficha da empresa da tarefa, a um clique (20/12/2026: a regra 2d)
-    $('dFichaLink').hidden = !t.cliente_id;
-    if (t.cliente_id) $('dFichaLink').href = FICHA_DA_EMPRESA + '?id=' + encodeURIComponent(t.cliente_id);
+    $('dFichaLink').hidden = !fichaDe;
+    if (fichaDe) $('dFichaLink').href = FICHA_DA_EMPRESA + '?id=' + encodeURIComponent(fichaDe);
     // as telas de que a tarefa fala, já na empresa e no mês dela (21/12/2026, o Samuel: "é sobre o sistema ser inteligente e
     // gerar atalhos pra gente"; assets/js/atalhos-tarefa.js); a ficha já tem o link de cima
-    { const ir = atalhosDaTarefa(t, { sem: ['ficha'] }); $('dAtalhos').innerHTML = htmlDosAtalhos(ir, { rotulo: 'Ir para' }); $('dAtalhos').hidden = !ir.length; }
+    { const ir = atalhosDe(t, { sem: ['ficha'] }); $('dAtalhos').innerHTML = htmlDosAtalhos(ir, { rotulo: 'Ir para' }); $('dAtalhos').hidden = !ir.length; }
     $('dResp').value = t.responsavel || '';
     $('dPrazo').value = t.prazo ? String(t.prazo).slice(0,10) : '';
     $('dPrioridade').value = t.prioridade || 'media';

@@ -319,6 +319,21 @@ def main():
         p.wait_for_selector('#detOverlay.is-open', timeout=8000)
         ok(p.input_value('#dTituloInp') == 'Alteração contratual', f'o Enter abre a tarefa na Agenda ({p.input_value("#dTituloInp")!r})')
         p.close(); cx.close()
+        # a tarefa de transição sem a empresa (22/12/2026): acha pela empresa da transição, ou pelo nome dela
+        cx = contexto(b, erros=erros)
+        p = abrir(cx, base, 'index.html')
+        p.evaluate("""() => { const D = window.__mockDb, t = { ...D.tarefas.find(x => x.status !== 'concluida'), cliente_id: null, clientes: null, origem: 'transicao' };
+          D.transicoes = [{ id: 'tb1', titulo: 'A QUE CHEGA', tipo: 'entrada', transicao_empresas: [{ cliente_id: 'c9', clientes: { nome_principal: 'FLORICULTURA INVENTADA LTDA' } }] },
+            { id: 'tb2', titulo: 'GRUPO FLORIDO', tipo: 'saida', transicao_empresas: [{ cliente_id: 'c9', clientes: { nome_principal: 'UMA' } }, { cliente_id: 'c8', clientes: { nome_principal: 'OUTRA' } }] }];
+          D.tarefas.push({ ...t, id: 'tbx1', titulo: 'Kit da chegada', transicao_id: 'tb1' }, { ...t, id: 'tbx2', titulo: 'Kit da saída', transicao_id: 'tb2' }); }""")
+        p.keyboard.press('Control+k'); p.wait_for_timeout(150)
+        digitar(p, 'floricultura kit'); p.wait_for_timeout(300)
+        tar = [x for x in opcoes(p) if x[3].startswith('/agenda.html?tarefa=')]
+        ok([x[3] for x in tar] == ['/agenda.html?tarefa=tbx1'] and 'FLORICULTURA INVENTADA LTDA' in tar[0][1], f'a tarefa de transição sem empresa, pela empresa da transição ({tar})')
+        digitar(p, 'grupo florido'); p.wait_for_timeout(200)
+        tar = [x for x in opcoes(p) if x[3].startswith('/agenda.html?tarefa=')]
+        ok([x[3] for x in tar] == ['/agenda.html?tarefa=tbx2'] and 'GRUPO FLORIDO' in tar[0][1], f'e, com duas empresas, pelo nome da transição ({tar})')
+        p.close(); cx.close()
         cx = contexto(b, erros=erros, antes="window.__mockErroTabela = { tarefas: 'Failed to fetch' };")
         p = abrir(cx, base, 'dp.html')
         p.keyboard.press('Control+k'); p.wait_for_timeout(150)

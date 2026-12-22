@@ -24,6 +24,8 @@ Confere:
   9. o Conta Azul que não deu pra ler: o distrato não sai; o "Tentar de novo";
  10. o cliente pessoa física: ele assina, sem devedor solidário, a declaração do IRPF na relação;
  11. no celular (390 px), a janela cabe na largura, sem rolagem de lado;
+ 12. o link da tarefa (?distrato=1, 22/12/2026): a janela abre sozinha, uma vez só (sai do endereço, e recarregar não
+     abre de novo); quem não é sócio fica na ficha, com o porquê;
 e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -287,6 +289,21 @@ def main():
         abrir(p, 'c1')
         caixa = p.evaluate("() => { const c = document.querySelector('#ovDistrato > [role=dialog]'); const r = c.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right), c.scrollWidth - c.clientWidth]; }")
         ok(caixa[0] >= 0 and caixa[1] <= 390 and caixa[2] <= 0 and p.is_visible('#dsGerar'), f'11. a janela cabe na largura, sem rolagem de lado (a tabela rola na caixa dela) ({caixa})')
+        p.context.close()
+
+        print('12. O link da tarefa')
+        p = pagina()
+        p.goto(base + 'clientes/editar.html?id=c1&distrato=1')
+        p.wait_for_function("() => document.getElementById('ovDistrato').style.display === 'flex'", timeout=10000)
+        p.wait_for_function("() => !/Lendo/.test(document.getElementById('dsCaStatus').textContent)", timeout=8000)
+        ok(p.url.endswith('clientes/editar.html?id=c1') and p.is_enabled('#dsGerar') and p.inner_text('#dsTotal') == '2.180,00', f"12. a janela abre pronta, e o pedido sai do endereço ({p.url[len(base):]})")
+        p.reload(); p.wait_for_selector('#formArea:not([hidden])', timeout=10000); p.wait_for_timeout(500)
+        ok(p.evaluate("() => document.getElementById('ovDistrato').style.display") != 'flex', '12. recarregar não abre de novo')
+        p.context.close()
+        p = pagina("window.__mockEmail = 'fiscal@macedoereis.com.br';")
+        p.goto(base + 'clientes/editar.html?id=c1&distrato=1')
+        p.wait_for_selector('#formError.is-visible', timeout=10000)
+        ok('Quem gera o distrato são os sócios' in p.inner_text('#formError') and p.evaluate("() => document.getElementById('ovDistrato').style.display") != 'flex', f"12. quem não é sócio fica na ficha, com o porquê ({p.inner_text('#formError')!r})")
         p.context.close()
         b.close()
     srv.shutdown()

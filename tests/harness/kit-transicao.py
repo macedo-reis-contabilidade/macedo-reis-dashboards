@@ -24,6 +24,9 @@ Confere:
  10. Editar › Sim com o kit que não se lê: nada é salvo e a janela fica aberta; com as tarefas que não gravam: a confirmação
      fica aberta e o campo volta pro que era; salvar de novo põe as tarefas, sem repetir;
  11. Precificação › Iniciar transição com o kit que não se lê: o aviso, e a mensagem não diz que as tarefas entraram;
+ 12. a empresa da transição nas tarefas (22/12/2026): a Nova transição com uma empresa só cria as tarefas do kit com ela, e o
+     "+ tarefa" também; no Editar, a empresa trocada leva as tarefas junto, sem empresa elas ficam sem, e a ligada depois
+     entra nas que estavam sem; com duas na criação, as tarefas nascem sem empresa;
 e nenhum erro de JavaScript.
 Termina com código 1 se alguma checagem falhar. Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -304,6 +307,43 @@ def main():
         ok(bool(tr) and not tarefas_da(p, tr['id']), '11. a transição nasce, sem as tarefas')
         ok(any('A transição foi criada, mas as tarefas do kit não entraram' in m and 'Criar as tarefas do kit' in m for m in msgs), f'11. o aviso leva ao "Criar as tarefas do kit" ({msgs})')
         ok('tarefa(s) do kit' not in p.inner_text('#tpMsg'), '11. a mensagem não diz que as tarefas entraram')
+        p.close()
+
+        print('12. A empresa da transição nas tarefas')
+        p = abrir(b, base, 'comercial-transicao.html', erros)
+        msgs = []
+        p.on('dialog', lambda d: msgs.append(d.message))
+        def nova(titulo, empresas):
+            p.click('#btnNova'); p.wait_for_timeout(300)
+            p.fill('#nvTitulo', titulo); p.select_option('#nvTipo', 'entrada'); p.select_option('#nvFunc', '')
+            for busca, cid in empresas:
+                p.fill('#nvEmpBusca', busca); p.click(f'#nvEmpSug [data-id="{cid}"]')
+            p.click('#nvCriar'); p.wait_for_timeout(1300)
+            return p.evaluate("t => (window.__mockDb.transicoes.find(x => x.titulo === t) || {}).id", titulo)
+        def das_tarefas():
+            return p.evaluate("tid => window.__mockDb.tarefas.filter(t => t.transicao_id === tid).map(t => t.cliente_id || '')", tid)
+        def editar(tirar=(), por=()):
+            p.click('#btnEditar'); p.wait_for_timeout(300)
+            for cid in tirar: p.click(f'#edtEmpChips [data-rm="{cid}"]')
+            for busca, cid in por:
+                p.fill('#edtEmpBusca', busca); p.click(f'#edtEmpSug [data-id="{cid}"]')
+            p.click('#edtSalvar'); p.wait_for_timeout(1300)
+        tid = nova('A EMPRESA QUE CHEGA', [('empresa exemplo', 'c2')])
+        t0 = das_tarefas()
+        ok(len(t0) == 4 and set(t0) == {'c2'}, f'12. as tarefas do kit nascem com a empresa ({t0})')
+        p.locator('[data-add]').first.click(); p.wait_for_timeout(700)
+        ok(len(das_tarefas()) == 5 and set(das_tarefas()) == {'c2'}, f'12. a do "+ tarefa" também ({das_tarefas()})')
+        p.click('#edCancelar'); p.wait_for_timeout(200)
+        editar(tirar=['c2'], por=[('comércio modelo', 'c1')])
+        ok(set(das_tarefas()) == {'c1'}, f'12. a empresa trocada no Editar leva as tarefas ({das_tarefas()})')
+        editar(tirar=['c1'])
+        ok(set(das_tarefas()) == {''}, f'12. sem empresa na transição, elas ficam sem ({das_tarefas()})')
+        editar(por=[('empresa exemplo', 'c2')])
+        ok(set(das_tarefas()) == {'c2'}, f'12. a que é ligada depois entra nas que estavam sem ({das_tarefas()})')
+        p.click('#btnVoltar'); p.wait_for_timeout(500)
+        tid = nova('AS DUAS QUE CHEGAM', [('empresa exemplo', 'c2'), ('comércio modelo', 'c1')])
+        ok(len(das_tarefas()) == 4 and set(das_tarefas()) == {''}, f'12. com duas, as tarefas são das duas, sem empresa ({das_tarefas()})')
+        ok(not msgs, f'12. sem aviso nenhum no caminho ({msgs})')
         p.close()
 
         b.close()

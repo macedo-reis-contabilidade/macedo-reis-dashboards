@@ -226,7 +226,7 @@ export function textoDoCriado(tipo, n) {
 // ---------- as tarefas abertas (20/12/2026) ----------
 // o que se lê: as tarefas que não estão concluídas (umas 600), com a empresa, uma vez por tela (de novo depois de 5 minutos
 // ou de uma tarefa mudar); procurar é aqui, sem acento, pelo começo de cada palavra
-export const CAMPOS_TAREFAS = 'id, titulo, prazo, responsavel, setor, status, clientes(nome_principal, nome_fantasia)';
+export const CAMPOS_TAREFAS = 'id, titulo, prazo, responsavel, setor, status, cliente_id, transicao_id, clientes(nome_principal, nome_fantasia)';
 export const MIN_TAREFA = 3;
 const TAREFAS_VALEM_MS = 5 * 60 * 1000;
 // o dia de hoje em Brasília ('AAAA-MM-DD'), como o prazo das tarefas
@@ -685,10 +685,17 @@ function lerTarefas(ctx) {
   if (!sb || ctx.lendoTarefas || (ctx.tarefas && Date.now() - ctx.tarefasEm < TAREFAS_VALEM_MS)) return;
   ctx.lendoTarefas = true;
   const consulta = () => sb.from('tarefas').select(CAMPOS_TAREFAS).neq('status', 'concluida').order('id');
-  Promise.resolve(typeof sb.todasLinhas === 'function' ? sb.todasLinhas(consulta) : consulta())
-    .then(r => {
+  // a tarefa de transição sem a empresa se acha pela empresa da transição, ou pelo nome dela (22/12/2026,
+  // empresa-da-tarefa.js); sem essa leitura, a tarefa segue só com o título
+  const transicoes = import('./empresa-da-tarefa.js').then(async m => ({ m, trs: await m.carregarTransicoes(sb) })).catch(() => null);
+  Promise.all([typeof sb.todasLinhas === 'function' ? sb.todasLinhas(consulta) : consulta(), transicoes])
+    .then(([r, tr]) => {
       if (!r || r.error) { ctx.erroTarefas = true; return; }
-      ctx.tarefas = r.data || []; ctx.tarefasEm = Date.now(); ctx.erroTarefas = false;
+      ctx.tarefas = (r.data || []).map(t => {
+        const nome = !t.clientes && tr && tr.trs ? tr.m.nomeNaTela(t, tr.trs) : '';
+        return nome ? { ...t, clientes: { nome_principal: nome } } : t;
+      });
+      ctx.tarefasEm = Date.now(); ctx.erroTarefas = false;
     })
     .catch(() => { ctx.erroTarefas = true; })
     .finally(() => { ctx.lendoTarefas = false; if (ui && !ui.ov.hidden) desenhar(ctx); enterQueEsperava(ctx); });

@@ -47,6 +47,7 @@ export const TELAS = {
   guias: 'Guias', obrigacoes: 'Obrigações', decimo: '13º salário', ferias: 'Férias', escala: 'Escala 6x1', folha: 'Recibos dos frios',
   convencoes: 'Convenções', comparativo: 'Comparativo', reforma: 'Reforma', fatorR: 'Fator R', irpf: 'IRPF', recorrentes: 'Recorrentes',
   transicao: 'Transição', ficha: 'Ficha', mei: 'Pedido de MEI', drive: 'Drive', regularizacao: 'Regularizações',
+  distrato: 'Distrato', kit: 'Kit de boas-vindas', pedido: 'Pedir documentos',
 };
 
 // as telas que abrem já numa empresa pelo endereço, com o nome do parâmetro de cada uma (a mesma das regras abaixo: o
@@ -173,9 +174,16 @@ const REGRAS = [
   { chave: 'recorrentes', forte: true, re: /\brecorrentes?\b|rotinas (contabeis|de dp|do dp|fiscais|do setor)|obrigacoes (de|do) dp/,
     caminho: (t, c, tit) => setorDasRecorrentes(tit, t) + '-tarefas.html?aba=recorrentes',
     titulo: (n, t, c, tit) => 'Abrir as Tarefas recorrentes do ' + NOME_DO_SETOR[setorDasRecorrentes(tit, t)] },
-  // o que mora na ficha da empresa: o cadastro, o contrato social, as senhas e os códigos, a inscrição, o distrato, o kit
+  // os documentos do escritório com o cliente, que a ficha gera (22/12/2026): o atalho abre a janela deles. O distrato
+  // social, o da Junta, é outro (abaixo, na ficha)
+  { chave: 'distrato', forte: true, empresa: true, re: /\bdistrato\b(?!\s+(social|da sociedade|da empresa|na junta))/,
+    caminho: (t, c) => 'clientes/editar.html' + consulta({ id: c, distrato: '1' }), titulo: n => 'Gerar o distrato' + (n ? ' de ' + n : '') },
+  { chave: 'kit', forte: true, empresa: true, re: /kit de boas|contrato de prest|carta de responsabilidade|autorizacao de logo/,
+    caminho: (t, c) => 'clientes/editar.html' + consulta({ id: c, kit: '1' }),
+    titulo: n => 'Gerar o kit de boas-vindas' + (n ? ' de ' + n : '') + ' (o contrato, a carta e a autorização da logomarca)' },
+  // o que mora na ficha da empresa: o cadastro, o contrato social e o distrato social, as senhas e os códigos, a inscrição
   { chave: 'ficha', empresa: true,
-    re: /cadastro (do cliente|da empresa)|inativar (o )?cliente|contratos? socia(l|is)|\bsenhas?\b|codigos? de acesso|inscricao (estadual|municipal)|\bie\b|\bdistrato\b|kit de boas|contrato de prest|carta de responsabilidade/,
+    re: /cadastro (do cliente|da empresa)|inativar (o )?cliente|contratos? socia(l|is)|\bdistrato social\b|\bsenhas?\b|codigos? de acesso|inscricao (estadual|municipal)|\bie\b/,
     caminho: (t, c) => 'clientes/editar.html?id=' + encodeURIComponent(c), titulo: n => 'Abrir a ficha' + (n ? ' de ' + n : ' da empresa') },
 ];
 
@@ -254,6 +262,12 @@ export function tituloSemEmpresa(titulo, empresa){
   return emp.length >= 4 ? tit.split(emp).join(' ') : tit;
 }
 
+// o pedido dos documentos ao cliente que chega (as duas do kit da entrada); a do Pólo, a dos bancos e a dos "documentos
+// contábeis recebidos" são outra coisa
+const RX_PEDIR_DOCUMENTOS = /\bpedir (os )?documentos do escritorio anterior\b|\bsolicitacao de documentos ao cliente\b/;
+
+// "t.transicao_tipo" (entrada, saida, cnpj_novo, mei_me) vem de quem leu a transição (empresa-da-tarefa.js); sem ele, vale
+// como não se sabe
 export function atalhosDaTarefa(t, { sem = [] } = {}){
   if (!t) return [];
   const c = ehId(t.cliente_id) ? t.cliente_id : null;
@@ -289,7 +303,13 @@ export function atalhosDaTarefa(t, { sem = [] } = {}){
     if (!m || (r.empresa && !c)) continue;
     por(r.forte ? ORDEM.nomeia : ORDEM.sugere, m.index, { chave: r.chave, rotulo: TELAS[r.chave], caminho: r.caminho(t, c, tit), titulo: r.titulo(n, t, c, tit) });
   }
-  if (ehId(t.transicao_id)) por(ORDEM.transicao, 0, { chave: 'transicao', rotulo: TELAS.transicao, caminho: 'comercial-transicao.html?transicao=' + t.transicao_id, titulo: 'Abrir a transição desta tarefa' });
+  if (ehId(t.transicao_id)) {
+    // "Solicitação de documentos ao cliente", "Pedir os documentos do escritório anterior": a janela da transição com o
+    // card e a mensagem prontos, que só a da entrada tem (o tipo que não se sabe vai também: sem a janela, abre a transição)
+    const pede = !t.transicao_tipo || t.transicao_tipo === 'entrada' ? RX_PEDIR_DOCUMENTOS.exec(tit) : null;
+    if (pede) por(ORDEM.nomeia, pede.index, { chave: 'pedido', rotulo: TELAS.pedido, caminho: 'comercial-transicao.html' + consulta({ transicao: t.transicao_id, pedir: '1' }), titulo: 'Pedir os documentos ao cliente, na transição (o card e a mensagem prontos)' });
+    else por(ORDEM.transicao, 0, { chave: 'transicao', rotulo: TELAS.transicao, caminho: 'comercial-transicao.html?transicao=' + t.transicao_id, titulo: 'Abrir a transição desta tarefa' });
+  }
 
   lista.sort((a, b) => a.ordem - b.ordem || a.pos - b.pos);
   const vistas = new Set(sem), out = [];
