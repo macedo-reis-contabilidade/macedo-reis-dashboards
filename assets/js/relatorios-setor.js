@@ -10,6 +10,7 @@
 import { supabase, getCurrentUser, signOut } from './supabase.js';
 import { formatDate, hojeLocal } from './utils.js';
 import { avisoDaLeitura, ouvirTentar } from './leitura-falha.js';
+import { quemFez } from './nome-da-conta.js';
 
 const CSS = `
     .fa-focus { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:22px; }
@@ -232,7 +233,7 @@ export function initRelatoriosSetor(cfg) {
           <td data-label="Prazo">${t.prazo ? formatDate(t.prazo) : '—'}</td>
           <td data-label="Situação"><span class="sit sit-${s}">${SIT_LABELS[s]}</span></td>
           <td data-label="Concluída em">${t.concluida_em ? formatDate(t.concluida_em) : '—'}</td>
-          <td data-label="Por quem">${esc(t.concluida_por || '—')}</td>
+          <td data-label="Por quem">${esc(quemFez(t.concluida_por) || '—')}</td>
         </tr>`;
     }).join('');
   }

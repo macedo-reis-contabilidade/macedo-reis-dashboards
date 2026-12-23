@@ -7,7 +7,7 @@ conferir.py; os clientes e o Domínio entram por uma armadilha em window.__mockD
 
 Confere:
   1. a agência de publicidade do Simples entra, com o fator de 25% (Anexo V) e o aviso do apurado no Anexo III;
-  2. o supermercado do Simples e a agência do Presumido ficam de fora;
+  2. o supermercado do Simples, a agência do Presumido e a que saiu da carteira ficam de fora (23/12/2026: só as de hoje);
   3. o nome que veio do banco não vira HTML;
   4. embaixo da agência (no Anexo V pelo fator), a estimativa do pró-labore que leva a 28% (18/12/2026): o do primeiro
      mês, o de todo mês, o DAS (que não muda: ela apura no III) e o INSS, com as contas num <details>;
@@ -30,6 +30,14 @@ CLI = [
   {'id': 'frm1', 'nome_principal': 'AGENCIA <b>TESTE</b> LTDA', 'nome_fantasia': None, 'documento': '22222222000122', 'status': 'ativo', 'tipo_pessoa': 'PJ', 'regime_tributario': 'Simples Nacional', 'cnae_principal': '7311-4/00 - Agências de publicidade', 'cnaes_secundarios': []},
   {'id': 'frm2', 'nome_principal': 'SUPERMERCADO TESTE LTDA', 'nome_fantasia': None, 'documento': '33333333000133', 'status': 'ativo', 'tipo_pessoa': 'PJ', 'regime_tributario': 'Simples Nacional', 'cnae_principal': '4711-3/02 - Supermercados', 'cnaes_secundarios': []},
   {'id': 'frm3', 'nome_principal': 'AGENCIA PRESUMIDA LTDA', 'nome_fantasia': None, 'documento': '44444444000144', 'status': 'ativo', 'tipo_pessoa': 'PJ', 'regime_tributario': 'Lucro Presumido', 'cnae_principal': '7311-4/00 - Agências de publicidade', 'cnaes_secundarios': []},
+  {'id': 'frm4', 'nome_principal': 'AGENCIA QUE SAIU LTDA', 'nome_fantasia': None, 'documento': '55555555000155', 'status': 'ativo', 'tipo_pessoa': 'PJ', 'regime_tributario': 'Simples Nacional', 'cnae_principal': '7311-4/00 - Agências de publicidade', 'cnaes_secundarios': []},
+]
+# a agência que saiu tem o mesmo ramo e fica fora; a saída marcada pra frente segue na carteira
+CART = [
+  {'cliente_id': 'frm1', 'entrada': '2024-01-01', 'saida': '2099-12-31'},
+  {'cliente_id': 'frm2', 'entrada': '2024-01-01', 'saida': None},
+  {'cliente_id': 'frm3', 'entrada': '2024-01-01', 'saida': None},
+  {'cliente_id': 'frm4', 'entrada': '2024-01-01', 'saida': '2026-01-31'},
 ]
 DOM = []
 for k in range(1, 14):
@@ -40,13 +48,13 @@ for k in range(1, 14):
                     'inss_empresa': 0, 'inss_rat': 0, 'inss_terceiros': 0})
 SEMEAR = """
 (() => {
-  const CLI = %s, DOM = %s;
+  const CLI = %s, DOM = %s, CART = %s;
   let db;
   Object.defineProperty(window, '__mockDb', { configurable: true, get() { return db; }, set(v) {
-    db = v; v.clientes = (v.clientes || []).concat(CLI); v.dominio_mensal = DOM; v.receita_pgdas = []; v.fr_empresas = v.fr_empresas || []; v.fr_lancamentos = v.fr_lancamentos || [];
+    db = v; v.clientes = (v.clientes || []).concat(CLI); v.dominio_mensal = DOM; v.carteira_info = CART; v.receita_pgdas = []; v.fr_empresas = v.fr_empresas || []; v.fr_lancamentos = v.fr_lancamentos || [];
   } });
 })();
-""" % (json.dumps(CLI, ensure_ascii=False), json.dumps(DOM, ensure_ascii=False))
+""" % (json.dumps(CLI, ensure_ascii=False), json.dumps(DOM, ensure_ascii=False), json.dumps(CART))
 
 falhas = 0
 def ok(cond, msg):
@@ -74,6 +82,7 @@ def main():
         ok(linhas and 'Anexo V' in linhas[0], '1. no Anexo V')
         ok(linhas and 'Apurado no Anexo III' in linhas[0], '1. com o aviso do apurado no Anexo III')
         ok('SUPERMERCADO' not in txt and 'PRESUMIDA' not in txt, '2. o supermercado e o Presumido ficam de fora')
+        ok('QUE SAIU' not in txt and '· 1 empresa ·' in p.text_content('#monTitulo'), f'2. e a que saiu da carteira, com o número no singular ({p.inner_text("#monTitulo")!r})')
         ok(p.eval_on_selector_all('#frMonitor b', 'bs => bs.length') == 0 and 'AGENCIA <b>TESTE</b> LTDA' in txt, '3. o nome sai escapado')
         pl = p.eval_on_selector_all('#frMonitor tr.fr-pl28-tr', 'rs => rs.map(r => r.innerText)')
         ok(len(pl) == 1, f'4. um bloco do pró-labore ({len(pl)})')

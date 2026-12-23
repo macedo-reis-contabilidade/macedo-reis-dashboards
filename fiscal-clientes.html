@@ -74,8 +74,9 @@
 
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
-    import { formatDocumento, formatDate } from './assets/js/utils.js';
+    import { formatDocumento, formatDate, hojeLocal } from './assets/js/utils.js';
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (a regra 2f)
+    import { naCarteiraHoje, bate, linhasDaLista, foraAberta, ouvirFora } from './assets/js/carteira-primeiro.js';   // as da carteira primeiro (23/12/2026)
     const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));   // texto do banco nunca vira HTML (o nome que veio do formulário público, por exemplo)
 
     const tbody = document.getElementById('tbody');
@@ -83,6 +84,7 @@
     const filterAnalise = document.getElementById('filterAnalise');
 
     let allClientes = [];
+    let carteira = null;   // quem está na carteira hoje (Set); null = não lida: a lista fica em ordem alfabética, sem os títulos
     let analisePorCliente = {}; // cliente_id -> { confianca_geral, requer_revisao, revisado, created_at }
 
     (async () => {
@@ -101,10 +103,11 @@
     // "Não analisado"
     let lidos = false;
     async function loadDados() {
-      const [rc, ra] = await Promise.all([
+      const [rc, ra, car] = await Promise.all([
         semRejeitar(supabase.todosClientes('id, tipo_pessoa, nome_principal, nome_fantasia, documento, status, cidade, uf')),
         // a mais recente por cliente
-        semRejeitar(supabase.from('fiscal_analises').select('cliente_id, confianca_geral, requer_revisao, revisado, created_at').order('created_at', { ascending: false }))
+        semRejeitar(supabase.from('fiscal_analises').select('cliente_id, confianca_geral, requer_revisao, revisado, created_at').order('created_at', { ascending: false })),
+        semRejeitar(supabase.todasLinhas(() => supabase.from('carteira_info').select('cliente_id, entrada, saida').order('cliente_id')))
       ]);
       const falha = document.getElementById('faFalha');
       if (rc.error || ra.error) {
@@ -113,6 +116,7 @@
         return;
       }
       falha.innerHTML = '';
+      if (!car.error) carteira = naCarteiraHoje(car.data, hojeLocal());
       allClientes = rc.data || [];
       analisePorCliente = {};
       (ra.data || []).forEach(a => {
@@ -137,17 +141,13 @@
 
     function render() {
       if (!lidos) return;   // sem a leitura, fica o aviso (nunca "Nenhum cliente cadastrado")
-      const search = searchInput.value.toLowerCase().trim();
+      const search = searchInput.value.trim();
       const fAnalise = filterAnalise.value;
 
       const filtered = allClientes.filter(c => {
         const st = statusAnalise(c.id);
         if (fAnalise && st.key !== fAnalise) return false;
-        if (search) {
-          const haystack = `${c.nome_principal} ${c.nome_fantasia || ''} ${c.documento}`.toLowerCase();
-          if (!haystack.includes(search)) return false;
-        }
-        return true;
+        return bate(`${c.nome_principal} ${c.nome_fantasia || ''} ${c.documento}`, search);
       });
 
       if (filtered.length === 0) {
@@ -165,16 +165,16 @@
         return;
       }
 
-      tbody.innerHTML = filtered.map(c => {
+      const linha = c => {
         const st = statusAnalise(c.id);
         const a = analisePorCliente[c.id];
         return `
-        <tr class="is-clickable" data-id="${c.id}">
-          <td data-label="Nome">
-            <div class="table-name">${esc(c.nome_principal)}</div>
+        <tr class="is-clickable" data-id="${esc(c.id)}">
+          <td data-label="Nome"><div class="tab-valor">
+            <div class="table-name"><a href="fiscal-analise.html?id=${encodeURIComponent(c.id)}">${esc(c.nome_principal)}</a></div>
             ${c.nome_fantasia ? `<div class="table-sub">${esc(c.nome_fantasia)}</div>` : ''}
-          </td>
-          <td data-label="Documento">${formatDocumento(c.documento)}</td>
+          </div></td>
+          <td data-label="Documento" style="white-space:nowrap;">${esc(formatDocumento(c.documento))}</td>
           <td data-label="Localização">${c.cidade ? `${esc(c.cidade)}${c.uf ? '/' + esc(c.uf) : ''}` : '—'}</td>
           <td data-label="Análise"><span class="fa-pill ${st.cls}">${st.label}</span></td>
           <td data-label="Última análise">${a ? formatDate(a.created_at) : '—'}</td>
@@ -184,14 +184,17 @@
             </svg>
           </td>
         </tr>`;
-      }).join('');
+      };
+      tbody.innerHTML = linhasDaLista({ lista: filtered, carteira, linha, colunas: 6, tudo: !!(search || fAnalise), aberta: foraAberta() });
 
       tbody.querySelectorAll('tr.is-clickable').forEach(tr => {
-        tr.addEventListener('click', () => {
+        tr.addEventListener('click', e => {
+          if (e.target.closest('a')) return;   // o nome é um link: abre sozinho (e, com o Ctrl, noutra aba)
           window.location.href = `fiscal-analise.html?id=${tr.dataset.id}`;
         });
       });
     }
+    ouvirFora(tbody, render);
 
     searchInput.addEventListener('input', render);
     filterAnalise.addEventListener('change', render);

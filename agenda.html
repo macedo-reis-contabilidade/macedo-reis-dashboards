@@ -955,7 +955,7 @@
     import { carregarProvasJornada, textoDoChip as chipDaJornada, textoDaProva as linhaDaJornada, tituloDaProva as tituloDaJornada, notaDaProva as notaDaJornada,
       linksDaProva as linksDaJornada, resumoDoGrupo as resumoDaJornada } from './assets/js/jornada-prova.js';   // na tarefa da folha, quem ainda está acima das 42 horas (23/12/2026)
     import { MIN_PRONTAS, gruposProntos, totalDasProntas, fonteDasProntas, mesesDoGrupo, escondidaHoje } from './assets/js/prontas.js';   // as que parecem prontas (23/12/2026)
-    import { andamentoHtml } from './assets/js/andamento.js';   // o link do Drive no andamento: a guia do parcelamento (19/12/2026)
+    import { pintarAndamento } from './assets/js/andamento.js';   // o andamento da tarefa: quem fez, o link do Drive e a leitura que falha
     import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026)
     import { lerSequencia, sequenciaDeDias, textoDaSequencia } from './assets/js/sequencia.js';   // os dias zerados seguidos (20/12/2026)
     import { lerPlacar, comDelta, textoDoPlacar, passouAgora, chaveDoPassou, fraseDoPassou } from './assets/js/placar.js';   // o placar da semana (20/12/2026)
@@ -3010,8 +3010,8 @@
       const daCache = () => cacheRotinas.find(x => String(x.id) === String(id)), tinha = daCache();
       const antes = estadoDoDia(estado.cursor);
       document.querySelectorAll(`.ag-rot-check[data-rotid="${CSS.escape(id)}"]`).forEach(b => { b.disabled = true; });
-      const novo = estaFeita ? { ultima_execucao: null, adiada_para: null, ...rotinaAntes.get(id) } : { ultima_execucao: ymd(estado.cursor), adiada_para: null };
-      const guardar = tinha ? { ultima_execucao: tinha.ultima_execucao || null, adiada_para: tinha.adiada_para || null } : null;
+      const novo = estaFeita ? { ultima_execucao: null, ultima_por: null, adiada_para: null, ...rotinaAntes.get(id) } : { ultima_execucao: ymd(estado.cursor), ultima_por: nomePorEmail(usuarioEmail) || null, adiada_para: null };
+      const guardar = tinha ? { ultima_execucao: tinha.ultima_execucao || null, ultima_por: tinha.ultima_por || null, adiada_para: tinha.adiada_para || null } : null;
       const { error } = await supabase.from('rotinas').update(novo).eq('id', id);
       document.querySelectorAll(`.ag-rot-check[data-rotid="${CSS.escape(id)}"]`).forEach(b => { b.disabled = false; });
       if (error) { avisar('Não consegui marcar a rotina: ' + erroEmPortugues(error) + '.'); return; }
@@ -3520,12 +3520,9 @@
       await renderTimeline(id);
     }
 
-    async function renderTimeline(id){
-      const tl = document.getElementById('dTimeline');
-      tl.innerHTML = '<div class="tl-empty">Carregando…</div>';
-      const { data } = await supabase.from('tarefa_historico').select('*').eq('tarefa_id', id).order('created_at', { ascending: false });
-      if (!data || !data.length){ tl.innerHTML = '<div class="tl-empty">Nenhum andamento ainda.</div>'; return; }
-      tl.innerHTML = data.map(h => `<div class="tl-item"><div class="tl-when">${fmtDataHora(h.created_at)}</div><div class="tl-desc">${andamentoHtml(h.descricao)}</div>${h.autor ? `<div class="tl-autor">${escHtml(nomePorEmail(h.autor))}</div>` : ''}</div>`).join('');
+    function renderTimeline(id){
+      return pintarAndamento(document.getElementById('dTimeline'), { quando: fmtDataHora,
+        ler: () => supabase.from('tarefa_historico').select('*').eq('tarefa_id', id).order('created_at', { ascending: false }) });
     }
 
     async function addAndamento(){
@@ -3534,11 +3531,13 @@
       const txt = inp.value.trim();
       if (!txt){ alert('Escreva o andamento.'); return; }
       const btn = document.getElementById('dAddAnd'); btn.disabled = true; btn.textContent = 'Salvando…';
-      const { error } = await supabase.from('tarefa_historico').insert({ tarefa_id: procAtual.id, descricao: txt, autor: usuarioEmail });
+      const id = procAtual.id;
+      const { error } = await supabase.from('tarefa_historico').insert({ tarefa_id: id, descricao: txt, autor: usuarioEmail });
       btn.disabled = false; btn.textContent = 'Adicionar andamento';
       if (error){ alert('Não consegui adicionar o andamento: ' + erroEmPortugues(error) + '. O texto ficou no campo: tente de novo.'); return; }
+      if (!procAtual || procAtual.id !== id) return;   // a janela fechou, ou é a de outra tarefa, enquanto gravava
       inp.value = '';
-      await renderTimeline(procAtual.id);
+      await renderTimeline(id);
     }
 
     let detCli = { id: null, mudou: false };

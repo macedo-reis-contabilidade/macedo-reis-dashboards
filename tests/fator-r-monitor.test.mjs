@@ -104,6 +104,13 @@ chk('o texto diz os sócios', textoDoProLabore(d2).linhas[1].includes('somando o
 const noIII = linhaDaEmpresa({ cliente: { cnae_principal: '7319-0/03 - Marketing direto' }, linhas: soSocio.map(x => ({ ...x, receita_anexo_5: 0, receita_anexo_3: 10000 })), pgdas: [], hoje: '2026-12-18' }).pl28;
 igual('apurado no III: o DAS não muda', noIII && noIII.dasMotivo, 'sem_v');
 chk('e o texto diz', textoDoProLabore(noIII).linhas[2].includes('o DAS não muda'));
+// a loja com um pouco de serviço no Anexo V (23/12/2026): o INSS sobe mais do que o DAS cai, e a tela diz isso numa linha só
+const loja = linhaDaEmpresa({ cliente: { cnae_principal: '4712-1/00 - Mercearia' }, linhas: soSocio.map(x => ({ ...x, receita_simples: 50000, receita_anexo_5: 200, rbt12: 600000 })), pgdas: [], hoje: '2026-12-18' }).pl28;
+perto('a loja: o DAS cairia 2.400 × (17,85% − 10,56%)', loja.dasCai, 174.96);   // a 3ª faixa: 19,5% − 9.900 ÷ 600 mil no V, 13,5% − 17.640 ÷ 600 mil no III
+const tl = textoDoProLabore(loja);
+chk('não compensa: uma linha, com os dois lados', tl.compensa === false && tl.linhas.length === 1 && tl.linhas[0].startsWith('Não compensa: por ano, o DAS cairia R$ ') && tl.linhas[0].includes('e o INSS do sócio subiria R$ '), tl.linhas.join(' | '));
+chk('… e o pró-labore que seria preciso fica nas contas', tl.detalhe.includes('Chegar a 28% pediria R$ ') && !tl.linhas[0].includes('Pró-labore de'), tl.detalhe.slice(0, 200));
+chk('quando compensa, as três linhas de sempre', ta.compensa === true && ta.linhas.length === 3 && textoDoProLabore(noIII).compensa === true);
 // com o fator em 28% ou mais, nada
 const folgado = linhaDaEmpresa({ cliente: { cnae_principal: '6201-5/01 - TI' }, linhas: soSocio.map(x => ({ ...x, pro_labore_valor: 3000 })), pgdas: [], hoje: '2026-12-18' });
 igual('no Anexo III pelo fator, sem a conta', folgado.pl28, null);

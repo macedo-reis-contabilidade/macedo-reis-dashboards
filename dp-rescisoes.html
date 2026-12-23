@@ -232,6 +232,7 @@
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
     import { avisoDaLeitura, ouvirTentar } from './assets/js/leitura-falha.js';   // a leitura que falha (19/12/2026, a regra 2f)
     import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
+    import { quemFez } from './assets/js/nome-da-conta.js';
     import { hojeLocal, formatDocumento } from './assets/js/utils.js';   // dia no fuso local (toISOString é UTC)
     import { PERGUNTAS, calcularRescisao, resumoDatas, resumoCaso, perguntaData, fmtData, diaSemana, pedeDescontoExperiencia } from './assets/js/rescisao-datas.js';
     import { fgts13NaRescisao } from './assets/js/rescisao-fgts13.js';
@@ -520,7 +521,7 @@
       $('fiEmpresa').textContent = empresaDe(r) + (docEmpresa(r) ? ' · ' + docEmpresa(r) : '');
       $('fiEnvio').innerHTML = r.origem === 'externa'
         ? `Enviada pelo formulário em ${fmtQuando(r.criado_em)}${r.contato_nome ? ' por <b>' + esc(r.contato_nome) + '</b>' : ''}`
-        : `Registrada no módulo em ${fmtQuando(r.criado_em)}${r.criado_por ? ' por ' + esc(r.criado_por) : ''}.`;
+        : `Registrada no módulo em ${fmtQuando(r.criado_em)}${r.criado_por ? ' por ' + esc(quemFez(r.criado_por)) : ''}.`;
       $('fiNome').value = r.funcionario_nome || '';
       $('fiResp').innerHTML = opcoesEquipe(r.responsavel || '');
       $('fiStatus').innerHTML = opcoesStatus(r.status);

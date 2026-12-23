@@ -134,6 +134,7 @@ def main():
            f'2. sem os sócios: só a sociedade, com o como resolver ({linhas}, {resumo!r})')
         p.select_option('#filterCadastro', '')
         p.wait_for_function("() => document.querySelectorAll('#tbody tr.is-clickable').length > 1", timeout=5000)
+        p.click('#tbody [data-fora]')   # as de fora da carteira ficam recolhidas (23/12/2026, carteira-primeiro.py)
         ok(p.is_hidden('#cfResumo') and p.evaluate("() => !document.querySelector('#tbody .cf-falta')") and p.evaluate("() => [...document.querySelectorAll('#tbody tr.is-clickable')].some(tr => tr.dataset.id === 'k5')"),
            '2. todo o cadastro: a lista inteira (com a que saiu), sem a linha e sem o que falta')
         p.close()

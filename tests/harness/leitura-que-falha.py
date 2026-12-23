@@ -682,6 +682,11 @@ def main():
             ok(depois(q) if depois else True, f'{n}. com o banco de volta, o aviso some e a tela aparece')
             q.close()
 
+        # nestas duas, as de fora da carteira vêm recolhidas atrás do "Mostrar" (23/12/2026)
+        def lista_aparece(q):
+            if q.locator('#tbody [data-fora]').count(): q.click('#tbody [data-fora]')
+            return q.locator('#tbody tr.is-clickable').count() > 0
+
         print('29. A Base mestre')
         def base_antes(q):
             q.fill('#searchInput', 'empresa')
@@ -690,11 +695,11 @@ def main():
             ok('Nenhum cliente cadastrado' not in t and 'Não consegui ler os clientes agora.' in t, f'29. a busca digitada não diz "Nenhum cliente cadastrado" ({t[:60]})')
             q.fill('#searchInput', '')
         avisa(29, 'Base mestre', 'clientes/index.html', "{ clientes: 'sem rede (teste)' }", '#tbody', 'Não consegui ler os clientes agora.',
-              base_antes, lambda q: q.locator('#tbody tr.is-clickable').count() > 0)
+              base_antes, lista_aparece)
 
         print('30. Os clientes da Análise fiscal')
         avisa(30, 'Análise fiscal', 'fiscal-clientes.html', "{ fiscal_analises: 'sem rede (teste)' }", '#tbody',
-              'Não consegui ler os clientes e as análises agora.', None, lambda q: q.locator('#tbody tr.is-clickable').count() > 0)
+              'Não consegui ler os clientes e as análises agora.', None, lista_aparece)
 
         print('31. A Gestão')
         def gestao_antes(q):

@@ -414,6 +414,7 @@
     import { mensalidadesDoContaAzul, pessoasDasEmpresas, mensalidadeDaPessoa, honorarioAtual } from './assets/js/honorario-hoje.js';
     import { emissoesDaEmpresa, vendasAvulsas, vendasPorPessoa, precoDaNota, desdeQuando, COLUNAS_DA_FILA, COLUNAS_DAS_VENDAS } from './assets/js/notas-emitidas.js';
     import { SOCIOS, nomePorEmail } from './assets/js/equipe.js';
+    import { quemFez } from './assets/js/nome-da-conta.js';
     // o reajuste do ano (22/12/2026): a proposta de cada empresa é uma revisão à parte, com a marca dela (reajuste-anual.js); a
     // vista, em reajuste-anual-tela.js, carrega quando abre
     import { separarPropostas, decisaoDaCampanha, ehDoReajuste, anoDaCampanha, MARCA as MARCA_REAJUSTE } from './assets/js/reajuste-anual.js';
@@ -1173,7 +1174,7 @@
           <td><span class="chip ${p.origem === 'externa' ? 'c-ama' : ''}">${escHtml(p.origem)}</span></td>
           <td><select class="st-sel" data-st="${p.id}">${ST_PROP.map(s => `<option${s === p.status ? ' selected' : ''}>${s}</option>`).join('')}</select></td>
           <td style="color:var(--text-muted);">${new Date(p.criado_em).toLocaleDateString('pt-BR')}</td>
-          <td style="color:var(--text-muted);">${p.criado_por ? escHtml(p.criado_por.split('@')[0]) : '—'}</td>
+          <td style="color:var(--text-muted);">${escHtml(quemFez(p.criado_por) || '—')}</td>
           <td style="white-space:nowrap;text-align:right;">${transPorProp[p.id]
             ? `<a href="comercial-transicao.html?transicao=${transPorProp[p.id]}" data-vertrans="${p.id}" title="Abrir a transição desta proposta" style="display:inline-block;margin-right:10px;border:1px solid var(--line-strong);border-radius:8px;padding:3px 10px;font-size:12px;font-weight:600;color:var(--text-muted);text-decoration:none;">Ver transição →</a>`
             : p.status === 'fechada'

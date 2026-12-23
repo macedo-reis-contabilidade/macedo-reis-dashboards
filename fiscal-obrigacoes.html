@@ -368,6 +368,8 @@
     import { quemFalta, sinaisDasEmpresas, regraDaObrigacao, quemMaisCuida, nomeCurto, quantasEmpresas, textoDaLista, menosMeses, MESES_DO_DOMINIO, MESES_DAS_NOTAS } from './assets/js/obrigacoes-faltam.js';   // quem falta em cada obrigação (23/12/2026)
     import { saiuDaEquipe } from './assets/js/equipe.js';
     import { avisoDaLeitura, ouvirTentar } from './assets/js/leitura-falha.js';
+    import { pintarAndamento } from './assets/js/andamento.js';
+    import { quemFez } from './assets/js/nome-da-conta.js';   // quem fez, pelo nome (23/12/2026)
     import { erroEmPortugues, erroDaFuncao } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026)
 
     const user = await getCurrentUser();
@@ -1317,7 +1319,7 @@
           ${linkDaGuia(g)}
           ${g.enviado_em ? `<span class="chip c-verde" title="para ${escR(g.enviado_para || '')}">✓ ${new Date(g.enviado_em).toLocaleDateString('pt-BR')}</span>` : ''}
           <button class="btn-mini" data-env="${escR(g.id)}">${g.enviado_em ? 'Reenviar' : 'Enviar'}</button>
-          <span class="gd-meta">${new Date(g.criado_em).toLocaleDateString('pt-BR')}${g.subido_por ? ' · ' + escR(String(g.subido_por).split('@')[0]) : ''}</span>
+          <span class="gd-meta">${new Date(g.criado_em).toLocaleDateString('pt-BR')}${g.subido_por ? ' · ' + escR(quemFez(g.subido_por)) : ''}</span>
         </div>`).join('');
       el.querySelectorAll('[data-env]').forEach(b => b.addEventListener('click', () => abrirEnvio(b.dataset.env)));
     }
@@ -1325,7 +1327,6 @@
     // ===================== CENTRAL DA OBRIGAÇÃO (tarefa do mês) =====================
     let utTarefa = null;
     const STATUS_LBL_UT = { pendente: 'Pendente', em_andamento: 'Em andamento', concluida: 'Concluída' };
-    const escU = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const fmtDH = s => s ? new Date(s).toLocaleString('pt-BR', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' }) : '';
 
     async function buscarTarefaUT(){
@@ -1360,18 +1361,15 @@
       document.getElementById('utDesc').value = utTarefa.descricao || '';
       document.getElementById('utStatusWrap').style.display = concl ? 'none' : 'flex';
       banner.style.display = concl ? 'block' : 'none';
-      if (concl) banner.textContent = 'Concluído em ' + fmtDH(utTarefa.concluida_em) + (utTarefa.concluida_por ? ' por ' + utTarefa.concluida_por : '');
+      if (concl) banner.textContent = 'Concluído em ' + fmtDH(utTarefa.concluida_em) + (utTarefa.concluida_por ? ' por ' + quemFez(utTarefa.concluida_por) : '');
       document.getElementById('utConcluir').style.display = concl ? 'none' : 'inline-flex';
       document.getElementById('utReabrir').style.display = concl ? 'inline-flex' : 'none';
     }
 
-    async function renderTimelineUT(){
-      const tl = document.getElementById('utTimeline');
-      if (!utTarefa) { tl.innerHTML = ''; return; }
-      const { data } = await supabase.from('tarefa_historico').select('*')
-        .eq('tarefa_id', utTarefa.id).order('created_at', { ascending: false });
-      if (!data || !data.length) { tl.innerHTML = '<div class="tl-empty">Nenhum andamento ainda.</div>'; return; }
-      tl.innerHTML = data.map(h => `<div class="tl-item"><div class="tl-when">${fmtDH(h.created_at)}</div><div class="tl-desc">${escU(h.descricao)}</div>${h.autor ? `<div class="tl-autor">${escU(h.autor)}</div>` : ''}</div>`).join('');
+    function renderTimelineUT(){
+      const id = utTarefa && utTarefa.id;
+      return pintarAndamento(document.getElementById('utTimeline'), { quando: fmtDH,
+        ler: id && (() => supabase.from('tarefa_historico').select('*').eq('tarefa_id', id).order('created_at', { ascending: false })) });
     }
 
     document.getElementById('utAddAnd').addEventListener('click', async () => {

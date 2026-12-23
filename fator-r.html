@@ -25,7 +25,7 @@
     .fr-hcell:focus { border-color: var(--brand-primary); }
     .fr-tour-hi { outline: 3px solid var(--brand-primary); outline-offset: 4px; border-radius: 8px; box-shadow: 0 0 0 9999px rgba(0,0,0,.55); position: relative; z-index: 61; }
     .fr-tour-balao { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 62; background: var(--surface); border: 1px solid var(--brand-dark); border-radius: 12px; padding: 14px 16px; max-width: 540px; width: calc(100% - 32px); box-shadow: 0 8px 30px rgba(0,0,0,.5); }
-    .fr-badge { display: inline-block; padding: 2px 10px; border-radius: 10px; font-size: 12px; font-weight: 700; }
+    .fr-badge { display: inline-block; white-space: nowrap; padding: 2px 10px; border-radius: 10px; font-size: 12px; font-weight: 700; }
     .fr-ok    { background: rgba(74,222,128,.15); color: var(--ok); }
     .fr-fio   { background: rgba(250,204,21,.15); color: var(--warn); }
     .fr-perto { background: rgba(251,146,60,.15); color: var(--orange); }
@@ -113,7 +113,7 @@
           <tbody id="painelCorpo"></tbody>
         </table>
         <div class="fr-secao" id="monTitulo">Acompanhadas pelo sistema</div>
-        <p class="fr-dim" style="margin:-4px 0 12px;font-size:13px;">O sistema acha sozinho as empresas do Simples que são do fator r: o CNAE da atividade e a receita no Anexo V na apuração do Domínio. O fator sai da folha (salários, 13º, pró-labore e encargos) e da receita que a ponte do Domínio lê todo dia, e do RBT12 do Domínio ou do PGDAS. Nada aqui é digitado.</p>
+        <p class="fr-dim" style="margin:-4px 0 12px;font-size:13px;">O sistema acha sozinho, na carteira de hoje, as empresas do Simples que são do fator r: o CNAE da atividade e a receita no Anexo V na apuração do Domínio. O fator sai da folha (salários, 13º, pró-labore e encargos) e da receita que a ponte do Domínio lê todo dia, e do RBT12 do Domínio ou do PGDAS. Nada aqui é digitado.</p>
         <div id="frMonitor"><p class="fr-dim">Carregando…</p></div>
         <div class="fr-nota" id="notaMetodo"></div>
       </section>
@@ -186,6 +186,7 @@
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
     import { linhaDaEmpresa, ordenarLinhas, proximoPA, textoDoProLabore } from './assets/js/fator-r-monitor.js';
+    import { naCarteiraHoje } from './assets/js/carteira-primeiro.js';
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (19/12/2026, a regra 2f)
     import { erroEmPortugues, erroDaFuncao } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
     import { hojeLocal } from './assets/js/utils.js';
@@ -942,13 +943,18 @@
     async function carregarMonitor() {
       const caixa = el('frMonitor');
       try {
-        const { data: cli, error } = await supabase.from('clientes')
-          .select('id, nome_principal, nome_fantasia, cnae_principal, cnaes_secundarios')
-          .eq('regime_tributario', 'Simples Nacional').eq('tipo_pessoa', 'PJ').neq('status', 'inativo');
-        if (error) throw error;
-        const ids = (cli || []).map(c => c.id);
+        // só as da carteira de hoje (23/12/2026, como o vigia): das outras o Domínio não tem a folha nem a receita, e elas
+        // abriam a lista com "Sem dados"
+        const [doCadastro, carteira] = await Promise.all([
+          lerTudo(() => supabase.from('clientes').select('id, nome_principal, nome_fantasia, cnae_principal, cnaes_secundarios')
+            .eq('regime_tributario', 'Simples Nacional').eq('tipo_pessoa', 'PJ').neq('status', 'inativo').order('nome_principal').order('id')),
+          lerTudo(() => supabase.from('carteira_info').select('cliente_id, entrada, saida').order('cliente_id'))
+        ]);
         // o dia daqui (20/12/2026): o toISOString é o de Londres, e depois das 21h já era amanhã (no último dia do mês, o mês seguinte)
         const hojeIso = hojeLocal();
+        const deHoje = naCarteiraHoje(carteira, hojeIso);
+        const cli = doCadastro.filter(c => deHoje.has(c.id));
+        const ids = cli.map(c => c.id);
         const desde = addMeses(hojeIso.slice(0, 7) + '-01', -16).slice(0, 7);
         const lotes = [];
         for (let i = 0; i < ids.length; i += 50) lotes.push(ids.slice(i, i + 50));
@@ -961,9 +967,9 @@
         const dom = partes.flatMap(p => p[0]), pg = partes.flatMap(p => p[1]);
         const porCli = (lista) => { const m = new Map(); lista.forEach(x => { if (!m.has(x.cliente_id)) m.set(x.cliente_id, []); m.get(x.cliente_id).push(x); }); return m; };
         const D = porCli(dom), P = porCli(pg);
-        const linhas = ordenarLinhas((cli || []).map(c => linhaDaEmpresa({ cliente: c, linhas: D.get(c.id), pgdas: P.get(c.id), hoje: hojeIso })).filter(Boolean));
-        el('monTitulo').textContent = 'Acompanhadas pelo sistema · ' + linhas.length + ' empresas · PA de ' + mesCurto(proximoPA(hojeIso));
-        if (!linhas.length) { caixa.innerHTML = '<p class="fr-dim">Nenhuma empresa do Simples com atividade do fator r encontrada.</p>'; return; }
+        const linhas = ordenarLinhas(cli.map(c => linhaDaEmpresa({ cliente: c, linhas: D.get(c.id), pgdas: P.get(c.id), hoje: hojeIso })).filter(Boolean));
+        el('monTitulo').textContent = 'Acompanhadas pelo sistema · ' + linhas.length + (linhas.length === 1 ? ' empresa' : ' empresas') + ' · PA de ' + mesCurto(proximoPA(hojeIso));
+        if (!linhas.length) { caixa.innerHTML = '<p class="fr-dim">Nenhuma empresa do Simples da carteira com atividade do fator r.</p>'; return; }
         caixa.innerHTML = '<table class="fr-tab"><thead><tr><th>Empresa</th><th>Por que acompanha</th><th class="fr-num">Fator r</th><th>Anexo</th><th>Últimos PAs</th><th>Avisos</th></tr></thead><tbody>'
           + linhas.map(l => {
             const u = l.ultimo, f = FAIXA_MON[l.faixa] || FAIXA_MON.nd;
@@ -972,9 +978,9 @@
             const pl = textoDoProLabore(l.pl28);
             return '<tr' + (pl ? ' class="fr-com-pl"' : '') + '><td><a href="clientes/editar.html?id=' + encodeURIComponent(l.cliente.id) + '">' + escHtml(nome) + '</a></td>'
               + '<td class="fr-dim" style="font-size:12.5px;">' + l.motivos.map(m => escHtml(m.texto)).join('<br>') + '</td>'
-              + '<td class="fr-num">' + (u ? escHtml(pct(u.fator)) : '—') + (u ? '<br><span class="fr-dim" style="font-size:11px;">' + escHtml(mesCurto(u.competencia)) + (u.fonteRbt === 'ponte' ? ' · RBT12 pela ponte' : u.fonteRbt === 'pgdas' ? ' · RBT12 do PGDAS' : ' · RBT12 do Domínio') + '</span>' : '') + '</td>'
+              + '<td class="fr-num">' + (u ? escHtml(pct(u.fator)) : '—') + (u ? '<br><span class="fr-dim" style="font-size:11px;white-space:nowrap;">' + escHtml(mesCurto(u.competencia)) + (u.fonteRbt === 'ponte' ? ' · RBT12 pela ponte' : u.fonteRbt === 'pgdas' ? ' · RBT12 do PGDAS' : ' · RBT12 do Domínio') + '</span>' : '') + '</td>'
               + '<td><span class="fr-badge ' + f[0] + '">' + escHtml(f[1]) + '</span></td>'
-              + '<td>' + (pas || '<span class="fr-dim">—</span>') + '</td>'
+              + '<td style="white-space:nowrap;">' + (pas || '<span class="fr-dim">—</span>') + '</td>'
               + '<td class="fr-alerta">' + l.avisos.map(a => escHtml(a)).join('<br>') + '</td></tr>'
               + (pl ? '<tr class="fr-pl28-tr"><td colspan="6"><div class="fr-pl28"><div class="fr-pl28-tit">Pra chegar a 28% · estimativa pra quem cuida da empresa</div>'
                 + pl.linhas.map(x => '<div>' + escHtml(x) + '</div>').join('')

@@ -244,6 +244,7 @@
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
     import { avisoDaLeitura, ouvirTentar } from './assets/js/leitura-falha.js';   // a leitura que falha (19/12/2026, a regra 2f)
     import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
+    import { quemFez } from './assets/js/nome-da-conta.js';
     import { hojeLocal, formatDocumento, formatTelefone } from './assets/js/utils.js';   // dia no fuso local (toISOString é UTC)
     import { opcoesDe, condicaoDe, problemaDoModelo, arquivosDoItem } from './assets/js/admissao-form.js';   // o que é obrigatório no link (17/11/2026)
     import { avisoDoHorario } from './assets/js/admissao-horario.js';   // as horas da semana pelo horário que a empresa escreveu (23/12/2026)
@@ -565,7 +566,7 @@
       $('fiEnvio').innerHTML = a.origem === 'externa'
         ? `Enviada pelo formulário em ${fmtQuando(a.criado_em)}${a.contato_nome ? ' por <b>' + esc(a.contato_nome) + '</b>' : ''}`
           + (a.contato_whatsapp ? ` · WhatsApp ${esc(formatTelefone(a.contato_whatsapp) || a.contato_whatsapp)}${zap ? ` (<a href="${esc(zap)}" target="_blank" rel="noopener">abrir conversa</a>)` : ''}` : '')
-        : `Registrada no módulo em ${fmtQuando(a.criado_em)}${a.criado_por ? ' por ' + esc(a.criado_por) : ''}.`;
+        : `Registrada no módulo em ${fmtQuando(a.criado_em)}${a.criado_por ? ' por ' + esc(quemFez(a.criado_por)) : ''}.`;
       $('fiNome').value = a.funcionario_nome || '';
       $('fiInicio').value = a.data_inicio || '';
       $('fiResp').innerHTML = opcoesEquipe(a.responsavel || '');

@@ -110,7 +110,7 @@
         </div>
         <div class="eyebrow">Cadastro</div>
         <h1>Clientes</h1>
-        <p>Base mestre de clientes PJ e PF do escritório. Clique em uma linha para editar.</p>
+        <p>Todo o cadastro do escritório, PJ e PF, com as empresas da carteira primeiro. Clique em uma linha pra abrir a ficha.</p>
       </div>
 
       <div class="fa-subnav">
@@ -264,6 +264,7 @@
     import { ITENS as ITENS_DO_CADASTRO, faltasNoCadastro, textoDasFaltas, contarFaltas, textoDasContas, precisaDeSocios, sociosDoQsa } from '../assets/js/cadastro-faltas.js';   // o cadastro incompleto (20/12/2026)
     import { empresasSocias, impedeOSimples, oQueMuda, MANUAL_EBEF } from '../assets/js/socio-empresa.js';   // a empresa que é sócia de outra (23/12/2026)
     import { htmlDoVazio } from '../assets/js/vazio.js';   // a lista vazia que diz por quê (20/12/2026)
+    import { naCarteiraHoje, bate, linhasDaLista, foraAberta, ouvirFora } from '../assets/js/carteira-primeiro.js';   // as da carteira primeiro (23/12/2026)
 
     const tbody = document.getElementById('tbody');
     const searchInput = document.getElementById('searchInput');
@@ -271,13 +272,14 @@
     const filterStatus = document.getElementById('filterStatus');
 
     let allClientes = [];
+    let carteira = null;   // quem está na carteira hoje (Set); null = não lida: a lista fica em ordem alfabética, sem os títulos
 
     const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
     function cnaeMatchHtml(c, search){
       if (!search) return '';
       const linhas = [c.cnae_principal || '', ...(Array.isArray(c.cnaes_secundarios) ? c.cnaes_secundarios : [])];
-      const hit = linhas.find(l => l && norm(l).includes(search));
+      const hit = linhas.find(l => l && bate(l, search));
       return hit ? `<div class="table-sub">CNAE: ${esc(hit)}</div>` : '';
     }
 
@@ -297,6 +299,7 @@
     // lista de antes na tela, que fica), e a internet que volta tenta de novo sozinha
     let clientesLidos = false;
     async function loadClientes() {
+      const lerCarteira = semRejeitar(supabase.todasLinhas(() => supabase.from('carteira_info').select('cliente_id, entrada, saida').order('cliente_id')));
       const { data, error } = await semRejeitar(supabase.todosClientes('id, tipo_pessoa, nome_principal, nome_fantasia, documento, status, cidade, uf, created_at, cnae_principal, cnaes_secundarios, drive_folder_id, drive_folder_url, email_principal, telefone_principal, logradouro, regime_tributario, natureza_juridica'));
       const falha = document.getElementById('clFalha');
       if (error) {
@@ -305,6 +308,8 @@
         return;
       }
       falha.innerHTML = '';
+      const car = await lerCarteira;
+      if (!car.error) carteira = naCarteiraHoje(car.data, hojeLocal());
       clientesLidos = true;
       allClientes = data || [];
       render();
@@ -344,8 +349,7 @@
         ]);
         doCadastroLendo = null;
         if (car.error || soc.error) { doCadastroFalhou = true; render(); return; }
-        const hoje = hojeLocal();
-        const naCarteira = new Set((car.data || []).filter(c => c.entrada && (!c.saida || String(c.saida).slice(0, 10) > hoje)).map(c => c.cliente_id));
+        const naCarteira = carteira = naCarteiraHoje(car.data, hojeLocal());
         const nSocios = new Map();
         (soc.data || []).forEach(x => nSocios.set(x.cliente_id, (nSocios.get(x.cliente_id) || 0) + 1));
         doCadastro = { naCarteira, nSocios };
@@ -434,8 +438,7 @@
         }
         if (search) {
           const cnaes = `${c.cnae_principal || ''} ${Array.isArray(c.cnaes_secundarios) ? c.cnaes_secundarios.join(' ') : ''}`;
-          const haystack = norm(`${c.nome_principal} ${c.nome_fantasia || ''} ${c.documento} ${cnaes}`);
-          if (!haystack.includes(search) && !haystack.replace(/[^a-z0-9]/g, '').includes(search.replace(/[^a-z0-9]/g, ''))) return false;   // "ABC" acha "A B C"
+          if (!bate(`${c.nome_principal} ${c.nome_fantasia || ''} ${c.documento} ${cnaes}`, search)) return false;   // "ABC" acha "A B C", e "silva padaria", "PADARIA DO SILVA"
         }
         return true;
       });
@@ -469,15 +472,16 @@
         return;
       }
 
-      tbody.innerHTML = filtered.map(c => `
-        <tr class="is-clickable" data-id="${c.id}">
-          <td data-label="Nome">
-            <div class="table-name">${esc(c.nome_principal)}</div>
+      // o nome é um link de verdade (23/12/2026): o clique com o Ctrl, ou o do meio, abre a ficha noutra aba
+      const linha = c => `
+        <tr class="is-clickable" data-id="${esc(c.id)}">
+          <td data-label="Nome"><div class="tab-valor">
+            <div class="table-name"><a href="editar.html?id=${encodeURIComponent(c.id)}">${esc(c.nome_principal)}</a></div>
             ${c.nome_fantasia ? `<div class="table-sub">${esc(c.nome_fantasia)}</div>` : ''}
             ${cnaeMatchHtml(c, search)}
             ${modoCadastro ? `<div class="table-sub cf-falta">Cadastro sem ${esc(textoDasFaltas(faltasDe(c)))}</div>` : ''}
-          </td>
-          <td data-label="Documento">${esc(formatDocumento(c.documento))}</td>
+          </div></td>
+          <td data-label="Documento" style="white-space:nowrap;">${esc(formatDocumento(c.documento))}</td>
           <td data-label="Tipo">${esc(c.tipo_pessoa)}</td>
           <td data-label="Status"><span class="status-pill status-${esc(c.status)}">${esc(STATUS_LABELS[c.status] || c.status)}</span></td>
           <td data-label="Localização">${c.cidade ? `${esc(c.cidade)}${c.uf ? '/' + esc(c.uf) : ''}` : '—'}</td>
@@ -488,17 +492,20 @@
               <polyline points="9 18 15 12 9 6"/>
             </svg>
           </td>
-        </tr>
-      `).join('');
+        </tr>`;
+      // as da carteira primeiro, e as de fora recolhidas (com busca ou filtro, tudo à vista). No filtro do cadastro todas
+      // são da carteira: sem os títulos
+      tbody.innerHTML = linhasDaLista({ lista: filtered, carteira: modoCadastro ? null : carteira, linha, colunas: 7,
+        tudo: !!(search || tipo || status || soSemPasta), aberta: foraAberta() });
 
       tbody.querySelectorAll('tr.is-clickable').forEach(tr => {
-        tr.addEventListener('click', () => {
+        tr.addEventListener('click', e => {
+          if (e.target.closest('a')) return;   // o nome e a pasta são links: abrem sozinhos (e, com o Ctrl, noutra aba)
           window.location.href = `editar.html?id=${tr.dataset.id}`;
         });
       });
-      // a linha inteira navega — o clique no 📁 não pode borbulhar
-      tbody.querySelectorAll('[data-pasta]').forEach(a => a.addEventListener('click', e => e.stopPropagation()));
     }
+    ouvirFora(tbody, render);
 
     searchInput.addEventListener('input', render);
     filterTipo.addEventListener('change', render);

@@ -232,17 +232,21 @@ export function proLaboreDos28({ meses, ultimo, hoje }) {
 }
 
 // Os textos da tela (sem HTML: a tela escapa). linhas: o que se lê na linha da empresa; detalhe: o title, com as contas.
+// compensa: false quando o INSS do sócio sobe tanto quanto o DAS cai, ou mais (23/12/2026: na empresa que vende mercadoria e tem
+// só um pouco de serviço no Anexo V, a tela sugeria um pró-labore de centenas de milhares pra economizar uns trocados)
 export function textoDoProLabore(p) {
   if (!p) return null;
   const r = v => 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const mes = c => c.slice(5, 7) + '/' + c.slice(2, 4);
   const doSocio = p.socios > 1 ? 'dos ' + p.socios + ' sócios' : 'do sócio';
   const linhas = [];
-  linhas.push(p.primeiroJaChega
+  const compensa = !(p.dasCai != null && p.dasCai <= p.inssSobe);
+  if (!compensa) linhas.push('Não compensa: por ano, o DAS cairia ' + r(p.dasCai) + ' e o INSS ' + doSocio + ' subiria ' + r(p.inssSobe) + ', sem contar o IR.');
+  else linhas.push(p.primeiroJaChega
     ? 'Com a folha de hoje, o PA de ' + mes(p.alvo) + ' já chega a 28%: não precisa de pró-labore a mais em ' + mes(p.primeiro) + '.'
     : 'Pró-labore de ' + mes(p.primeiro) + ': ' + r(p.plPrimeiro) + '. Com ele, a folha de ' + mes(mesAntes(p.primeiro, 11)) + ' a ' + mes(p.primeiro)
       + ' chega a 28% da receita dos 12 meses, e o PA de ' + mes(p.alvo) + ' sai no Anexo III.');
-  linhas.push(p.mesJaChega
+  if (compensa) linhas.push(p.mesJaChega
     ? 'O pró-labore de hoje (' + r(p.plHoje || 0) + ' por mês) já mantém os 28% depois.'
     : 'Pra manter os 28%, todo mês: ' + r(p.plMes) + (p.socios > 1 ? ', somando os ' + p.socios + ' sócios' : '') + ' (hoje, ' + r(p.plHoje || 0) + ').');
   const das = p.dasCai != null
@@ -250,16 +254,18 @@ export function textoDoProLabore(p) {
     : p.dasMotivo === 'sem_v' ? 'o DAS não muda: a apuração do Domínio não tem receita no Anexo V nos 12 meses (veja o aviso)'
       : p.dasMotivo === 'fora_do_simples' ? 'o DAS: o RBT12 passa do limite do Simples, a conta não sai'
         : 'o DAS: a apuração do Domínio ainda não tem meses que bastem, a conta não sai';
-  linhas.push('Por ano: ' + das + ', e o INSS ' + doSocio + ' sobe ' + r(p.inssSobe) + '. O IR ' + doSocio + ' não entra na conta: depende das outras rendas.');
+  if (compensa) linhas.push('Por ano: ' + das + ', e o INSS ' + doSocio + ' sobe ' + r(p.inssSobe) + '. O IR ' + doSocio + ' não entra na conta: depende das outras rendas.');
   const est = p.estimados.length
     ? ' Sem a folha no Domínio ainda: ' + p.estimados.map(e => mes(e.competencia) + (e.como === 'ultimo' ? ' (estimada pela do último mês lido)' : ' (pela média dos meses lidos)')).join(', ') + '.'
     : '';
-  const detalhe = 'Estimativa: quem decide o pró-labore é quem cuida da empresa. A receita dos 12 meses é o RBT12 do PA de ' + mes(p.base) + ' (' + r(p.rbt12) + ').'
+  const detalhe = 'Estimativa: quem decide o pró-labore é quem cuida da empresa.'
+    + (compensa ? '' : ' Chegar a 28% pediria ' + r(p.plPrimeiro) + ' de pró-labore em ' + mes(p.primeiro) + ' e ' + r(p.plMes) + ' em cada mês depois.')
+    + ' A receita dos 12 meses é o RBT12 do PA de ' + mes(p.base) + ' (' + r(p.rbt12) + ').'
     + ' A folha dos outros 11 meses: ' + r(p.folhaOnze) + '.' + est
     + ' A folha dos funcionários, sem o pró-labore: ' + r(p.outraFolha) + ' por mês (a média dos 12 meses).'
     + (p.dasCai != null ? ' O DAS: ' + r(p.receitaV) + ' de receita no Anexo V' + (p.mesesV < 12 ? ' (' + p.mesesV + ' meses lidos, levados a 12)' : '') + ', a ' + (p.aliqV * 100).toFixed(2).replace('.', ',') + '% no V e ' + (p.aliqIII * 100).toFixed(2).replace('.', ',') + '% no III.' : '')
     + ' O INSS: 11% até o teto de ' + p.anoTeto + ' (' + r(p.teto) + ')' + (p.socios > 1 ? ' de cada sócio, com o pró-labore dividido igual' : '') + '.';
-  return { linhas, detalhe };
+  return { linhas, detalhe, compensa };
 }
 
 // A linha da tela pra uma empresa: os motivos, os últimos PAs com o fator, o anexo declarado e o aviso.

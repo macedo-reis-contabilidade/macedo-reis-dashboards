@@ -44,6 +44,13 @@ chk('o em renovação que não venceu, só "Em renovação"', JSON.stringify(txt
 chk('o vencido que não está em renovação, só "Vencido"', JSON.stringify(txt(A('v', LOC, { vencimento: '2026-11-01' }))) === '["Vencido"]');
 chk('os outros, uma etiqueta só, a da situação', ['a_confirmar', 'encaminhado', 'vigente'].every(st => etiquetasDaLinha(A('x', LOC, { status: st, vencimento: '2026-11-01' }), HOJE).length === 1));
 
+const perto = v => etiquetasDaLinha(A('p', LOC, { vencimento: v }), HOJE, EM30).map(e => e.chave + ':' + e.texto).join();
+const mais = n => new Date(Date.parse(HOJE) + n * 86400000).toISOString().slice(0, 10);
+chk('com a data dos 30 dias, o que vence até ela diz em quantos', perto(HOJE) === 'vencendo:Vence hoje' && perto(mais(1)) === 'vencendo:Vence amanhã' && perto(mais(8)) === 'vencendo:Vence em 8 dias'
+  && perto(EM30) === 'vencendo:Vence em 30 dias' && perto(mais(31)) === 'vigente:Vigente', [perto(HOJE), perto(mais(1)), perto(mais(8)), perto(EM30), perto(mais(31))]);
+chk('… só o vigente: o vencido e o em renovação seguem com as etiquetas deles', perto(mais(-3)) === 'vencido:Vencido'
+  && etiquetasDaLinha(A('r', LOC, { status: 'em_renovacao', vencimento: mais(8) }), HOJE, EM30).map(e => e.texto).join() === 'Em renovação');
+
 console.log('As abas:');
 const LISTA = [
   A('l1', LOC),                                                        // vigente, sem vencimento

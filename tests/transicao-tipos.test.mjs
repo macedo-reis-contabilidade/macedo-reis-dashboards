@@ -53,6 +53,20 @@ chk('sem previsão gravada: os 30 dias do aviso', p.fim === '2026-12-01' && p.to
 p = prazoDaTransicao({ ...SAINDO, previsao_fim: '2027-01-30' }, '2026-11-12');
 chk('a previsão gravada vale (a que a ficha mudou no Editar)', p.fim === '2027-01-30' && p.cartao === 'aviso até 30/01 · faltam 79 dias', p.cartao);
 
+console.log('\nCom todas as tarefas feitas (23/12/2026), o que falta é concluir:');
+p = prazoDaTransicao(CHEGANDO, '2026-11-12', { total: 45, feitas: 45 });
+chk('a entrada que passou da previsão: sem o alerta e sem contar os dias', p.pronta && !p.alerta && p.cartao === '✓ tudo feito: falta concluir' && p.grande === 'Tudo feito' && p.pequeno === ''
+  && p.linha === 'as 45 tarefas estão concluídas: falta concluir a transição', p);
+chk('uma tarefa só, no singular', prazoDaTransicao(CHEGANDO, '2026-11-12', { total: 1, feitas: 1 }).linha === 'a tarefa está concluída: falta concluir a transição');
+chk('faltando uma, ou sem nenhuma tarefa, a contagem de sempre', [{ total: 45, feitas: 44 }, { total: 0, feitas: 0 }, undefined, null].every(f => {
+  const x = prazoDaTransicao(CHEGANDO, '2026-11-12', f); return !x.pronta && x.alerta && x.cartao === 'dia 108 de 90 · 17 dias além da previsão'; }));
+p = prazoDaTransicao(SAINDO, '2026-11-12', { total: 5, feitas: 5 });
+chk('a saída com tudo feito e o aviso correndo: até o fim dele a empresa é cliente', !p.pronta && p.cartao === 'aviso até 01/12 · faltam 19 dias', p);
+p = prazoDaTransicao(SAINDO, '2026-12-04', { total: 5, feitas: 5 });
+chk('a saída com tudo feito, depois do aviso: falta concluir a saída', p.pronta && !p.alerta && p.linha === 'as 5 tarefas estão concluídas: falta concluir a saída', p);
+p = prazoDaTransicao({ ...CHEGANDO, status: 'concluida', concluida_em: '2026-11-05T14:00:00Z' }, '2026-11-12', { total: 45, feitas: 45 });
+chk('a concluída segue concluída', p.concluida && !p.pronta && p.grande === '🏁', p);
+
 console.log('\nAs etapas da saída:');
 chk('três etapas, na ordem, cada uma com o setor da tarefa nova', ETAPAS_SAIDA.map(e => e.chave).join(',') === 'formalizar,entregar,encerrar' && ETAPAS_SAIDA.every(e => e.rotulo && e.dica && e.setor));
 chk('as fases sugeridas: as etapas na saída, as de sempre na chegada', fasesDoTipo('saida').join('|') === 'Formalizar a saída|Entregar ao novo escritório|Encerrar no escritório'

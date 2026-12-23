@@ -901,7 +901,8 @@
   </script>
   <style>
     [hidden] { display:none !important; }   /* o .btn e as caixas com display próprio não podem vencer o hidden */
-    .fa-focus { display:grid; grid-template-columns:repeat(6,1fr); gap:12px; margin-bottom:10px; }
+    /* 7 números (eram 6 colunas, e o "Não fazemos" sobrava sozinho na linha de baixo); o último sem par ocupa a linha */
+    .fa-focus { display:grid; grid-template-columns:repeat(7, minmax(0, 1fr)); gap:12px; margin-bottom:10px; }
     .fa-focus-card { background:var(--fill-1); border:1px solid var(--line); border-radius:14px; padding:14px 16px; cursor:pointer; text-align:left; transition:border-color .15s, background .15s; display:flex; flex-direction:column; gap:4px; color:inherit; font:inherit; }
     .fa-focus-card:hover { border-color:rgba(138,174,200,.4); }
     .fa-focus-card.is-active { border-color:var(--brand-primary); background:rgba(91,130,166,.10); }
@@ -1061,9 +1062,10 @@
     .cc-check input { width:16px; height:16px; accent-color:var(--brand-primary); }
     .cc-ctl-acoes { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
 
-    @media (max-width:1100px) { .fa-focus { grid-template-columns:repeat(3,1fr); } }
+    @media (max-width:1100px) { .fa-focus { grid-template-columns:repeat(4, minmax(0, 1fr)); } }
     @media (max-width:720px) {
-      .fa-focus { grid-template-columns:repeat(2,1fr); }
+      .fa-focus { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+      .fa-focus-card:last-child:nth-child(odd) { grid-column:1 / -1; }
       .cc-th-emp, .cc-emp { min-width:150px; max-width:170px; }
       .cc-emp-nome { max-width:150px; }
       .cc-pf-linha, .cc-ctl-linha { grid-template-columns:1fr; }

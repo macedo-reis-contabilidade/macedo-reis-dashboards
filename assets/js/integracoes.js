@@ -60,11 +60,14 @@ export function rotuloDoDia(iso, hoje) {
 // As duas rodam no PC do escritório, que fica ligado dia e noite: a do Domínio todo dia às 7h; a da Receita de segunda
 // a sexta às 8h30 (com feriado também: a tarefa do Windows não sabe de feriado). A rodada tem 2 horas pra chegar; a
 // partir de 4 dias sem nenhuma, a ponte está parada — a mesma conta do vigia (ponte_parada, ponte_dominio_parada).
+// O relógio do PC anda uns 30 segundos à frente do sistema: em 23/12/2026 a rodada das 8h30 chegou às 8h29min58s, e o
+// card dizia "1 atrasada" com a consulta do dia feita. A que chega até 10 minutos antes da hora marcada é a dela.
 export const PONTES = {
   dominio: { hora: 7, minuto: 0, uteis: false },
   receita: { hora: 8, minuto: 30, uteis: true }
 };
 export const TOLERANCIA_MS = 2 * 60 * 60 * 1000;
+export const FOLGA_DO_RELOGIO_MS = 10 * 60 * 1000;
 export const DIAS_PARADA = 4;
 // Brasília está 3 horas atrás do UTC o ano inteiro (sem horário de verão desde 2019)
 const momentoEmBrasilia = (iso, h, min) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10), h + 3, min);
@@ -90,16 +93,18 @@ export function saudeDaPonte(tipo, ultima, agora) {
   const u = ultima ? new Date(ultima).getTime() : NaN;
   if (Number.isNaN(u)) return { tipo, estado: 'nunca', ultima: null };
   const esperada = rodadaEsperada(tipo, agora);
-  if (esperada == null || u >= esperada) return { tipo, estado: 'ok', ultima: u };
+  if (esperada == null || u >= esperada - FOLGA_DO_RELOGIO_MS) return { tipo, estado: 'ok', ultima: u };
   return { tipo, estado: (t - u) / 864e5 >= DIAS_PARADA ? 'parada' : 'atrasada', ultima: u, esperada };
 }
 
-/** A frase curta da saúde: "Lida hoje às 07h12", "Sem leitura desde 17/11", "Parada desde 12/11", "Ainda sem leitura". */
+/** A frase curta da saúde: "Lida hoje às 07h12", "Sem leitura desde 17/11", "Parada desde 12/11", "Ainda sem leitura". A
+ *  atrasada que leu hoje, antes da hora marcada (a de madrugada, à mão), diz a hora: "Sem leitura desde hoje às 02h15". */
 export function textoDaSaude(s, agora) {
   if (!s || s.estado === 'nunca') return 'Ainda sem leitura';
   const receita = s.tipo === 'receita';
   if (s.estado === 'ok') return (receita ? 'Consultada ' : 'Lida ') + quandoFoi(s.ultima, agora);
-  const dia = rotuloDoDia(diaEmBrasilia(s.ultima), diaEmBrasilia(agora));
+  const dela = diaEmBrasilia(s.ultima), hoje = diaEmBrasilia(agora);
+  const dia = dela === hoje ? quandoFoi(s.ultima, agora) : rotuloDoDia(dela, hoje);
   if (s.estado === 'parada') return 'Parada desde ' + dia;
   return (receita ? 'Sem consulta desde ' : 'Sem leitura desde ') + dia;
 }

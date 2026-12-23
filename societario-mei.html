@@ -102,6 +102,7 @@
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
     import { SITUACOES, rotuloSituacao, respostasDoPedido, formatarCpf } from './assets/js/mei-abertura.js';
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (19/12/2026, a regra 2f)
+    import { quemFez } from './assets/js/nome-da-conta.js';
     import { erroEmPortugues, erroDaFuncao } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
 
     const COLS = 'id, criado_em, situacao, nome, cpf, telefone, email, pedido, alertas, atividade, cnaes_sugeridos, cnpj, drive_pasta_url, arquivos, responsavel, tarefa_id, observacoes, concluida_em, concluida_por, atualizado_em';
@@ -202,7 +203,7 @@
       if (!atual) return;
       const p = atual;
       $('fTitulo').textContent = 'Abertura de MEI — ' + p.nome;
-      $('fRecebido').textContent = 'Recebido pelo link em ' + quando(p.criado_em) + (p.concluida_em ? ' · aberto em ' + quando(p.concluida_em) + (p.concluida_por ? ' por ' + p.concluida_por : '') : '') + '.';
+      $('fRecebido').textContent = 'Recebido pelo link em ' + quando(p.criado_em) + (p.concluida_em ? ' · aberto em ' + quando(p.concluida_em) + (p.concluida_por ? ' por ' + quemFez(p.concluida_por) : '') : '') + '.';
       const al = Array.isArray(p.alertas) ? p.alertas : [];
       $('fAlertas').innerHTML = al.length ? '<div class="mm-banner mm-banner-warn"><b>Antes de abrir</b><ul>' + al.map(a => '<li>' + esc(a) + '</li>').join('') + '</ul></div>' : '';
       pintarSugestao(p.cnaes_sugeridos);

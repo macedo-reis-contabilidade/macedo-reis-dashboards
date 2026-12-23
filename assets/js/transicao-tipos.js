@@ -52,8 +52,10 @@ export const previsaoDoTipo = (tipo, inicio) => somarDias(inicio, (TIPOS[tipo] |
 
 /** A contagem da transição pra lista e pro alto da ficha. hoje = AAAA-MM-DD (o dia no fuso local).
  *  → { tipo, saida, inicio, fim, dia, total, faltam, passou, alerta, concluida, cartao, grande, pequeno, linha }:
- *  cartao = a linha do cartão da lista; grande e pequeno = o número do alto da ficha; linha = a frase embaixo dele. */
-export function prazoDaTransicao(t, hoje) {
+ *  cartao = a linha do cartão da lista; grande e pequeno = o número do alto da ficha; linha = a frase embaixo dele.
+ *  feito = { total, feitas }, as tarefas dela (opcional, 23/12/2026): com todas concluídas, o que falta é concluir a
+ *  transição, e os dias além da previsão não dizem nada. Na saída, só depois do fim do aviso: até lá a empresa é cliente. */
+export function prazoDaTransicao(t, hoje, feito) {
   const tipo = TIPOS[t && t.tipo] ? t.tipo : 'entrada';
   const saida = tipo === 'saida';
   const inicio = String((t && t.inicio) || hoje).slice(0, 10);
@@ -66,6 +68,10 @@ export function prazoDaTransicao(t, hoje) {
     const em = String(t.concluida_em || '').slice(0, 10);
     return { ...base, passou: false, concluida: true, cartao: '🏁 concluída' + (em ? ' em ' + diaMes(em) : ''), grande: '🏁', pequeno: '',
       linha: em ? 'concluída em ' + dataBR(em) : 'concluída' };
+  }
+  if (feito && feito.total > 0 && feito.feitas >= feito.total && !(saida && faltam > 0)) {
+    return { ...base, pronta: true, cartao: '✓ tudo feito: falta concluir', grande: 'Tudo feito', pequeno: '',
+      linha: (feito.total === 1 ? 'a tarefa está concluída' : 'as ' + feito.total + ' tarefas estão concluídas') + ': falta concluir a ' + (saida ? 'saída' : 'transição') };
   }
   if (saida) {
     if (faltam > 0) return { ...base, cartao: 'aviso até ' + diaMes(fim) + ' · ' + (faltam === 1 ? 'falta 1 dia' : 'faltam ' + faltam + ' dias'),

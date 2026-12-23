@@ -23,6 +23,8 @@ Confere:
   8. Concluir a saída: o botão diz "Concluir a saída"; a pergunta diz o que ainda está ligado; o cadastro não muda; a
      mensagem é "Saída concluída";
   9. a entrada segue com os setores, "Dia X" e "de 90", e a previsão de conclusão;
+  10. a entrada com todas as tarefas concluídas (23/12/2026): na ficha e no cartão, "Tudo feito" e falta concluir, no lugar
+     dos dias além da previsão, com o botão Concluir em destaque;
 e nenhum erro de JavaScript.
 Termina com código 1 se alguma checagem falhar. Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -252,6 +254,17 @@ def main():
         p.click('.tcard[data-tid="tt6"]'); p.wait_for_timeout(300)
         ok(p.get_attribute('#edFase', 'list') == 'dlFases' and p.input_value('#edSetor') == 'fiscal', '9. a janela da tarefa da entrada com as fases de sempre')
         p.click('#edCancelar')
+
+        print('10. Tudo feito: falta concluir')
+        ok('btn-primary' not in p.get_attribute('#btnConcluir', 'class'), '10. com a tarefa aberta, o botão Concluir como sempre')
+        p.click('.tcard[data-tid="tt6"]'); p.wait_for_timeout(300)
+        p.select_option('#edStatus', 'concluida'); p.click('#edSalvar'); p.wait_for_timeout(700)
+        ok(p.inner_text('#detDias').strip() == 'Tudo feito' and p.inner_text('#detPrev') == 'a tarefa está concluída: falta concluir a transição'
+           and 'pronta' in p.get_attribute('#detPrev', 'class') and 'alerta' not in p.get_attribute('#detPrev', 'class'), f'10. a ficha ({p.inner_text("#detDias")!r}, {p.inner_text("#detPrev")!r})')
+        ok('btn-primary' in p.get_attribute('#btnConcluir', 'class'), '10. o botão Concluir em destaque')
+        p.click('#btnVoltar'); p.wait_for_timeout(700)
+        cf = p.locator('.tr-card[data-id="te1"]')
+        ok('✓ tudo feito: falta concluir' in cf.inner_text() and 'além da previsão' not in cf.inner_text() and cf.locator('.tr-prazo.pronta').count() == 1, f'10. o cartão da lista ({cf.inner_text()!r})')
         b.close()
     srv.shutdown()
     for e in erros: print('  ✗ erro de JavaScript:', e)

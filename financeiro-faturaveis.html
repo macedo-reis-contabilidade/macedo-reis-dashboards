@@ -189,6 +189,7 @@ import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
 import { formatDate } from './assets/js/utils.js';
 import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (a regra 2f)
 import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
+import { quemFez } from './assets/js/nome-da-conta.js';   // quem fez, pelo nome (23/12/2026)
 
 const $ = id => document.getElementById(id);
 const BRL = n => 'R$ ' + (Number(n) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -311,7 +312,7 @@ function render(){
         <span class="ft-sub"><span class="pill pill-setor">${esc(SETOR_LBL[f.setor] || f.setor || '—')}</span></span></td>
       <td>${esc(f.descricao)}${f.servicos_avulsos?.nome && f.servicos_avulsos.nome !== f.descricao ? `<span class="ft-sub">${esc(f.servicos_avulsos.nome)}</span>` : ''}${f.tarefa_id ? '' : '<span class="ft-sub">manual (sem tarefa)</span>'}</td>
       <td>${aberto ? `<input class="ci val" type="number" step="0.01" min="0" value="${(Number(f.valor) || 0).toFixed(2)}" data-valor>` : `<span class="ft-valor">${BRL(f.valor)}</span>`}</td>
-      <td>${esc(f.executado_por || '—')}<span class="ft-sub">${f.executado_em ? formatDate(f.executado_em) : ''}</span></td>
+      <td>${esc(quemFez(f.executado_por) || '—')}<span class="ft-sub">${f.executado_em ? formatDate(f.executado_em) : ''}</span></td>
       <td>${f.destino === 'avulso' ? 'Avulsa (Conta Azul)' : 'Boleto do mês'}</td>
       <td>${statusHtml}</td>
       <td><div class="ft-acoes">${acoes}</div></td>`;

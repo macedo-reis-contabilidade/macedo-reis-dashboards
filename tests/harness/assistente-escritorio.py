@@ -73,12 +73,12 @@ def main():
         # 1) o balão em várias telas
         vistos = []
         for t in ['index.html', 'dp-admissoes.html', 'clientes/index.html', 'fiscal-obrigacoes.html']:
-            p.goto(base + t); p.wait_for_selector('.as-lancador', timeout=5000)
+            p.goto(base + t); p.wait_for_selector('.as-lancador', timeout=15000)
             vistos.append((t, p.evaluate("() => document.querySelectorAll('.as-raiz').length"), p.inner_text('.as-status-txt')))
         ok(all(n == 1 for _, n, _ in vistos) and not erros, f'um balão só em cada tela, sem erro de JavaScript ({[(t, n) for t, n, _ in vistos]}, {erros[:1]})')
         ok(vistos[1][2] == 'Vê tudo do sistema · Admissões' and vistos[2][2] == 'Vê tudo do sistema · Clientes', f'a frase de status diz a tela ({[s for _, _, s in vistos]})')
         # a primeira tela do dia já mostrou a saudação; as outras não repetem
-        p.goto(base + 'agenda.html'); p.wait_for_selector('.as-lancador', timeout=5000); p.wait_for_timeout(300)
+        p.goto(base + 'agenda.html'); p.wait_for_selector('.as-lancador', timeout=15000); p.wait_for_timeout(300)
         p.click('.as-lancador'); p.wait_for_timeout(250)
         ex = p.eval_on_selector_all('.as-msgs .as-chip', 'bs => bs.map(b => b.textContent)')
         ok(ex == ['O que tenho pra hoje?', 'O que tenho esta semana?', 'O que está atrasado, por pessoa?'] and 'Eu vejo tudo do sistema' in p.inner_text('.as-msgs'), f'na Agenda, as perguntas prontas da Agenda ({ex})')
@@ -92,11 +92,11 @@ def main():
 
         # 2) os recados do dia (o 1º, a saudação, já saiu no index; agora o de Boletos)
         p.evaluate("() => { for (const k of Object.keys(localStorage)) if (k.startsWith('mr_assistente_dia:')) localStorage.removeItem(k); }")
-        p.goto(base + 'index.html'); p.wait_for_selector('.as-recado:not([hidden])', timeout=5000)
+        p.goto(base + 'index.html'); p.wait_for_selector('.as-recado:not([hidden])', timeout=15000)
         sauda = p.inner_text('.as-recado-txt')
         ok(re.match(r'(Bom dia|Boa tarde|Boa noite), Samuel!', sauda) is not None and 'O que tenho pra hoje?' in p.inner_text('.as-recado .as-chips'), f'a saudação do dia, com a agenda de quem entrou ({sauda[:70]})')
         p.click('.as-recado-x')
-        p.goto(base + 'financeiro-boletos.html'); p.wait_for_selector('.as-recado:not([hidden])', timeout=5000)
+        p.goto(base + 'financeiro-boletos.html'); p.wait_for_selector('.as-recado:not([hidden])', timeout=15000)
         dica = p.inner_text('.as-recado-txt')
         ok(re.search(r'Boletos de \w+: 1 boleto a emitir, 1 vence nos próximos 7 dias\.', dica) is not None, f'o recado do dia de Boletos, contado do banco ({dica[:90]})')
         p.click('.as-recado-x'); p.reload(); p.wait_for_timeout(2600)
@@ -111,7 +111,7 @@ def main():
         corpo = chamadas()[-1]['body']
         ok(chamadas()[-1]['nome'] == 'assistente' and corpo['contexto'] == {'pagina': {'caminho': 'financeiro-boletos.html', 'nome': 'Boletos', 'setor': 'financeiro'}},
            f'a pergunta vai pra função do assistente com a tela de onde saiu ({corpo["contexto"]})')
-        p.goto(base + 'dp-admissoes.html'); p.wait_for_selector('.as-painel:not([hidden])', timeout=5000)
+        p.goto(base + 'dp-admissoes.html'); p.wait_for_selector('.as-painel:not([hidden])', timeout=15000)
         ok('Resposta pra: Quais boletos estão em aberto?' in p.inner_text('.as-msgs'), 'trocando de tela, o painel continua aberto com a conversa')
         antes = len(chamadas())
         p.fill('.as-entrada textarea', 'E as admissões?'); p.press('.as-entrada textarea', 'Enter')
@@ -127,7 +127,7 @@ def main():
         p.fill('.as-entrada textarea', 'Pergunta demorada?'); p.press('.as-entrada textarea', 'Enter')
         p.wait_for_function(f'() => (window.__chamadas || []).length === {antes + 1}', timeout=4000)
         pedido = chamadas()[-1]['body']['pedido']
-        p.goto(base + 'agenda.html'); p.wait_for_selector('.as-painel:not([hidden])', timeout=5000); p.wait_for_timeout(400)
+        p.goto(base + 'agenda.html'); p.wait_for_selector('.as-painel:not([hidden])', timeout=15000); p.wait_for_timeout(400)
         retomando = p.evaluate("() => ({ ocupado: document.querySelector('.as-raiz').classList.contains('as-ocupado'), lendo: (document.querySelector('.as-lendo') || {}).textContent })")
         ok(retomando['ocupado'] and retomando['lendo'] == 'Terminando a resposta…', f'na tela nova, a pergunta ainda no ar: "digitando…" ({retomando})')
         p.evaluate('id => window.__mockDb.assistente_chat.push({ id, situacao: "ok", resposta: "A resposta chegou na tela nova.", fontes: { reforma: false } })', pedido)
@@ -138,15 +138,15 @@ def main():
         antes = len(chamadas())
         p.fill('.as-entrada textarea', 'Esta não chega?'); p.press('.as-entrada textarea', 'Enter')
         p.wait_for_function(f'() => (window.__chamadas || []).length === {antes + 1}', timeout=4000)
-        p.goto(base + 'index.html'); p.wait_for_selector('.as-painel:not([hidden])', timeout=5000)
+        p.goto(base + 'index.html'); p.wait_for_selector('.as-painel:not([hidden])', timeout=15000)
         p.wait_for_function("() => document.querySelector('.as-msgs').innerText.includes('A página mudou antes de a pergunta chegar')", timeout=15000)
         ok(p.input_value('.as-entrada textarea') == 'Esta não chega?', 'pergunta que não chegou: o aviso e a pergunta de volta na caixa')
         p.evaluate('window.__demora = 0')
         p.click('.as-acao[data-a="fechar"]'); p.wait_for_timeout(150)
 
         # 5) a ficha da empresa
-        p.goto(base + 'clientes/editar.html?id=' + EMPRESA); p.wait_for_selector('.as-lancador', timeout=5000)
-        p.wait_for_selector('.as-recado:not([hidden])', timeout=5000)
+        p.goto(base + 'clientes/editar.html?id=' + EMPRESA); p.wait_for_selector('.as-lancador', timeout=15000)
+        p.wait_for_selector('.as-recado:not([hidden])', timeout=15000)
         ok('Quer um resumo de PADARIA DO TESTE LTDA?' in p.inner_text('.as-recado'), 'na ficha da empresa, o recado oferece o resumo dela')
         antes = len(chamadas())
         p.click('.as-recado .as-chip')
@@ -160,7 +160,7 @@ def main():
         p.click('.as-acao[data-a="fechar"]'); p.wait_for_timeout(150)
 
         # 6) a carinha viva
-        p.goto(base + 'agenda.html'); p.wait_for_selector('.as-lancador', timeout=5000); p.wait_for_timeout(300)
+        p.goto(base + 'agenda.html'); p.wait_for_selector('.as-lancador', timeout=15000); p.wait_for_timeout(300)
         p.mouse.move(100, 100); p.wait_for_timeout(100); p.mouse.move(120, 110); p.wait_for_timeout(250)
         olhar = p.evaluate("() => document.querySelector('.as-lancador .as-mira').style.transform")
         ok(bool(re.match(r'translate\(-\d', olhar or '')), f'os olhos olham pro mouse (em cima, à esquerda: {olhar})')

@@ -750,6 +750,16 @@ a.dashboard-card:hover:not(.is-disabled), .dashboard-grid .dashboard-card:hover:
 .table tbody tr.is-clickable { cursor: pointer; }
 .table tbody tr:hover { background: var(--surface-hover); }
 .table-name { font-weight: 500; color: var(--text); }
+.table-name a { color: inherit; }
+.table-name a:hover { text-decoration: underline; text-underline-offset: 3px; }
+/* os títulos de "Na carteira hoje" e "Fora da carteira" nas listas do cadastro inteiro (23/12/2026, carteira-primeiro.js) */
+.table tbody tr.tab-secao td { padding: 12px 20px; background: var(--fill-1); font-size: 0.86rem; color: var(--text-muted); }
+.table tbody tr.tab-secao b { margin-right: 6px; font-weight: 600; color: var(--text); }
+.table tbody tr.tab-secao small { margin-left: 14px; font-size: 0.8rem; color: var(--text-dim); }
+.tab-secao-b { padding: 4px 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+.tab-secao-b span { margin-left: 12px; font-weight: 600; color: var(--accent); }
+.tab-secao-b:hover span { text-decoration: underline; text-underline-offset: 3px; }
+.tab-secao-b:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
 .table-sub { font-size: 0.78rem; color: var(--text-muted); margin-top: 2px; }
 .chevron-right { color: var(--text-dim); transition: color 0.15s, transform 0.15s; }
 .table tbody tr:hover .chevron-right { color: var(--brand-light); transform: translateX(2px); }
@@ -1139,6 +1149,11 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.65); backdrop-filter: blur(4px); 
   .table tbody tr { display: block; padding: 16px 20px; border-bottom: 1px solid var(--border-soft); }
   .table tbody td { display: flex; justify-content: space-between; padding: 6px 0; border: none; }
   .table tbody td::before { content: attr(data-label); font-weight: 600; color: var(--text-muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.08em; }
+  .table tbody td > .tab-valor { min-width: 0; padding-left: 16px; text-align: right; }   /* o valor de mais de uma linha, numa caixa só */
+  .table tbody tr.tab-secao { padding: 0; }
+  .table tbody tr.tab-secao td { display: block; }
+  .table tbody tr.tab-secao td::before { content: none; }
+  .table tbody tr.tab-secao small { display: block; margin: 4px 0 0; }
   .form-actions { flex-direction: column-reverse; }
   .form-actions .btn { width: 100%; }
   .page-header-row { flex-direction: column; align-items: stretch; }

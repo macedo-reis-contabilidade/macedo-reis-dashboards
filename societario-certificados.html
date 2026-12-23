@@ -256,6 +256,9 @@
     const certificadoraDigitada = id => grafiaDaCertificadora($(id).value, certificadorasDe(certs)) || null;
 
     const nomeEmpresa = c => (c.cliente_id && clientes[c.cliente_id] && clientes[c.cliente_id].nome_principal) || '';
+    // o certificado da empresa tem o nome dela: repetido na linha de baixo, só ocupava espaço (23/12/2026)
+    const soLetras = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const mesmoNome = (a, b) => !!soLetras(a) && soLetras(a) === soLetras(b);
     function textoDoAviso(c) {
       const dia = diaDoAviso(c.avisado_em);
       if (!dia) return 'Ainda não avisado';
@@ -286,7 +289,7 @@
           + '<div class="cd-top"><span class="cd-titular">' + escapeHtml(c.titular) + '</span>'
           + (c.tipo ? ' <span class="pill pill-tipo">' + escapeHtml(c.tipo) + '</span>' : '') + ' ' + pillSituacao(c)
           + (etapa ? ' <span class="pill pill-avisar">Avisar agora</span>' : '') + '</div>'
-          + '<div class="cd-empresa">' + (emp ? escapeHtml(emp) : '<span class="cd-sem">sem empresa vinculada</span>') + '</div>'
+          + (mesmoNome(emp, c.titular) ? '' : '<div class="cd-empresa">' + (emp ? escapeHtml(emp) : '<span class="cd-sem">sem empresa vinculada</span>') + '</div>')
           + '<div class="cd-meta"><span class="' + (vencido ? 'cd-venc-atras' : '') + '">' + (vencido ? 'Venceu em ' : 'Vence em ') + fmtData(c.validade) + '</span>'
           + (c.certificadora ? '<span>Certificadora: ' + escapeHtml(c.certificadora) + '</span>' : '<span class="cd-falta">Certificadora não informada</span>')
           + '<span>' + escapeHtml(textoDoAviso(c)) + '</span>'

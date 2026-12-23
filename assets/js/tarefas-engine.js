@@ -19,7 +19,8 @@ import { montarChecklist, rotuloDoProgresso } from './checklist.js';
 import { EQUIPE as EQUIPE_ATUAL, saiuDaEquipe } from './equipe.js';
 import { corDaPessoa, inicialDaPessoa } from './cores-pessoas.js';   // cada pessoa com a sua cor (13/11/2026)
 import { linkDaRotina, linkDeFora, linkParaGravar } from './rotina-link.js';   // a tela da rotina (01/12/2026)
-import { andamentoHtml } from './andamento.js';   // o link do Drive no andamento: a guia do parcelamento (19/12/2026)
+import { pintarAndamento } from './andamento.js';   // o andamento da tarefa: quem fez, o link do Drive e a leitura que falha
+import { quemFez } from './nome-da-conta.js';
 import { avisoDaLeitura, ouvirTentar, semRejeitar } from './leitura-falha.js';   // a leitura que falha (19/12/2026, a regra 2f)
 import { erroEmPortugues } from './erro-banco.js';   // o erro do banco em português (20/12/2026)
 import { htmlDoVazio, vazioDasTarefas, periodosDepois } from './vazio.js';   // a lista vazia diz o porquê e o que fazer (20/12/2026)
@@ -1248,7 +1249,7 @@ export function initTarefas(userCfg) {
     } });
     const banner = $('dConcBanner');
     banner.style.display = concl ? 'block' : 'none';
-    if (concl) banner.textContent = 'Concluído em ' + fmtDataHora(t.concluida_em) + (t.concluida_por ? ' por ' + t.concluida_por : '');
+    if (concl) banner.textContent = 'Concluído em ' + fmtDataHora(t.concluida_em) + (t.concluida_por ? ' por ' + quemFez(t.concluida_por) : '');
     $('dStatusWrap').style.display = concl ? 'none' : 'flex';
     $('dBtnConcluir').style.display = concl ? 'none' : 'inline-flex';
     $('dBtnReabrir').style.display = concl ? 'inline-flex' : 'none';
@@ -1259,12 +1260,9 @@ export function initTarefas(userCfg) {
     await renderTimeline(id);
   }
 
-  async function renderTimeline(id){
-    const tl = $('dTimeline');
-    tl.innerHTML = '<div class="tl-empty">Carregando…</div>';
-    const { data } = await supabase.from('tarefa_historico').select('*').eq('tarefa_id', id).order('created_at', { ascending: false });
-    if (!data || !data.length){ tl.innerHTML = '<div class="tl-empty">Nenhum andamento ainda.</div>'; return; }
-    tl.innerHTML = data.map(h => `<div class="tl-item"><div class="tl-when">${fmtDataHora(h.created_at)}</div><div class="tl-desc">${andamentoHtml(h.descricao)}</div>${h.autor ? `<div class="tl-autor">${esc(h.autor)}</div>` : ''}</div>`).join('');
+  function renderTimeline(id){
+    return pintarAndamento($('dTimeline'), { quando: fmtDataHora,
+      ler: () => supabase.from('tarefa_historico').select('*').eq('tarefa_id', id).order('created_at', { ascending: false }) });
   }
 
   async function addAndamento(){

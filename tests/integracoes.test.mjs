@@ -3,7 +3,7 @@
 // Dados inventados. Rodar com: node tests/integracoes.test.mjs
 import {
   dataBR, mesBR, somaMes, horaEmBrasilia, quandoFoi, rotuloDoDia,
-  PONTES, rodadaEsperada, saudeDaPonte, textoDaSaude, seloDasPontes, ultimaRodada, chamadasDoMes, TETO_MES,
+  PONTES, FOLGA_DO_RELOGIO_MS, rodadaEsperada, saudeDaPonte, textoDaSaude, seloDasPontes, ultimaRodada, chamadasDoMes, TETO_MES,
   diaDeSemana, prazoPgdas, consultaPgdas, proximasConsultas, CONSULTAS, BLOCOS_DO_DOMINIO,
   ultimoMesFechado, emFechamento, carteiraDeHoje, foraDaConsulta, REGIMES_DA_RECEITA, avisosPorCliente,
   linhaDominio, linhasDoDominio, mesesDoDominio, FOCOS_DOMINIO, focosDominio, CAMPOS_DA_LISTA,
@@ -55,6 +55,13 @@ chk('às 8h30 a rodada das 7h ainda tem prazo: a de ontem vale', rodadaEsperada(
 s = saudeDaPonte('dominio', brt('2026-11-18', '07:12'), brt('2026-11-19', '09:01'));
 chk('às 9h01 sem a de hoje: atrasada', s.estado === 'atrasada' && textoDaSaude(s, brt('2026-11-19', '09:01')) === 'Sem leitura desde 18/11', [s, textoDaSaude(s, brt('2026-11-19', '09:01'))]);
 chk('a rodada feita à mão na véspera não vale pela de hoje', saudeDaPonte('dominio', brt('2026-11-18', '20:00'), brt('2026-11-19', '12:00')).estado === 'atrasada');
+// o relógio do PC à frente (23/12/2026): a rodada das 8h30 chegou às 8h29min58s pelo relógio do sistema
+s = saudeDaPonte('receita', '2026-11-19T11:29:58Z', brt('2026-11-19', '14:00'));
+chk('a rodada que chega 2 segundos antes da hora marcada é a de hoje', s.estado === 'ok' && textoDaSaude(s, brt('2026-11-19', '14:00')) === 'Consultada hoje às 08h29', s);
+chk('a folga é de 10 minutos: a das 8h19 ainda não é a das 8h30', FOLGA_DO_RELOGIO_MS === 600000 && saudeDaPonte('receita', brt('2026-11-19', '08:20'), brt('2026-11-19', '14:00')).estado === 'ok'
+  && saudeDaPonte('receita', brt('2026-11-19', '08:19'), brt('2026-11-19', '14:00')).estado === 'atrasada');
+s = saudeDaPonte('dominio', brt('2026-11-19', '02:15'), brt('2026-11-19', '14:00'));
+chk('a leitura de madrugada, à mão, não é a das 7h, e a frase diz a hora', s.estado === 'atrasada' && textoDaSaude(s, brt('2026-11-19', '14:00')) === 'Sem leitura desde hoje às 02h15', textoDaSaude(s, brt('2026-11-19', '14:00')));
 chk('4 dias sem nenhuma: parada', saudeDaPonte('dominio', brt('2026-11-15', '07:10'), brt('2026-11-19', '09:30')).estado === 'parada'
   && textoDaSaude(saudeDaPonte('dominio', brt('2026-11-15', '07:10'), brt('2026-11-19', '09:30')), brt('2026-11-19', '09:30')) === 'Parada desde 15/11');
 // a Receita não roda no fim de semana: na segunda de manhã, a de sexta ainda vale

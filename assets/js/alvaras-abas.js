@@ -66,8 +66,13 @@ export function situacaoDaLinha(a, hoje) {
 }
 
 /** As etiquetas da linha, na ordem: a situação e, no vencido que já está em renovação, também o "Em renovação"
- *  (11/12/2026, pedido da Adaini: ver de relance o vencido que já está sendo renovado, ao lado do "Vencido"). */
-export function etiquetasDaLinha(a, hoje) {
+ *  (11/12/2026, pedido da Adaini: ver de relance o vencido que já está sendo renovado, ao lado do "Vencido"). Com o em30,
+ *  o vigente que vence até essa data diz em quantos dias, no lugar do "Vigente" (23/12/2026). */
+export function etiquetasDaLinha(a, hoje, em30) {
   const sit = situacaoDaLinha(a, hoje);
+  if (em30 && venceAte(a, hoje, em30)) {
+    const n = Math.round((Date.parse(dia(a.vencimento)) - Date.parse(hoje)) / 86400000);
+    return [{ chave: 'vencendo', texto: n === 0 ? 'Vence hoje' : n === 1 ? 'Vence amanhã' : 'Vence em ' + n + ' dias' }];
+  }
   return sit.chave === 'vencido' && emRenovacao(a) ? [sit, { chave: 'em_renovacao', texto: STATUS.em_renovacao }] : [sit];
 }
