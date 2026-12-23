@@ -878,6 +878,8 @@
       notaDaProva as notaDaSituacao, linkDoPdf as pdfDaSituacao, textoDoGrupo as grupoDaSituacao, obsDoLote as obsDaSituacao, somaEmAberto } from './assets/js/situacao-prova.js';   // a situação fiscal segundo a Receita (20/12/2026)
     import { carregarDicas, ehFaturar, textoDoChip as chipDaDica, textoDaDica, tituloDaDica, notaDaDica, resumoDoGrupo as resumoDasDicas,
       textoDoGrupo as grupoDaDica, obsDoLote as obsDaDica } from './assets/js/faturar-dica.js';   // cobrar quanto e pra quando, ou sem cobrança à parte (22/12/2026)
+    import { carregarProvasNfse, textoDoChip as chipDasNotas, textoDaProva as linhaDasNotas, tituloDaProva as tituloDasNotas, notaDaProva as notaDasNotas,
+      linksDaProva as linksDasNotas, resumoDoGrupo as resumoDasNotas } from './assets/js/nfse-prova.js';   // as notas de serviço do mês na DEISS, na Reinf e na NFS-e (23/12/2026)
     import { andamentoHtml } from './assets/js/andamento.js';   // o link do Drive no andamento: a guia do parcelamento (19/12/2026)
     import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026)
     import { lerSequencia, sequenciaDeDias, textoDaSequencia } from './assets/js/sequencia.js';   // os dias zerados seguidos (20/12/2026)
@@ -929,24 +931,26 @@
     // pendências" ou, amarela e sem o ✓, "Receita: 3 pendências" — a com pendências não é prova, é o aviso do que falta,
     // conclui: false). As provas são lidas junto com as tarefas (recarregarCaches, a busca, o link direto); sem elas, nada
     // aparece. A tela mostra todas do mesmo jeito, pela etiqueta (etiquetaDe)
-    let provas = new Map(), provasDom = new Map(), provasSit = new Map(), dicas = new Map();
-    // a dica do "Faturar: …" (assets/js/faturar-dica.js, 22/12/2026): quanto cobrar e o vencimento, ou "sem cobrança à parte",
-    // pelo que a empresa já teve na fila e no Conta Azul. Só com o login de um sócio, e sem segurar a lista: a que demora
-    // mais que isso chega depois e redesenha
+    let provas = new Map(), provasDom = new Map(), provasSit = new Map(), dicas = new Map(), notasNfse = new Map();
+    // o que não pode segurar a lista: o que demora mais que isso chega depois e redesenha
     const ESPERA_DICAS = 700;
-    function dicasDe(ts){
-      if (!SOCIOS.includes(usuarioEmail)) return dicas;
+    function semSegurar(p, atual){
       let tarde = false;
-      const p = carregarDicas(supabase, ts, { hoje: HOJE_STR });
       p.then(m => {
         if (!tarde || !m.size) return;
-        m.forEach((v, k) => dicas.set(k, v));
+        m.forEach((v, k) => atual().set(k, v));
         if (!lendo && !ocupado && !janelaDeCima() && !document.querySelector('.arrastando')) render();
       });
-      return Promise.race([p, new Promise(r => setTimeout(() => { tarde = true; r(dicas); }, ESPERA_DICAS))]);
+      return Promise.race([p, new Promise(r => setTimeout(() => { tarde = true; r(atual()); }, ESPERA_DICAS))]);
     }
-    const lerProvas = ts => Promise.all([carregarProvas(supabase, ts), carregarProvasDominio(supabase, ts), carregarProvasSituacao(supabase, ts), dicasDe(ts)]);
-    const juntarProvas = ([r, d, s, f]) => { r.forEach((v, k) => provas.set(k, v)); d.forEach((v, k) => provasDom.set(k, v)); s.forEach((v, k) => provasSit.set(k, v)); f.forEach((v, k) => dicas.set(k, v)); };
+    // a dica do "Faturar: …" (assets/js/faturar-dica.js, 22/12/2026): quanto cobrar e o vencimento, ou "sem cobrança à parte",
+    // pelo que a empresa já teve na fila e no Conta Azul. Só com o login de um sócio
+    const dicasDe = ts => (SOCIOS.includes(usuarioEmail) ? semSegurar(carregarDicas(supabase, ts, { hoje: HOJE_STR }), () => dicas) : dicas);
+    // as notas de serviço do mês (assets/js/nfse-prova.js, 23/12/2026), da DEISS, da EFD-Reinf, das retenções e da NFS-e de um cliente
+    const notasDe = ts => semSegurar(carregarProvasNfse(supabase, ts), () => notasNfse);
+    const lerProvas = ts => Promise.all([carregarProvas(supabase, ts), carregarProvasDominio(supabase, ts), carregarProvasSituacao(supabase, ts), dicasDe(ts), notasDe(ts)]);
+    const juntarProvas = ([r, d, s, f, n]) => { r.forEach((v, k) => provas.set(k, v)); d.forEach((v, k) => provasDom.set(k, v)); s.forEach((v, k) => provasSit.set(k, v)); f.forEach((v, k) => dicas.set(k, v)); n.forEach((v, k) => notasNfse.set(k, v)); };
+    const etiquetaDasNotas = t => { const n = t && notasNfse.get(String(t.id)); return n ? { tipo: 'nfse', conclui: false, chip: chipDasNotas(n), titulo: tituloDasNotas(n), linha: linhaDasNotas(n), nota: notaDasNotas(n), links: linksDasNotas(n, t.cliente_id) } : null; };
     function etiquetaDe(t){
       if (!t) return null;
       const k = String(t.id), r = provas.get(k), d = provasDom.get(k), s = provasSit.get(k);
@@ -967,13 +971,15 @@
       // o dia da lei (assets/js/prazo-legal.js, 22/12/2026): só na aberta cujo prazo passa dele, ou em que ele já passou. A
       // linha do editor é a de baixo do campo do prazo (pintarLegal), não a da prova
       const l = etiquetaDoLegal(t, HOJE_STR);
-      return l ? { tipo: 'legal', conclui: false, chip: l.chip, titulo: l.titulo } : null;
+      // na lista, o dia da lei vale mais que a conta das notas; no editor aparecem os dois
+      return l ? { tipo: 'legal', conclui: false, chip: l.chip, titulo: l.titulo } : etiquetaDasNotas(t);
     }
-    // a etiqueta na tela: a prova, verde com o ✓; o aviso (conclui: false), amarelo e sem o ✓; o que cobrar no "Faturar", sem
-    // cor (é o que há pra fazer, não um problema)
+    // a etiqueta na tela: a prova, verde com o ✓; o aviso (conclui: false), amarelo e sem o ✓; o que cobrar no "Faturar" e a
+    // conta das notas, sem cor (é o que há pra fazer, não um problema)
     const ehProva = e => !!e && e.conclui !== false;
+    const semCor = e => e.tipo === 'faturar' || e.tipo === 'nfse';
     const marcaDa = e => (ehProva(e) ? '✓ ' : '');
-    const corDaEtiqueta = (e, prova, pend) => (ehProva(e) ? prova : e.tipo === 'faturar' ? 't-cobrar' : pend);
+    const corDaEtiqueta = (e, prova, pend) => (ehProva(e) ? prova : semCor(e) ? 't-cobrar' : pend);
     const chipProva = t => { const e = etiquetaDe(t); return e ? `<span class="t-hora ${corDaEtiqueta(e, 't-prova', 't-pend')}" title="${escA(e.titulo)}">${marcaDa(e)}${esc(e.chip)}</span>` : ''; };
     // o grupo em que parte das que faltam tem a prova (20/12/2026: as do pró-labore de um mês, umas 40 empresas, com o
     // cálculo no Domínio em umas 30): quantas, o que o grupo diz e a linha do histórico de quem conclui só essas
@@ -1008,7 +1014,9 @@
       if (!a.length) {
         // o dia da lei (22/12/2026), das que não têm a prova de fora
         const semProva = (u.abertas || []).filter(t => { const e = etiquetaDe(t); return !e || e.tipo === 'legal'; });
-        return grupoDoLegal(semProva, HOJE_STR, n).map(x => `<span class="${cls}" title="O dia em que ela vence pela lei: depois dele, tem multa. Se já foi feito, é só concluir.">${esc(x)}</span>`).join('');
+        return grupoDoLegal(semProva, HOJE_STR, n).map(x => `<span class="${cls}" title="O dia em que ela vence pela lei: depois dele, tem multa. Se já foi feito, é só concluir.">${esc(x)}</span>`).join('')
+          // as notas de serviço do mês (23/12/2026): quantas sem nenhuma, quantas com retenção
+          + resumoDasNotas((u.abertas || []).map(t => notasNfse.get(String(t.id)))).map(x => `<span class="${cls.replace(/\b(st|t)-pend\b/, 't-cobrar')}" title="Pelas NFS-e do Ambiente Nacional: a conta de cada empresa está na linha dela.">${esc(x)}</span>`).join('');
       }
       const tit = 'Das ' + n + ' que faltam, ' + emLista(a) + '.';
       return a.map(x => `<span class="${cls}" title="${escA(tit)}">${esc(x)}</span>`).join('');
@@ -3189,13 +3197,13 @@
       {
         // a prova de fora: o PGDAS segundo a Receita (09/12/2026), com o DAS na consulta, e o pró-labore segundo o Domínio
         // (20/12/2026): a linha, a nota e o perfil da empresa em Integrações
-        const pw2 = document.getElementById('dProvaWrap'), eti = etiquetaDe(t), e = eti && eti.tipo === 'legal' ? null : eti;   // o dia da lei tem a linha dele, embaixo do prazo
+        const pw2 = document.getElementById('dProvaWrap'), eti = etiquetaDe(t), e = eti && eti.tipo === 'legal' ? etiquetaDasNotas(t) : eti;   // o dia da lei tem a linha dele, embaixo do prazo
         pw2.hidden = !e;
-        pw2.classList.toggle('pend', !!e && !ehProva(e) && e.tipo !== 'faturar');
-        pw2.classList.toggle('cobrar', !!e && !ehProva(e) && e.tipo === 'faturar');
+        pw2.classList.toggle('pend', !!e && !ehProva(e) && !semCor(e));
+        pw2.classList.toggle('cobrar', !!e && !ehProva(e) && semCor(e));
         if (e) pw2.innerHTML = `${marcaDa(e)}${esc(e.linha)}<small>${esc(e.nota)}`
           + (e.pdf ? ` <a href="${escA(e.pdf.href)}" target="_blank" rel="noopener noreferrer">${esc(e.pdf.texto)}</a>` : '')
-          + (e.link ? ` <a href="${escA(e.link.href)}">${esc(e.link.texto)}</a>` : '') + '</small>';
+          + (e.links || (e.link ? [e.link] : [])).map(l => ` <a href="${escA(l.href)}">${esc(l.texto)}</a>`).join('') + '</small>';
       }
       const gw = document.getElementById('dGestWrap');
       if (t.setor === 'gestao' && SOCIOS.includes(usuarioEmail)) {
@@ -3476,7 +3484,7 @@
         // junto com as tarefas, as obrigações do PGDAS (a etiqueta da Receita precisa delas, e eram lidas só depois)
         await Promise.all([carregarDados(ini, fim), estado.view === 'dia' ? carregarProxDias().catch(() => {}) : null, carregarFoco(), idsDoPgdas(supabase).catch(() => {}), lerTransicoes()]);
         // a etiqueta do PGDAS segundo a Receita: sem ela, a Agenda segue igual
-        try { [provas, provasDom, provasSit, dicas] = await lerProvas([...cacheTarefas, ...cacheSemPrazo, ...cacheFoco, ...(proxDias.tarefas || []), ...cacheLink, ...cacheBusca]); } catch (e) { /* segue sem as etiquetas novas */ }
+        try { [provas, provasDom, provasSit, dicas, notasNfse] = await lerProvas([...cacheTarefas, ...cacheSemPrazo, ...cacheFoco, ...(proxDias.tarefas || []), ...cacheLink, ...cacheBusca]); } catch (e) { /* segue sem as etiquetas novas */ }
       } finally { lendo = false; }
     }
     // o assistente do escritório concluiu, criou ou desfez tarefas: a agenda se atualiza
