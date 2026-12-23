@@ -53,6 +53,7 @@ import { pastaDaUrl, filtrarArquivos } from './drive.js';
 import { comparativoDaEmpresa, resumoDoResultado } from './comparativo.js';
 import { COLUNAS_DOS_BOLETOS, linhaDoBoleto, textoDaEmpresa, textoDoMes, textoDeQuemDeve, RESSALVA } from './pagamentos.js';
 import { textoDosDebitos, textoDoDas, dasNaLinha } from './debitos.js';
+import { textoDasJornadas } from './jornadas.js';
 import { lerDas, SEM_DAS } from '../../../assets/js/das-aberto.js';
 import { resumoDaEmpresa, textoDasFaixas, rotuloMes, textoDeMeses, textoDaPendencia, andamentoDaEmpresa, encerramentoDaEmpresa, textoDoAndamento,
   mesesQueDiscordam, mapaDosMeses, dominioPorMes, folhaCalculada, causaDaReceita } from '../../../assets/js/contabil-controle.js';
@@ -298,6 +299,13 @@ export const TABELAS = {
       experiencia_10_dias: 'quantos contratos de experiência terminam nos próximos 10 dias', experiencia_prorrogavel: 'desses, quantos ainda dá pra prorrogar (até 90 dias no total)',
       experiencia_vencida: 'quantos terminaram nos últimos 30 dias sem rescisão e seguem marcados como experiência', experiencia_proximo_fim: 'o fim mais cedo',
       esocial_recusados: 'eventos do eSocial recusados (a volta sem validar)', esocial_pendentes: 'gerados há mais de 2 dias sem a volta', dados_ate: 'o dia da foto' } },
+  dominio_jornadas: { rotulo: 'a jornada dos funcionários pelo Domínio',
+    desc: 'A jornada dos funcionários de cada empresa, a foto do dia que a ponte lê no Domínio: uma linha por grupo de funcionários com a mesma jornada, com quantos são, os dias e as horas. Nunca quem: o nome e o horário de entrada e de saída de cada um ficam no Domínio. Quem segue acima das 42 horas da lei desde 16/12/2026: horas_semana > 42, somando empregados (por empresa, agrupar por cliente_id). O que falta em cada empresa, o S-2206 e o passo a passo no Domínio: a tela Escala 6x1 (dp-jornada.html).',
+    cols: ['id', 'codigo', 'cliente_id', 'jornada', 'semana', 'horas_semana', 'horas_mes', 'min_semana', 'min_maior_dia', 'tipo_escala', 'controle', 'unidade', 'categoria', 'empregados', 'afastados', 'dados_ate'],
+    padrao: ['cliente_id', 'empregados', 'semana', 'horas_semana', 'min_maior_dia', 'unidade', 'dados_ate'],
+    notas: { empregados: 'quantos funcionários do grupo (some esta coluna: a contagem de linhas é de grupos, não de pessoas)', semana: '7 letras, de segunda a domingo: T trabalha, C compensado, F folga', horas_semana: 'as horas do contrato por semana',
+      horas_mes: '220 com 44 por semana, 210 com 42', min_semana: 'os minutos do horário na semana', min_maior_dia: 'os minutos do dia mais longo', unidade: '1 = salário por hora, 5 = por mês', tipo_escala: '1 = marcada 12x36, 2 = 24x72',
+      controle: '2, 3 e 6 = fora do controle de jornada (CLT, art. 62)', dados_ate: 'o dia da foto' } },
   contabil_empresas: { rotulo: 'o controle das contabilidades', pk: 'cliente_id',
     desc: 'As empresas do controle das contabilidades (tela Controle das contabilidades, no Contábil; quem cuida é a Adaini): desde e até quando o escritório faz a contabilidade de cada uma, se faz (faz = false: não fazemos, com o motivo) e a observação. Não é rotina mensal (não nasce tarefa): a Adaini marca os meses quando faz, muitas vezes vários de uma vez. Empresa sem linha aqui = fora do controle.',
     cols: ['cliente_id', 'faz', 'motivo', 'inicio', 'fim', 'responsavel', 'observacao', 'atualizado_em', 'atualizado_por'],
@@ -1080,7 +1088,7 @@ export function criarFerramentas({ banco, contexto = {}, usuario = {}, hoje, ago
     const id = a.id;
     const q = (caminho, op) => ler(caminho, op).then(r => r, err => ({ erro: (err && err.message) || 'erro' }));
     const desde30 = inicioBR(maisDias(hoje, -30));
-    const [cad, cart, soc, cont, serv, cobC, cobM, tar, rec, obr, alv, cert, adm, res, rt, reu, trE, reg, prec, fat, dre, fr, vig, nots, rev, rcE, rcP, rcM, rcD, rcA, cmp, dmE, dmM, ctE, ctM, ctP, dmA, dmZ] = await Promise.all([
+    const [cad, cart, soc, cont, serv, cobC, cobM, tar, rec, obr, alv, cert, adm, res, rt, reu, trE, reg, prec, fat, dre, fr, vig, nots, rev, rcE, rcP, rcM, rcD, rcA, cmp, dmE, dmM, ctE, ctM, ctP, dmA, dmZ, dmJ] = await Promise.all([
       q('clientes?select=' + TABELAS.clientes.cols.join(',') + '&id=eq.' + id),
       q('carteira_info?select=entrada,saida,motivo_saida,segmento,sistemas,contab_digital,contato,ramo,observacao,inadimplente_desde&cliente_id=eq.' + id),
       q('socios?select=nome,qualificacao,participacao_percentual,eh_administrador,telefone,email&cliente_id=eq.' + id + '&order=participacao_percentual.desc.nullslast'),
@@ -1131,7 +1139,9 @@ export function criarFerramentas({ banco, contexto = {}, usuario = {}, hoje, ago
       q('contabil_pendencias?select=texto,aguardando,desde,competencia,criado_em&cliente_id=eq.' + id + '&resolvida_em=is.null&order=desde.asc.nullslast&limit=20'),
       // o andamento das contabilidades no Domínio (a versão 3 da ponte, 05/11/2026): a foto do dia e o zeramento
       q('dominio_andamento?select=banco_contas,banco_ate,banco_ultimo,banco_ultimo_geral,caixa_ate,caixa_contador_ate,extrato_contas,extrato_ate,extrato_pendentes,conciliadas,conciliado_ate,fechamento_em,dados_ate&cliente_id=eq.' + id),
-      q('dominio_encerramento?select=codigo,ano,zerado_em,zeramentos,zerado_incluido_em,lancados_depois,lancamentos_do_ano&cliente_id=eq.' + id + '&order=ano.desc&limit=10')
+      q('dominio_encerramento?select=codigo,ano,zerado_em,zeramentos,zerado_incluido_em,lancados_depois,lancamentos_do_ano&cliente_id=eq.' + id + '&order=ano.desc&limit=10'),
+      // a jornada dos funcionários (23/12/2026): a foto do dia, somada por jornada, sem o salário
+      q('dominio_jornadas?select=semana,tipo_escala,horas_semana,min_maior_dia,controle,unidade,empregados,dados_ate&cliente_id=eq.' + id + '&order=empregados.desc,id.asc&limit=60')
     ]);
     if (cad.erro) throw new Error(cad.erro);
     const c = cad.linhas[0];
@@ -1207,6 +1217,7 @@ export function criarFerramentas({ banco, contexto = {}, usuario = {}, hoje, ago
     }
     // o Domínio pela ponte: sem empresa ligada, não está no Domínio (ou o documento não bate com o cadastro)
     if (!dmE.erro && !dmM.erro) { const t = textoDoDominio(dmE.linhas, dmM.linhas, hoje); if (t) partes.push(t); }
+    if (!dmJ.erro) { const t = textoDasJornadas(dmJ.linhas, hoje, id); if (t) partes.push(t); }
     // o controle das contabilidades: sem linha, a empresa está fora do controle (o MEI e a pessoa física quase sempre)
     if (!ctE.erro && !ctM.erro && !ctP.erro) { const t = textoDaContabilidade(ctE.linhas[0], ctM.linhas, ctP.linhas, hoje); if (t) partes.push(t); }
     // a contabilidade no Domínio: até onde está lançada, o zeramento e os meses (dos últimos 6) em que o controle e o Domínio não batem

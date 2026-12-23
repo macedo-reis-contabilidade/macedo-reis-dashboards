@@ -15,6 +15,7 @@ import { responder, erroDoChat, LIMITE_SAIDA } from '../supabase/functions/refor
 import { criarDrive, filtrarArquivos, palavrasDe, pastaDaUrl } from '../supabase/functions/assistente/drive.js';
 import { resumoDoResultado, textoDoComparativo, estudoDaPergunta, LIMITE_DO_TEXTO } from '../supabase/functions/assistente/comparativo.js';
 import { contaDoEstudo } from '../assets/js/comparativo-estudo.js';
+import { textoDasJornadas, diasDaSemana, limiteDaSemana, acimaDoLimite } from '../supabase/functions/assistente/jornadas.js';
 
 const raiz = fileURLToPath(new URL('..', import.meta.url));
 let falhas = 0;
@@ -1435,6 +1436,37 @@ console.log('O comparativo tributário (a mesma conta da tela, com o "e se"):');
     && log.some(x => x.caminho.startsWith('dominio_encerramento?') && x.caminho.includes('cliente_id=eq.' + ID_A)));
   const sem = await criarFerramentas({ banco: bancoFalso().banco, hoje: '2026-11-05', usuario: {} }).ver_empresa({ empresa: ID_A });
   chk('ver_empresa: sem a foto do Domínio, sem a linha', !/^A contabilidade no Domínio/m.test(sem));
+}
+{
+  // a jornada dos funcionários pelo Domínio (23/12/2026): a Vitória pediu o horário de uma empresa e a resposta era que o
+  // sistema não tinha. Só quantos, os dias e as horas: nunca o nome nem o salário.
+  console.log('A jornada dos funcionários pelo Domínio:');
+  chk('a lista branca: dominio_jornadas, sem a soma dos salários', TABELAS.dominio_jornadas && !TABELAS.dominio_jornadas.pk && TABELAS.dominio_jornadas.cols.includes('id')
+    && ['semana', 'horas_semana', 'unidade', 'empregados'].every(c => TABELAS.dominio_jornadas.cols.includes(c)) && !TABELAS.dominio_jornadas.cols.some(c => /salario|superior/.test(c))
+    && /some esta coluna/.test(TABELAS.dominio_jornadas.notas.empregados));
+  chk('os dias da semana em palavras: a faixa, o dia solto, o compensado, os 7 dias e o que não diz',
+    diasDaSemana('TTTTTCF') === 'de segunda a sexta, com o sábado compensado' && diasDaSemana('TTTTTTF') === 'de segunda a sábado' && diasDaSemana('FTTTTTT') === 'de terça a domingo'
+    && diasDaSemana('TFTTTTF') === 'na segunda e de quarta a sábado' && diasDaSemana('TFTFTFF') === 'na segunda, quarta e sexta' && diasDaSemana('FFFFFTT') === 'no sábado e domingo'
+    && diasDaSemana('TTTTTTT') === 'nos 7 dias, com a folga em rodízio' && diasDaSemana('FFFFFFF') === '' && diasDaSemana(null) === '' && diasDaSemana('TTT') === '');
+  chk('o limite da semana no dia: 44, 42 desde 16/12/2026 e 40 desde 16/12/2027', limiteDaSemana('2026-12-15').horas === 44 && limiteDaSemana('2026-12-16').horas === 42 && limiteDaSemana('2027-12-15').horas === 42 && limiteDaSemana('2027-12-16').horas === 40);
+  const G = (semana, horas, empregados, o = {}) => ({ semana, horas_semana: horas, min_maior_dia: 528, controle: 1, unidade: 5, tipo_escala: 0, empregados, dados_ate: '2026-12-22', ...o });
+  const gs = [G('TTTTTFF', '42.00', 2, { min_maior_dia: 504 }), G('TTTTTCF', '44.00', 4, { unidade: 1 }), G('TTTTTTF', '44.00', 1, { controle: 6 }), G('-------', '44.00', 1, { tipo_escala: 1, min_maior_dia: null })];
+  chk('acima do limite: fora quem não tem controle de jornada e a 12x36 (vale pela média); antes de 16/12, ninguém', acimaDoLimite(gs, '2026-12-23') === 4 && acimaDoLimite(gs, '2026-12-15') === 0 && acimaDoLimite(gs, '2027-12-16') === 6);
+  const t = textoDasJornadas(gs, '2026-12-23', ID_A);
+  chk('a linha: o maior grupo primeiro, os dias, as horas, o dia mais longo, quem recebe por hora, a 12x36 e o fora do controle; quantos passam e a tela',
+    /^A jornada dos funcionários no Domínio \(foto de 22\/12\/2026, só quantos: o nome e o horário de cada um ficam no Domínio\): 4 de segunda a sexta, com o sábado compensado, 44 h por semana, o dia mais longo com 8h48, salário por hora · 2 de segunda a sexta, 42 h por semana, o dia mais longo com 8h24 · /.test(t)
+    && /1 fora do controle de jornada \(CLT, art\. 62\), 44 h por semana/.test(t) && /1 na 12x36, 44 h por semana(?!, o dia)/.test(t)
+    && /— 4 de 8 acima das 42 horas por semana que valem desde 16\/12\/2026\. /.test(t) && t.endsWith('(dp-jornada.html?empresa=' + ID_A + ')'), t);
+  chk('todo mundo dentro do limite: diz; antes de 16/12, sem a frase do limite; sem ninguém, nada',
+    /— nenhum acima das 42 horas por semana/.test(textoDasJornadas([G('TTTTTFF', 42, 3)], '2026-12-23')) && !/acima das/.test(textoDasJornadas(gs, '2026-12-10'))
+    && textoDasJornadas([], '2026-12-23') === '' && textoDasJornadas([G('TTTTTFF', 42, 0)], '2026-12-23') === '');
+  const { banco, log } = bancoFalso({ extras: { dominio_jornadas: [{ id: 1, codigo: 7, cliente_id: ID_A, ...gs[1] }] } });
+  const v = await criarFerramentas({ banco, hoje: '2026-12-23', usuario: { nome: 'Vitória', socio: false } }).ver_empresa({ empresa: ID_A });
+  chk('ver_empresa: a linha da jornada, lida pelo cliente e sem o salário', /^A jornada dos funcionários no Domínio .*4 de 4 acima das 42 horas/m.test(v)
+    && log.some(x => x.caminho.startsWith('dominio_jornadas?') && x.caminho.includes('cliente_id=eq.' + ID_A) && !/salarios/.test(x.caminho)), v.slice(-400));
+  chk('ver_empresa: sem funcionário no Domínio, sem a linha', !/A jornada dos funcionários/.test(await criarFerramentas({ banco: bancoFalso().banco, hoje: '2026-12-23', usuario: {} }).ver_empresa({ empresa: ID_A })));
+  const sis = montarSistema(), txt = typeof sis === 'string' ? sis : JSON.stringify(sis);
+  chk('o prompt: a Escala 6x1 diz o que falta desde 16/12, e as NFS-e, a conferência', /desde 16\/12\/2026, o que falta acertar lá/.test(txt) && /as prestadas são conferidas com os serviços do mês no Domínio/.test(txt));
 }
 
 console.log('A conferência dos boletos com o Conta Azul (05/11/2026: as perguntas que acabavam sem resposta):');
