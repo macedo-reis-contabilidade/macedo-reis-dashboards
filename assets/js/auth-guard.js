@@ -6,12 +6,16 @@
 import { enviarErros } from './erros-tela.js';   // o primeiro: o erro de uma tela que ninguém conta (22/12/2026)
 import { supabase } from './supabase.js';
 import { precisaTrocar } from './senha.js';
+import { comNomeDaEquipe } from './nome-da-conta.js';
 import './autogrow.js'; // textareas crescem com o texto em todo o sistema
 import './theme.js';    // tema claro/escuro (interruptor no topo, escolha por navegador)
 import './janelas.js';  // Esc fecha a janela aberta que está por cima
 import { iniciarCards } from './cards-painel.js';   // os cards dos painéis: a cor do módulo e o número na frente (13/11/2026)
 
-document.documentElement.style.visibility = 'hidden';
+// a tela já vem escondida do <head> (assets/js/abrir.js, 23/12/2026: antes, o esqueleto aparecia, sumia aqui e voltava). Se
+// ele já a mostrou (a internet ruim), não esconde de novo; na página sem ele, como era. Arquivo novo que este peça antes de
+// a tela aparecer entra na lista de lá (MODULOS; o tests/abrir.test.mjs confere)
+if (window.__mrAbrindo === undefined) document.documentElement.style.visibility = 'hidden';
 
 // os avisos das telas (o alert) com a cara do sistema, no lugar da janela do navegador (23/12/2026, assets/js/dialogos.js).
 // Import dinâmico e com o erro engolido: sem o arquivo, o aviso sai na janela do navegador, como era
@@ -27,10 +31,12 @@ const aqui = () => window.location.pathname + window.location.search + window.lo
   const { data: { session } } = await supabase.auth.getSession();
 
   if (!session) {
+    window.__mrAbrindo = false;   // indo pro entrar: a tela fica escondida até a outra chegar
     const redirect = encodeURIComponent(aqui());
     window.location.href = '/macedo-reis-dashboards/login.html?redirect=' + redirect;
   } else if (precisaTrocar(session.user)) {
     // a conta ainda com a senha provisória (21/10/2026): primeiro a senha nova — a tela de entrar pede e volta pra cá
+    window.__mrAbrindo = false;
     const u = new URL(LOGIN);
     u.searchParams.set('redirect', aqui());
     window.location.replace(u.href);
@@ -49,6 +55,8 @@ const aqui = () => window.location.pathname + window.location.search + window.lo
     try { if (cab.status === 'fulfilled') cab.value.recolherDescricao(eu); } catch (e) { /* o cabeçalho fica como está */ }
     let comMenu = false;
     try { comMenu = men.status === 'fulfilled' && men.value.montarMenuDoNome({ email: eu, trocarSenha: irTrocarSenha }); } catch (e) { /* a barra fica como era */ }
+    try { nomeNoAlto(session.user); } catch (e) { /* a própria tela põe o nome logo depois */ }
+    window.__mrAbrindo = false;
     document.documentElement.style.visibility = 'visible';
     vigiarSessao(session.user && session.user.email);
     // a conexão que cai (20/12/2026): o aviso embaixo à esquerda enquanto o computador está sem internet (assets/js/sem-internet.js)
@@ -64,6 +72,15 @@ const aqui = () => window.location.pathname + window.location.search + window.lo
     if (!comMenu) { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ligarTrocaDeSenha); else ligarTrocaDeSenha(); }
   }
 })();
+
+// o nome de quem entrou já na primeira vez que a tela aparece (23/12/2026): ela abria com "Carregando…" no alto e trocava
+function nomeNoAlto(user) {
+  const u = comNomeDaEquipe(user), n = (u.user_metadata && u.user_metadata.full_name) || String(u.email || '').split('@')[0];
+  const nome = document.getElementById('userName'), bola = document.getElementById('userAvatar');
+  if (!n || !nome || !/carregando/i.test(nome.textContent)) return;
+  nome.textContent = n;
+  if (bola) bola.textContent = n.charAt(0).toUpperCase();
+}
 
 // a tela que perde o login com ela aberta (21/10/2026): o "Sair" em outra aba deste navegador, a sessão que não renova
 // mais (encerrada em outro lugar, a senha trocada em outro computador). Antes ela seguia aberta, parecendo normal, mas
