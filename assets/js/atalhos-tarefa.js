@@ -47,7 +47,7 @@ export const TELAS = {
   guias: 'Guias', obrigacoes: 'Obrigações', decimo: '13º salário', ferias: 'Férias', escala: 'Escala 6x1', folha: 'Recibos dos frios',
   convencoes: 'Convenções', comparativo: 'Comparativo', reforma: 'Reforma', fatorR: 'Fator R', irpf: 'IRPF', recorrentes: 'Recorrentes',
   transicao: 'Transição', ficha: 'Ficha', mei: 'Pedido de MEI', drive: 'Drive', regularizacao: 'Regularizações',
-  distrato: 'Distrato', kit: 'Kit de boas-vindas', pedido: 'Pedir documentos',
+  distrato: 'Distrato', kit: 'Kit de boas-vindas', pedido: 'Pedir documentos', enderecoMeis: 'MEIs com o endereço daqui',
 };
 
 // as telas que abrem já numa empresa pelo endereço, com o nome do parâmetro de cada uma (a mesma das regras abaixo: o
@@ -181,6 +181,11 @@ const REGRAS = [
   { chave: 'kit', forte: true, empresa: true, re: /kit de boas|contrato de prest|carta de responsabilidade|autorizacao de logo/,
     caminho: (t, c) => 'clientes/editar.html' + consulta({ id: c, kit: '1' }),
     titulo: n => 'Gerar o kit de boas-vindas' + (n ? ' de ' + n : '') + ' (o contrato, a carta e a autorização da logomarca)' },
+  // os MEIs com o endereço do escritório na Receita (23/12/2026, a tarefa "Alterações Domicílio Fiscal MEIs"): a consulta que
+  // acha quem são e põe a lista nesta tarefa. Só na tarefa sem empresa: a de um cliente é a mudança de endereço dele
+  { chave: 'enderecoMeis', forte: true, semEmpresa: true, re: /domicilio fiscal|endereco (do|no|com o) escritorio/,
+    caminho: t => 'clientes/index.html' + consulta({ endereco: 'escritorio', tarefa: ehId(t?.id) ? t.id : null }),
+    titulo: () => 'Achar na Receita os MEIs com o endereço do escritório e pôr a lista nesta tarefa' },
   // o que mora na ficha da empresa: o cadastro, o contrato social e o distrato social, as senhas e os códigos, a inscrição
   { chave: 'ficha', empresa: true,
     re: /cadastro (do cliente|da empresa)|inativar (o )?cliente|contratos? socia(l|is)|\bdistrato social\b|\bsenhas?\b|codigos? de acesso|inscricao (estadual|municipal)|\bie\b/,
@@ -300,7 +305,7 @@ export function atalhosDaTarefa(t, { sem = [] } = {}){
   // o "Faturar: <serviço>" fala do serviço a cobrar, não de uma tela ("Faturar: recálculo da retenção")
   for (const r of (t.origem === 'faturamento' ? [] : REGRAS)) {
     const m = r.re.exec(tit);
-    if (!m || (r.empresa && !c)) continue;
+    if (!m || (r.empresa && !c) || (r.semEmpresa && c)) continue;
     por(r.forte ? ORDEM.nomeia : ORDEM.sugere, m.index, { chave: r.chave, rotulo: TELAS[r.chave], caminho: r.caminho(t, c, tit), titulo: r.titulo(n, t, c, tit) });
   }
   if (ehId(t.transicao_id)) {

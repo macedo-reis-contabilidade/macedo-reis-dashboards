@@ -226,6 +226,7 @@
         <p>Consulta os dados públicos da Receita Federal (via BrasilAPI) das empresas <b>PJ da carteira de hoje</b> e preenche <b>somente os campos vazios</b>: CNAE principal, CNAEs secundários, natureza jurídica, capital social, porte, nome fantasia, data de abertura e endereço. Nada que já está preenchido é alterado.</p>
         <p>Das sociedades sem ninguém em <b>Sócios</b>, ele traz também o quadro da Receita: no fim, você confere os nomes e inclui todos de uma vez.</p>
         <p class="rcv-nota">O endereço só entra quando o que o cadastro já tem dele (cidade, CEP, rua, número) confere com o da Receita. A razão social, o regime, o e-mail, o telefone e os sócios que já estão no cadastro não mudam: o que a Receita mostra diferente aparece como aviso no relatório, pra conferir na ficha (em "Atualizar pela Receita").</p>
+        <p class="rcv-nota">Outra consulta: <button type="button" class="cf-rcv" id="rcvMeis">achar os MEIs com o endereço do escritório</button>, que só lê.</p>
         <div class="rcv-prog" id="rcvProg" hidden>
           <div class="rcv-bar"><div class="rcv-fill" id="rcvFill"></div></div>
           <div class="rcv-stats">
@@ -725,6 +726,31 @@
         }
       }
       return { erro: 'limite de consultas — rodar de novo mais tarde' };
+    }
+
+    // os MEIs com o endereço do escritório (23/12/2026, a tarefa do Samuel): a mesma consulta, MEI por MEI, só lendo. A janela
+    // e as regras ficam em assets/js/endereco-meis-janela.js e endereco-meis.js; a tarefa da Agenda abre pelo endereço
+    // (?endereco=escritorio&tarefa=<id>) e recebe a lista
+    async function abrirMeis(tarefa) {
+      if (rcvRodando) { logLinha('O lote está rodando: espere ele terminar pra consultar os MEIs.'); return; }
+      fecharRcv();
+      let janela;
+      try { janela = await import('../assets/js/endereco-meis-janela.js'); }
+      catch (e) { rcvOverlay.classList.add('is-open'); logLinha('<span class="rcv-err">Não consegui carregar a consulta dos MEIs. Recarregue a página e tente de novo.</span>'); return; }
+      const user = await getCurrentUser();
+      janela.abrirEnderecoMeis({ supabase, consultar: consultaBrasilAPI, autor: user?.email || null, tarefa });
+    }
+    document.getElementById('rcvMeis').addEventListener('click', () => abrirMeis(null));
+    {
+      let q = null;
+      try { q = new URLSearchParams(location.search); } catch (e) { q = null; }
+      if (q && q.get('endereco') === 'escritorio') {
+        const tarefa = /^[0-9a-f-]{36}$/i.test(q.get('tarefa') || '') ? q.get('tarefa') : null;
+        // a tela só aparece depois de conferir o login: antes disso, o foco não pega
+        const raiz = document.documentElement, abrir = () => abrirMeis(tarefa);
+        if (raiz.style.visibility !== 'hidden') abrir();
+        else { const o = new MutationObserver(() => { if (raiz.style.visibility !== 'hidden') { o.disconnect(); abrir(); } }); o.observe(raiz, { attributes: true, attributeFilter: ['style'] }); }
+      }
     }
 
     document.getElementById('rcvAcao').addEventListener('click', async () => {

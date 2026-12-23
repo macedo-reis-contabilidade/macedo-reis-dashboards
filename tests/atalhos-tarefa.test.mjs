@@ -270,6 +270,14 @@ console.log('As telas existem e os meses:');
   chk('o normalizar: sem acento, o º e o ª', normalizar('13º SALÁRIO, 1ª reunião') === '13o salario, 1a reuniao');
 }
 
+console.log('Os MEIs com o endereço do escritório (23/12/2026):');
+{
+  const l = atalhosDaTarefa({ id: ID(8), titulo: 'Alterações Domicílio Fiscal MEIs', setor: 'clientes', descricao: 'Verificar quais MEIs tem domicílio fiscal com escritório e efetuar alteração de endereço.' });
+  chk('a consulta da Receita na lista de clientes, com a tarefa que recebe a lista', chaves(l) === 'enderecoMeis' && l[0].caminho === 'clientes/index.html?endereco=escritorio&tarefa=' + ID(8) && l[0].rotulo === 'MEIs com o endereço daqui', l);
+  chk('sem o id da tarefa, só a consulta', caminho(atalhosDaTarefa({ titulo: 'MEIs com o endereço do escritório' }), 'enderecoMeis') === 'clientes/index.html?endereco=escritorio');
+  chk('a mudança de endereço de um cliente não é esta consulta', !chaves(atalhosDaTarefa(tarefa({ id: ID(8), titulo: 'Alterar o domicílio fiscal' }))).includes('enderecoMeis'));
+}
+
 console.log('As telas que abrem numa empresa (a busca geral):');
 {
   // cada tela da lista: o parâmetro é o mesmo que a regra da tarefa usa (o título que a nomeia, com a empresa)
