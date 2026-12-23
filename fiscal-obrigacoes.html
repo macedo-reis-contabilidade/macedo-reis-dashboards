@@ -58,6 +58,7 @@
         <button class="btn btn-primary" id="btnGerar">Gerar rotinas do mês</button>
       </div>
 
+      <div id="obFaltam" class="ob-faltam" hidden></div>
       <div id="obFalha"></div>
       <div id="listaObr">Carregando…</div>
 
@@ -192,6 +193,19 @@
     </div>
   </div>
 
+  <!-- quem falta na obrigação (23/12/2026): as empresas da carteira que deviam ter e não têm, pra ligar de uma vez -->
+  <div class="fa-modal-overlay" id="fltOverlay">
+    <div class="fa-modal" style="max-width:600px;">
+      <div class="fa-modal-head"><h3 id="fltTitulo">Quem falta</h3><button class="fa-modal-close" id="fltClose" aria-label="Fechar">&times;</button></div>
+      <div class="fa-modal-body"><div id="fltCorpo">Conferindo a carteira…</div></div>
+      <div class="fa-modal-foot">
+        <button class="btn btn-ghost" id="fltCopiar" style="margin-right:auto;display:none;">Copiar a lista</button>
+        <button class="btn btn-ghost" id="fltFechar">Cancelar</button>
+        <button class="btn btn-primary" id="fltLigar" style="display:none;">Ligar nas marcadas</button>
+      </div>
+    </div>
+  </div>
+
   <div class="fa-modal-overlay" id="genOverlay">
     <div class="fa-modal" style="max-width:640px;">
       <div class="fa-modal-head"><h3 id="genTitulo">Gerar rotinas do mês</h3><button class="fa-modal-close" id="genClose">&times;</button></div>
@@ -248,6 +262,7 @@
     /* Obrigações */
     .obr-toolbar { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin:18px 0 14px; }
     .obr-toolbar .sp { flex:1; }
+    .obr-toolbar #busca { flex:1 1 160px; }   /* no notebook, a busca encolhe antes de o Gerar rotinas descer pra outra linha (23/12/2026) */
     .obr-item { background:var(--fill-1); border:1px solid var(--line); border-radius:12px; margin-bottom:10px; overflow:hidden; }
     .obr-head { display:flex; align-items:center; gap:12px; padding:14px 16px; cursor:pointer; }
     .obr-head:hover { background:var(--fill-1); }
@@ -256,6 +271,19 @@
     .chip { font-size:11px; padding:3px 9px; border-radius:999px; background:rgba(91,130,166,.16); color:var(--brand-light); border:1px solid rgba(91,130,166,.35); white-space:nowrap; }
     .chip.c-verde { background:rgba(63,176,122,.14); color:var(--ok); border-color:rgba(63,176,122,.35); }
     .chip.c-cinza { background:var(--fill-2); color:var(--text-muted); border-color:var(--fill-3); }
+    .chip.c-falta { background:color-mix(in srgb, var(--warn) 13%, transparent); color:var(--warn); border-color:color-mix(in srgb, var(--warn) 36%, transparent); }
+    /* quem falta em cada obrigação (23/12/2026) */
+    .ob-faltam { display:flex; flex-wrap:wrap; align-items:center; gap:7px 8px; margin:2px 0 16px; font-size:13px; color:var(--text-muted); }
+    .ob-faltam[hidden] { display:none; }
+    .ob-faltam button.chip { font-family:inherit; font-size:12px; padding:4px 11px; cursor:pointer; }
+    .ob-faltam button.chip:hover { border-color:var(--warn); }
+    .ob-faltam button.chip b { font-weight:700; }
+    .flt-item { display:flex; gap:10px; align-items:flex-start; padding:8px 10px; border-radius:8px; cursor:pointer; font-size:13.5px; line-height:1.35; }
+    .flt-item:hover { background:var(--fill-2); }
+    .flt-item input { margin:2px 0 0; flex:none; width:16px; height:16px; }
+    .flt-item > span { min-width:0; overflow-wrap:anywhere; }
+    .flt-item small { display:block; font-size:12px; color:var(--text-muted); margin-top:1px; }
+    .flt-linha { display:flex; gap:10px 16px; align-items:flex-end; flex-wrap:wrap; margin:14px 0 10px; }
     .obr-qtd { font-size:12.5px; color:var(--text-muted); white-space:nowrap; }
     .obr-qtd b { color:var(--text); }
     .obr-chev { transition:transform .18s; color:var(--text-muted); flex:none; }
@@ -335,8 +363,9 @@
   <script src="assets/js/tour.js"></script>
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
-    import { vincularObrigacoes, pessoaDaEquipe, alterarTarefas, desfazerAlteracao, tarefaDaObrigacao } from './assets/js/tarefas-acoes.js';
+    import { vincularObrigacoes, desfazerVinculoObrigacoes, excluirTarefasCriadas, pessoaDaEquipe, alterarTarefas, desfazerAlteracao, tarefaDaObrigacao } from './assets/js/tarefas-acoes.js';
     import { avisoDoPrazoLegal, corDoNivel } from './assets/js/prazo-legal.js';   // o dia da lei da declaração (22/12/2026)
+    import { quemFalta, sinaisDasEmpresas, regraDaObrigacao, quemMaisCuida, nomeCurto, quantasEmpresas, textoDaLista, menosMeses, MESES_DO_DOMINIO, MESES_DAS_NOTAS } from './assets/js/obrigacoes-faltam.js';   // quem falta em cada obrigação (23/12/2026)
     import { saiuDaEquipe } from './assets/js/equipe.js';
     import { avisoDaLeitura, ouvirTentar } from './assets/js/leitura-falha.js';
     import { erroEmPortugues, erroDaFuncao } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026)
@@ -363,7 +392,7 @@
     // ?mes=AAAA-MM abre no mês da tarefa; o resto (?obrigacao=, ?cliente=, &guias=1) é o abrirDoEndereco, depois da leitura
     const PEDIDO = new URLSearchParams(location.search);
     if (/^\d{4}-(0[1-9]|1[0-2])$/.test(PEDIDO.get('mes') || '')) document.getElementById('mesRef').value = PEDIDO.get('mes');
-    let pedidoDoEndereco = PEDIDO.has('cliente') || PEDIDO.has('obrigacao');
+    let pedidoDoEndereco = PEDIDO.has('cliente') || PEDIDO.has('obrigacao') || PEDIDO.has('faltam');
 
     // A leitura que falha não vira lista vazia (19/12/2026, a regra 2f): sem as obrigações, os vínculos ou as tarefas do mês,
     // o aviso com o "Tentar de novo" (os números com o traço); o que já estava na tela fica, com o aviso de desatualizado
@@ -393,14 +422,80 @@
       preencherRespList();
       render();
       atualizarGeradas();
+      conferirCarteira();
       abrirDoEndereco();
       return true;
+    }
+
+    // Quem falta em cada obrigação (23/12/2026): a carteira de hoje, o cadastro, o que o Domínio e as notas de serviço
+    // mostram; a conta é a de assets/js/obrigacoes-faltam.js. Lê uma vez, depois da tela; sem conseguir ler, a tela diz
+    // (nunca "não falta ninguém")
+    let carteiraLida = null, faltam = new Map(), lendoCarteira = null, faltamFalhou = false;
+    function conferirCarteira(){
+      if (carteiraLida) { pintarFaltam(); return Promise.resolve(true); }
+      if (!lendoCarteira) lendoCarteira = lerCarteira().finally(() => { lendoCarteira = null; });
+      return lendoCarteira;
+    }
+    async function lerCarteira(){
+      const dia = toYMD(new Date()), mes = dia.slice(0, 7);
+      const lidas = await Promise.all([
+        supabase.todosClientes('id, nome_principal, nome_fantasia, documento, regime_tributario, tipo_pessoa, inscricao_estadual', q => q.eq('tipo_pessoa', 'PJ')),
+        supabase.todasLinhas(() => supabase.from('carteira_info').select('cliente_id, entrada, saida').order('cliente_id')),
+        supabase.todasLinhas(() => supabase.from('dominio_mensal').select('cliente_id, competencia, receita_bruta, receita_mercadorias')
+          .not('cliente_id', 'is', null).gte('competencia', menosMeses(mes, MESES_DO_DOMINIO - 1)).order('codigo').order('competencia')),
+        supabase.todasLinhas(() => supabase.from('nf_documentos').select('cliente_id, tipo, data_competencia, data_emissao, ret_inss, ret_irrf, ret_pcc')
+          .eq('modelo', 'nfse').eq('status', 'autorizada').gte('data_emissao', menosMeses(mes, MESES_DAS_NOTAS) + '-01')
+          .or('ret_inss.gt.0,ret_irrf.gt.0,ret_pcc.gt.0').order('id'))
+      ]).catch(e => { console.error(e); return null; });
+      const erro = !lidas ? 'a leitura' : lidas.map(l => l && l.error).find(Boolean);
+      faltamFalhou = !!erro;
+      if (erro) { console.error(erro); pintarFaltam(); return false; }
+      const [cad, cart, dom, notas] = lidas.map(l => l.data || []);
+      carteiraLida = { clientes: cad, carteira: cart, sinais: sinaisDasEmpresas({ dominio: dom, notas }) };
+      refazerFaltam();
+      pintarFaltam();
+      marcarFaltamNaLista();
+      return true;
+    }
+    // a etiqueta no título e o botão na caixa. Esta leitura chega um instante depois da tela: as marcas entram no lugar,
+    // sem desenhar a lista de novo (quem já está trocando um responsável não perde o que digitou, e a linha em destaque
+    // de quem veio de uma tarefa segue em destaque)
+    const chipFaltam = rid => { const n = marcadasDe(rid); return n ? `<span class="chip c-falta">${n === 1 ? 'falta 1 empresa' : 'faltam ' + n + ' empresas'}</span>` : ''; };
+    const botaoFaltam = rid => faltam.has(String(rid)) ? `<button class="btn-add" data-faltam-rid="${escR(rid)}" style="margin-left:6px;">Quem falta: ${quantasEmpresas(faltam.get(String(rid)).length)}</button>` : '';
+    function marcarFaltamNaLista(){
+      document.querySelectorAll('#listaObr .obr-item[data-rid]').forEach(it => {
+        it.querySelectorAll('.obr-chips .c-falta, .obr-corpo > [data-faltam-rid]').forEach(x => x.remove());
+        it.querySelector('.obr-chips')?.insertAdjacentHTML('beforeend', chipFaltam(it.dataset.rid));
+        it.querySelector('.obr-corpo')?.insertAdjacentHTML('beforeend', botaoFaltam(it.dataset.rid));
+      });
+    }
+    document.getElementById('listaObr').addEventListener('click', e => { const b = e.target.closest('[data-faltam-rid]'); if (b) abrirFaltam(b.dataset.faltamRid); });
+    const marcadasDe = rid => (faltam.get(String(rid)) || []).filter(x => x.marcada).length;
+    function refazerFaltam(){
+      faltam = carteiraLida ? quemFalta({ obrigacoes: regras, vinculos, ...carteiraLida, hoje: toYMD(new Date()) }) : new Map();
+    }
+    // a faixa embaixo da barra: uma pílula por obrigação, a que falta em mais empresas primeiro
+    function pintarFaltam(){
+      const el = document.getElementById('obFaltam');
+      if (faltamFalhou && !carteiraLida) {
+        el.hidden = false;
+        el.innerHTML = '<span>Não consegui conferir quem falta em cada obrigação.</span><button type="button" class="btn-mini" id="fltTentar">Tentar de novo</button>';
+        document.getElementById('fltTentar').addEventListener('click', e => { e.currentTarget.disabled = true; conferirCarteira(); });
+        return;
+      }
+      const lista = regras.map(r => ({ r, n: marcadasDe(r.id) })).filter(x => x.n).sort((a, b) => b.n - a.n || nomeCurto(a.r.nome).localeCompare(nomeCurto(b.r.nome), 'pt-BR'));
+      el.hidden = !lista.length;
+      el.innerHTML = lista.length ? '<span>Empresas da carteira sem a obrigação do regime:</span>'
+        + lista.map(x => `<button type="button" class="chip c-falta" data-faltam-rid="${escR(x.r.id)}" title="${escR(x.r.nome)}: ver quais e ligar de uma vez">${escR(nomeCurto(x.r.nome))} <b>${x.n}</b></button>`).join('') : '';
+      el.querySelectorAll('[data-faltam-rid]').forEach(b => b.addEventListener('click', () => abrirFaltam(b.dataset.faltamRid)));
     }
 
     // ?obrigacao=<id>&cliente=<id>: a caixa da obrigação aberta, com a linha da empresa em destaque e, com o &guias=1, a
     // central da obrigação dela (a tarefa do mês, as guias e o envio); a linha concluída no mês ou desligada aparece em
     // Todos. Só ?cliente=<id>: a visão por cliente, com todas as obrigações dela; sem vínculo nenhum, o "Adicionar
-    // obrigação". Uma vez só, depois da primeira leitura que deu certo (o Tentar de novo também serve); o guias=1 sai do
+    // obrigação". Só ?obrigacao=<id> (23/12/2026): a caixa dela e, com o &faltam=1, quem falta. E ?faltam=<id>, uma ou mais
+    // (o link do aviso do vigia, a empresa sem a obrigação do regime): quem falta na primeira, e as outras em seguida, no
+    // botão Próxima. Uma vez só, depois da primeira leitura que deu certo (o Tentar de novo também serve); o guias=1 sai do
     // endereço, e recarregar não abre a central de novo
     function escolherSeg(id, chave, valor){
       document.querySelectorAll('#' + id + ' button').forEach(x => x.classList.toggle('is-on', x.dataset[chave] === valor));
@@ -424,7 +519,16 @@
         }
         return;
       }
-      if (!cid) return;
+      if (!cid) {
+        const pedidas = (oid ? [oid] : PEDIDO.getAll('faltam')).filter(id => regras.some(r => r.id === id));
+        if (!pedidas.length) return;
+        pedidas.forEach(id => abertas.add(id));
+        render();
+        const caixa = document.querySelector('.obr-item[data-rid="' + pedidas[0] + '"]');
+        if (caixa) caixa.scrollIntoView({ block: 'center' });
+        if (!oid || PEDIDO.get('faltam') === '1') abrirFaltam(pedidas[0], pedidas.slice(1));
+        return;
+      }
       // a obrigação que a empresa não tem (ou o vínculo que não se acha): a visão por cliente, com o que ela tem
       visao = 'cliente';
       escolherSeg('segVisao', 'v', 'cliente');
@@ -529,6 +633,8 @@
 
     function render(){
       if (!obrLidas) return;   // sem a leitura, o aviso fica no lugar (nunca a lista vazia)
+      refazerFaltam();
+      pintarFaltam();
       visao === 'cliente' ? renderClientes() : renderObrigacoes();
     }
 
@@ -558,14 +664,14 @@
           <div class="obr-head" data-rid="${r.id}"${zerada ? ' style="opacity:.6;"' : ''}>
             <svg class="obr-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
             <span class="obr-nome">${escR(r.nome)}</span>
-            <span class="obr-chips">${chipsDe(r)}${zerada && ativos ? '<span class="chip c-verde">✓ mês concluído</span>' : ''}</span>
+            <span class="obr-chips">${chipsDe(r)}${zerada && ativos ? '<span class="chip c-verde">✓ mês concluído</span>' : ''}${chipFaltam(r.id)}</span>
             <span class="obr-qtd">${filtroMes === 'pendentes' ? `<b>${vs.length}</b> de ${ativos} no mês` : `<b>${ativos}</b> vínculo${ativos === 1 ? '' : 's'}`}</span>
           </div>
           <div class="obr-corpo">${linhas || `<p style="color:var(--text-muted);font-size:13px;">${
               zerada && ativos ? '✓ Tudo concluído no mês — os feitos aparecem em <b>Todos</b>.'
               : zerada && todos.length ? 'Nenhum vínculo ativo — os desligados aparecem em <b>Todos</b>.'
               : 'Nenhum cliente vinculado.'}</p>`}
-            <button class="btn-add" data-add-rid="${r.id}">+ Vincular cliente</button>${prazoMes(r)}
+            <button class="btn-add" data-add-rid="${r.id}">+ Vincular cliente</button>${prazoMes(r)}${botaoFaltam(r.id)}
           </div>
         </div>` };
       });
@@ -974,6 +1080,180 @@
         corpo.innerHTML = '<p style="margin:0;font-size:14px;">↺ Desfeito: ' + d.desfeitas.length + (d.desfeitas.length === 1 ? ' voltou' : ' voltaram') + ' pro prazo de antes.'
           + (d.ficaram.length ? ' ' + d.ficaram.length + (d.ficaram.length === 1 ? ' mudou de novo depois (ou foi concluída) e ficou como está.' : ' mudaram de novo depois (ou foram concluídas) e ficaram como estão.') : '') + '</p>';
       });
+    }
+
+    // ===================== QUEM FALTA NA OBRIGAÇÃO (23/12/2026) =====================
+    // As empresas de hoje da carteira que, pelo regime e pelo que o sistema sabe delas, deviam ter a obrigação e nunca
+    // tiveram o vínculo: a lista com as caixas, quem cuida (o que já cuida da maioria) e o Ligar, uma por uma pela regra do
+    // vincular (tarefas-acoes.js). Com a obrigação vencendo no mês da tela, a tarefa dele pode nascer junto; o Desfazer
+    // volta só o que esta janela fez
+    const fltOverlay = document.getElementById('fltOverlay');
+    const fltCorpo = document.getElementById('fltCorpo'), fltLigar = document.getElementById('fltLigar'), fltCopiar = document.getElementById('fltCopiar'), fltFechar = document.getElementById('fltFechar');
+    const MES_LONGO = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+    let fltCtx = null;
+    document.getElementById('fltClose').addEventListener('click', fecharFaltam);
+    fltFechar.addEventListener('click', fecharFaltam);
+    fltOverlay.addEventListener('click', e => { if (e.target === fltOverlay) fecharFaltam(); });
+    fltLigar.addEventListener('click', ligarFaltam);
+    fltCopiar.addEventListener('click', copiarFaltam);
+    function fecharFaltam(){ if (fltCtx && fltCtx.gravando) return; fltOverlay.classList.remove('is-open'); fltCtx = null; }
+    const fltCaixas = () => [...fltCorpo.querySelectorAll('.flt-item input')];
+    const fltMarcadas = () => fltCaixas().filter(c => c.checked).map(c => c.dataset.id);
+
+    async function abrirFaltam(rid, fila = []){
+      const r = regras.find(x => x.id === rid);
+      if (!r) return;
+      const ctx = fltCtx = { r, fila, lista: [], feitos: [], tarefas: [] };
+      document.getElementById('fltTitulo').textContent = 'Quem falta: ' + r.nome;
+      fltFechar.textContent = 'Cancelar';
+      fltLigar.style.display = fltCopiar.style.display = 'none';
+      fltCorpo.textContent = 'Conferindo a carteira…';
+      fltOverlay.classList.add('is-open');
+      const leu = await conferirCarteira();
+      if (fltCtx !== ctx) return;
+      if (!leu) { fltCorpo.textContent = 'Não consegui ler a carteira agora. Feche e abra de novo pra tentar.'; return; }
+      desenharFaltam(ctx);
+    }
+
+    function desenharFaltam(ctx, aviso = ''){
+      const r = ctx.r, regra = regraDaObrigacao(r.nome);
+      refazerFaltam();
+      const lista = ctx.lista = faltam.get(String(r.id)) || [];
+      if (!lista.length) {
+        const prox = botaoProxima(ctx);
+        fltCorpo.innerHTML = '<p style="margin:0;font-size:14px;">' + (regra ? 'Todas as empresas da carteira que devem ter esta obrigação já têm.' : 'Esta obrigação não tem regra de quem deve ter: ligue pelo "+ Vincular cliente".') + '</p>' + (prox ? '<p style="margin:12px 0 0;">' + prox + '</p>' : '');
+        ligarProxima(ctx);
+        fltLigar.style.display = fltCopiar.style.display = 'none';
+        fltFechar.textContent = 'Fechar';
+        return;
+      }
+      const quem = quemMaisCuida(vinculos, r.id), meses = (r.meses_vencimento || []).length < 12 ? ' de ' + (r.meses_vencimento || []).map(m => MES_LONGO[m - 1]).join(', ') : ' de cada mês';
+      const mv = document.getElementById('mesRef').value;
+      ctx.ocorrencias = /^\d{4}-\d{2}$/.test(mv) ? ocorrenciasPara(...mv.split('-').map(Number)).filter(o => o.r.id === r.id) : [];
+      const deAgora = ctx.ocorrencias.map(o => tarefaDaObrigacao(r, { cliente_id: null, responsavel: null, dia_prazo_override: null }, o.anoOcc, o.M));
+      const vencido = deAgora.some(t => t.prazo < toYMD(new Date()));
+      const linha = x => `
+        <label class="flt-item"><input type="checkbox" data-id="${escR(x.id)}"${x.marcada ? ' checked' : ''}>
+          <span>${escR(x.nome)}${[x.motivo, x.aviso].filter(Boolean).length ? `<small>${escR([x.motivo, x.aviso].filter(Boolean).join(' · '))}</small>` : ''}</span></label>`;
+      fltCorpo.innerHTML = `
+        ${aviso}
+        <p style="margin:0;font-size:13.5px;line-height:1.5;">${escR(regra.texto())}</p>
+        <div class="flt-linha">
+          <label style="font-size:12.5px;color:var(--text-muted);">Quem cuida
+            <select id="fltResp" class="input" style="display:block;margin-top:4px;min-width:180px;">${opcoesResp('')}</select></label>
+          <span style="font-size:12.5px;color:var(--text-muted);padding-bottom:10px;">Prazo: dia ${escR(r.dia_prazo)}${meses}</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px;font-size:12.5px;color:var(--text-muted);">
+          <span>${quantasEmpresas(lista.length)} da carteira sem ela</span>${lista.length > 3 ? '<button type="button" class="btn-mini" id="fltTodas"></button>' : ''}
+        </div>
+        <div class="vm-lista" id="fltLista">${lista.map(linha).join('')}</div>
+        ${deAgora.length ? `<label style="display:flex;gap:9px;align-items:flex-start;margin-top:12px;font-size:13px;cursor:pointer;"><input type="checkbox" id="fltTarefa"${vencido ? '' : ' checked'} style="margin:2px 0 0;flex:none;width:16px;height:16px;">
+          <span>Criar já a ${escR(deAgora.map(t => 'tarefa de ' + t.competencia.split('-').reverse().join('/') + ' (competência ' + t.competencia_fiscal + ', prazo ' + dataBR(t.prazo) + (t.prazo < toYMD(new Date()) ? ', já vencido' : '') + ')').join(' e a '))} de cada uma</span></label>` : ''}
+        <p id="fltMsg" role="status" style="margin:10px 0 0;font-size:13px;color:var(--text-muted);"></p>`;
+      const sel = document.getElementById('fltResp');
+      const dela = [...sel.options].find(o => o.value && o.value.toLowerCase() === quem.toLowerCase());
+      if (dela) sel.value = dela.value;
+      const atualizar = () => {
+        const n = fltMarcadas().length, todas = document.getElementById('fltTodas');
+        fltLigar.textContent = n ? (n === 1 ? 'Ligar em 1 empresa' : 'Ligar nas ' + n + ' marcadas') : 'Ligar nas marcadas';
+        fltLigar.disabled = !n || !sel.value;
+        if (todas) todas.textContent = n ? 'Desmarcar todas' : 'Marcar todas';
+        document.getElementById('fltMsg').textContent = sel.value ? '' : 'Escolha quem cuida: sem isso, a tarefa não aparece na agenda de ninguém.';
+      };
+      sel.addEventListener('change', atualizar);
+      fltCaixas().forEach(c => c.addEventListener('change', atualizar));
+      const todas = document.getElementById('fltTodas');
+      if (todas) todas.addEventListener('click', () => { const marcar = !fltMarcadas().length; fltCaixas().forEach(c => { c.checked = marcar; }); atualizar(); });
+      fltLigar.style.display = fltCopiar.style.display = '';
+      fltCopiar.textContent = 'Copiar a lista';
+      atualizar();
+    }
+
+    // a obrigação seguinte com quem falta: as do pedido (o aviso do vigia) primeiro, depois as da faixa
+    const botaoProxima = ctx => {
+      const outras = [...document.querySelectorAll('#obFaltam [data-faltam-rid]')].map(b => b.dataset.faltamRid);
+      const id = [...ctx.fila, ...outras].find(x => x !== ctx.r.id && marcadasDe(x));
+      const r = id && regras.find(x => x.id === id);
+      return r ? `<button type="button" class="btn-mini" id="fltProxima" data-rid="${escR(id)}">Próxima: ${escR(nomeCurto(r.nome))} (${marcadasDe(id)})</button>` : '';
+    };
+    function ligarProxima(ctx){
+      const b = document.getElementById('fltProxima');
+      if (b) b.addEventListener('click', () => abrirFaltam(b.dataset.rid, ctx.fila.filter(x => x !== b.dataset.rid)));
+    }
+
+    async function copiarFaltam(){
+      if (!fltCtx) return;
+      const ids = new Set(fltMarcadas()), lista = fltCtx.lista.filter(x => !ids.size || ids.has(x.id));
+      const texto = textoDaLista(fltCtx.r.nome, lista);
+      try { await navigator.clipboard.writeText(texto); fltCopiar.textContent = '✓ Copiada'; }
+      catch { document.getElementById('fltMsg').textContent = 'O navegador não deixou copiar.'; }
+    }
+
+    async function ligarFaltam(){
+      const ctx = fltCtx;
+      if (!ctx || ctx.gravando) return;
+      const ids = fltMarcadas(), resp = document.getElementById('fltResp').value, r = ctx.r;
+      const comTarefa = !!(document.getElementById('fltTarefa') || {}).checked;
+      if (!ids.length || !resp) return;
+      ctx.gravando = true; fltLigar.disabled = fltFechar.disabled = true;
+      let erro = null;
+      const agora = [];
+      for (const id of ids) {
+        fltLigar.textContent = 'Ligando ' + (agora.length + 1) + ' de ' + ids.length + '…';
+        const res = await vincularObrigacoes(supabase, id, [r.id], resp, { dia: null });
+        res.feitos.forEach(f => agora.push({ clienteId: id, f }));
+        if (res.erro) { erro = erroEmPortugues(res.erro); break; }
+      }
+      agora.forEach(({ clienteId, f }) => {
+        const x = carteiraLida.clientes.find(c => String(c.id) === clienteId), dados = { responsavel: pessoaDaEquipe(resp) || resp, dia_prazo_override: null, ativo: true };
+        const v = vinculos.find(y => y.id === f.id);
+        if (v) Object.assign(v, dados); else vinculos.push({ id: f.id, cliente_id: clienteId, obrigacao_id: r.id, ...dados, clientes: { nome_principal: x ? x.nome_principal : '' } });
+      });
+      ctx.feitos.push(...agora);
+      // a tarefa do mês da tela, só de quem ainda não tem a dele
+      let erroTarefa = null;
+      if (comTarefa && agora.length && ctx.ocorrencias.length) {
+        const quais = agora.map(a => a.clienteId), comps = ctx.ocorrencias.map(o => o.anoOcc + '-' + pad(o.M));
+        const { data: ja, error: e1 } = await supabase.todasLinhas(() => supabase.from('tarefas').select('id, cliente_id, competencia').eq('obrigacao_id', r.id).in('competencia', comps).in('cliente_id', quais).order('id'));
+        const tem = new Set((ja || []).map(t => t.cliente_id + '|' + t.competencia));
+        const novas = e1 ? [] : agora.flatMap(a => ctx.ocorrencias.filter(o => !tem.has(a.clienteId + '|' + o.anoOcc + '-' + pad(o.M)))
+          .map(o => tarefaDaObrigacao(r, { cliente_id: a.clienteId, responsavel: pessoaDaEquipe(resp) || resp, dia_prazo_override: null }, o.anoOcc, o.M)));
+        const { data, error: e2 } = novas.length ? await supabase.from('tarefas').insert(novas).select('id, obrigacao_id, cliente_id, competencia') : { data: [], error: null };
+        if (e1 || e2) erroTarefa = erroEmPortugues(e1 || e2);
+        (data || []).forEach(t => { ctx.tarefas.push(String(t.id)); if (t.competencia === document.getElementById('mesRef').value) statusMes[t.obrigacao_id + '|' + t.cliente_id] = 'pendente'; });
+      }
+      ctx.gravando = false; fltFechar.disabled = false;
+      atualizarContadores(); render(); atualizarGeradas();
+      if (erro) {
+        desenharFaltam(ctx, '<p class="gen-err" style="margin:0 0 10px;font-size:13.5px;">' + (agora.length ? escR('Liguei em ' + quantasEmpresas(agora.length) + ' e parei: ') : 'Não consegui ligar: ') + escR(erro) + '.</p>');
+        return;
+      }
+      const n = ctx.feitos.length, t = ctx.tarefas.length;
+      fltLigar.style.display = fltCopiar.style.display = 'none';
+      fltFechar.textContent = 'Fechar';
+      fltCorpo.innerHTML = `<p class="gen-ok" style="margin:0;font-size:14px;">✓ ${escR(nomeCurto(r.nome))} ligada em ${quantasEmpresas(n)}, com ${escR(pessoaDaEquipe(resp) || resp)}${t ? ', e ' + t + (t === 1 ? ' tarefa criada' : ' tarefas criadas') : ''}.</p>
+        <p style="margin:8px 0 0;font-size:13px;color:var(--text-muted);">${erroTarefa ? escR('As tarefas do mês não entraram: ' + erroTarefa + '. Gere pelo "Gerar rotinas do mês".') : 'As próximas tarefas nascem no "Gerar rotinas do mês", no mês do vencimento.'}</p>
+        <p style="margin:12px 0 0;display:flex;gap:8px;flex-wrap:wrap;">${n ? '<button type="button" class="btn-mini" id="fltDesfazer">Desfazer</button>' : ''}${botaoProxima(ctx)}</p>`;
+      ligarProxima(ctx);
+      const d = document.getElementById('fltDesfazer');
+      if (d) d.addEventListener('click', () => desfazerFaltam(ctx, d));
+    }
+
+    async function desfazerFaltam(ctx, botao){
+      if (fltCtx !== ctx || ctx.gravando) return;
+      ctx.gravando = true; botao.disabled = true; botao.textContent = 'Desfazendo…';
+      let erro = null, voltaram = 0;
+      if (ctx.tarefas.length) { const x = await excluirTarefasCriadas(supabase, ctx.tarefas); erro = x.erro; }
+      for (const { clienteId, f } of erro ? [] : ctx.feitos) {
+        const x = await desfazerVinculoObrigacoes(supabase, clienteId, [f]);
+        voltaram += x.desfeitos;
+        if (x.erro) { erro = x.erro; break; }
+      }
+      ctx.gravando = false;
+      await carregar();
+      if (fltCtx !== ctx) return;
+      if (erro) { botao.disabled = false; botao.textContent = 'Desfazer'; fltCorpo.insertAdjacentHTML('beforeend', '<p class="gen-err" style="margin:8px 0 0;font-size:13px;">Não consegui desfazer tudo: ' + escR(erroEmPortugues(erro)) + '.</p>'); return; }
+      fltCorpo.innerHTML = '<p style="margin:0;font-size:14px;">↺ Desfeito: ' + quantasEmpresas(voltaram) + (voltaram === 1 ? ' voltou' : ' voltaram') + ' a ficar sem a obrigação.</p>';
     }
 
     // ===================== GUIAS NO DRIVE =====================

@@ -340,7 +340,7 @@ export async function initNfse({ tipo = 'tomadas' } = {}) {
     const r = g.resumo;
     const aberta = abertas.has(g.id);
     const xml = textoDoDrive(g.drive, comp);
-    const reinf = g.retencoes && g.retencoes.semReinf && idDaReinf ? ` <a href="fiscal-obrigacoes.html?obrigacao=${encodeURIComponent(idDaReinf)}">Ligar a EFD-Reinf</a>` : '';
+    const reinf = g.retencoes && g.retencoes.semReinf && idDaReinf ? ` <a href="fiscal-obrigacoes.html?obrigacao=${encodeURIComponent(idDaReinf)}&faltam=1">Ligar a EFD-Reinf</a>` : '';
     const conferencia = g.difere ? esc(g.dominio.texto) : g.retencoes && g.retencoes.pendente ? esc(g.retencoes.texto) + reinf : '';
     const tags = [
       g.dominio && g.dominio.chave === 'igual' ? `<span class="nt-tag nt-tag-ok" title="${esc(comMaiuscula(g.dominio.texto))}">✓ bate com o Domínio</span>` : '',

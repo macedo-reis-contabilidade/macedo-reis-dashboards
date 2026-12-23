@@ -366,7 +366,7 @@ def main():
         ok(empresas(p) == ['c5'], f'só a que falta: a paga e a que venceu depois da consulta, não ({empresas(p)})')
         t = p.inner_text('.nt-emp[data-id="c5"] .nt-conf')
         ok(t == 'Retido na nota e sem pagamento na Receita até 24/11: INSS de 07, 09 e 10/2026 (R$ 99,00). Tem nota com INSS retido e não tem a EFD-Reinf ligada em Obrigações fiscais. Ligar a EFD-Reinf', f'o que falta ({t!r})')
-        ok(p.get_attribute('.nt-emp[data-id="c5"] .nt-conf a', 'href') == 'fiscal-obrigacoes.html?obrigacao=oRe', 'o caminho pra ligar a obrigação')
+        ok(p.get_attribute('.nt-emp[data-id="c5"] .nt-conf a', 'href') == 'fiscal-obrigacoes.html?obrigacao=oRe&faltam=1', 'o caminho pra ligar a obrigação')
         p.click('.nt-emp[data-id="c5"] .nt-emp-nome button'); p.wait_for_selector('.nt-emp[data-id="c5"] table.nt-ret', timeout=3000)
         rr = p.eval_on_selector_all('.nt-emp[data-id="c5"] table.nt-ret tbody tr', 'trs => trs.map(t => [...t.cells].map(c => c.textContent.trim()).join(" | "))')
         ok(rr == ['INSS | 07/2026 | R$ 33,00 | 20/08/2026 | Venceu em 20/08/2026, sem pagamento na Receita até 24/11/2026', 'INSS | 09/2026 | R$ 33,00 | 20/10/2026 | Venceu em 20/10/2026, sem pagamento na Receita até 24/11/2026',
