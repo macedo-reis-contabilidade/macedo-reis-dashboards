@@ -621,6 +621,19 @@ chk('cada item só com os campos do contrato, nessa ordem: o nome e o tipo que v
 chk('a contagem em branco vira 0 (a linha só vem com algum número) e o dia sem prazo segue null',
   v6.ok && pz.dp_afastamentos[0].afast_longos === 0 && pz.dp_experiencia[1].experiencia_proximo_fim === null
   && pz.dp_ferias[0].ferias_proximo_limite === '2026-11-25', pz);
+{
+  // a virada da jornada (a ponte 0.12.0): as quatro colunas do eSocial que a ponte de antes não manda
+  const vazias = v6.ok && pz.dp_esocial.every(it => ['esocial_jornada_nova', 'esocial_jornada_antiga', 'esocial_s2206_aceitos', 'esocial_s2206_abertos'].every(c => c in it && it[c] === null));
+  chk('a ponte de antes não conta a jornada nova nem o S-2206: os quatro vão vazios, nunca 0', vazias, v6.ok && pz.dp_esocial);
+  const p = DOMINIO6();
+  p.dp_esocial[0] = { ...p.dp_esocial[0], esocial_jornada_nova: 3, esocial_jornada_antiga: 2, esocial_s2206_aceitos: 3, esocial_s2206_abertos: 0 };
+  p.dp_esocial[1] = { ...p.dp_esocial[1], esocial_jornada_nova: 0, esocial_jornada_antiga: 4, esocial_s2206_aceitos: 0, esocial_s2206_abertos: 1 };
+  p.dp_esocial.push({ codigo: 11, esocial_recusados: 0, esocial_pendentes: 0, esocial_aceitos: 0, esocial_ultimo_aceito: null, esocial_jornada_nova: 1, esocial_jornada_antiga: 0, esocial_s2206_aceitos: 2, esocial_s2206_abertos: 0 });
+  const r2 = validarPacoteDominio(p), n = x => [x.esocial_jornada_nova, x.esocial_jornada_antiga, x.esocial_s2206_aceitos, x.esocial_s2206_abertos];
+  chk('a ponte nova conta: os números passam (o zero dela é zero), e a linha com mais S-2206 aceitos que gente na jornada nova fica de fora sozinha',
+    r2.ok && r2.pacote.prazos_dp.dp_esocial.length === 2 && JSON.stringify(r2.pacote.prazos_dp.dp_esocial.map(n)) === '[[3,2,3,0],[0,4,0,1]]'
+    && r2.recusadas.some(x => x.campo === 'dp_esocial[2].esocial_s2206_aceitos'), r2.ok ? { d: r2.pacote.prazos_dp.dp_esocial, r: r2.recusadas } : r2);
+}
 chk('a versão 5 não tem os prazos do DP: as listas vão vazias e as marcas falsas (o banco não mexe neles)',
   v5.ok && BLOCOS_DP.every(b => v5.pacote.prazos_dp[b].length === 0 && v5.pacote.blocos_ok[b] === false));
 chk('na versão 5, um bloco dos prazos do DP no faltou recusa o pacote (ela não tem esse bloco)',

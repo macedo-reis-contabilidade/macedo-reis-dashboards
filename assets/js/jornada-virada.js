@@ -3,6 +3,10 @@
 // o DP muda no Domínio some daqui na leitura do dia seguinte, sem ninguém marcar nada. Puro, sem tela: quem usa é a
 // dp-jornada.html (o quadro do alto, os filtros e "O que acertar no Domínio" da ficha).
 //
+// Desde 23/12/2026, mais duas leituras do banco: quem já tem a Jornada eSocial nova e o S-2206 aceito (dominio_dp_prazos,
+// o bloco do eSocial, que a ponte 0.12.0 conta no Domínio) e a hora média de quem recebe por hora antes da mudança
+// (jornada_hora_antes, a foto de 23/12/2026, com todos ainda nas 44 horas).
+//
 // As bases: o limite e as folgas, na jornada-6x1.js; o S-2206 de todos os vínculos ativos até 15/01/2027, na notícia do
 // eSocial (ESOCIAL), e quem não precisa dele, nas perguntas de lá (PERGUNTAS_ESOCIAL); os passos no Domínio, no guia da
 // Thomson Reuters (GUIA_DOMINIO), lido em 22/12/2026; o salário-hora, na Portaria MTE 2.041/2026, art. 10, §§ 4º e 5º (a
@@ -63,7 +67,9 @@ export function acertoDaTurma(g, regra, enviado = false) {
   if ([2, 3, 6].includes(num(g.controle))) return feito('segue', 'fora do controle de jornada (CLT, art. 62): as duas folgas valem; confira a Jornada eSocial');
   if (['12x36', '24x72', 'escala', 'turno'].includes(p.escala)) {
     return feito('segue', p.escala === '12x36' ? 'a 12x36 fica como está: a média da semana cabe, e a Jornada eSocial dela (a 2) segue valendo'
-      : 'a média da semana tem de caber nas ' + regra.horas + ' horas, com as duas folgas; confira a Jornada eSocial');
+      : 'a média da semana tem de caber nas ' + regra.horas + ' horas, com as duas folgas; confira a Jornada eSocial',
+      // a que cabe nas horas e já está na Jornada eSocial 2, 7 ou 9 não manda o S-2206 (a pergunta 5.9)
+      { dispensa: p.horas != null && p.horas <= regra.horas + 1e-9 });
   }
   if (p.horas == null || folgas == null) return feito('conferir', 'o Domínio não diz ' + (p.horas == null ? 'as horas do contrato' : 'os dias da semana') + ': confira a jornada');
   const passa = p.horas > regra.horas + 1e-9;
@@ -92,33 +98,92 @@ export function acertosDaEmpresa(grupos, regra, enviado = false) {
   const n = teste => turmas.filter(teste).reduce((s, t) => s + t.pessoas, 0);
   const acima = t => t.tipo === 'horas' || t.tipo === 'carga';
   return { turmas, vinculos: n(() => true), acima: n(acima), porHora: n(t => acima(t) && t.porHora),
-    jornada: n(t => t.tipo === 'folgas' || t.tipo === 'horario'), conferir: n(t => t.tipo === 'conferir'), certos: n(t => t.tipo === 'esocial' || t.tipo === 'segue') };
+    jornada: n(t => t.tipo === 'folgas' || t.tipo === 'horario'), conferir: n(t => t.tipo === 'conferir'), certos: n(t => t.tipo === 'esocial' || t.tipo === 'segue'), dispensa: n(t => !!t.dispensa) };
+}
+
+// ---------- a hora de quem recebe por hora ----------
+// O Domínio não reajusta a hora sozinho quando o contrato cai pra 210 horas no mês: sem a alteração salarial, o salário do
+// mês cai (a EC 141, art. 2º, não deixa). `antes` é a foto de antes da mudança (jornada_hora_antes: a hora média da empresa,
+// só dos grupos com 3 pessoas ou mais, e as horas por semana). Só compara quando todos os horistas da empresa já estão no
+// limite e quando a média, nas duas fotos, é de 80% deles ou mais; o aumento abaixo de 60% do esperado pede conferência.
+export function horaDepois(grupos, antes, regra) {
+  if (!antes || !regra) return null;
+  const deHora = (grupos || []).filter(g => num(g.unidade) === 1 && (num(g.empregados) || 0) > 0);
+  const total = deHora.reduce((s, g) => s + num(g.empregados), 0);
+  const horasAntes = num(antes.horas_semana), mediaAntes = num(antes.hora_media), comAntes = num(antes.com_salario) || 0, totalAntes = num(antes.empregados) || 0;
+  if (!total || !(mediaAntes > 0) || !(horasAntes > regra.horas) || comAntes < 3 || comAntes < 0.8 * totalAntes) return null;
+  if (deHora.some(g => { const h = padraoDoGrupo({ ...g, informado: null }).horas; return h == null || h > regra.horas + 1e-9; })) return null;
+  const com = deHora.filter(g => num(g.salarios) != null), nCom = com.reduce((s, g) => s + num(g.empregados), 0);
+  if (nCom < 3 || nCom < 0.8 * total) return null;
+  const agora = com.reduce((s, g) => s + num(g.salarios), 0) / nCom;
+  const esperada = mediaAntes * horasAntes / regra.horas;
+  return { antes: arred(mediaAntes), agora: arred(agora), esperada: arred(esperada), ok: agora >= mediaAntes + (esperada - mediaAntes) * 0.6 };
+}
+// a foto de cada empresa do cadastro (a mais nova), das linhas de jornada_hora_antes: Map(id → a linha)
+export function horaAntesPorEmpresa(linhas) {
+  const m = new Map();
+  for (const h of linhas || []) {
+    if (!h.cliente_id) continue;
+    const k = String(h.cliente_id), a = m.get(k);
+    if (!a || h.dados_ate > a.dados_ate) m.set(k, h);
+  }
+  return m;
 }
 
 // ---------- o S-2206 ----------
-// quem já mandou, pela data que o DP marca no plano da empresa ("eSocial enviado em")
-export function envioDaEmpresa(plano) {
-  const em = plano && plano.esocial_em ? plano.esocial_em : null;
-  return { em, pronto: !!em };
+// a soma dos códigos do Domínio de cada empresa do cadastro, das linhas do bloco do eSocial de dominio_dp_prazos:
+// Map(id → os quatro números). A linha sem os números (a ponte antiga) não entra: vale a data marcada no plano
+const DO_ESOCIAL = ['esocial_jornada_nova', 'esocial_jornada_antiga', 'esocial_s2206_aceitos', 'esocial_s2206_abertos'];
+export function esocialPorEmpresa(linhas) {
+  const m = new Map();
+  for (const x of linhas || []) {
+    if (!x.cliente_id || num(x.esocial_jornada_nova) == null || num(x.esocial_s2206_aceitos) == null) continue;
+    const k = String(x.cliente_id), a = m.get(k) || Object.fromEntries(DO_ESOCIAL.map(c => [c, 0]));
+    for (const c of DO_ESOCIAL) a[c] += num(x[c]) || 0;
+    m.set(k, a);
+  }
+  return m;
+}
+// de onde se sabe do envio: do Domínio, pela ponte (`e.esocial`: quantos funcionários já têm a Jornada eSocial nova e quantos
+// já têm o S-2206 aceito), ou, enquanto ela não diz, da data que o DP marca no plano da empresa ("eSocial enviado em"). Quem
+// tem até 42 horas e já está na Jornada eSocial 2, 7 ou 9 não precisa do S-2206: a ponte conta a jornada dele como nova e o
+// envio, não — são os `dispensados`, até o número das turmas de 12x36, de turno e das outras escalas que cabem nas horas.
+// `a`: os acertos da empresa (acertosDaEmpresa)
+export function envioDaEmpresa(e, a) {
+  const em = e && e.plano && e.plano.esocial_em ? e.plano.esocial_em : null, vinculos = a ? a.vinculos : 0;
+  const p = e && e.esocial;
+  if (p && num(p.esocial_jornada_nova) != null && num(p.esocial_s2206_aceitos) != null) {
+    const nova = Math.min(num(p.esocial_jornada_nova), vinculos), aceitos = Math.min(num(p.esocial_s2206_aceitos), nova);
+    const dispensados = Math.min(nova - aceitos, a.dispensa || 0), abertos = num(p.esocial_s2206_abertos) || 0;
+    const faltam = vinculos - aceitos - dispensados;
+    return { de: 'dominio', em, nova, aceitos, dispensados, abertos, faltam, pronto: vinculos > 0 && !faltam && !abertos };
+  }
+  return { de: 'plano', em, aceitos: em ? vinculos : 0, dispensados: 0, abertos: 0, faltam: em ? 0 : vinculos, pronto: !!em };
 }
 
 // a empresa com a saída da carteira marcada pra antes do prazo do S-2206: quem manda é conversa com o novo escritório
 export const saiAntesDoPrazo = saida => !!saida && saida <= ESOCIAL.ate;
 
 // ---------- o escritório inteiro ----------
-// empresas: as da tela, cada uma com { id, grupos, doDominio, plano, saida }. Só as com a jornada no Domínio.
+// empresas: as da tela, cada uma com { id, grupos, doDominio, plano, saida, esocial, horaAntes }. Só as com a jornada no Domínio.
 export function resumoDaVirada(empresas, hoje) {
   const regra = regraDeHoje(hoje);
   if (!regra) return null;
   const linhas = (empresas || []).filter(e => e.doDominio && (e.grupos || []).length).map(e => {
-    const envio = envioDaEmpresa(e.plano);
-    return { id: e.id, ...acertosDaEmpresa(e.grupos, regra, envio.pronto), envio, saida: regra.desde === DATA_42 && saiAntesDoPrazo(e.saida) ? e.saida : null };
+    const base = acertosDaEmpresa(e.grupos, regra), envio = envioDaEmpresa(e, base);
+    // com o envio feito, ou a Jornada eSocial nova em todos, a turma certa não diz mais que ela falta: o resto é o S-2206
+    const a = envio.pronto || (envio.de === 'dominio' && envio.nova === base.vinculos) ? acertosDaEmpresa(e.grupos, regra, true) : base;
+    return { id: e.id, ...a, hora: horaDepois(e.grupos, e.horaAntes, regra), envio, saida: regra.desde === DATA_42 && saiAntesDoPrazo(e.saida) ? e.saida : null };
   }).filter(l => l.vinculos > 0);
   const conta = campo => { const com = linhas.filter(l => l[campo] > 0); return { empresas: com.length, pessoas: com.reduce((s, l) => s + l[campo], 0) }; };
-  const saindo = linhas.filter(l => l.saida && !l.envio.pronto);
+  const saindo = linhas.filter(l => l.saida && !l.envio.pronto), soma = f => linhas.reduce((s, l) => s + f(l), 0);
   return { regra, linhas: new Map(linhas.map(l => [l.id, l])), empresas: linhas.length, vinculos: linhas.reduce((s, l) => s + l.vinculos, 0),
     acima: conta('acima'), porHora: conta('porHora'), jornada: conta('jornada'), conferir: conta('conferir'),
-    enviadas: linhas.filter(l => l.envio.pronto).length, saindo: { empresas: saindo.length, pessoas: saindo.reduce((s, l) => s + l.vinculos, 0) } };
+    horaErrada: linhas.filter(l => l.hora && !l.hora.ok).length,
+    enviadas: linhas.filter(l => l.envio.pronto).length,
+    envio: { peloDominio: linhas.some(l => l.envio.de === 'dominio'), aceitos: soma(l => l.envio.aceitos), dispensados: soma(l => l.envio.dispensados),
+      abertos: soma(l => l.envio.abertos), faltam: soma(l => l.envio.faltam) },
+    saindo: { empresas: saindo.length, pessoas: saindo.reduce((s, l) => s + l.vinculos, 0) } };
 }
 
 // os filtros que o quadro abre (o "Acima de 42 h" é também um cartão da tela); l: a linha do resumo daquela empresa
@@ -126,9 +191,17 @@ export const FOCOS_DA_VIRADA = {
   acima: { rotulo: 'acima das horas no Domínio', teste: l => !!l && l.acima > 0 },
   hora: { rotulo: 'com quem recebe por hora e ainda está acima das horas', teste: l => !!l && l.porHora > 0 },
   jornada: { rotulo: 'dentro das horas, com a jornada de antes', teste: l => !!l && l.jornada > 0 },
-  envio: { rotulo: 'sem o envio do S-2206 marcado no plano', teste: l => !!l && !l.envio.pronto },
+  horaerrada: { rotulo: 'em que as horas caíram e a hora não subiu', teste: l => !!l && !!l.hora && !l.hora.ok },
+  envio: { rotulo: 'sem o S-2206 de todos os funcionários', teste: l => !!l && !l.envio.pronto },
   saindo: { rotulo: 'com a saída da carteira até ' + fmtData(ESOCIAL.ate) + ' e sem o envio do S-2206', teste: l => !!l && !!l.saida && !l.envio.pronto }
 };
+
+// os S-2206 pela ponte: "15 aceitos, 2 que não precisam, faltam 243 (4 recusados ou sem a resposta do eSocial)"
+export function contasDoEnvio(v) {
+  return [v.aceitos ? plural(v.aceitos, 'aceito', 'aceitos') : 'nenhum aceito', v.dispensados ? plural(v.dispensados, 'que não precisa', 'que não precisam') : null,
+    v.faltam ? (v.faltam === 1 ? 'falta 1' : 'faltam ' + v.faltam) : null].filter(Boolean).join(', ')
+    + (v.abertos ? ' (' + plural(v.abertos, 'recusado ou sem a resposta', 'recusados ou sem a resposta') + ' do eSocial)' : '');
+}
 
 // o quadro "O que falta": uma frase por coisa, a mais urgente primeiro, cada uma com o filtro que ela abre
 export function guiaDaVirada(r, hoje) {
@@ -141,6 +214,9 @@ export function guiaDaVirada(r, hoje) {
   if (r.porHora.pessoas) {
     out.push({ foco: 'hora', aviso: true, texto: plural(r.porHora.pessoas, 'deles recebe', 'deles recebem') + ' por hora, em ' + de(r.porHora) + ': a hora sobe na mesma data, porque o salário do mês não pode cair.' });
   }
+  if (r.horaErrada) {
+    out.push({ foco: 'horaerrada', aviso: true, texto: 'Em ' + plural(r.horaErrada, 'empresa', 'empresas') + ', as horas já caíram e a hora de quem recebe por hora não subiu: sem a alteração salarial, o salário do mês cai.' });
+  }
   if (r.jornada.pessoas) {
     out.push({ foco: 'jornada', texto: plural(r.jornada.pessoas, 'funcionário', 'funcionários') + ' de ' + de(r.jornada) + (r.jornada.pessoas === 1 ? ' está' : ' estão') + ' dentro das horas, mas com a jornada de antes no Domínio (uma folga só ou o sábado compensado).' });
   }
@@ -148,7 +224,8 @@ export function guiaDaVirada(r, hoje) {
   if (r.regra.desde === DATA_42 && r.enviadas < r.empresas) {
     const quando = prazo > 1 ? 'até ' + fmtData(ESOCIAL.ate) + ' (faltam ' + prazo + ' dias)' : prazo === 1 ? 'até amanhã, ' + fmtData(ESOCIAL.ate) : prazo === 0 ? 'até hoje' : 'até ' + fmtData(ESOCIAL.ate) + ' (o prazo passou)';
     out.push({ foco: 'envio', aviso: prazo <= 10, texto: 'O ' + ESOCIAL.evento + ' dos ' + r.vinculos + ' funcionários vai ' + quando + ', mesmo de quem já estava no limite: '
-      + (r.enviadas ? plural(r.enviadas, 'empresa', 'empresas') + ' com o envio marcado no plano, ' + (r.empresas - r.enviadas) + ' sem.' : 'nenhuma empresa com o envio marcado no plano.') });
+      + (r.envio.peloDominio ? contasDoEnvio(r.envio) + '.'
+        : r.enviadas ? plural(r.enviadas, 'empresa', 'empresas') + ' com o envio marcado no plano, ' + (r.empresas - r.enviadas) + ' sem.' : 'nenhuma empresa com o envio marcado no plano.') });
   }
   if (r.saindo.empresas) {
     out.push({ foco: 'saindo', texto: plural(r.saindo.empresas, 'empresa', 'empresas') + ', com ' + plural(r.saindo.pessoas, 'funcionário', 'funcionários') + (r.saindo.empresas === 1 ? ', sai' : ', saem')

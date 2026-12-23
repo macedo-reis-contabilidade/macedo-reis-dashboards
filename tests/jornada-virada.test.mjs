@@ -4,7 +4,8 @@
 // Rodar com: node tests/jornada-virada.test.mjs
 import {
   GUIA_DOMINIO, PERGUNTAS_ESOCIAL, JORNADAS_ESOCIAL, PAGAR_DEZEMBRO, FOCOS_DA_VIRADA,
-  regraDeHoje, acertoDaTurma, acertosDaEmpresa, envioDaEmpresa, resumoDaVirada, guiaDaVirada, passosNoDominio, saiAntesDoPrazo
+  regraDeHoje, acertoDaTurma, acertosDaEmpresa, envioDaEmpresa, resumoDaVirada, guiaDaVirada, passosNoDominio, saiAntesDoPrazo,
+  horaDepois, horaAntesPorEmpresa, esocialPorEmpresa, contasDoEnvio
 } from '../assets/js/jornada-virada.js';
 import { DATA_42, DATA_40, ESOCIAL } from '../assets/js/jornada-6x1.js';
 
@@ -63,7 +64,41 @@ const a = acertosDaEmpresa([nova, parcial, horista, seis, g({ jornada: 99, empre
 igual('a turma mais urgente e a maior primeiro; a vazia não entra', a.turmas.map(t => [t.jornada, t.tipo]), [[10, 'horas'], [11, 'horas'], [23, 'folgas'], [20, 'esocial']]);
 igual('quantos em cada situação: 13 no todo, 8 acima (3 por hora), 1 com a jornada de antes, 4 certos', [a.vinculos, a.acima, a.porHora, a.jornada, a.conferir, a.certos], [13, 8, 3, 1, 0, 4]);
 igual('sem turma, nada', acertosDaEmpresa(null, R).vinculos, 0);
-igual('o envio do S-2206 é a data do plano', [envioDaEmpresa(null), envioDaEmpresa({ esocial_em: null }), envioDaEmpresa({ esocial_em: '2027-01-05' })], [{ em: null, pronto: false }, { em: null, pronto: false }, { em: '2027-01-05', pronto: true }]);
+
+console.log('O S-2206 de cada empresa:');
+const envio = (x, ac = a) => { const v = envioDaEmpresa(x, ac); return [v.de, v.aceitos, v.dispensados, v.abertos, v.faltam, v.pronto]; };
+igual('sem a ponte, é a data do plano: nada marcado, nada enviado; marcada, os 13', [envio({ plano: null }), envio({ plano: { esocial_em: null } }), envio({ plano: { esocial_em: '2027-01-05' } })],
+  [['plano', 0, 0, 0, 13, false], ['plano', 0, 0, 0, 13, false], ['plano', 13, 0, 0, 0, true]]);
+const pz = (n, velha, aceitos, abertos) => ({ esocial_jornada_nova: n, esocial_jornada_antiga: velha, esocial_s2206_aceitos: aceitos, esocial_s2206_abertos: abertos });
+igual('pela ponte: 4 com a jornada nova, 3 aceitos, 1 recusado → faltam 10', envio({ esocial: pz(4, 9, 3, 1) }), ['dominio', 3, 0, 1, 10, false]);
+igual('todos aceitos e nada em aberto: pronto', envio({ esocial: pz(13, 0, 13, 0) }), ['dominio', 13, 0, 0, 0, true]);
+igual('a ponte manda mais que a data do plano: marcado como enviado, mas faltam 2 no Domínio', envio({ plano: { esocial_em: '2027-01-05' }, esocial: pz(13, 0, 11, 0) }), ['dominio', 11, 0, 0, 2, false]);
+igual('a ponte antiga (sem os números) não conta: vale o plano', envio({ plano: { esocial_em: '2027-01-05' }, esocial: pz(null, null, null, null) }), ['plano', 13, 0, 0, 0, true]);
+// 4 de 42 h e 2 de 12x36 com 42 h por semana (a Jornada eSocial 2): dos 6, os 2 não precisam do S-2206 (a pergunta 5.9)
+const comDoze = acertosDaEmpresa([nova, doze], R);
+igual('a 12x36 que cabe nas 42 horas não precisa: 6 pessoas, 4 aceitos, 2 dispensados, pronto', [comDoze.dispensa, envio({ esocial: pz(6, 0, 4, 0) }, comDoze)], [2, ['dominio', 4, 2, 0, 0, true]]);
+igual('só dispensa quem já está na Jornada eSocial nova: com 5 na nova e 4 aceitos, 1 dispensado e 1 que falta', envio({ esocial: pz(5, 1, 4, 0) }, comDoze), ['dominio', 4, 1, 0, 1, false]);
+igual('a 12x36 de 44 horas por semana precisa', acertosDaEmpresa([{ ...doze, horas_semana: 44 }], R).dispensa, 0);
+igual('os números a mais que os funcionários da foto não passam deles', envio({ esocial: pz(20, 0, 20, 0) }), ['dominio', 13, 0, 0, 0, true]);
+igual('os códigos do Domínio da mesma empresa somam; a linha sem os números ou sem a empresa não entra',
+  [...esocialPorEmpresa([{ cliente_id: 'a', ...pz(2, 1, 1, 0) }, { cliente_id: 'a', ...pz(3, 0, 3, 1) }, { cliente_id: 'b', ...pz(null, null, null, null) }, { cliente_id: null, ...pz(9, 0, 9, 0) }])],
+  [['a', pz(5, 1, 4, 1)]]);
+igual('sem linha nenhuma, nada', [esocialPorEmpresa(null).size, horaAntesPorEmpresa(undefined).size], [0, 0]);
+igual('a frase dos envios', [contasDoEnvio({ aceitos: 0, dispensados: 0, faltam: 5, abertos: 0 }), contasDoEnvio({ aceitos: 1, dispensados: 1, faltam: 1, abertos: 1 }), contasDoEnvio({ aceitos: 7, dispensados: 2, faltam: 3, abertos: 2 }), contasDoEnvio({ aceitos: 4, dispensados: 0, faltam: 0, abertos: 0 })],
+  ['nenhum aceito, faltam 5', '1 aceito, 1 que não precisa, falta 1 (1 recusado ou sem a resposta do eSocial)', '7 aceitos, 2 que não precisam, faltam 3 (2 recusados ou sem a resposta do eSocial)', '4 aceitos']);
+
+console.log('A hora de quem recebe por hora:');
+// antes: 5 pessoas a R$ 10,00 em 44 h. Em 42 h, pra o mês não cair: 10 × 44 ÷ 42 = 10,476… → R$ 10,48
+const fotoAntes = { cliente_id: 'a', dados_ate: '2026-12-23', empregados: 5, com_salario: 5, hora_media: 10, horas_semana: 44 };
+const deHora = (soma, extra = {}) => [g({ jornada: 30, semana: 'TTTTTFF', min_semana: 2520, min_maior_dia: 504, horas_semana: 42, horas_mes: 210, unidade: 1, empregados: 5, salarios: soma, ...extra })];
+igual('subiu junto (R$ 10,48)', horaDepois(deHora(52.4), fotoAntes, R), { antes: 10, agora: 10.48, esperada: 10.48, ok: true });
+igual('não subiu: a mesma hora em 42 h', horaDepois(deHora(50), fotoAntes, R), { antes: 10, agora: 10, esperada: 10.48, ok: false });
+// 60% do aumento esperado: 10 + 0,476 × 0,6 = 10,2857. Com 10,28, pede conferência; com 10,29, não (a média muda com quem entra e sai)
+igual('o limite: 60% do aumento esperado', [horaDepois(deHora(51.4), fotoAntes, R).ok, horaDepois(deHora(51.45), fotoAntes, R).ok], [false, true]);
+igual('enquanto alguém segue nas 44 horas, não compara', horaDepois([...deHora(50), g({ unidade: 1, empregados: 1 })], fotoAntes, R), null);
+igual('sem a foto de antes, com poucos salários ou com a foto já em 42 horas, não compara', [horaDepois(deHora(50), null, R), horaDepois(deHora(null), fotoAntes, R), horaDepois(deHora(50), { ...fotoAntes, com_salario: 3 }, R), horaDepois(deHora(50), { ...fotoAntes, horas_semana: 42 }, R)], [null, null, null, null]);
+igual('quem recebe por mês não entra', horaDepois([{ ...deHora(50)[0], unidade: 5 }], fotoAntes, R), null);
+igual('a foto mais nova de cada empresa', horaAntesPorEmpresa([fotoAntes, { ...fotoAntes, dados_ate: '2026-12-10', hora_media: 9 }, { ...fotoAntes, cliente_id: null }]).get('a').hora_media, 10);
 
 console.log('O escritório inteiro:');
 const e = (id, grupos, plano = null, doDominio = true) => ({ id, grupos, plano, doDominio });
@@ -92,8 +127,21 @@ igual('sem empresa nenhuma, sem quadro', [guiaDaVirada(null, HOJE), guiaDaVirada
 igual('em 2027, sem o S-2206 de 15/01 e com as 40 horas', guiaDaVirada(resumoDaVirada([todas[2]], '2027-12-20'), '2027-12-20').map(l => l.texto), ['4 funcionários de 1 empresa seguem acima das 40 horas no Domínio.']);
 const quem = f => [...v.linhas.values()].filter(FOCOS_DA_VIRADA[f].teste).map(l => l.id);
 igual('cada filtro com as empresas da frase', ['acima', 'hora', 'jornada', 'envio'].map(quem), [['a'], ['a'], ['b'], ['a', 'b']]);
-igual('a empresa fora do resumo não entra em filtro nenhum', Object.values(FOCOS_DA_VIRADA).map(f => f.teste(null)), [false, false, false, false, false]);
+igual('a empresa fora do resumo não entra em filtro nenhum', Object.values(FOCOS_DA_VIRADA).map(f => f.teste(null)), Object.keys(FOCOS_DA_VIRADA).map(() => false));
 chk('todo filtro do quadro existe', guia.every(l => FOCOS_DA_VIRADA[l.foco] && FOCOS_DA_VIRADA[l.foco].rotulo));
+
+console.log('O quadro com os números da ponte:');
+// a: 8 pessoas (5 por mês e 3 por hora), nada feito; b: 1, com a jornada nova e o S-2206 aceito; c: 4 na jornada nova, 3 aceitos e 1 recusado
+const daPonte = [{ ...todas[0], esocial: pz(0, 8, 0, 0) }, { ...todas[1], grupos: [g({ jornada: 23, semana: 'TTTTTFF', min_semana: 1800, min_maior_dia: 360, horas_semana: 30, horas_mes: 150 })], esocial: pz(1, 0, 1, 0) }, { ...todas[2], esocial: pz(4, 0, 3, 1) }];
+const vp = resumoDaVirada(daPonte, HOJE), gp = guiaDaVirada(vp, HOJE);
+igual('o S-2206 contado: 4 aceitos de 13, 1 recusado', [vp.envio, vp.enviadas], [{ peloDominio: true, aceitos: 4, dispensados: 0, abertos: 1, faltam: 9 }, 1]);
+igual('a frase do prazo com a conta da ponte', gp.find(l => l.foco === 'envio').texto, 'O S-2206 dos 13 funcionários vai até 15/01/2027 (faltam 24 dias), mesmo de quem já estava no limite: 4 aceitos, faltam 9 (1 recusado ou sem a resposta do eSocial).');
+igual('a turma certa, com a Jornada eSocial nova em todos, não diz que ela falta', vp.linhas.get('c').turmas[0].texto, 'as horas (42 h) e as folgas já cabem');
+igual('com um na jornada de antes, segue dizendo', resumoDaVirada([{ ...daPonte[2], esocial: pz(3, 1, 3, 0) }], HOJE).linhas.get('c').turmas[0].texto, 'as horas (42 h) e as folgas já cabem: falta só a Jornada eSocial nova');
+const semSubir = resumoDaVirada([{ id: 'h', doDominio: true, plano: null, grupos: deHora(50), horaAntes: fotoAntes }, { id: 'i', doDominio: true, plano: null, grupos: deHora(52.4), horaAntes: fotoAntes }], HOJE);
+igual('a hora que não subiu: a frase e o filtro só com a empresa dela', [semSubir.horaErrada, guiaDaVirada(semSubir, HOJE).find(l => l.foco === 'horaerrada').texto, [...semSubir.linhas.values()].filter(FOCOS_DA_VIRADA.horaerrada.teste).map(l => l.id)],
+  [1, 'Em 1 empresa, as horas já caíram e a hora de quem recebe por hora não subiu: sem a alteração salarial, o salário do mês cai.', ['h']]);
+igual('tudo aceito: a frase verde', guiaDaVirada(resumoDaVirada([{ ...daPonte[2], esocial: pz(4, 0, 4, 0) }], HOJE), HOJE).map(l => l.texto), ['No Domínio, todos dentro das 42 horas e com as duas folgas, com o S-2206 em dia.']);
 
 console.log('Quem sai da carteira antes do prazo do S-2206:');
 igual('a saída até 15/01/2027 conta; depois dela e sem a saída, não', ['2026-12-31', '2027-01-15', '2027-01-16', null, undefined].map(saiAntesDoPrazo), [true, true, false, false, false]);

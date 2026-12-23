@@ -249,7 +249,7 @@
     import { relatorioJornadaPdf } from './assets/js/jornada-6x1-pdf.js';
     import { PERGUNTAS, PERGUNTAS_MTE, origemDaResposta, textoPraCopiar } from './assets/js/jornada-perguntas.js';
     // o que falta desde 16/12/2026, pelo que o Domínio mostra (22/12/2026)
-    import { resumoDaVirada, guiaDaVirada, FOCOS_DA_VIRADA, passosNoDominio, JORNADAS_ESOCIAL, GUIA_DOMINIO, PERGUNTAS_ESOCIAL, PAGAR_DEZEMBRO, regraDeHoje } from './assets/js/jornada-virada.js';
+    import { resumoDaVirada, guiaDaVirada, FOCOS_DA_VIRADA, passosNoDominio, JORNADAS_ESOCIAL, GUIA_DOMINIO, PERGUNTAS_ESOCIAL, PAGAR_DEZEMBRO, regraDeHoje, contasDoEnvio, esocialPorEmpresa, horaAntesPorEmpresa } from './assets/js/jornada-virada.js';
     import { avisoDaLeitura, ouvirTentar } from './assets/js/leitura-falha.js';
     import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
 
@@ -294,12 +294,16 @@
       // as quatro leituras ao mesmo tempo (eram uma depois da outra, 20/12/2026) e os meses do Domínio de mil em mil
       // (o banco entrega no máximo mil por leitura, e os três meses já passam de 700 linhas)
       const desde = (() => { const d = new Date(hoje + 'T12:00:00'); d.setMonth(d.getMonth() - 2); return d.toISOString().slice(0, 7); })();
-      const [rc, rj, rm, rp] = await Promise.all([
+      const [rc, rj, rm, rp, rh, re] = await Promise.all([
         supabase.from('carteira_info').select('cliente_id, saida').or('saida.is.null,saida.gt.' + hoje),
         supabase.from('dominio_jornadas').select('codigo, cliente_id, jornada, tipo, tipo_escala, semana, min_semana, min_maior_dia, ciclo_dias, ciclo_trabalho, horas_semana, horas_mes, forma, controle, categoria, unidade, empregados, afastados, compensa_sabado, superior, superior_teto, salarios, dados_ate'),
         // quem tem funcionário no Domínio (o mês mais recente com o número): a lista vale mesmo antes da jornada chegar
         supabase.todasLinhas(() => supabase.from('dominio_mensal').select('codigo, cliente_id, competencia, funcionarios_ativos').gte('competencia', desde).not('cliente_id', 'is', null).order('codigo').order('competencia')),
-        supabase.from('jornada_planos').select('cliente_id, situacao, escolha, responsavel, simulacao, observacao, conversado_em, definido_em, aditivo_em, esocial_em, atualizado_em, atualizado_por')
+        supabase.from('jornada_planos').select('cliente_id, situacao, escolha, responsavel, simulacao, observacao, conversado_em, definido_em, aditivo_em, esocial_em, atualizado_em, atualizado_por'),
+        // desde 16/12/2026: a hora média de antes da mudança e quem já tem a Jornada eSocial nova e o S-2206 aceito (a ponte
+        // do Domínio). A que não vier deixa a tela sem essa conferência, e o resto segue
+        regra ? supabase.from('jornada_hora_antes').select('cliente_id, empregados, com_salario, hora_media, horas_semana, dados_ate') : { data: [] },
+        regra ? supabase.from('dominio_dp_prazos').select('cliente_id, esocial_jornada_nova, esocial_jornada_antiga, esocial_s2206_aceitos, esocial_s2206_abertos').eq('bloco', 'esocial') : { data: [] }
       ]);
       if (rc.error) throw rc.error;
       const naCarteira = new Set((rc.data || []).filter(c => !c.saida || c.saida > hoje).map(c => String(c.cliente_id)));
@@ -322,6 +326,7 @@
       if (rp.error) { if (naoExiste(rp.error)) planosOk = false; else throw rp.error; } else planos = rp.data || [];
       const planoDe = new Map(planos.map(p => [String(p.cliente_id), p]));
 
+      const horaAntesDe = horaAntesPorEmpresa(rh.error ? [] : rh.data), esocialDe = esocialPorEmpresa(re.error ? [] : re.data);
       const gruposDe = new Map();
       for (const j of jornadas) { if (!j.cliente_id) continue; const k = String(j.cliente_id); if (!gruposDe.has(k)) gruposDe.set(k, []); gruposDe.get(k).push(j); }
       const ids = [...naCarteira].filter(id => gruposDe.has(id) || (funcMes.get(id)?.n > 0) || planoDe.has(id));
@@ -335,7 +340,7 @@
         const r = resumoDaEmpresa(grupos, { cct: !!(plano && plano.simulacao && plano.simulacao.cct) });
         return { id: k, nome: c.nome_fantasia || c.nome_principal, razao: c.nome_principal, regime: c.regime_tributario, cidade: c.cidade,
           grupos, dominio: doDominio, doDominio: doDominio.length > 0, digitados, funcionarios: r.empregados || (funcMes.get(k)?.n || 0), mesFunc: funcMes.get(k)?.competencia || null,
-          resumo: r, plano, saida: saidaDe.get(k) || null };
+          resumo: r, plano, saida: saidaDe.get(k) || null, horaAntes: horaAntesDe.get(k) || null, esocial: esocialDe.get(k) || null };
       }).filter(e => e.funcionarios > 0 || e.plano);
       virada = resumoDaVirada(empresas, hoje);
     }
@@ -366,9 +371,12 @@
       if (l.jornada) partes.push(l.jornada + ' com a jornada de antes');
       if (l.conferir) partes.push(l.conferir + ' a conferir');
       const horas = partes.length ? esc(partes.join(' · ')) : '<span class="j6-certo">✓ horas e folgas certas</span>';
-      // o S-2206 aparece quando já foi, ou quando é só o que falta (o quadro diz quantas empresas faltam)
-      const envio = virada.regra.desde !== DATA_42 || (partes.length && !l.envio.pronto) ? '' : '<br>' + (l.envio.pronto ? '<span class="j6-certo">✓ ' + esc(ESOCIAL.evento) + '</span>' : 'falta o ' + esc(ESOCIAL.evento));
-      return '<div class="j6-falta-dom">' + horas + envio + (l.saida ? '<br><span class="j6-sai">sai da carteira em ' + esc(fmtData(l.saida)) + '</span>' : '') + '</div>';
+      const hora = l.hora && !l.hora.ok ? '<br><span class="j6-sai">a hora não subiu: confira</span>' : '';
+      // o S-2206 aparece quando já foi, quando a ponte já viu algum, ou quando é só o que falta (o quadro diz quantos faltam)
+      const v = l.envio, algum = v.de === 'dominio' && (v.aceitos > 0 || v.abertos > 0);
+      const envio = virada.regra.desde !== DATA_42 || (partes.length && !v.pronto && !algum) ? '' : '<br>' + (v.pronto ? '<span class="j6-certo">✓ ' + esc(ESOCIAL.evento) + '</span>'
+        : algum ? esc(ESOCIAL.evento + ': ' + v.aceitos + ' de ' + (l.vinculos - v.dispensados)) + (v.abertos ? ' <span class="j6-sai">(' + esc(v.abertos) + (v.abertos === 1 ? ' recusado' : ' recusados') + ' ou sem a resposta)</span>' : '') : 'falta o ' + esc(ESOCIAL.evento));
+      return '<div class="j6-falta-dom">' + horas + hora + envio + (l.saida ? '<br><span class="j6-sai">sai da carteira em ' + esc(fmtData(l.saida)) + '</span>' : '') + '</div>';
     }
     // o filtro que só o quadro abre não tem cartão: a linha em cima da lista diz qual é, com o "Ver todas"
     function desenharRecorte(n) {
@@ -637,14 +645,18 @@
       eco.textContent = (anterior ? 'Trocada na escolha do plano.' : 'Está na escolha do plano.') + ' Falta gravar o plano.';
     }
 
-    // o que acertar no Domínio nesta empresa (desde 16/12/2026): cada turma e o S-2206
+    // o que acertar no Domínio nesta empresa (desde 16/12/2026): cada turma, a hora de quem recebe por hora e o S-2206
     function secaoAcertar(e) {
       const l = faltaDe(e);
       if (!l) return '';
       const cor = { horas: 'horas', carga: 'horas', horario: 'horas', folgas: 'folgas', conferir: 'conferir', segue: 'conferir', esocial: 'ok' };
       const itens = l.turmas.map(t => '<li class="j6-item t-' + cor[t.tipo] + '" style="margin:0;"><b>' + esc([t.jornada != null ? 'Jornada ' + t.jornada : null, t.rotulo, t.pessoas + ' ' + (t.pessoas === 1 ? 'pessoa' : 'pessoas')].filter(Boolean).join(' · ')) + '</b><br>' + esc(t.texto.charAt(0).toUpperCase() + t.texto.slice(1)) + '.</li>');
-      const v = l.envio, envio = virada.regra.desde !== DATA_42 ? '' : '<li class="j6-item t-' + (v.pronto ? 'ok' : 'conferir') + '" style="margin:0;"><b>' + esc(ESOCIAL.evento + ' · ' + l.vinculos + ' ' + (l.vinculos === 1 ? 'funcionário' : 'funcionários')) + '</b><br>'
-        + esc(v.pronto ? 'Marcado como enviado em ' + fmtData(v.em) + '.' : 'De todos, mesmo de quem já estava no limite, até ' + fmtData(ESOCIAL.ate) + '. Enviado, ponha a data em "eSocial enviado em", no plano.' + (l.saida ? ' A empresa sai da carteira em ' + fmtData(l.saida) + ': combine quem manda, nós ou o novo escritório.' : '')) + '</li>';
+      if (l.hora) itens.unshift('<li class="j6-item t-' + (l.hora.ok ? 'ok' : 'horas') + '" style="margin:0;" data-hora><b>A hora de quem recebe por hora</b><br>'
+        + esc('Antes da mudança, a média era R$ ' + fmtReais(l.hora.antes) + ', e agora é R$ ' + fmtReais(l.hora.agora) + (l.hora.ok ? ': subiu junto com a queda das horas.' : '. Pra o salário do mês não cair, ficaria perto de R$ ' + fmtReais(l.hora.esperada) + ': confira a alteração salarial.')) + '</li>');
+      const v = l.envio, sai = l.saida ? ' A empresa sai da carteira em ' + fmtData(l.saida) + ': combine quem manda, nós ou o novo escritório.' : '';
+      const envio = virada.regra.desde !== DATA_42 ? '' : '<li class="j6-item t-' + (v.pronto ? 'ok' : v.abertos ? 'horas' : 'conferir') + '" style="margin:0;" data-envio><b>' + esc(ESOCIAL.evento + ' · ' + l.vinculos + ' ' + (l.vinculos === 1 ? 'funcionário' : 'funcionários')) + '</b><br>'
+        + esc(v.de === 'dominio' ? v.nova + ' com a Jornada eSocial nova no Domínio. Do ' + ESOCIAL.evento + ', ' + contasDoEnvio(v) + (v.pronto ? '.' : '. O prazo é ' + fmtData(ESOCIAL.ate) + '.' + (v.em ? ' No plano, está marcado como enviado em ' + fmtData(v.em) + ': confira no Domínio.' : '') + sai)
+          : v.pronto ? 'Marcado como enviado em ' + fmtData(v.em) + '.' : 'De todos, mesmo de quem já estava no limite, até ' + fmtData(ESOCIAL.ate) + '. Enviado, ponha a data em "eSocial enviado em", no plano.' + sai) + '</li>';
       return '<div class="j6-sec" id="secAcertar"><h3>O que acertar no Domínio <small>pela leitura de ' + esc(fmtData(dadosAte)) + '</small></h3><ul class="j6-acertos">' + itens.join('') + envio + '</ul>' + passosHtml() + '</div>';
     }
 

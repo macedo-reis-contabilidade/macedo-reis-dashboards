@@ -93,12 +93,16 @@ export const CAMPOS_DP = {
   dp_ferias: ['ferias_vencem_60', 'ferias_vencem_30', 'ferias_vencidas', 'ferias_marcadas_60', 'ferias_proximo_limite'],
   dp_experiencia: ['experiencia_10_dias', 'experiencia_prorrogavel', 'experiencia_vencida', 'experiencia_ativos', 'experiencia_proximo_fim'],
   dp_afastamentos: ['afast_10_a_15', 'afast_16_a_45', 'afast_longos', 'afast_outros'],
-  dp_esocial: ['esocial_recusados', 'esocial_pendentes', 'esocial_aceitos', 'esocial_ultimo_aceito']
+  // as quatro últimas, a virada da jornada de 16/12/2026 (a ponte 0.12.0 do PC, 23/12/2026)
+  dp_esocial: ['esocial_recusados', 'esocial_pendentes', 'esocial_aceitos', 'esocial_ultimo_aceito', 'esocial_jornada_nova', 'esocial_jornada_antiga',
+    'esocial_s2206_aceitos', 'esocial_s2206_abertos']
 };
+// o que a ponte de antes não manda: sem o número, segue vazio (a tela sabe que ninguém contou), nunca 0
+const SEM_ZERO_DP = new Set(['esocial_jornada_nova', 'esocial_jornada_antiga', 'esocial_s2206_aceitos', 'esocial_s2206_abertos']);
 export const BLOCOS_DP = Object.keys(CAMPOS_DP);
 const DATAS_DP = new Set(['ferias_proximo_limite', 'experiencia_proximo_fim', 'esocial_ultimo_aceito']);
 // o que não pode ser maior que outro número da mesma linha (é parte dele): uma consulta mal escrita, e o item fica de fora
-const PARTE_DE = { ferias_vencem_30: 'ferias_vencem_60', experiencia_prorrogavel: 'experiencia_10_dias' };
+const PARTE_DE = { ferias_vencem_30: 'ferias_vencem_60', experiencia_prorrogavel: 'experiencia_10_dias', esocial_s2206_aceitos: 'esocial_jornada_nova' };
 const BLOCOS_FOTO = ['andamento', 'encerramento', 'jornadas', ...BLOCOS_DP];
 // os blocos de cada versão do pacote
 export const BLOCOS_DA_VERSAO = {
@@ -310,7 +314,7 @@ function itemDoPrazo(bloco) {
     const s = { codigo: x.codigo };
     for (const c of CAMPOS_DP[bloco]) {
       if (DATAS_DP.has(c)) s[c] = dataLarga(x[c], onde + '.' + c, dadosAte);
-      else { const v = inteiroDe(x[c], onde + '.' + c); s[c] = v == null ? 0 : v; }
+      else { const v = inteiroDe(x[c], onde + '.' + c); s[c] = v == null && !SEM_ZERO_DP.has(c) ? 0 : v; }
     }
     for (const [parte, todo] of Object.entries(PARTE_DE)) {
       if (parte in s && s[parte] > s[todo]) recusar(onde + '.' + parte, 'maior que o ' + todo + ', de que é parte');

@@ -157,7 +157,7 @@
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
     import { hojeLocal } from './assets/js/utils.js';   // dia no fuso local (toISOString é UTC)
     import { padraoDoGrupo, comOsDiasInformados, ESOCIAL } from './assets/js/jornada-6x1.js';
-    import { resumoDaVirada } from './assets/js/jornada-virada.js';
+    import { resumoDaVirada, esocialPorEmpresa } from './assets/js/jornada-virada.js';
     import { anoDoDecimo, prazosDoDecimo, tipoDaTarefaDecimo, anoDaTarefa, parteDaTarefa, parteOpcional, RX_SEGUNDA, RX_INSS, quandoTexto,
       fmtDiaCurto, temporadaDoFimDeAno, ehFimDeAno, fimDeAnoDaTarefa } from './assets/js/dp-anuais.js';
     pintar();   // os números não dependem de quem entrou: vão junto com a leitura do login
@@ -231,14 +231,17 @@
           // sem a jornada no banco, o traço (até 19/12/2026 o selo dizia "até 16/12", a data da etapa das 42 h, que já passou)
           if (eJs || !(js || []).length) setBadge('dp-jornada.html', '—');
           else {
-            const { data: pls } = await supabase.from('jornada_planos').select('cliente_id, simulacao, esocial_em');
+            // o plano de cada empresa e, pela ponte, quem já tem o S-2206 aceito
+            const [{ data: pls }, { data: pz }] = await Promise.all([supabase.from('jornada_planos').select('cliente_id, simulacao, esocial_em'),
+              supabase.from('dominio_dp_prazos').select('cliente_id, esocial_jornada_nova, esocial_jornada_antiga, esocial_s2206_aceitos, esocial_s2206_abertos').eq('bloco', 'esocial')]);
+            const esocialDe = esocialPorEmpresa(pz);
             const diasDe = new Map((pls || []).map(pl => [String(pl.cliente_id), pl.simulacao && pl.simulacao.dias]));
             const porEmpresa = new Map();
             for (const j of js || []) { if (!j.cliente_id) continue; const k = String(j.cliente_id); if (!porEmpresa.has(k)) porEmpresa.set(k, []); porEmpresa.get(k).push(j); }
             const hoje = hojeLocal();
             const { data: cart, error: eC } = await supabase.from('carteira_info').select('cliente_id, saida').or('saida.is.null,saida.gt.' + hoje);
             const naCarteira = new Set((cart || []).filter(c => !c.saida || c.saida > hoje).map(c => String(c.cliente_id)));
-            const v = resumoDaVirada([...porEmpresa].filter(([k]) => naCarteira.has(k)).map(([k, grupos]) => ({ id: k, grupos, doDominio: true, plano: (pls || []).find(pl => String(pl.cliente_id) === k) || null })), hoje);
+            const v = resumoDaVirada([...porEmpresa].filter(([k]) => naCarteira.has(k)).map(([k, grupos]) => ({ id: k, grupos, doDominio: true, plano: (pls || []).find(pl => String(pl.cliente_id) === k) || null, esocial: esocialDe.get(k) || null })), hoje);
             if (v) {
               if (eC || !v.empresas) { setBadge('dp-jornada.html', '—'); return; }
               setBadge('dp-jornada.html', v.acima.empresas ? v.acima.empresas + ' acima de ' + v.regra.horas + ' h' : v.jornada.empresas ? v.jornada.empresas + ' com a jornada de antes' : v.enviadas < v.empresas && hoje <= ESOCIAL.ate ? 'falta o ' + ESOCIAL.evento : 'Em dia');
