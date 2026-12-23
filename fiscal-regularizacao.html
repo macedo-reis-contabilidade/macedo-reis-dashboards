@@ -140,6 +140,8 @@
     #rpTexto { margin-top:12px; }
     #rpTexto[hidden], #rpCopiar[hidden], #rpPapel[hidden], #rpCaso[hidden] { display:none; }
     @media (max-width:560px) {
+      /* os números de cima em duas colunas: um por linha, eles tomavam a primeira tela */
+      .rg-resumo { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:14px 16px; }
       .rp-total { text-align:left; }
       /* os quatro botões em duas colunas: em três linhas, o rodapé comia a lista */
       #ovRelatorio .rg-acoes { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
@@ -479,7 +481,7 @@
       const kpi = (v, l, alerta) => '<div class="rg-kpi' + (alerta ? ' alerta' : '') + '"><span class="n">' + escapeHtml(v) + '</span><span class="l">' + escapeHtml(l) + '</span></div>';
       $('rgResumo').innerHTML = n ? kpi(n.empresas, n.empresas === 1 ? 'empresa sem caso' : 'empresas sem caso')
         + (n.comValor ? kpi(brl(n.emAberto), 'em aberto na Receita' + (n.comValor < n.empresas ? ', em ' + n.comValor + ' delas' : '')) : '') + kpi(n.urgentes, 'com aviso urgente do vigia', n.urgentes > 0)
-        + kpi(n.comDas, 'com DAS em aberto') + (n.ate ? kpi(fmtData(n.ate), 'relatório mais recente') : '') : '';
+        + kpi(n.comDas, 'com DAS em aberto') + (n.comInss ? kpi(n.comInss, 'com INSS dos funcionários', true) : '') + (n.ate ? kpi(fmtData(n.ate), 'relatório mais recente') : '') : '';
       $('rgListaReceita').innerHTML = vis.map(x => rec.linhaSemCaso(x, rotuloDoStatus)).join('');
       $('rgTabReceita').hidden = !vis.length;
       const vazio = $('rgVazio');

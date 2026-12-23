@@ -191,7 +191,9 @@ def main():
         print('7. Com o caso em andamento')
         p = abrir(); soltar(p, SIMPLES)
         ok('caso em andamento: Apresentado' in T(p, '#rpCadastro') and T(p, '#rpCaso') == 'Pôr no caso em andamento', f'a janela diz do caso, e o botão muda ({T(p, "#rpCadastro")!r})')
-        ok('LINHA NOVA QUE A LEITURA NAO CONHECE' in T(p, '.rp-falta'), 'a linha que a leitura não reconheceu é dita')
+        faltas = [x.replace('\xa0', ' ') for x in p.locator('.rp-falta').all_inner_texts()]
+        ok(len(faltas) == 2 and faltas[0].startswith('R$ 377,00 do que está em aberto é INSS descontado do salário dos funcionários (') and '05/2025' in faltas[0] and '13º' in faltas[0], f'o INSS descontado dos funcionários vem dito, com o do 13º ({faltas[:1]})')
+        ok('LINHA NOVA QUE A LEITURA NAO CONHECE' in faltas[-1], 'a linha que a leitura não reconheceu é dita')
         foto(p, 'simples')
         p.click('#rpCaso'); p.wait_for_selector('#ovFicha.on')
         f = lambda: p.evaluate("() => [...document.querySelectorAll('#fiDebitos tr')].map(tr => [tr.querySelector('.d-desc').value, tr.querySelector('.d-valor').value])")

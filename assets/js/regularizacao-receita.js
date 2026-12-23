@@ -17,7 +17,7 @@ import { linkDoRelatorio, fraseDoValor, itensSemValor } from './receita-ficha.js
 import { carregarDas, mesesAbertos, mesesPorAno, resumoDoDas } from './das-aberto.js';   // o DAS em aberto, uma regra só no banco (22/12/2026)
 import { somaDias, diasEntre } from './rescisao-datas.js';
 import { semAcento } from './contabil-controle.js';
-import { juntar, linhasDoCaso as linhasDoRelatorio, reais, somar } from './situacao-pdf.js';
+import { juntar, linhasDoCaso as linhasDoRelatorio, periodosCurtos, reais, somar } from './situacao-pdf.js';
 
 const RE_MES = /^\d{4}-(0[1-9]|1[0-2])$/;
 const dia10 = v => (/^\d{4}-\d{2}-\d{2}/.test(String(v || '')) ? String(v).slice(0, 10) : null);
@@ -75,13 +75,26 @@ const PESO = new Map(POR_PESO.map((f, i) => [f.chave, i]));
 // ---------------------------------------------------------------------
 // A situação de cada empresa e a lista das sem caso
 // ---------------------------------------------------------------------
+/** O INSS descontado do salário dos funcionários e ainda em aberto (o código 1082 do relatório): { valor, periodos }, ou
+ *  null (23/12/2026). Pesa diferente dos outros débitos: descontar e não recolher é crime (Código Penal, art. 168-A, § 1º,
+ *  I), e declarar e pagar tudo antes da ação fiscal extingue a punição (§ 2º). Por isso aparece à parte do total. O do
+ *  pró-labore (1099) segue só no total: ali quem teve o desconto é o próprio sócio. */
+export function descontadoDosFuncionarios(debitos) {
+  const dele = (Array.isArray(debitos) ? debitos : []).filter(d => d && String(d.codigo || '').slice(0, 4) === '1082' && Number(d.valor) > 0);
+  return dele.length ? { valor: somar(dele.map(d => Number(d.valor))), periodos: periodosCurtos(dele.map(d => d.pa).filter(Boolean)) } : null;
+}
+const PRIMEIRO_A_ACERTAR = 'É o primeiro a acertar: descontar do salário e não pagar é crime (Código Penal, art. 168-A).';
+/** A frase inteira, pra janela que mostra débito por débito; '' sem nenhum. */
+export const fraseDoDescontado = d => (d ? reais(d.valor) + ' do que está em aberto ' + 'é INSS descontado do salário dos funcionários' + (d.periodos ? ' (' + d.periodos + ')' : '') + '. ' + PRIMEIRO_A_ACERTAR : '');
+
 // O valor, do relatório mais novo que a debitos-receita leu (receita_debitos): { em, emAberto, vencidos, parcelas, aVencer,
-// semValor, sobras, inteiro, antigo }. `antigo`: já há um PDF mais novo, ainda não lido. Sem leitura, null (nunca zero)
+// semValor, sobras, inteiro, antigo, descontado }. `antigo`: já há um PDF mais novo, ainda não lido; `descontado`: o INSS dos
+// funcionários que está dentro do em aberto. Sem leitura, null (nunca zero)
 export function valorDaEmpresa(debitos, pdfEm = null) {
   const l = (debitos || []).filter(d => d && d.situacao === 'ok' && d.em_aberto != null && dia10(d.relatorio_em)).sort((a, b) => String(b.relatorio_em).localeCompare(String(a.relatorio_em)))[0];
   if (!l) return null;
   const em = dia10(l.relatorio_em), n = v => (v == null ? 0 : Number(v));
-  return { em, emAberto: n(l.em_aberto), vencidos: n(l.vencidos), parcelas: n(l.parcelas), aVencer: n(l.a_vencer), semValor: n(l.sem_valor), sobras: n(l.sobras), inteiro: l.inteiro !== false, antigo: !!pdfEm && pdfEm > em };
+  return { em, emAberto: n(l.em_aberto), vencidos: n(l.vencidos), parcelas: n(l.parcelas), aVencer: n(l.a_vencer), semValor: n(l.sem_valor), sobras: n(l.sobras), inteiro: l.inteiro !== false, antigo: !!pdfEm && pdfEm > em, descontado: descontadoDosFuncionarios(l.debitos) };
 }
 
 /** O que a Receita mostra de uma empresa. `lida`: a ponte já leu o relatório dela (a não lida nunca é "sem pendência").
@@ -125,19 +138,20 @@ export function semCasoAberto(situacoes, casos) {
       || (b.familias.length - a.familias.length) || String(a.empresa.nome).localeCompare(String(b.empresa.nome), 'pt-BR'));
 }
 
-/** Os números de cima da lista: quantas, quanto devem (e de quantas se sabe), as urgentes, as com DAS em aberto e de quando
- *  a quando são os relatórios. */
+/** Os números de cima da lista: quantas, quanto devem (e de quantas se sabe), as urgentes, as com DAS em aberto, as com INSS
+ *  descontado dos funcionários em aberto e de quando a quando são os relatórios. */
 export function numerosDaLista(lista) {
   const dias = lista.map(s => s.em).filter(Boolean).sort();
   const comValor = lista.filter(s => s.valor);
-  return { empresas: lista.length, comValor: comValor.length, emAberto: somar(comValor.map(s => s.valor.emAberto)), urgentes: lista.filter(s => s.urgente).length, comDas: lista.filter(s => s.das.length).length, de: dias[0] || null, ate: dias[dias.length - 1] || null };
+  return { empresas: lista.length, comValor: comValor.length, emAberto: somar(comValor.map(s => s.valor.emAberto)), urgentes: lista.filter(s => s.urgente).length, comDas: lista.filter(s => s.das.length).length, comInss: comValor.filter(s => s.valor.descontado).length, de: dias[0] || null, ate: dias[dias.length - 1] || null };
 }
 
-/** A busca da lista: o nome, o fantasia, o CNPJ e o que a Receita mostra ("dívida ativa"), sem acento, todas as palavras. */
+/** A busca da lista: o nome, o fantasia, o CNPJ e o que a Receita mostra ("dívida ativa", "inss dos funcionários"), sem acento,
+ *  todas as palavras. */
 export function acharNaLista(lista, busca) {
   const palavras = semAcento(texto(busca)).split(' ').filter(Boolean);
   if (!palavras.length) return lista;
-  return lista.filter(s => { const alvo = (s.empresa.busca || semAcento(s.empresa.nome)) + ' ' + semAcento(resumoDasPendencias(s) + (s.das.length ? ' das' : '')); return palavras.every(p => alvo.includes(p)); });
+  return lista.filter(s => { const alvo = (s.empresa.busca || semAcento(s.empresa.nome)) + ' ' + semAcento(resumoDasPendencias(s) + (s.das.length ? ' das' : '') + (s.valor && s.valor.descontado ? ' inss dos funcionários' : '')); return palavras.every(p => alvo.includes(p)); });
 }
 
 // ---------------------------------------------------------------------
@@ -184,6 +198,12 @@ const linkDoPdf = (s, rotulo, empresa) => (s.pdf ? '<a class="rg-link" href="' +
 const oQueDiz = s => s.pendencias.map(p => p.orgao + ', ' + partesDoTitulo(p.titulo).titulo + partesDoTitulo(p.titulo).sistema).join(' · ');
 const doDas = s => resumoDoDas(s.dasAberto);
 
+// o INSS dos funcionários em aberto, na linha da empresa e na do caso
+function chipDoDescontado(s) {
+  const d = s.valor && s.valor.descontado;
+  return d ? chip('u', 'INSS dos funcionários: ' + reais(d.valor), 'Descontado do salário e em aberto na Receita em ' + dataBR(s.valor.em) + (d.periodos ? ', de ' + d.periodos : '') + ', com multa e juros. ' + PRIMEIRO_A_ACERTAR) : '';
+}
+
 const TITULO_SEM_VALOR = 'O relatório não diz o valor do processo fiscal nem o da inscrição na dívida ativa';
 // quanto está em aberto: o botão que abre os débitos, um por um. Sem a leitura do PDF, o traço (nunca zero)
 function celulaDoValor(s) {
@@ -207,6 +227,7 @@ export function chipsDaReceita(s) {
   const out = [], v = s.valor, segue = s.avisos.find(a => a && a.regra === 'receita_caso_aberto');
   if (v && v.emAberto && s.empresa && s.empresa.id) out.push('<button type="button" class="rg-valor rg-no-caso" data-ver-debitos="' + esc(s.empresa.id) + '" title="' + esc('Em aberto na Receita Federal em ' + dataBR(v.em) + ', com multa e juros: ver débito por débito') + '">' + esc(reais(v.emAberto)) + '</button>');
   if (segue) out.push(chip('u', 'o do caso segue em aberto', segue.titulo));
+  if (v && v.descontado) out.push(chipDoDescontado(s));
   if (s.pendencias.length) out.push(chip('p', plural(s.pendencias.length, 'pendência', 'pendências'), 'Relatório de situação fiscal de ' + dia + velho + ': ' + oQueDiz(s)));
   if (s.das.length) out.push(chip('p', 'DAS: ' + plural(s.das.length, 'mês', 'meses'), doDas(s)));
   if (!out.length) out.push(s.velho || s.naoLido ? chip('n', 'relatório a conferir', 'Sem pendências no relatório de ' + dia + velho + (s.naoLido ? '; o PDF mais novo a ponte não conseguiu ler' : ''))
@@ -226,7 +247,7 @@ export function linhaSemCaso(s, rotuloDaSituacao = () => '') {
     + '<td><a class="rg-emp" href="clientes/editar.html?id=' + encodeURIComponent(e.id) + '" title="Abrir a ficha da empresa">' + esc(e.nome) + '</a>'
     + (e.regime ? '<small class="rg-dia">' + esc(e.regime) + '</small>' : '')
     + (s.antes ? '<br><button type="button" class="rg-antes" data-ver-caso="' + esc(s.antes.id) + '">' + esc('já teve caso: ' + rotuloDaSituacao(s.antes.status) + (s.antes.campanha ? ' (' + s.antes.campanha + ')' : '')) + '</button>' : '') + '</td>'
-    + '<td>' + (s.urgente ? chip('u', 'urgente', porque) : '') + (s.pendencias.length ? '<span title="' + esc(oQueDiz(s)) + '">' + esc(maiuscula(resumoDasPendencias(s))) + '</span>' : s.lida ? 'Sem pendências no relatório' : '—')
+    + '<td>' + (s.urgente ? chip('u', 'urgente', porque) : '') + chipDoDescontado(s) + (s.pendencias.length ? '<span title="' + esc(oQueDiz(s)) + '">' + esc(maiuscula(resumoDasPendencias(s))) + '</span>' : s.lida ? 'Sem pendências no relatório' : '—')
     + (notas.length ? '<small class="rg-nota-linha">' + esc(maiuscula(notas.join('; '))) + '</small>' : '') + '</td>'
     + celulaDoValor(s)
     + (s.das.length ? '<td data-rotulo="DAS em aberto"><span class="rg-das" title="' + esc(doDas(s)) + '">' + esc(plural(s.das.length, 'mês', 'meses')) + '</span><small class="rg-nota-linha">'
@@ -245,6 +266,7 @@ export function faixaDaFicha(s, semLinhas = false) {
   const partes = [];
   if (s.lida) partes.push(s.pendencias.length ? plural(s.pendencias.length, 'pendência', 'pendências') + ' (' + oQueDiz(s) + ')' : 'sem pendências');
   if (s.valor) partes.push(fraseDoValor(s.valor));
+  if (s.valor && s.valor.descontado) partes.push('Dentro disso, ' + reais(s.valor.descontado.valor) + ' de INSS descontado dos funcionários');
   if (s.das.length) partes.push(doDas(s));
   const onde = s.empresa && s.empresa.id ? '<a class="rg-link" href="integracao-receita.html?empresa=' + encodeURIComponent(s.empresa.id) + '">Ver em Integrações › Receita</a>' : '';
   return '<div class="rg-rec-txt"><b>' + esc('Na Receita' + (s.em ? ', pelo relatório de ' + dataBR(s.em) : '') + ':') + '</b> ' + esc(partes.join('. ')) + '.'
@@ -268,7 +290,8 @@ export function escolhaDasLinhas(s) {
 // ---------------------------------------------------------------------
 const REGRAS_DO_VIGIA = ['receita_pendencia', 'receita_pendencia_dp', 'receita_das_nao_pago', 'receita_caso_aberto'];
 const DIAS_DOS_VALORES = 100;   // os últimos três relatórios: o mais novo é o que vale
-const COLS_DEBITOS = 'cliente_id, relatorio_em, situacao, em_aberto, vencidos, parcelas, a_vencer, sem_valor, sobras, inteiro';
+// os totais e, da leitura, só a lista dos débitos (é dela que sai o INSS dos funcionários): a leitura inteira vem na hora de abrir
+const COLS_DEBITOS = 'cliente_id, relatorio_em, situacao, em_aberto, vencidos, parcelas, a_vencer, sem_valor, sobras, inteiro, debitos:dados->debitos';
 const COLS_RECEITA = 'cliente_id, pendencias, situacao_fiscal_em, situacao_fiscal_pdf_em, situacao_fiscal_pdf_url';
 
 /** O que a Receita mostra das empresas de hoje da carteira e das dos casos (`extras`, os ids das que já saíram dela):

@@ -286,7 +286,9 @@ def main():
         lida.close()
         L['escrito'] = L['escrito'].replace('\xa0', ' ')
         V = lambda id, em, valor, sem, dados=None, **mais: {'cliente_id': id, 'relatorio_em': em, 'situacao': 'ok', 'em_aberto': valor, 'vencidos': valor, 'parcelas': 0, 'a_vencer': 0, 'sem_valor': sem, 'sobras': 0, 'inteiro': True, 'dados': dados, **mais}
-        DEB = [V('e1', '2026-12-07', L['total'], L['semValor'], L['dados']), V('e1', '2026-11-03', 1, 0, L['dados']), V('e2', '2026-12-07', 0, 2, L['dados']), V('e4', '2026-10-05', 999.5, 0, L['dados']),
+        # a OFICINA tem dentro do em aberto o INSS descontado dos funcionários (o 1082), em dois meses, e o do pró-labore (o 1099), que não conta
+        SEGUR = [{'sigla': 'CP-SEGUR.', 'codigo': c, 'pa': {'t': 'mes', 'k': k}, 'original': v, 'saldo': v, 'multa': 0, 'juros': 0, 'valor': v, 'vencimento': '2026-09-20', 'situacao': 'DEVEDOR'} for c, k, v in (('1082-01', '2026-07', 210.4), ('1082-01', '2026-08', 189.1), ('1099-01', '2026-08', 77.0))]
+        DEB = [V('e1', '2026-12-07', L['total'], L['semValor'], L['dados']), V('e1', '2026-11-03', 1, 0, L['dados']), V('e2', '2026-12-07', 0, 2, L['dados']), V('e4', '2026-10-05', 999.5, 0, {**L['dados'], 'debitos': L['dados']['debitos'] + SEGUR}, debitos=SEGUR),
                V('e5', '2026-12-07', 0, 0, L['dados']), V('e7', '2026-12-07', L['total'], L['semValor'], L['dados']), {**V('e3', '2026-12-07', None, None), 'situacao': 'erro'}]
         COM = f"window.__debitos = {json.dumps(DEB, ensure_ascii=False)};"
         p = abrir(antes=COM); p.click('#rgFunil [data-f="receita"]')
@@ -298,6 +300,15 @@ def main():
         soma = p.evaluate("v => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })", L['total'] + 999.5).replace('\xa0', ' ')
         ok(soma in T(p, '#rgResumo') and 'em aberto na Receita, em 4 delas'.lower() in T(p, '#rgResumo').lower(), f'a soma, dizendo de quantas ({T(p, "#rgResumo")!r})')
         foto(p, 'valor-lista')
+        ok('INSS dos funcionários: R$ 399,50' in por['OFICINA'][1] and sum('INSS dos funcionários' in x[1] for x in l) == 1, f'o INSS descontado dos funcionários aparece à parte, só na empresa que o tem ({por["OFICINA"][1]!r})')
+        t = p.get_attribute('#rgListaReceita tr[data-emp="e4"] .rg-mini.u[title*="168-A"]', 'title') or ''
+        ok('1\ncom inss dos funcionários' in T(p, '#rgResumo').lower(), f'e o número de cima ({T(p, "#rgResumo")!r})')
+        ok('07 e 08/2026' in t and 'em 05/10/2026' in t, f'com os meses e o dia do relatório no título ({t!r})')
+        p.fill('#searchInput', 'inss funcionarios'); p.wait_for_function("() => document.querySelectorAll('#rgListaReceita tr').length === 1")
+        ok('OFICINA' in linhas(p)[0][0], 'e a busca acha por ele')
+        p.click('#rgListaReceita [data-ver-debitos="e4"]'); p.wait_for_selector('#ovRelatorio.on')
+        ok('R$ 399,50 do que está em aberto é INSS descontado do salário dos funcionários (07 e 08/2026)' in T(p, '#rpResultado').replace('\xa0', ' '), f'na janela, a frase com o valor e os meses ({T(p, ".rp-falta")!r})')
+        foto(p, 'inss-janela'); p.keyboard.press('Escape'); p.wait_for_timeout(200); p.fill('#searchInput', ''); p.wait_for_function("() => document.querySelectorAll('#rgListaReceita tr').length === 5")
         p.click('#rgListaReceita [data-ver-debitos="e1"]'); p.wait_for_selector('#ovRelatorio.on')
         ok(T(p, '#rpTitulo') == 'O que está em aberto na Receita' and T(p, '.rp-total b') == L['escrito'] and 'de 07/12/2026, lido pelo sistema' in T(p, '#rpLista') and p.locator('#rpResultado .rp-linha').count() == len(L['linhas']),
            f'o clique no valor abre débito por débito, sem soltar PDF ({T(p, ".rp-total")!r}, {T(p, "#rpLista")!r})')

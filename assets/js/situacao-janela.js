@@ -10,6 +10,7 @@
 // =====================================================================
 import { brDe, documentoEscrito, juntar, lerCadin, lerSituacao, linhasDoCaso, linhasDoPdf, qualRelatorio, reais, somar, tambemNoRelatorio, textoDoResumo } from './situacao-pdf.js';
 import { htmlDoRelatorio } from './situacao-relatorio.js';
+import { descontadoDosFuncionarios, fraseDoDescontado } from './regularizacao-receita.js';
 import { semRejeitar } from './leitura-falha.js';
 
 const $ = id => document.getElementById(id);
@@ -88,7 +89,7 @@ function desenhar() {
   }
   const quando = [j.temSituacao && 'Situação fiscal de ' + brDe(j.emitido) + (j.hora ? ', ' + j.hora : ''), j.temCadin && 'Cadin de ' + brDe(j.cadinDe)].filter(Boolean).join(' · '), tambem = tambemNoRelatorio(j);
   if (j.incluidoEm) tambem.unshift('Inscrita no Cadin desde ' + brDe(j.incluidoEm) + '.');
-  const falta = [];
+  const falta = [fraseDoDescontado(descontadoDosFuncionarios(j.debitos))].filter(Boolean);
   if (!j.inteiro) falta.push('O fim do relatório não apareceu na leitura: o PDF pode estar cortado.');
   if (j.sobras.length) falta.push((j.sobras.length === 1 ? 'Uma linha do relatório não foi reconhecida' : j.sobras.length + ' linhas do relatório não foram reconhecidas') + ' e está fora daqui. Confira no PDF: ' + j.sobras.slice(0, 6).join(' | ') + (j.sobras.length > 6 ? ' | e mais ' + (j.sobras.length - 6) : ''));
   alvo.innerHTML = '<div class="rp-cab"><div class="rp-quem"><strong>' + esc(j.nome) + '</strong><span>' + esc(doc) + '</span><span id="rpCadastro"></span><span>' + esc(quando) + '</span></div>'

@@ -1,7 +1,7 @@
 // As pendências da Receita nas Regularizações (assets/js/regularizacao-receita.js, 22/12/2026): node tests/regularizacao-receita.test.mjs
 import { CASO_ABERTO, partesDoTitulo, familiaDe, situacaoDaEmpresa, resumoDasPendencias, casoDaEmpresa, semCasoAberto,
   numerosDaLista, acharNaLista, linhasDoCaso, linhasMarcadas, linhasComValor, valorDaEmpresa, chipsDaReceita, linhaSemCaso, faixaDaFicha, escolhaDasLinhas,
-  carregarSituacoes, carregarDebitos } from '../assets/js/regularizacao-receita.js';
+  descontadoDosFuncionarios, fraseDoDescontado, carregarSituacoes, carregarDebitos } from '../assets/js/regularizacao-receita.js';
 import { fraseDoValor } from '../assets/js/receita-ficha.js';
 import { lerDas } from '../assets/js/das-aberto.js';
 import { lerSituacao } from '../assets/js/situacao-pdf.js';
@@ -117,6 +117,21 @@ const LIDO = (mais = {}) => ({ cliente_id: 'x', relatorio_em: '2026-12-08', situ
   chk('a frase da ficha', fraseDoValor(v) === 'R$ 1.500,50 em aberto na Receita Federal, com multa e juros, e 2 itens sem valor' && fraseDoValor(null) === '' && fraseDoValor({ emAberto: 0, semValor: 0 }) === 'nada vencido com valor', fraseDoValor(v));
   const f = faixaDaFicha(sit('a', 'A', REC([SIEF]), { debitos: [LIDO()] })); chk('na ficha do caso, o valor e o botão que abre os débitos', f.includes('R$ 1.500,50 em aberto') && f.includes('data-ver-debitos="a"') && !faixaDaFicha(sit('a', 'A', REC([SIEF]))).includes('data-ver-debitos'));
 }
+{   // o INSS dos funcionários, à parte do total (23/12/2026)
+  const D = (codigo, k, valor, sigla = 'CP-SEGUR.') => ({ sigla, codigo, pa: { t: 'mes', k }, valor });
+  const DESC = [D('1082-01', '2026-06', 100.1), D('1082-01', '2026-07', 200.2), D('1099-01', '2026-06', 50), D('1138-01', '2026-06', 70, 'CP-PATRONAL'), D('1082-01', '2026-08', 0)];
+  const d = descontadoDosFuncionarios(DESC);
+  chk('só o descontado dos funcionários entra: nem o do pró-labore, nem a parte da empresa', d.valor === 300.3 && d.periodos === '06 e 07/2026', d);
+  chk('sem nenhum, ou sem a lista: null', descontadoDosFuncionarios(DESC.slice(2)) === null && descontadoDosFuncionarios([]) === null && descontadoDosFuncionarios(undefined) === null && descontadoDosFuncionarios(null) === null && valorDaEmpresa([LIDO()]).descontado === null);
+  const com = sit('a', 'A', REC([SIEF]), { debitos: [LIDO({ debitos: DESC })] }), limpo = h => h.replace(/\u00a0/g, ' ');
+  const linha = limpo(linhaSemCaso(com)), caso = limpo(chipsDaReceita(com)), ficha = limpo(faixaDaFicha(com));
+  chk('na lista e na linha do caso, com os meses e o porquê no título', [linha, caso].every(h => h.includes('>INSS dos funcionários: R$ 300,30</span>') && h.includes('de 06 e 07/2026') && h.includes('art. 168-A')), linha);
+  chk('na ficha, dentro do em aberto', ficha.includes('Dentro disso, R$ 300,30 de INSS descontado dos funcionários.'), ficha);
+  chk('e o número de cima conta quantas têm', numerosDaLista([com, sit('b', 'B', REC([SIEF]), { debitos: [LIDO()] }), sit('c', 'C', REC([SIEF]))]).comInss === 1 && numerosDaLista([]).comInss === 0);
+  chk('sem ele, nada muda', !/funcion/.test(linhaSemCaso(sit('a', 'A', REC([SIEF]), { debitos: [LIDO({ debitos: DESC.slice(2) })] })) + chipsDaReceita(sit('a', 'A', REC([SIEF]), { debitos: [LIDO()] })) + faixaDaFicha(sit('a', 'A', REC([SIEF]), { debitos: [LIDO()] }))));
+  chk('a busca acha por ele', acharNaLista([com, sit('b', 'B', REC([SIEF]), { debitos: [LIDO()] })], 'inss funcionarios').map(s => s.empresa.id).join() === 'a');
+  chk('a frase da janela', limpo(fraseDoDescontado(d)).startsWith('R$ 300,30 do que está em aberto é INSS descontado do salário dos funcionários (06 e 07/2026). É o primeiro a acertar') && fraseDoDescontado(null) === '', fraseDoDescontado(d));
+}
 {
   const F = JSON.parse(readFileSync(new URL('./fixtures/receita-pdf/relatorios.json', import.meta.url), 'utf8')), dados = lerSituacao(F.simples.flat());
   const s = sit('b', 'B', REC([SIEF], { situacao_fiscal_em: '2026-12-15' }), { dasAberto: DAS('2026-03', '2026-10', '2026-11') });
@@ -192,7 +207,7 @@ console.log('A leitura:');
   chk('o DAS, os avisos só das regras da Receita e o urgente', por.get('a').das.join() === '2026-09' && por.get('a').avisos.length === 1 && por.get('a').urgente, por.get('a'));
   chk('o DAS vem da função do banco, numa leitura só, e o valor de cada mês junto', JSON.stringify(funcoes) === '[["das_em_aberto",{"p_cliente":null}]]' && por.get('a').dasAberto.valor === 100 && por.get('b').das.length === 0, funcoes);
   chk('o valor do relatório mais novo; o de quase um ano atrás não conta', por.get('a').valor.emAberto === 1500.5 && por.get('c').valor === null && por.get('b').valor === null);
-  chk('nenhuma leitura pede tudo, e a lista não traz a leitura inteira de cada relatório', pedidos.length === 4 && pedidos.every(([, c]) => c && !c.includes('*') && !/\bdados\b/.test(c)), pedidos);
+  chk('nenhuma leitura pede tudo, e a lista traz de cada relatório os totais e os débitos, não a leitura inteira', pedidos.length === 4 && pedidos.every(([, c]) => c && !c.includes('*') && !/\bdados\b(?!->debitos$)/.test(c)), pedidos);
   const um = await carregarDebitos(banco(), 'a'); chk('a leitura inteira, de uma empresa por vez: a mais nova', um.em === '2026-12-08' && um.dados.nome === 'novo' && (await carregarDebitos(banco(), 'z')) === null, um);
   let caiu = null; try { await carregarDebitos(banco('receita_debitos'), 'a'); } catch (e) { caiu = e; } chk('e a que falha rejeita', !!caiu);
   for (const t of ['carteira_info', 'receita_empresas', 'das_em_aberto', 'vigia_achados', 'receita_debitos']) {
