@@ -693,5 +693,32 @@ console.log('=== qual comparativo: as fases de cada caminho (11/11/2026) ===');
   ok('a receita que ficou no nível: sem "0% acima"', /a receita ficou no nível da de out\/25 a dez\/25\./.test(missao(g0, 'crescimento').texto), missao(g0, 'crescimento').texto);
 }
 
+console.log('=== o ICMS pelas notas de compra e o lucro de poucos meses (22/12/2026) ===');
+{
+  // a loja do Simples com o ICMS medido nas notas de compra: R$ 600.000 de receita (25% com ICMS-ST), a venda dos mesmos
+  // produtos a 7,5% e, com metade do isento a 17%, 12,25%
+  const E = comPadroes({ regimeAtual: 'simples', atividades: [{ tipo: 'comercio', receita: 600000, pctST: 25, aliqIcms: 7.5 }], compras: 480000, aliqCreditoIcms: 6, pctImpostoEmbutido: 10 });
+  const org = { 'atividades.0.receita': { fonte: 'ponte', ate: '2026-11' }, 'atividades.0.pctST': { fonte: 'ponte' }, 'atividades.0.aliqIcms': { fonte: 'ponte', compras: true, icms: true, alternativa: 12.25 }, compras: { fonte: 'ponte' }, aliqCreditoIcms: { fonte: 'ponte', compras: true, icms: true } };
+  const T = premissasParaTestar(E, org), tv = T.find(t => t.campo === 'atividades.0.aliqIcms');
+  const r = rodar(E, org, { hoje: '2026-12-22' });
+  const fontes = r.fases.flatMap(f => f.fontes || []), fc = fontes.find(x => x.id === 'credito'), fi = fontes.find(x => x.id === 'icms');
+  ok('"O que usar": as notas de compra, de onde elas vêm e o relatório que confere', fc.situacao === 'veio das notas de compra' && fi.situacao === 'veio das notas de compra' && fi.estado === 'tem' && fi.auto === AUTOMATICO.compras && fc.auto === AUTOMATICO.compras && /o Acompanhamento de Saídas/.test(fi.onde)
+    && /as que a ponte do Domínio traz todo dia e as importadas/.test(AUTOMATICO.compras) && /com 2 meses ou mais delas no sistema/.test(AUTOMATICO.icms), [fc, fi]);
+  ok('a premissa testada leva a marca das compras; a do crédito medido sai', tv && tv.pelasCompras && tv.valores.join() === '12.25' && !T.some(t => t.campo === 'aliqCreditoIcms'), T.map(t => t.campo));
+  // a missão, com o resultado do teste montado: de onde veio, o que muda e o que conferir
+  const m = missao(roteiroDoEstudo({ entrada: E, origens: org, comparacao: comparar(E), hoje: '2026-12-22', testes: [{ ...tv, muda: true, melhorBase: 'presumido', variantes: [{ valor: 12.25, melhor: 'simples' }] }] }), 'premissa:atividades.0.aliqIcms');
+  ok('a missão não diz "está no padrão": diz as notas de compra, metade do isento a 17% e o que conferir', m.peso === 'decide' && m.conferirRotulo === 'Conferido com as vendas' && m.efeito === 'veio das notas de compra e, se a venda tiver outro tratamento, o mais barato muda'
+    && /^Veio das notas de compra \(7,5%\), supondo que a venda tem o mesmo tratamento do ICMS\. Se metade do que lá é isento ou tem a base reduzida pagar 17% na venda, ele fica em 12,25% e o mais barato passa a ser o Simples Nacional\. Confira com as vendas/.test(m.texto), m.texto);
+  const mp = missao(roteiroDoEstudo({ entrada: comPadroes({ ...E, atividades: [{ tipo: 'comercio', receita: 600000, pctST: 25 }] }), origens: { 'atividades.0.receita': { fonte: 'ponte' } }, comparacao: comparar(E), hoje: '2026-12-22',
+    testes: [{ campo: 'atividades.0.aliqIcms', rotulo: 'o ICMS das vendas', unidade: '%', muda: true, melhorBase: 'presumido', variantes: [{ valor: 12, melhor: 'real' }] }] }), 'premissa:atividades.0.aliqIcms');
+  ok('a do padrão segue como era', /^Está no padrão \(17%\)\. Com 12%, o mais barato passa a ser o Lucro Real\.$/.test(mp.texto) && mp.conferirRotulo === 'Está certo', mp.texto);
+
+  // o lucro de 2 dos 12 meses: a oferta diz que é pouco; com 3, não
+  const serie = Array.from({ length: 12 }, (_, i) => ({ competencia: new Date(Date.UTC(2025, 11 + i, 1)).toISOString().slice(0, 7), total: 50000 }));
+  const res = new Map(serie.map(s => [s.competencia, { competencia: s.competencia, lancamentos: 5, resultado: -9000, ircs: 0, financeiras: 0 }]));
+  const of = ate => ponteDoLucro({ entrada: E, origens: org, serie, contabil: { faz: true, feitaAte: ate }, resultadoPonte: res }).oferta;
+  ok('a oferta do lucro: com 2 meses, poucos; com 3, não', of('2026-01').meses === 2 && of('2026-01').poucos === true && of('2026-02').meses === 3 && of('2026-02').poucos === false && of('2026-01').motivo === 'usar', [of('2026-01'), of('2026-02')]);
+}
+
 console.log('\n' + (total - falhas) + ' de ' + total + ' conferências ok' + (falhas ? ' — ' + falhas + ' FALHA(S)' : ''));
 process.exit(falhas ? 1 : 0);

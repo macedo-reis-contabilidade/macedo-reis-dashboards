@@ -195,7 +195,7 @@ function blocoNumeros(estudo, conta = null) {
   if (P && P.lido) {
     const of = P.oferta;
     if (of) out.push('- O Domínio, pela ponte, hoje: o resultado da contabilidade de ' + mm(of.de) + ' a ' + mm(of.ate) + ' é ' + lop(of.lucro) + ' (antes do IRPJ e da CSLL, sem o zeramento)'
-      + (of.motivo === 'usar' ? ' — o estudo está sem o lucro: na tela, a missão do lucro tem o botão "' + of.rotulo + '"'
+      + (of.motivo === 'usar' ? ' — o estudo está sem o lucro: ' + (of.poucos ? 'são só ' + of.meses + (of.meses === 1 ? ' mês' : ' meses') + ', pouco pra valer pelo ano, e por isso ele não entra sozinho; ' : '') + 'na tela, a missão do lucro tem o botão "' + of.rotulo + '"'
         : of.motivo === 'andou' ? ' — a contabilidade andou além da DRE do estudo: na tela, "' + of.rotulo + '"'
         : of.motivo === 'mudou' ? ' — O LUCRO DO ESTUDO VEIO DA PONTE E O DOMÍNIO JÁ MOSTRA OUTRO NÚMERO no mesmo período (entrou lançamento depois): na tela, "' + of.rotulo + '", e a missão do lucro reabriu'
         : ' — diferente do lucro digitado no estudo: na tela, "' + of.rotulo + '" troca pelo dele') + '.');
@@ -228,6 +228,8 @@ function blocoNumeros(estudo, conta = null) {
   if (Number(m.cheia) !== 100) out.push('- Vendas na Reforma (2027): cheia ' + pct(m.cheia, 1) + '% · −60% ' + pct(m.red60, 1) + '% · −40% ' + pct(m.red40, 1) + '% · −30% ' + pct(m.red30, 1) + '% · zero ' + pct(m.zero, 1) + '% [' + origemDe(o, 'mix') + ']');
   if (e.pctImpostoEmbutido != null) out.push('- Imposto embutido nas compras: ' + pct(e.pctImpostoEmbutido, 1) + '% [' + origemDe(o, 'pctImpostoEmbutido') + ']');
   if (e.pctComprasComCredito != null) out.push('- Compras com crédito cheio de CBS/IBS (pelo NCM): ' + pct(e.pctComprasComCredito, 1) + '% [' + origemDe(o, 'pctComprasComCredito') + ']');
+  // a opção por fora do Simples (a Reforma): registrada no portal pelo caso da campanha, ou marcada na tela
+  if (comSimples && (e.porFora || o.porFora)) out.push('- CBS e IBS do Simples de 2027 em diante: ' + (e.porFora ? 'POR FORA do DAS, pelo regime regular (a opção vale por semestre; a conta supõe o ano inteiro)' : 'dentro do DAS') + ' [' + origemDe(o, 'porFora') + ']');
   if (e.semLc224) out.push('- Com liminar contra o aumento do Presumido (LC 224/2025): fora da conta');
   return out;
 }

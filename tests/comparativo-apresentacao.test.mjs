@@ -241,6 +241,16 @@ console.log('=== o tom das imagens: formal, sem "pra" nem "pro" ===');
 console.log('=== sem resultado, sem apresentação ===');
 verdade('a conta sem comparação devolve null', apresentacaoDoEstudo({ conta: { comparacao: null } }) === null && apresentacaoDoEstudo({}) === null && mensagemDaApresentacao(null) === '');
 
+console.log('=== a opção por fora do Simples (a Reforma) ===');
+{
+  // a mesma loja, com a CBS e o IBS dentro e por fora da guia
+  const base = { regimeAtual: 'simples', objetivo: 'todos', atividades: [{ tipo: 'comercio', receita: 1800000 }], compras: 1100000, folha: 120000, proLabore: 24000 };
+  const d = estudo({ ...base }, { serie: serieDe(150000) }), f = estudo({ ...base, porFora: true }, { serie: serieDe(150000) });
+  const parte = (a, g) => (a.composicao.find(x => x.id === 'simples').partes.find(p => p.grupo === g) || { valor: 0 }).valor;
+  verdade('por fora: a guia sai menor e a CBS e o IBS vão pra "sobre as vendas"; a nota diz, no tom formal', /No Simples Nacional, a conta considera a CBS e o IBS recolhidos por fora da guia, a opção da empresa\.$/.test(f.a.notaDoLucro) && !/por fora/.test(d.a.notaDoLucro || '')
+    && parte(f.a, 'vendas') > 0 && parte(d.a, 'vendas') === 0 && parte(f.a, 'das') < parte(d.a, 'das'), JSON.stringify([f.a.composicao, f.a.notaDoLucro, d.a.composicao, d.a.notaDoLucro]).slice(0, 1200));
+}
+
 console.log('=== o nome dos arquivos ===');
 {
   const a = { empresa: 'Loja <A/B>: "C*D" | E?' };

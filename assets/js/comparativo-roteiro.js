@@ -26,7 +26,7 @@
 // ============================================================
 
 import { LIMITE_SIMPLES, SUBLIMITE, ROTULO_REGIME, TIPOS, ehObjetivo, ehServico, fraseDaDecisao, rotuloDoTipo } from './comparativo-motor.js';
-import { DO_SISTEMA, periodoCurto, periodoDaDre, dreSugerida, janelaDaReceita, mesesDeAte, lucroDaPonte } from './comparativo-dados.js';
+import { DO_SISTEMA, periodoCurto, periodoDaDre, dreSugerida, janelaDaReceita, mesesDeAte, lucroDaPonte, lucroBasta } from './comparativo-dados.js';
 import { NAO_CONFERE, oQueConferiu } from './simples-vedacoes.js';
 
 // o Presumido só é opção com receita bruta de até R$ 78 milhões no ano anterior (Lei 9.718/1998, art. 13, na redação da
@@ -57,6 +57,9 @@ const nomeDoCampo = c => NOMES[c] || NOMES[String(c).split('.').pop()] || c;
 // como a missão foi cumprida, pela origem do número
 const COMO = { reforma: 'veio do caso da Reforma', dominio: 'veio do relatório do Domínio', ponte: 'veio do Domínio pela ponte', pgdas: 'veio do PGDAS da Receita', fator_r: 'veio do Fator R',
   cadastro: 'veio do cadastro', digitado: 'digitado', confirmado: 'conferido', gravado: 'do estudo gravado' };
+// como o número chegou, pela origem dele: o que saiu das notas de compra (a marca `compras`, icmsDasCompras em
+// comparativo-dados.js) diz isso, no lugar do "Domínio pela ponte" — entram também as notas importadas
+const comoVeio = org => (org && org.compras ? 'veio das notas de compra' : COMO[(org && org.fonte) || 'padrao'] || 'feito');
 
 // ---------- o crescimento que o sistema mediu ----------
 // os 3 últimos meses da série contra os 3 primeiros (de até 12): quanto a receita andou no período
@@ -138,11 +141,13 @@ export const AUTOMATICO = {
   ponte: 'Automático: a ponte do Domínio traz todo dia, até o último mês fechado.',
   dominio: 'A ponte do Domínio ainda não traz este número: pelo relatório.',
   // a versão 5 da ponte (11/11/2026): o resultado da contabilidade mês a mês e a venda pelo CST do PIS/Cofins
-  resultado: 'Automático: a ponte do Domínio traz o resultado de cada mês, e o lucro entra até onde o Controle das contabilidades dá a contabilidade como feita.',
+  resultado: 'Automático: a ponte do Domínio traz o resultado de cada mês, e o lucro entra até onde o Controle das contabilidades dá a contabilidade como feita, com 3 meses ou mais.',
   semResultado: 'A ponte do Domínio ainda não leu o resultado da contabilidade desta empresa: por enquanto, digite o lucro da DRE.',
   cst: 'A ponte do Domínio traz quando os itens das notas têm a situação tributária do PIS/Cofins (o CST) ou, sem ela, quando a apuração do PIS/Cofins do Domínio fecha sozinha (toda a venda na base, ou a alíquota zero que recolhe 10% desde abril de 2026); senão, pelo relatório.',
   // 09/12/2026: o ICMS destacado nas notas de venda e o creditado nas de compra (icmsDaPonte, em comparativo-dados.js)
-  icms: 'A ponte do Domínio traz o ICMS das notas da empresa do Presumido e do Real (o restaurante segue a regra da refeição); nas outras, pelo relatório.',
+  // 22/12/2026: na empresa que não destaca o ICMS na venda (a do Simples), o das notas de compra (icmsDasCompras)
+  icms: 'A ponte do Domínio traz o ICMS das notas da empresa do Presumido e do Real (o restaurante segue a regra da refeição); sem ele, vem das notas de compra, com 2 meses ou mais delas no sistema; senão, pelo relatório.',
+  compras: 'Automático: das notas de compra dos últimos 12 meses que o sistema tem — as que a ponte do Domínio traz todo dia e as importadas.',
   contrato: 'As pontes não trazem: está no contrato.',
   conversa: 'Nenhum sistema tem: é conversa com o cliente.'
 };
@@ -249,8 +254,8 @@ export function perguntaDaContabilidade(pergunta, ate) {
 // (lucroDaPonte até onde o Controle dá a contabilidade como feita: com o número, com o que falta, ou null), oferta (o que
 // a missão oferece: { de, ate, meses, lucro, rotulo, motivo } — 'usar': o estudo está sem o lucro; 'andou': o lucro veio
 // da ponte e a contabilidade já vai além; 'mudou': veio da ponte e o Domínio mostra outro número no mesmo período;
-// 'comparar': o lucro foi digitado e o Domínio tem outro — ou null) e reabre (o caso 'mudou': o número do estudo já não é
-// o do Domínio) }
+// 'comparar': o lucro foi digitado e o Domínio tem outro — ou null; no 'usar', poucos: são menos meses do que o lucro
+// precisa pra entrar sozinho, lucroBasta) e reabre (o caso 'mudou': o número do estudo já não é o do Domínio) }
 export function ponteDoLucro({ entrada = {}, origens = {}, serie = null, contabil = null, resultadoPonte = null, dre = null } = {}) {
   const lido = !!(resultadoPonte && (resultadoPonte.size || resultadoPonte.length));
   if (!lido) return { lido: false, hoje: null, oferta: null, reabre: false };
@@ -260,7 +265,7 @@ export function ponteDoLucro({ entrada = {}, origens = {}, serie = null, contabi
   const v = num(e.lucroContabil);
   const igual = lp => !!(lp && lp.lucro != null && dre && lp.de === dre.de && lp.ate === dre.ate && Math.abs(lp.lucro - v) < 0.005);
   let oferta = null, reabre = false;
-  if (!informado(e.lucroContabil)) { if (temHoje) oferta = { ...hoje, motivo: 'usar', rotulo: 'Usar o do Domínio' }; }
+  if (!informado(e.lucroContabil)) { if (temHoje) oferta = { ...hoje, motivo: 'usar', rotulo: 'Usar o do Domínio', poucos: !lucroBasta(hoje, serie) }; }
   else if (origens && origens.lucroContabil && origens.lucroContabil.fonte === 'ponte') {
     // o mesmo período do estudo, relido hoje: só quando a DRE começa onde a ponte começa a soma (o primeiro mês da DRE da
     // janela, janela.dre: o da receita, ou o janeiro da abertura de balanço na empresa que veio de outro escritório)
@@ -278,7 +283,7 @@ function daPonteNaMissao(P, total) {
   const per = x => 'de ' + rotuloComp(x.de) + ' a ' + rotuloComp(x.ate);
   const quantos = x => (total && x.meses < total ? ' (' + x.meses + ' dos ' + total + ' meses da receita)' : '');
   if (o) {
-    const frase = o.motivo === 'usar' ? ' O Domínio tem o resultado ' + per(o) + quantos(o) + ': ' + lucroOuPrejuizo(o.lucro) + '.'
+    const frase = o.motivo === 'usar' ? ' O Domínio tem o resultado ' + per(o) + quantos(o) + ': ' + lucroOuPrejuizo(o.lucro) + '.' + (o.poucos ? ' É pouco pra valer pelo ano: por isso ele não entrou na conta sozinho.' : '')
       : o.motivo === 'andou' ? ' Pelo Domínio, ' + per(o) + ': ' + lucroOuPrejuizo(o.lucro) + '.'
       : o.motivo === 'mudou' ? ' O Domínio mudou desde que o lucro entrou no estudo: ' + per(o) + ', hoje ele mostra ' + lucroOuPrejuizo(o.lucro) + '.'
       : ' Pelo Domínio, o resultado ' + per(o) + ' é ' + lucroOuPrejuizo(o.lucro) + '.';
@@ -404,7 +409,7 @@ export function fontesDoEstudo({ entrada = {}, origens = {}, comparacao = null, 
   const fonte = k => (o[k] && o[k].fonte) || 'padrao';
   const padrao = k => fonte(k) === 'padrao';
   const conferido = k => fonte(k) === 'confirmado';
-  const como = k => COMO[fonte(k)] || 'feito';
+  const como = k => comoVeio(o[k]);
   const ats = (e.atividades || []).filter(a => a && TIPOS[a.tipo]);
   const tributo = a => a.tributo || TIPOS[a.tipo].tributo;
   const comRec = ats.map((a, i) => ({ a, i })).filter(x => num(x.a.receita) > 0);
@@ -551,7 +556,7 @@ export function fontesDoEstudo({ entrada = {}, origens = {}, comparacao = null, 
     add('premissas', { id: 'credito', info: 'O crédito de ICMS das compras', estado: padrao('aliqCreditoIcms') ? 'padrao' : 'tem', campo: 'aliqCreditoIcms',
       situacao: padrao('aliqCreditoIcms') ? 'no padrão: ' + pct(num(e.aliqCreditoIcms, 12), 2) + '% das compras' : como('aliqCreditoIcms'),
       onde: 'Domínio Escrita Fiscal: a apuração do ICMS (o crédito das entradas) ou as notas de entrada em XML.',
-      auto: fonte('aliqCreditoIcms') === 'ponte' ? AUTOMATICO.ponte : AUTOMATICO.icms });
+      auto: o.aliqCreditoIcms && o.aliqCreditoIcms.compras ? AUTOMATICO.compras : fonte('aliqCreditoIcms') === 'ponte' ? AUTOMATICO.ponte : AUTOMATICO.icms });
   }
   if (temIcms) {
     const ks = comRec.filter(x => tributo(x.a) === 'icms').map(x => 'atividades.' + x.i + '.aliqIcms');
@@ -560,7 +565,7 @@ export function fontesDoEstudo({ entrada = {}, origens = {}, comparacao = null, 
       estado: noPadrao.length ? 'padrao' : 'tem', campo: ks[0], situacao: noPadrao.length ? 'no padrão' : como(ks[0]),
       onde: 'Domínio Escrita Fiscal: o Acompanhamento de Saídas (as vendas com ST, CFOP x401 a x405) e a apuração do ICMS' +
         (restaurante ? '; a opção do restaurante no regime geral (o RDA, a base reduzida ou o crédito presumido), na apuração ou com o cliente.' : '.'),
-      auto: ks.length && ks.every(k => fonte(k) === 'ponte') ? AUTOMATICO.ponte : AUTOMATICO.icms });
+      auto: ks.some(k => o[k] && o[k].compras) ? AUTOMATICO.compras : ks.length && ks.every(k => fonte(k) === 'ponte') ? AUTOMATICO.ponte : AUTOMATICO.icms });
   }
   if (geral && temIcms && comparacao && comparacao.anos[0] && comparacao.anos[0].ano < 2027) {
     // as vendas com alíquota zero (a cesta básica) ficam no padrão até alguém conferir; a revenda monofásica vem do sistema
@@ -673,7 +678,7 @@ export function roteiroDoEstudo({ entrada = {}, origens = {}, comparacao = null,
   const fonte = k => (o[k] && o[k].fonte) || 'padrao';
   const padrao = k => fonte(k) === 'padrao';
   const conferido = k => fonte(k) === 'confirmado';
-  const como = k => COMO[fonte(k)] || 'feito';
+  const como = k => comoVeio(o[k]);
   const ats = (e.atividades || []).filter(a => a && TIPOS[a.tipo]);
   const receita = ats.reduce((t, a) => t + num(a.receita), 0);
   const temIcms = ats.some(a => (a.tributo || TIPOS[a.tipo].tributo) === 'icms');
@@ -957,10 +962,13 @@ export function roteiroDoEstudo({ entrada = {}, origens = {}, comparacao = null,
     const atual = pegar(e, t.campo);
     const pelaFolha = faltaFolha && v.every(x => x.melhor === 'presumido');
     add({ id: 'premissa:' + t.campo, fase: 'premissas', titulo: maiuscula(t.rotulo), curto: t.rotulo, peso: pelaFolha ? 'importa' : 'decide',
-      texto: 'Está no padrão' + (atual != null ? ' (' + pct(atual, 2) + un + ')' : '') + '. Com ' + v.map(x => pct(x.valor, 2) + un + ', o mais barato passa a ser o ' + ROT(x.melhor)).join('; com ') + '.' +
+      texto: (t.pelasCompras
+        ? 'Veio das notas de compra' + (atual != null ? ' (' + pct(atual, 2) + un + ')' : '') + ', supondo que a venda tem o mesmo tratamento do ICMS. Se metade do que lá é isento ou tem a base reduzida pagar 17% na venda, ele fica em '
+          + v.map(x => pct(x.valor, 2) + un + ' e o mais barato passa a ser o ' + ROT(x.melhor)).join('; ou em ') + '. Confira com as vendas (o Acompanhamento de Saídas do Domínio).'
+        : 'Está no padrão' + (atual != null ? ' (' + pct(atual, 2) + un + ')' : '') + '. Com ' + v.map(x => pct(x.valor, 2) + un + ', o mais barato passa a ser o ' + ROT(x.melhor)).join('; com ') + '.') +
         (pelaFolha ? ' Sem a folha na conta, isso ainda não diz muito: o INSS dela encarece o Presumido. Confira depois dela.' : ''),
-      efeito: 'está no padrão e, com outro valor, o mais barato muda',
-      campo: t.campo, irRotulo: 'Ir ao campo', conferir: [t.campo], conferirRotulo: 'Está certo' });
+      efeito: t.pelasCompras ? 'veio das notas de compra e, se a venda tiver outro tratamento, o mais barato muda' : 'está no padrão e, com outro valor, o mais barato muda',
+      campo: t.campo, irRotulo: 'Ir ao campo', conferir: [t.campo], conferirRotulo: t.pelasCompras ? 'Conferido com as vendas' : 'Está certo' });
   });
   if (receita > 0) {
     const g = crescimentoMedido(serie);

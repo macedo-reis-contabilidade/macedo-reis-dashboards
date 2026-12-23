@@ -1212,7 +1212,7 @@ console.log('O comparativo tributário (a mesma conta da tela, com o "e se"):');
     const com = resp => { const b = bancoFalso({ extras }); const feitas = []; b.banco.chamar = async (nome, args) => { feitas.push({ nome, args }); if (resp instanceof Error) throw resp; return resp; }; return { ...b, feitas }; };
     const texto = async b => (await criarFerramentas({ banco: b.banco, hoje: '2026-11-12', contexto: { cliente_id: ID_I }, usuario: { email: 'fiscal@macedoereis.com.br', nome: 'Thalia', socio: false } }).comparativo({}));
     const aberta = com(PG), ta = await texto(aberta);
-    chk('a pergunta aberta no vigia: lida pela função do banco, a confirmação falta e o texto diz onde a pergunta está (o dia em Brasília)', aberta.feitas.length === 1 && aberta.feitas[0].nome === 'comparativo_confirmacao' && aberta.feitas[0].args.p_cliente === ID_I
+    chk('a pergunta aberta no vigia: lida pela função do banco, a confirmação falta e o texto diz onde a pergunta está (o dia em Brasília)', aberta.feitas.filter(x => x.nome === 'comparativo_confirmacao').length === 1 && aberta.feitas.every(x => ['comparativo_confirmacao', 'perfil_das_compras'].includes(x.nome) && x.args.p_cliente === ID_I)
       && /é confiável: falta \(na tela, a missão "A confirmação da contabilidade", que confirma com um clique ou manda a pergunta pro vigia de quem cuida\)\. A pergunta está no vigia de Adaini desde 11\/11\/2026, feita por Samuel, sem resposta\./.test(ta)
       && /\[a conferir · decide o resultado\] A confirmação da contabilidade: [^\n]*A pergunta está no vigia de Adaini desde 11\/11\/2026, sem resposta\./.test(ta), (ta.match(/- A confirmação de quem[^\n]*/) || [''])[0]);
     const ts = await texto(com({ ...PG, situacao: 'respondida', sim: true, resposta: 'Sim, pode usar até jul/26', respondida_em: '2026-11-12T13:00:00+00:00' }));
@@ -1224,6 +1224,16 @@ console.log('O comparativo tributário (a mesma conta da tela, com o "e se"):');
     const semNada = /é confiável: falta \(na tela, a missão "A confirmação da contabilidade", que confirma com um clique ou manda a pergunta pro vigia de quem cuida\)\.\n/;
     chk('sem pergunta, com erro ou com lixo na resposta da função: o texto segue como sem ela', semNada.test(await texto(com(null))) && semNada.test(await texto(com(new Error('o banco recusou a função (404)')))) && semNada.test(await texto(com([]))));
     chk('o prompt: a confirmação se faz na tela, e o assistente não manda a pergunta', /a confirmação se faz na tela, na missão "A confirmação da contabilidade": um clique de quem já falou com ela, ou o botão que manda a pergunta pro vigia dela, e a resposta volta pro estudo — você não manda essa pergunta, só diz como está/.test(INSTRUCOES));
+  }
+  // 22/12/2026: a opção por fora do Simples (o caso da Reforma com a opção registrada no portal) nos números e no "e se"
+  {
+    const casoFora = { ...extras, rt_casos: [{ id: 'k9', cliente_id: ID_I, status: 'opcao_registrada', sim_obs: null, atualizado_em: '2026-11-01T10:00:00Z' }] };
+    const fb = criarFerramentas({ banco: bancoFalso({ extras: casoFora }).banco, hoje: '2026-11-12', contexto: { cliente_id: ID_I }, usuario: { email: 'fiscal@macedoereis.com.br', nome: 'Thalia', socio: false } });
+    const t3 = await fb.comparativo({ objetivo: 'todos' }), tg = await fb.comparativo({ objetivo: 'presumido_real' });
+    chk('a opção por fora: nos números, com a origem, e só com o Simples na comparação', /\n- CBS e IBS do Simples de 2027 em diante: POR FORA do DAS, pelo regime regular \(a opção vale por semestre; a conta supõe o ano inteiro\) \[caso da Reforma: a opção por fora está registrada no portal do Simples\]/.test(t3)
+      && !/CBS e IBS do Simples/.test(tg), (t3.match(/[^\n]*CBS e IBS do Simples[^\n]*/) || [''])[0]);
+    const te = await fb.comparativo({ objetivo: 'todos', e_se: { cbs_ibs_por_fora: false } });
+    chk('o "e se" com tudo no DAS: a mudança vem dita', DEFINICOES.find(d => d.name === 'comparativo').input_schema.properties.e_se.properties.cbs_ibs_por_fora.type === 'boolean' && /\n- [^\n]*por fora[^\n]*: sim → não/.test(te), (te.match(/[^\n]*→ não[^\n]*/) || [''])[0]);
   }
   const tt = await fs.comparativo({ objetivo: 'todos' });
   chk('com os três, a origem da atividade leva a parte que é só do Simples (o anexo que as notas não dizem)', /- Atividade 1: Indústria \[Domínio, pela ponte: toda a receita das notas de out\/25 a set\/26 é venda de mercadoria · o anexo, pelo CNAE do cadastro \(1091-1\/02 - [^\]]*\): confira\] — /.test(tt), (tt.match(/- Atividade 1: [^\n]{0,260}/) || [''])[0]);
@@ -1267,9 +1277,10 @@ console.log('O comparativo tributário (a mesma conta da tela, com o "e se"):');
   const { f, log } = servidorFalso();
   const srv = criarServidor({ env: k => ENV[k], fetch: f, agora: () => AGORA, chamar: roteiro([usarFerramenta('comparativo', {}), final('Feito.')]) });
   const j = await (await srv(pedido({ pergunta: 'E o comparativo desta empresa?', contexto: { pagina: { caminho: 'fiscal-comparativo.html', nome: 'Comparativo tributário', setor: 'fiscal' }, cliente_id: ID_A } }, 'jwt-thalia'))).json();
+  // e, desde 22/12/2026, a das notas de compra da empresa (perfil_das_compras)
   const rpc = log.filter(x => x.url.includes('/rest/v1/rpc/'));
-  chk('o servidor lê a função do banco com o login de quem pergunta: GET, a empresa no endereço, sem a chave de servidor', rpc.length === 1 && rpc[0].metodo === 'GET' && rpc[0].url === 'https://banco.teste/rest/v1/rpc/comparativo_confirmacao?p_cliente=' + ID_A
-    && rpc[0].headers.Authorization === 'Bearer jwt-thalia' && rpc[0].headers.apikey === 'anon' && rpc[0].corpo === null, JSON.stringify(rpc));
+  chk('o servidor lê as funções do banco com o login de quem pergunta: GET, a empresa no endereço, sem a chave de servidor', rpc.map(x => x.url).sort().join() === ['comparativo_confirmacao', 'perfil_das_compras'].map(n => 'https://banco.teste/rest/v1/rpc/' + n + '?p_cliente=' + ID_A).join()
+    && rpc.every(x => x.metodo === 'GET' && x.headers.Authorization === 'Bearer jwt-thalia' && x.headers.apikey === 'anon' && x.corpo === null), JSON.stringify(rpc));
   chk('a função fora do ar (404) não derruba a resposta', j.resposta === 'Feito.', JSON.stringify(j).slice(0, 200));
 }
 

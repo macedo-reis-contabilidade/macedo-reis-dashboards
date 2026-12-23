@@ -63,6 +63,11 @@ Confere:
      mostra o do Domínio com o "Usar o do Domínio"; o estudo gravado sem lucro ganha o da ponte e grava de novo; o que
      escolheu seguir com a estimativa fica com ela; e o lucro da ponte que ficou velho reabre a missão, com o
      "Atualizar pelo Domínio";
+ 18. o ICMS pelas notas de compra e a opção por fora do Simples (22/12/2026): a loja do Simples, que não destaca o ICMS na
+     venda, abre com a alíquota, o crédito, o imposto embutido e as alíquotas da Reforma que as notas de compra dão (a
+     função perfil_das_compras do banco), cada um com a origem; a caixa "pagar a CBS e o IBS por fora do DAS" muda a conta
+     do Simples de 2027 em diante, grava no estudo e, desmarcada, volta; no Presumido × Real ela não aparece; e o caso da
+     Reforma com a opção registrada no portal já abre com ela marcada;
 e nenhum erro de JavaScript. No 7, também o aviso do limite no resultado: a conta põe o Simples em 2027, mas o ano de 2026
 passa do limite.
 Termina com código 1 se alguma checagem falhar. Pré-requisito: pip install playwright e python -m playwright install chromium
@@ -142,6 +147,8 @@ SEMEAR = """
       if (o.estudo) v.comparativos.push({ id: 'est7', cliente_id: 'c7', nome: null, resultado: null, atualizado_em: '2026-10-31T12:00:00Z', atualizado_por: 'financeiro@macedoereis.com.br',
         entrada: { v: 1, entrada: { objetivo: 'presumido_real', regimeAtual: 'presumido', atividades: [{ tipo: 'industria', receita: 600000 }], compras: 360000, grupo: [], ...(o.estudo.entrada || {}) }, origens: o.estudo.origens || {} } });
     }
+    // (o cenário 18: o caso da Reforma da loja c1 com a opção por fora registrada no portal, só com a marca window.__casoFora)
+    if (window.__casoFora) v.rt_casos[0].status = 'opcao_registrada';
     // (o estudo antigo só entra no cenário 13, que marca window.__estudoAntigo: os outros contam os estudos gravados)
     if (window.__estudoAntigo) v.comparativos.push({ id: 'est11', cliente_id: 'c11', nome: null, resultado: null, atualizado_em: '2026-11-11T21:21:00Z', atualizado_por: 'financeiro@macedoereis.com.br',
       entrada: { v: 1, entrada: { objetivo: 'presumido_real', regimeAtual: 'presumido', atividades: [{ tipo: 'comercio', receita: 840000 }], compras: 240000, grupo: [] },
@@ -1154,6 +1161,60 @@ def main():
         q.select_option('#regimeAtual', 'presumido')
         q.wait_for_function("t => document.getElementById('folhaInss').textContent === t", arg=BASE17, timeout=3000)
         ok(True, 'o regime de hoje no Simples põe a frase do DAS, e de volta ao Presumido ela sai')
+        q.close()
+
+        print('18. O ICMS pelas notas de compra e a opção por fora do Simples')
+        # três meses de compras inventadas (as contas à mão em tests/comparativo-dados.test.mjs): a venda dos mesmos produtos
+        # dá 7,5% de ICMS, o crédito 6%, o imposto embutido 10% e, pelo NCM, 45% cheia, 50% com -60% e 5% zero
+        NF18 = { 'de': '2026-08', 'ate': '2026-10', 'meses': 3, 'notas': 40, 'itens': 300, 'valor': 200000, 'st': 40000, 'isenta': 80000, 'reduzida': 16000, 'tributada': 60000, 'simples': 4000,
+                 'debito': 12000, 'credito': 9600, 'embutido': 20500, 'com_imposto': 205000, 'cbs_zero': 10000, 'cbs_60': 100000 }
+        RPC18 = "window.__rpc18 = []; window.__mockRpc = (nome, args) => { window.__rpc18.push(nome + ':' + args.p_cliente); return { data: nome === 'perfil_das_compras' && args.p_cliente === 'c1' ? " + json.dumps(NF18) + " : null, error: null }; };"
+        def abrir18(antes, objetivo='todos'):
+            q = cx.new_page()
+            q.on('pageerror', lambda e: erros.append('compras: ' + str(e)))
+            q.add_init_script(antes); q.add_init_script(TOUR); q.add_init_script(SEMEAR)
+            q.clock.set_fixed_time('2026-11-01T12:00:00')
+            q.goto(base + 'fiscal-comparativo.html?cliente=c1')
+            q.wait_for_function("() => document.querySelector('#escolhida h3') && document.querySelector('#escolhida h3').textContent === 'COMÉRCIO MODELO ME'", timeout=8000)
+            comparativo(q, objetivo)
+            q.wait_for_selector('#resultado table.ct', timeout=5000)
+            return q
+        def tributos(q, regime):
+            return q.evaluate('''r => { const h = [...document.querySelectorAll('details.ct-det h4')].find(x => x.textContent === r);
+              return h ? Object.fromEntries([...h.nextElementSibling.querySelectorAll('tr')].filter(t => t.cells.length > 2).map(t => [t.cells[0].textContent.trim(), t.cells[2].textContent.trim()])) : {}; }''', regime)
+        def fonte18(q, c): return q.get_attribute(f'.ct-orig[data-orig="{c}"]', 'data-fonte'), texto(q, f'.ct-orig[data-orig="{c}"]')
+        q = abrir18(RPC18)
+        ok('perfil_das_compras:c1' in q.evaluate('() => window.__rpc18'), 'ao abrir a empresa, a tela lê as compras dela pela função do banco')
+        ok(q.input_value('#f_atividades_0_aliqIcms') == '7,5' and fonte18(q, 'atividades.0.aliqIcms') == ('ponte', 'notas de compra de ago/26 a out/26: a venda dos mesmos produtos dá 7,5% de ICMS (das compras sem ICMS-ST, 50% isentas ou diferidas e 10% com a base reduzida)'),
+           f'o ICMS das vendas é o das notas de compra, com o porquê ({fonte18(q, "atividades.0.aliqIcms")[1]})')
+        ok(q.input_value('#f_aliqCreditoIcms') == '6' and fonte18(q, 'aliqCreditoIcms')[1] == 'notas de compra de ago/26 a out/26: o ICMS destacado nas compras sem ICMS-ST é 6% delas', 'o crédito das compras também')
+        q.evaluate("() => document.querySelectorAll('#form details').forEach(d => { d.open = true; })")
+        ok([q.input_value('#f_mix_' + k) for k in ('cheia', 'red60', 'zero')] == ['45', '50', '5'] and all(fonte18(q, 'mix.' + k) == ('ponte', 'notas de compra de ago/26 a out/26, pelo NCM') for k in ('cheia', 'red60', 'red30', 'red40', 'zero')) and q.input_value('#f_pctImpostoEmbutido') == '10'
+           and q.input_value('#f_pctComprasComCredito') == '65', 'as alíquotas da Reforma nas vendas, o imposto embutido e o crédito das compras, pelo NCM delas')
+        # o ICMS de 2026 no Presumido: 1.200.000 x 7,5% - 720.000 x 6% = R$ 46.800
+        icms26 = q.evaluate('''() => { const h = [...document.querySelectorAll('details.ct-det h4')].find(x => x.textContent === 'Lucro Presumido'); const tr = [...h.nextElementSibling.querySelectorAll('tr')].find(t => t.cells[0].textContent.trim() === 'ICMS'); return tr && tr.cells[1].textContent.trim(); }''')
+        ok(icms26 == '46.800,00', f'a conta do Presumido usa os dois ({icms26} de ICMS em 2026)')
+        # a opção por fora: desmarcada por padrão; marcada, a CBS e o IBS saem do DAS e entram na conta do Simples de 2027
+        ok(q.is_checked('#f_porFora') is False and 'sem a marca, tudo no DAS' in q.locator('label', has=q.locator('#f_porFora')).inner_text() and not [k for k in tributos(q, 'Simples Nacional') if k in ('CBS', 'IBS')], 'a opção por fora: desmarcada, tudo no DAS')
+        s27 = celula(q, 'Simples Nacional', 2)
+        q.click('#f_porFora')
+        q.wait_for_function("v => { const tr = [...document.querySelectorAll('#resultado table.ct:not(.ct-mini) tr')].find(t => t.cells[0] && t.cells[0].textContent.startsWith('Simples Nacional')); return tr && tr.cells[2].innerText.replace(/\\u00a0/g, ' ') !== v; }", arg=s27, timeout=4000)
+        td = tributos(q, 'Simples Nacional')
+        ok('CBS' in td and 'IBS' in td and td['CBS'] not in ('', '—') and fonte18(q, 'porFora') == ('digitado', 'digitado'), f'marcada, a conta do Simples de 2027 ganha a CBS e o IBS ({td})')
+        ok('a CBS e o IBS por fora do DAS' in texto(q, '#resultado'), 'e o aviso diz o que a conta supõe')
+        q.wait_for_function("() => (window.__mockDb.comparativos || []).some(r => r.cliente_id === 'c1' && r.entrada.entrada.porFora === true && r.entrada.origens.porFora.fonte === 'digitado')", timeout=6000)
+        ok(True, 'o estudo grava a opção')
+        q.click('#f_porFora')
+        q.wait_for_function("v => { const tr = [...document.querySelectorAll('#resultado table.ct:not(.ct-mini) tr')].find(t => t.cells[0] && t.cells[0].textContent.startsWith('Simples Nacional')); return tr && tr.cells[2].innerText.replace(/\\u00a0/g, ' ') === v; }", arg=s27, timeout=4000)
+        ok(True, 'desmarcada, volta a conta de antes')
+        q.click('#trocarObjetivo')
+        q.click('#pergunta .ct-opcao[data-objetivo="presumido_real"]')
+        q.wait_for_function("() => !document.getElementById('f_porFora')", timeout=4000)
+        ok(q.locator('#f_atividades_0_aliqIcms').count() == 1, 'no Presumido × Real, a caixa da opção do Simples não aparece')
+        q.close()
+        q = abrir18(RPC18 + " window.__casoFora = true;")
+        ok(q.is_checked('#f_porFora') and fonte18(q, 'porFora') == ('reforma', 'caso da Reforma: a opção por fora está registrada no portal do Simples') and 'CBS' in tributos(q, 'Simples Nacional'),
+           'o caso da Reforma com a opção registrada no portal: a caixa já vem marcada, com a origem')
         q.close()
 
         ok(not erros, 'nenhum erro de JavaScript' + ('' if not erros else ': ' + ' | '.join(erros[:3])))

@@ -5,6 +5,7 @@
 // do lado de cada caso. Tolerância: R$ 0,01 por linha. Se não bater, o motor está errado, não o teste.
 
 import { comparar as compararMotor, calcularAno as calcularAnoMotor, normalizar, testarPremissas as testarPremissasMotor, irpjCsllReal, fraseDaDecisao, excessosLc224, OBJETIVOS, regimesDoObjetivo, REGIMES, TIPOS, rotuloDoTipo, ehServico } from '../assets/js/comparativo-motor.js';
+import { simular, PARTILHA_CBS_IBS_2027 } from '../assets/js/rt-motor.js';
 
 // A CBS de 2027 das contas à mão: a referência que o TCU calculou (11,3%, CBS de 11,2%), a padrão do motor até 11/12/2026.
 // Desde então a padrão é a que o Senado fixou (Resolução nº 61/2026, 10,5%), com o teste dela no fim; as contas daqui
@@ -568,6 +569,78 @@ console.log('=== a CBS de 2027 padrão: a que o Senado fixou (Resolução nº 61
 const a27s = calcularAnoMotor(A, 2027);
 igual('padrão do Senado: Presumido 2027, CBS', 27248, item(a27s.presumido, 'CBS'));
 igual('padrão do Senado: Presumido 2027, IBS', 262, item(a27s.presumido, 'IBS'));
+
+// ----------------------------------------------------------------------------------------------------------------
+console.log('=== no Simples, a CBS e o IBS por fora do DAS (a opção registrada no portal), de 2027 em diante ===');
+{
+const PF = { ...A, porFora: true };
+const pf = calcularAno(PF, 2027), dentro = calcularAno(A, 2027);
+// o DAS de 105.900,00 (o do caso A) sem a fatia da CBS e do IBS da 4ª faixa do Anexo I (15,5%, Res. CGSN 190/2026): 16.414,50
+igual('por fora: o DAS sem a fatia da CBS e do IBS', 89485.50, item(pf.simples, 'DAS'));
+igual('por fora: a fatia que saiu do DAS', 16414.50, pf.simples.cbsIbs.saiuDoDas);
+// o débito é sobre a venda sem o ICMS que está no DAS (33,5% dele): (1.200.000 − 35.476,50) × 11,3% = 131.591,16; o crédito,
+// (800.000 × 88% + 30.000) × 11,3% = 82.942,00
+igual('por fora: o débito da CBS e do IBS', 131591.16, pf.simples.cbsIbs.debito);
+igual('por fora: o crédito das compras e das despesas', 82942, pf.simples.cbsIbs.credito);
+igual('por fora: a CBS a recolher (48.649,16 × 11,2 ÷ 11,3)', 48218.63, item(pf.simples, 'CBS'));
+igual('por fora: o IBS a recolher', 430.52, item(pf.simples, 'IBS'));
+igual('por fora: o total do Simples', 138134.66, pf.simples.total);
+igual('por fora: o Presumido e o Real não mudam', dentro.presumido.total + dentro.real.total, pf.presumido.total + pf.real.total);
+verdade('por fora: o aviso diz quanto sai, quanto entra e que a opção é por semestre', pf.simples.avisos.some(a => /^No Simples, a CBS e o IBS por fora do DAS \(a opção registrada no portal\): a parte deles, R\$\s16\.414,50, sai do DAS e entram R\$\s48\.649,16 pelo regime regular .* A opção vale por semestre: a conta supõe o ano inteiro\.$/.test(a)));
+// em 2026 não há o que pôr por fora; sem a marca, nada muda
+const pf26 = calcularAno(PF, 2026);
+igual('por fora: em 2026 a conta é a mesma', a26.simples.total, pf26.simples.total);
+verdade('por fora: em 2026 sem a CBS, sem o aviso; sem a marca, nenhum dos dois em 2027', !pf26.simples.itens.some(i => i.tributo === 'CBS') && !pf26.simples.cbsIbs && !pf26.simples.avisos.some(a => /por fora do DAS/.test(a))
+  && !dentro.simples.itens.some(i => i.tributo === 'CBS') && !dentro.simples.cbsIbs && !dentro.simples.avisos.some(a => /por fora do DAS/.test(a)));
+verdade('por fora: só o verdadeiro liga', normalizar({ ...A, porFora: 'sim' }).porFora === true && normalizar(A).porFora === false && normalizar({ ...A, porFora: 0 }).porFora === false);
+// o ICMS-ST e a refeição: o ICMS que sai da base é só o que está no DAS
+const st = calcularAno({ ...PF, atividades: [{ tipo: 'comercio', receita: 1200000, pctST: 40 }] }, 2027);
+igual('por fora com 40% de ST: o débito (só o ICMS dos 60% sai da base)', (1200000 - 105900 * 0.335 * 0.6) * 0.113, st.simples.cbsIbs.debito);
+// serviço no Anexo III: o ISS do DAS sai da base, até 5% da venda. RBT12 1.200.000 (4ª faixa: 16%, 35.640) = 13,03%; o ISS,
+// 32,5% dele = 4,23%: 50.817
+const sv = calcularAno({ atividades: [{ tipo: 'servico', receita: 1200000 }], folha: 400000, porFora: true }, 2027);
+igual('por fora no serviço: o débito sem o ISS do DAS', (1200000 - 156360 * 0.325) * 0.113, sv.simples.cbsIbs.debito);
+igual('por fora no serviço: o DAS sem os 16,6% da CBS e do IBS', 156360 * (1 - 0.166), item(sv.simples, 'DAS'));
+// acima do sublimite no ano anterior: a 6ª faixa (9,55% de 4.000.000 = 382.000) sem a fatia da CBS (34,02%); o ICMS fora do
+// DAS, 680.000 − 300.000; o débito sem o ICMS da venda: (4.000.000 − 680.000) × 11,3% − 2.500.000 × 88% × 11,3% = 126.560
+const imp = calcularAno({ atividades: [{ tipo: 'comercio', receita: 4000000 }], compras: 2500000, porFora: true }, 2027);
+igual('por fora, impedida pelo sublimite: o DAS', 382000 * (1 - 0.3402), item(imp.simples, 'DAS'));
+igual('por fora, impedida pelo sublimite: o ICMS fora do DAS', 380000, item(imp.simples, 'ICMS fora do DAS (sublimite)'));
+igual('por fora, impedida pelo sublimite: a CBS e o IBS', 126560, item(imp.simples, 'CBS') + item(imp.simples, 'IBS'));
+verdade('por fora, impedida: o aviso do sublimite não diz mais que o IBS ficou fora da conta', imp.simples.avisos.some(a => /^Impedida de recolher o ICMS/.test(a) && !/IBS de 0,1%/.test(a)));
+// a 6ª faixa sem a empresa estar impedida (3,5 milhões em 2026, 15% a mais em 2027): o que saiu do DAS é a diferença dos dois
+const s6 = { atividades: [{ tipo: 'comercio', receita: 3500000 }], compras: 2000000, crescimentoReceita: 15 };
+const s6d = calcularAno(s6, 2027), s6f = calcularAno({ ...s6, porFora: true }, 2027);
+igual('por fora, na 6ª faixa sem impedimento: o que saiu do DAS', s6d.simples.das - s6f.simples.das, s6f.simples.cbsIbs.saiuDoDas);
+verdade('por fora, na 6ª faixa: há mês na 6ª e o total é o DAS menor mais a CBS e o IBS', s6f.simples.faixaFinal === 5
+  && Math.abs(s6f.simples.total - (s6d.simples.total - s6f.simples.cbsIbs.saiuDoDas + s6f.simples.cbsIbs.valor)) < 0.01);
+// o crédito que passa do débito não vira dinheiro
+const sobra = calcularAno({ ...PF, compras: 1700000 }, 2027);
+igual('por fora com crédito maior que o débito: nada a recolher', 0, item(sobra.simples, 'CBS') + item(sobra.simples, 'IBS'));
+verdade('por fora com crédito maior que o débito: a sobra vem dita', sobra.simples.avisos.some(a => /O crédito passa do débito em R\$/.test(a)));
+
+// contra o motor da campanha da Reforma (rt-motor.js, conferido ao centavo com os casos do curso): o que a empresa paga por
+// mês nos dois caminhos, em 400 empresas sorteadas de comércio e de serviço, com e sem ICMS-ST e com as alíquotas da Reforma
+let s = 20261222;
+const rnd = () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648; };
+let maior = 0, comDebito = 0, semDebito = 0;
+for (let i = 0; i < 400; i++) {
+  const servico = i % 4 === 3, receita = Math.round(150000 + rnd() * 3300000), pctST = servico ? 0 : Math.round(rnd() * 90);
+  const red60 = Math.round(rnd() * 40), zero = Math.round(rnd() * 30), cheia = 100 - red60 - zero;
+  const pctCompras = servico ? 0 : Math.round(40 + rnd() * 60), emb = i % 2 ? 0 : Math.round(rnd() * 20), pctDesp = emb ? 0 : Math.round(rnd() * 40);
+  const anexo = servico ? 'III' : 'I', lim = [180000, 360000, 720000, 1800000, 3600000], f = lim.findIndex(l => receita <= l);
+  // no RS, abaixo de 360 mil o ICMS do DAS é isento (o Simples Gaúcho): o rt-motor recebe a exclusão inteira
+  const fatia = servico ? 0 : [34, 34, 33.5, 33.5, 33.5][f], excl = servico ? 0 : receita < 360000 ? fatia : fatia * pctST / 100;
+  const rt = simular({ anexo, rbt12: receita, receita: receita / 12, mixCheia: cheia, mixRed60: red60, mixZero: zero, pctComprasMercadorias: pctCompras, pctComprasDespesas: pctDesp, pctImpostoEmbutido: emb,
+    pctExcluidoST: excl, partilha: PARTILHA_CBS_IBS_2027[anexo][f], cbs: 11.2, ibs: 0.1 });
+  const e = { atividades: [{ tipo: servico ? 'servico' : 'comercio', receita, pctST }], compras: receita * pctCompras / 100, despesasCredito: receita * pctDesp / 100, pctImpostoEmbutido: emb, mix: { cheia, red60, zero }, folha: receita * 0.4 };
+  const m = calcularAno({ ...e, porFora: true }, 2027).simples, d = calcularAno(e, 2027).simples;
+  maior = Math.max(maior, Math.abs(m.total - rt.meses[0].caixaFora * 12), Math.abs(d.total - rt.meses[0].caixaDentro * 12), Math.abs(m.das - rt.meses[0].caixaFora * 12 + rt.meses[0].aRecolher * 12));
+  if (m.cbsIbs.valor > 0) comDebito++; else semDebito++;
+}
+igual('por fora e por dentro: 400 empresas iguais ao motor da Reforma, ao centavo (a maior diferença)', 0, maior);
+verdade('por fora: no sorteio há quem recolhe e quem fica com crédito sobrando', comDebito > 50 && semDebito > 10);
+}
 
 console.log('\n' + (total - falhas) + ' de ' + total + ' conferências ok' + (falhas ? ' — ' + falhas + ' FALHA(S)' : ''));
 process.exit(falhas ? 1 : 0);

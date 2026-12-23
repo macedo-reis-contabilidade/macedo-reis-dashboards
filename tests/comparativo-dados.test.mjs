@@ -8,7 +8,8 @@ import { entradaDoSistema, aplicarRelatorios, premissasParaTestar, prazosDaEscol
   pareceFolha, cnpjsDoCabecalho, juntarFolha, folhaDoAno, aplicarFolha, mesesDaPonte, seriePonte, somaDaPonte, objetivoSugerido, porQueDoObjetivo, objetivoValido, doRegimeGeral, simplesNoEstudo,
   presuncaoPeloCnae, periodoCurto, mesesDeAte, janelaDaReceita, periodoDaDre, dreSugerida,
   CAMPOS_PONTE, CAMPOS_PISCOFINS, CAMPOS_RESULTADO, pisCofinsDaPonte, cstVale, resultadoDaPonte, listaDoResultado, lucroDaPonte, aplicarLucroDaPonte, origemDoLucroDaPonte,
-  CAMPOS_APURACAO, apuracaoPisCofins, MES_LC224, aberturaDaPonte, ATIVO_FISCAL, ATIVO_FOLHA, antesDoEscritorio, serieComAntes, icmsDaPonte, ICMS_TETO, CAMPOS_ICMS } from '../assets/js/comparativo-dados.js';
+  CAMPOS_APURACAO, apuracaoPisCofins, MES_LC224, aberturaDaPonte, ATIVO_FISCAL, ATIVO_FOLHA, antesDoEscritorio, serieComAntes, icmsDaPonte, ICMS_TETO, CAMPOS_ICMS,
+  icmsDasCompras, COMPRAS_MESES, COMPRAS_VALOR, lucroBasta, LUCRO_MESES_MIN } from '../assets/js/comparativo-dados.js';
 import { comparar as compararMotor, testarPremissas as testarPremissasMotor } from '../assets/js/comparativo-motor.js';
 // as contas à mão daqui usam a CBS de 2027 que o TCU calculou (11,3%), a padrão do motor até 11/12/2026 (hoje, a do Senado)
 const comTcu = e => ({ aliq2027: { cbs: 11.3 }, ...e });
@@ -881,6 +882,88 @@ console.log('=== o ICMS das vendas e o crédito das compras pela ponte (09/12/20
     return x.origens['atividades.0.aliqIcms'].fonte === 'padrao' && x.entrada.aliqCreditoIcms === 9; })());
   const ge = entradaDoSistema({ cliente: pres, caso: { sim_obs: { input: { pctImpostoEmbutido: 15 } } }, dominio: doze() });
   ok('o imposto embutido que o caso da Reforma mediu nas notas fica', ge.entrada.pctImpostoEmbutido === 15 && ge.origens.pctImpostoEmbutido.fonte === 'reforma' && ge.entrada.aliqCreditoIcms === 9);
+}
+
+console.log('=== o ICMS pelas notas de compra (22/12/2026): a empresa do Simples, que não destaca o ICMS na venda ===');
+{
+  // três meses de compras inventadas, R$ 200.000: R$ 40.000 com ICMS-ST, R$ 80.000 isentas ou diferidas, R$ 16.000 com a
+  // base reduzida, R$ 60.000 tributadas e R$ 4.000 de fornecedor do Simples. A venda dos mesmos produtos: 16.000 × 7% +
+  // 60.000 × 17% + 4.000 × 17% = R$ 12.000, sobre os R$ 160.000 sem ST: 7,5%. O crédito: R$ 9.600, 6% da mesma base (4,8%
+  // de tudo). O embutido: R$ 20.500 de ICMS, ST e IPI em R$ 205.000. Pelo NCM: 5% com alíquota zero e 50% com −60%
+  const NF = (x = {}) => ({ de: '2026-09', ate: '2026-11', meses: 3, notas: 40, itens: 300, valor: 200000, st: 40000, isenta: 80000, reduzida: 16000, tributada: 60000, simples: 4000, debito: 12000, credito: 9600,
+    embutido: 20500, com_imposto: 205000, cbs_zero: 10000, cbs_60: 100000, ...x });
+  const nc = icmsDasCompras(NF());
+  ok('icmsDasCompras: a venda dos mesmos produtos dá 7,5% e o crédito, 6% da parte sem ICMS-ST (4,8% de tudo)', nc.venda === 7.5 && nc.credito === 6 && nc.creditoTotal === 4.8 && nc.st === 20 && nc.isenta === 50 && nc.reduzida === 10 && nc.simples === 2
+    && nc.embutido === 10 && nc.de === '2026-09' && nc.ate === '2026-11' && nc.meses === 3 && nc.notas === 40, nc);
+  ok('as alíquotas da Reforma pelo NCM: 45% cheia, 50% com −60%, 5% zero; o crédito é 65% do cheio', JSON.stringify(nc.mix) === '{"cheia":45,"red60":50,"red40":0,"red30":0,"zero":5}' && nc.creditoCbs === 65, nc);
+  // metade da isenta a 17% e metade da reduzida de 7% pra 17%: 12.000 + (80.000 × 17% + 16.000 × 10%) ÷ 2 = R$ 19.600 em 160.000
+  ok('o teste do tratamento: com metade do isento e do reduzido a 17%, 12,25%', nc.alternativa === 12.25, nc.alternativa);
+  ok('e nunca passa dos 17%', icmsDasCompras(NF({ isenta: 0, reduzida: 0, tributada: 156000, debito: 27200 })).alternativa === 17);
+  ok('com menos de 2 meses, de R$ 30 mil, quase tudo com ICMS-ST, a alíquota que não fecha ou sem nota: nada', COMPRAS_MESES === 2 && COMPRAS_VALOR === 30000 && icmsDasCompras(NF({ meses: 1 })) === null
+    && icmsDasCompras(NF({ valor: 29000, st: 5000 })) === null && icmsDasCompras(NF({ st: 192000 })) === null && icmsDasCompras(NF({ debito: 60000 })) === null && icmsDasCompras(NF({ credito: 60000 })) === null
+    && icmsDasCompras(null) === null && icmsDasCompras({}) === null && icmsDasCompras('x') === null && icmsDasCompras(NF({ de: null })) === null);
+
+  // a loja do Simples: R$ 50.000 por mês, 25% com ICMS-ST na apuração, R$ 40.000 de compras
+  const SN = { regime_tributario: 'Simples Nacional', cnae_principal: '4771-7/04 - Comércio varejista de medicamentos veterinários', uf: 'RS' };
+  const mes = (i, extra = {}) => ({ codigo: 7, competencia: new Date(Date.UTC(2025, 9 + i, 1)).toISOString().slice(0, 7), receita_bruta: 50000, receita_mercadorias: 50000, receita_servicos: 0, receita_simples: 50000, receita_anexo_1: 50000,
+    receita_st: 12500, compras: 40000, servicos_tomados: 0, ativo_e_consumo: 0, ...extra });
+  const doze = f => Array.from({ length: 12 }, (_, i) => mes(i, f ? f(i) : {}));
+  const g = entradaDoSistema({ cliente: SN, dominio: doze(), comprasNf: NF() }), a0 = g.entrada.atividades[0], oi = g.origens['atividades.0.aliqIcms'];
+  ok('no Simples: o ICMS das vendas é o das notas de compra, com o porquê e a marca', a0.tipo === 'comercio' && a0.pctST === 25 && a0.aliqIcms === 7.5 && oi.fonte === 'ponte' && oi.icms === true && oi.compras === true && oi.alternativa === 12.25
+    && oi.texto === 'notas de compra de set/26 a nov/26: a venda dos mesmos produtos dá 7,5% de ICMS (das compras sem ICMS-ST, 50% isentas ou diferidas e 10% com a base reduzida)' && /RICMS-RS, Livro I, art\. 9º, VIII e IX/.test(oi.dica), oi);
+  ok('o crédito das compras, o imposto embutido, o crédito da CBS pelo NCM e o fornecedor do Simples', g.entrada.aliqCreditoIcms === 6 && g.origens.aliqCreditoIcms.icms === true && g.origens.aliqCreditoIcms.texto === 'notas de compra de set/26 a nov/26: o ICMS destacado nas compras sem ICMS-ST é 6% delas'
+    && g.entrada.pctImpostoEmbutido === 10 && g.origens.pctImpostoEmbutido.compras === true && g.entrada.pctComprasComCredito === 65 && g.entrada.pctComprasSimples === 2 && g.origens.pctComprasSimples.fonte === 'ponte', [g.entrada, g.origens.aliqCreditoIcms]);
+  ok('e as alíquotas da Reforma nas vendas', JSON.stringify(g.entrada.mix) === '{"cheia":45,"red60":50,"red40":0,"red30":0,"zero":5}' && g.origens.mix.compras === true);
+  // o ICMS de 2026 no Presumido: 600.000 × 75% × 7,5% − 480.000 × 75% × 6% = 33.750 − 21.600 = R$ 12.150 (no padrão, 17% e 12%:
+  // 76.500 − 43.200 = R$ 33.300)
+  const icmsDe = r => r.itens.filter(i => i.tributo === 'ICMS').reduce((t, i) => t + i.valor, 0);
+  const s0 = entradaDoSistema({ cliente: SN, dominio: doze() });
+  ok('a conta do ICMS de 2026 no Presumido: R$ 12.150, não os R$ 33.300 do padrão', perto(icmsDe(comparar(g.entrada).anos[0].presumido), 12150, 0.01) && perto(icmsDe(comparar(s0.entrada).anos[0].presumido), 33300, 0.01),
+    [icmsDe(comparar(g.entrada).anos[0].presumido), icmsDe(comparar(s0.entrada).anos[0].presumido)]);
+  // a CBS e o IBS de 2027 pelo NCM: o débito com 45% cheia, 50% a 40% e 5% zero = 65% do cheio; o crédito, o mesmo 65%, sem
+  // os 10% de imposto embutido e com os 2% de fornecedor do Simples a 15% (98,3%)
+  const c27 = comparar(g.entrada).anos.find(x => x.ano === 2027), al = 0.113;
+  ok('a CBS e o IBS de 2027 no Presumido, à mão', perto(c27.presumido.itens.filter(i => /^(CBS|IBS)$/.test(i.tributo)).reduce((t, i) => t + i.valor, 0), (600000 - 33750) * al * 0.65 - 480000 * 0.9 * 0.65 * 0.983 * al, 0.05),
+    [c27.presumido.itens, (600000 - 33750) * al * 0.65 - 480000 * 0.9 * 0.65 * 0.983 * al]);
+  ok('sem as notas (ou com poucas), o padrão de sempre', s0.entrada.atividades[0].aliqIcms === undefined && s0.origens['atividades.0.aliqIcms'].fonte === 'padrao' && s0.origens.aliqCreditoIcms.fonte === 'padrao' && s0.entrada.mix === undefined
+    && entradaDoSistema({ cliente: SN, dominio: doze(), comprasNf: NF({ meses: 1 }) }).origens['atividades.0.aliqIcms'].fonte === 'padrao');
+
+  // a premissa testada: o número das compras com metade do isento a 17%
+  const T = premissasParaTestar(g.entrada, g.origens), tv = T.find(t => t.campo === 'atividades.0.aliqIcms');
+  ok('a premissa testada é o tratamento da venda: 12,25% no lugar de 7,5%, com o que conferir', tv && tv.pelasCompras === true && tv.valores.join() === '12.25' && /confira com as vendas/.test(tv.confira) && !T.some(t => t.campo === 'aliqCreditoIcms'), T.map(t => t.campo));
+  const quaseTudo = entradaDoSistema({ cliente: SN, dominio: doze(), comprasNf: NF({ isenta: 1000, reduzida: 0, tributada: 155000, debito: 27030 }) });
+  ok('com quase tudo tributado, não há o que testar', !premissasParaTestar(quaseTudo.entrada, quaseTudo.origens).some(t => /aliqIcms$/.test(t.campo)) && quaseTudo.entrada.atividades[0].aliqIcms === 16.89, quaseTudo.entrada.atividades[0].aliqIcms);
+  ok('o conferido pela equipe sai do teste', !premissasParaTestar(g.entrada, { ...g.origens, 'atividades.0.aliqIcms': { fonte: 'confirmado' } }).some(t => /aliqIcms$/.test(t.campo)));
+
+  // as alíquotas do caso da Reforma: o 100% suposto cede, o medido e o informado ficam
+  const comMix = (input, resto = {}) => entradaDoSistema({ cliente: SN, dominio: doze(), comprasNf: NF(), caso: { sim_obs: { input: { mixCheia: 100, mixRed60: 0, mixRed40: 0, mixRed30: 0, mixZero: 0, ...input }, ...resto } } });
+  ok('o 100% na cheia que o caso da Reforma supôs, sem as notas, cede às notas de compra', [{}, { procedencia: { mix: { fonte: 'padrao', legado: true } } }, { confianca: { niveis: { mix: 'media' } } }].every(r => comMix({}, r).entrada.mix.red60 === 50 && comMix({}, r).origens.mix.compras === true));
+  ok('o medido nas notas de venda, o da lei (confiança alta) e o informado ficam', [{ procedencia: { mix: { fonte: 'notas' } } }, { confianca: { niveis: { mix: 'alta' } } }, { procedencia: { mix: { fonte: 'manual' } } }].every(r => comMix({}, r).entrada.mix.cheia === 100 && comMix({}, r).origens.mix.fonte === 'reforma')
+    && comMix({ mixCheia: 40, mixRed60: 60 }).entrada.mix.red60 === 60);
+  // com serviço junto (20% da receita): as vendas na proporção da mercadoria, o serviço na cheia; o crédito das compras, inteiro
+  const cs = entradaDoSistema({ cliente: SN, dominio: doze(() => ({ receita_mercadorias: 40000, receita_servicos: 10000, receita_anexo_1: 40000, receita_anexo_3: 10000 })), comprasNf: NF() });
+  ok('com 20% de serviço: 56% cheia, 40% com −60%, 4% zero, e o crédito das compras nos 65%', cs.entrada.atividades.length === 2 && JSON.stringify(cs.entrada.mix) === '{"cheia":56,"red60":40,"red40":0,"red30":0,"zero":4}' && cs.entrada.pctComprasComCredito === 65, cs.entrada.mix);
+
+  // a indústria não vende o que compra: só o crédito (o destacado sobre todas as compras) e o embutido
+  const ind = entradaDoSistema({ cliente: { ...SN, cnae_principal: '1412-6/01 - Confecção de peças de vestuário' }, dominio: doze(() => ({ receita_anexo_1: 0, receita_anexo_2: 50000 })), comprasNf: NF() });
+  ok('na indústria, só o crédito das compras (4,8% de tudo ÷ 75% sem ST = 6,4%) e o embutido: a alíquota das vendas e as da Reforma ficam', ind.entrada.atividades[0].tipo === 'industria' && ind.entrada.atividades[0].aliqIcms === undefined && ind.origens['atividades.0.aliqIcms'].fonte === 'padrao'
+    && ind.entrada.aliqCreditoIcms === 6.4 && ind.origens.aliqCreditoIcms.texto === 'notas de compra de set/26 a nov/26: o ICMS destacado é 4,8% delas' && ind.entrada.pctImpostoEmbutido === 10 && ind.entrada.mix === undefined, [ind.entrada, ind.origens.aliqCreditoIcms]);
+  const rest = entradaDoSistema({ cliente: { ...SN, cnae_principal: '5611-2/01 - Restaurantes e similares' }, dominio: doze(), comprasNf: NF() });
+  ok('o restaurante do RS segue a regra da refeição', rest.entrada.atividades[0].aliqIcms === 12 && rest.origens['atividades.0.aliqIcms'].fonte === 'padrao' && rest.origens.aliqCreditoIcms.fonte === 'padrao' && rest.entrada.pctImpostoEmbutido == null);
+  // a do Presumido com o ICMS medido nas notas de venda: fica o dela; das compras, o embutido e o crédito da CBS
+  const pr = entradaDoSistema({ cliente: { ...SN, regime_tributario: 'Lucro Presumido' }, dominio: doze(() => ({ receita_simples: null, receita_anexo_1: null, receita_st: null, icms_saidas: 4500, icms_compras: 2700 })), comprasNf: NF() });
+  ok('no Presumido, o ICMS destacado nas vendas vale mais; o imposto embutido passa a ser o das notas', pr.entrada.atividades[0].aliqIcms === 9 && !pr.origens['atividades.0.aliqIcms'].compras && pr.entrada.aliqCreditoIcms === 6.75 && !pr.origens.aliqCreditoIcms.compras
+    && pr.entrada.pctImpostoEmbutido === 10 && pr.origens.pctImpostoEmbutido.compras === true && pr.entrada.pctComprasComCredito === 65, [pr.entrada.atividades[0].aliqIcms, pr.entrada.aliqCreditoIcms, pr.entrada.pctImpostoEmbutido]);
+
+  // a opção por fora do caso da Reforma
+  const pf = st => entradaDoSistema({ cliente: SN, dominio: doze(), caso: { status: st, sim_obs: null } });
+  ok('a opção registrada no portal (o caso da Reforma) põe a CBS e o IBS por fora; a decidida, a cancelada e sem caso, não', pf('opcao_registrada').entrada.porFora === true && /registrada no portal do Simples/.test(pf('opcao_registrada').origens.porFora.texto)
+    && pf('decidido').entrada.porFora === undefined && g.entrada.porFora === undefined);
+
+  // o lucro da contabilidade de poucos meses
+  const serie = Array.from({ length: 12 }, (_, i) => ({ competencia: new Date(Date.UTC(2025, 9 + i, 1)).toISOString().slice(0, 7), total: 50000 }));
+  ok('o lucro da ponte só entra sozinho com 3 meses ou mais; a empresa com 2 meses de receita precisa só dos 2', LUCRO_MESES_MIN === 3 && !lucroBasta({ lucro: 1, meses: 1 }, serie) && !lucroBasta({ lucro: 1, meses: 2 }, serie) && lucroBasta({ lucro: 1, meses: 3 }, serie)
+    && lucroBasta({ lucro: -5, meses: 2 }, serie.slice(-2)) && !lucroBasta({ falta: 'nao_lido', meses: 6 }, serie) && !lucroBasta(null, serie));
 }
 
 console.log('\n' + (total - falhas) + ' de ' + total + ' conferências ok' + (falhas ? ' — ' + falhas + ' FALHA(S)' : ''));

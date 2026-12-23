@@ -579,7 +579,10 @@
     // do texto — o estudo gravado e os números do sistema guardam a origem sem saber do comparativo
     const semSimples = t => (st.entrada && st.entrada.objetivo === 'presumido_real' ? String(t || '').replace(/ — confira o anexo$/, ' — confira').replace(' No Simples, paga no DAS.', '') : t);
     function tag(campo) {
-      const o = st.origens[campo];
+      // as cinco alíquotas da Reforma nas vendas têm uma origem só (mix), até alguém mudar uma delas: cada campo diz de onde
+      // vieram, sem o detalhe
+      const doMix = !st.origens[campo] && /^mix\./.test(campo) ? st.origens.mix : null;
+      const o = doMix ? { ...doMix, texto: String(doMix.texto || '').split(':')[0] } : st.origens[campo];
       const f = o ? o.fonte : 'padrao';
       // `simples`: a parte da origem que só interessa com o Simples no estudo (o anexo que as notas não dizem)
       const doSimples = o && o.simples && !(st.entrada && st.entrada.objetivo === 'presumido_real') ? ' · ' + o.simples : '';
@@ -594,6 +597,8 @@
         '<span class="ct-un" data-un="' + esc(d.un === 'R$' ? '' : d.un) + '"><input class="input" id="' + id + '" data-campo="' + esc(caminho) + '" data-un="' + esc(d.un) + '" inputmode="decimal" value="' + esc(formatar(v, d.un)) + '"></span>' +
         tag(caminho) + '</label>';
     }
+    // a origem da opção por fora do Simples: sem ela, o padrão (tudo no DAS)
+    const tagPorFora = () => (st.origens.porFora ? tag('porFora') : '<small class="ct-orig">a opção feita no portal do Simples; sem a marca, tudo no DAS</small>');
     // o RDA dos bares e restaurantes do RS (Presumido e Real): o sistema marca "o mais barato" pro CNAE 56.1; a equipe troca
     function campoRda() {
       const v = st.entrada.rda || '';
@@ -739,6 +744,8 @@
         '<fieldset class="ct-grupo"><legend>Projeção</legend><div class="ct-campos">' +
           campo('crescimentoReceita') + campo('crescimentoFolha') +
           '<label class="ct-campo"><span><input type="checkbox" data-campo="semLc224"' + (e.semLc224 ? ' checked' : '') + '> Empresa com liminar contra o aumento do Presumido (LC 224/2025)</span><small class="ct-orig">o aumento vale na parte da receita acima de R$ 5 milhões por ano</small></label>' +
+          // a opção da Reforma no Simples: a do caso da campanha já vem marcada, com a origem; a equipe marca ou desmarca
+          (geral ? '' : '<label class="ct-campo"><span><input type="checkbox" id="f_porFora" data-campo="porFora"' + (e.porFora ? ' checked' : '') + '> No Simples, pagar a CBS e o IBS por fora do DAS, de 2027 em diante</span>' + tagPorFora() + '</label>') +
         '</div></fieldset>' +
         '<details class="ct-mais"><summary>Reforma (2027): as alíquotas das vendas e o crédito das compras</summary><div class="ct-campos">' +
           campo('mix.cheia') + campo('mix.red60') + campo('mix.red30') + campo('mix.red40') + campo('mix.zero') + campo('pctComprasComCredito') + campo('pctImpostoEmbutido') +
@@ -769,7 +776,12 @@
     $('form').addEventListener('change', e => {
       const el = e.target.closest('[data-campo]'); if (!el) return;
       const caminho = el.dataset.campo;
-      if (el.type === 'checkbox') { definir(st.entrada, caminho, el.checked); mudou(); return; }
+      if (el.type === 'checkbox') {
+        definir(st.entrada, caminho, el.checked);
+        // a opção por fora marcada ou desmarcada à mão: a do caso da Reforma não a troca mais
+        if (caminho === 'porFora') { st.origens.porFora = { fonte: 'digitado', texto: FONTES.digitado }; const s = el.closest('label').querySelector('.ct-orig'); if (s) s.outerHTML = tagPorFora(); }
+        mudou(); return;
+      }
       if (el.tagName !== 'SELECT') return;
       // até que mês vai a DRE: com o lucro digitado, o período e a receita dele mudam na hora; sem ele, o mês fica no
       // seletor e entra quando o lucro for digitado

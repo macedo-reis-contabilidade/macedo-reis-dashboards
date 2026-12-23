@@ -227,9 +227,12 @@ export function apresentacaoDoEstudo({ conta, empresa = '', hoje = null, serie =
   const txt = textosDosGrupos(ano, { ipi: temIpi });
   const legenda = presentes.map(g => ({ grupo: g, ...txt[g] }));
   const temP = composicao.some(x => x.id === 'presumido'), temR = composicao.some(x => x.id === 'real');
-  const notaDoLucro = temP && temR ? 'No Lucro Presumido, o IRPJ e a CSLL saem de um lucro fixado por lei, uma parte do faturamento; no Lucro Real, saem do lucro de verdade, o da contabilidade.'
+  // a opção por fora do Simples (a Reforma): a guia sai sem a CBS e o IBS, que vão pra "Sobre as vendas"
+  const porFora = composicao.some(x => x.id === 'simples') && !!(c.entrada && c.entrada.porFora) && ano >= 2027 ? 'No Simples Nacional, a conta considera a CBS e o IBS recolhidos por fora da guia, a opção da empresa.' : '';
+  const doLucro = temP && temR ? 'No Lucro Presumido, o IRPJ e a CSLL saem de um lucro fixado por lei, uma parte do faturamento; no Lucro Real, saem do lucro de verdade, o da contabilidade.'
     : temP ? 'No Lucro Presumido, o IRPJ e a CSLL saem de um lucro fixado por lei, uma parte do faturamento.'
-      : temR ? 'No Lucro Real, o IRPJ e a CSLL saem do lucro de verdade, o da contabilidade.' : null;
+      : temR ? 'No Lucro Real, o IRPJ e a CSLL saem do lucro de verdade, o da contabilidade.' : '';
+  const notaDoLucro = [doLucro, porFora].filter(Boolean).join(' ') || null;
 
   // o que decide: os números da empresa
   const e = c.entrada || {};

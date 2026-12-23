@@ -147,6 +147,7 @@ export const FUNCOES = {
   gerar_tarefas_recorrentes: 'p_hoje p_janela criadas regras',
   irpf_seguir_conta_azul: '',
   irpf_vendas_ca: 'p_ano pessoa_id pessoa total aberto perdida parcelas vendas competencia vencimento pago_em',
+  perfil_das_compras: 'p_cliente p_de p_ate',
   registrar_erro_de_tela: 'p_tela p_mensagem p_onde p_navegador',
   relatorio_fechamento_dados: 'p_mes',
   relatorio_previsao_dados: 'p_ref',

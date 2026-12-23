@@ -21,7 +21,7 @@
 
 import { comparar, testarPremissas, REGIMES, ROTULO_REGIME, TIPOS, OBJETIVOS, regimesDoObjetivo } from './comparativo-motor.js';
 import { entradaDoSistema, empresasDosSocios, receitaDaEmpresa, situacaoDoGrupo, premissasParaTestar, prazosDaEscolha, foraDaSoma, avisoDaSoma, mesclarSerie, CAMPOS_PONTE,
-  objetivoSugerido, objetivoValido, porQueDoObjetivo, rotuloComp, periodoDaDre, CAMPOS_RESULTADO, listaDoResultado, lucroDaPonte, aplicarLucroDaPonte, origemDoEmbutido } from './comparativo-dados.js';
+  objetivoSugerido, objetivoValido, porQueDoObjetivo, rotuloComp, periodoDaDre, CAMPOS_RESULTADO, listaDoResultado, lucroDaPonte, lucroBasta, aplicarLucroDaPonte, origemDoEmbutido } from './comparativo-dados.js';
 import { roteiroDoEstudo, ultimoMesFechado, precisaoDoEstudo } from './comparativo-roteiro.js';
 import { vedacoesDoSimples, resumoDasVedacoes, linhaDasVedacoes } from './simples-vedacoes.js';
 import { resumoDaEmpresa as resumoDoControle, mapaDosMeses, estadoDoMes, dominioPorMes, andamentoDaEmpresa, problemasDoMes, folhaCalculada, CAMPOS_DOMINIO, ultimoFechavel } from './contabil-controle.js';
@@ -138,6 +138,17 @@ export async function perguntaDaConfirmacao(chamar, clienteId) {
     return d && typeof d === 'object' && !Array.isArray(d) && d.id ? d : null;
   } catch (err) { return null; }
 }
+// As notas de compra da empresa somadas pelo tratamento do ICMS (a função perfil_das_compras do banco, 22/12/2026: as NF-e de
+// entrada dos últimos 12 meses que o sistema tem, em reais — icmsDasCompras, em comparativo-dados.js, diz o que sai delas).
+// Sem a função, com erro ou sem nota: null
+export async function perfilDasCompras(chamar, clienteId) {
+  if (typeof chamar !== 'function' || !clienteId) return null;
+  try {
+    const r = await chamar('perfil_das_compras', { p_cliente: clienteId });
+    const d = r && !r.error ? r.data : null;
+    return d && typeof d === 'object' && !Array.isArray(d) && Number(d.valor) > 0 ? d : null;
+  } catch (err) { return null; }
+}
 // Pede a confirmação a quem cuida da contabilidade da empresa (comparativo_pedir_confirmacao): a pergunta nasce no cartão
 // do vigia dela, com o que o Domínio mostra daqueles meses (sinais), e pedir de novo o mesmo mês devolve a que está aberta.
 // Volta { ok: true, id, nova, para } ou { ok: false, erro } — o erro em português: o do banco quando a recusa é da regra
@@ -165,8 +176,8 @@ export async function carregarEstudo({ ler, cliente, cadastroDe = null, hoje = n
   // o Domínio do mês: os números do estudo (CAMPOS_PONTE, com a venda pelo CST do PIS/Cofins), o andamento da contabilidade
   // (CAMPOS_DOMINIO, a versão 3) e o resultado dela (CAMPOS_RESULTADO, a versão 5)
   const colsDominio = [...new Set([...CAMPOS_PONTE, ...CAMPOS_DOMINIO, ...CAMPOS_RESULTADO, 'ultimo_lancamento', 'incluido_ate'])].join(', ');
-  const [rCaso, rFr, rPg, rEst, rDom, rRec, rCtb, rCtbM, rFoto, pergunta] = await Promise.all([
-    ler('rt_casos', { cols: 'id, anexo, rbt12, receita_mensal, sim_obs, atualizado_em', eq: { cliente_id: c.id }, ordem: { coluna: 'atualizado_em', desc: true }, limite: 1 }),
+  const [rCaso, rFr, rPg, rEst, rDom, rRec, rCtb, rCtbM, rFoto, pergunta, comprasNf] = await Promise.all([
+    ler('rt_casos', { cols: 'id, anexo, rbt12, receita_mensal, sim_obs, status, atualizado_em', eq: { cliente_id: c.id }, ordem: { coluna: 'atualizado_em', desc: true }, limite: 1 }),
     ler('fr_empresas', { cols: 'id', eq: { cliente_id: c.id }, limite: 1 }),
     ler('receita_pgdas', { cols: 'competencia, receita_mes, receita_12_meses', eq: { cliente_id: c.id }, ordem: { coluna: 'competencia', desc: true }, limite: 12 }),
     ler('comparativos', { cols: 'id, entrada, atualizado_em, atualizado_por', eq: { cliente_id: c.id }, ordem: { coluna: 'atualizado_em', desc: true }, limite: 1 }),
@@ -177,7 +188,9 @@ export async function carregarEstudo({ ler, cliente, cadastroDe = null, hoje = n
     ler('contabil_meses', { cols: 'competencia, situacao, feita_em', eq: { cliente_id: c.id } }),
     ler('dominio_andamento', { cols: COLS_FOTO, eq: { cliente_id: c.id } }),
     // a pergunta da confirmação da contabilidade no vigia de quem cuida dela (null sem a função ou sem pergunta)
-    perguntaDaConfirmacao(chamar, c.id)
+    perguntaDaConfirmacao(chamar, c.id),
+    // as notas de compra pelo tratamento do ICMS (null sem a função, sem nota ou com erro: o ICMS segue no padrão)
+    perfilDasCompras(chamar, c.id)
   ]);
   const dominio = soFechados(rDom && !rDom.error ? rDom.data : [], fechado);
   let fr = [];
@@ -228,7 +241,7 @@ export async function carregarEstudo({ ler, cliente, cadastroDe = null, hoje = n
   } catch (err) { /* sem os sócios, a conta segue sem as outras empresas */ }
   const caso = (rCaso && rCaso.data && rCaso.data[0]) || null;
   const pg = (rPg && rPg.data) || [];
-  const sis = entradaDoSistema({ cliente: c, caso, fatorR: fr, pgdas: pg, dominio });
+  const sis = entradaDoSistema({ cliente: c, caso, fatorR: fr, pgdas: pg, dominio, comprasNf });
   // as notas das empresas dos sócios são do limite do Simples: só com ele na comparação (notasSimples)
   const doLimite = [...grupoFora.map(g => g.nome + ' é dos mesmos sócios, mas fica fora da soma do limite: ' + g.motivo + '.'), ...notasGrupo];
   sis.notas.push(...doLimite); sis.notasSimples.push(...doLimite);
@@ -247,8 +260,10 @@ export async function carregarEstudo({ ler, cliente, cadastroDe = null, hoje = n
   if (contabil && contabil.faz !== false) contabil.pergunta = pergunta || null;
   // o resultado da contabilidade mês a mês (a versão 5 da ponte, os meses fechados): o lucro do Real entra nos números do
   // sistema até onde o Controle dá a contabilidade como feita (o pedido do Samuel das 20h11 de 11/11/2026)
+  // (o de um ou dois meses não entra sozinho: lucroBasta)
   const resultado = listaDoResultado(dominio);
-  aplicarLucroDaPonte(sis.entrada, sis.origens, lucroDaPonte(sis.serie, contabil, resultado));
+  const lucroSis = lucroDaPonte(sis.serie, contabil, resultado);
+  if (lucroBasta(lucroSis, sis.serie)) aplicarLucroDaPonte(sis.entrada, sis.origens, lucroSis);
   // a campanha da Reforma, o Fator R e o PGDAS são do Simples: na empresa do Presumido ou do Real, a falta deles não é notícia
   const geral = sis.entrada.regimeAtual === 'presumido' || sis.entrada.regimeAtual === 'real';
   const fontes = [
@@ -287,9 +302,9 @@ export async function carregarEstudo({ ler, cliente, cadastroDe = null, hoje = n
     // O que a versão 5 da ponte traz e o estudo gravado ainda não tem (pelaPonte diz o que entrou: a tela grava de novo).
     // O lucro da contabilidade: entra no estudo sem lucro — salvo no que escolheu "Seguir com a estimativa" (a origem
     // conferida); o digitado, o do relatório e o que já veio da ponte ficam (a missão do lucro oferece o de hoje).
-    const oLucro = est.origens.lucroContabil;
-    if (num(est.entrada.lucroContabil) == null && !(oLucro && oLucro.fonte === 'confirmado')
-      && aplicarLucroDaPonte(est.entrada, est.origens, lucroDaPonte(est.serie, contabil, resultado))) est.pelaPonte.push('lucro');
+    const oLucro = est.origens.lucroContabil, lucroHoje = lucroDaPonte(est.serie, contabil, resultado);
+    if (num(est.entrada.lucroContabil) == null && !(oLucro && oLucro.fonte === 'confirmado') && lucroBasta(lucroHoje, est.serie)
+      && aplicarLucroDaPonte(est.entrada, est.origens, lucroHoje)) est.pelaPonte.push('lucro');
     // A venda com alíquota zero de PIS/Cofins e a revenda monofásica medidas no CST das notas — ou, sem o CST, a alíquota
     // zero que a apuração do PIS/Cofins do Domínio mostra (a marca `apuracao`, 12/11/2026): entram onde o estudo ainda
     // está no padrão (ninguém digitou nem conferiu) e a atividade segue a mesma
@@ -304,9 +319,10 @@ export async function carregarEstudo({ ler, cliente, cadastroDe = null, hoje = n
         if (!est.pelaPonte.includes('piscofins')) est.pelaPonte.push('piscofins');
       });
     });
-    // O ICMS das vendas e o crédito das compras que o Domínio mostra (a marca `icms` da origem, 09/12/2026): entram onde o
-    // estudo ainda está no padrão, com a mesma atividade e a mesma venda com ICMS-ST (a alíquota medida é sobre ela) e fora
-    // do restaurante. O imposto embutido nas compras, que seguia o crédito de ICMS, fica com o número que a conta usava
+    // O ICMS das vendas e o crédito das compras que o Domínio ou as notas de compra mostram (a marca `icms` da origem,
+    // 09 e 22/12/2026): entram onde o estudo ainda está no padrão, com a mesma atividade e a mesma venda com ICMS-ST (a
+    // alíquota medida é sobre ela) e fora do restaurante. O imposto embutido nas compras é o medido nas notas de compra; sem
+    // elas, o que seguia o crédito de ICMS fica com o número que a conta usava
     if (!est.entrada.rda) {
       const icms = () => { if (!est.pelaPonte.includes('icms')) est.pelaPonte.push('icms'); };
       const ia = est.entrada.atividades.findIndex(a => TIPOS[a.tipo] && TIPOS[a.tipo].tributo === 'icms');
@@ -317,13 +333,30 @@ export async function carregarEstudo({ ler, cliente, cadastroDe = null, hoje = n
       if (hv && hv.icms && noPadrao(kv)) { a.aliqIcms = aSis.aliqIcms; est.origens[kv] = hv; icms(); }
       const hc = igual ? sis.origens.aliqCreditoIcms : null;
       if (hc && hc.icms && noPadrao('aliqCreditoIcms')) {
-        if (num(est.entrada.pctImpostoEmbutido) == null) {
+        const he = sis.origens.pctImpostoEmbutido;
+        if (he && he.compras && noPadrao('pctImpostoEmbutido')) { est.entrada.pctImpostoEmbutido = sis.entrada.pctImpostoEmbutido; est.origens.pctImpostoEmbutido = he; }
+        else if (num(est.entrada.pctImpostoEmbutido) == null) {
           const antes = num(est.entrada.aliqCreditoIcms) != null ? num(est.entrada.aliqCreditoIcms) : PADROES.aliqCreditoIcms;
           est.entrada.pctImpostoEmbutido = antes; est.origens.pctImpostoEmbutido = origemDoEmbutido(antes);
         }
         est.entrada.aliqCreditoIcms = sis.entrada.aliqCreditoIcms; est.origens.aliqCreditoIcms = hc; icms();
       }
+      // as alíquotas da Reforma pelo NCM das compras, no estudo com a venda toda na cheia por falta delas (sem origem, ou o
+      // 100% que o caso da Reforma supôs — o sistema de hoje só o troca quando é suposição), e o crédito da CBS das compras
+      const hm = igual ? sis.origens.mix : null, om = est.origens.mix;
+      if (hm && hm.compras && Number(est.entrada.mix.cheia) === 100 && (noPadrao('mix') || om.fonte === 'reforma') && !Object.keys(est.origens).some(k => /^mix\./.test(k))) {
+        est.entrada.mix = { ...PADROES.mix, ...sis.entrada.mix }; est.origens.mix = hm; icms();
+      }
+      ['pctComprasComCredito', 'pctComprasSimples'].forEach(k => {
+        const h = igual ? sis.origens[k] : null;
+        if (h && h.compras && noPadrao(k)) { est.entrada[k] = sis.entrada[k]; est.origens[k] = h; icms(); }
+      });
     }
+    // a opção por fora registrada no portal do Simples (o caso da Reforma): entra no estudo que não a tinha, e sai do que a
+    // tinha pelo caso quando ela foi cancelada; a que a equipe marcou ou desmarcou na tela fica
+    const oPf = est.origens.porFora, doCaso = !!(oPf && oPf.fonte === 'reforma');
+    if (sis.entrada.porFora && est.entrada.porFora == null) { est.entrada.porFora = true; est.origens.porFora = sis.origens.porFora; est.pelaPonte.push('porFora'); }
+    else if (!sis.entrada.porFora && doCaso) { delete est.entrada.porFora; delete est.origens.porFora; est.pelaPonte.push('porFora'); }
   } else {
     est.entrada = comPadroes(sis.entrada); est.origens = { ...ORIGENS_PADRAO, ...sis.origens }; est.conferencia = sis.conferencia;
   }
@@ -368,7 +401,7 @@ export function atualizarDoSistema(entrada, origens, sis, { contabil = null, res
   const o = origens.lucroContabil;
   if (o && o.fonte === 'ponte' && resultado) {
     const lp = lucroDaPonte(serie, contabil, resultado);
-    if (lp && lp.lucro != null && lp.de !== entrada.lucroDe) { aplicarLucroDaPonte(entrada, origens, lp); mudou = true; }
+    if (lucroBasta(lp, serie) && lp.de !== entrada.lucroDe) { aplicarLucroDaPonte(entrada, origens, lp); mudou = true; }
   }
   return mudou;
 }
@@ -601,6 +634,7 @@ export const E_SE = {
   compras_fornecedor_simples: { campo: 'pctComprasSimples', un: '% das compras' },
   rat: { campo: 'rat', un: '%' },
   sem_empresas_dos_socios: { rotulo: 'Empresas dos sócios na soma do limite' },
+  cbs_ibs_por_fora: { rotulo: 'CBS e IBS por fora do DAS no Simples, de 2027 em diante' },
   regime_atual: { rotulo: 'Regime de hoje' }
 };
 const receitaDe = e => ((e && e.atividades) || []).reduce((s, a) => s + (Number(a.receita) || 0), 0);
@@ -675,6 +709,11 @@ export function aplicarESe(entrada, origens, eSe, { aliq2027 = null, serie = nul
   if (REGIMES.includes(x.regime_atual) && x.regime_atual !== e.regimeAtual) {
     mudancas.push({ rotulo: E_SE.regime_atual.rotulo, antes: ROTULO_REGIME[e.regimeAtual] || '—', depois: ROTULO_REGIME[x.regime_atual], un: '' });
     e.regimeAtual = x.regime_atual;
+  }
+  // a opção de pagar a CBS e o IBS por fora do DAS (a Reforma, no Simples)
+  if (typeof x.cbs_ibs_por_fora === 'boolean' && x.cbs_ibs_por_fora !== !!e.porFora) {
+    mudancas.push({ rotulo: E_SE.cbs_ibs_por_fora.rotulo, antes: e.porFora ? 'sim' : 'não', depois: x.cbs_ibs_por_fora ? 'sim' : 'não', un: '' });
+    e.porFora = x.cbs_ibs_por_fora; marca('porFora');
   }
   // a alíquota zero de PIS/Cofins: da Cesta Básica Nacional (segue zero) ou não (10% da alíquota desde abril de 2026, LC 224)
   if (typeof x.aliquota_zero_da_cesta_basica === 'boolean') {

@@ -388,6 +388,42 @@ export function icmsDaPonte(meses) {
 // ICMS-ST não dá crédito de ICMS, mas tem o imposto no preço
 export const origemDoEmbutido = v => origem('padrao', 'padrão: ' + pct1(v) + '% — confira', 'o ICMS, o ICMS-ST e o IPI no preço das compras: o crédito da CBS e do IBS é sobre o valor sem eles (LC 214, art. 12, §2º). Não segue o crédito de ICMS medido: a compra com ICMS-ST não dá crédito, mas tem o imposto no preço');
 
+// ---------- o ICMS pelas notas de compra (22/12/2026) ----------
+// Na empresa do Simples a venda não destaca o ICMS (ele está no DAS), e o padrão — 17% nas vendas, 12% de crédito nas
+// compras — erra em quem vende produto isento, diferido ou com a base reduzida: na agropecuária (o adubo, a semente, a ração, o
+// defensivo, o remédio de uso veterinário) o Presumido e o Real saíam bem mais caros do que são. Quem diz o tratamento de
+// cada produto é o fornecedor do regime normal, no CST da nota dele: a função perfil_das_compras do banco soma, em reais, as
+// notas de entrada que o sistema tem da empresa nos últimos 12 meses (as que a ponte traz todo dia e as importadas) —
+// { de, ate, meses, notas, itens, valor, st, isenta, reduzida, tributada, simples, debito, credito, embutido, com_imposto,
+// cbs_zero, cbs_60 }; debito: o ICMS que a venda dos mesmos produtos teria aqui dentro; credito: o destacado nas compras sem
+// ICMS-ST. A conta supõe que a empresa vende o que compra, na mesma mistura; por isso o resultado é testado com metade do que
+// a compra mostrou isento ou com a base reduzida pago a 17% (alternativa, em premissasParaTestar).
+// Volta os percentuais — venda e credito: do ICMS sobre a parte sem ICMS-ST; creditoTotal: sobre todas as compras; st e
+// simples (de fornecedor do Simples, fora os itens com ICMS-ST), sobre todas; isenta e reduzida, sobre a parte sem ICMS-ST;
+// embutido: o ICMS, o ICMS-ST e o IPI no valor das notas; mix: as alíquotas da Reforma pelo NCM; creditoCbs: a parte do
+// crédito cheio da CBS e do IBS que o NCM dá — ou null, com menos de 2 meses, de R$ 30 mil ou quase tudo com ICMS-ST
+export const COMPRAS_MESES = 2, COMPRAS_VALOR = 30000;
+export function icmsDasCompras(perfil) {
+  const p = perfil && typeof perfil === 'object' ? perfil : {};
+  const valor = num(p.valor), semST = valor - num(p.st);
+  if (!(num(p.meses) >= COMPRAS_MESES) || !(valor >= COMPRAS_VALOR) || !(semST >= 0.05 * valor) || !RE_COMP.test(String(p.de || '')) || !RE_COMP.test(String(p.ate || ''))) return null;
+  const venda = num(p.debito) / semST, credito = num(p.credito) / semST;
+  if (!(venda >= 0 && venda <= ICMS_TETO) || !(credito >= 0 && credito <= ICMS_TETO)) return null;
+  const pc = v => Math.round(v * 10000) / 100;
+  const isenta = num(p.isenta), reduzida = num(p.reduzida), comImposto = num(p.com_imposto);
+  const zero = Math.min(100, pc(num(p.cbs_zero) / valor)), red60 = Math.min(100 - zero, pc(num(p.cbs_60) / valor));
+  return {
+    de: String(p.de), ate: String(p.ate), meses: num(p.meses), notas: num(p.notas), valor,
+    st: pc(num(p.st) / valor), simples: Math.min(100, pc(num(p.simples) / valor)), isenta: pc(isenta / semST), reduzida: pc(reduzida / semST),
+    venda: pc(venda), credito: pc(credito), creditoTotal: pc(num(p.credito) / valor),
+    // a isenta passa de 0 a 17% e a de base reduzida, de uns 7% a 17%, na metade delas
+    alternativa: pc(Math.min(0.17, venda + 0.5 * (0.17 * isenta + 0.10 * reduzida) / semST)),
+    embutido: comImposto > 0 ? pc(num(p.embutido) / comImposto) : null,
+    mix: { cheia: Math.round((100 - zero - red60) * 100) / 100, red60, red40: 0, red30: 0, zero },
+    creditoCbs: Math.round((100 - zero - 0.6 * red60) * 100) / 100
+  };
+}
+
 // as linhas de receita a partir do total e da divisão mercadoria × serviço
 function linhas(receita, mercadorias, servicos, tipoMerc, tipoServ) {
   const out = [];
@@ -404,7 +440,8 @@ function linhas(receita, mercadorias, servicos, tipoMerc, tipoServ) {
 // cliente: a linha do cadastro · caso: a linha de rt_casos (com sim_obs) · fatorR: lançamentos do Fator R
 // [{ competencia 'AAAA-MM-DD', folha_salarios, folha_outros, prolabore }] · pgdas: receita_pgdas [{ competencia, receita_mes }]
 // · dominio: as linhas de dominio_mensal da empresa, só os meses fechados (o Domínio pela ponte, 05/11/2026)
-export function entradaDoSistema({ cliente = null, caso = null, fatorR = [], pgdas = [], dominio = [] } = {}) {
+// comprasNf: as notas de compra pelo tratamento do ICMS (a função perfil_das_compras do banco — icmsDasCompras)
+export function entradaDoSistema({ cliente = null, caso = null, fatorR = [], pgdas = [], dominio = [], comprasNf = null } = {}) {
   // notasSimples: as de `notas` que só interessam com o Simples na comparação (o anexo, o fator r) — só o Presumido contra
   // o Real não as mostra
   const origens = {}, notas = [], notasSimples = [];
@@ -710,6 +747,58 @@ export function entradaDoSistema({ cliente = null, caso = null, fatorR = [], pgd
         'o ICMS das notas de compra que a escrita fiscal do Domínio creditou, dividido pelas compras de mercadorias e insumos dos mesmos meses: a compra com ICMS-ST e a de fornecedor do Simples já estão no número'), icms: true };
       if (e.pctImpostoEmbutido == null) { e.pctImpostoEmbutido = antes; origens.pctImpostoEmbutido = origemDoEmbutido(antes); }
     }
+  }
+
+  // sem o ICMS medido nas notas de venda (a empresa do Simples; a do regime geral com poucos meses lidos), o das notas de
+  // compra (icmsDasCompras, 22/12/2026): o crédito, o imposto embutido no preço e, no comércio, que vende o que compra, a
+  // alíquota das vendas e as da Reforma — estas duas últimas só quando o caso da Reforma não as tem
+  const nc = iMerc >= 0 && !refeicao && !e.rda ? icmsDasCompras(comprasNf) : null;
+  if (nc) {
+    const am = atividades[iMerc], p = 'atividades.' + iMerc, das = 'notas de compra de ' + rotuloComp(nc.de) + ' a ' + rotuloComp(nc.ate);
+    const medido = k => !!(origens[k] && origens[k].icms);
+    const daCompra = (texto, dica, mais) => ({ ...origem('ponte', das + texto, dica), compras: true, ...mais });
+    if (am.tipo === 'comercio' && !medido(p + '.aliqIcms')) {
+      const partes = [nc.isenta >= 0.5 ? pct1(nc.isenta) + '% isentas ou diferidas' : '', nc.reduzida >= 0.5 ? pct1(nc.reduzida) + '% com a base reduzida' : ''].filter(Boolean).join(' e ');
+      am.aliqIcms = nc.venda;
+      origens[p + '.aliqIcms'] = daCompra(': a venda dos mesmos produtos dá ' + pct2(nc.venda) + '% de ICMS' + (partes ? ' (das compras sem ICMS-ST, ' + partes + ')' : ''),
+        'pelo tratamento do ICMS (o CST) que o fornecedor pôs em cada item das notas de entrada: o produto isento, diferido ou com a base reduzida na compra entra igual na venda; o de fornecedor do Simples, que não diz o tratamento, a 17%. A conta supõe que a empresa vende o que compra, na mesma mistura. A isenção do insumo agropecuário é da venda pra uso na agropecuária (RICMS-RS, Livro I, art. 9º, VIII e IX): confira com as vendas',
+        { icms: true, alternativa: nc.alternativa });
+    }
+    if (!medido('aliqCreditoIcms')) {
+      // na indústria, o que ela compra não é o que vende: o crédito é sobre todas as compras, na conta com o ST das vendas
+      const semST = 1 - num(am.pctST) / 100;
+      e.aliqCreditoIcms = am.tipo === 'comercio' ? nc.credito : Math.round(Math.min(40, nc.creditoTotal / Math.max(0.05, semST)) * 100) / 100;
+      origens.aliqCreditoIcms = daCompra(': o ICMS destacado ' + (am.tipo === 'comercio' ? 'nas compras sem ICMS-ST é ' + pct2(nc.credito) : 'é ' + pct2(nc.creditoTotal)) + '% delas',
+        'o ICMS que o fornecedor destacou em cada item das notas de entrada: a compra isenta, a de base reduzida, a com ICMS-ST e a de fornecedor do Simples já estão no número', { icms: true });
+    }
+    if (nc.embutido != null && (e.pctImpostoEmbutido == null || (origens.pctImpostoEmbutido && origens.pctImpostoEmbutido.fonte === 'padrao'))) {
+      e.pctImpostoEmbutido = nc.embutido;
+      origens.pctImpostoEmbutido = daCompra(': o ICMS, o ICMS-ST e o IPI são ' + pct1(nc.embutido) + '% do valor delas', 'o crédito da CBS e do IBS é sobre o valor da compra sem esses impostos (LC 214, art. 12, §2º)');
+    }
+    // o crédito da CBS e do IBS das compras: o NCM de cada item (a redução de 60%, a alíquota zero) e o fornecedor do Simples
+    if (e.pctComprasComCredito == null) {
+      e.pctComprasComCredito = nc.creditoCbs;
+      origens.pctComprasComCredito = daCompra(', pelo NCM: ' + pct1(nc.creditoCbs) + '% do crédito cheio', pct1(nc.mix.red60) + '% das compras com a redução de 60% e ' + pct1(nc.mix.zero) + '% com alíquota zero (LC 214)');
+    }
+    if (nc.simples >= 0.5) {
+      e.pctComprasSimples = nc.simples;
+      origens.pctComprasSimples = daCompra(': ' + pct1(nc.simples) + '% de fornecedor do Simples', 'pelo código do regime (CRT e CSOSN) na nota do fornecedor, sem contar os itens com ICMS-ST; o crédito da CBS e do IBS deles é só o que ele pagou no DAS');
+    }
+    // e as alíquotas da Reforma nas vendas do comércio, que vende o que compra (a receita de serviço, na cheia). O caso da
+    // Reforma com 100% na cheia e sem as notas de venda é suposição, não medida: aí valem as compras
+    const oMix = (sim && sim.procedencia && sim.procedencia.mix) || {}, nivelMix = sim && sim.confianca && sim.confianca.niveis && sim.confianca.niveis.mix;
+    const suposto = !e.mix || (num(e.mix.cheia) >= 99 && nivelMix !== 'alta' && (!oMix.fonte || oMix.fonte === 'padrao'));
+    if (am.tipo === 'comercio' && suposto && receita > 0) {
+      const parte = Math.min(1, num(am.receita) / receita), v = x => Math.round(x * parte * 100) / 100;
+      e.mix = { cheia: Math.round((100 - v(nc.mix.red60) - v(nc.mix.zero)) * 100) / 100, red60: v(nc.mix.red60), red40: 0, red30: 0, zero: v(nc.mix.zero) };
+      origens.mix = daCompra(', pelo NCM: ' + pct1(e.mix.red60) + '% das vendas com a redução de 60% e ' + pct1(e.mix.zero) + '% com alíquota zero', 'as alíquotas da CBS e do IBS (LC 214) pelo NCM dos produtos comprados: a conta supõe que a venda tem a mesma mistura');
+    }
+  }
+  // a opção de pagar a CBS e o IBS por fora do DAS, registrada no portal do Simples (a campanha da Reforma): a conta do
+  // Simples de 2027 em diante segue a opção
+  if (caso && caso.status === 'opcao_registrada') {
+    e.porFora = true;
+    origens.porFora = origem('reforma', 'caso da Reforma: a opção por fora está registrada no portal do Simples', 'a opção vale por semestre (a de setembro, pra janeiro a junho do ano seguinte; a de março, pra julho a dezembro): a conta supõe o ano inteiro');
   }
 
   e.regimeAtual = cliente ? ['simples', 'presumido', 'real'].includes(regimeDoCadastro(cliente.regime_tributario)) ? regimeDoCadastro(cliente.regime_tributario) : null : null;
@@ -1133,6 +1222,11 @@ export function premissasParaTestar(entrada, origens, regimes = null) {
     // o nome da atividade: sem o Simples na comparação, o serviço não leva o anexo
     const qual = ats.length > 1 ? ' (' + rotuloDoTipo(a.tipo, comSimples).toLowerCase() + ')' : '';
     if (t.tributo === 'icms' && padrao('atividades.' + i + '.aliqIcms')) out.push({ campo: 'atividades.' + i + '.aliqIcms', valores: [num(a.aliqIcms, 17) === 12 ? 17 : 12], rotulo: 'o ICMS das vendas' + qual, unidade: '%' });
+    // o ICMS das vendas tirado das notas de compra (icmsDasCompras) supõe que a venda tem o tratamento da compra: vale o
+    // teste com metade do que lá é isento ou tem a base reduzida pago a 17%
+    const oc = o['atividades.' + i + '.aliqIcms'];
+    if (t.tributo === 'icms' && oc && oc.compras && num(oc.alternativa) - num(a.aliqIcms) >= 0.5) out.push({ campo: 'atividades.' + i + '.aliqIcms', valores: [num(oc.alternativa)], rotulo: 'o ICMS das vendas' + qual, unidade: '%', pelasCompras: true,
+      confira: 'A conta supõe que a venda tem o mesmo tratamento do ICMS da compra; com metade do que é isento ou tem a base reduzida pago a 17%, o resultado muda — confira com as vendas.' });
     if (t.tributo === 'icms' && num(a.redIcms) > 0 && padrao('atividades.' + i + '.redIcms')) out.push({ campo: 'atividades.' + i + '.redIcms', valores: [0], rotulo: 'a redução da base do ICMS no regime geral' + qual, unidade: '%' });
     if (comSimples && t.tributo === 'icms' && num(a.redIcmsSimples) > 0 && padrao('atividades.' + i + '.redIcmsSimples')) out.push({ campo: 'atividades.' + i + '.redIcmsSimples', valores: [0], rotulo: 'a redução do ICMS no DAS' + qual, unidade: '%' });
     // as vendas com alíquota zero de PIS/Cofins mudam o PIS/Cofins de 2026 do Presumido e do Real e o que a DRE descontou
@@ -1391,6 +1485,16 @@ export function lucroDaPonte(serie, contabil, resultado, ate = null) {
   const aberturas = meses.filter(c => meses.some(x => j.cobertos.get(x) === c));
   return { ...base, lucro: soma('resultado'), receita: receita > 0 ? receita : null, ircs: soma('ircs'), financeiras: soma('financeiras'),
     lancamentos: meses.reduce((t, c) => t + res.get(c).lancamentos, 0), atipicos, ...(aberturas.length ? { aberturas } : {}) };
+}
+// Quantos meses de resultado o Domínio precisa ter pra o lucro entrar no estudo sozinho (22/12/2026): o de um ou dois meses
+// levado a 12 não é o do ano (a safra, o custo lançado uma vez, o 13º). Com menos, o estudo segue na estimativa e a missão
+// do lucro oferece o do Domínio, dizendo que são poucos meses. A empresa com menos meses de receita do que isso precisa só
+// dos que tem
+export const LUCRO_MESES_MIN = 3;
+export function lucroBasta(lp, serie) {
+  if (!lp || lp.lucro == null) return false;
+  const j = janelaDaReceita(serie);
+  return num(lp.meses) >= Math.min(LUCRO_MESES_MIN, j ? mesesDeAte(j.dre, j.ate).length : LUCRO_MESES_MIN);
 }
 // a origem do lucro que veio da ponte (o período vai junto, pra tela e pro assistente dizerem de quando é)
 export const origemDoLucroDaPonte = lp => ({ ...origem('ponte', 'Domínio, pela ponte: o resultado da contabilidade de ' + rotuloComp(lp.de) + ' a ' + rotuloComp(lp.ate)

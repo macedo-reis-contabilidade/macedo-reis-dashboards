@@ -15,7 +15,9 @@
 // sobre a receita de hoje e conta como custo da empresa — os preços ficam como
 // estão. A CBS/IBS do regime regular vai destacada na nota, por fora do preço, e o
 // cliente empresa do regime regular a credita; quanto disso vira preço é decisão
-// comercial (a opção do Simples por fora, o "híbrido", é a ficha da Reforma).
+// comercial (se vale a opção do Simples por fora, o "híbrido", é a ficha da Reforma;
+// aqui, a empresa que já tem a opção registrada paga a CBS e o IBS por fora na conta
+// do Simples de 2027 em diante — `porFora`, 22/12/2026).
 //
 // Fora da conta (nesta versão): o IPI que a atividade não informa (o de 2026 do
 // Presumido e do Real é o `aliqIpi` da indústria; de 2027 em diante é zero, salvo
@@ -148,6 +150,8 @@ const pct1 = v => (Number(v) || 0).toLocaleString('pt-BR', { maximumFractionDigi
 //   difalSimples (ICMS pago fora do DAS pelo optante: diferencial de alíquota e antecipação, por ano)
 //   mix (CBS/IBS das vendas): { cheia, red60, red40, red30, zero } — padrão cheia 100 · pctComprasComCredito (opcional)
 //   crescimentoReceita / crescimentoFolha (% ao ano, das projeções) · semLc224 · aliq2027 ({ cbs, cbs_aplicada, ibs })
+//   porFora (opcional): no Simples, a CBS e o IBS por fora do DAS, pelo regime regular, de 2027 em diante (a opção registrada
+//     no portal do Simples — LC 214, art. 41, §3º): a parte deles sai do DAS e entra a do regime regular
 //   regimes (opcional): os regimes que entram na comparação (regimesDoObjetivo) — sem ele, os três
 //   lucroContabil (opcional): o lucro (ou o prejuízo, negativo) da DRE antes do IRPJ e da CSLL (a dos 12 meses, ou a de uma
 //     parte deles com o lucroFator, abaixo), no regime de
@@ -230,6 +234,7 @@ export function normalizar(e = {}) {
     semLc224: !!e.semLc224,
     uf: String(e.uf || '').trim().toUpperCase() || null,
     rda: e.rda === 'melhor' || e.rda === 'sim' ? e.rda : null,
+    porFora: !!e.porFora,
     aliq2027: aliquotas2027(e.aliq2027),
     anoBase: ANOS.includes(num(e.anoBase, 2026)) ? num(e.anoBase, 2026) : 2026,
     regimeAtual: REGIMES.includes(e.regimeAtual) ? e.regimeAtual : null,
@@ -409,6 +414,10 @@ const ipiDe = (d, ano) => ano >= 2027 ? 0 : d.atividades.reduce((s, a) => s + a.
 //     135/2026, itens 10 e 19.1); a do ano anterior passou, fora no ano todo. O sublimite é da receita da própria empresa
 //     (LC 123, art. 13-A; Res. CGSN 140, art. 12). Revisado nas fontes por um agente separado em 01/11/2026.
 //   · o Simples Gaúcho: no RS, com a receita dos últimos 12 meses abaixo de R$ 360 mil, a fatia do ICMS sai do DAS.
+//   · a CBS e o IBS por fora (`porFora`, 22/12/2026: a opção registrada no portal): de 2027 em diante a fatia deles sai do
+//     DAS (a partilha da Res. CGSN 190/2026, a mesma do rt-motor) e entra a CBS e o IBS do regime regular, com o débito
+//     sem o ICMS e o ISS que estão no DAS (LC 214, art. 12, §2º) e o crédito das compras e das despesas — a conta da ficha da
+//     Reforma. A opção vale por semestre: a conta supõe o ano inteiro, e o aviso diz.
 const SUBLIMITE_20 = SUBLIMITE * 1.2, LIMITE_20 = LIMITE_SIMPLES * 1.2;
 const ANEXOS_ISS = ['III', 'IV', 'V'];
 const MESES_NOME = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -435,6 +444,9 @@ const indisponivel = (motivo, avisos = []) => ({ disponivel: false, motivo, tota
 function calcSimples(n, d, k, ano) {
   const avisos = [];
   const r = { das: 0, icmsIssDentro: 0, cppForaIV: 0, icmsFora: 0, issFora: 0, difal: d.difalSimples, porAnexo: {}, fatorR: null, anexosServico: [], faixas: [], impedida: 0, faixa6: 0, alemDoLimite: 0, gaucho: 0 };
+  // a CBS e o IBS por fora do DAS: a fatia que saiu dele e o ICMS e o ISS da operação, que não entram na base deles
+  const porFora = n.porFora && ano >= 2027;
+  let fatiaFora = 0, icmsDaVenda = 0, issDaVenda = 0;
   const rs = !n.uf || n.uf === 'RS';
   const temIcmsNoDas = d.atividades.some(a => a.tributo === 'icms');
   const anoAnterior = receitaDoAno(n, k - 1);
@@ -478,11 +490,23 @@ function calcSimples(n, d, k, ano) {
         const fatia = FATIA_ICMS_ISS_2027[anexo][f] / 100;
         excl = impedida ? fatia : (a.tributo === 'icms' && (anexo === 'I' || anexo === 'II') ? (gaucho ? fatia : fatia * (a.pctST / 100 + (1 - a.pctST / 100) * a.redIcmsSimples / 100)) : 0);
       }
-      let das = recMes * aliq * (1 - excl - mono);
+      // por fora: a fatia da CBS e do IBS (na 6ª faixa, a da CBS) sai do DAS
+      const parteCbsIbs = porFora ? PARTILHA_CBS_IBS_2027[anexo][f] / 100 : 0;
+      let das = recMes * aliq * (1 - excl - mono - parteCbsIbs);
+      if (porFora) {
+        fatiaFora += recMes * aliq * parteCbsIbs;
+        if (f <= 4 && !impedida) {
+          const noDas = recMes * aliq * Math.max(0, FATIA_ICMS_ISS_2027[anexo][f] / 100 - excl);
+          if (ANEXOS_ISS.includes(anexo)) issDaVenda += Math.min(noDas, recMes * ISS_TETO); else icmsDaVenda += noDas;
+        }
+      }
       // 6ª faixa sem impedimento: o ICMS ou o ISS no DAS pela fórmula da 5ª (sem o da revenda com ST, com a redução)
       if (f === 5 && !impedida) {
-        const dentro = recMes * icmsIssPela5a(anexo, rbt12, ano, a.tributo === 'icms' ? a.redIcmsSimples / 100 : 0) * (a.tributo === 'icms' ? 1 - a.pctST / 100 : 1);
+        // (por fora, sem o IBS que a 5ª faixa junta em 2027: ele também vai pelo regime regular)
+        const pela5a = y => recMes * icmsIssPela5a(anexo, rbt12, y, a.tributo === 'icms' ? a.redIcmsSimples / 100 : 0) * (a.tributo === 'icms' ? 1 - a.pctST / 100 : 1);
+        const dentro = pela5a(porFora ? 2026 : ano);
         r.icmsIssDentro += dentro; das += dentro;
+        if (porFora) { fatiaFora += pela5a(ano) - dentro; if (ANEXOS_ISS.includes(anexo)) issDaVenda += dentro; else icmsDaVenda += dentro; }
       }
       r.das += das;
       r.porAnexo[anexo] = (r.porAnexo[anexo] || 0) + das;
@@ -491,8 +515,10 @@ function calcSimples(n, d, k, ano) {
     // impedida: o ICMS e o ISS do mês pelas regras normais
     if (impedida) {
       const dMes = { ...d, atividades: d.atividades.map(a => ({ ...a, receita: a.receita * n.pesos[m] })), compras: d.compras * n.pesos[m], creditoIcms: d.creditoIcms != null ? d.creditoIcms * n.pesos[m] : null };
-      r.icmsFora += icmsNormal(n, dMes).valor;
-      r.issFora += issDe(dMes);
+      const icmsMes = icmsNormal(n, dMes), issMes = issDe(dMes);
+      r.icmsFora += icmsMes.valor;
+      r.issFora += issMes;
+      if (porFora) { icmsDaVenda += icmsMes.debito; issDaVenda += issMes; }
     }
     acum += d.receita * n.pesos[m];
     if (temGrupo) acumGrupo += receitaGrupoDoMes(n, k, m);
@@ -508,7 +534,7 @@ function calcSimples(n, d, k, ano) {
     if (parte < 0.999) avisos.push('A CPP do Anexo IV foi rateada pela receita (' + pct1(parte * 100) + '% da receita é do Anexo IV): certo pra quem trabalha nas duas atividades; quem trabalha só no Anexo IV paga sobre a remuneração inteira.');
   }
   const nm = q => q + (q === 1 ? ' mês' : ' meses');
-  if (r.impedida) avisos.push('Impedida de recolher o ICMS e o ISS no Simples em ' + nm(r.impedida) + ' (a receita ' + (anoAnterior > SUBLIMITE ? 'do ano anterior passou' : 'do ano passou de ' + brl(SUBLIMITE_20) + ',') + ' do sublimite de ' + brl(SUBLIMITE) + '): esses tributos foram calculados fora do DAS, pelas regras normais.' + (ano >= 2027 ? ' O IBS de 0,1% também sai do DAS e não entrou na conta.' : ''));
+  if (r.impedida) avisos.push('Impedida de recolher o ICMS e o ISS no Simples em ' + nm(r.impedida) + ' (a receita ' + (anoAnterior > SUBLIMITE ? 'do ano anterior passou' : 'do ano passou de ' + brl(SUBLIMITE_20) + ',') + ' do sublimite de ' + brl(SUBLIMITE) + '): esses tributos foram calculados fora do DAS, pelas regras normais.' + (ano >= 2027 && !porFora ? ' O IBS de 0,1% também sai do DAS e não entrou na conta.' : ''));
   if (r.faixa6 > r.impedida) avisos.push('RBT12 acima de ' + brl(SUBLIMITE) + ' sem a empresa estar impedida: os federais pela 6ª faixa e o ICMS ou o ISS no DAS pela fórmula da 5ª faixa.' + (ano >= 2027 ? ' A tabela da 6ª faixa de 2027 (Res. CGSN 190: alíquotas 0,1 ponto menores) não está no motor: usada a de 2026.' : ''));
   else if (r.faixa6 && ano >= 2027) avisos.push('A tabela da 6ª faixa de 2027 (Res. CGSN 190: alíquotas 0,1 ponto menores) não está no motor: usada a de 2026.');
   if (r.alemDoLimite) avisos.push('O RBT12 passa de ' + brl(LIMITE_SIMPLES) + ' em ' + nm(r.alemDoLimite) + ' e a empresa segue no Simples até o fim do ano (excesso de até 20%): a conta usou a fórmula da 6ª faixa — confira a tributação do excesso. No ano seguinte, fora do Simples.');
@@ -517,8 +543,16 @@ function calcSimples(n, d, k, ano) {
   if (r.icmsFora) itens.push({ tributo: 'ICMS fora do DAS (sublimite)', valor: r.icmsFora });
   if (r.issFora) itens.push({ tributo: 'ISS fora do DAS (sublimite)', valor: r.issFora });
   if (r.difal) itens.push({ tributo: 'ICMS pago fora do DAS (diferencial e antecipação)', valor: r.difal });
+  let cbsIbs = null;
+  if (porFora) {
+    const x = cbsIbsRegular(n, d, ano, icmsDaVenda, issDaVenda);
+    cbsIbs = { ...x, saiuDoDas: fatiaFora };
+    itens.push({ tributo: 'CBS', valor: x.cbs }, { tributo: 'IBS', valor: x.ibs });
+    avisos.push('No Simples, a CBS e o IBS por fora do DAS (a opção registrada no portal): a parte deles, ' + brl(fatiaFora) + ', sai do DAS e entram ' + brl(x.valor) + ' pelo regime regular (o débito das vendas menos o crédito das compras e das despesas). A opção vale por semestre: a conta supõe o ano inteiro.'
+      + (x.sobraCredito > 0.005 ? ' O crédito passa do débito em ' + brl(x.sobraCredito) + ': a sobra fica para compensar ou pedir ressarcimento, fora da conta.' : ''));
+  }
   const total = itens.reduce((s, x) => s + x.valor, 0);
-  return { disponivel: true, total, itens, das: r.das, icmsIssDentro: r.icmsIssDentro, porAnexo: r.porAnexo, fatorR: r.fatorR, anexosServico: r.anexosServico, faixaFinal: r.faixas[11], avisos };
+  return { disponivel: true, total, itens, das: r.das, icmsIssDentro: r.icmsIssDentro, porAnexo: r.porAnexo, fatorR: r.fatorR, anexosServico: r.anexosServico, faixaFinal: r.faixas[11], ...(cbsIbs ? { cbsIbs } : {}), avisos };
 }
 
 // ---------- LUCRO PRESUMIDO ----------

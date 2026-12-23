@@ -10,7 +10,7 @@
 // quanto o lucro teria de andar pra decisão virar entre o Presumido e o Real (viradaDoLucro).
 // Rodar com: node tests/comparativo-estudo.test.mjs
 import { comparar } from '../assets/js/comparativo-motor.js';
-import { sinaisDaContabilidade, AUTOMATICO } from '../assets/js/comparativo-roteiro.js';
+import { sinaisDaContabilidade, AUTOMATICO, roteiroDoEstudo } from '../assets/js/comparativo-roteiro.js';
 import { PADROES, comPadroes, ORIGENS_PADRAO, CAMPOS, erroSemTabela, entradaDoMotor, carregarEstudo, estudoGravado, contaDoEstudo, situacaoComGrupo,
   oQueMuda, avisosDoEstudo, alertaDoLimite, resumoParaGravar, aplicarESe, E_SE, objetivoDoEstudo, opcoesDeObjetivo, alertaDasVedacoes, contabilDoEstudo,
   perguntaDaConfirmacao, pedirConfirmacao, ERRO_AO_PERGUNTAR, viradaDoLucro, ESTOQUE_PLAUSIVEL, METODO_DO_SISTEMA, atualizarDoSistema } from '../assets/js/comparativo-estudo.js';
@@ -707,6 +707,90 @@ console.log('O ICMS das vendas e o crédito das compras pela ponte do Domínio (
   chk('com outra venda com ICMS-ST no estudo (a alíquota medida é sobre a do sistema): fica como está', g3.entrada.atividades[0].aliqIcms === 17 && g3.entrada.aliqCreditoIcms === 12 && !g3.pelaPonte.includes('icms'));
   const g4 = (await abrir(gravado({ e: { pctImpostoEmbutido: 15 } }, P))).est;
   chk('o imposto embutido que o estudo já tinha fica', g4.entrada.pctImpostoEmbutido === 15 && g4.entrada.aliqCreditoIcms === 9);
+}
+
+console.log('O ICMS pelas notas de compra, a opção por fora do Simples e o lucro de poucos meses (22/12/2026)');
+{
+  // a loja do Simples de R$ 50.000 por mês, com as notas de compra de três meses: a venda dos mesmos produtos dá 7,5% de
+  // ICMS, o crédito 6%, o embutido 10% e, pelo NCM, 45% cheia, 50% com −60% e 5% zero (as contas à mão estão em
+  // tests/comparativo-dados.test.mjs)
+  const LOJA = { id: 'c9', nome_principal: 'LOJA DAS COMPRAS LTDA', nome_fantasia: null, documento: '99999999000199', tipo_pessoa: 'PJ', regime_tributario: 'Simples Nacional', cidade: 'Igrejinha', uf: 'RS',
+    cnae_principal: '4771-7/04 - Comércio varejista de medicamentos veterinários', cnaes_secundarios: [], natureza_juridica: '206-2 - Sociedade Empresária Limitada' };
+  const NF = { de: '2026-09', ate: '2026-11', meses: 3, notas: 40, itens: 300, valor: 200000, st: 40000, isenta: 80000, reduzida: 16000, tributada: 60000, simples: 4000, debito: 12000, credito: 9600,
+    embutido: 20500, com_imposto: 205000, cbs_zero: 10000, cbs_60: 100000 };
+  const mes = i => new Date(Date.UTC(2025, 11 + i, 1)).toISOString().slice(0, 7);
+  const linha = i => ({ codigo: 900, cliente_id: 'c9', competencia: mes(i), receita_bruta: 50000, receita_mercadorias: 50000, receita_servicos: 0, receita_simples: 50000, receita_anexo_1: 50000, receita_st: 12500,
+    compras: 40000, servicos_tomados: 0, ativo_e_consumo: 0, salarios: 0, decimo_terceiro: 0, pro_labore_valor: 1621, resultado_antes_ir: -9000, irpj_csll_lancados: 0, receitas_financeiras: 0, lanc_resultado: 8 });
+  const HOJE = '2026-12-22';
+  const abrir = async ({ comparativos = [], nf = NF, status = null, feitos = 0 } = {}) => {
+    const extras = { dominio_mensal: Array.from({ length: 12 }, (_, i) => linha(i)), dominio_andamento: [], receita_empresas: [],
+      contabil_empresas: feitos ? [{ cliente_id: 'c9', faz: true, inicio: mes(0), fim: null, responsavel: 'Adaini' }] : [],
+      contabil_meses: Array.from({ length: feitos }, (_, i) => ({ cliente_id: 'c9', competencia: mes(i), situacao: 'feita', feita_em: '2026-12-01' })),
+      rt_casos: status ? [{ id: 'k9', cliente_id: 'c9', status, sim_obs: null, atualizado_em: '2026-12-01T10:00:00Z' }] : [] };
+    const b = banco({ socios: [], extras, comparativos }), pedidos = [];
+    const chamar = async (nome, args) => { pedidos.push({ nome, args }); if (nome !== 'perfil_das_compras') return { data: null, error: null }; if (nf instanceof Error) throw nf; return nf && nf.erro ? { data: null, error: { message: nf.erro } } : { data: nf, error: null }; };
+    return { est: await carregarEstudo({ ler: b.ler, cliente: LOJA, hoje: HOJE, chamar }), pedidos, lidas: b.log };
+  };
+  const contar = (est, objetivo = 'todos') => contaDoEstudo({ ...est, entrada: { ...est.entrada, objetivo }, aliq2027: ALIQ, hoje: HOJE });
+  const missao = (c, id) => c.roteiro.fases.flatMap(f => f.missoes).find(m => m.id === id);
+
+  const { est, pedidos, lidas } = await abrir();
+  chk('o estudo pede à função do banco as compras da empresa, e o status do caso da Reforma', pedidos.filter(p => p.nome === 'perfil_das_compras').length === 1 && pedidos.find(p => p.nome === 'perfil_das_compras').args.p_cliente === 'c9'
+    && lidas.some(x => x.t === 'rt_casos' && /\bstatus\b/.test(x.o.cols)));
+  const kv = 'atividades.0.aliqIcms';
+  chk('o estudo novo: o ICMS das vendas, o crédito, o embutido e as alíquotas da Reforma vêm das notas de compra', est.entrada.atividades[0].aliqIcms === 7.5 && est.origens[kv].compras === true && est.entrada.aliqCreditoIcms === 6 && est.entrada.pctImpostoEmbutido === 10
+    && est.entrada.mix.red60 === 50 && est.entrada.mix.cheia === 45 && est.entrada.pctComprasComCredito === 65 && est.entrada.pctComprasSimples === 2 && est.origens.pctComprasSimples.compras === true && !est.pelaPonte.length, JSON.stringify([est.entrada, est.pelaPonte]));
+  const conta = contar(est), fontes = conta.roteiro.fases.flatMap(f => f.fontes || []);
+  const fc = fontes.find(x => x.id === 'credito'), fi = fontes.find(x => x.id === 'icms');
+  chk('"O que usar nesta fase": os dois vieram das notas de compra', fc.estado === 'tem' && fc.situacao === 'veio das notas de compra' && fc.auto === AUTOMATICO.compras && fi.estado === 'tem' && fi.situacao === 'veio das notas de compra' && fi.auto === AUTOMATICO.compras, JSON.stringify([fc, fi]));
+  const e0 = (await abrir({ nf: null })).est, eE = (await abrir({ nf: { erro: 'function perfil_das_compras does not exist' } })).est, eX = (await abrir({ nf: new Error('caiu') })).est;
+  chk('sem nota, com a função fora do ar ou com erro, o padrão de sempre', [e0, eE, eX].every(x => x.entrada.atividades[0].aliqIcms === 17 && x.origens[kv].fonte === 'padrao' && x.origens.aliqCreditoIcms.fonte === 'padrao' && x.entrada.pctImpostoEmbutido == null && x.entrada.mix.cheia === 100));
+
+  // o tratamento da venda que vira o resultado: a missão das premissas diz de onde veio e o que conferir
+  const vira = conta.testes.find(t => t.campo === kv);
+  chk('o tratamento do ICMS é testado com metade do isento a 17%', vira && vira.pelasCompras === true && vira.variantes[0].valor === 12.25, JSON.stringify(vira));
+  const m = roteiroDoEstudo({ ...est, entrada: { ...est.entrada, objetivo: 'todos' }, comparacao: conta.comparacao, testes: [{ ...vira, muda: true, melhorBase: 'presumido', variantes: [{ valor: 12.25, melhor: 'simples' }] }], hoje: HOJE }).fases.flatMap(f => f.missoes).find(x => x.id === 'premissa:' + kv);
+  chk('a missão: veio das notas de compra, o número com metade do isento a 17%, e o "Conferido com as vendas"', m && m.estado === 'aberta' && m.peso === 'decide' && m.conferirRotulo === 'Conferido com as vendas'
+    && m.texto === 'Veio das notas de compra (7,5%), supondo que a venda tem o mesmo tratamento do ICMS. Se metade do que lá é isento ou tem a base reduzida pagar 17% na venda, ele fica em 12,25% e o mais barato passa a ser o Simples Nacional. Confira com as vendas (o Acompanhamento de Saídas do Domínio).', m && m.texto);
+
+  // o estudo gravado
+  const gravado = (e = {}, origens = {}, ativ = {}) => [{ id: 'e9', cliente_id: 'c9', entrada: { v: 1, metodo: METODO_DO_SISTEMA, entrada: { atividades: [{ tipo: 'comercio', receita: 600000, aliqIcms: 17, pctST: 25, ...ativ }], regimeAtual: 'simples', objetivo: 'todos',
+    compras: 480000, aliqCreditoIcms: 12, mix: { cheia: 100, red60: 0, red40: 0, red30: 0, zero: 0 }, ...e }, origens }, atualizado_em: '2026-12-01T10:00:00Z', atualizado_por: 'fiscal@macedoereis.com.br' }];
+  const P = { [kv]: { fonte: 'padrao', texto: 'padrão: 17%, a interna do RS' }, aliqCreditoIcms: { fonte: 'padrao', texto: 'padrão: 12% — confira' } };
+  const g1 = (await abrir({ comparativos: gravado({}, P) })).est;
+  chk('o gravado no padrão ganha o das notas de compra (a tela grava de novo)', g1.estudoId === 'e9' && g1.entrada.atividades[0].aliqIcms === 7.5 && g1.entrada.aliqCreditoIcms === 6 && g1.entrada.pctImpostoEmbutido === 10 && g1.origens.pctImpostoEmbutido.compras === true
+    && g1.entrada.mix.red60 === 50 && g1.entrada.pctComprasComCredito === 65 && g1.entrada.pctComprasSimples === 2 && g1.pelaPonte.join() === 'icms', JSON.stringify([g1.entrada, g1.pelaPonte]));
+  const D = { fonte: 'digitado', texto: 'digitado' };
+  const g2 = (await abrir({ comparativos: gravado({ aliqCreditoIcms: 10, pctImpostoEmbutido: 14, pctComprasSimples: 30, pctComprasComCredito: 90, mix: { cheia: 100, red60: 0, red40: 0, red30: 0, zero: 0 } },
+    { [kv]: D, aliqCreditoIcms: { fonte: 'confirmado' }, pctImpostoEmbutido: D, pctComprasSimples: D, pctComprasComCredito: D, 'mix.cheia': D }, { aliqIcms: 12 }) })).est;
+  chk('o digitado ou conferido pela equipe fica', g2.entrada.atividades[0].aliqIcms === 12 && g2.entrada.aliqCreditoIcms === 10 && g2.entrada.pctImpostoEmbutido === 14 && g2.entrada.pctComprasSimples === 30 && g2.entrada.pctComprasComCredito === 90 && g2.entrada.mix.cheia === 100
+    && !g2.pelaPonte.includes('icms'), JSON.stringify([g2.entrada, g2.pelaPonte]));
+  const g3 = (await abrir({ comparativos: gravado({}, P, { pctST: 60 }) })).est;
+  chk('com outra venda com ICMS-ST no estudo, fica como está', g3.entrada.atividades[0].aliqIcms === 17 && g3.entrada.aliqCreditoIcms === 12 && g3.entrada.mix.cheia === 100 && !g3.pelaPonte.includes('icms'));
+
+  // a opção por fora
+  const f1 = (await abrir({ status: 'opcao_registrada' })).est;
+  const c1 = contar(f1), a27 = c1.comparacao.anos.find(x => x.ano === 2027);
+  chk('a opção registrada no portal: a conta do Simples de 2027 tem a CBS e o IBS por fora do DAS, e o aviso diz', f1.entrada.porFora === true && f1.origens.porFora.fonte === 'reforma' && ['DAS', 'CBS', 'IBS'].every(t => a27.simples.itens.some(i => i.tributo === t))
+    && c1.avisos.some(x => /a CBS e o IBS por fora do DAS/.test(x)) && !contar(est).comparacao.anos.find(x => x.ano === 2027).simples.itens.some(i => i.tributo === 'CBS'), JSON.stringify(a27.simples.itens));
+  const f2 = (await abrir({ status: 'opcao_registrada', comparativos: gravado() })).est;
+  chk('o estudo gravado antes ganha a opção', f2.entrada.porFora === true && f2.pelaPonte.includes('porFora'));
+  const f3 = (await abrir({ status: 'decidido', comparativos: gravado({ porFora: true }, { porFora: { fonte: 'reforma', texto: 'caso da Reforma' } }) })).est;
+  chk('cancelada no portal (o caso mudou), a opção sai do estudo', f3.entrada.porFora === undefined && !f3.origens.porFora && f3.pelaPonte.includes('porFora'));
+  const f4 = (await abrir({ status: 'opcao_registrada', comparativos: gravado({ porFora: false }, { porFora: D }) })).est, f5 = (await abrir({ status: 'decidido', comparativos: gravado({ porFora: true }, { porFora: D }) })).est;
+  chk('a que a equipe marcou ou desmarcou na tela fica', f4.entrada.porFora === false && f5.entrada.porFora === true && !f4.pelaPonte.includes('porFora') && !f5.pelaPonte.includes('porFora'));
+  const es = aplicarESe(f1.entrada, f1.origens, { cbs_ibs_por_fora: false }, { aliq2027: ALIQ });
+  chk('o "e se" sem a opção: tudo no DAS, com o que mudou', es.entrada.porFora === false && es.mudancas.length === 1 && es.mudancas[0].rotulo === E_SE.cbs_ibs_por_fora.rotulo && es.mudancas[0].antes === 'sim' && es.mudancas[0].depois === 'não'
+    && !aplicarESe(f1.entrada, f1.origens, { cbs_ibs_por_fora: true }, { aliq2027: ALIQ }).mudancas.length);
+
+  // o lucro de poucos meses: com 2 meses feitos, a conta segue na estimativa e a missão oferece, com o porquê
+  const l2 = (await abrir({ feitos: 2 })).est, m2 = missao(contar(l2, 'presumido_real'), 'lucro');
+  chk('a contabilidade feita em 2 dos 12 meses: o prejuízo dos dois não vira o do ano sozinho, e a missão oferece dizendo', l2.entrada.lucroContabil == null && l2.origens.lucroContabil.fonte === 'padrao' && m2.estado === 'aberta' && m2.usarPonte.ate === mes(1) && m2.usarPonteRotulo === 'Usar o do Domínio'
+    && /O Domínio tem o resultado de dez\/25 a jan\/26 \(2 dos 12 meses da receita\): prejuízo de R\$\s18\.000\. É pouco pra valer pelo ano: por isso ele não entrou na conta sozinho\./.test(m2.texto), m2.texto);
+  const l3 = (await abrir({ feitos: 3 })).est;
+  chk('com 3 meses, entra', l3.entrada.lucroContabil === -27000 && l3.entrada.lucroAte === mes(2) && l3.origens.lucroContabil.fonte === 'ponte');
+  const lg = (await abrir({ feitos: 2, comparativos: gravado() })).est;
+  chk('no estudo gravado sem o lucro, a mesma regra', lg.entrada.lucroContabil == null && !lg.pelaPonte.includes('lucro'));
 }
 
 console.log('\n' + (falhas ? falhas + ' falha(s)' : 'tudo certo'));
