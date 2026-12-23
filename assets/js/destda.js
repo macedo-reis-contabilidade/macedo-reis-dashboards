@@ -4,6 +4,7 @@
 //  2. o ICMS-ST na entrada — o NCM das regras (tabela destda_regras_st: a ração pet, 2309.10.00) vindo dos estados da
 //     regra, com qualquer alíquota (mesmo a 12%, o ST é recolhido aqui); a nota diz se o fornecedor já reteve.
 // Os dois vêm calculados, nota por nota, com a conta da Thalia conferida ao centavo nas notas dela (abaixo).
+//  3. à parte, a conferir (23/12/2026): a mercadoria importada comprada de fornecedor do Simples, que não destaca o ICMS.
 
 export const UFS = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR',
   'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO'];
@@ -41,6 +42,26 @@ export function stDaNota(itens, interna = ALIQUOTA_INTERNA_RS) {
   const icms = conta.reduce((s, i) => s + Math.round(n(i.icms_valor) * 100), 0);
   return Math.max(0, Math.round(base * interna / 100) - icms) / 100;
 }
+
+// ---------- o fornecedor do Simples com mercadoria importada (23/12/2026) ----------
+// O fornecedor de outro estado que é do Simples (ou MEI) não destaca o ICMS na nota, e a conferência, que olha o ICMS destacado a 4%, não a via. A
+// diferença de alíquota é devida do mesmo jeito: a conta é pelas alíquotas de quem não é do Simples (LC 123/2006, art. 13, § 5º — e a Receita Estadual
+// diz o mesmo do ICMS de origem). Na mercadoria importada, a origem 1, 2, 3 ou 8 da nota, a interestadual é de 4% (Resolução do Senado 13/2012): 13%
+// sobre o valor da operação. Na nacional é de 12%, e os 5 pontos o RS não cobra da compra pra vender ou industrializar (RICMS/RS, Livro I, art. 46,
+// § 4º, nota 05, "b"). Fica à parte, a conferir, sem entrar no total do DIFAL: a nota não diz a base, e o produto pode ter outra alíquota no RS.
+export const ORIGEM_IMPORTADA = { 1: 'importada pelo fornecedor', 2: 'estrangeira, comprada no Brasil', 3: 'nacional, com 40% a 70% importado', 8: 'nacional, com mais de 70% importado' };
+export const BASE_DO_SIMPLES = 'LC 123/2006, art. 13, § 5º';
+const CRT_DO_SIMPLES = new Set([1, 2, 4]);   // o Simples, o Simples acima do sublimite e o MEI
+const ehVenda = cfop => /^6(1|4|910)/.test(digitos(cfop));   // a venda, a com ICMS-ST e a bonificação; a remessa pra conserto, a amostra e a demonstração, não
+export const doSimplesImportada = (doc, i) => !!i && CRT_DO_SIMPLES.has(Number(doc && doc.emit_crt)) && !!ORIGEM_IMPORTADA[String(i.icms_origem)] && !(n(i.icms_valor) > 0)
+  && !stRetido(i) && String(i.csosn || '') !== '300' && ehVenda(i.cfop);   // a 300 é a imune: o livro
+// o valor da operação: o dos itens menos o desconto, com a parte deles no frete da nota
+export function valorDaOperacao(doc, itens) {
+  const cent = v => Math.round(n(v) * 100), bruto = (itens || []).reduce((s, i) => s + cent(i && i.valor_total), 0);
+  const desconto = (itens || []).reduce((s, i) => s + cent(i && i.desconto), 0), produtos = cent(doc && doc.valor_produtos);
+  return (bruto - desconto + (produtos > 0 ? Math.round(cent(doc.valor_frete) * Math.min(1, bruto / produtos)) : 0)) / 100;
+}
+export const difalDoSimples = (valor, interna = ALIQUOTA_INTERNA_RS) => Math.round(Math.round(n(valor) * 100) * (interna - 4) / 100) / 100;
 
 // "sc, ba; GO rn" → { ufs: ['SC','BA','GO','RN'], invalidas: [] }; o que não é UF volta em `invalidas`
 export function lerUfs(texto) {
@@ -173,10 +194,12 @@ export const semAliquota = i => n(i && i.icms_valor) > 0 && (i.icms_aliquota == 
 // retido e com a base do ICMS). Os itens da mesma posição do NCM da regra (28/10/2026, classificarItem): pelo nome, no
 // ST; os de nome de fora, em `fora` (e a 4%, no DIFAL); os sem palavra, em `conferir`, fora das duas contas. Desde
 // 30/11/2026, o `fora` leva também o item com o NCM da regra que o nome tirou (o que não é ração), e o item do ST com
-// uma palavra de fora no meio do nome a leva em `cede`
+// uma palavra de fora no meio do nome a leva em `cede`. Desde 23/12/2026, `doSimples: [{ doc, itens, valor, difal }]`: a
+// mercadoria importada de fornecedor do Simples, a conferir, fora do total do DIFAL (totais.doSimples)
 export function conferirEmpresa(docs, itensPorDoc, regras, docEmpresa) {
-  const diferencial = [], st = [], conferir = [], fora = [], incompletas = [];
+  const diferencial = [], st = [], conferir = [], fora = [], incompletas = [], doSimples = [];
   const totais = {
+    doSimples: { notas: 0, itens: 0, valor: 0, difal: 0 },
     diferencial: { notas: 0, itens: 0, valor: 0, base: 0, icms: 0, difal: 0 },
     st: { notas: 0, itens: 0, valor: 0, base: 0, icms: 0, retido: 0, semRetencao: 0, recolher: 0, semBase: 0, conferir: 0, fora: 0 }
   };
@@ -198,6 +221,12 @@ export function conferirEmpresa(docs, itensPorDoc, regras, docEmpresa) {
       const t = totais.diferencial; t.notas++; t.itens += a4.length;
       ['valor', 'base', 'icms', 'difal'].forEach(k => { t[k] += nota[k]; });
     }
+    const importadas = cls.filter(x => (!x.c || x.c.como === 'fora') && doSimplesImportada(d, x.i)).map(x => x.i);
+    if (importadas.length) {
+      const valor = valorDaOperacao(d, importadas), nota = { doc: d, itens: importadas, valor, difal: difalDoSimples(valor) }, t = totais.doSimples;
+      doSimples.push(nota);
+      t.notas++; t.itens += importadas.length; t.valor += valor; t.difal += nota.difal;
+    }
     if (comSt.length) {
       const naConta = comSt.filter(i => !stRetido(i) && !stSemBase(i));
       const nota = { doc: d, itens: comSt, recolher: stDaNota(comSt), valor: soma(comSt, 'valor_total'), base: soma(naConta, 'icms_base'),
@@ -212,7 +241,8 @@ export function conferirEmpresa(docs, itensPorDoc, regras, docEmpresa) {
   });
   ['valor', 'base', 'icms', 'difal'].forEach(k => { totais.diferencial[k] = centavos(totais.diferencial[k]); });
   ['valor', 'base', 'icms', 'retido', 'recolher'].forEach(k => { totais.st[k] = centavos(totais.st[k]); });
-  return { diferencial, st, conferir, fora, semAliquota: incompletas, totais };
+  ['valor', 'difal'].forEach(k => { totais.doSimples[k] = centavos(totais.doSimples[k]); });
+  return { diferencial, st, conferir, fora, semAliquota: incompletas, doSimples, totais };
 }
 
 // as notas de uma empresa (o diferencial ou o ST de conferirEmpresa) agrupadas por data ou por fornecedor (o "Agrupar"
@@ -267,7 +297,7 @@ export const rotuloDoMes = comp => /^\d{4}-\d{2}$/.test(String(comp || '')) ? co
 // mês (semCompraNaDominio, abaixo) — vale como a marca, sem ninguém marcar
 export function situacaoDaEmpresa(conf, temNotas, marcadaSemNotas = false, faltam = 0, semCompra = false) {
   if (!temNotas) return (marcadaSemNotas || semCompra) && !faltam ? 'nada' : 'sem_notas';
-  if (conf.diferencial.length || conf.st.length || (conf.conferir || []).length || conf.semAliquota.length) return 'a_conferir';
+  if (conf.diferencial.length || conf.st.length || (conf.conferir || []).length || conf.semAliquota.length || (conf.doSimples || []).length) return 'a_conferir';
   return faltam ? 'faltam' : 'nada';
 }
 

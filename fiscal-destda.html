@@ -109,6 +109,7 @@
     table.ds tr.ds-i td:nth-child(3) { padding-left:22px; }
     table.ds tr.ds-i td.num { color:var(--brand-pale); }
     .ds-aviso { font-size:12.5px; color:var(--warn); margin:10px 0 0; }
+    .ds-aviso.ds-porque { color:var(--text-muted); margin:2px 0 10px; line-height:1.6; max-width:92ch; }
     .ds-so-leitor { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
     .ds-conta { font-size:12.5px; color:var(--text-muted); margin:8px 0 0; }
     /* a ração de outro NCM da mesma posição (28/10/2026): a que entrou pelo nome diz a palavra; a que o nome não decide
@@ -333,7 +334,7 @@ import { nomePorEmail } from './assets/js/equipe.js';
 import { importarLote } from './assets/js/importar-xml.js';
 import { avisoDaLeitura, ouvirTentar } from './assets/js/leitura-falha.js';
 import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
-import { conferirEmpresa, agruparNotas, mesAnterior, rotuloDoMes, lerUfs, ncmDaRegra, ncmFormatado, lerNomes, palavrasDoNome, ehQuatro, ALIQUOTA_INTERNA_RS, stRetido, stSemBase,
+import { conferirEmpresa, agruparNotas, mesAnterior, rotuloDoMes, lerUfs, ncmDaRegra, ncmFormatado, lerNomes, palavrasDoNome, ehQuatro, ALIQUOTA_INTERNA_RS, stRetido, stSemBase, ORIGEM_IMPORTADA, BASE_DO_SIMPLES,
   entrouNoutroMes, problemaDaEntrada, entradaSugerida, cnpjFormatado, empresasDaConferencia, BASE_DA_DISPENSA } from './assets/js/destda.js';
 import { COLS_REGRA, lerCodigosDominio, lerMes, linhasDaConferencia } from './assets/js/destda-leitura.js';   // a leitura do mês, a mesma da etiqueta da tarefa na Agenda (23/12/2026)
 
@@ -498,7 +499,7 @@ function desenharConferencia(){
   // 27/10/2026, sem a alíquota, também em "Falta importar" (importar de novo completa), e a com nota de fora do RS que a
   // Domínio tem e não está aqui (26/11/2026)
   const g = {
-    difal: aConferir.filter(l => l.conf.diferencial.length),
+    difal: aConferir.filter(l => l.conf.diferencial.length || l.conf.doSimples.length),
     st: aConferir.filter(l => l.conf.st.length || l.conf.conferir.length),
     nada: linhas.filter(l => l.situacao === 'nada'),
     semNotas: linhas.filter(l => l.situacao === 'sem_notas'),
@@ -522,7 +523,7 @@ function desenharConferencia(){
     lista = ls.length ? listaDeEmpresas(ls, aba) : nenhuma ? semImportar
       : vazio((aba === 'difal' ? 'Nenhuma empresa com nota de fora do RS a 4% em ' : aba === 'st' ? 'Nenhuma empresa com ICMS-ST na entrada em '
         : 'Nenhuma empresa com nota de fora do RS a 4% nem com ICMS-ST na entrada em ') + esc(mes) + entreAsImportadas + '.');
-    if (aba !== 'st' && g.difal.length) conta.push(textoDaConta());
+    if (aba !== 'st' && g.difal.some(l => l.conf.diferencial.length)) conta.push(textoDaConta());
     if (aba !== 'difal' && g.st.length) conta.push(textoDaContaSt());
     if (aba === 'todas') curtas = recolhivel('l:faltam', blocoFaltam(g.faltam, mes)) + recolhivel('l:virada', blocoVirada()) + recolhivel('l:sairam', blocoSairam())
       + recolhivel('l:nada', blocoNada(g.nada, mes)) + recolhivel('l:semNotas', blocoSemNotas(g.semNotas, mes));
@@ -779,7 +780,7 @@ function notasQueContam(lista){
     const pega = d => { if (!porNota.has(d.id)) porNota.set(d.id, { e, doc: d, difal: null, recolher: null, conferir: 0 }); return porNota.get(d.id); };
     conf.diferencial.forEach(x => { pega(x.doc).difal = x.difal; });
     conf.st.forEach(x => { pega(x.doc).recolher = x.recolher; });
-    conf.conferir.forEach(x => { pega(x.doc).conferir += x.itens.length; });
+    [...conf.conferir, ...conf.doSimples].forEach(x => { pega(x.doc).conferir += x.itens.length; });
     out.push(...[...porNota.values()].sort((a, b) => String(a.doc.data_emissao || '').localeCompare(String(b.doc.data_emissao || ''))
       || String(a.doc.numero || '').localeCompare(String(b.doc.numero || ''), 'pt-BR', { numeric: true })));
   });
@@ -841,6 +842,8 @@ function listaDeEmpresas(ls, modo){
 // o item a 4% a conferir (outro NCM da mesma posição de uma regra de ST, sem nome que decida) fica fora do DIFAL também:
 // na aba Com DIFAL, que não mostra o ST, ele aparece no DIFAL
 const aQuatroAConferir = conf => conf.conferir.reduce((s, x) => s + x.itens.filter(i => ehQuatro(i.icms_aliquota)).length, 0);
+// a mercadoria importada de fornecedor do Simples (23/12/2026): à parte, a conferir, fora do total do DIFAL
+const TITULO_DO_SIMPLES = 'Mercadoria importada comprada de fornecedor do Simples, que não destaca o ICMS: a conferir, fora do total';
 // a nota importada antes de 27/10/2026, sem a alíquota: na aba Com ICMS-ST, só a que tem item da regra
 const notasIncompletas = (conf, modo) => modo === 'st' ? conf.semAliquota.filter(d => conf.st.some(x => x.doc.id === d.id)) : conf.semAliquota;
 function linhaDaEmpresa(l, modo){
@@ -858,7 +861,8 @@ function linhaDaEmpresa(l, modo){
     + (vinculadas.has(e.id) ? '' : '<small class="ds-obr">do Simples, sem a obrigação SEDIF/DeSTDA em Obrigações fiscais: sem a tarefa do mês</small>')
     + '</span></button></h3>'
     + (modo !== 'st' ? valor('DIFAL', conf.diferencial.length, td.difal, td.notas,
-        modo === 'difal' && aQuatroAConferir(conf) ? '<small class="ds-sem">' + qtd(aQuatroAConferir(conf), 'item a 4% a conferir', 'itens a 4% a conferir') + '</small>' : '') : '')
+        (conf.doSimples.length ? '<small class="ds-sem" title="' + esc(TITULO_DO_SIMPLES) + '">' + (conf.diferencial.length ? '+ ' : '') + 'R$ ' + BRL(conf.totais.doSimples.difal) + ' a conferir</small>' : '')
+        + (modo === 'difal' && aQuatroAConferir(conf) ? '<small class="ds-sem">' + qtd(aQuatroAConferir(conf), 'item a 4% a conferir', 'itens a 4% a conferir') + '</small>' : '')) : '')
     + (modo !== 'difal' ? valor('ICMS-ST a recolher', conf.st.length, ts.recolher, ts.notas,
         (conf.st.length && ts.semBase ? '<small class="ds-sem">' + qtd(ts.semBase, 'item fora da conta', 'itens fora da conta') + '</small>' : '')
         + (ts.conferir ? '<small class="ds-sem">' + qtd(ts.conferir, 'item a conferir', 'itens a conferir') + '</small>' : '')) : '')
@@ -884,6 +888,7 @@ function detalheDaEmpresa({ e, conf, faltam = [] }, modo){
       + linhasDasNotas(e.id, 'dif', conf.diferencial, { soma: celulasDif, item: i => '<td></td>' + celulasDoItem(i) + '<td></td>', colunas: 9 })
       + '</tbody><tfoot><tr><td colspan="3">Total</td>' + celulasDif(td, td.itens) + '</tr></tfoot></table>');
   }
+  if (modo !== 'st' && conf.doSimples.length) h += doFornecedorSimples(e.id, conf);
   if (modo !== 'difal' && (conf.st.length || conf.conferir.length)) {
     const nomesRegras = [...new Set([...conf.st, ...conf.conferir].flatMap(x => x.itens.map(i => i.regra.nome)))].join(', ');
     const soDaConta = 'Na linha da nota e no total, só os itens que entram na conta: sem o ST retido e com a base do ICMS na nota';
@@ -916,6 +921,18 @@ function detalheDaEmpresa({ e, conf, faltam = [] }, modo){
   }
   return h;
 }
+// a mercadoria importada de fornecedor do Simples: a nota não destaca o ICMS, e a diferença é devida do mesmo jeito
+function doFornecedorSimples(empId, conf){
+  const x = conf.totais.doSimples, dif = ALIQUOTA_INTERNA_RS - 4;
+  return categoria(empId, 'sn', 'A conferir: mercadoria importada de fornecedor do Simples · ' + qtd(x.notas, 'nota', 'notas') + ', ' + qtd(x.itens, 'item', 'itens') + ' · <span class="ds-sem">DIFAL de R$ ' + BRL(x.difal) + ', fora do total</span>',
+    '<p class="ds-aviso ds-porque">O fornecedor do Simples não destaca o ICMS na nota, mas a diferença de alíquota é devida do mesmo jeito: a conta usa a alíquota de quem não é do Simples (' + esc(BASE_DO_SIMPLES)
+      + '). Na mercadoria importada, ela é de 4%: ficam ' + dif + '% sobre o valor. Confira se o produto é mesmo importado e se a alíquota dele no RS é a de ' + ALIQUOTA_INTERNA_RS + '%.</p>'
+      + '<table class="ds ds-sn"><thead><tr><th>Data</th><th>Nota</th><th>Fornecedor / item</th><th class="num">Itens</th><th class="num" title="O valor dos itens, menos o desconto, com a parte deles no frete da nota">Valor da operação</th>'
+      + '<th class="num">DIFAL a conferir</th></tr></thead><tbody>'
+      + linhasDasNotas(empId, 'sn', conf.doSimples, { soma: celulasSn, item: i => '<td></td><td class="num">' + BRL(Number(i.valor_total || 0) - Number(i.desconto || 0)) + '</td><td></td>',
+          nota: i => 'Origem ' + i.icms_origem + ': ' + ORIGEM_IMPORTADA[i.icms_origem], colunas: 6 })
+      + '</tbody><tfoot><tr><td colspan="3">Total</td>' + celulasSn(x, x.itens) + '</tr></tfoot></table>');
+}
 function categoria(empId, cat, titulo, tabela){
   const k = 'c:' + empId + ':' + cat, abre = estaAberto(k);
   return '<section class="ds-cat" data-cat="' + cat + '"><h4 data-alterna="' + esc(k) + '"><button type="button" class="ds-abre" aria-expanded="' + abre + '">'
@@ -925,6 +942,7 @@ function categoria(empId, cat, titulo, tabela){
 // as células de valor: a nota, o grupo e o total têm as mesmas (o "Itens" é a quantidade); o item, as dele
 const celulasDif = (o, itens) => '<td class="num">' + itens + '</td><td class="num">' + BRL(o.valor) + '</td><td class="num">' + BRL(o.base) + '</td><td></td>'
   + '<td class="num">' + BRL(o.icms) + '</td><td class="num ds-difal">' + BRL(o.difal) + '</td>';
+const celulasSn = (o, itens) => '<td class="num">' + itens + '</td><td class="num">' + BRL(o.valor) + '</td><td class="num ds-difal">' + BRL(o.difal) + '</td>';
 const celulasSt = (o, itens) => '<td class="num">' + itens + '</td><td class="num">' + BRL(o.valor) + '</td><td class="num">' + BRL(o.base) + '</td><td></td>'
   + '<td class="num">' + BRL(o.icms) + '</td><td class="num">' + BRL(o.retido) + '</td><td class="num ds-difal">' + BRL(o.recolher) + '</td>';
 const celulasDoItem = i => '<td class="num">' + BRL(i.valor_total) + '</td><td class="num">' + (i.icms_base == null || i.icms_base === '' ? '—' : BRL(i.icms_base)) + '</td>'
@@ -944,6 +962,7 @@ function linhasDasNotas(empId, cat, notas, cel){
           const aviso = cel.aviso ? cel.aviso(i) : '';
           return '<tr class="ds-i" data-n="' + esc(k) + '"' + g + (noGrupo && abre ? '' : ' hidden') + '><td></td><td></td>'
             + '<td>' + esc(i.descricao || '—') + '<small>NCM ' + esc(ncmFormatado(i.ncm) || '—') + (i.cfop ? ' · CFOP ' + esc(i.cfop) : '') + '</small>'
+            + (cel.nota ? '<small>' + esc(cel.nota(i)) + '</small>' : '')
             + (i.como === 'nome' ? '<small class="ds-pelo-nome">entrou pelo nome: ' + esc(i.palavra) + '</small>' : '')
             + (i.cede ? '<small>tem ' + esc(i.cede) + ', de "Nomes que ficam fora", no meio do nome: sozinha, não tira</small>' : '')
             + (aviso ? '<small class="ds-sem">' + esc(aviso) + '</small>' : '') + '</td>' + cel.item(i) + '</tr>';

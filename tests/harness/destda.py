@@ -1005,6 +1005,66 @@ def nao_racao(b, base, tema, erros):
     p.screenshot(path=str(FOTOS / f'{tema}-destda-nao-racao.png'), full_page=True)
     cx.close()
 
+# 10. a mercadoria importada de fornecedor do Simples (23/12/2026): num contexto à parte, com as notas de 06/2026 — d1 tem uma nota de MG a 4%
+# (o DIFAL de sempre) e uma de fornecedor do Simples de SP com um item importado, um nacional e um livro; d5, só uma de MEI do PR com a origem 1;
+# d2, uma de fornecedor do Simples que é remessa pra conserto (não é compra)
+def nota_sn(id_, cliente, numero, uf, nome, crt, dia, produtos, frete=0):
+    return {'id': id_, 'cliente_id': cliente, 'importacao_id': None, 'chave': '4226068900000000010055001' + str(numero).zfill(9) + '1000000000', 'modelo': '55', 'numero': str(numero),
+            'data_emissao': dia, 'tipo': 'entrada', 'status': 'autorizada', 'emit_doc': '89000000000' + str(crt) + '00', 'emit_nome': nome, 'emit_uf': uf, 'emit_crt': crt,
+            'dest_doc': EMP[cliente], 'tp_nf': 1, 'valor_produtos': produtos, 'valor_frete': frete, 'data_entrada': None, 'entrada_origem': None}
+def item_sn(id_, doc, n, desc, valor, origem, **o):
+    return {'id': id_, 'documento_id': doc, 'n_item': n, 'ncm': '84523000', 'descricao': desc, 'cfop': '6102', 'valor_total': valor, 'desconto': 0, 'icms_valor': 0, 'icms_st_valor': 0,
+            'icms_base': None, 'icms_aliquota': None, 'icms_st_base': None, 'icms_origem': origem, 'csosn': '102', **o}
+SIMPLES_FORA = {
+    'docs': [nota_sn('ndA', 'd1', 2001, 'MG', 'IMPORTADORA MG TESTE SA', 3, '2026-06-05', 1000), nota_sn('ndB', 'd1', 2002, 'SP', 'PECAS TESTE ME <img src=x onerror=window.__xss=1>', 1, '2026-06-10', 500, 50),
+             nota_sn('ndC', 'd5', 2003, 'PR', 'UTILIDADES TESTE MEI', 4, '2026-06-12', 80), nota_sn('ndD', 'd2', 2004, 'SC', 'OFICINA TESTE ME', 1, '2026-06-15', 900)],
+    'itens': [item_sn('niA', 'ndA', 1, 'LUMINARIA IMPORTADA', 1000, '1', csosn=None, icms_valor=40, icms_base=1000, icms_aliquota=4),
+              item_sn('niB1', 'ndB', 1, 'CALCADOR <b>IMPORTADO</b>', 220, '2', desconto=20), item_sn('niB2', 'ndB', 2, 'LINHA NACIONAL', 180, '0'), item_sn('niB3', 'ndB', 3, 'LIVRO IMPORTADO', 100, '2', csosn='300'),
+              item_sn('niC', 'ndC', 1, 'TESOURA', 80, '1'), item_sn('niD', 'ndD', 1, 'PLACA PRA CONSERTO', 900, '2', cfop='6915')],
+}
+SEMEAR_SIMPLES_FORA = SEMEAR_NAO_RACAO.replace(json.dumps(NAO_RACAO, ensure_ascii=False), json.dumps(SIMPLES_FORA, ensure_ascii=False))
+
+def simples_de_fora(b, base, tema, erros):
+    cx = b.new_context(viewport={'width': 1400, 'height': 900})
+    p = cx.new_page()
+    p.on('pageerror', lambda e: erros.append(f'{tema} (10): {e}'))
+    p.add_init_script(f"localStorage.setItem('mr_tema', '{tema}');")
+    p.add_init_script(TOUR); p.add_init_script(SEMEAR); p.add_init_script(SEMEAR_SIMPLES_FORA)
+    p.clock.set_fixed_time('2026-10-27T12:00:00')
+    p.route('**/cdnjs.cloudflare.com/**', lambda r: r.abort())
+    d1, d5 = '.ds-emp[data-empresa="d1"]', '.ds-emp[data-empresa="d5"]'
+
+    print(f'[{tema}] 10. A mercadoria importada de fornecedor do Simples (23/12/2026): à parte, a conferir')
+    p.goto(base + 'fiscal-destda.html?mes=2026-06')
+    esperar_mes(p, '06/2026')
+    abrir_aba(p, 'difal')
+    ok(cards(p) == ['d1', 'd5'], f'a empresa só com ela entra na aba Com DIFAL; a da remessa pra conserto, não ({cards(p)})')
+    # o importado: 220 − 20 de desconto + 50 × 220/500 de frete = 222,00 → 13% = 28,86
+    ok(valores(p, 'd1') == ['DIFAL: R$ 130,00 1 nota + R$ 28,86 a conferir'] and valores(p, 'd5') == ['DIFAL: — R$ 10,40 a conferir'],
+       f'o total do DIFAL não muda, e o que falta conferir vem ao lado ({valores(p, "d1")}, {valores(p, "d5")})')
+    abrir_empresa(p, 'd1')
+    titulo = texto(p, d1 + ' .ds-cat[data-cat="sn"] h4')
+    ok(titulo == 'A conferir: mercadoria importada de fornecedor do Simples · 1 nota, 1 item · DIFAL de R$ 28,86, fora do total', f'a parte dela no detalhe ({titulo})')
+    ok('LC 123/2006, art. 13, § 5º' in texto(p, d1 + ' .ds-porque') and '13% sobre o valor' in texto(p, d1 + ' .ds-porque'), 'com o porquê e a lei')
+    abrir_nota(p, 'd1', 'ds-sn', '2002')
+    ls = linhas(p, d1 + ' table.ds-sn tbody tr')
+    ok(ls[0] == ['10/06/2026', '2002', 'PECAS TESTE ME <img src=x onerror=window.__xss=1> SP', '1', '222,00', '28,86']
+       and ls[1][2] == 'CALCADOR <b>IMPORTADO</b> NCM 8452.30.00 · CFOP 6102 Origem 2: estrangeira, comprada no Brasil' and ls[1][4] == '200,00' and len(ls) == 2,
+       f'só o item importado, com a origem; o nacional e o livro, não ({ls})')
+    ok(p.evaluate('window.__xss === undefined'), 'o nome do fornecedor e o do item entram como texto')
+    ok(texto(p, d1 + ' .ds-cat[data-cat="dif"] h4').endswith('DIFAL R$ 130,00'), 'a tabela do DIFAL de sempre segue a mesma')
+    p.screenshot(path=str(FOTOS / f'{tema}-destda-do-simples.png'), full_page=True)
+    abrir_aba(p, 'nada')
+    ok('PADARIA NADA A RECOLHER' not in p.inner_text('#lista'), 'a empresa só com ela sai de "Sem nada a recolher"')
+    abrir_aba(p, 'st')
+    ok(p.locator(d1).count() == 0 and p.locator(d5).count() == 0, 'e nada disso aparece na aba Com ICMS-ST')
+    p.set_viewport_size({'width': 390, 'height': 800})
+    abrir_aba(p, 'difal')
+    p.wait_for_timeout(150)
+    ok(p.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), 'no celular, a página não rola de lado')
+    p.screenshot(path=str(FOTOS / f'{tema}-destda-do-simples-celular.png'), full_page=True)
+    cx.close()
+
 def main():
     from playwright.sync_api import sync_playwright
     montar_site()
@@ -1016,6 +1076,7 @@ def main():
             fluxo(b, base, tema, erros)
             simples(b, base, tema, erros)
             nao_racao(b, base, tema, erros)
+            simples_de_fora(b, base, tema, erros)
         b.close()
     srv.shutdown()
     for e in erros:

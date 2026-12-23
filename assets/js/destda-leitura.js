@@ -15,8 +15,8 @@ import { normalizarDocumento } from './utils.js';
 // a nota conta no mês em que entrou na empresa (26/11/2026, o caso da Thalia: a de 30/09 que entrou em 01/10 a Domínio
 // apura em outubro): pela data de entrada, quando a nota tem (a da Domínio, pela ponte, ou a marcada na tela); sem ela, pela
 // emissão. Duas leituras pra cada lista — a do mês pela entrada e a sem a entrada pela emissão.
-export const COLS_NOTA = 'id, cliente_id, chave, tipo, status, emit_uf, emit_doc, emit_nome, dest_doc, data_emissao, numero, data_entrada, entrada_origem, entrada_por, entrada_em';
-export const COLS_ITEM = 'documento_id, n_item, ncm, cest, descricao, cfop, valor_total, icms_base, icms_aliquota, icms_valor, icms_st_base, icms_st_valor';
+export const COLS_NOTA = 'id, cliente_id, chave, tipo, status, emit_uf, emit_doc, emit_nome, dest_doc, data_emissao, numero, data_entrada, entrada_origem, entrada_por, entrada_em, emit_crt, valor_produtos, valor_frete';
+export const COLS_ITEM = 'documento_id, n_item, ncm, cest, descricao, cfop, valor_total, icms_base, icms_aliquota, icms_valor, icms_st_base, icms_st_valor, icms_origem, csosn, desconto';
 export const COLS_REGRA = 'id, nome, ncm, ufs, ativo, observacao, nomes_entram, nomes_fora';
 
 const fatias = (lista, t) => { const out = []; for (let i = 0; i < lista.length; i += t) out.push(lista.slice(i, i + t)); return out; };

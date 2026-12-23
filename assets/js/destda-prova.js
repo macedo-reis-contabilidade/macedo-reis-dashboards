@@ -45,8 +45,8 @@ export function tarefasDaDestda(tarefas, hoje) {
 
 /** O que a conferência diz da empresa, da linha de linhasDaConferencia. visto: quando a Domínio foi lida pela última vez. */
 export function provaDaLinha(l, { mes, visto = null } = {}) {
-  const d = l.conf.totais.diferencial, s = l.conf.totais.st;
-  return { mes, visto, situacao: l.situacao, difal: d.difal, notasDifal: d.notas, st: s.recolher, notasSt: s.notas, retido: s.retido,
+  const d = l.conf.totais.diferencial, s = l.conf.totais.st, x = l.conf.totais.doSimples || { difal: 0, notas: 0 };
+  return { mes, visto, situacao: l.situacao, difal: d.difal, notasDifal: d.notas, st: s.recolher, notasSt: s.notas, retido: s.retido, doSimples: x.difal, notasDoSimples: x.notas,
     conferir: s.conferir + s.semBase, deNovo: l.conf.semAliquota.length, faltam: l.faltam.length, semCompra: !!l.semCompra, marcada: !!l.marca, semOperacao: !!l.semOperacao };
 }
 /** A declaração do mês que o RS dispensa. A tarefa da guia não: ela só não tem o que recolher. */
@@ -54,15 +54,16 @@ export const dispensada = p => !!p && !!p.semOperacao && !p.guia;
 
 // ---------- os textos ----------
 const aImportar = p => p.faltam + p.deNovo;
-/** Falta alguma coisa pra conta fechar: a nota que não está na base, a que veio sem a alíquota ou o item a conferir. */
-export const temFalta = p => p.situacao === 'sem_notas' || aImportar(p) > 0 || p.conferir > 0;
+/** Falta alguma coisa pra conta fechar: a nota que não está na base, a que veio sem a alíquota, o item a conferir ou a importada de fornecedor do Simples. */
+export const temFalta = p => p.situacao === 'sem_notas' || aImportar(p) > 0 || p.conferir > 0 || p.doSimples > 0;
 const semValor = p => !(p.difal > 0) && !(p.st > 0);
 
 export function textoDoChip(p) {
   const falta = [aImportar(p) ? plural(aImportar(p), 'nota a importar', 'notas a importar') : '', p.conferir ? plural(p.conferir, 'item a conferir', 'itens a conferir') : ''].filter(Boolean);
   if (p.situacao === 'sem_notas') return falta.join(' · ') || 'Sem as notas de entrada do mês';
   if (dispensada(p)) return 'Dispensada: sem compra de fora';
-  return [p.difal > 0 ? 'DIFAL ' + brl(p.difal) : '', p.st > 0 ? 'ICMS-ST ' + brl(p.st) : '', ...falta].filter(Boolean).join(' · ') || 'Nada a recolher';
+  return [p.difal > 0 ? 'DIFAL ' + brl(p.difal) : '', p.st > 0 ? 'ICMS-ST ' + brl(p.st) : '',
+    p.doSimples > 0 ? (p.difal > 0 ? 'mais ' + brl(p.doSimples) : 'DIFAL de ' + brl(p.doSimples)) + ' a conferir' : '', ...falta].filter(Boolean).join(' · ') || 'Nada a recolher';
 }
 
 export function textoDaProva(p) {
@@ -77,6 +78,8 @@ export function textoDaProva(p) {
   const nada = 'nada a recolher' + (p.semCompra ? ': pela Domínio, a empresa não comprou mercadoria no mês' : p.marcada ? ': a empresa está marcada sem notas de entrada no mês'
     : p.retido > 0 ? ': o ICMS-ST já veio retido na nota' : temFalta(p) ? ' até aqui' : ': nenhuma nota de fora do RS a 4% nem com ICMS-ST na entrada') + '.';
   return 'Na conferência de ' + mes + ', ' + (valores.length ? valores.join(' e ') + '.' : nada)
+    + (p.doSimples > 0 ? (p.difal > 0 ? ' Mais ' + brl(p.doSimples) + ' de DIFAL a conferir: ' : ' DIFAL de ' + brl(p.doSimples) + ' a conferir: ')
+      + plural(p.notasDoSimples, 'nota', 'notas') + ' de fornecedor do Simples com mercadoria importada, sem o ICMS destacado.' : '')
     + (p.conferir ? ' ' + plural(p.conferir, 'item ficou', 'itens ficaram') + ' fora da conta, a conferir.' : '')
     + (n ? ' Falta importar ' + plural(n, 'nota', 'notas') + ' de fora do RS: sem ' + (n === 1 ? 'ela' : 'elas') + ', a conta fica incompleta.' : '');
 }

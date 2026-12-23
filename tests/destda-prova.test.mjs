@@ -46,6 +46,16 @@ chk('o grupo: quantas com DIFAL, com ICMS-ST, sem nada e, à parte, as que esper
   igual(resumoDoGrupo([difal, st, nada, nada, semNotas, P({ difal: 5, notasDifal: 1, faltam: 1 }), null]), [{ t: '2 com DIFAL' }, { t: '1 com ICMS-ST' }, { t: '2 sem nada a recolher' }, { t: '2 a importar ou conferir', falta: true }])
   && igual(resumoDoGrupo([]), []) && igual(resumoDoGrupo([undefined]), []));
 
+console.log('A mercadoria importada de fornecedor do Simples (23/12/2026)');
+{
+  const so = P({ doSimples: 97.5, notasDoSimples: 2 }), junto = P({ difal: 100, notasDifal: 1, doSimples: 26, notasDoSimples: 1 });
+  chk('o chip diz o valor, a conferir', textoDoChip(so) === 'DIFAL de R$ 97,50 a conferir' && textoDoChip(junto) === 'DIFAL R$ 100,00 · mais R$ 26,00 a conferir', [textoDoChip(so), textoDoChip(junto)]);
+  chk('a linha do editor diz de onde vem', textoDaProva(so) === 'Na conferência de 11/2026, nada a recolher até aqui. DIFAL de R$ 97,50 a conferir: 2 notas de fornecedor do Simples com mercadoria importada, sem o ICMS destacado.'
+    && textoDaProva(junto) === 'Na conferência de 11/2026, DIFAL de R$ 100,00 (1 nota de fora do RS a 4%). Mais R$ 26,00 de DIFAL a conferir: 1 nota de fornecedor do Simples com mercadoria importada, sem o ICMS destacado.', [textoDaProva(so), textoDaProva(junto)]);
+  chk('espera alguém conferir: nunca "sem nada a recolher" nem dispensada', temFalta(so) && !dispensada(so) && igual(resumoDoGrupo([so, nada]), [{ t: '1 sem nada a recolher' }, { t: '1 a importar ou conferir', falta: true }]));
+  chk('sem nenhuma, tudo como era', textoDoChip(P({ difal: 10, notasDifal: 1, doSimples: 0 })) === 'DIFAL R$ 10,00' && !temFalta(P({ difal: 10, notasDifal: 1, doSimples: 0 })));
+}
+
 console.log('A do mês que o RS dispensa');
 {
   const disp = P({ situacao: 'nada', semOperacao: true }), BASE = 'IN DRP 45/1998, item 1.1.1, da IN RE 71/2023';
@@ -136,8 +146,8 @@ for (const erro of ['nf_documentos', 'nf_itens', 'clientes', 'destda_regras_st']
   const s = banco(tabelas);
   chk('sem tarefa da SEDIF/DeSTDA, nenhuma leitura', (await carregarProvasDestda(s, [T(1, { titulo: 'PGDAS' })], { hoje: HOJE })).size === 0 && s.pedidos.length === 0);
 }
-chk('a prova sai da linha da conferência', igual(provaDaLinha({ situacao: 'a_conferir', semCompra: false, marca: null, faltam: [{}], conf: { semAliquota: [{}, {}], totais: { diferencial: { difal: 5, notas: 1 }, st: { recolher: 6, notas: 2, retido: 7, conferir: 1, semBase: 2 } } } }, { mes: '2026-11' }),
-  { mes: '2026-11', visto: null, situacao: 'a_conferir', difal: 5, notasDifal: 1, st: 6, notasSt: 2, retido: 7, conferir: 3, deNovo: 2, faltam: 1, semCompra: false, marcada: false, semOperacao: false }));
+chk('a prova sai da linha da conferência', igual(provaDaLinha({ situacao: 'a_conferir', semCompra: false, marca: null, faltam: [{}], conf: { semAliquota: [{}, {}], totais: { diferencial: { difal: 5, notas: 1 }, st: { recolher: 6, notas: 2, retido: 7, conferir: 1, semBase: 2 }, doSimples: { difal: 8, notas: 3 } } } }, { mes: '2026-11' }),
+  { mes: '2026-11', visto: null, situacao: 'a_conferir', difal: 5, notasDifal: 1, st: 6, notasSt: 2, retido: 7, doSimples: 8, notasDoSimples: 3, conferir: 3, deNovo: 2, faltam: 1, semCompra: false, marcada: false, semOperacao: false }));
 
 console.log(falhas ? falhas + ' FALHA(S)' : 'Tudo certo.');
 process.exit(falhas ? 1 : 0);

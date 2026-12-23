@@ -5,7 +5,7 @@ import { lerUfs, ncmDaRegra, ncmFormatado, ehQuatro, regraDoItem, notaDeFora, co
   rotuloDoMes, situacaoDaEmpresa, difalDaNota, stDaNota, stRetido, stSemBase, agruparNotas, nomeTem, ondeNoNome, foraQueTira, lerNomes, classificarItem,
   ALIQUOTA_INTERNA_RS, UFS, dataDoMes, noMes, entrouNoutroMes, saiuDoMes, viradaDoMes, DIAS_DA_VIRADA, primeiroDoMesSeguinte,
   problemaDaEntrada, entradaSugerida, dadosDaChave, cnpjFormatado, chaveDaNota, datasDaLista, aplicarLista, faltamPorEmpresa,
-  empresasDaConferencia, semCompraNaDominio, MERCADORIA_NA_DOMINIO } from '../assets/js/destda.js';
+  empresasDaConferencia, semCompraNaDominio, MERCADORIA_NA_DOMINIO, doSimplesImportada, valorDaOperacao, difalDoSimples, ORIGEM_IMPORTADA } from '../assets/js/destda.js';
 import { clientesDaSedif } from '../supabase/functions/ponte/entradas.js';
 
 let falhas = 0;
@@ -410,6 +410,36 @@ console.log('As do Simples todas (27/11/2026, pedido da Thalia: "todas do simple
   chk('a situação: sem nota na base e sem compra pela Domínio, nada a recolher; a Domínio com nota de fora do RS que falta, falta importar',
     situacaoDaEmpresa(vazio, false, false, 0, true) === 'nada' && situacaoDaEmpresa(vazio, false, false, 1, true) === 'sem_notas'
       && situacaoDaEmpresa(vazio, true, false, 0, true) === 'nada' && situacaoDaEmpresa({ ...vazio, st: [1] }, true, false, 0, true) === 'a_conferir');
+}
+
+// 23/12/2026: o fornecedor do Simples não destaca o ICMS, e a mercadoria importada comprada dele não aparecia. LC 123/2006, art. 13, § 5º
+console.log('A mercadoria importada de fornecedor do Simples:');
+{
+  const doSimples = (id, o = {}) => nota(id, { emit_crt: 1, valor_produtos: 1000, valor_frete: 0, ...o });
+  const imp = (nn, o = {}) => item(nn, { icms_origem: '2', csosn: '102', cfop: '6102', icms_aliquota: null, icms_base: null, icms_valor: 0, desconto: 0, ...o });
+  chk('entra a de origem 1, 2, 3 e 8; a nacional e as sem similar nacional (0, 4, 5, 6 e 7), não', ['1', '2', '3', '8'].every(o => doSimplesImportada(doSimples('a'), imp(1, { icms_origem: o })) && ORIGEM_IMPORTADA[o])
+    && ['0', '4', '5', '6', '7', '', null].every(o => !doSimplesImportada(doSimples('a'), imp(1, { icms_origem: o }))));
+  chk('do Simples, do Simples acima do sublimite e do MEI; o do regime normal, e o que a nota não diz, não', [1, 2, 4].every(c => doSimplesImportada(doSimples('a', { emit_crt: c }), imp(1)))
+    && [3, null, undefined, 0].every(c => !doSimplesImportada(doSimples('a', { emit_crt: c }), imp(1))));
+  chk('com o ICMS destacado ou o ST retido, não; o livro (imune), não', !doSimplesImportada(doSimples('a'), imp(1, { icms_valor: 4 })) && !doSimplesImportada(doSimples('a'), imp(1, { icms_st_valor: 5 }))
+    && !doSimplesImportada(doSimples('a'), imp(1, { csosn: '300' })));
+  chk('a venda, a com ST e a bonificação; a remessa pra conserto, a amostra, a demonstração e a devolução, não', ['6102', '6.106', '6403', '6910'].every(c => doSimplesImportada(doSimples('a'), imp(1, { cfop: c })))
+    && ['6915', '6911', '6912', '6949', '6923', '6202', '', null].every(c => !doSimplesImportada(doSimples('a'), imp(1, { cfop: c }))));
+  chk('o valor da operação: menos o desconto, mais a parte do frete da nota', valorDaOperacao({ valor_produtos: 1000, valor_frete: 100 }, [{ valor_total: 300, desconto: 10 }, { valor_total: 100 }]) === 430
+    && valorDaOperacao({}, [{ valor_total: 0.1 }, { valor_total: 0.2 }]) === 0.3 && valorDaOperacao({ valor_produtos: 50, valor_frete: 10 }, [{ valor_total: 100 }]) === 110 && valorDaOperacao(null, []) === 0);
+  chk('13% do valor, no centavo', difalDoSimples(1000) === 130 && difalDoSimples(1050.05) === 136.51 && difalDoSimples(0) === 0);
+  const cs = conferirEmpresa([doSimples('s1'), nota('s2', { numero: '101' }), doSimples('s3', { numero: '102', valor_produtos: 200, valor_frete: 20 })], new Map([
+    ['s1', [imp(1, { valor_total: 600 }), imp(2, { valor_total: 400, icms_origem: '0' })]], ['s2', [item(1)]], ['s3', [imp(1, { valor_total: 200, desconto: 20 })]]]), [RACAO], EMPRESA);
+  chk('fica à parte, com o total dela, e o DIFAL de sempre não muda', cs.doSimples.length === 2 && cs.doSimples[0].valor === 600 && cs.doSimples[0].difal === 78 && cs.doSimples[0].itens.length === 1
+    && cs.doSimples[1].valor === 200 && cs.totais.doSimples.notas === 2 && cs.totais.doSimples.itens === 2 && cs.totais.doSimples.valor === 800 && cs.totais.doSimples.difal === 104
+    && cs.diferencial.length === 1 && cs.totais.diferencial.difal === 130, cs.totais);
+  const pet = conferirEmpresa([doSimples('p1', { emit_uf: 'SP' })], new Map([['p1', [imp(1, { ncm: '23091000' }), imp(2, { ncm: '23099010', descricao: 'RAÇÃO X' })]]]), [{ ...RACAO, nomes_entram: ['GATO'], nomes_fora: ['CAVALO'] }], EMPRESA);
+  chk('o item da regra de ST segue com o ST, e o a conferir do ST também não entra', pet.doSimples.length === 0 && pet.st.length === 1 && pet.conferir.length === 1);
+  chk('a empresa só com ela não fica em "nada a recolher"', situacaoDaEmpresa(conferirEmpresa([doSimples('s1')], new Map([['s1', [imp(1)]]]), [], EMPRESA), true) === 'a_conferir'
+    && situacaoDaEmpresa(conferirEmpresa([doSimples('s1')], new Map([['s1', [imp(1, { icms_origem: '0' })]]]), [], EMPRESA), true) === 'nada');
+  chk('a nota do RS, a cancelada e a de outra empresa, não', ['emit_uf', 'status', 'dest_doc'].every((k, i) => conferirEmpresa([doSimples('s1', { [k]: ['RS', 'cancelada', '99999999000199'][i] })], new Map([['s1', [imp(1)]]]), [], EMPRESA).doSimples.length === 0));
+  const gr = agruparNotas(cs.doSimples, 'fornecedor');
+  chk('agrupa por fornecedor com o subtotal', gr.length === 1 && gr[0].total.notas === 2 && gr[0].total.valor === 800 && gr[0].total.difal === 104, gr[0] && gr[0].total);
 }
 
 console.log(falhas ? '\n' + falhas + ' falha(s).' : '\nTudo certo.');
