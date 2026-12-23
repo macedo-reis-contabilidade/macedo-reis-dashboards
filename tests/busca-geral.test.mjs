@@ -6,13 +6,15 @@ import { readFileSync, existsSync } from 'node:fs';
 import { catalogoDeTelas, acharTelas, recentesDaBusca, normalizar, TELAS_DO_PAINEL, PALAVRAS, ACOES, acharAcoes, setorDaPagina, textoDoCriado, acaoDeFixar, fixasDaBusca,
   acharTarefas, linhaDaTarefa, textoDoPrazo, hojeEmBrasilia, MIN_TAREFA, anotarDaBusca, textoDoDia, linhaDoAnotar, textoDoAnotado, MIN_PALAVRAS_ANOTAR,
   perguntaDaBusca, linhaDaPergunta, acharNaEmpresa } from '../assets/js/busca-geral.js';
-import { TELAS_NA_EMPRESA } from '../assets/js/atalhos-tarefa.js';
+import { TELAS_NA_EMPRESA, JANELAS_NA_EMPRESA, janelaNaEmpresa } from '../assets/js/atalhos-tarefa.js';
 import { PAINEIS } from '../assets/js/modulos.js';
 
 const RAIZ = new URL('../', import.meta.url);
 let falhas = 0;
 const chk = (nome, cond, extra) => { if (!cond) falhas++; console.log((cond ? '  ✓ ' : '  ✗ ') + nome + (!cond && extra !== undefined ? ' → ' + JSON.stringify(extra) : '')); };
 const hrefs = lista => lista.map(t => t.href);
+// a linha da ficha que diz as janelas que o endereço abre (janelaDoEndereco, clientes/editar.html)
+const fichaAbre = (readFileSync(new URL('clientes/editar.html', RAIZ), 'utf8').match(/const qual = \[[^\]]+\]\.find\(/) || [''])[0];
 
 console.log('normalizar');
 chk('sem maiúscula, sem acento e sem pontuação', normalizar('Conferência SEDIF/DeSTDA') === 'conferencia sedif destda', normalizar('Conferência SEDIF/DeSTDA'));
@@ -209,6 +211,12 @@ console.log('a empresa e a tela juntas (21/12/2026)');
   chk('a empresa sozinha, a tela sozinha ou sem empresa que bata: nada', !ver('padaria').length && !ver('boletos').length && !ver('boletos xyzabc').length);
   chk('a tela que não abre numa empresa não entra', !ver('oficina fator').length && !ver('oficina agenda').length, ver('oficina fator'));
   chk('o nome da empresa com a palavra da tela também acha', ver('comercio boletos').join() === 'financeiro-boletos.html 3 financeiro-boletos.html?empresa=' + ID(3), ver('comercio boletos'));
+  // as janelas da ficha que abrem pelo endereço (23/12/2026)
+  chk('"padaria faturamento": o papel dos 12 meses, na ficha de cada uma', ver('padaria faturamento').join() === ['clientes/editar.html?faturamento 4 clientes/editar.html?id=' + ID(4) + '&faturamento=1', 'clientes/editar.html?faturamento 1 clientes/editar.html?id=' + ID(1) + '&faturamento=1'].join(), ver('padaria faturamento'));
+  chk('pela declaração, e o kit pelo contrato', ver('oficina declaração').join() === 'clientes/editar.html?faturamento 2 clientes/editar.html?id=' + ID(2) + '&faturamento=1' && ver('oficina contrato').join() === 'clientes/editar.html?kit 2 clientes/editar.html?id=' + ID(2) + '&kit=1', ver('oficina contrato'));
+  const comoSocio = acharNaEmpresa(cat, lista, 'oficina distrato', { naCarteira: nc, socio: true });
+  chk('o distrato, só pros sócios', !ver('oficina distrato').length && comoSocio.length === 1 && comoSocio[0].href === 'clientes/editar.html?id=' + ID(2) + '&distrato=1' && comoSocio[0].t.nome === 'Distrato', comoSocio);
+  chk('toda janela da ficha tem o endereço que a ficha entende', JANELAS_NA_EMPRESA.every(j => fichaAbre.includes("'" + j.param + "'")) && janelaNaEmpresa('outra', ID(1)) === null && janelaNaEmpresa('kit', 'x') === null, fichaAbre);
   chk('sem o cadastro, nada', !acharNaEmpresa(cat, [], 'padaria boletos').length && !acharNaEmpresa(cat, null, 'padaria boletos').length);
   const muitas = Array.from({ length: 9 }, (_, i) => ({ id: ID(20 + i), nome_principal: 'LOJA ' + i + ' LTDA', documento: '0000000000020' + i, status: 'ativo' }));
   chk('até 3 empresas por tela e 6 no todo', acharNaEmpresa(cat, muitas, 'loja boletos').length === 3 && acharNaEmpresa(cat, muitas, 'loja nfse').length === 6);

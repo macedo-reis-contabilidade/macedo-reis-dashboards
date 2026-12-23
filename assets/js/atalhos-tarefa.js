@@ -48,6 +48,7 @@ export const TELAS = {
   convencoes: 'Convenções', comparativo: 'Comparativo', reforma: 'Reforma', fatorR: 'Fator R', irpf: 'IRPF', recorrentes: 'Recorrentes',
   transicao: 'Transição', ficha: 'Ficha', mei: 'Pedido de MEI', drive: 'Drive', regularizacao: 'Regularizações',
   distrato: 'Distrato', kit: 'Kit de boas-vindas', pedido: 'Pedir documentos', enderecoMeis: 'MEIs com o endereço daqui',
+  faturamento: 'Faturamento 12 meses',
 };
 
 // as telas que abrem já numa empresa pelo endereço, com o nome do parâmetro de cada uma (a mesma das regras abaixo: o
@@ -65,6 +66,16 @@ export function telaNaEmpresa(href, id){
   const param = TELAS_NA_EMPRESA[href];
   return param && ehId(id) ? href + consulta({ [param]: id }) : null;
 }
+
+// as janelas da ficha que abrem pelo endereço (23/12/2026), com o nome e as palavras que a busca geral entende: "padaria
+// faturamento" abre a ficha da padaria já com os 12 meses. O distrato, só pros sócios, que são quem o gera
+export const JANELAS_NA_EMPRESA = [
+  { param: 'faturamento', nome: 'Faturamento dos 12 meses', palavras: 'faturamento declaracao relacao' },
+  { param: 'panorama', nome: 'Panorama da reunião', palavras: 'panorama apresentacao reuniao' },
+  { param: 'kit', nome: 'Kit de boas-vindas', palavras: 'kit boas vindas contrato' },
+  { param: 'distrato', nome: 'Distrato', palavras: 'distrato', socios: true },
+];
+export const janelaNaEmpresa = (param, id) => (JANELAS_NA_EMPRESA.some(j => j.param === param) && ehId(id) ? 'clientes/editar.html' + consulta({ id, [param]: '1' }) : null);
 
 // as telas da empresa, por setor: o "Abrir em" da ficha da empresa (21/12/2026). O nome é o do card no painel
 // (modulos.js), menos a Obrigações, que na ficha diz de quê; o endereço, já na empresa
@@ -181,6 +192,10 @@ const REGRAS = [
   { chave: 'kit', forte: true, empresa: true, re: /kit de boas|contrato de prest|carta de responsabilidade|autorizacao de logo/,
     caminho: (t, c) => 'clientes/editar.html' + consulta({ id: c, kit: '1' }),
     titulo: n => 'Gerar o kit de boas-vindas' + (n ? ' de ' + n : '') + ' (o contrato, a carta e a autorização da logomarca)' },
+  // a declaração de faturamento que o banco pede (23/12/2026): a janela da ficha com os 12 meses. Na transição, é o papel que
+  // vai pro novo escritório (na saída, abaixo) ou o que vem do anterior (na entrada: aí não é daqui que ele sai)
+  { chave: 'faturamento', forte: true, empresa: true, foraDaTransicao: true, re: /\b(declarac(ao|oes)|relac(ao|oes)) (de|do) faturamento\b|\bfaturamento (dos|de) (ultimos )?12 meses\b/,
+    caminho: (t, c) => 'clientes/editar.html' + consulta({ id: c, faturamento: '1' }), titulo: n => 'O faturamento dos 12 meses' + (n ? ' de ' + n : '') + ', no papel' },
   // os MEIs com o endereço do escritório na Receita (23/12/2026, a tarefa "Alterações Domicílio Fiscal MEIs"): a consulta que
   // acha quem são e põe a lista nesta tarefa. Só na tarefa sem empresa: a de um cliente é a mudança de endereço dele
   { chave: 'enderecoMeis', forte: true, semEmpresa: true, re: /domicilio fiscal|endereco (do|no|com o) escritorio/,
@@ -270,6 +285,9 @@ export function tituloSemEmpresa(titulo, empresa){
 // o pedido dos documentos ao cliente que chega (as duas do kit da entrada); a do Pólo, a dos bancos e a dos "documentos
 // contábeis recebidos" são outra coisa
 const RX_PEDIR_DOCUMENTOS = /\bpedir (os )?documentos do escritorio anterior\b|\bsolicitacao de documentos ao cliente\b/;
+// o que o novo escritório pede na saída e sai num papel só: o faturamento, o totalizador das entradas e os parcelamentos (as
+// três tarefas do kit de antes e, no de agora, a lista dos documentos fiscais)
+const RX_FATURAMENTO_SAIDA = /\bfaturamento dos ultimos 12 meses\b|\bentradas dos ultimos 12 meses\b|\bparcelamentos (existentes|ativos)\b|\bdocumentos e acessos fiscais\b/;
 
 // "t.transicao_tipo" (entrada, saida, cnpj_novo, mei_me) vem de quem leu a transição (empresa-da-tarefa.js); sem ele, vale
 // como não se sabe
@@ -305,14 +323,16 @@ export function atalhosDaTarefa(t, { sem = [] } = {}){
   // o "Faturar: <serviço>" fala do serviço a cobrar, não de uma tela ("Faturar: recálculo da retenção")
   for (const r of (t.origem === 'faturamento' ? [] : REGRAS)) {
     const m = r.re.exec(tit);
-    if (!m || (r.empresa && !c) || (r.semEmpresa && c)) continue;
+    if (!m || (r.empresa && !c) || (r.semEmpresa && c) || (r.foraDaTransicao && t.transicao_id)) continue;
     por(r.forte ? ORDEM.nomeia : ORDEM.sugere, m.index, { chave: r.chave, rotulo: TELAS[r.chave], caminho: r.caminho(t, c, tit), titulo: r.titulo(n, t, c, tit) });
   }
   if (ehId(t.transicao_id)) {
     // "Solicitação de documentos ao cliente", "Pedir os documentos do escritório anterior": a janela da transição com o
     // card e a mensagem prontos, que só a da entrada tem (o tipo que não se sabe vai também: sem a janela, abre a transição)
     const pede = !t.transicao_tipo || t.transicao_tipo === 'entrada' ? RX_PEDIR_DOCUMENTOS.exec(tit) : null;
-    if (pede) por(ORDEM.nomeia, pede.index, { chave: 'pedido', rotulo: TELAS.pedido, caminho: 'comercial-transicao.html' + consulta({ transicao: t.transicao_id, pedir: '1' }), titulo: 'Pedir os documentos ao cliente, na transição (o card e a mensagem prontos)' });
+    const leva = t.transicao_tipo === 'saida' ? RX_FATURAMENTO_SAIDA.exec(tit) : null;
+    if (leva) por(ORDEM.nomeia, leva.index, { chave: 'faturamento', rotulo: TELAS.faturamento, caminho: 'comercial-transicao.html' + consulta({ transicao: t.transicao_id, faturamento: '1' }), titulo: 'O faturamento, as entradas e os parcelamentos dos 12 meses, num papel só, na transição' });
+    else if (pede) por(ORDEM.nomeia, pede.index, { chave: 'pedido', rotulo: TELAS.pedido, caminho: 'comercial-transicao.html' + consulta({ transicao: t.transicao_id, pedir: '1' }), titulo: 'Pedir os documentos ao cliente, na transição (o card e a mensagem prontos)' });
     else por(ORDEM.transicao, 0, { chave: 'transicao', rotulo: TELAS.transicao, caminho: 'comercial-transicao.html?transicao=' + t.transicao_id, titulo: 'Abrir a transição desta tarefa' });
   }
 

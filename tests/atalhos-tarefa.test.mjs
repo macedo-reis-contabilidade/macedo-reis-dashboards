@@ -175,6 +175,21 @@ console.log('Os documentos do escritório com o cliente (o distrato, o kit e o p
   chk('as outras tarefas que falam de documentos seguem com a transição', ['Solicitação de documentos ao Pólo', 'Análise dos documentos contábeis recebidos', 'Documentos da transformação (contrato social e CNPJ)']
     .every(titulo => !ir({ ...t, titulo, transicao_tipo: 'entrada' }).some(a => a.chave === 'pedido')));
   chk('na própria Transição, que tira os dois, nada', !atalhosDaTarefa(tarefa({ ...t, transicao_tipo: 'entrada' }), { sem: ['transicao', 'pedido'] }).length);
+
+  // o faturamento dos 12 meses (23/12/2026): na saída, a janela da transição, com as entradas e os parcelamentos
+  const papel = 'comercial-transicao.html?transicao=' + TRA + '&faturamento=1', daSaida = titulo => ({ titulo, setor: 'fiscal', origem: 'transicao', transicao_id: TRA, transicao_tipo: 'saida' });
+  for (const titulo of ['Faturamento dos últimos 12 meses — enviar', 'Relatório mensal totalizador das entradas dos últimos 12 meses — enviar', 'Recibos ou lista de parcelamentos existentes/ativos — enviar', 'Documentos e acessos fiscais pro novo escritório']) {
+    const x = ir(daSaida(titulo));
+    chk('"' + titulo.slice(0, 34) + '", na saída: o papel dos 12 meses, na transição, no lugar do atalho dela', chaves(x) === 'faturamento' && caminho(x, 'faturamento') === papel && x[0].rotulo === 'Faturamento 12 meses', x);
+    chk('  sem a empresa (a saída de duas empresas), igual', caminho(atalhosDaTarefa(daSaida(titulo)), 'faturamento') === papel);
+    chk('  na entrada, no CNPJ novo e sem saber o tipo, o papel não é daqui', ['entrada', 'cnpj_novo', 'mei_me', null].every(transicao_tipo => !ir({ ...daSaida(titulo), transicao_tipo }).some(a => a.chave === 'faturamento')));
+  }
+  chk('na própria Transição, o atalho do faturamento fica (a tela abre a janela dela)', chaves(atalhosDaTarefa(tarefa(daSaida('Faturamento dos últimos 12 meses — enviar')), { sem: ['transicao', 'pedido'] })) === 'faturamento');
+  for (const titulo of ['Declaração de faturamento pro banco', 'Relação de faturamento 2026', 'Faturamento de 12 meses']) {
+    const x = ir({ titulo });
+    chk('"' + titulo + '", fora da transição: a janela da ficha', caminho(x, 'faturamento') === 'clientes/editar.html?id=' + EMP + '&faturamento=1', x);
+    chk('  sem a empresa, nada', !atalhosDaTarefa({ titulo }).some(a => a.chave === 'faturamento'));
+  }
 }
 
 console.log('Os links da descrição:');
@@ -224,7 +239,7 @@ console.log('O título e a empresa:');
   l = atalhosDaTarefa(tarefa({ titulo: 'Encerrar obrigações de DP', setor: 'clientes' }));
   chk('as obrigações de DP: as recorrentes do DP', caminho(l, 'recorrentes') === 'dp-tarefas.html?aba=recorrentes', l);
   l = atalhosDaTarefa(tarefa({ titulo: 'Faturamento dos últimos 12 meses — enviar' }));
-  chk('"faturamento" não é "faturar"', !l.length, l);
+  chk('"faturamento" não é "faturar": o papel dos 12 meses, na ficha, e nunca os Faturáveis', chaves(l) === 'faturamento' && caminho(l, 'faturamento') === 'clientes/editar.html?id=' + EMP + '&faturamento=1', l);
   chk('o título vazio e a tarefa nula', !atalhosDaTarefa(tarefa({ titulo: '' })).length && !atalhosDaTarefa(null).length);
   l = atalhosDaTarefa(tarefa({ titulo: 'Ligar pro cliente', cliente_id: 'nao-e-id' }));
   chk('o id que não é id não entra em endereço nenhum', !l.length, l);

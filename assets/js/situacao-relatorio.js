@@ -149,6 +149,18 @@ th{text-align:left;font-size:8.2pt;font-weight:700;color:#3a3a3a;background:#ede
 .obs{margin:16px 0 0;padding-top:8px;border-top:.8pt solid #8a8a8a;font-size:8.6pt;color:#3a3a3a;break-inside:avoid}.obs p{margin:0 0 3px}
 @media print{body{background:none}.barra{display:none}.folha{max-width:none;margin:0;padding:0;box-shadow:none;overflow:visible}}`;
 
+/** A folha de um papel que se imprime pelo navegador: o botão do alto (que não vai no papel), o rodapé com o texto `pe` e a
+ *  conta das páginas e, com `escritorio` = { nome, linhas: [], logo }, o cabeçalho da casa. O faturamento dos 12 meses
+ *  (faturamento-doze.js) usa a mesma. */
+export function papel({ nome, pe, miolo, escritorio = null, estilo = '' }) {
+  return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + esc(nome) + '</title><style>'
+    // as margens com o texto do papel: o navegador não põe as dele (a data, o título e o endereço da página)
+    + '@page{size:A4;margin:14mm 16mm 16mm;@top-left{content:""}@bottom-left{content:"' + noCss(pe) + '";font:7.4pt "Liberation Sans",Arial,sans-serif;color:#555}@bottom-right{content:"Página " counter(page) " de " counter(pages);font:7.4pt "Liberation Sans",Arial,sans-serif;color:#555}}'
+    + ESTILO + estilo + '</style></head><body><div class="barra"><button type="button" onclick="window.print()">Imprimir ou salvar em PDF</button><span>No destino, escolha "Salvar como PDF".</span></div><main class="folha">'
+    + (escritorio ? '<div class="casa">' + (escritorio.logo ? '<img src="' + esc(escritorio.logo) + '" alt="">' : '') + '<div><b>' + esc(escritorio.nome) + '</b>' + (escritorio.linhas || []).map(l => '<span>' + esc(l) + '</span>').join('') + '</div></div>' : '')
+    + miolo + '</main></body></html>';
+}
+
 /** O nome do arquivo (o título da aba, que o navegador usa ao salvar em PDF): só letra, número, espaço, ponto e traço. */
 export const nomeDoRelatorio = j => ('Resumo da situação fiscal - ' + String(j.nome || '').replace(/&/g, ' e ')).replace(/[^\p{L}\p{N} .-]/gu, ' ').replace(/\s+/g, ' ').trim();
 
@@ -165,15 +177,11 @@ export function htmlDoRelatorio(j, { detalhado = true, escritorio = null } = {})
     ? (dois ? '<p class="txt">Relatório ' + esc(p.fonte) + '.</p>' : '') + p.textos.map(t => '<p class="txt">' + esc(t) + '</p>').join('')
     : '<p class="txt">' + (dois && p.fonte ? (p.fonte.length > 1 ? 'Relatórios ' : 'Relatório ') + esc(p.fonte) + '. ' : '') + p.textos.map(esc).join(' ') + '</p>') : '') + tabela(p) + (p.depois ? '<p class="txt fim">' + esc(p.depois) + '</p>' : '') + '</section>').join('');
   const fora = j.sobras.length;
-  return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + esc(nomeDoRelatorio(j)) + '</title><style>'
-    // as margens com o texto do relatório: o navegador não põe as dele (a data, o título e o endereço da página)
-    + '@page{size:A4;margin:14mm 16mm 16mm;@top-left{content:""}@bottom-left{content:"' + noCss(j.nome + ', ' + rotulo + doc + '. Posição em ' + dia + '.') + '";font:7.4pt "Liberation Sans",Arial,sans-serif;color:#555}@bottom-right{content:"Página " counter(page) " de " counter(pages);font:7.4pt "Liberation Sans",Arial,sans-serif;color:#555}}'
-    + ESTILO + '</style></head><body><div class="barra"><button type="button" onclick="window.print()">Imprimir ou salvar em PDF</button><span>No destino, escolha "Salvar como PDF".</span></div><main class="folha">'
-    + (escritorio ? '<div class="casa">' + (escritorio.logo ? '<img src="' + esc(escritorio.logo) + '" alt="">' : '') + '<div><b>' + esc(escritorio.nome) + '</b>' + (escritorio.linhas || []).map(l => '<span>' + esc(l) + '</span>').join('') + '</div></div>' : '')
-    + '<h1>Resumo da situação fiscal</h1><p class="emp"><b>' + esc(j.nome) + '</b><br>' + rotulo + esc(doc) + '</p><div class="fontes">' + fontes + '</div>'
+  return papel({ nome: nomeDoRelatorio(j), pe: j.nome + ', ' + rotulo + doc + '. Posição em ' + dia + '.', escritorio, miolo:
+    '<h1>Resumo da situação fiscal</h1><p class="emp"><b>' + esc(j.nome) + '</b><br>' + rotulo + esc(doc) + '</p><div class="fontes">' + fontes + '</div>'
     + (noQuadro.length ? '<table class="quadro"><thead><tr><th style="width:48%">Situação em ' + dia + '</th><th>Quantidade</th>' + (dois ? '<th>Relatório</th>' : '') + '<th class="n">Valor (R$)</th></tr></thead><tbody>' + daReceita.map(linhaDoQuadro).join('')
       + (daReceita.length > 1 && j.total ? '<tr class="tot"><td colspan="' + (n - 1) + '">Total em aberto na Receita Federal' + (j.semValor ? ', só com os valores informados' : '') + '</td><td class="n">' + num(j.total) + '</td></tr>' : '') + noQuadro.filter(p => !p.naReceita).map(linhaDoQuadro).join('') + '</tbody></table>'
       : '<p class="txt">O relatório não aponta débito nem pendência na data da emissão.</p>')
     + secoes + '<div class="obs"><p>Valores na posição de ' + dia + '. Multa e juros são atualizados até o pagamento.</p>' + (fora ? '<p>' + plural(fora, 'linha do relatório original não entrou', 'linhas do relatório original não entraram') + ' neste resumo.</p>' : '') + (j.inteiro ? '' : '<p>O arquivo lido não traz o fim do relatório original: pode haver informação fora deste resumo.</p>')
-    + '<p>Este resumo apenas organiza as informações ' + (dois ? 'dos dois relatórios. Em caso de divergência, valem os relatórios.' : 'do relatório. Em caso de divergência, vale o relatório.') + '</p></div></main></body></html>';
+    + '<p>Este resumo apenas organiza as informações ' + (dois ? 'dos dois relatórios. Em caso de divergência, valem os relatórios.' : 'do relatório. Em caso de divergência, vale o relatório.') + '</p></div>' });
 }

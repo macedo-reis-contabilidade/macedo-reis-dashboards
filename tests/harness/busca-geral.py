@@ -174,6 +174,13 @@ def main():
         digitar(p, '13 padaria')
         o = opcoes(p)
         ok(o and o[0][0].startswith('13º salário · ') and o[0][3].lstrip('/') == f'dp-decimo-terceiro.html?empresa={ID}', f'"13 padaria": o 13º salário nela ({o[:1]})')
+        # as janelas da ficha (23/12/2026): o papel dos 12 meses e, pros sócios, o distrato
+        digitar(p, 'padaria faturamento')
+        o = opcoes(p)
+        ok(grupos(p)[:1] == ['Na empresa'] and o and o[0][0].startswith('Faturamento dos 12 meses · ') and o[0][3].lstrip('/') == f'clientes/editar.html?id={ID}&faturamento=1', f'"padaria faturamento": o papel dos 12 meses, na ficha dela ({o[:1]})')
+        digitar(p, 'padaria distrato')
+        o = opcoes(p)
+        ok(o and o[0][0].startswith('Distrato · ') and o[0][3].lstrip('/') == f'clientes/editar.html?id={ID}&distrato=1', f'"padaria distrato", com o login de um sócio ({o[:1]})')
         digitar(p, 'padaria')
         ok('Na empresa' not in grupos(p) and 'Empresas' in grupos(p), f'a empresa sozinha: a ficha, sem a linha ({grupos(p)})')
         digitar(p, 'boletos')

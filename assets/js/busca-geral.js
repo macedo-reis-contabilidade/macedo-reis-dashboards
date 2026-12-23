@@ -27,7 +27,8 @@
 //   - a empresa e a tela juntas (21/12/2026, acharNaEmpresa; o pedido do Samuel: "é sobre o sistema ser inteligente e
 //     gerar atalhos pra gente"): "padaria boletos" abre os Boletos já na padaria. As palavras que nomeiam uma das telas
 //     que abrem numa empresa (TELAS_NA_EMPRESA de atalhos-tarefa.js) vão pra tela, e o resto acha a empresa; sem nada
-//     achado com tudo junto, é a primeira linha, e o Enter abre;
+//     achado com tudo junto, é a primeira linha, e o Enter abre. As janelas da ficha entram junto (JANELAS_NA_EMPRESA,
+//     23/12/2026): "padaria faturamento" abre o papel dos 12 meses dela;
 //   - perguntar (20/12/2026, perguntaDaBusca): o que tem cara de pergunta (o "?" no fim, ou começa por qual, quais,
 //     quanto, quem, quando, onde, como, por que, o que, cadê) vira a linha "Perguntar ao assistente: …", no lugar do
 //     anotar ("quais boletos vencem amanhã" não é uma tarefa): o Enter abre o balão do assistente na aba dele e manda a
@@ -46,7 +47,7 @@ import { acharNoCadastro, detalheDoCadastro, nomeDoCadastro, carregarCadastro } 
 import { nomePorEmail, SOCIOS } from './equipe.js';
 import { dataNoFim, comMaiuscula } from './data-no-texto.js';
 import { noAplicativo, pedirInstalacao, comoInstalar, navegadorDoApp } from './aplicativo.js';   // o sistema como aplicativo (20/12/2026)
-import { TELAS_NA_EMPRESA, telaNaEmpresa } from './atalhos-tarefa.js';   // a empresa e a tela juntas (21/12/2026)
+import { TELAS_NA_EMPRESA, telaNaEmpresa, JANELAS_NA_EMPRESA, janelaNaEmpresa } from './atalhos-tarefa.js';   // a empresa e a tela juntas (21/12/2026)
 
 const RAIZ = new URL('../../', import.meta.url);   // a raiz do site (este arquivo mora em assets/js/)
 
@@ -146,21 +147,23 @@ export function acharTelas(catalogo, digitado, limite = 6) {
 // palavras a mais (não do painel: "fiscal" é o painel de muitas) vão pra tela, e o resto acha a empresa, pela regra do
 // cadastro (acharNoCadastro). Só palavra de 3 letras ou mais, ou com número ("13"), e fora as que ligam ("de", "da",
 // "pra"…: "padaria de teste" não é o 13º da padaria). A que nomeia mais palavras primeiro, depois a ordem das empresas
-// (as da carteira primeiro) e a do catálogo; até 3 empresas por tela e 6 no todo
+// (as da carteira primeiro) e a do catálogo; até 3 empresas por tela e 6 no todo. Depois das telas, as janelas da ficha que
+// abrem pelo endereço, pelas palavras delas (a dos sócios, só com `socio`)
 const LIGA = new Set(['a', 'o', 'as', 'os', 'e', 'de', 'da', 'do', 'das', 'dos', 'em', 'na', 'no', 'nas', 'nos', 'pra', 'pro', 'para', 'com']);
 const palavraDeTela = p => !LIGA.has(p) && (p.length >= 3 || (p.length >= 2 && /\d/.test(p)));
-export function acharNaEmpresa(catalogo, lista, digitado, { naCarteira = null, limite = 6, porTela = 3 } = {}) {
+export function acharNaEmpresa(catalogo, lista, digitado, { naCarteira = null, socio = false, limite = 6, porTela = 3 } = {}) {
   const qs = normalizar(digitado).split(' ').filter(Boolean);
   if (qs.length < 2 || !lista || !lista.length) return [];
   const achados = [];
-  catalogo.forEach((t, i) => {
-    if (!TELAS_NA_EMPRESA[t.href]) return;
-    const dela = normalizar(t.nome + ' ' + (PALAVRAS[t.href] || '')).split(' ').filter(Boolean);
+  const alvos = [...catalogo.filter(t => TELAS_NA_EMPRESA[t.href]).map(t => ({ t, palavras: t.nome + ' ' + (PALAVRAS[t.href] || ''), ir: id => telaNaEmpresa(t.href, id) })),
+    ...JANELAS_NA_EMPRESA.filter(j => socio || !j.socios).map(j => ({ t: { href: 'clientes/editar.html?' + j.param, nome: j.nome }, palavras: j.palavras, ir: id => janelaNaEmpresa(j.param, id) }))];
+  alvos.forEach(({ t, palavras, ir }, i) => {
+    const dela = normalizar(palavras).split(' ').filter(Boolean);
     const daTela = qs.filter(p => palavraDeTela(p) && dela.some(w => w.startsWith(p)));
     const resto = qs.filter(p => !daTela.includes(p));
     if (!daTela.length || !resto.length) return;
     acharNoCadastro(lista, resto.join(' '), { naCarteira, limite: porTela })
-      .forEach((c, k) => achados.push({ t, c, href: telaNaEmpresa(t.href, c.id), peso: daTela.length, i, k }));
+      .forEach((c, k) => achados.push({ t, c, href: ir(c.id), peso: daTela.length, i, k }));
   });
   return achados.filter(a => a.href).sort((a, b) => (b.peso - a.peso) || (a.k - b.k) || (a.i - b.i)).slice(0, limite);
 }
@@ -757,7 +760,7 @@ function desenhar(ctx) {
       const emp = acharNoCadastro(ctx.dados.lista, q, { naCarteira: nc, limite: 6 });
       if (emp.length) grupos.push({ titulo: 'Empresas', itens: emp.map(c => ({ href: FICHA + '?id=' + c.id, nome: nomeDoCadastro(c), det: detalheDoCadastro(c, nc) || 'Ficha da empresa' })) });
       // a empresa e a tela juntas: sem nada achado com tudo junto, vem primeiro (o Enter abre); senão, depois das empresas
-      const juntas = acharNaEmpresa(ctx.catalogo, ctx.dados.lista, q, { naCarteira: nc });
+      const juntas = acharNaEmpresa(ctx.catalogo, ctx.dados.lista, q, { naCarteira: nc, socio: SOCIOS.includes(String(ctx.email || '').toLowerCase()) });
       if (juntas.length) {
         const g = { titulo: 'Na empresa', itens: juntas.map(a => ({ href: a.href, nome: a.t.nome + ' · ' + nomeDoCadastro(a.c), det: ['já na empresa', detalheDoCadastro(a.c, nc)].filter(Boolean).join(' · ') })) };
         if (!emp.length && !telas.length) grupos.unshift(g); else grupos.push(g);

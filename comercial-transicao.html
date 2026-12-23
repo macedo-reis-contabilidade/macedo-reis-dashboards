@@ -162,9 +162,10 @@
             <div class="barra"><div class="fill" id="detFill" style="width:0"></div></div>
             <small id="detResumo"></small>
           </div>
-          <div style="flex-basis:100%; display:flex; gap:10px; align-items:center;">
+          <div style="flex-basis:100%; display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
             <button class="btn btn-ghost" id="btnEditar">✎ Editar</button>
             <button class="btn btn-ghost" id="btnPedirDocs" style="display:none;">📨 Pedir documentos</button>
+            <button class="btn btn-ghost" id="btnFat12" style="display:none;" title="O faturamento, as entradas e os parcelamentos dos últimos 12 meses num papel só, pro novo escritório">📄 Faturamento dos 12 meses</button>
             <button class="btn" id="btnConcluir">🏁 Concluir transição</button>
             <span id="detMsg"></span>
           </div>
@@ -320,6 +321,7 @@
     let encItens = null;   // o que ainda está ligado no escritório (saída): null = conferindo
     let usuarioEmail = null;
     let pedirAoAbrir = null;   // a transição do &pedir=1: abre já com a janela "Pedir documentos"
+    let fat12AoAbrir = null;   // a transição do &faturamento=1: abre já com a janela "Faturamento dos 12 meses" (na saída)
 
     // a lista e o cadastro começam junto com a leitura de quem entrou (20/12/2026: eram uma depois da outra); o cadastro,
     // que só serve pra escolher a empresa na Nova transição e no Editar, não segura a lista
@@ -340,6 +342,8 @@
       // o atalho da tarefa que pede os documentos do escritório anterior (&pedir=1, 22/12/2026): uma vez só, o pedido sai
       // do endereço, e recarregar não abre a janela de novo
       if (q.get('pedir') === '1') { pedirAoAbrir = tid; q.delete('pedir'); history.replaceState(null, '', location.pathname + '?' + q + location.hash); }
+      // e o da tarefa que pede o faturamento dos 12 meses pro novo escritório (&faturamento=1, 23/12/2026)
+      if (q.get('faturamento') === '1') { fat12AoAbrir = tid; q.delete('faturamento'); history.replaceState(null, '', location.pathname + '?' + q + location.hash); }
       abrirDetalhe(tid);
     })();
 
@@ -538,6 +542,7 @@
       renderDetalhe();
       carregarEncerramento();
       if (pedirAoAbrir === id) { pedirAoAbrir = null; if (tr.tipo === 'entrada') abrirPedido(); }
+      if (fat12AoAbrir === id) { fat12AoAbrir = null; if (tr.tipo === 'saida' && empresasAtual.length) abrirFat12(); }
     }
 
     // Encerrar no escritório (12/11/2026): o que ainda está ligado pras empresas da saída — só leitura; cada coisa se
@@ -612,6 +617,8 @@
       bc.textContent = t.status === 'concluida' ? (saida ? '↩ Reabrir a saída' : '↩ Reabrir transição') : (saida ? '🏁 Concluir a saída' : '🏁 Concluir transição');
       // o card de documentos e a mensagem pro cliente: só na entrada (quem vem de outro escritório)
       document.getElementById('btnPedirDocs').style.display = t.tipo === 'entrada' ? '' : 'none';
+      // o que o novo escritório pede e o sistema já tem: o faturamento, as entradas e os parcelamentos (23/12/2026)
+      document.getElementById('btnFat12').style.display = saida && empresasAtual.length ? '' : 'none';
 
       const raias = document.getElementById('raias');
       const semKit = document.getElementById('trSemKit');
@@ -759,6 +766,20 @@
       document.getElementById('pdMensagem').value = mensagemDoPedido(d);
       document.getElementById('pdRetorno').textContent = '';
     }
+    // ---------- o faturamento dos 12 meses das empresas da saída (23/12/2026, faturamento-janela.js, carregada no clique) ----------
+    async function abrirFat12(deOnde){
+      const b = deOnde || document.getElementById('btnFat12'), empresas = empresasAtual.map(e => ({ id: e.cliente_id, nome: (e.clientes && e.clientes.nome_principal) || 'Empresa' }));
+      b.disabled = true;
+      let mod = null;
+      try { mod = await import('./assets/js/faturamento-janela.js'); } catch (e) { mod = null; }
+      b.disabled = false;
+      const m = document.getElementById('detMsg');
+      m.style.color = 'var(--err)'; m.textContent = mod ? '' : 'Não consegui abrir o faturamento agora: confira a internet e tente de novo.';
+      if (!mod) return;
+      b.focus();   // o foco volta pra cá quando a janela fecha
+      await mod.abrirFaturamento({ supabase, empresas, hoje: hojeISO() });
+    }
+    document.getElementById('btnFat12').addEventListener('click', () => abrirFat12());
     document.getElementById('btnPedirDocs').addEventListener('click', () => abrirPedido());
     function abrirPedido(){
       const d = datasPadrao(hojeISO());
@@ -917,8 +938,15 @@
     function atalhosDaTransicao(x){
       const unica = empresaUnica();
       const t = x.cliente_id || !unica ? x : { ...x, cliente_id: unica.cliente_id, clientes: { nome_principal: unica.clientes?.nome_principal || null } };
-      return atalhosDaTarefa(t, { sem: ['transicao', 'pedido'] });
+      return atalhosDaTarefa({ ...t, transicao_tipo: atual?.tipo || null }, { sem: ['transicao', 'pedido'] });
     }
+    // o atalho do faturamento dos 12 meses é desta tela mesmo: abre a janela aqui, sem recarregar (com o Ctrl, noutra aba)
+    document.addEventListener('click', ev => {
+      const a = ev.target.closest ? ev.target.closest('a.tf-atalho[href*="comercial-transicao.html"][href*="faturamento=1"]') : null;
+      if (!a || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.button) return;
+      ev.preventDefault(); ev.stopPropagation();
+      abrirFat12(a);
+    }, true);
     function abrirTarefa(tid){
       tarefaEd = tarefasAtual.find(x => x.id === tid);
       if (!tarefaEd) return;

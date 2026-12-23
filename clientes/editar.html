@@ -564,6 +564,7 @@
           <div class="form-section-head">
             <h2>Domínio</h2>
             <span class="form-section-sub">O que a ponte do Domínio leu desta empresa nos últimos meses: a folha, as notas, os lançamentos e, em reais, o faturamento, as compras e a folha</span>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnFat12" title="O papel com o faturamento e as entradas de cada mês, ou a declaração de faturamento que o banco pede">📄 Faturamento dos 12 meses</button>
           </div>
           <div id="dominioConteudo"></div>
         </section>
@@ -3439,6 +3440,20 @@
       });
     });
 
+    // o faturamento e as entradas dos 12 meses, no papel (23/12/2026): a relação pro novo escritório e a declaração pro
+    // banco. A janela (faturamento-janela.js) carrega no clique; abre também pelo ?faturamento=1
+    const btnFat12 = document.getElementById('btnFat12');
+    async function abrirFat12(){
+      btnFat12.disabled = true;
+      let mod = null;
+      try { mod = await import('../assets/js/faturamento-janela.js'); } catch (e) { mod = null; }
+      btnFat12.disabled = false;
+      if (!mod) { showError('Não consegui abrir o faturamento agora: confira a internet e tente de novo.'); return; }
+      if (!document.getElementById('sectionDominio').hidden) btnFat12.focus();   // o foco volta pra cá quando a janela fecha
+      await mod.abrirFaturamento({ supabase, empresas: [{ id: clienteId, nome: String(cliente.nome_principal || '').trim() || 'A empresa' }], hoje: hojeLocal() });
+    }
+    btnFat12.addEventListener('click', abrirFat12);
+
     // a tela só aparece depois da conferência do login (o auth-guard.js), e o foco posto antes disso não pega: a janela que o
     // endereço pede espera por ela, e mais dois quadros (os botões têm transição, e no primeiro ainda contam como escondidos)
     async function telaAberta(){
@@ -3451,16 +3466,17 @@
     }
 
     // o link que abre a ficha já com uma janela dela por cima: ?panorama=1 (o Panorama da reunião da vista do reajuste, na
-    // Precificação) e, desde 22/12/2026, ?distrato=1 e ?kit=1 (os atalhos da tarefa: atalhos-tarefa.js). Uma vez só: o
-    // pedido sai do endereço, e recarregar não abre de novo
+    // Precificação) e, desde 22/12/2026, ?distrato=1, ?kit=1 e, desde 23/12, ?faturamento=1 (os atalhos da tarefa:
+    // atalhos-tarefa.js). Uma vez só: o pedido sai do endereço, e recarregar não abre de novo
     async function janelaDoEndereco(){
-      const qual = ['panorama', 'distrato', 'kit'].find(k => urlParams.get(k) === '1');
+      const qual = ['panorama', 'distrato', 'kit', 'faturamento'].find(k => urlParams.get(k) === '1');
       if (!qual) return;
       urlParams.delete(qual);
       history.replaceState(null, '', location.pathname + (urlParams.toString() ? '?' + urlParams : '') + location.hash);
       await telaAberta();
       if (qual === 'panorama') { if (!btnPanorama.hidden) btnPanorama.click(); return; }
       if (qual === 'kit') { abrirKit(); return; }
+      if (qual === 'faturamento') { abrirFat12(); return; }
       await quemEntrou.catch(() => {});
       if (SOCIOS.includes(String(usuarioEmail || '').toLowerCase())) abrirDistrato();
       else showError('Quem gera o distrato são os sócios: os honorários em aberto vêm do Conta Azul, que só eles leem.');
