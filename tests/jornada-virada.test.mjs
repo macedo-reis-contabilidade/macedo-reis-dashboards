@@ -5,7 +5,7 @@
 import {
   GUIA_DOMINIO, PERGUNTAS_ESOCIAL, JORNADAS_ESOCIAL, PAGAR_DEZEMBRO, FOCOS_DA_VIRADA,
   regraDeHoje, acertoDaTurma, acertosDaEmpresa, envioDaEmpresa, resumoDaVirada, guiaDaVirada, passosNoDominio, saiAntesDoPrazo,
-  horaDepois, horaAntesPorEmpresa, esocialPorEmpresa, contasDoEnvio
+  horaDepois, horaAntesPorEmpresa, esocialPorEmpresa, contasDoEnvio, fraseDaHora
 } from '../assets/js/jornada-virada.js';
 import { DATA_42, DATA_40, ESOCIAL } from '../assets/js/jornada-6x1.js';
 
@@ -98,6 +98,10 @@ igual('o limite: 60% do aumento esperado', [horaDepois(deHora(51.4), fotoAntes, 
 igual('enquanto alguém segue nas 44 horas, não compara', horaDepois([...deHora(50), g({ unidade: 1, empregados: 1 })], fotoAntes, R), null);
 igual('sem a foto de antes, com poucos salários ou com a foto já em 42 horas, não compara', [horaDepois(deHora(50), null, R), horaDepois(deHora(null), fotoAntes, R), horaDepois(deHora(50), { ...fotoAntes, com_salario: 3 }, R), horaDepois(deHora(50), { ...fotoAntes, horas_semana: 42 }, R)], [null, null, null, null]);
 igual('quem recebe por mês não entra', horaDepois([{ ...deHora(50)[0], unidade: 5 }], fotoAntes, R), null);
+igual('a frase: não subiu; subiu em dezembro; subiu em janeiro, com o reajuste no meio', [fraseDaHora(horaDepois(deHora(50), fotoAntes, R), '2026-12-28'), fraseDaHora(horaDepois(deHora(52.4), fotoAntes, R), '2026-12-31'), fraseDaHora(horaDepois(deHora(53.75), fotoAntes, R), '2027-01-04')],
+  [{ certo: false, texto: 'Antes da mudança, a média era R$ 10,00, e agora é R$ 10,00. Pra o salário do mês não cair, ficaria perto de R$ 10,48: confira a alteração salarial.' },
+    { certo: true, texto: 'Antes da mudança, a média era R$ 10,00, e agora é R$ 10,48: subiu junto com a queda das horas.' },
+    { certo: null, texto: 'Antes da mudança, a média era R$ 10,00, e agora é R$ 10,75. O reajuste de janeiro também está nela: confira na folha se a hora subiu pela mudança das horas, que sozinha a levaria a R$ 10,48.' }]);
 igual('a foto mais nova de cada empresa', horaAntesPorEmpresa([fotoAntes, { ...fotoAntes, dados_ate: '2026-12-10', hora_media: 9 }, { ...fotoAntes, cliente_id: null }]).get('a').hora_media, 10);
 
 console.log('O escritório inteiro:');

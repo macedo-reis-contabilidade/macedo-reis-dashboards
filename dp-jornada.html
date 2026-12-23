@@ -249,7 +249,7 @@
     import { relatorioJornadaPdf } from './assets/js/jornada-6x1-pdf.js';
     import { PERGUNTAS, PERGUNTAS_MTE, origemDaResposta, textoPraCopiar } from './assets/js/jornada-perguntas.js';
     // o que falta desde 16/12/2026, pelo que o Domínio mostra (22/12/2026)
-    import { resumoDaVirada, guiaDaVirada, FOCOS_DA_VIRADA, passosNoDominio, JORNADAS_ESOCIAL, GUIA_DOMINIO, PERGUNTAS_ESOCIAL, PAGAR_DEZEMBRO, regraDeHoje, contasDoEnvio, esocialPorEmpresa, horaAntesPorEmpresa } from './assets/js/jornada-virada.js';
+    import { resumoDaVirada, guiaDaVirada, FOCOS_DA_VIRADA, passosNoDominio, JORNADAS_ESOCIAL, GUIA_DOMINIO, PERGUNTAS_ESOCIAL, PAGAR_DEZEMBRO, regraDeHoje, contasDoEnvio, esocialPorEmpresa, horaAntesPorEmpresa, fraseDaHora } from './assets/js/jornada-virada.js';
     import { avisoDaLeitura, ouvirTentar } from './assets/js/leitura-falha.js';
     import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
 
@@ -651,8 +651,8 @@
       if (!l) return '';
       const cor = { horas: 'horas', carga: 'horas', horario: 'horas', folgas: 'folgas', conferir: 'conferir', segue: 'conferir', esocial: 'ok' };
       const itens = l.turmas.map(t => '<li class="j6-item t-' + cor[t.tipo] + '" style="margin:0;"><b>' + esc([t.jornada != null ? 'Jornada ' + t.jornada : null, t.rotulo, t.pessoas + ' ' + (t.pessoas === 1 ? 'pessoa' : 'pessoas')].filter(Boolean).join(' · ')) + '</b><br>' + esc(t.texto.charAt(0).toUpperCase() + t.texto.slice(1)) + '.</li>');
-      if (l.hora) itens.unshift('<li class="j6-item t-' + (l.hora.ok ? 'ok' : 'horas') + '" style="margin:0;" data-hora><b>A hora de quem recebe por hora</b><br>'
-        + esc('Antes da mudança, a média era R$ ' + fmtReais(l.hora.antes) + ', e agora é R$ ' + fmtReais(l.hora.agora) + (l.hora.ok ? ': subiu junto com a queda das horas.' : '. Pra o salário do mês não cair, ficaria perto de R$ ' + fmtReais(l.hora.esperada) + ': confira a alteração salarial.')) + '</li>');
+      const fh = l.hora ? fraseDaHora(l.hora, dadosAte) : null;
+      if (fh) itens.unshift('<li class="j6-item t-' + (fh.certo ? 'ok' : fh.certo === null ? 'conferir' : 'horas') + '" style="margin:0;" data-hora><b>A hora de quem recebe por hora</b><br>' + esc(fh.texto) + '</li>');
       const v = l.envio, sai = l.saida ? ' A empresa sai da carteira em ' + fmtData(l.saida) + ': combine quem manda, nós ou o novo escritório.' : '';
       const envio = virada.regra.desde !== DATA_42 ? '' : '<li class="j6-item t-' + (v.pronto ? 'ok' : v.abertos ? 'horas' : 'conferir') + '" style="margin:0;" data-envio><b>' + esc(ESOCIAL.evento + ' · ' + l.vinculos + ' ' + (l.vinculos === 1 ? 'funcionário' : 'funcionários')) + '</b><br>'
         + esc(v.de === 'dominio' ? v.nova + ' com a Jornada eSocial nova no Domínio. Do ' + ESOCIAL.evento + ', ' + contasDoEnvio(v) + (v.pronto ? '.' : '. O prazo é ' + fmtData(ESOCIAL.ate) + '.' + (v.em ? ' No plano, está marcado como enviado em ' + fmtData(v.em) + ': confira no Domínio.' : '') + sai)

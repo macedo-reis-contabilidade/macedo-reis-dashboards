@@ -119,6 +119,14 @@ export function horaDepois(grupos, antes, regra) {
   const esperada = mediaAntes * horasAntes / regra.horas;
   return { antes: arred(mediaAntes), agora: arred(agora), esperada: arred(esperada), ok: agora >= mediaAntes + (esperada - mediaAntes) * 0.6 };
 }
+// a frase da ficha: { certo, texto }. Na leitura de janeiro em diante, a média que subiu pode ter subido pelo reajuste (o
+// salário mínimo, o piso da categoria): aí não dá pra dizer que foi pela mudança das horas, e a frase pede pra conferir
+export function fraseDaHora(h, dadosAte) {
+  const r = v => 'R$ ' + num(v).toFixed(2).replace('.', ','), base = 'Antes da mudança, a média era ' + r(h.antes) + ', e agora é ' + r(h.agora);
+  if (!h.ok) return { certo: false, texto: base + '. Pra o salário do mês não cair, ficaria perto de ' + r(h.esperada) + ': confira a alteração salarial.' };
+  if (String(dadosAte || '') >= '2027-01-01') return { certo: null, texto: base + '. O reajuste de janeiro também está nela: confira na folha se a hora subiu pela mudança das horas, que sozinha a levaria a ' + r(h.esperada) + '.' };
+  return { certo: true, texto: base + ': subiu junto com a queda das horas.' };
+}
 // a foto de cada empresa do cadastro (a mais nova), das linhas de jornada_hora_antes: Map(id → a linha)
 export function horaAntesPorEmpresa(linhas) {
   const m = new Map();
