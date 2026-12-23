@@ -341,6 +341,24 @@
     .ag-lote-prova > span { flex:1 1 220px; min-width:0; }
     .ag-lote-prova .btn { flex:none; }
     @media (max-width:640px){ .ag-lote-prova { padding-left:44px; } }
+    /* as que parecem prontas (23/12/2026): uma linha por tipo de tarefa, com o conferir e concluir */
+    .ag-pronta { flex-wrap:wrap; }
+    .ag-pronta .ag-card-main { flex:1 1 260px; }
+    .ag-pronta-ic { flex:none; display:grid; place-items:center; width:26px; height:26px; border-radius:50%; color:var(--ok); background:color-mix(in srgb, var(--ok) var(--ag-tinta), transparent); }
+    .ag-pronta-ic svg { width:14px; height:14px; }
+    .ag-pronta .btn { flex:none; }
+    @media (max-width:640px){ .ag-pronta-ic { align-self:flex-start; } .ag-pronta .ag-card-main { flex-basis:0; } .ag-pronta .btn { flex:1 1 100%; justify-content:center; } }
+    /* a janela de concluir ou anotar em várias: quais são (23/12/2026) */
+    .lo-deque { margin:0 0 6px; font-size:13.5px; font-weight:600; line-height:1.4; color:var(--text); overflow-wrap:anywhere; }
+    .lo-nota { margin:0 0 6px; font-size:13px; line-height:1.45; color:var(--text-2); }
+    .lo-nota[hidden], .lo-quais[hidden], #loTodas[hidden] { display:none; }
+    .lo-quais { margin:0 0 12px; }
+    .lo-cab { display:flex; justify-content:space-between; align-items:center; gap:10px; min-height:30px; margin:0 0 6px; font-size:12.5px; color:var(--text-muted); }
+    .lo-lista { max-height:min(230px, 34vh); overflow:auto; border:1px solid var(--line); border-radius:10px; padding:4px 0; }
+    .lo-item { display:flex; gap:10px; align-items:center; padding:6px 12px; cursor:pointer; font-size:13px; color:var(--text); }
+    .lo-item input { margin:0; flex:none; width:15px; height:15px; accent-color:var(--ok); }
+    .lo-item span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .lo-item small { flex:none; font-size:12px; color:var(--text-dim); }
     .ag-subgrade .ag-mais { background:transparent; padding:8px; border-radius:10px; }
 
     /* o dia zerado, só as rotinas, o dia vazio */
@@ -824,11 +842,17 @@
     </div>
   </div>
 
-  <!-- lote: observação que vai pro histórico de cada tarefa selecionada (concluir ou só registrar andamento) -->
+  <!-- lote: quais são (a lista marcada, desde 23/12/2026) e a observação que vai pro histórico de cada uma (concluir ou só registrar andamento) -->
   <div id="loOverlay" style="display:none; position:fixed; inset:0; background:var(--overlay); z-index:70; align-items:center; justify-content:center; padding:20px;">
-    <div style="background:var(--surface); border:1px solid var(--fill-3); border-radius:14px; padding:18px 20px; max-width:460px; width:100%; max-height:calc(100vh - 40px); max-height:min(100%, calc(100dvh - 40px)); overflow-y:auto;">
+    <div role="dialog" aria-modal="true" aria-labelledby="loTitulo" style="background:var(--surface); border:1px solid var(--fill-3); border-radius:14px; padding:18px 20px; max-width:520px; width:100%; max-height:calc(100vh - 40px); max-height:min(100%, calc(100dvh - 40px)); overflow-y:auto;">
       <h3 id="loTitulo" class="janela-topo" style="top:-18px; margin:-18px -20px 2px; padding:18px 20px 8px; border-radius:14px 14px 0 0; font-size:15px; color:var(--text);">Concluir tarefas</h3>
-      <label style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;" id="loLabel">Observação (opcional) — vai pro histórico de cada uma</label>
+      <p id="loDeQue" class="lo-deque"></p>
+      <p id="loNota" class="lo-nota" hidden></p>
+      <div id="loQuais" class="lo-quais" hidden>
+        <div class="lo-cab"><span id="loVao">Vão as marcadas:</span><button type="button" class="btn btn-ghost btn-sm" id="loTodas">Desmarcar todas</button></div>
+        <div id="loLista" class="lo-lista" role="group" aria-labelledby="loDeQue"></div>
+      </div>
+      <label for="loObs" style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;" id="loLabel">Observação (opcional) — vai pro histórico de cada uma</label>
       <textarea id="loObs" class="input" rows="3" style="width:100%; resize:vertical; font-family:inherit;" placeholder="Ex.: Recadastramento feito no portal da SEFAZ, protocolo enviado ao cliente por WhatsApp."></textarea>
       <div class="janela-pe" style="bottom:-18px; display:flex; gap:8px; justify-content:flex-end; margin:6px -20px -18px; padding:8px 20px 18px; border-radius:0 0 14px 14px;">
         <button class="btn btn-ghost btn-sm" id="loCancelar">Cancelar</button>
@@ -885,6 +909,7 @@
       obsDasDispensadas } from './assets/js/destda-prova.js';   // o que a conferência da SEDIF/DeSTDA diz da empresa (23/12/2026)
     import { carregarProvasJornada, textoDoChip as chipDaJornada, textoDaProva as linhaDaJornada, tituloDaProva as tituloDaJornada, notaDaProva as notaDaJornada,
       linksDaProva as linksDaJornada, resumoDoGrupo as resumoDaJornada } from './assets/js/jornada-prova.js';   // na tarefa da folha, quem ainda está acima das 42 horas (23/12/2026)
+    import { MIN_PRONTAS, gruposProntos, totalDasProntas, fonteDasProntas, mesesDoGrupo, escondidaHoje } from './assets/js/prontas.js';   // as que parecem prontas (23/12/2026)
     import { andamentoHtml } from './assets/js/andamento.js';   // o link do Drive no andamento: a guia do parcelamento (19/12/2026)
     import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026)
     import { lerSequencia, sequenciaDeDias, textoDaSequencia } from './assets/js/sequencia.js';   // os dias zerados seguidos (20/12/2026)
@@ -1001,13 +1026,13 @@
       const tipo = com[0][1].tipo, so = com.filter(([, e]) => e.tipo === tipo).map(([t]) => t), m = so.length, n = u.abertas.length;
       const dom = tipo === 'dominio', sit = tipo === 'situacao';
       // o "Faturar": as que a empresa não vem pagando à parte
-      if (tipo === 'faturar') return { tarefas: so, m, todas: m === n, texto: grupoDaDica(m), acao: 'Concluir ' + (m === 1 ? 'a ' : 'as ') + grupoDaDica(m).replace(/^1 /, ''),
+      if (tipo === 'faturar') return { tipo, tarefas: so, m, todas: m === n, texto: grupoDaDica(m), acao: 'Concluir ' + (m === 1 ? 'a ' : 'as ') + grupoDaDica(m).replace(/^1 /, ''),
         deTotal: m + ' de ' + n + (m === 1 ? ' costuma' : ' costumam') + ' sair sem cobrança à parte', obs: obsDaDica() };
       // a SEDIF/DeSTDA do mês sem compra de fora do RS (23/12/2026): o Estado dispensa a declaração
-      if (tipo === 'destda') return { tarefas: so, m, todas: m === n, texto: grupoDasDispensadas(m), acao: 'Concluir ' + (m === 1 ? 'a ' : 'as ') + grupoDasDispensadas(m).replace(/^1 /, ''),
+      if (tipo === 'destda') return { tipo, tarefas: so, m, todas: m === n, texto: grupoDasDispensadas(m), acao: 'Concluir ' + (m === 1 ? 'a ' : 'as ') + grupoDasDispensadas(m).replace(/^1 /, ''),
         deTotal: m + ' de ' + n + ' sem compra de fora do RS: o Estado dispensa a do mês', obs: obsDasDispensadas(so.map(t => contasDestda.get(String(t.id)))) };
       const texto = dom ? grupoDoDominio(m) : sit ? grupoDaSituacao(m) : m + (m === 1 ? ' transmitida' : ' transmitidas') + ' segundo a Receita';
-      return { tarefas: so, m, todas: m === n, texto,
+      return { tipo, tarefas: so, m, todas: m === n, texto,
         acao: sit ? (m === 1 ? 'Concluir a que está sem pendências na Receita' : 'Concluir as ' + texto) : 'Concluir ' + (m === 1 ? 'a ' + texto.replace(/^1 /, '') : 'as ' + texto),
         deTotal: m + ' de ' + n + (dom ? ' com o pró-labore calculado no Domínio' : sit ? ' sem pendências na Receita' : ' transmitidas segundo a Receita'),
         obs: dom ? obsDoDominio(so.map(t => provasDom.get(String(t.id)))) : sit ? obsDaSituacao(so.map(t => provasSit.get(String(t.id))))
@@ -1349,57 +1374,115 @@
       document.getElementById('agLotePrazo')?.addEventListener('click', () =>
         abrirPrazoLote(idsSel().map(id => itens.find(t => String(t.id) === id)).filter(Boolean)));
     }
-    // modal do lote: uma observação pra todas (opcional ao concluir, obrigatória no andamento)
-    let loteModo = 'concluir', loteIds = [];
-    // obs: o porquê que já vem escrito (o grupo concluído pela prova de fora, 20/12/2026), que a pessoa muda ou apaga
-    function abrirLote(modo, ids, { obs = '' } = {}){
-      if (!ids.length) return;
-      loteModo = modo; loteIds = ids;
-      const n = ids.length;
-      document.getElementById('loTitulo').textContent = modo === 'concluir' ? `Concluir ${n} tarefa${n > 1 ? 's' : ''}` : `Registrar andamento em ${n} tarefa${n > 1 ? 's' : ''}`;
-      document.getElementById('loLabel').textContent = modo === 'concluir' ? 'Observação (opcional) — vai pro histórico de cada uma' : 'O que aconteceu — vai pro histórico de cada uma';
-      document.getElementById('loConfirmar').textContent = modo === 'concluir' ? `Concluir ${n}` : `Registrar em ${n}`;
-      document.getElementById('loObs').value = modo === 'concluir' ? obs : '';
-      const ov = document.getElementById('loOverlay'); ov.style.display = 'flex';
-      setTimeout(() => document.getElementById('loObs').focus(), 50);
+    // modal do lote: quais são, com a caixa pra desmarcar (23/12/2026: ela dizia só quantas), e uma observação pra todas
+    // (opcional ao concluir, obrigatória no andamento)
+    let loteModo = 'concluir', loteIds = [], loteVolta = null, loteGravando = false;
+    const loEl = id => document.getElementById(id);
+    const caixasDoLote = () => [...loEl('loLista').querySelectorAll('input[type="checkbox"]')];
+    const marcadasDoLote = () => (loteIds.length > 1 ? caixasDoLote().filter(c => c.checked).map(c => c.dataset.id) : loteIds);
+    // o título, o botão e o "Desmarcar todas" seguem as marcadas
+    function pintarLote(){
+      const n = marcadasDoLote().length, s = n === 1 ? '' : 's';
+      loEl('loTitulo').textContent = loteModo === 'concluir' ? (n ? `Concluir ${n} tarefa${s}` : 'Concluir tarefas') : n ? `Registrar andamento em ${n} tarefa${s}` : 'Registrar andamento';
+      const b = loEl('loConfirmar');
+      b.textContent = loteGravando ? 'Gravando…' : !n ? 'Marque as que vão' : loteModo === 'concluir' ? `Concluir ${n}` : `Registrar em ${n}`;
+      b.disabled = loteGravando || !n;
+      loEl('loTodas').hidden = loteIds.length < 4;
+      loEl('loTodas').textContent = n ? 'Desmarcar todas' : 'Marcar todas';
     }
-    function fecharLote(){ document.getElementById('loOverlay').style.display = 'none'; }
+    // uma linha por tarefa, pela empresa: o título só quando são de mais de um tipo; à direita, a competência quando muda de
+    // uma pra outra (senão o prazo) e o responsável quando são de mais de uma pessoa
+    function listaDoLote(ts){
+      const varios = f => new Set(ts.map(f)).size > 1;
+      const tits = varios(t => norm(t.titulo)), comps = varios(t => t.competencia_fiscal || ''), pess = varios(t => norm(t.responsavel));
+      const detalhe = t => [comps && t.competencia_fiscal ? 'comp. ' + t.competencia_fiscal : dataBR(t.prazo) || 'sem prazo', pess ? t.responsavel || 'sem responsável' : ''].filter(Boolean).join(' · ');
+      return [...ts].sort((a, b) => cmpTxt(nomeCli(a), nomeCli(b)) || cmpTxt(String(a.prazo || '9999'), String(b.prazo || '9999'))).map(t =>
+        `<label class="lo-item"><input type="checkbox" data-id="${escA(t.id)}" checked><span>${esc(empDe(t) || 'Interno (sem empresa)')}${tits ? ' · ' + esc(t.titulo || '(sem título)') : ''}</span><small>${esc(detalhe(t))}</small></label>`).join('');
+    }
+    // obs: o porquê que já vem escrito (o grupo concluído pela prova de fora, 20/12/2026), que a pessoa muda ou apaga;
+    // nota: o que a prova não mostra, em cima da lista
+    function abrirLote(modo, ids, { obs = '', nota = '' } = {}){
+      const ts = ids.map(acharTarefa).filter(Boolean);
+      if (!ts.length) return;
+      loteModo = modo; loteIds = ts.map(t => String(t.id)); loteVolta = document.activeElement; loteGravando = false;
+      const uma = ts.length === 1 ? ts[0] : null, tits = contagem(ts.map(t => t.titulo || '(sem título)'));
+      loEl('loDeQue').textContent = uma ? [uma.titulo || '(sem título)', empDe(uma)].filter(Boolean).join(' · ') : tits.texto;
+      loEl('loNota').textContent = nota;
+      loEl('loNota').hidden = !nota;
+      loEl('loQuais').hidden = !!uma;
+      loEl('loLista').innerHTML = uma ? '' : listaDoLote(ts);
+      loEl('loLista').scrollTop = 0;
+      loEl('loLabel').textContent = modo === 'concluir' ? 'Observação (opcional) — vai pro histórico de cada uma' : 'O que aconteceu — vai pro histórico de cada uma';
+      loEl('loObs').value = modo === 'concluir' ? obs : '';
+      pintarLote();
+      loEl('loOverlay').style.display = 'flex';
+      // com o porquê já escrito, é conferir e confirmar: o foco vai no botão
+      setTimeout(() => { if (loEl('loOverlay').style.display !== 'none') loEl(modo === 'concluir' && obs ? 'loConfirmar' : 'loObs').focus({ preventScroll: true }); }, 50);
+    }
+    // as provadas (o grupo, o "Comece por aqui" e as que parecem prontas): o porquê já escrito e o que a prova não mostra
+    const NOTA_DO_LOTE = { dominio: NOTA_DO_DOMINIO + ' Desmarque as que ainda faltam.' };
+    const abrirProvadas = pv => abrirLote('concluir', pv.tarefas.map(t => String(t.id)), { obs: pv.obs, nota: NOTA_DO_LOTE[pv.tipo] || '' });
+    loEl('loLista').addEventListener('change', pintarLote);
+    loEl('loTodas').addEventListener('click', () => { const marcar = !marcadasDoLote().length; caixasDoLote().forEach(c => { c.checked = marcar; }); pintarLote(); });
+    function fecharLote(){
+      if (loteGravando) return;
+      loEl('loOverlay').style.display = 'none';
+      if (loteVolta && document.contains(loteVolta)) loteVolta.focus({ preventScroll: true });
+      loteVolta = null;
+    }
     document.getElementById('loCancelar').addEventListener('click', fecharLote);
     document.getElementById('loOverlay').addEventListener('click', e => { if (e.target.id === 'loOverlay') fecharLote(); });
     document.getElementById('loConfirmar').addEventListener('click', async () => {
       const obs = document.getElementById('loObs').value.trim();
-      const ids = loteIds, n = ids.length;
+      const ids = marcadasDoLote(), n = ids.length;
+      if (!n || loteGravando) return;
       if (loteModo === 'andamento' && !obs) { alert('Escreve o que aconteceu — é isso que vai pro histórico.'); return; }
-      const b = document.getElementById('loConfirmar'); b.disabled = true; b.textContent = 'Gravando…';
+      loteGravando = true; pintarLote();
       const atrasadasAntes = minhasAtrasadas();
       let festa = [];   // o que o lote conquistou: a semana que passou a passada e as atrasadas que acabaram (depois de ler de novo)
+      let feito = null;
       try {
-        if (loteModo === 'concluir') {
-          const { error } = await supabase.from('tarefas').update({ status: 'concluida', concluida_em: new Date().toISOString(), concluida_por: usuarioEmail }).in('id', ids);
-          // o erro do banco da 💰 faturável sem empresa (a cobrança vai pra empresa da tarefa): o lote inteiro volta atrás
-          if (error) { alert(/faturaveis/.test(error.message || '') ? 'Nenhuma foi concluída: uma das tarefas é 💰 faturável e não tem empresa. Abra ela, escolha a empresa (ou desmarque o Faturável) e conclua de novo.' : 'Não consegui concluir as tarefas: ' + erroEmPortugues(error) + '. Nenhuma foi concluída: tente de novo.'); return; }
-          festa.push(placarMudouAqui(n));   // o placar da semana sobe na hora
-          window.dispatchEvent(new CustomEvent('mr:feito', { detail: { n: n } }));   // o assistente comemora
-        }
         const texto = loteModo === 'concluir'
           ? (n === 1 ? 'Tarefa concluída pela Agenda.' : 'Tarefa concluída em lote pela Agenda (' + n + ' tarefas).') + (obs ? ' ' + obs : '')
           : obs + (n === 1 ? ' (registrado pela Agenda)' : ' (registrado em lote pela Agenda, ' + n + ' tarefas)');
-        const { error: eh } = await supabase.from('tarefa_historico').insert(ids.map(id => ({ tarefa_id: id, descricao: texto, autor: usuarioEmail })));
-        if (eh) {
+        if (loteModo === 'concluir') {
+          // a regra de tarefas-acoes.js, a do círculo (23/12/2026): só as que seguem abertas (a que outra pessoa concluiu no meio
+          // do caminho fica com o nome dela), e o que ela devolve é o que o "Desfazer" volta
+          feito = await concluirTarefas(supabase, ids, { autor: usuarioEmail, historico: texto });
+          // o erro do banco da 💰 faturável sem empresa (a cobrança vai pra empresa da tarefa): o lote inteiro volta atrás
+          if (feito.erro && !feito.concluidas.length) { alert(/faturaveis/.test(feito.erro) ? 'Nenhuma foi concluída: uma das tarefas é 💰 faturável e não tem empresa. Abra ela, escolha a empresa (ou desmarque o Faturável) e conclua de novo.' : 'Não consegui concluir as tarefas: ' + erroEmPortugues(feito.erro) + '. Nenhuma foi concluída: tente de novo.'); return; }
+          const k = feito.concluidas.length;
+          if (k) {
+            festa.push(placarMudouAqui(k));   // o placar da semana sobe na hora
+            window.dispatchEvent(new CustomEvent('mr:feito', { detail: { n: k } }));   // o assistente comemora
+          }
+        } else {
+          const { error: eh } = await supabase.from('tarefa_historico').insert(ids.map(id => ({ tarefa_id: id, descricao: texto, autor: usuarioEmail })));
           // registrar o andamento é só a linha do histórico: sem ela, a janela fica aberta com o texto, pra tentar de novo
-          if (loteModo !== 'concluir') { alert('Não consegui registrar o andamento: ' + erroEmPortugues(eh) + '. O texto ficou na janela: tente de novo.'); return; }
-          alert('As tarefas foram concluídas, mas a linha do histórico não foi gravada: ' + erroEmPortugues(eh) + '.');
+          if (eh) { alert('Não consegui registrar o andamento: ' + erroEmPortugues(eh) + '. O texto ficou na janela: tente de novo.'); return; }
         }
+        loteGravando = false;
         fecharLote();
         loteSel = new Set();
         if (modoBusca) { await recarregarCaches(); await executarBusca(termoBusca); }
         else await recarregarERenderizar();
-        if (loteModo === 'concluir') comemorarPlacar([fraseDasAtrasadas(atrasadasAntes), ...festa].filter(Boolean).join(' '));
+        if (!feito) { avisar(n === 1 ? 'Andamento registrado.' : 'Andamento registrado em ' + n + ' tarefas.'); return; }
+        avisarDoLote(feito);
+        comemorarPlacar([fraseDasAtrasadas(atrasadasAntes), ...festa].filter(Boolean).join(' '));
       } finally {
-        b.disabled = false;
-        b.textContent = (loteModo === 'concluir' ? 'Concluir ' : 'Registrar em ') + n;   // a janela que ficou aberta volta ao botão de antes
+        loteGravando = false;
+        pintarLote();   // a janela que ficou aberta volta ao botão de antes
       }
     });
+    // o aviso do lote concluído, com o "Desfazer" (as 💰 faturáveis não voltam por ele: a cobrança nasceu ao concluir)
+    function avisarDoLote(r){
+      const k = r.concluidas.length, um = k === 1 ? acharTarefa(r.concluidas[0].id) : null;
+      if (!k) { avisar('Nada mudou: alguém já tinha concluído.'); return; }
+      avisar((k === 1 ? 'Concluída: ' + curto(um ? tituloSemEmpresa(um) : r.concluidas[0].titulo) : k + ' tarefas concluídas.')
+        + (r.erro ? ' Parte não foi: ' + erroEmPortugues(r.erro) + '.' : r.jaEstavam.length ? ' ' + plural(r.jaEstavam.length, 'já estava concluída', 'já estavam concluídas') + '.' : '')
+        + (r.semHistorico ? ' A linha no histórico não foi gravada.' : ''),
+        { desfazer: r.concluidas.some(c => !c.faturavel) ? () => desfazerConclusaoDaTela(r.concluidas) : null, ms: 12000 });
+    }
 
     // ---------- mudar o prazo de várias de uma vez (20/10/2026, pedido da Thalia: "alterar a data de uma rotina de um
     // determinado mês, sem precisar alterar uma a uma" — as SEDIF/DESTDA de hoje pro dia 23). Dois caminhos, a mesma
@@ -2038,6 +2121,38 @@
         + `<button type="button" class="btn btn-ghost" data-lote-adiar="${id}">${IC.adiar}${esc(rotuloAdiar())}</button></div></div></article></section>`;
     }
 
+    // ---- as que parecem prontas (23/12/2026, assets/js/prontas.js) ----
+    // As de quem está no filtro (sem filtro, as de quem entrou), de hoje e as que venceram, que a Receita, o Domínio ou as notas
+    // de entrada mostram feitas: as que ficaram pra trás moram numa seção recolhida, e o grupo grande abre fechado, então
+    // ninguém via. Uma linha por tipo de tarefa; o "Conferir e concluir" abre a janela do lote com a lista marcada, o porquê
+    // já escrito e o que a prova não mostra. As do "Comece por aqui" ficam com o botão dele, e as linhas de cada tarefa e os
+    // grupos seguem onde estavam. O "Agora não" esconde até amanhã, neste navegador
+    const CHAVE_PRONTAS = 'mr_agenda_prontas';
+    let prontasNaTela = [];
+    function secaoProntas(){
+      prontasNaTela = [];
+      const quem = estado.resp || meuNome();
+      if (!quem || !focoLido || escondidaHoje(lerLocal(CHAVE_PRONTAS), HOJE_STR)) return '';
+      const f = focoNaTela, noFoco = new Set((!f ? [] : f.lote ? f.abertas : [f.t]).map(t => String(t.id)));
+      const grupos = gruposProntos(cacheFoco.filter(t => t.status !== 'concluida' && t.prazo && t.prazo <= HOJE_STR && daPessoa(t, quem) && passaFiltro(t) && !noFoco.has(String(t.id))), etiquetaDe);
+      const n = totalDasProntas(grupos);
+      if (n < MIN_PRONTAS) return '';
+      return `<section class="ag-sec ag-prontas" id="agProntas" aria-labelledby="agTitProntas"><div class="ag-sec-cab"><h2 class="ag-sec-t" id="agTitProntas">Parecem prontas</h2><span class="ag-cont ok">${n}</span>`
+        + `<button type="button" class="btn ag-btn-q ag-feito-btn" id="agProntasNao" title="Esconde até amanhã, só neste navegador">Agora não</button><span class="ag-sec-nota">${esc(fonteDasProntas(grupos))}</span></div>`
+        + `<div class="ag-lista">${grupos.map((g, i) => {
+          const pv = provasDoLote({ abertas: g.tarefas }), meses = mesesDoGrupo(g.tarefas);
+          prontasNaTela.push(pv);
+          return `<div class="ag-card ag-pronta"><span class="ag-pronta-ic">${IC.check}</span><div class="ag-card-main"><div class="ag-card-titulo">${esc(g.titulo)}</div>`
+            + `<div class="ag-card-meta">${meses ? `<span>${esc(meses)}</span><span class="sep">·</span>` : ''}<span>${esc(pv.texto)}</span></div></div>`
+            + `<button type="button" class="btn btn-ghost btn-sm" data-prontas="${i}" aria-label="${escA('Conferir e concluir: ' + pv.texto + ', ' + g.titulo)}">Conferir e concluir</button></div>`;
+        }).join('')}</div></section>`;
+    }
+    function esconderProntas(sim){
+      gravarLocal(CHAVE_PRONTAS, sim ? HOJE_STR : '');
+      render();
+      if (sim) avisar('Escondidas até amanhã. Cada uma segue com a etiqueta verde na linha dela.', { desfazer: async () => { esconderProntas(false); avisar('De volta.'); } });
+    }
+
     // ---- o resto do dia, por prioridade ----
     const abertasDa = u => (u.lote ? u.abertas.length : 1);
     function secaoResto(resto){
@@ -2185,6 +2300,7 @@
       focoNaTela = U.abertas[0] || null;
       let html = U.abertas.length ? secaoFoco(U.abertas[0]) : painelDoDia(e, tarefas, rotinas);
       if (rotinas.length) html += rotinasCelular(rotinas, d);
+      if (e.ehHoje) html += secaoProntas();   // as que a Receita, o Domínio ou as notas mostram feitas
       if (U.abertas.length > 1) html += secaoResto(U.abertas.slice(1));
       const atras = e.ehHoje ? atrasadasDaTela() : [];   // as que ficaram pra trás, só no dia de hoje
       if (atras.length) html += secaoAtrasadas(atras);
@@ -2505,15 +2621,15 @@
     function classePrio(p){ const n=norm(p); if(n==='alta')return 'prio-alta'; if(n==='baixa')return 'prio-baixa'; return 'prio-media'; }
 
     // ===================== AS AÇÕES DO DIA =====================
-    // o aviso de baixo: o que aconteceu e, quando dá, o "Desfazer" (8 segundos)
+    // o aviso de baixo: o que aconteceu e, quando dá, o "Desfazer" (8 segundos; no lote, 12)
     const toastEl = document.getElementById('agToast');
     let toastTimer = null, toastDesfazer = null;
-    function avisar(texto, { desfazer = null } = {}){
+    function avisar(texto, { desfazer = null, ms = 0 } = {}){
       clearTimeout(toastTimer);
       toastDesfazer = desfazer;
       toastEl.innerHTML = `<span>${esc(texto)}</span>` + (desfazer ? '<button type="button" id="agToastDesf">Desfazer</button>' : '');
       toastEl.classList.add('on');
-      toastTimer = setTimeout(() => { toastEl.classList.remove('on'); toastDesfazer = null; }, desfazer ? 8000 : 6000);
+      toastTimer = setTimeout(() => { toastEl.classList.remove('on'); toastDesfazer = null; }, ms || (desfazer ? 8000 : 6000));
     }
     toastEl.addEventListener('click', async e => {
       const b = e.target.closest('#agToastDesf');
@@ -2822,8 +2938,10 @@
         if (ds.concluir) concluirDaTela([ds.concluir]);
         else if (ds.adiar) adiarDaTela([ds.adiar]);
         else if (ds.abrir) abrirDetalhe(ds.abrir);
-        else if (ds.loteConcluir) { const u = lote(ds.loteConcluir), pv = u && provasDoLote(u); if (u) abrirLote('concluir', u.abertas.map(t => String(t.id)), { obs: pv && pv.todas ? pv.obs : '' }); }
-        else if (ds.loteProvadas) { const u = lote(ds.loteProvadas), pv = u && provasDoLote(u); if (pv) abrirLote('concluir', pv.tarefas.map(t => String(t.id)), { obs: pv.obs }); }
+        else if (ds.loteConcluir) { const u = lote(ds.loteConcluir), pv = u && provasDoLote(u); if (pv && pv.todas) abrirProvadas(pv); else if (u) abrirLote('concluir', u.abertas.map(t => String(t.id))); }
+        else if (ds.loteProvadas) { const u = lote(ds.loteProvadas), pv = u && provasDoLote(u); if (pv) abrirProvadas(pv); }
+        else if (ds.prontas) { const pv = prontasNaTela[Number(ds.prontas)]; if (pv) abrirProvadas(pv); }
+        else if (b.id === 'agProntasNao') esconderProntas(true);
         else if (ds.loteAdiar) { const u = lote(ds.loteAdiar); if (u) abrirPrazoLote(u.abertas, { data: ymd(alvoDoAdiar()) }); }
         else if (ds.loteAlternar) alternarLote(b);
         else if (ds.loteMais) { const u = lote(ds.loteMais); if (u) { lotesInteiros.add(u.chave); render(); } }
