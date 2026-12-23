@@ -46,6 +46,15 @@ export const FOCOS = [
   { id: 'depois', rotulo: 'Emitidas depois do mês' },
   { id: 'sem_leitura', rotulo: 'Sem a leitura do Ambiente Nacional' }
 ];
+/** O foco da conferência de cada tela (23/12/2026, assets/js/nfse-conferencia.js), antes do "sem a leitura": nas prestadas,
+ *  a empresa em que as notas e os serviços do Domínio não batem (`g.difere`); nas tomadas, a que reteve INSS, IR ou
+ *  contribuições e não tem o pagamento na Receita ou a EFD-Reinf ligada (`g.retencoes.pendente`). */
+const DA_CONFERENCIA = {
+  prestadas: { id: 'dominio', rotulo: 'Diferente do Domínio', aviso: true },
+  tomadas: { id: 'recolher', rotulo: 'Retenção a conferir', aviso: true }
+};
+/** Os focos de uma tela, na ordem dos cartões. */
+export const focosDe = id => [...FOCOS.slice(0, 3), DA_CONFERENCIA[telaDe(id).id], FOCOS[3]];
 
 const RX_MES = /^\d{4}-(0[1-9]|1[0-2])$/;
 const RX_DIA = /^\d{4}-\d{2}-\d{2}$/;
@@ -286,12 +295,14 @@ export function noFoco(g, foco) {
   if (foco === 'retencao') return g.resumo.comRetencao > 0;
   if (foco === 'depois') return g.resumo.depois > 0;
   if (foco === 'sem_leitura') return g.leitura.chave !== 'ok';
+  if (foco === 'dominio') return g.difere === true;
+  if (foco === 'recolher') return !!(g.retencoes && g.retencoes.pendente);
   return g.notas.length > 0;
 }
 
-/** Os números dos cartões do alto. */
-export function contarFocos(grupos) {
-  return Object.fromEntries(FOCOS.map(f => [f.id, grupos.filter(g => noFoco(g, f.id)).length]));
+/** Os números dos cartões do alto (os de FOCOS ou os da tela, focosDe). */
+export function contarFocos(grupos, focos = FOCOS) {
+  return Object.fromEntries(focos.map(f => [f.id, grupos.filter(g => noFoco(g, f.id)).length]));
 }
 
 /** O foco e a busca (o nome, o fantasia, o CNPJ da empresa e o nome ou o documento da outra parte — o prestador da tomada,

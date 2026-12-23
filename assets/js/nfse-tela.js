@@ -5,15 +5,20 @@
 // empresas, cada uma com as notas, as retenções e o caminho do XML no Drive. As regras são as de assets/js/nfse-tomadas.js
 // (puras, testadas no node); o que muda de uma tela pra outra fica em TELAS de lá. Tela nova do mesmo jeito = uma página
 // fina e o tipo novo em TELAS, nunca copiar esta tela.
+// Desde 23/12/2026, a conferência com o que o sistema já lê de outro lugar (assets/js/nfse-conferencia.js): nas prestadas,
+// as notas do mês contra a receita de serviços do Domínio; nas tomadas, o INSS, o IR e as contribuições que a empresa
+// reteve contra o pagamento na Receita e a EFD-Reinf de Obrigações fiscais. A leitura dela que falha não para a tela.
 
 import { supabase, getCurrentUser, signOut } from './supabase.js';
 import { hojeLocal, formatDocumento } from './utils.js';
 import { avisoDaLeitura, ouvirTentar, semRejeitar } from './leitura-falha.js';
-import { FOCOS, mesValido, competenciaPadrao, limitesDoMes, mesVizinho, mesPorExtenso, porEmpresa, contarFocos, filtrar,
+import { focosDe, mesValido, competenciaPadrao, limitesDoMes, mesVizinho, mesPorExtenso, porEmpresa, contarFocos, filtrar,
   retencoes, textoDoIss, textoDoPcc, emitidaDepois, competenciaDa, conta, temRetencao, nomeDaEmpresa, contraparte,
   dataHora, dia, brl, xmlDaNota, textoDoDrive, caminhoDoXml, telaDe } from './nfse-tomadas.js';
+import { servicosNoDominio, contraODominio, difereDoDominio, prazoDoPgdas, conferirRetencoes, inicioDasRetencoes, TRIBUTOS, DESDE } from './nfse-conferencia.js';
 
 const $ = id => document.getElementById(id);
+const comMaiuscula = s => s.charAt(0).toUpperCase() + s.slice(1);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const COLS_NOTA = 'id, cliente_id, chave, numero, serie, data_emissao, data_competencia, emit_doc, emit_nome, emit_uf, emit_municipio, '
   + 'dest_doc, dest_tipo, dest_nome, dest_uf, valor_total, status, iss_retido, iss_retido_por, ret_irrf, ret_inss, ret_pcc, ret_pcc_tipo, ret_total, xml_drive';
@@ -21,13 +26,13 @@ const COLS_NOTA = 'id, cliente_id, chave, numero, serie, data_emissao, data_comp
 // os textos de cada tela (o resto vem de TELAS, em nfse-tomadas.js)
 const TEXTOS = {
   tomadas: {
-    intro: 'As notas de serviço que as empresas da carteira tomaram, do Ambiente Nacional da NFS-e: a ponte busca sozinha, todo dia às 7h, empresa por empresa, e guarda o XML de cada nota no Drive da empresa, em FISCAL › NFS-E TOMADAS › o mês da emissão. Cada nota está aqui no mês da competência dela, com as retenções que ela traz (o ISS, o IRRF, o INSS e o PIS, a Cofins e a CSLL).',
+    intro: 'As notas de serviço que as empresas da carteira tomaram, do Ambiente Nacional da NFS-e: a ponte busca sozinha, todo dia às 7h, empresa por empresa, e guarda o XML de cada nota no Drive da empresa, em FISCAL › NFS-E TOMADAS › o mês da emissão. Cada nota está aqui no mês da competência dela, com as retenções que ela traz (o ISS, o IRRF, o INSS e o PIS, a Cofins e a CSLL). O que a empresa reteve e tem de recolher é conferido com o pagamento na Receita e com a EFD-Reinf.',
     busca: 'Empresa, CNPJ ou prestador',
     nenhuma: 'Nenhuma NFS-e tomada',
     retencoes: 'As retenções são as que a nota traz (o traço: a nota não diz).'
   },
   prestadas: {
-    intro: 'As notas de serviço que as empresas da carteira emitiram, do Ambiente Nacional da NFS-e: a ponte busca sozinha, todo dia às 7h, na mesma leitura das tomadas, e guarda o XML de cada nota no Drive da empresa, em FISCAL › NFS-E PRESTADAS › o mês da emissão. Cada nota está aqui no mês da competência dela, com as retenções que o tomador fez (o ISS, o IRRF, o INSS e o PIS, a Cofins e a CSLL).',
+    intro: 'As notas de serviço que as empresas da carteira emitiram, do Ambiente Nacional da NFS-e: a ponte busca sozinha, todo dia às 7h, na mesma leitura das tomadas, e guarda o XML de cada nota no Drive da empresa, em FISCAL › NFS-E PRESTADAS › o mês da emissão. Cada nota está aqui no mês da competência dela, com as retenções que o tomador fez (o ISS, o IRRF, o INSS e o PIS, a Cofins e a CSLL). Depois do prazo do PGDAS, a soma das notas é conferida com os serviços do mês no Domínio.',
     busca: 'Empresa, CNPJ ou tomador',
     nenhuma: 'Nenhuma NFS-e prestada',
     retencoes: 'As retenções são as que a nota traz: o que o tomador reteve do serviço (o traço: a nota não diz).'
@@ -46,7 +51,7 @@ const ESTILO = `
   .nt-leitura { font-size:12.5px; color:var(--text-muted); margin:0 0 12px; line-height:1.5; }
   .nt-leitura.nt-warn { color:var(--warn); }
   /* os cartões de foco (o padrão das outras telas) */
-  .fa-focus { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:0; }
+  .fa-focus { display:grid; grid-template-columns:repeat(5,1fr); gap:10px; margin-bottom:0; }
   .fa-focus-card { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:12px; cursor:pointer; text-align:left; transition:border-color .15s, background .15s; display:flex; flex-direction:column; gap:4px; color:inherit; font:inherit; }
   .fa-focus-card:hover { border-color:rgba(138,174,200,.4); }
   .fa-focus-card.is-active { border-color:var(--brand-primary); background:rgba(91,130,166,.12); }
@@ -54,7 +59,7 @@ const ESTILO = `
   .fc-num { font-size:22px; font-weight:700; color:var(--text); line-height:1; font-variant-numeric:tabular-nums; }
   .fc-lbl { font-size:12px; color:var(--text-muted); }
   .fa-focus-card.fc-warn .fc-num { color:var(--warn); }
-  @media (max-width:760px){ .fa-focus { grid-template-columns:1fr 1fr; } }
+  @media (max-width:760px){ .fa-focus { grid-template-columns:1fr 1fr; } .fa-focus-card:last-child:nth-child(odd) { grid-column:1 / -1; } }
   .nt-resumo { font-size:13px; color:var(--brand-pale); margin:12px 0 0; line-height:1.5; }
   .nt-resumo:empty { display:none; }
   /* a lista das empresas: uma linha por empresa, que abre as notas dela */
@@ -77,6 +82,7 @@ const ESTILO = `
   .nt-tag { font-size:11px; padding:1px 8px; border-radius:999px; border:1px solid var(--line); color:var(--text-muted); }
   .nt-tag.nt-tag-warn { border-color:rgba(227,179,65,.5); color:var(--warn); }
   .nt-tag.nt-tag-ret { border-color:rgba(91,184,214,.5); color:var(--accent); }
+  .nt-tag.nt-tag-ok { border-color:rgba(63,176,122,.5); color:var(--ok); }
   .nt-emp-val { font-variant-numeric:tabular-nums; font-weight:600; color:var(--text); font-size:13.5px; }
   .nt-emp-val small { display:block; font-weight:400; font-size:11.5px; color:var(--text-muted); }
   .nt-emp-linha > a { justify-self:end; font-size:12.5px; color:var(--brand-light); white-space:nowrap; }
@@ -106,6 +112,11 @@ const ESTILO = `
   table.nt td.nt-xml { white-space:nowrap; }
   table.nt td.nt-xml a { color:var(--brand-light); }
   .nt-nota { font-size:12.5px; color:var(--text-muted); margin:10px 0 0; line-height:1.5; }
+  .nt-nota.nt-warn { color:var(--warn); }
+  /* o que a empresa reteve e tem de recolher (23/12/2026) */
+  .nt-sub { font-family:var(--font-display); font-size:14px; font-weight:600; color:var(--text); margin:18px 0 0; }
+  table.nt.nt-ret { min-width:620px; }
+  table.nt.nt-ret tr.nt-falta td:last-child { color:var(--warn); }
 `;
 
 /** Monta a tela no <main id="ntApp"> da página. tipo: 'tomadas' | 'prestadas'. */
@@ -158,6 +169,9 @@ export async function initNfse({ tipo = 'tomadas' } = {}) {
   let foco = 'todas';
   let grupos = [];
   let falhou = false;   // a última leitura falhou: o aviso fica no lugar da lista (a regra 2f)
+  let semConferencia = false;   // a conferência (o Domínio, a Receita) não veio: as notas aparecem sem ela
+  let idDaReinf = null;   // a obrigação da EFD-Reinf, pro caminho de quem não a tem
+  const focos = focosDe(tela.id);
   let itensPorNota = new Map();
   const abertas = new Set();
 
@@ -182,7 +196,7 @@ export async function initNfse({ tipo = 'tomadas' } = {}) {
     const ids = [...new Set([...notas.map(d => d.cliente_id), ...leituras.map(l => l.cliente_id)])];
     const clientes = [];
     for (let i = 0; i < ids.length; i += 100) {
-      const r = await semRejeitar(supabase.from('clientes').select('id, nome_principal, nome_fantasia, documento, drive_folder_id, drive_folder_url').in('id', ids.slice(i, i + 100)));
+      const r = await semRejeitar(supabase.from('clientes').select('id, nome_principal, nome_fantasia, documento, regime_tributario, drive_folder_id, drive_folder_url').in('id', ids.slice(i, i + 100)));
       if (alvo !== comp) return;
       if (r.error) return falha(alvo);
       clientes.push(...(r.data || []));
@@ -196,10 +210,63 @@ export async function initNfse({ tipo = 'tomadas' } = {}) {
     }
     if (alvo !== comp) return;
     // o XML no Drive que não se lê não para a tela: as notas aparecem sem o caminho
-    grupos = porEmpresa(notas, clientes, leituras, { emitidas: emi.error ? null : (emi.data || []), comp: alvo });
+    const novos = porEmpresa(notas, clientes, leituras, { emitidas: emi.error ? null : (emi.data || []), comp: alvo });
+    const conferiu = await (tela.id === 'prestadas' ? conferirComODominio(novos, alvo) : conferirAsRetencoes(novos, alvo));
+    if (alvo !== comp) return;
+    grupos = novos;
     falhou = false;
+    semConferencia = !conferiu;
     mostrarLeitura(leituras, lei.error, emi.error);
     desenhar();
+  }
+
+  // as prestadas contra a receita de serviços do mês no Domínio (23/12/2026). true = conferiu; false = não deu pra ler
+  async function conferirComODominio(lista, mes){
+    const [dom, car] = await Promise.all([
+      semRejeitar(supabase.todasLinhas(() => supabase.from('dominio_mensal').select('codigo, cliente_id, receita_servicos, receita_bruta, receita_simples').eq('competencia', mes).not('cliente_id', 'is', null).order('codigo'))),
+      semRejeitar(supabase.todasLinhas(() => supabase.from('carteira_info').select('cliente_id, entrada').order('cliente_id')))
+    ]);
+    if (dom.error || car.error) return false;
+    const la = servicosNoDominio(dom.data), entrada = new Map((car.data || []).map(c => [c.cliente_id, c.entrada]));
+    lista.forEach(g => {
+      g.dominio = contraODominio({ notas: g.resumo.notas, valor: g.resumo.valor, lida: g.leitura.chave === 'ok', dominio: la.get(g.id) || null,
+        comp: mes, hoje: hojeLocal(), entrada: entrada.get(g.id) || null });
+      g.difere = difereDoDominio(g.dominio);
+    });
+    return true;
+  }
+
+  // as tomadas: o que cada empresa reteve (as notas emitidas nos 12 meses até o da tela), o pagamento que a Receita mostra
+  // e a EFD-Reinf em Obrigações fiscais (23/12/2026). true = conferiu; false = não deu pra ler
+  async function conferirAsRetencoes(lista, mes){
+    const de = inicioDasRetencoes(mes) + '-01', ate = limitesDoMes(mes).ate;
+    if (ate < de) return true;
+    const [ret, obr] = await Promise.all([
+      semRejeitar(supabase.todasLinhas(() => supabase.from('nf_documentos').select('id, cliente_id, status, data_emissao, ret_inss, ret_irrf, ret_pcc')
+        .eq('modelo', 'nfse').eq('tipo', tela.tipo).gte('data_emissao', de).lte('data_emissao', ate).or('ret_inss.gt.0,ret_irrf.gt.0,ret_pcc.gt.0').order('id'))),
+      semRejeitar(supabase.from('obrigacoes_fiscais').select('id, nome'))
+    ]);
+    if (ret.error || obr.error) return false;
+    const porEmp = new Map();
+    (ret.data || []).forEach(d => { if (!porEmp.has(d.cliente_id)) porEmp.set(d.cliente_id, []); porEmp.get(d.cliente_id).push(d); });
+    const quem = lista.filter(g => porEmp.has(g.id)).map(g => g.id);
+    if (!quem.length) return true;
+    const daReinf = (obr.data || []).filter(o => /REINF/i.test(o.nome || '')).map(o => o.id);
+    idDaReinf = daReinf[0] || null;
+    const [rec, pag, vin] = await Promise.all([
+      semRejeitar(supabase.from('receita_empresas').select('cliente_id, pagamentos_ate').in('cliente_id', quem)),
+      semRejeitar(supabase.todasLinhas(() => supabase.from('receita_pagamentos').select('cliente_id, numero_documento, arrecadado_em, partes').in('cliente_id', quem).gte('arrecadado_em', de).order('cliente_id').order('numero_documento'))),
+      daReinf.length ? semRejeitar(supabase.from('cliente_obrigacoes').select('cliente_id, obrigacao_id, ativo').in('cliente_id', quem).in('obrigacao_id', daReinf)) : { data: null, error: null }
+    ]);
+    if (rec.error || pag.error || vin.error) return false;
+    const ateQuando = new Map((rec.data || []).map(r => [r.cliente_id, r.pagamentos_ate]));
+    const comReinf = vin.data ? new Set(vin.data.filter(v => v.ativo).map(v => v.cliente_id)) : null;
+    lista.forEach(g => {
+      if (!porEmp.has(g.id)) return;
+      g.retencoes = conferirRetencoes(porEmp.get(g.id), { regime: g.cliente && g.cliente.regime_tributario, reinf: comReinf ? comReinf.has(g.id) : null,
+        guias: (pag.data || []).filter(p => p.cliente_id === g.id), ate: ateQuando.get(g.id) || null, hoje: hojeLocal() });
+    });
+    return true;
   }
 
   // a leitura das notas ou das empresas que falha não vira "Nenhuma nota" (a regra 2f): o aviso no lugar da lista, com o
@@ -207,7 +274,7 @@ export async function initNfse({ tipo = 'tomadas' } = {}) {
   function falha(alvo){
     falhou = true;
     grupos = [];
-    $('focos').innerHTML = FOCOS.map(f => `<button type="button" class="fa-focus-card${f.id === foco ? ' is-active' : ''}" data-foco="${f.id}" aria-pressed="${f.id === foco}" disabled><span class="fc-num">—</span><span class="fc-lbl">${esc(f.rotulo)}</span></button>`).join('');
+    $('focos').innerHTML = focos.map(f => `<button type="button" class="fa-focus-card${f.id === foco ? ' is-active' : ''}" data-foco="${f.id}" aria-pressed="${f.id === foco}" disabled><span class="fc-num">—</span><span class="fc-lbl">${esc(f.rotulo)}</span></button>`).join('');
     $('resumo').textContent = '';
     $('leitura').textContent = '';
     $('leitura').classList.remove('nt-warn');
@@ -217,8 +284,9 @@ export async function initNfse({ tipo = 'tomadas' } = {}) {
   function mostrarLeitura(leituras, erro, erroXml){
     const el = $('leitura');
     el.classList.remove('nt-warn');
-    const xml = erroXml ? ' Não consegui ler onde estão os XML no Drive: as notas aparecem sem o caminho.' : '';
-    if (erroXml) el.classList.add('nt-warn');
+    const xml = (erroXml ? ' Não consegui ler onde estão os XML no Drive: as notas aparecem sem o caminho.' : '')
+      + (semConferencia ? (tela.id === 'prestadas' ? ' Não consegui conferir as notas com o Domínio agora.' : ' Não consegui conferir as retenções com a Receita agora.') : '');
+    if (xml) el.classList.add('nt-warn');
     if (erro) { el.textContent = 'Não consegui ler quais empresas o Ambiente Nacional já leu: as notas aparecem sem isso.' + xml; el.classList.add('nt-warn'); return; }
     if (!leituras.length) {
       el.textContent = 'A ponte ainda não leu o Ambiente Nacional: as notas aparecem aqui depois da primeira leitura (todo dia às 7h, no PC do escritório).' + xml;
@@ -232,9 +300,10 @@ export async function initNfse({ tipo = 'tomadas' } = {}) {
   // ---------- o desenho ----------
   function desenhar(){
     if (falhou) return;   // o aviso fica até a leitura dar certo
-    const n = contarFocos(grupos);
-    $('focos').innerHTML = FOCOS.map(f => `<button type="button" class="fa-focus-card${f.id === foco ? ' is-active' : ''}${f.id === 'sem_leitura' && n[f.id] ? ' fc-warn' : ''}" data-foco="${f.id}" aria-pressed="${f.id === foco}"><span class="fc-num">${n[f.id]}</span><span class="fc-lbl">${esc(f.rotulo)}</span></button>`).join('');
-    $('focos').querySelectorAll('[data-foco]').forEach(b => b.addEventListener('click', () => { foco = b.dataset.foco; desenhar(); }));
+    const n = contarFocos(grupos, focos);
+    if (semConferencia) focos.filter(f => f.aviso).forEach(f => { n[f.id] = '—'; });
+    $('focos').innerHTML = focos.map(f => `<button type="button" class="fa-focus-card${f.id === foco ? ' is-active' : ''}${(f.id === 'sem_leitura' || f.aviso) && n[f.id] > 0 ? ' fc-warn' : ''}" data-foco="${f.id}" aria-pressed="${f.id === foco}"><span class="fc-num">${n[f.id]}</span><span class="fc-lbl">${esc(f.rotulo)}</span></button>`).join('');
+    $('focos').querySelectorAll('[data-foco]').forEach(b => b.addEventListener('click', () => { foco = b.dataset.foco; noEndereco(); desenhar(); }));
     const lista = filtrar(grupos, foco, $('busca').value, tela.id);
     // o resumo do mês (as notas que contam: a cancelada fica fora)
     const todas = grupos.flatMap(g => g.notas).filter(conta);
@@ -247,6 +316,13 @@ export async function initNfse({ tipo = 'tomadas' } = {}) {
       const vazio = foco === 'sem_leitura' ? 'Todas as empresas da lista foram lidas no Ambiente Nacional.'
         : foco === 'retencao' ? 'Nenhuma nota com retenção em ' + mesPorExtenso(comp) + '.'
         : foco === 'depois' ? 'Nenhuma nota emitida depois do mês em ' + mesPorExtenso(comp) + '.'
+        : $('busca').value.trim() ? 'Nada com essa busca.'
+        : foco === 'dominio' ? (semConferencia ? 'Não consegui conferir as notas com o Domínio agora.'
+          : comp < DESDE ? 'A conferência com o Domínio começa em ' + mesPorExtenso(DESDE) + ': de antes, o sistema não tem todas as notas.'
+          : hojeLocal() <= prazoDoPgdas(comp) ? `${comMaiuscula(mesPorExtenso(comp))} ainda está em fechamento: a conferência com o Domínio começa depois do prazo do PGDAS, ${dia(prazoDoPgdas(comp))}.`
+          : 'As notas de ' + mesPorExtenso(comp) + ' batem com os serviços do Domínio.')
+        : foco === 'recolher' ? (semConferencia ? 'Não consegui conferir as retenções com a Receita agora.'
+          : 'Nenhuma retenção sem o pagamento na Receita, nem empresa que reteve sem a EFD-Reinf ligada.')
         : $('busca').value.trim() ? 'Nada com essa busca.' : tx.nenhuma + ' em ' + mesPorExtenso(comp) + '.';
       $('lista').innerHTML = '<div class="nt-emps"><div class="nt-vazio">' + esc(vazio) + '</div></div>';
       return;
@@ -264,7 +340,10 @@ export async function initNfse({ tipo = 'tomadas' } = {}) {
     const r = g.resumo;
     const aberta = abertas.has(g.id);
     const xml = textoDoDrive(g.drive, comp);
+    const reinf = g.retencoes && g.retencoes.semReinf && idDaReinf ? ` <a href="fiscal-obrigacoes.html?obrigacao=${encodeURIComponent(idDaReinf)}">Ligar a EFD-Reinf</a>` : '';
+    const conferencia = g.difere ? esc(g.dominio.texto) : g.retencoes && g.retencoes.pendente ? esc(g.retencoes.texto) + reinf : '';
     const tags = [
+      g.dominio && g.dominio.chave === 'igual' ? `<span class="nt-tag nt-tag-ok" title="${esc(comMaiuscula(g.dominio.texto))}">✓ bate com o Domínio</span>` : '',
       r.comRetencao ? `<span class="nt-tag nt-tag-ret">${r.comRetencao} com retenção</span>` : '',
       r.depois ? `<span class="nt-tag nt-tag-warn">${r.depois} emitida(s) depois do mês</span>` : '',
       r.canceladas ? `<span class="nt-tag">${r.canceladas} cancelada(s)</span>` : '',
@@ -277,6 +356,7 @@ export async function initNfse({ tipo = 'tomadas' } = {}) {
           ${c.documento ? `<small>${esc(formatDocumento(c.documento))}</small>` : ''}
           <small class="${g.leitura.chave === 'ok' ? '' : 'nt-warn'}">${esc(g.leitura.texto)}</small>
           ${xml.texto ? `<small class="nt-drive${xml.aviso ? ' nt-warn' : ''}">${esc(xml.texto)}${xml.link ? ` <a href="${esc(xml.link)}" target="_blank" rel="noopener noreferrer" title="${esc('A pasta do mês no Drive da empresa (' + caminhoDoXml(tela.id) + ')')}">Abrir a pasta ↗</a>` : ''}</small>` : ''}
+          ${conferencia ? `<small class="nt-conf nt-warn">${conferencia}</small>` : ''}
           ${tags ? `<div class="nt-tags">${tags}</div>` : ''}
         </div>
         <span class="nt-emp-val" data-col="Notas">${r.notas}</span>
@@ -301,8 +381,26 @@ export async function initNfse({ tipo = 'tomadas' } = {}) {
 
   const valor = v => v == null ? '—' : brl(v);
 
+  // o mês do Domínio que ainda está em fechamento (as notas de agora contra o que já entrou lá)
+  const emFechamento = g => g.dominio && g.dominio.chave === 'aberto' ? `<p class="nt-nota">${esc(g.dominio.texto)}</p>` : '';
+
+  // o que a empresa reteve e tem de recolher: o do mês da tela e, dos outros, o que a Receita ainda não mostra pago
+  const RESOLVIDO = ['pago', 'pequeno', 'nao_retem'];
+  function blocoDasRetencoes(g){
+    if (!g.retencoes) return '';
+    const itens = g.retencoes.itens.filter(x => x.mes === comp || !RESOLVIDO.includes(x.situacao.chave));
+    if (!itens.length) return '';
+    const mes = m => m.slice(5, 7) + '/' + m.slice(0, 4);
+    return `<h3 class="nt-sub">O que a empresa reteve e tem de recolher</h3>
+    <div class="nt-tab"><table class="nt nt-ret">
+      <thead><tr><th>Imposto</th><th>Notas emitidas em</th><th class="num">Retido</th><th>Vencimento</th><th>Na Receita</th></tr></thead>
+      <tbody>${itens.map(x => `<tr${['sem_pagamento', 'parte'].includes(x.situacao.chave) ? ' class="nt-falta"' : ''}><td>${esc(TRIBUTOS[x.tributo].nome)}</td><td>${esc(mes(x.mes))}${x.notas > 1 ? ` <small>${x.notas} notas</small>` : ''}</td><td class="num">${brl(x.valor)}</td><td>${x.situacao.chave === 'nao_retem' ? '—' : esc(dia(x.vence))}</td><td>${esc(comMaiuscula(x.situacao.texto))}</td></tr>`).join('')}</tbody>
+    </table></div>
+    <p class="nt-nota">Quem contrata recolhe o que reteve até o dia 20 do mês seguinte (ou o dia útil antes): o INSS conta da emissão da nota; o IR e as contribuições, do pagamento ao prestador. Os três vão na EFD-Reinf, até o dia 15. A Receita é a consulta da ponte, pelo código e pelo mês da guia; o que os outros meses têm pago não aparece aqui.</p>`;
+  }
+
   function tabelaDasNotas(g){
-    if (!g.notas.length) return '<p class="nt-nota">' + esc(tx.nenhuma) + ' nesta competência.</p>';
+    if (!g.notas.length) return '<p class="nt-nota">' + esc(tx.nenhuma) + ' nesta competência.</p>' + emFechamento(g) + blocoDasRetencoes(g);
     const linhas = g.notas.map(d => {
       const r = retencoes(d), p = contraparte(d, tela.id), it = itensPorNota.get(d.id) || {}, x = xmlDaNota(d);
       const c = competenciaDa(d);
@@ -334,12 +432,18 @@ export async function initNfse({ tipo = 'tomadas' } = {}) {
       <tbody>${linhas}</tbody>
       <tfoot><tr><td colspan="4">${t.notas} nota(s)${t.canceladas ? ` (fora ${t.canceladas} cancelada(s))` : ''}</td><td class="num">${brl(t.valor)}</td><td class="num">${brl(t.iss)}</td><td class="num">${brl(t.irrf)}</td><td class="num">${brl(t.inss)}</td><td class="num">${brl(t.pcc)}</td><td class="num">${brl(t.total)}</td><td></td><td></td></tr></tfoot>
     </table></div>
-    <p class="nt-nota">${esc(tx.retencoes)} O PIS, a Cofins e a CSLL retidos vêm somados num valor só, com quais foram retidos embaixo. "Emitida depois do mês": a nota saiu depois do último dia do mês da competência. O XML de cada nota fica no Drive da empresa, em ${esc(caminhoDoXml(tela.id))} (a cancelada, na pasta CANCELADAS do mês).</p>`;
+    <p class="nt-nota">${esc(tx.retencoes)} O PIS, a Cofins e a CSLL retidos vêm somados num valor só, com quais foram retidos embaixo. "Emitida depois do mês": a nota saiu depois do último dia do mês da competência. O XML de cada nota fica no Drive da empresa, em ${esc(caminhoDoXml(tela.id))} (a cancelada, na pasta CANCELADAS do mês).</p>${emFechamento(g)}${blocoDasRetencoes(g)}`;
   }
 
+  // o mês e o foco no endereço: recarregar (ou mandar o link) abre no mesmo recorte
+  function noEndereco(){
+    const u = new URL(location.href); u.searchParams.set('competencia', comp);
+    if (foco === 'todas') u.searchParams.delete('foco'); else u.searchParams.set('foco', foco);
+    history.replaceState(null, '', u);
+  }
   function trocarMes(novo){
     comp = novo; $('mes').value = comp;
-    const u = new URL(location.href); u.searchParams.set('competencia', comp); history.replaceState(null, '', u);
+    noEndereco();
     carregar();
   }
 
@@ -354,6 +458,7 @@ export async function initNfse({ tipo = 'tomadas' } = {}) {
   $('btnLogout').addEventListener('click', signOut);
   const q = new URLSearchParams(location.search);
   comp = mesValido(q.get('competencia')) ? q.get('competencia') : competenciaPadrao(hojeLocal());
+  if (focos.some(f => f.id === q.get('foco'))) foco = q.get('foco');
   const empresa = q.get('empresa');
   if (empresa) abertas.add(empresa);
   $('mes').value = comp;

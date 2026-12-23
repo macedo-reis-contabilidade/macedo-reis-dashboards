@@ -25,6 +25,12 @@ Confere:
      id de arquivo estranho não vira link;
  11. as prestadas: o título, o tomador no lugar do prestador (a pessoa física com o CPF, o do exterior), a busca pelo
      tomador, o caminho NFS-E PRESTADAS, e as tomadas e a NF-e de fora;
+ 12. as prestadas contra o Domínio (23/12/2026, o relógio neste dia): a que bate com a marca verde, a com serviço a mais lá
+     e a sem nenhuma nota no foco "Diferente do Domínio" (a que entrou depois na carteira e a sem a leitura, não), o foco no
+     endereço, o mês em fechamento antes do prazo do PGDAS, a leitura do Domínio que falha sem parar a tela;
+ 13. o que a empresa reteve nas tomadas (23/12/2026): o INSS sem pagamento na Receita e a EFD-Reinf que falta no foco
+     "Retenção a conferir", com o caminho pra ligar; a paga e a que venceu depois da última consulta, não; a tabela com os
+     meses que faltam; a leitura que falha; e, no celular, os cinco cartões e a tabela sem rolar a página;
 e nenhum erro de JavaScript.
 Termina com código 1 se alguma checagem falhar. Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -96,6 +102,36 @@ SEMEAR = """
   } });
 })();
 """ % {f'c{i}': CH(i) for i in range(1, 11)}
+# 23/12/2026: a conferência com o Domínio (prestadas) e com a Receita e a EFD-Reinf (tomadas). A c5 tem a leitura, serviço no
+# Domínio e nenhuma prestada; e reteve INSS de julho a novembro, com só o de agosto pago. A c6 entrou na carteira em
+# dezembro (o novembro dela é do escritório anterior). A EFD-Reinf está ligada na c1 e na c2, e desligada na c5.
+CONFERIR = """
+(() => {
+  const antes = Object.getOwnPropertyDescriptor(window, '__mockDb');
+  const T = (id, mes, o) => Object.assign({ id, cliente_id: 'c5', modelo: 'nfse', tipo: 'entrada', serie: '900', status: 'autorizada', emit_uf: 'RS', emit_municipio: 'PAROBE',
+    chave: '4'.repeat(49) + mes.slice(-1), numero: String(Number(mes)), data_emissao: '2026-' + mes + '-06', data_competencia: '2026-' + mes + '-06', emit_doc: '88000222000100',
+    emit_nome: 'LIMPEZA ALFA', valor_total: 300, iss_retido: null, iss_retido_por: null, ret_irrf: null, ret_inss: 33, ret_pcc: null, ret_pcc_tipo: null, ret_total: 33 }, o);
+  Object.defineProperty(window, '__mockDb', { configurable: true, get: antes.get, set(v) {
+    antes.set(v);
+    v.nfse_empresas.push({ cliente_id: 'c5', situacao: 'ok', via: 'procurador', erro: null, consultado_em: '2026-12-23T10:05:00Z', lido_em: '2026-12-23T10:05:00Z' },
+      { cliente_id: 'c6', situacao: 'ok', via: 'procurador', erro: null, consultado_em: '2026-12-23T10:05:00Z', lido_em: '2026-12-23T10:05:00Z' });
+    v.clientes = v.clientes.concat([{ id: 'c5', nome_principal: 'SALAO INVENTADO LTDA', nome_fantasia: null, documento: '66777888000100', status: 'ativo', regime_tributario: 'Simples Nacional' },
+      { id: 'c6', nome_principal: 'ZONA NOVA LTDA', nome_fantasia: null, documento: '77888999000100', status: 'ativo', regime_tributario: 'Simples Nacional' }]);
+    v.carteira_info = (v.carteira_info || []).filter(c => !['c1', 'c2', 'c5', 'c6'].includes(c.cliente_id)).concat([
+      { cliente_id: 'c1', entrada: '2020-01-01' }, { cliente_id: 'c2', entrada: '2026-11-15' }, { cliente_id: 'c5', entrada: null }, { cliente_id: 'c6', entrada: '2026-12-01' }]);
+    const D = (codigo, cliente_id, servicos, competencia = '2026-11') => ({ codigo, cliente_id, competencia, receita_servicos: servicos, receita_bruta: servicos, receita_simples: null });
+    v.dominio_mensal = [D(1, 'c1', 1677), D(2, 'c2', 400), D(3, 'c3', 900), D(5, 'c5', 5000), D(6, 'c6', 700), D(5, 'c5', 800, '2026-12')];
+    v.nf_documentos = v.nf_documentos.concat(['07', '08', '09', '10', '11'].map((m, i) => T('r' + i, m)));
+    v.obrigacoes_fiscais = [{ id: 'oPg', nome: 'PGDAS', ativo: true }, { id: 'oRe', nome: 'EFD REINF - MENSAL', ativo: true }];
+    v.cliente_obrigacoes = [{ id: 'v1', cliente_id: 'c1', obrigacao_id: 'oRe', ativo: true }, { id: 'v2', cliente_id: 'c2', obrigacao_id: 'oRe', ativo: true },
+      { id: 'v5', cliente_id: 'c5', obrigacao_id: 'oRe', ativo: false }];
+    v.receita_empresas = ['c1', 'c2', 'c5'].map(id => ({ cliente_id: id, pagamentos_ate: '2026-11-24' }));
+    v.receita_pagamentos = [
+      { cliente_id: 'c5', numero_documento: 'g1', arrecadado_em: '2026-09-18', partes: [{ receita_codigo: '1162-1', periodo_apuracao: '2026-08-31', principal: 33 }, { receita_codigo: '1082-1', periodo_apuracao: '2026-07-31', principal: 33 }] },
+      { cliente_id: 'c2', numero_documento: 'g2', arrecadado_em: '2026-11-19', partes: [{ receita_codigo: '1708-6', periodo_apuracao: '2026-10-31', principal: 30 }] }];
+  } });
+})();
+"""
 TOUR = "(() => { const g = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return String(k).startsWith('mr_tour_') ? 'ok' : g.call(this, k); }; })()"
 
 falhas = 0
@@ -130,7 +166,7 @@ def main():
         lei = p.inner_text('#leitura')
         ok('Última leitura do Ambiente Nacional: 08/12/2026, 07:08' in lei and '2 de 4 empresas lidas' in lei, f'a última leitura ({lei!r})')
         f = focos(p)
-        ok(f == {'todas': '3', 'retencao': '1', 'depois': '1', 'sem_leitura': '2'}, f'os números dos focos ({f})')
+        ok(f == {'todas': '3', 'retencao': '1', 'depois': '1', 'recolher': '0', 'sem_leitura': '2'}, f'os números dos focos ({f})')
         ok(empresas(p) == ['c1', 'c2', 'c3'], f'uma linha por empresa com nota, pelo nome ({empresas(p)})')
         res = p.inner_text('#resumo')
         ok('4 nota(s) de 3 empresa(s)' in res and 'R$ 3.580,00' in res and '1 com retenção' in res and 'ISS retido R$ 50,00' in res
@@ -142,7 +178,7 @@ def main():
         p.click('.nt-emp[data-id="c1"] .nt-emp-nome button')
         p.wait_for_selector('.nt-emp[data-id="c1"] table.nt', timeout=3000)
         ok(p.get_attribute('.nt-emp[data-id="c1"] .nt-emp-nome button', 'aria-expanded') == 'true', 'o botão diz que abriu')
-        linhas = p.eval_on_selector_all('.nt-emp[data-id="c1"] table.nt tbody tr', 'trs => trs.map(t => t.innerText)')
+        linhas = p.eval_on_selector_all('.nt-emp[data-id="c1"] table.nt:not(.nt-ret) tbody tr', 'trs => trs.map(t => t.innerText)')
         ok(len(linhas) == 3, f'as três notas, a cancelada também ({len(linhas)})')
         l1 = next((l for l in linhas if '101' in l), '')
         ok('competência 01/11/2026' in l1 and 'CONSULTORIA ZETA LTDA' in l1 and '99.000.111/0001-00' in l1 and 'CONSULTORIA EM GESTÃO' in l1
@@ -150,7 +186,7 @@ def main():
            and 'R$ 161,50' in l1 and 'R$ 50,00 sem o tributo na nota' in l1 and CH(1) in l1, 'a nota com as retenções, o serviço e a chave')
         l2 = next((l for l in linhas if '102' in l), '')
         ok('emitida depois do mês' in l2 and 'não retido' in l2, 'a emitida depois do mês e o ISS não retido')
-        canc = p.eval_on_selector_all('.nt-emp[data-id="c1"] table.nt tbody tr.nt-canc', 'trs => trs.length')
+        canc = p.eval_on_selector_all('.nt-emp[data-id="c1"] table.nt:not(.nt-ret) tbody tr.nt-canc', 'trs => trs.length')
         ok(canc == 1 and 'cancelada' in next((l for l in linhas if '103' in l), ''), 'a cancelada riscada')
         pe = p.inner_text('.nt-emp[data-id="c1"] table.nt tfoot')
         ok('2 nota(s) (fora 1 cancelada(s))' in pe and 'R$ 1.500,00' in pe and 'R$ 161,50' in pe and 'R$ 0,00' in pe, f'o total da empresa, sem a cancelada ({pe!r})')
@@ -256,7 +292,7 @@ def main():
         ok(p.inner_text('h1') == 'NFS-e prestadas' and p.title().startswith('Fiscal — NFS-e prestadas'), f'o título ({p.inner_text("h1")!r})')
         ok(empresas(p) == ['c1', 'c2'], f'as empresas com prestada no mês ({empresas(p)})')
         f = focos(p)
-        ok(f == {'todas': '2', 'retencao': '1', 'depois': '0', 'sem_leitura': '2'}, f'os números dos focos ({f})')
+        ok(f == {'todas': '2', 'retencao': '1', 'depois': '0', 'dominio': '0', 'sem_leitura': '2'}, f'os números dos focos ({f})')
         res = p.inner_text('#resumo')
         ok('3 nota(s) de 2 empresa(s)' in res and 'R$ 1.827,00' in res and 'ISS retido R$ 20,00' in res, f'o resumo do mês ({res!r})')
         ok('CONSULTORIA ZETA' not in p.inner_text('#lista') and 'NF-E DE COMPRA' not in p.inner_text('#lista'), 'as tomadas e a NF-e de fora')
@@ -279,6 +315,77 @@ def main():
         p.fill('#busca', 'fulana')
         ok(empresas(p) == ['c2'], f'a busca pelo tomador ({empresas(p)})')
         p.fill('#busca', '')
+        p.close()
+
+        def nova(caminho, dia='2026-12-23T12:00:00', antes=None, largura=1400):
+            q = b.new_context(viewport={'width': largura, 'height': 900}).new_page()
+            q.on('pageerror', lambda e: erros.append(str(e)))
+            q.add_init_script(TOUR); q.add_init_script(SEMEAR); q.add_init_script(CONFERIR)
+            if antes: q.add_init_script(antes)
+            q.clock.set_fixed_time(dia)
+            q.goto(base + caminho)
+            q.wait_for_selector('#lista .nt-emps', timeout=8000)
+            return q
+
+        print('12. As prestadas contra o Domínio')
+        p = nova('fiscal-nfse-prestadas.html')
+        f = focos(p)
+        ok(f == {'todas': '2', 'retencao': '1', 'depois': '0', 'dominio': '2', 'sem_leitura': '2'}, f'os números dos focos ({f})')
+        tag = p.locator('.nt-emp[data-id="c1"] .nt-tag-ok')
+        ok(tag.count() == 1 and tag.inner_text() == '✓ bate com o Domínio' and 'R$ 1.677,00 de serviços em novembro de 2026' in tag.get_attribute('title'), 'a que bate, com a marca')
+        p.click('#focos [data-foco="dominio"]')
+        ok(empresas(p) == ['c2', 'c5'] and 'foco=dominio' in p.url, f'as diferentes, com a sem nota no mês, e o foco no endereço ({empresas(p)}, {p.url})')
+        t2, t5 = p.inner_text('.nt-emp[data-id="c2"] .nt-conf'), p.inner_text('.nt-emp[data-id="c5"] .nt-conf')
+        ok(t2 == 'O Domínio tem R$ 250,00 de serviços a mais que as notas de novembro de 2026: a que falta pode estar com a competência de outro mês.', f'o Domínio com mais ({t2!r})')
+        ok(t5 == 'O Domínio tem R$ 5.000,00 de serviços em novembro de 2026 e não há nota da competência no Ambiente Nacional.', f'o Domínio com serviço e nenhuma nota ({t5!r})')
+        p.reload(); p.wait_for_selector('#lista .nt-emp', timeout=8000)
+        ok(empresas(p) == ['c2', 'c5'] and p.get_attribute('#focos [data-foco="dominio"]', 'aria-pressed') == 'true', 'o endereço abre no foco')
+        p.click('#mesDepois')
+        p.wait_for_function("() => document.getElementById('mes').value === '2026-12' && document.querySelector('#lista .nt-vazio') && !document.querySelector('#lista .spinner')", timeout=4000)
+        v = p.inner_text('#lista')
+        ok('Dezembro de 2026 ainda está em fechamento' in v and '20/01/2027' in v, f'o mês em fechamento diz quando a conferência começa ({v!r})')
+        p.goto(base + 'fiscal-nfse-prestadas.html?competencia=2026-12&foco=sem_leitura&empresa=c3'); p.wait_for_selector('#lista .nt-emp', timeout=8000)
+        ok('foco=sem_leitura' in p.url and sorted(empresas(p)) == ['c3', 'c4'], 'o link com o mês e o foco')
+        p.close()
+        p = nova('fiscal-nfse-prestadas.html', dia='2026-12-21T12:00:00')
+        p.click('.nt-emp[data-id="c2"] .nt-emp-nome button'); p.wait_for_selector('.nt-emp[data-id="c2"] table.nt', timeout=3000)
+        ok(focos(p)['dominio'] == '0' and p.locator('.nt-conf').count() == 0 and 'No Domínio, até agora, R$ 400,00 de serviços em novembro de 2026: o mês fecha com o PGDAS, até 21/12/2026.' in p.inner_text('.nt-emp[data-id="c2"] .nt-emp-corpo'),
+           'no dia do prazo do PGDAS, o mês ainda não é conferido, e o Domínio de agora fica dentro da empresa')
+        p.close()
+        p = nova('fiscal-nfse-prestadas.html', antes="window.__mockErroTabela = { dominio_mensal: 'connection reset' };")
+        ok(focos(p)['dominio'] == '—' and empresas(p) == ['c1', 'c2'] and 'Não consegui conferir as notas com o Domínio agora.' in p.inner_text('#leitura'), 'sem o Domínio, as notas ficam e a tela diz')
+        p.click('#focos [data-foco="dominio"]')
+        ok('Não consegui conferir as notas com o Domínio agora.' in p.inner_text('#lista'), 'e o foco não diz que está tudo certo')
+        p.close()
+
+        print('13. O que a empresa reteve nas tomadas')
+        p = nova('fiscal-nfse-tomadas.html')
+        f = focos(p)
+        ok(f == {'todas': '4', 'retencao': '2', 'depois': '1', 'recolher': '1', 'sem_leitura': '2'}, f'os números dos focos ({f})')
+        p.click('#focos [data-foco="recolher"]')
+        ok(empresas(p) == ['c5'], f'só a que falta: a paga e a que venceu depois da consulta, não ({empresas(p)})')
+        t = p.inner_text('.nt-emp[data-id="c5"] .nt-conf')
+        ok(t == 'Retido na nota e sem pagamento na Receita até 24/11: INSS de 07, 09 e 10/2026 (R$ 99,00). Tem nota com INSS retido e não tem a EFD-Reinf ligada em Obrigações fiscais. Ligar a EFD-Reinf', f'o que falta ({t!r})')
+        ok(p.get_attribute('.nt-emp[data-id="c5"] .nt-conf a', 'href') == 'fiscal-obrigacoes.html?obrigacao=oRe', 'o caminho pra ligar a obrigação')
+        p.click('.nt-emp[data-id="c5"] .nt-emp-nome button'); p.wait_for_selector('.nt-emp[data-id="c5"] table.nt-ret', timeout=3000)
+        rr = p.eval_on_selector_all('.nt-emp[data-id="c5"] table.nt-ret tbody tr', 'trs => trs.map(t => [...t.cells].map(c => c.textContent.trim()).join(" | "))')
+        ok(rr == ['INSS | 07/2026 | R$ 33,00 | 20/08/2026 | Venceu em 20/08/2026, sem pagamento na Receita até 24/11/2026', 'INSS | 09/2026 | R$ 33,00 | 20/10/2026 | Venceu em 20/10/2026, sem pagamento na Receita até 24/11/2026',
+           'INSS | 10/2026 | R$ 33,00 | 19/11/2026 | Venceu em 19/11/2026, sem pagamento na Receita até 24/11/2026', 'INSS | 11/2026 | R$ 33,00 | 18/12/2026 | Venceu em 18/12/2026; a consulta dos pagamentos vai até 24/11/2026, a próxima diz'],
+           f'a tabela: o que falta e o do mês da tela, sem o pago ({rr})')
+        p.click('#focos [data-foco="todas"]')
+        p.click('.nt-emp[data-id="c1"] .nt-emp-nome button'); p.wait_for_selector('.nt-emp[data-id="c1"] table.nt-ret', timeout=3000)
+        r1 = p.inner_text('.nt-emp[data-id="c1"] table.nt-ret tbody')
+        ok('IR' in r1 and 'R$ 15,00' in r1 and 'R$ 46,50' in r1 and '18/12/2026' in r1, f'a do mês, na empresa sem nada a conferir ({r1!r})')
+        p.close()
+        p = nova('fiscal-nfse-tomadas.html', antes="window.__mockErroTabela = { receita_pagamentos: 'connection reset' };")
+        ok(focos(p)['recolher'] == '—' and len(empresas(p)) == 4 and p.locator('.nt-conf').count() == 0 and 'Não consegui conferir as retenções com a Receita agora.' in p.inner_text('#leitura'), 'sem a Receita, as notas ficam e a tela diz')
+        p.close()
+        p = nova('fiscal-nfse-tomadas.html?foco=recolher&empresa=c5', largura=390)
+        p.wait_for_selector('.nt-emp[data-id="c5"] table.nt-ret', timeout=4000)
+        larg = p.evaluate('() => [document.documentElement.scrollWidth, innerWidth]')
+        cartoes = p.eval_on_selector_all('#focos .fa-focus-card', 'cs => cs.map(c => Math.round(c.getBoundingClientRect().width))')
+        ok(larg[0] <= larg[1] and len(cartoes) == 5 and cartoes[4] > cartoes[0] * 1.8, f'no celular, nada passa da tela e o quinto cartão ocupa a linha ({larg}, {cartoes})')
+        p.close()
 
         b.close()
     srv.shutdown()
