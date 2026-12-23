@@ -30,7 +30,8 @@
     @media (min-width:1000px){ .cc-wrap { grid-template-columns:minmax(0, 1.15fr) minmax(0, .85fr); } .cc-right { position:sticky; top:18px; } }
     .cc-card { background:var(--fill-1); border:1px solid var(--line); border-radius:16px; padding:18px 18px 16px; margin-bottom:16px; }
     .cc-card h3 { margin:0 0 4px; font-size:16px; color:var(--text); }
-    .cc-card .cc-hint { color:var(--text-muted); font-size:12.5px; margin:0 0 14px; line-height:1.5; }
+    .cc-hint { color:var(--text-muted); font-size:12.5px; line-height:1.5; }
+    .cc-card .cc-hint { margin:0 0 14px; }
     .cc-top-grid { display:grid; grid-template-columns:1fr; gap:12px; }
     @media (min-width:560px){ .cc-top-grid { grid-template-columns:1fr 1fr; } }
     .cc-field { display:flex; flex-direction:column; gap:6px; }
@@ -46,7 +47,10 @@
     .cc-row-lbl { flex:1; font-size:13.5px; color:var(--text); min-width:0; }
     .cc-row-lbl small { display:block; color:var(--text-muted); font-size:11px; font-weight:400; margin-top:1px; }
     .cc-pct { display:flex; align-items:center; gap:4px; }
-    .cc-pct input { width:74px; text-align:right; padding:7px 8px; }
+    .cc-pct input { width:74px; text-align:right; padding:7px 8px; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); color:var(--text); font:400 13.5px/1.35 var(--font-body); font-variant-numeric:tabular-nums; }
+    .cc-pct input:focus { outline:none; border-color:var(--brand-primary); box-shadow:0 0 0 3px rgba(91, 130, 166, 0.15); }
+    .cc-pct input::placeholder { color:var(--text-dim); }
+    .cc-pct #salMin { width:104px; }   /* o salário mínimo tem mais algarismos que as porcentagens: no campo delas, saía cortado */
     .cc-pct .cc-unit { color:var(--text-muted); font-size:13px; }
     .cc-derived { color:var(--brand-light); font-size:13px; font-weight:600; font-variant-numeric:tabular-nums; }
     .cc-dyn-row { display:grid; grid-template-columns:1fr 110px 110px 34px; gap:8px; margin-bottom:8px; align-items:center; }
@@ -62,8 +66,8 @@
     .cc-num { text-align:right; color:var(--text); font-variant-numeric:tabular-nums; white-space:nowrap; }
     .cc-sub { width:64px; color:var(--text-muted) !important; font-size:12px; }
     .cc-result tr.cc-total td { border-top:2px solid var(--fill-3); border-bottom:0; padding-top:11px; font-weight:700; color:var(--text); font-size:15px; }
-    .cc-bigs { display:flex; gap:12px; margin-top:14px; flex-wrap:wrap; }
-    .cc-big { flex:1; min-width:130px; background:rgba(91,130,166,.12); border:1px solid rgba(91,130,166,.25); border-radius:12px; padding:12px 14px; }
+    .cc-bigs { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; margin-top:14px; }
+    .cc-big { min-width:0; background:rgba(91,130,166,.12); border:1px solid rgba(91,130,166,.25); border-radius:12px; padding:12px 14px; }
     .cc-big .cc-big-lbl { color:var(--brand-light); font-size:11.5px; text-transform:uppercase; letter-spacing:.04em; }
     .cc-big .cc-big-val { color:var(--text); font-size:21px; font-weight:700; margin-top:3px; font-variant-numeric:tabular-nums; }
     .cc-big.cc-mult { background:rgba(63,176,122,.12); border-color:rgba(63,176,122,.28); }
@@ -93,7 +97,7 @@
     .cc-adv-grid .cc-field > span { font-size:11.5px; }
     .cc-adv-grid .input { padding:6px 8px; font-size:12.5px; }
     /* adicionais: selects compactos e sub-linha recuada */
-    .cc-mini-sel { width:auto !important; padding:7px 8px; font-size:13px; }
+    .cc-mini-sel { width:auto !important; padding:7px 32px 7px 10px; font-size:13px; }   /* a seta ocupa a direita: sem o espaço, cobria o fim do texto */
     .cc-subrow { padding-left:27px; }
     .cc-subrow .cc-row-lbl { color:var(--text-muted); font-weight:400; }
     /* linha personalizada com coluna "compõe base" */
@@ -106,6 +110,7 @@
     @media (max-width:420px) {
       .cc-dyn-row, .cc-dyn-head { grid-template-columns:minmax(0,1fr) 84px 84px 30px; gap:6px; }
       .cc-dyn-row.cust, .cc-dyn-head.cust { grid-template-columns:minmax(0,1fr) 62px 74px 40px 30px; gap:6px; }
+      .cc-big { padding:11px 11px; } .cc-big .cc-big-val { font-size:16px; }
     }
   </style>
 </head>

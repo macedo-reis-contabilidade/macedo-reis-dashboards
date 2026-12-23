@@ -319,7 +319,7 @@ function render(){
       <td><div class="ft-acoes">${acoes}</div></td>`;
     tb.appendChild(tr);
   });
-  $('rodape').textContent = vis.length ? vis.length + ' item(ns) · ' + BRL(soma(vis)) : '';
+  $('rodape').textContent = vis.length ? vis.length + (vis.length === 1 ? ' item · ' : ' itens · ') + BRL(soma(vis)) : '';
 }
 
 // ---------- ações por linha ----------

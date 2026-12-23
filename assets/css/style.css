@@ -600,8 +600,10 @@ a.dashboard-card:hover:not(.is-disabled), .dashboard-grid .dashboard-card:hover:
   box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 26%, transparent);
 }
 .dashboard-card h3 { font-size: 1.2rem; margin-bottom: 4px; }
+/* a descrição fica em duas linhas; quem ocupa a sobra do card é o vão embaixo dela, não ela: esticada, mostrava o resto do texto
+   depois das reticências (23/12/2026, os cards do DP) */
 .dashboard-card p {
-  color: var(--text-muted); font-size: 0.86rem; flex: 1;
+  color: var(--text-muted); font-size: 0.86rem; flex: none; margin-bottom: auto;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
 .dashboard-card-footer {

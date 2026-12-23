@@ -8,47 +8,117 @@
   <link rel="stylesheet" href="assets/css/style.css">
   <script type="module" src="assets/js/auth-guard.js"></script>
   <style>
-    .dre-top { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; margin: 0 0 14px; max-width:900px; }
+    .dre-top { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; margin: 0 0 14px; }
     .dre-top label { max-width:100%; min-width:0; display:flex; flex-direction:column; gap:5px; font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--text-muted); }
-    .dre-sel, .dre-txt { background:var(--surface-2); border:1px solid var(--border); color:var(--text); border-radius:8px; padding:9px 11px; font-size:14px; }
+    .dre-sel, .dre-txt { background:var(--surface-2); border:1px solid var(--border); color:var(--text); border-radius:8px; padding:9px 11px; font-size:14px; height:39px; font-family:inherit; }
     .dre-sel { width:360px; max-width:100%; }
-    .dre-txt { width:170px; }
-    .dre-acoes { display:flex; gap:8px; }
-    .dre-btn { background:var(--brand-primary); border:none; color:#fff; border-radius:8px; padding:10px 16px; font-weight:600; cursor:pointer; font-size:13px; }
+    .dre-txt { width:345px; max-width:100%; }
+    .dre-acoes { display:flex; flex-wrap:wrap; gap:8px; }
+    .dre-btn { background:var(--brand-primary); border:none; color:#fff; border-radius:8px; padding:10px 15px; font:600 13px/1.3 var(--font-body); cursor:pointer; }
+    .dre-top .dre-btn { height:39px; }
     .dre-btn.sec { background:var(--fill-2); color:var(--text); }
+    .dre-btn.sis { background:transparent; color:var(--brand-light); box-shadow:inset 0 0 0 1px var(--brand-primary); }
+    .dre-btn.sis:hover { background:var(--fill-2); }
     .dre-btn:disabled { opacity:.45; cursor:default; }
+    .dre-btn:focus-visible, .dre-fonte:focus-visible, .dre-link:focus-visible, .dre-x:focus-visible, .dre-add:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
     .dre-salvos { display:flex; flex-wrap:wrap; gap:8px; margin: 0 0 16px; max-width:900px; }
     .dre-salvos button { background:var(--fill-2); border:none; color:var(--text); border-radius:999px; padding:6px 12px; font-size:12px; cursor:pointer; }
     .dre-salvos button.on { background:rgba(91,130,166,.22); color:var(--brand-pale); }
     .dre-salvos button b { color:var(--brand-light); font-weight:600; }
-    .dre-wrap { background:var(--fill-1); border-radius:14px; padding:6px 0; max-width:900px; overflow-x:auto; }
+    /* a tabela e, ao lado, o resumo que acompanha o que se digita (23/12/2026); na tela estreita, ele vem embaixo */
+    .dre-corpo { display:grid; grid-template-columns:minmax(0, 900px); gap:18px; align-items:start; }
+    .dre-wrap { background:var(--fill-1); border-radius:14px; padding:6px 0; max-width:900px; min-width:0; overflow-x:auto; }
+    .dre-resumo { background:var(--fill-1); border-radius:14px; padding:18px 20px 16px; min-width:0; }
+    .dre-resumo[hidden], .dre-puxou[hidden], .dps-modo[hidden], .dps-escolhas[hidden] { display:none; }
+    @media (min-width:1200px) {
+      .dre-corpo.com-resumo { grid-template-columns:minmax(0, 900px) minmax(290px, 1fr); }
+      .dre-resumo { position:sticky; top:84px; max-width:420px; max-height:calc(100vh - 104px); overflow-y:auto; }
+    }
+    .dre-resumo h2 { font-size:12px; font-family:var(--font-body); font-weight:600; color:var(--text-muted); margin:0 0 4px; }
+    .dre-frase { font-family:var(--font-display); font-size:1.12rem; line-height:1.35; color:var(--text); margin:0 0 12px; text-wrap:balance; }
+    .dr-l { display:grid; grid-template-columns:minmax(0, 1fr) auto; column-gap:12px; row-gap:3px; padding:4px 0; font-size:13px; color:var(--text); }
+    .dr-t { grid-column:1 / -1; grid-row:2; display:block; }
+    .dr-t i { display:block; height:6px; border-radius:0 3px 3px 0; background:var(--brand-primary); }
+    .dr-v { font-weight:600; font-variant-numeric:tabular-nums; }
+    .dr-l.sobra, .dr-l.falta { border-top:1px solid var(--border-soft); margin-top:6px; padding-top:10px; font-weight:700; }
+    .dr-l.sobra .dr-t i { background:var(--ok); } .dr-l.falta .dr-t i { background:var(--err); }
+    .dr-l.sobra .dr-v { color:var(--ok); } .dr-l.falta .dr-v { color:var(--err); }
+    .dre-pe { border-top:1px solid var(--border-soft); margin-top:10px; padding-top:12px; font-size:12.5px; line-height:1.5; color:var(--text-muted); }
+    .dre-pe b { display:block; font-size:14px; color:var(--text); margin-bottom:2px; }
+    .dre-ate { font-size:11.5px; color:var(--text-dim); margin:12px 0 0; }
     table.dre { width:100%; border-collapse:collapse; font-size:14px; }
     table.dre th { text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--text-muted); padding:10px 16px 8px; font-weight:600; }
     table.dre th.num, table.dre td.num { text-align:right; font-variant-numeric:tabular-nums; }
-    table.dre td { padding:6px 16px; }
+    table.dre td { padding:4px 16px; }
     table.dre tr.in td.conta { padding-left:34px; color:var(--text); }
     table.dre tr.in.raiz td.conta { padding-left:16px; }
     table.dre tr.tot td { font-weight:700; color:var(--text); background:var(--fill-1); padding-top:10px; padding-bottom:10px; }
     table.dre tr.tot.final td { background:rgba(91,130,166,.16); color:var(--brand-pale); font-size:15px; }
     table.dre tr.tot.final td.neg { color:var(--err); }
-    .dre-in { width:150px; background:var(--surface-2); border:1px solid var(--border); color:var(--text); border-radius:7px; padding:7px 10px; font-size:14px; text-align:right; font-variant-numeric:tabular-nums; }
+    .dre-in { width:150px; background:var(--surface-2); border:1px solid var(--border); color:var(--text); border-radius:7px; padding:7px 10px; font-family:inherit; font-size:14px; text-align:right; font-variant-numeric:tabular-nums; }
     .dre-in:focus { outline:none; border-color:var(--brand-primary); }
-    .dre-pct { color:var(--text-muted); font-size:13px; width:80px; }
+    .dre-in.ruim, .dre-in.ruim:focus { border-color:var(--err); }
+    .dre-pct { color:var(--text-muted); font-size:13px; }
+    table.dre th.dre-val { width:182px; } table.dre th.dre-pct { width:132px; }
     .dre-obs { width:100%; max-width:900px; min-height:70px; background:var(--surface-2); border:1px solid var(--border); color:var(--text); border-radius:8px; padding:10px 12px; font-size:13.5px; margin-top:14px; font-family:inherit; }
     .dre-sec { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--text-muted); margin:18px 0 6px; }
     .dre-aviso { font-size:12px; color:var(--text-muted); margin: 10px 0 0; max-width:900px; }
-    .dre-nome { width:100%; background:transparent; border:1px solid transparent; color:var(--text); border-radius:6px; padding:5px 8px; font-size:14px; font-family:inherit; }
+    /* de onde veio o número (23/12/2026): a etiqueta some quando alguém escreve por cima */
+    .dre-conta { display:flex; align-items:center; gap:8px; }
+    .dre-fonte { flex:none; font:600 11px/1 var(--font-body); color:var(--brand-light); background:var(--fill-2); border:0; border-radius:999px; padding:5px 9px; cursor:pointer; white-space:nowrap; }
+    .dre-fonte.est { color:var(--warn); }
+    .dre-link { background:none; border:0; padding:2px 0; font:inherit; font-weight:600; color:var(--brand-light); cursor:pointer; text-decoration:underline; text-underline-offset:3px; }
+    .dre-puxou { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:baseline; max-width:900px; margin:0 0 14px; padding:11px 16px; border-radius:10px; background:var(--fill-1); font-size:13.5px; color:var(--text); }
+    /* a janela do Puxar do sistema */
+    .fa-modal-overlay { position:fixed; inset:0; background:var(--overlay); display:none; align-items:center; justify-content:center; padding:20px; z-index:100; }
+    .fa-modal-overlay.is-open { display:flex; }
+    .fa-modal { width:100%; max-width:760px; background:var(--surface); border:1px solid var(--fill-3); border-radius:16px; }
+    .fa-modal-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:18px 22px; border-bottom:1px solid var(--line); }
+    .fa-modal-head h3 { margin:0; color:var(--text); font-size:18px; }
+    .fa-modal-close { background:none; border:none; color:var(--text-muted); font-size:26px; line-height:1; cursor:pointer; padding:0 4px; }
+    .fa-modal-close:hover { color:var(--text); }
+    .fa-modal-body { padding:18px 22px; display:flex; flex-direction:column; gap:14px; }
+    .fa-modal-foot { display:flex; align-items:center; justify-content:flex-end; gap:10px; padding:16px 22px; border-top:1px solid var(--line); flex-wrap:wrap; }
+    .dps-escolhas { display:flex; flex-wrap:wrap; gap:12px 18px; align-items:flex-end; }
+    .dps-escolhas label { display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--brand-light); min-width:0; }
+    .dps-modo { display:flex; border:1px solid var(--border); border-radius:8px; overflow:hidden; }
+    .dps-modo button { background:none; border:0; color:var(--text-muted); font:600 13px var(--font-body); padding:10px 14px; cursor:pointer; }
+    .dps-modo button[aria-pressed="true"] { background:var(--fill-3); color:var(--text); }
+    .dps-modo button:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+    .dps-l { display:grid; grid-template-columns:20px minmax(0, 1fr) auto; gap:2px 12px; align-items:start; padding:10px 0; border-top:1px solid var(--border-soft); cursor:pointer; }
+    .dps-l:first-child { border-top:0; }
+    .dps-l input { width:17px; height:17px; margin:2px 0 0; accent-color:var(--brand-primary); }
+    .dps-l b { font-size:14px; font-weight:600; color:var(--text); }
+    .dps-l .dps-v { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+    .dps-l small { grid-column:2 / -1; font-size:12.5px; line-height:1.45; color:var(--text-muted); }
+    .dps-l small.dps-hoje { color:var(--warn); }
+    .dps-l:not(:has(input:checked)) b { color:var(--text-muted); }
+    .dps-avisos { margin:0; padding:12px 16px 12px 32px; border-radius:10px; background:var(--fill-1); font-size:13px; line-height:1.5; color:var(--text); }
+    .dps-avisos li + li { margin-top:5px; }
+    #dpsCorpo { display:grid; gap:8px; }
+    .dps-quem { margin:0; font-size:13.5px; color:var(--text-muted); } .dps-quem b { color:var(--text); }
+    /* o nome comprido quebra a linha em vez de ficar cortado (a altura é do autogrow.js) */
+    .dre-nome { display:block; width:100%; min-width:0; background:transparent; border:1px solid transparent; color:var(--text); border-radius:6px; padding:5px 8px; font:400 14px/1.35 var(--font-body); resize:none; overflow:hidden; }
     .dre-nome:hover { border-color:var(--border); } .dre-nome:focus { outline:none; border-color:var(--brand-primary); background:var(--surface-2); }
     .dre-x { background:none; border:none; color:var(--text-dim); cursor:pointer; font-size:15px; padding:2px 6px; border-radius:6px; line-height:1; }
     .dre-x:hover { color:var(--err); background:rgba(240,160,160,.08); }
-    tr.add td { padding:2px 16px 8px 34px; }
-    .dre-add { background:none; border:none; color:var(--brand-primary); cursor:pointer; font-size:12px; padding:3px 0; }
-    .dre-add:hover { color:var(--brand-light); }
+    .dre-add { background:none; border:none; color:var(--text-dim); cursor:pointer; font:600 12px var(--font-body); padding:3px 6px; margin-left:8px; border-radius:6px; white-space:nowrap; }
+    .dre-add:hover, tr.tot:hover .dre-add, .dre-add:focus-visible { color:var(--brand-light); }
     table.dre th.acao, table.dre td.acao { width:32px; padding-left:0; padding-right:8px; }
     table.dre tr.tot.n1 td { background:var(--fill-1); font-weight:600; color:var(--text); }
     table.dre tr.tot.n1 td.conta { padding-left:34px; }
     table.dre tr.in.n2 td.conta { padding-left:52px; }
-    table.dre tr.add.n2 td { padding-left:52px; }
+    /* no celular, a tabela cabe sem rolar de lado: a proporção fica no resumo, e a etiqueta da fonte, embaixo do nome */
+    @media (max-width:600px) {
+      table.dre th, table.dre td { padding-left:8px; padding-right:8px; }
+      table.dre tr.in td.conta, table.dre tr.tot.n1 td.conta { padding-left:16px; }
+      table.dre tr.in.n2 td.conta { padding-left:24px; }
+      table.dre th.dre-pct, table.dre td.dre-pct { display:none; }
+      table.dre th.acao, table.dre td.acao { padding:0 6px 0 0; }
+      table.dre th.dre-val { width:128px; } .dre-in { width:112px; }
+      .dre-acoes .dre-btn { flex:1 1 auto; }
+      .dre-conta { flex-wrap:wrap; gap:2px 8px; } .dre-conta .dre-nome { flex:1 1 100%; } .dre-conta .dre-fonte { margin:0 0 4px 8px; }
+    }
     .dre-ins { max-width:900px; margin-top:22px; display:none; }
     .dre-ins.on { display:block; }
     .dre-ins-head { display:flex; align-items:center; gap:12px; margin-bottom:10px; }
@@ -89,28 +159,33 @@
         </div>
         <div class="eyebrow">Reunião com o cliente</div>
         <h1>DRE do cliente</h1>
-        <p>Demonstrativo de resultado simplificado, preenchido na hora com o cliente. Os totais e o percentual sobre a receita bruta se calculam sozinhos; salve para reabrir depois e gere o relatório ao final.</p>
+        <p>O resultado da empresa, montado com o cliente na reunião. O Puxar do sistema traz as vendas, as compras, a folha, os impostos e o honorário; o resto é da conversa.</p>
       </div>
 
       <div id="drFalha"></div>
       <div class="dre-top">
         <label>Cliente <select class="dre-sel" id="selCliente"><option value="">— selecionar —</option></select></label>
-        <label>Período <input class="dre-txt" id="inPeriodo" type="text" placeholder="Ex.: Agosto/2026"></label>
+        <label>Período <input class="dre-txt" id="inPeriodo" type="text" maxlength="80" placeholder="Ex.: Agosto de 2026"></label>
         <div class="dre-acoes">
-          <button class="dre-btn sec" id="btnNovo">Novo</button>
+          <button class="dre-btn sis" id="btnPuxar">Puxar do sistema</button>
           <button class="dre-btn" id="btnSalvar">Salvar</button>
           <button class="dre-btn sec" id="btnInsights">Insights</button>
           <button class="dre-btn sec" id="btnRelatorio">Relatório</button>
+          <button class="dre-btn sec" id="btnNovo">Nova</button>
         </div>
       </div>
 
       <div class="dre-salvos" id="salvos"></div>
+      <div class="dre-puxou" id="drePuxou" role="status" hidden></div>
 
+      <div class="dre-corpo" id="dreCorpo">
       <div class="dre-wrap">
         <table class="dre">
-          <thead><tr><th>Conta</th><th class="num" style="width:170px">Valor (R$)</th><th class="num" style="width:100px">% da receita</th><th class="acao"></th></tr></thead>
+          <thead><tr><th>Conta</th><th class="num dre-val">Valor (R$)</th><th class="num dre-pct">% da receita</th><th class="acao"></th></tr></thead>
           <tbody id="dreBody"></tbody>
         </table>
+      </div>
+      <aside class="dre-resumo" id="dreResumo" aria-label="Resumo da DRE" hidden></aside>
       </div>
 
       <div class="dre-sec">Observação (entra no relatório)</div>
@@ -121,8 +196,23 @@
         <label class="dre-ins-chk"><input type="checkbox" id="insNoRelatorio"> Incluir a leitura no relatório impresso (por padrão ela fica só aqui, como roteiro da conversa)</label>
       </div>
 
-      <p class="dre-aviso">Demonstrativo gerencial simplificado, montado a partir de valores informados pelo cliente — não substitui as demonstrações contábeis oficiais.</p>
+      <p class="dre-aviso">Demonstrativo gerencial simplificado: não substitui as demonstrações contábeis oficiais.</p>
     </main>
+  </div>
+
+  <div class="fa-modal-overlay" id="ovPuxar">
+    <div class="fa-modal" role="dialog" aria-modal="true" aria-labelledby="dpsTitulo">
+      <div class="fa-modal-head"><h3 id="dpsTitulo">Puxar do sistema</h3><button type="button" class="fa-modal-close" id="dpsFechar" data-janela-fechar aria-label="Fechar">×</button></div>
+      <div class="fa-modal-body">
+        <p class="dps-quem" id="dpsQuem"></p>
+        <div class="dps-escolhas" id="dpsEscolhas">
+          <label>Período <select class="dre-sel" id="dpsPeriodo"></select></label>
+          <div class="dps-modo" id="dpsModo" role="group" aria-label="O valor de cada linha"><button type="button" data-media="1" aria-pressed="true">Média por mês</button><button type="button" data-media="0" aria-pressed="false">Total do período</button></div>
+        </div>
+        <div id="dpsCorpo" aria-live="polite"></div>
+      </div>
+      <div class="fa-modal-foot"><button type="button" class="btn btn-ghost" id="dpsCancelar">Cancelar</button><button type="button" class="btn btn-primary" id="dpsPor">Pôr na DRE</button></div>
+    </div>
   </div>
 
   <script type="module">
@@ -130,6 +220,13 @@
     import { formatDocumento } from './assets/js/utils.js';
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (a regra 2f)
     import { erroEmPortugues, erroDaFuncao } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
+    import { perguntar, escolher, avisarNaTela } from './assets/js/dialogos.js';
+    import { naCarteiraHoje, separar } from './assets/js/carteira-primeiro.js';   // os da carteira primeiro na lista (23/12/2026)
+    // os números que o sistema já tem (23/12/2026) e o resumo que acompanha o que se digita
+    import { lerSistema, mesesDoDominio, periodosDaDre, periodoInicial, numerosDoSistema, comoEsta, vemMarcada, deOutraPuxada, porNaDre, lerLinha, digitada,
+      linhasDoSistema, notasDoRelatorio, lerValor, mostrarValor, reais } from './assets/js/dre-sistema.js';
+    import { resumoDaDre, textoDoEquilibrio, barrasDoResumo } from './assets/js/dre-resumo.js';
+    import { relatorioDaDre } from './assets/js/dre-relatorio.js';
 
     // o alto da tela (19/12/2026): o nome de quem entrou e o Sair, que aqui não faziam nada
     getCurrentUser().then(u => { if (!u) return; const nome = u.user_metadata?.full_name || (u.email || '').split('@')[0] || 'Usuário'; document.getElementById('userName').textContent = nome; document.getElementById('userAvatar').textContent = nome.charAt(0).toUpperCase(); }).catch(() => {});
@@ -176,7 +273,7 @@
     function normalizar(valores) {
       const g = modeloVazio();
       if (!valores) return g;
-      if (valores.grupos && valores.versao >= 2) { Object.keys(g).forEach(k => { if (Array.isArray(valores.grupos[k])) g[k] = valores.grupos[k].map(l => ({ nome: l.nome || '', valor: l.valor == null ? null : +l.valor })); }); return g; }
+      if (valores.grupos && valores.versao >= 2) { Object.keys(g).forEach(k => { if (Array.isArray(valores.grupos[k])) g[k] = valores.grupos[k].map(lerLinha); }); return g; }
       if (valores.grupos) { // v1: receita, deducoes(c/ tributos), cmv, desp_op(14), desp_fin
         const v1 = valores.grupos, up = n => String(n || '').trim().toUpperCase();
         g.receita = (v1.receita || []).map(l => ({ nome: l.nome, valor: l.valor }));
@@ -199,97 +296,252 @@
     }
     const baseDe = (x, t) => x.base ? t[x.base] : t.receita;
 
-    let clientes = [], dreId = null, grupos = modeloVazio(), insights = null;
+    let clientes = [], dreId = null, grupos = modeloVazio(), insights = null, clienteAtual = '', carteira = null;
+    const diaDeHoje = () => { const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-'); };
+    const nomeDo = id => { const c = clientes.find(x => x.id === id); return c ? c.nome_principal : ''; };
 
+    // o que está na tela e ainda não foi salvo: trocar de cliente, abrir outra ou sair pergunta antes (23/12/2026)
+    const foto = () => JSON.stringify([grupos, $('inPeriodo').value.trim(), $('inObs').value.trim()]);
+    let salvo = '';
+    const temNumero = () => Object.values(grupos).some(ls => ls.some(l => l.valor != null));
+    const sujo = () => foto() !== salvo && (temNumero() || !!$('inObs').value.trim());
+    window.addEventListener('beforeunload', e => { if (sujo()) { e.preventDefault(); e.returnValue = ''; } });
+
+    const etiqueta = (g, i, l) => (l.de ? `<button type="button" class="dre-fonte${l.est ? ' est' : ''}" data-fonte="${g}" data-i="${i}" title="${escapeHtml(l.obs || '')}">${escapeHtml(l.de)}${l.est ? ' · estimado' : ''}</button>` : '');
     function montar() {
       $('dreBody').innerHTML = GRUPOS.map(x => {
         const n1 = x.nivel === 1;
-        const tot = `<tr class="tot${x.final ? ' final' : ''}${n1 ? ' n1' : ''}"><td class="conta">${escapeHtml(x.t)}</td><td class="num" id="v_${x.k}">R$ 0,00</td><td class="num dre-pct" id="p_${x.k}">—</td><td class="acao"></td></tr>`;
+        const tot = `<tr class="tot${x.final ? ' final' : ''}${n1 ? ' n1' : ''}"><td class="conta">${escapeHtml(x.t)}${x.linhas ? `<button type="button" class="dre-add" data-add="${x.k}" aria-label="Adicionar uma linha em ${escapeHtml(x.t.replace(/^\([-=]\)\s*/, ''))}">+ linha</button>` : ''}</td><td class="num" id="v_${x.k}">R$ 0,00</td><td class="num dre-pct" id="p_${x.k}">—</td><td class="acao"></td></tr>`;
         if (!x.linhas) return tot;
         const subs = (grupos[x.k] || []).map((l, i) =>
-          `<tr class="in${n1 ? ' n2' : ''}"><td class="conta"><input class="dre-nome" type="text" value="${escapeHtml(l.nome)}" placeholder="Nome da conta" data-g="${x.k}" data-i="${i}" data-campo="nome"></td>` +
-          `<td class="num"><input class="dre-in" type="number" step="0.01" min="0" value="${l.valor == null ? '' : l.valor}" placeholder="0,00" data-g="${x.k}" data-i="${i}" data-campo="valor"></td>` +
-          `<td class="num dre-pct" id="p_${x.k}_${i}">—</td><td class="acao"><button class="dre-x" title="Remover linha" data-rm="${x.k}" data-i="${i}">×</button></td></tr>`).join('');
-        const add = `<tr class="add${n1 ? ' n2' : ''}"><td colspan="4"><button class="dre-add" data-add="${x.k}">+ adicionar linha</button></td></tr>`;
-        return tot + subs + add;
+          `<tr class="in${n1 ? ' n2' : ''}"><td class="conta"><div class="dre-conta"><textarea class="dre-nome" rows="1" spellcheck="false" placeholder="Nome da conta" aria-label="Nome da conta" data-g="${x.k}" data-i="${i}" data-campo="nome">${escapeHtml(l.nome)}</textarea>${etiqueta(x.k, i, l)}</div></td>` +
+          `<td class="num"><input class="dre-in" type="text" inputmode="decimal" autocomplete="off" value="${mostrarValor(l.valor)}" placeholder="0,00" aria-label="Valor de ${escapeHtml(l.nome || 'conta sem nome')}" data-g="${x.k}" data-i="${i}" data-campo="valor"></td>` +
+          `<td class="num dre-pct" id="p_${x.k}_${i}"></td><td class="acao"><button type="button" class="dre-x" title="Remover linha" aria-label="Remover a linha ${escapeHtml(l.nome || 'sem nome')}" data-rm="${x.k}" data-i="${i}">×</button></td></tr>`).join('');
+        return tot + subs;
       }).join('');
-      document.querySelectorAll('.dre-in, .dre-nome').forEach(i => i.addEventListener('input', e => {
-        const { g, i: idx, campo } = e.target.dataset;
-        grupos[g][+idx][campo] = campo === 'valor' ? (e.target.value === '' ? null : +e.target.value) : e.target.value;
-        if (campo === 'valor') calcular();
-      }));
-      document.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { grupos[b.dataset.rm].splice(+b.dataset.i, 1); montar(); calcular(); });
-      document.querySelectorAll('[data-add]').forEach(b => b.onclick = () => {
-        grupos[b.dataset.add].push({ nome: '', valor: null }); montar(); calcular();
-        const inputs = document.querySelectorAll(`.dre-nome[data-g="${b.dataset.add}"]`); if (inputs.length) inputs[inputs.length - 1].focus();
-      });
       calcular();
     }
+
+    // o que se digita: "1.234,56", "1234" ou "R$ 1.234"; o que não é um valor fica marcado e não entra na conta
+    const corpo = $('dreBody'), valores = () => [...corpo.querySelectorAll('.dre-in')];
+    corpo.addEventListener('input', e => {
+      const { g, i, campo } = e.target.dataset;
+      if (!campo) return;
+      if (campo === 'nome') { if (/[\r\n]/.test(e.target.value)) e.target.value = e.target.value.replace(/\s*[\r\n]+\s*/g, ' '); grupos[g][+i].nome = e.target.value; return; }
+      const v = lerValor(e.target.value);
+      e.target.classList.toggle('ruim', v === undefined);
+      if (v === undefined) e.target.setAttribute('aria-invalid', 'true'); else e.target.removeAttribute('aria-invalid');
+      grupos[g][+i] = digitada(grupos[g][+i], v === undefined ? null : v);   // escrito por cima, deixa de ser do sistema
+      const f = e.target.closest('tr').querySelector('.dre-fonte'); if (f) f.remove();
+      calcular();
+    });
+    corpo.addEventListener('focusout', e => { if (e.target.classList.contains('dre-in') && !e.target.classList.contains('ruim')) e.target.value = mostrarValor(lerValor(e.target.value)); });
+    // o Enter e as setas andam pelos valores, como na planilha
+    corpo.addEventListener('keydown', e => {
+      const passo = { Enter: 1, ArrowDown: 1, ArrowUp: -1 }[e.key];
+      if (!passo || e.isComposing) return;
+      if (e.target.classList.contains('dre-nome')) { if (e.key === 'Enter') { e.preventDefault(); e.target.closest('tr').querySelector('.dre-in').focus(); } return; }
+      if (!e.target.classList.contains('dre-in')) return;
+      e.preventDefault();
+      const vs = valores(), v = vs[vs.indexOf(e.target) + passo];
+      if (v) { v.focus(); v.select(); }
+    });
+    corpo.addEventListener('click', async e => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      if (b.dataset.rm) { grupos[b.dataset.rm].splice(+b.dataset.i, 1); montar(); }
+      else if (b.dataset.add) {
+        grupos[b.dataset.add].push({ nome: '', valor: null }); montar();
+        const nomes = corpo.querySelectorAll(`.dre-nome[data-g="${b.dataset.add}"]`); if (nomes.length) nomes[nomes.length - 1].focus();
+      } else if (b.dataset.fonte) {
+        const l = grupos[b.dataset.fonte][+b.dataset.i], de = { 'Domínio': 'do Domínio', Receita: 'da Receita', Boletos: 'dos Boletos' }[l.de] || 'de ' + l.de;
+        await avisarNaTela(`${l.nome || 'Esta linha'}: ${reais(l.valor)}, ${de}. ${(l.obs || '').replace(/^./, c => c.toUpperCase())}.`);
+      }
+    });
 
     function calcular() {
       const t = totais(grupos), base = t.receita;
       GRUPOS.forEach(x => {
         const el = $('v_' + x.k); el.textContent = brl(t[x.k]); el.classList.toggle('neg', !!x.final && t[x.k] < 0);
         $('p_' + x.k).textContent = pct(t[x.k], baseDe(x, t));
-        if (x.linhas) (grupos[x.k] || []).forEach((l, i) => { const p = $(`p_${x.k}_${i}`); if (p) p.textContent = pct(+l.valor || 0, base); });
+        if (x.linhas) (grupos[x.k] || []).forEach((l, i) => { const p = $(`p_${x.k}_${i}`); if (p) p.textContent = l.valor == null ? '' : pct(+l.valor, base); });
       });
+      pintarResumo(t);
+    }
+
+    // o resumo ao lado: aparece com uma venda e uma saída, e diz que é o que está preenchido até ali
+    function pintarResumo(t) {
+      const r = resumoDaDre(t), el = $('dreResumo'), tem = !!(r && r.frase), pe = textoDoEquilibrio(r);
+      el.hidden = !tem; $('dreCorpo').classList.toggle('com-resumo', tem);
+      if (!tem) { el.innerHTML = ''; return; }
+      el.innerHTML = '<h2>Com o que está preenchido até aqui</h2><p class="dre-frase">' + escapeHtml(r.frase) + '</p>' + barrasDoResumo(r)
+        + (pe ? '<div class="dre-pe"><b>Ponto de equilíbrio' + (pe.venda ? ': ' + escapeHtml(pe.venda) : '') + '</b>' + escapeHtml(pe.texto) + (pe.comDividas ? ' ' + escapeHtml(pe.comDividas) : '') + '</div>' : '');
     }
 
     async function carregarClientes() {
-      const { data, error } = await semRejeitar(supabase.todosClientes('id, nome_principal, documento, cnae_principal, regime_tributario, cidade', q => q.in('status', ['ativo', 'em_transicao'])));
+      const [{ data, error }, cart] = await Promise.all([
+        semRejeitar(supabase.todosClientes('id, nome_principal, documento, cnae_principal, regime_tributario, cidade', q => q.in('status', ['ativo', 'em_transicao']))),
+        semRejeitar(supabase.from('carteira_info').select('cliente_id, entrada, saida').not('entrada', 'is', null).limit(1000))
+      ]);
       // a leitura que falha (20/12/2026, a regra 2f): o aviso com o "Tentar de novo", no lugar da janela de alerta
       if (error) { $('drFalha').innerHTML = avisoDaLeitura('os clientes', true); return; }
       $('drFalha').innerHTML = '';
       clientes = (data || []).sort((a, b) => a.nome_principal.localeCompare(b.nome_principal));
-      $('selCliente').innerHTML = '<option value="">— selecionar —</option>' + clientes.map(c => `<option value="${c.id}">${escapeHtml(c.nome_principal)}</option>`).join('');
+      // sem a carteira lida, a lista fica como era, em ordem alfabética
+      carteira = cart.error ? null : naCarteiraHoje(cart.data, diaDeHoje());
+      const opcao = c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.nome_principal)}</option>`, lados = separar(clientes, carteira);
+      const grupo = (nome, lista) => (lista.length ? `<optgroup label="${nome}">${lista.map(opcao).join('')}</optgroup>` : '');
+      $('selCliente').innerHTML = '<option value="">— selecionar —</option>' + (lados ? grupo('Na carteira hoje', lados.dentro) + grupo('Fora da carteira', lados.fora) : clientes.map(opcao).join(''));
+      $('selCliente').value = clientes.some(c => c.id === clienteAtual) ? clienteAtual : '';
     }
 
+    let vez = 0, salvos = [];
     async function carregarSalvos() {
-      const cid = $('selCliente').value; const el = $('salvos'); el.innerHTML = '';
-      let q = supabase.from('dre_simples').select('id, cliente_id, periodo, valores, insights, criado_em').order('criado_em', { ascending: false });
+      const cid = clienteAtual, el = $('salvos'), minha = ++vez; el.innerHTML = '';
+      let q = supabase.from('dre_simples').select('id, cliente_id, periodo, valores, insights, observacao, criado_em').order('criado_em', { ascending: false }).order('id');
       q = cid ? q.eq('cliente_id', cid) : q.limit(20);
-      const { data } = await q;
-      const nome = id => { const c = clientes.find(x => x.id === id); return c ? c.nome_principal : ''; };
-      el.innerHTML = (data || []).map(d => {
+      const { data, error } = await semRejeitar(q);
+      if (minha !== vez) return;   // trocou de cliente antes de esta leitura voltar
+      if (error) { el.innerHTML = avisoDaLeitura('as DREs salvas', true); return; }
+      salvos = data || [];
+      el.innerHTML = salvos.map(d => {
         const t = totais(normalizar(d.valores));
-        return `<button data-id="${d.id}" class="${d.id === dreId ? 'on' : ''}">${cid ? '' : escapeHtml(nome(d.cliente_id)) + ' · '}${escapeHtml(d.periodo)} · <b>${brl(t.lucro_liquido)}</b> · ${new Date(d.criado_em).toLocaleDateString('pt-BR')}</button>`;
+        return `<button type="button" data-id="${escapeHtml(d.id)}" class="${d.id === dreId ? 'on' : ''}" aria-pressed="${d.id === dreId}">${cid ? '' : escapeHtml(nomeDo(d.cliente_id)) + ' · '}${escapeHtml(d.periodo)} · <b>${brl(t.resultado)}</b> · ${new Date(d.criado_em).toLocaleDateString('pt-BR')}</button>`;
       }).join('');
-      el.querySelectorAll('button').forEach(b => b.onclick = () => abrir(b.dataset.id, data));
     }
+    $('salvos').addEventListener('click', e => { const b = e.target.closest('button[data-id]'); if (b) abrir(b.dataset.id); });
 
-    function abrir(id, lista) {
-      const d = (lista || []).find(x => x.id === id); if (!d) return;
-      if (d.cliente_id && $('selCliente').value !== d.cliente_id) $('selCliente').value = d.cliente_id;
-      dreId = d.id; $('inPeriodo').value = d.periodo || '';
-      grupos = normalizar(d.valores); montar();
+    async function abrir(id) {
+      const d = salvos.find(x => x.id === id);
+      if (!d || (d.id === dreId && !sujo())) return;
+      if (sujo() && !(await perguntar(`Os números da tela não foram salvos. Abrir a DRE de ${d.periodo || 'antes'} mesmo assim?`, { sim: 'Abrir', nao: 'Voltar', perigo: true }))) return;
+      if (d.cliente_id && clientes.some(c => c.id === d.cliente_id)) { clienteAtual = d.cliente_id; $('selCliente').value = d.cliente_id; }
+      dreId = d.id; $('inPeriodo').value = d.periodo || ''; $('inObs').value = d.observacao || '';
+      grupos = normalizar(d.valores); montar(); avisar('');
       insights = d.insights || null; renderInsights();
-      supabase.from('dre_simples').select('observacao').eq('id', id).single().then(({ data }) => { $('inObs').value = (data && data.observacao) || ''; });
-      carregarSalvos();
+      salvo = foto(); carregarSalvos();
     }
 
-    function novo() {
+    function limpar() {
       dreId = null; $('inPeriodo').value = ''; $('inObs').value = '';
-      grupos = modeloVazio(); insights = null; renderInsights(); montar(); carregarSalvos();
+      grupos = modeloVazio(); insights = null; renderInsights(); montar(); avisar(''); salvo = foto(); carregarSalvos();
+    }
+    async function novo() {
+      if (sujo() && !(await perguntar('Os números da tela não foram salvos. Começar outra DRE em branco?', { sim: 'Começar em branco', nao: 'Voltar', perigo: true }))) return;
+      limpar();
+    }
+    // os números são de uma empresa: trocar o cliente com a DRE preenchida não os leva junto sem perguntar (23/12/2026)
+    async function trocouCliente() {
+      const agora = $('selCliente').value, antes = clienteAtual;
+      if (agora === antes) return;
+      if (!antes) { clienteAtual = agora; carregarSalvos(); return; }   // os números digitados antes de escolher ficam
+      if (sujo()) {
+        const nome = nomeDo(antes), r = await escolher(`Os números da tela ${nome ? 'são de ' + nome + ' e ' : ''}não foram salvos.`,
+          [{ valor: 'branco', rotulo: 'Começar em branco', perigo: true }, { valor: 'manter', rotulo: 'Manter os números' }], { nao: 'Voltar' });
+        if (!r) { $('selCliente').value = antes; return; }
+        clienteAtual = agora; dreId = null;
+        if (r === 'manter') { salvo = ''; insights = null; renderInsights(); avisar(''); carregarSalvos(); return; }
+      }
+      clienteAtual = agora; limpar();
     }
 
     // o botão desliga antes de qualquer espera (20/12/2026): dois cliques seguidos num DRE novo gravavam dois
     let salvandoDre = false;
     async function salvar() {
       if (salvandoDre) return;
-      const cid = $('selCliente').value, periodo = $('inPeriodo').value.trim();
+      const cid = $('selCliente').value, periodo = $('inPeriodo').value.trim(), ruim = corpo.querySelector('.dre-in.ruim');
       if (!cid) { alert('Selecione o cliente.'); $('selCliente').focus(); return; }
-      if (!periodo) { alert('Informe o período (ex.: Agosto/2026).'); $('inPeriodo').focus(); return; }
+      if (!periodo) { alert('Informe o período (ex.: Agosto de 2026).'); $('inPeriodo').focus(); return; }
+      if (ruim) { alert('Há um valor que não consegui ler: escreva só o número, como 1.234,56.'); ruim.focus(); return; }
       salvandoDre = true; $('btnSalvar').disabled = true;
       try {
-        const user = await getCurrentUser();
+        const user = await getCurrentUser(), gravada = foto();
         const reg = { cliente_id: cid, periodo, valores: { versao: VERSAO, grupos }, insights: insights || null, observacao: $('inObs').value.trim() || null, atualizado_em: new Date().toISOString() };
         const r = dreId
           ? await supabase.from('dre_simples').update(reg).eq('id', dreId).select('id').single()
           : await supabase.from('dre_simples').insert({ ...reg, criado_por: user ? user.email : null }).select('id').single();
-        if (r.error) { alert('Não consegui salvar o DRE: ' + erroEmPortugues(r.error) + '. O que você preencheu ficou na tela: tente de novo.'); return; }
-        dreId = r.data.id; carregarSalvos();
+        if (r.error) { alert('Não consegui salvar a DRE: ' + erroEmPortugues(r.error) + '. O que você preencheu ficou na tela: tente de novo.'); return; }
+        dreId = r.data.id; salvo = gravada; carregarSalvos();
+        avisar('DRE salva.');
       } finally { salvandoDre = false; $('btnSalvar').disabled = false; }
     }
+
+    // ---------- Puxar do sistema (23/12/2026) ----------
+    // as vendas, as compras, a folha, os impostos, os parcelamentos e o honorário que o sistema já tem: a janela mostra
+    // cada linha com a fonte, a pessoa confere, e a DRE recebe as marcadas. Só lê; o Desfazer volta a DRE de antes
+    const ov = $('ovPuxar');
+    let sis = null, antesDePuxar = null, veioDoFoco = null;
+    function avisar(html) { const el = $('drePuxou'); el.hidden = !html; el.innerHTML = html || ''; }
+    const fecharPuxar = () => { ov.classList.remove('is-open'); sis = null; if (veioDoFoco) veioDoFoco.focus(); };
+    async function abrirPuxar() {
+      const cli = clientes.find(c => c.id === $('selCliente').value);
+      if (!cli) { alert('Selecione o cliente.'); $('selCliente').focus(); return; }
+      veioDoFoco = $('btnPuxar');
+      ov.classList.add('is-open'); $('dpsQuem').innerHTML = '<b>' + escapeHtml(cli.nome_principal) + '</b>' + (cli.regime_tributario ? ' · ' + escapeHtml(cli.regime_tributario) : '');
+      $('dpsFechar').focus();
+      await lerDoSistema(cli);
+    }
+    async function lerDoSistema(cli) {
+      const minha = sis = { cli, dados: null };
+      $('dpsEscolhas').hidden = true; $('dpsPor').disabled = true; $('dpsCorpo').innerHTML = '<div class="dre-carregando">Lendo os números da empresa…</div>';
+      const raiz = d => (String(d || '').length === 14 ? String(d).slice(0, 8) : '');
+      const [dados, irmas] = await Promise.all([lerSistema(supabase, cli.id),
+        raiz(cli.documento) ? semRejeitar(supabase.from('clientes').select('id, documento').like('documento', raiz(cli.documento) + '%')) : { data: [] }]);
+      if (sis !== minha) return;   // fechou, ou abriu com outro cliente
+      if (dados.falhas.includes('dominio')) { $('dpsCorpo').innerHTML = avisoDaLeitura('os números da empresa', true); return; }
+      Object.assign(sis, { dados, irmas: (irmas.data || []).filter(c => c.id !== cli.id && raiz(c.documento) === raiz(cli.documento)).length, porMes: mesesDoDominio(dados.mensal), media: true });
+      const { varios, meses } = periodosDaDre(diaDeHoje(), sis.porMes), p = periodoInicial(diaDeHoje(), sis.porMes);
+      sis.periodos = [...varios, ...meses];
+      const op = x => `<option value="${escapeHtml(x.id)}">${escapeHtml(x.rotulo)}</option>`;
+      $('dpsPeriodo').innerHTML = (varios.length ? '<optgroup label="Vários meses">' + varios.map(op).join('') + '</optgroup>' : '') + '<optgroup label="Um mês">' + meses.map(op).join('') + '</optgroup>';
+      if (p) $('dpsPeriodo').value = p.id;
+      $('dpsEscolhas').hidden = false;
+      pintarPuxada();
+    }
+    function pintarPuxada() {
+      const p = sis.periodos.find(x => x.id === $('dpsPeriodo').value) || sis.periodos[0];
+      if (!p) { $('dpsCorpo').innerHTML = '<p class="dps-quem">O sistema ainda não tem um mês fechado desta empresa.</p>'; $('dpsPor').disabled = true; return; }
+      const umSo = p.de === p.ate;
+      $('dpsModo').hidden = umSo;
+      $('dpsModo').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.media === '1') === sis.media)));
+      const r = sis.r = numerosDoSistema({ regime: sis.cli.regime_tributario, dados: sis.dados, de: p.de, ate: p.ate, media: sis.media && !umSo, irmas: sis.irmas });
+      sis.saem = deOutraPuxada(grupos, r.linhas);
+      const avisos = [...r.avisos, ...r.perguntas, ...(sis.saem.length ? ['Da puxada de antes, ' + (sis.saem.length === 1 ? 'sai' : 'saem') + ' da DRE: ' + sis.saem.map(x => x.nome + ' (' + reais(x.valor) + ')').join(', ') + '.'] : [])];
+      const relerTudo = sis.dados.falhas.length ? '<button type="button" class="dre-link" id="dpsReler">Ler de novo</button>' : '';
+      $('dpsCorpo').innerHTML = (avisos.length ? '<ul class="dps-avisos">' + avisos.map(a => '<li>' + escapeHtml(a) + '</li>').join('') + '</ul>' + relerTudo : '')
+        + (r.linhas.length ? '<div class="dps-lista">' + r.linhas.map((l, i) => {
+          const e = comoEsta(grupos, l), outro = e && e.digitado && Math.abs(e.valor - l.valor) >= 0.005;
+          return `<label class="dps-l"><input type="checkbox" data-l="${i}"${vemMarcada(grupos, l) ? ' checked' : ''}><b>${escapeHtml(l.nome)}</b><b class="dps-v">${reais(l.valor)}</b><small>${escapeHtml(l.de)}: ${escapeHtml(l.obs)}</small>${outro ? `<small class="dps-hoje">Na DRE hoje: ${reais(e.valor)}, digitado. Marque pra trocar.</small>` : ''}</label>`;
+        }).join('') + '</div>' : '<p class="dps-quem">Nada desse período no sistema: preencha com o cliente.</p>');
+      marcadas();
+    }
+    const escolhidas = () => [...$('dpsCorpo').querySelectorAll('[data-l]:checked')].map(c => sis.r.linhas[+c.dataset.l]);
+    function marcadas() { const n = escolhidas().length; $('dpsPor').disabled = !n; $('dpsPor').textContent = n ? 'Pôr na DRE (' + n + ')' : 'Pôr na DRE'; }
+    function porNaTela() {
+      const ls = escolhidas(), r = sis.r;
+      if (!ls.length) return;
+      antesDePuxar = { grupos, periodo: $('inPeriodo').value };
+      const tinhaPeriodo = $('inPeriodo').value.trim(), doSistema = linhasDoSistema(grupos).length > 0;
+      grupos = porNaDre(grupos, ls, r.linhas).grupos;
+      // o período digitado fica quando a DRE já tinha números digitados; em branco, ou de outra puxada, vale o de agora
+      if (!tinhaPeriodo || doSistema || !Object.values(antesDePuxar.grupos).some(x => x.some(l => l.valor != null))) $('inPeriodo').value = r.periodo;
+      montar(); fecharPuxar();
+      const faltou = GRUPOS.filter(x => x.linhas).flatMap(x => grupos[x.k]).filter(l => l.valor == null && (l.nome || '').trim()).length;
+      avisar('<span>' + ls.length + (ls.length === 1 ? ' linha do sistema' : ' linhas do sistema') + ', de ' + escapeHtml(r.periodo.replace(/^./, c => c.toLowerCase())) + '.' + (faltou ? ' O que está em branco é da conversa.' : '') + '</span><button type="button" class="dre-link" id="dreDesfazer">Desfazer</button>');
+    }
+    $('drePuxou').addEventListener('click', e => {
+      if (e.target.id !== 'dreDesfazer' || !antesDePuxar) return;
+      grupos = antesDePuxar.grupos; $('inPeriodo').value = antesDePuxar.periodo; antesDePuxar = null; montar(); avisar('<span>A DRE voltou a como estava.</span>');
+    });
+    $('btnPuxar').onclick = abrirPuxar;
+    $('dpsFechar').onclick = $('dpsCancelar').onclick = fecharPuxar;
+    ov.addEventListener('mousedown', e => { if (e.target === ov) fecharPuxar(); });
+    $('dpsPeriodo').onchange = () => { if (sis && sis.dados) pintarPuxada(); };
+    $('dpsModo').onclick = e => { const b = e.target.closest('button'); if (!b || !sis || !sis.dados) return; sis.media = b.dataset.media === '1'; pintarPuxada(); };
+    $('dpsCorpo').addEventListener('change', marcadas);
+    $('dpsCorpo').addEventListener('click', e => { if (e.target.id === 'dpsReler' && sis) lerDoSistema(sis.cli); });
+    ouvirTentar($('dpsCorpo'), () => (sis ? lerDoSistema(sis.cli) : null));
+    $('dpsPor').onclick = porNaTela;
 
     function renderInsights() {
       const painel = $('insPainel'), corpo = $('insCorpo');
@@ -315,76 +567,44 @@
       const { data, error } = await supabase.functions.invoke('dre-insights', { body: {
         cliente: { nome: cli.nome_principal, atividade: cli.cnae_principal || null, regime: cli.regime_tributario || null, cidade: cli.cidade || null },
         periodo: $('inPeriodo').value.trim() || null,
-        dre: { grupos, totais: t },
-        observacao: $('inObs').value.trim() || null
+        dre: { grupos: Object.fromEntries(Object.entries(grupos).map(([k, ls]) => [k, ls.map(l => ({ nome: l.nome, valor: l.valor }))])), totais: t },
+        observacao: [$('inObs').value.trim(), ...notasDoRelatorio(grupos)].filter(Boolean).join('\n') || null
       } });
       $('btnInsights').disabled = false; $('btnInsRegerar').disabled = false;
       if (error || !data || !data.data) { $('insCorpo').innerHTML = '<div class="dre-carregando">Não foi possível gerar a leitura agora' + (error ? ': ' + escapeHtml(await erroDaFuncao(error, data)) : '') + '.</div>'; return; }
       insights = { ...data.data, gerado_em: data.gerado_em || new Date().toISOString() };
       renderInsights();
-      if (dreId) await supabase.from('dre_simples').update({ insights, atualizado_em: new Date().toISOString() }).eq('id', dreId);
+      if (dreId) { await supabase.from('dre_simples').update({ insights, atualizado_em: new Date().toISOString() }).eq('id', dreId); const d = salvos.find(x => x.id === dreId); if (d) d.insights = insights; }
     }
 
     function relatorio() {
       const cid = $('selCliente').value; const cli = clientes.find(c => c.id === cid);
       if (!cli) { alert('Selecione o cliente.'); $('selCliente').focus(); return; }
-      const t = totais(grupos), base = t.receita;
-      const logoUrl = new URL('assets/logo-mr.png', location.href).href;
-      const hoje = new Date().toLocaleDateString('pt-BR');
-      const linhas = GRUPOS.map(x => {
-        const n1 = x.nivel === 1;
-        let h = `<tr class="tot${x.final ? ' final' : ''}${n1 ? ' n1' : ''}"><td>${escapeHtml(x.t)}</td><td class="num${x.final && t[x.k] < 0 ? ' neg' : ''}">${brl(t[x.k])}</td><td class="num pct">${pct(t[x.k], baseDe(x, t))}</td></tr>`;
-        if (!x.linhas) return h;
-        const subs = (grupos[x.k] || []).filter(l => (l.nome || '').trim() || l.valor);
-        // grupo com uma única linha de mesmo nome do título: imprime só o total
-        if (subs.length === 1 && subs[0].nome.trim().toUpperCase() === x.t.replace(/^\([-=]\)\s*/, '').trim().toUpperCase()) return h;
-        return h + subs.map(l => `<tr class="in${n1 ? ' n2' : ''}"><td>${escapeHtml(l.nome || '—')}</td><td class="num">${brl(+l.valor || 0)}</td><td class="num pct">${pct(+l.valor || 0, base)}</td></tr>`).join('');
-      }).join('');
-      const obs = $('inObs').value.trim();
-      const html = '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>DRE — ' + escapeHtml(cli.nome_principal) + '</title><style>'
-        + 'body{font-family:"Segoe UI",Arial,sans-serif;color:#23272E;margin:0;padding:28px;background:#fff;font-size:13px;line-height:1.5;}'
-        + '.folha{max-width:760px;margin:0 auto;}'
-        + '.cab{display:flex;align-items:center;gap:14px;} .cab img{width:52px;height:52px;object-fit:contain;}'
-        + '.esc{display:flex;flex-direction:column;line-height:1.35;} .esc strong{font-size:15px;color:#3A5878;} .esc span{font-size:11px;color:#66707E;}'
-        + 'hr.reg{border:none;border-top:2px solid #5B82A6;margin:14px 0 20px;}'
-        + 'h1{font-size:19px;color:#3A5878;margin:0 0 2px;} .sub{color:#66707E;font-size:12.5px;margin:0 0 16px;}'
-        + '.dados{margin:0 0 18px;font-size:13px;} .dados b{color:#3A5878;}'
-        + 'table{width:100%;border-collapse:collapse;margin:0 0 6px;} th{background:#3A5878;color:#fff;text-align:left;padding:7px 9px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;} th.num{text-align:right;}'
-        + 'td{padding:6px 9px;border-bottom:1px solid #E1E6EC;} .num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;} .pct{color:#66707E;width:80px;}'
-        + 'tr.in td:first-child{padding-left:26px;} tr.in.n2 td:first-child{padding-left:44px;} tr.tot.n1 td{background:#F8FAFC;font-weight:600;color:#3A5878;} tr.tot.n1 td:first-child{padding-left:26px;}'
-        + 'tr.tot td{font-weight:700;background:#F3F6F9;} tr.tot.final td{background:#E4ECF4;color:#3A5878;font-size:14px;} td.neg{color:#A65B5B;}'
-        + '.obs{background:#F7F8FA;border-left:4px solid #5B82A6;border-radius:6px;padding:11px 14px;margin:18px 0 0;font-size:12.5px;white-space:pre-wrap;}'
-        + '.rodape{margin-top:26px;padding-top:10px;border-top:1px solid #E1E6EC;font-size:10.5px;color:#8A93A6;}'
-        + '.toolbar-print{position:fixed;top:10px;right:10px;} .toolbar-print button{padding:8px 14px;cursor:pointer;}'
-        + '@page{margin:1.4cm;} @media print{ body{padding:0;} .toolbar-print{display:none;} }'
-        + '</style></head><body>'
-        + '<div class="toolbar-print"><button onclick="window.print()">Imprimir / Salvar PDF</button></div>'
-        + '<div class="folha">'
-        + '<header class="cab"><img src="' + logoUrl + '" alt="Macedo & Reis"><div class="esc"><strong>Macedo &amp; Reis Contabilidade</strong><span>CRC/RS 006418/O</span><span>Três Coroas – RS</span></div></header>'
-        + '<hr class="reg">'
-        + '<h1>Demonstração do Resultado — Simplificada</h1>'
-        + '<p class="sub">Período: ' + escapeHtml($('inPeriodo').value.trim() || '—') + '</p>'
-        + '<div class="dados"><b>' + escapeHtml(cli.nome_principal) + '</b>' + (cli.documento ? ' · CNPJ ' + escapeHtml(fmtCnpj(cli.documento)) : '') + '</div>'
-        + '<table><thead><tr><th>Conta</th><th class="num" style="width:130px">Valor</th><th class="num" style="width:80px">% da receita</th></tr></thead><tbody>' + linhas + '</tbody></table>'
-        + (obs ? '<div class="obs">' + escapeHtml(obs) + '</div>' : '')
-        + (insights && insights.base_suficiente !== false && $('insNoRelatorio').checked
-            ? '<h2 style="font-size:14px;color:#3A5878;margin:22px 0 8px">Leitura dos números</h2><p style="margin:0 0 10px">' + escapeHtml(insights.resumo || '') + '</p><ul style="margin:0;padding-left:18px">'
-              + (insights.insights || []).map(i => '<li style="margin-bottom:5px"><b>' + escapeHtml(i.titulo || '') + '.</b> ' + escapeHtml(i.texto || '') + '</li>').join('') + '</ul>'
-            : '')
-        + '<div class="rodape">Demonstrativo gerencial simplificado, elaborado em reunião com o cliente a partir de valores por ele informados — não substitui as demonstrações contábeis oficiais. Emitido em ' + hoje + ' · Macedo &amp; Reis Contabilidade · CRC/RS 006418/O</div>'
-        + '</div></body></html>';
-      const w = window.open('', '_blank'); w.document.write(html); w.document.close();
+      // a linha em branco não sai; a que tem zero escrito, sim
+      const html = relatorioDaDre({ modelo: GRUPOS, grupos, totais: totais(grupos), cliente: cli.nome_principal, documento: cli.documento ? fmtCnpj(cli.documento) : '', periodo: $('inPeriodo').value.trim(),
+        observacao: $('inObs').value.trim(), insights: insights && $('insNoRelatorio').checked ? insights : null, notas: notasDoRelatorio(grupos),
+        logoUrl: new URL('assets/logo-mr.png', location.href).href, hoje: new Date().toLocaleDateString('pt-BR') });
+      const w = window.open('', '_blank');
+      if (!w) { alert('O navegador não deixou abrir a janela do relatório: libere os pop-ups deste site e tente de novo.'); return; }
+      w.document.write(html); w.document.close();
     }
 
-    $('selCliente').onchange = () => { dreId = null; carregarSalvos(); };
+    $('selCliente').onchange = trocouCliente;
     $('btnNovo').onclick = novo;
     $('btnSalvar').onclick = salvar;
     $('btnRelatorio').onclick = relatorio;
     $('btnInsights').onclick = gerarInsights;
     $('btnInsRegerar').onclick = gerarInsights;
 
-    ouvirTentar($('drFalha'), () => carregarClientes().then(carregarSalvos));
-    montar(); carregarClientes().then(carregarSalvos);
+    // ?cliente=<id>: abre já na empresa (o "Abrir em" da ficha, a busca geral e a tarefa da agenda, 23/12/2026)
+    const pedido = new URLSearchParams(location.search).get('cliente');
+    async function comecar() {
+      await carregarClientes();
+      if (!clienteAtual && pedido && clientes.some(c => c.id === pedido)) { clienteAtual = pedido; $('selCliente').value = pedido; }
+      await carregarSalvos();
+    }
+    ouvirTentar($('drFalha'), comecar); ouvirTentar($('salvos'), carregarSalvos);
+    montar(); salvo = foto(); comecar();
   </script>
 </body>
 </html>

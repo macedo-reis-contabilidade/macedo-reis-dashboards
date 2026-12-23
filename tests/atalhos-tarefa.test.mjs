@@ -300,7 +300,7 @@ console.log('As telas que abrem numa empresa (a busca geral):');
     'societario-alvaras.html': 'alvará', 'societario-certificados.html': 'certificado', 'integracao-dominio.html': 'Domínio', 'integracao-receita.html': 'procuração',
     'contabil-controle.html': 'contabilidade', 'fiscal-nfse-tomadas.html': 'NFS-e tomadas', 'fiscal-nfse-prestadas.html': 'NFS-e prestadas',
     'fiscal-comparativo.html': 'comparativo', 'dp-folha.html': 'frios', 'dp-decimo-terceiro.html': '13º salário', 'dp-ferias.html': 'férias', 'dp-jornada.html': 'escala',
-    'fiscal-regularizacao.html': 'regularização' };
+    'fiscal-regularizacao.html': 'regularização', 'contabil-dre.html': 'DRE do cliente' };
   chk('as mesmas telas', Object.keys(pelosTitulos).sort().join() === Object.keys(TELAS_NA_EMPRESA).sort().join(), Object.keys(TELAS_NA_EMPRESA));
   for (const [href, tit] of Object.entries(pelosTitulos)) {
     const a = atalhosDaTarefa(tarefa({ titulo: tit, setor: 'comercial' })).find(x => x.caminho.split('?')[0] === href);
@@ -311,7 +311,7 @@ console.log('As telas que abrem numa empresa (a busca geral):');
   chk('a tela que não abre numa empresa e o id que não é um id: nada', telaNaEmpresa('fator-r.html', EMP) === null && telaNaEmpresa('financeiro-boletos.html', 'x') === null && telaNaEmpresa('financeiro-boletos.html', null) === null);
   // o "Abrir em" da ficha: todas as telas, uma vez cada, por setor, com o nome e o endereço já na empresa
   const g = telasDaEmpresa(EMP), todas = g.flatMap(x => x.telas);
-  chk('o "Abrir em": as 16 telas, uma vez cada', todas.length === Object.keys(TELAS_NA_EMPRESA).length && new Set(todas.map(t => t.href.split('?')[0])).size === todas.length
+  chk('o "Abrir em": as 17 telas, uma vez cada', todas.length === Object.keys(TELAS_NA_EMPRESA).length && new Set(todas.map(t => t.href.split('?')[0])).size === todas.length
     && Object.keys(TELAS_NA_EMPRESA).every(h => todas.some(t => t.href === telaNaEmpresa(h, EMP))), todas.map(t => t.href));
   chk('o "Abrir em": por setor, com o nome do card (a Obrigações diz de quê)', g.map(x => x.grupo).join('|') === 'Comercial e financeiro|Fiscal|Integrações|Contábil|Departamento pessoal|Societário'
     && todas.every(t => t.nome && !t.nome.endsWith('.html')) && todas.some(t => t.nome === 'Obrigações fiscais') && todas.some(t => t.nome === 'Carteira de clientes'), g);

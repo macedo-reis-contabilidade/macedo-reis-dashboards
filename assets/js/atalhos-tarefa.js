@@ -59,7 +59,7 @@ export const TELAS_NA_EMPRESA = {
   'integracao-receita.html': 'empresa', 'contabil-controle.html': 'empresa', 'fiscal-nfse-tomadas.html': 'empresa',
   'fiscal-nfse-prestadas.html': 'empresa', 'fiscal-comparativo.html': 'cliente', 'dp-folha.html': 'cliente',
   'dp-decimo-terceiro.html': 'empresa', 'dp-ferias.html': 'empresa', 'dp-jornada.html': 'empresa',
-  'fiscal-regularizacao.html': 'cliente',
+  'fiscal-regularizacao.html': 'cliente', 'contabil-dre.html': 'cliente',
 };
 // o endereço de uma dessas telas já na empresa (null pra tela que não abre numa empresa, ou sem o id)
 export function telaNaEmpresa(href, id){
@@ -83,7 +83,7 @@ const GRUPOS_DA_EMPRESA = [
   ['Comercial e financeiro', ['comercial-carteira.html', 'financeiro-boletos.html']],
   ['Fiscal', ['fiscal-obrigacoes.html', 'fiscal-nfse-tomadas.html', 'fiscal-nfse-prestadas.html', 'fiscal-regularizacao.html', 'fiscal-comparativo.html']],
   ['Integrações', ['integracao-receita.html', 'integracao-dominio.html']],
-  ['Contábil', ['contabil-controle.html']],
+  ['Contábil', ['contabil-controle.html', 'contabil-dre.html']],
   ['Departamento pessoal', ['dp-folha.html', 'dp-decimo-terceiro.html', 'dp-ferias.html', 'dp-jornada.html']],
   ['Societário', ['societario-alvaras.html', 'societario-certificados.html']],
 ];
@@ -136,6 +136,9 @@ const REGRAS = [
     titulo: n => (n ? 'As pendências de ' + n + ' nas Regularizações' : 'Abrir as Regularizações') },
   { chave: 'contabil', forte: true, re: /\bcontabilidades?\b/, caminho: (t, c) => 'contabil-controle.html' + consulta({ empresa: c }),
     titulo: n => 'Abrir ' + (n ? n + ' no ' : 'o ') + 'Controle das contabilidades' },
+  // a DRE que se monta com o cliente (23/12/2026); a "DRE" sozinha é a da contabilidade, na regra de baixo
+  { chave: 'dre', forte: true, re: /\bdre\b.*\bclientes?\b|\bdre (simplificad[ao]|gerencial)\b/, caminho: (t, c) => 'contabil-dre.html' + consulta({ cliente: c }),
+    titulo: n => 'Abrir a DRE do cliente' + (n ? ' com ' + n : '') },
   // (o "extrato mensal da folha" é do DP, não da contabilidade)
   { chave: 'contabil', re: /\bbalanc(o|ete)s?\b|\bdre\b|\brazao\b(?!\s+social)|\bextratos?\b(?!.*\bfolha\b)|apuracao final|\bconciliac/,
     caminho: (t, c) => 'contabil-controle.html' + consulta({ empresa: c }),
