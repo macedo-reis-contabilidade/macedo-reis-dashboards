@@ -1,7 +1,7 @@
 // ============================================================
 // MACEDO & REIS — a contabilidade em dia pela ponte (07/12/2026)
 // Os meses abertos de cada empresa do Controle das contabilidades, pelo código do Domínio, pra ponte do PC montar os
-// arquivos de importação no jeito da Tele Ceva (o teste do fechamento, docs/FILA-CODE-2026-11-24-TESTE-FINAL.md).
+// arquivos de importação no jeito do teste do fechamento (docs/FILA-CODE-2026-11-24-TESTE-FINAL.md).
 // Vai só o código do Domínio, o grupo e os meses: nada de nome, documento ou valor.
 // O grupo é o jeito de fazer, pelo banco na contabilidade (dominio_andamento), a mesma regra do raio-x de 07/12/2026:
 //   1 só caixa (nunca teve banco, ou o banco parou mais de 3 meses antes do primeiro mês aberto)

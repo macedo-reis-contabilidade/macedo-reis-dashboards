@@ -82,7 +82,7 @@
 //                                                              carteira, pelo código do Domínio, com o grupo (o banco na
 //                                                              contabilidade) e os meses abertos até `ate` (sem ele, dois
 //                                                              meses atrás): o PC monta os arquivos de importação no jeito
-//                                                              da Tele Ceva (07/12/2026, contabil.js); só lê
+//                                                              do teste do fechamento (07/12/2026, contabil.js); só lê
 //   { versao: 1, tipo: 'contabil', pedir: 'honorarios', ate? }
 //                                                            → as mesmas empresas, com o que cada uma pagou ao escritório
 //                                                              pelo Conta Azul (as parcelas e os pagamentos, sem nome,

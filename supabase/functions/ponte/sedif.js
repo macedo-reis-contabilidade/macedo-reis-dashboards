@@ -1,7 +1,7 @@
 // ============================================================
 // MACEDO & REIS — Edge Function ponte: as notas de entrada das empresas da SEDIF/DeSTDA, da Domínio (26/11/2026)
 // O pedido da Thalia: a Conferência SEDIF/DeSTDA (fiscal-destda.html) precisava dos XMLs de entrada do mês, que ela
-// exportava da Domínio e soltava na tela (a do Cleiton, 1.222 notas num mês). A ponte do PC passa a ler da Domínio as
+// exportava da Domínio e soltava na tela (uma só com 1.222 notas num mês). A ponte do PC passa a ler da Domínio as
 // NF-e de compra dessas empresas (pela data de entrada, a do livro) e o XML que a Domínio guarda, lê cada nota como o
 // importador dos XMLs lê (assets/js/importar-xml.js; ponte/nfe.py: a nota e os itens, com a base, a alíquota e o valor do
 // ICMS e a base e o valor da ST) e manda, empresa por empresa. O XML não sai do PC. A função confere e o banco grava como
