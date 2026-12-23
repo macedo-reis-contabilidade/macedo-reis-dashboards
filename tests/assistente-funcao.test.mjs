@@ -9,7 +9,8 @@ import { execFileSync } from 'node:child_process';
 import { posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TABELAS, OPS, DEFINICOES, filtroUrl, montarConsulta, criarFerramentas, descreverEtapa, normalizarBusca, textoDoDominio, mesAntes, textoDaContabilidade } from '../supabase/functions/assistente/ferramentas.js';
-import { montarSistema, preambulo, dicionario, INSTRUCOES, marcaOutroDia } from '../supabase/functions/assistente/prompt.js';
+import { montarSistema, preambulo, dicionario, INSTRUCOES, ESCALA_TXT, marcaOutroDia } from '../supabase/functions/assistente/prompt.js';
+import { PERGUNTAS as PERGUNTAS_DA_ESCALA, PERGUNTAS_MTE } from '../assets/js/jornada-perguntas.js';
 import { criarServidor, limparContexto, limparPagina, limparHistorico, diaBR, LIMITE_DIA, LIMITES_DE_SAIDA } from '../supabase/functions/assistente/servidor.js';
 import { responder, erroDoChat, LIMITE_SAIDA } from '../supabase/functions/reforma-chat/agente.js';
 import { criarDrive, filtrarArquivos, palavrasDe, pastaDaUrl } from '../supabase/functions/assistente/drive.js';
@@ -51,6 +52,11 @@ chk('o prompt: remarcar, passar e mudar a prioridade com propor_alterar_tarefas;
   && !/ficha da empresa, prazos,/.test(INSTRUCOES) && /adiar rotina é na Agenda/.test(INSTRUCOES));
 chk('o prompt: a pergunta antiga de outro dia vem com a data, e o "amanhã" dela não é erro',
   /a pergunta antiga de outro dia vem com a data e a hora em que foi feita/.test(INSTRUCOES) && /não é erro e não precisa de desculpa/.test(INSTRUCOES));
+// o fim da escala 6x1 (23/12/2026): as respostas do Ministério do Trabalho, a mesma lista da tela
+chk('o prompt: a escala 6x1 se responde pela seção dela, com o número da pergunta do Ministério, e o que não está lá vem dito',
+  /responda pela seção O FIM DA ESCALA 6x1, só com o que está nela, e diga de onde veio/.test(INSTRUCOES) && montarSistema()[0].text.includes(ESCALA_TXT) && ESCALA_TXT.startsWith('# O FIM DA ESCALA 6x1')
+  && ESCALA_TXT.includes(PERGUNTAS_MTE.fonte) && ESCALA_TXT.split('\n').filter(l => l.startsWith('- ')).length === PERGUNTAS_DA_ESCALA.length && ESCALA_TXT.length < 9000);
+chk('e o que é orientação do escritório não sai como resposta do Ministério', PERGUNTAS_DA_ESCALA.filter(x => x.nosso).every(x => ESCALA_TXT.includes('Orientação do escritório, não do Ministério: ' + x.nosso)));
 
 console.log('Montagem das consultas:');
 chk('coluna fora da lista: erro com as colunas que existem', /não é lida em clientes/.test(erroDe(() => filtroUrl('clientes', { coluna: 'credenciais', op: '=', valor: 'x' }))));
