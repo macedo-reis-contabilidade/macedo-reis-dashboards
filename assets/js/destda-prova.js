@@ -24,8 +24,10 @@ export const MESES = 2;
 /** Por quanto tempo a conta de um mês serve sem ler de novo: a Agenda relê as tarefas a cada mudança. */
 export const VALE_POR = 3 * 60 * 1000;
 
-/** A tarefa da SEDIF/DeSTDA: a de uma obrigação, com esse nome. */
-export const ehDaDestda = t => !!(t && t.obrigacao_id && /\bDESTDA\b/i.test(semAcento(t.titulo)));
+/** A tarefa da SEDIF/DeSTDA, a de uma obrigação, com esse nome; e a da guia do mesmo mês, a "ICMS - ANTECIPAÇÃO/SUBSTITUIÇÃO TRIBUTÁRIA" do
+ *  Simples, que vence no segundo mês seguinte: o que ela recolhe é o que a conferência diz. */
+export const ehDaGuia = t => !!(t && t.obrigacao_id && /^ICMS\b.*\b(ANTECIPACAO|SUBSTITUICAO TRIBUTARIA)\b/i.test(semAcento(t.titulo)));
+export const ehDaDestda = t => !!(t && t.obrigacao_id && /\bDESTDA\b/i.test(semAcento(t.titulo))) || ehDaGuia(t);
 
 /** As tarefas que pedem a conta, uma vez cada: abertas, com a empresa e a competência de um mês que já acabou. */
 export function tarefasDaDestda(tarefas, hoje) {
@@ -73,10 +75,10 @@ export function textoDaProva(p) {
 }
 
 const deOnde = p => 'É a conta da Conferência SEDIF/DeSTDA, pelas notas de entrada que estão no sistema'
-  + (p.visto ? ' e pela lista da Domínio de ' + diaBr(p.visto, { ano: true }) : '') + ': confira nela antes de declarar.';
+  + (p.visto ? ' e pela lista da Domínio de ' + diaBr(p.visto, { ano: true }) : '') + ': confira nela antes de ' + (p.guia ? 'emitir a guia.' : 'declarar.');
 /** A nota do editor: de onde vem a conta e, desde a apuração de 11/2026, a que vale no lugar da DeSTDA (Decreto 59.045/2026; IN RE 91/2026). */
 export const PRIMEIRA_ASN = '2026-11';
-export const notaDaProva = p => deOnde(p) + (p.mes >= PRIMEIRA_ASN
+export const notaDaProva = p => deOnde(p) + (p.mes >= PRIMEIRA_ASN && !p.guia
   ? ' Desde a de 11/2026, a apuração assistida do Simples (ASN), no e-CAC da Receita Estadual, transmitida até o dia 28, vale no lugar da DeSTDA do mês.' : '');
 export const tituloDaProva = p => textoDaProva(p) + ' ' + deOnde(p);
 
@@ -123,7 +125,7 @@ export async function carregarProvasDestda(supabase, tarefas, { hoje, agora = Da
     const alvo = tarefasDaDestda(tarefas, hoje), meses = [...new Set(alvo.map(mesDe))].sort().slice(-MESES);
     await Promise.all(meses.map(async mes => {
       const ts = alvo.filter(t => mesDe(t) === mes), provas = await provasDoMes(supabase, mes, [...new Set(ts.map(t => t.cliente_id))], agora);
-      ts.forEach(t => { const p = provas.get(t.cliente_id); if (p) mapa.set(String(t.id), p); });
+      ts.forEach(t => { const p = provas.get(t.cliente_id); if (p) mapa.set(String(t.id), ehDaGuia(t) ? { ...p, guia: true } : p); });
     }));
     return mapa;
   } catch (e) {

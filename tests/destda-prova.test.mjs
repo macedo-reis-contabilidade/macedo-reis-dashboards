@@ -1,7 +1,7 @@
 // A conferência da SEDIF/DeSTDA, na tarefa da Agenda (assets/js/destda-prova.js, 23/12/2026): quais tarefas pedem a conta, o que cada
 // uma diz, o resumo do grupo e a leitura (a mesma da tela, destda-leitura.js), com um Supabase de mentira. Empresas e notas inventadas.
 //   node tests/destda-prova.test.mjs
-import { carregarProvasDestda, ehDaDestda, esquecer, linksDaProva, notaDaProva, provaDaLinha, resumoDoGrupo, tarefasDaDestda, temFalta, textoDaProva, textoDoChip, tituloDaProva, VALE_POR } from '../assets/js/destda-prova.js';
+import { carregarProvasDestda, ehDaDestda, ehDaGuia, esquecer, linksDaProva, notaDaProva, provaDaLinha, resumoDoGrupo, tarefasDaDestda, temFalta, textoDaProva, textoDoChip, tituloDaProva, VALE_POR } from '../assets/js/destda-prova.js';
 import { lerMes, linhasDaConferencia } from '../assets/js/destda-leitura.js';
 
 let falhas = 0;
@@ -12,6 +12,9 @@ const HOJE = '2026-12-23', OBR = 'SEDIF/DESTDA - SIMPLES NACIONAL';
 console.log('Quais tarefas pedem a conta');
 const T = (id, extra = {}) => ({ id, titulo: OBR, obrigacao_id: 'o1', cliente_id: 'c' + id, competencia_fiscal: '11/2026', status: 'pendente', ...extra });
 chk('a da obrigação da SEDIF/DeSTDA; a avulsa com o nome e as outras, não', ehDaDestda(T(1)) && !ehDaDestda(T(1, { obrigacao_id: null })) && !ehDaDestda(T(1, { titulo: 'DEISS - TRES COROAS' })) && !ehDaDestda(null));
+const GUIA = 'ICMS - ANTECIPAÇÃO/SUBSTITUIÇÃO TRIBUTÁRIA - SIMPLES NAC.';
+chk('a da guia da antecipação do Simples também; o débito próprio do Presumido e a do parcelamento, não', ehDaDestda(T(1, { titulo: GUIA })) && ehDaGuia(T(1, { titulo: GUIA })) && !ehDaGuia(T(1))
+  && !ehDaDestda(T(1, { titulo: 'ICMS DÉBITO PRÓPRIO - LUCRO PRESUMIDO' })) && !ehDaDestda(T(1, { titulo: 'EMISSÃO DA GUIA DE PARCELAMENTO - ICMS' })) && !ehDaDestda(T(1, { titulo: GUIA, obrigacao_id: null })));
 chk('abertas, com a empresa e a competência de um mês que já acabou, uma vez cada',
   igual(tarefasDaDestda([T(1), T(1), T(2, { status: 'concluida' }), T(3, { cliente_id: null }), T(4, { competencia_fiscal: '12/2026' }), T(5, { competencia_fiscal: null }), T(6, { competencia_fiscal: '10/2026', status: 'em_andamento' })], HOJE).map(t => t.id), [1, 6]));
 chk('sem o dia de hoje, nenhuma (não chuta o mês)', tarefasDaDestda([T(1)], '').length === 0);
@@ -37,6 +40,7 @@ const DE_ONDE = 'É a conta da Conferência SEDIF/DeSTDA, pelas notas de entrada
 const ASN = ' Desde a de 11/2026, a apuração assistida do Simples (ASN), no e-CAC da Receita Estadual, transmitida até o dia 28, vale no lugar da DeSTDA do mês.';
 chk('a nota diz de onde vem a conta e o dia da lista da Domínio; sem a lista, só as notas; e, desde 11/2026, a que vale no lugar da DeSTDA', notaDaProva(nada) === DE_ONDE + ASN
   && notaDaProva(P({ visto: null })) === DE_ONDE.replace(' e pela lista da Domínio de 22/12/2026', '') + ASN && notaDaProva(P({ mes: '2026-10' })) === DE_ONDE && tituloDaProva(nada) === textoDaProva(nada) + ' ' + DE_ONDE);
+chk('na tarefa da guia, confira antes de emitir, e sem o recado da declaração', notaDaProva(P({ guia: true })) === DE_ONDE.replace('declarar.', 'emitir a guia.') && tituloDaProva(P({ guia: true })).endsWith('confira nela antes de emitir a guia.'));
 chk('o caminho, no mês e na empresa', igual(linksDaProva(nada, 'a b'), [{ href: 'fiscal-destda.html?mes=2026-11&empresa=a%20b', texto: 'Abrir na conferência\u00a0→' }]));
 chk('o grupo: quantas com DIFAL, com ICMS-ST, sem nada e, à parte, as que esperam uma nota ou um item',
   igual(resumoDoGrupo([difal, st, nada, nada, semNotas, P({ difal: 5, notasDifal: 1, faltam: 1 }), null]), [{ t: '2 com DIFAL' }, { t: '1 com ICMS-ST' }, { t: '2 sem nada a recolher' }, { t: '2 a importar ou conferir', falta: true }])
@@ -78,6 +82,8 @@ const tarefas = ['cA', 'cB', 'cC', 'cD', 'cE'].map((c, i) => T(i + 1, { cliente_
   const chips = Object.fromEntries([...m].map(([k, p]) => [k, textoDoChip(p)]));
   chk('cada empresa com a conta dela: o DIFAL de 13% da base a 4%, a só com nota do RS, a sem compra pela Domínio, a sem nota nenhuma e a que tem nota faltando',
     igual(chips, { 1: 'DIFAL R$ 130,00', 2: 'Nada a recolher', 3: 'Nada a recolher', 4: 'Sem as notas de entrada do mês', 5: '1 nota a importar' }), chips);
+  const g = await carregarProvasDestda(s, [T(91, { cliente_id: 'cA', titulo: GUIA }), T(92, { cliente_id: 'cA' })], { hoje: HOJE, agora: 1001 });
+  chk('a da guia e a da declaração, da mesma conta', textoDoChip(g.get('91')) === 'DIFAL R$ 130,00' && g.get('91').guia === true && !g.get('92').guia);
   chk('a da sem compra diz o porquê', textoDaProva(m.get('3')).includes('pela Domínio, a empresa não comprou mercadoria'));
   const antes = s.pedidos.length;
   await carregarProvasDestda(s, tarefas.slice(0, 3), { hoje: HOJE, agora: 1000 + VALE_POR - 1 });

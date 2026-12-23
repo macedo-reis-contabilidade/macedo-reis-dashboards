@@ -54,6 +54,8 @@ def admissoes_teste():
         {'id': 'nome', 'rotulo': 'Nome completo do(a) funcionário(a)', 'tipo': 'texto', 'secao': '', 'valor': 'FULANA DE TESTE'},
         {'id': 'data_inicio', 'rotulo': 'Data de início', 'tipo': 'data', 'secao': '', 'valor': dia(3)},
         {'id': 'salario', 'rotulo': 'Salário mensal ou por hora', 'tipo': 'texto', 'secao': 'Informações importantes', 'valor': 'R$ 2.000,00 mensal'},
+        {'id': 'horario', 'rotulo': 'Horário diário de trabalho', 'tipo': 'texto', 'secao': 'Informações importantes', 'valor': '7:30 12:00 13:30 18:00'},
+        {'id': 'dias_trabalho', 'rotulo': 'Dias de trabalho', 'tipo': 'texto', 'secao': 'Informações importantes', 'valor': 'SEGUNDA A SEXTA'},
         {'id': 'funcao', 'rotulo': 'Função', 'tipo': 'texto', 'secao': 'Informações importantes', 'valor': '<img src=x onerror="window.__xss=1">Vendedora'},
         {'id': 'ciente_menor', 'rotulo': 'A empresa declara estar ciente', 'tipo': 'declaracao', 'secao': 'Empresa declara estar ciente que:', 'valor': 'Sim', 'texto': '* É proibido qualquer trabalho a menores de dezesseis anos'},
     ]
@@ -145,6 +147,9 @@ def modulo(b, base, tema, erros):
     txt = p.inner_text('#fiRespostas')
     ok('Salário mensal ou por hora' in txt and 'R$ 2.000,00 mensal' in txt, '2. ficha mostra as respostas da empresa')
     ok('<img src=x' in txt and p.evaluate('() => window.__xss === undefined') and p.locator('#fiRespostas img').count() == 0, '2. o que a empresa digitou sai como texto (sem HTML injetado)')
+    horas = p.evaluate("() => [...document.querySelectorAll('#fiRespostas .ad-horas')].map(x => [x.closest('tr').cells[0].textContent, x.classList.contains('passa'), x.childNodes[0].textContent.trim(), (x.querySelector('a') || { getAttribute() {} }).getAttribute('href')])")
+    ok(horas == [['Horário diário de trabalho', True, 'Dá 45h por semana (5 dias de 9h). Desde 16/12/2026 o limite é de 42 horas por semana, com duas folgas: confirme o horário com a empresa antes de registrar.', 'dp-jornada.html?empresa=c1']],
+       f'2. as horas da semana pelo horário que a empresa escreveu, e o caminho pra Escala 6x1 ({horas})')
     env = p.inner_text('#fiEnvio')
     ok('CONTATO DE TESTE' in env and '(51) 99999-0000' in env and p.get_attribute('#fiEnvio a', 'href') == 'https://wa.me/5551999990000', '2. quem enviou, com o WhatsApp e o atalho da conversa')
     ok('Vinculada a' in p.inner_text('#fiVinc') and 'COMÉRCIO MODELO ME' in p.inner_text('#fiVinc'), '2. empresa vinculada ao cadastro')
