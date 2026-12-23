@@ -513,6 +513,15 @@ def main():
         ultima = s.eval_on_selector_all('#falta > ul > li', "els => els.map(e => e.querySelector('span').innerText.trim()).find(t => t.startsWith('O S-2206'))")
         ok(falta('j3') == '✓ horas e folgas certas ✓ S-2206' and ultima.endswith('2 empresas com o envio marcado no plano, 4 sem.') and s.locator('#falta .j6-passos-dom[open]').count() == 1,
            f'a lista e o quadro acompanham, e o passo a passo segue aberto ({ultima})')
+        # gravar e fechar a ficha antes de o banco responder: o plano entra na lista, a outra ficha aberta não muda
+        s.click('#lista tr[data-id="j13"]'); s.wait_for_selector('#pGravar', timeout=3000)
+        s.evaluate('window.__mockDelay = 700'); s.select_option('#pSituacao', 'conversando'); s.click('#pGravar')
+        ok(s.is_disabled('#pGravar'), 'enquanto grava, o botão espera')
+        s.click('#fechar'); s.click('#lista tr[data-id="j12"]'); s.wait_for_selector('#pGravar', timeout=3000); s.fill('#pObs', 'NOTA DA J12')
+        s.wait_for_timeout(1100); s.evaluate('window.__mockDelay = 0')
+        ok('Em conversa' in s.inner_text('#lista tr[data-id="j13"]') or 'Conversando' in s.inner_text('#lista tr[data-id="j13"]'), f'a lista acompanha o plano gravado com a ficha fechada ({limpo(s.inner_text("#lista tr[data-id=j13]"))!r})')
+        ok(s.input_value('#pObs') == 'NOTA DA J12' and s.input_value('#pSituacao') == 'a_conversar' and 'gravado' not in s.inner_text('#pMsg'), 'e a ficha aberta depois fica como estava, com o que foi digitado nela')
+        s.click('#fechar')
         # o card do DP: quantas seguem acima das 42 horas (o número do quadro) e o prazo do S-2206
         s.goto(base + 'dp.html'); s.wait_for_timeout(1500)
         card = limpo(s.locator('a.dashboard-card[href="dp-jornada.html"]').inner_text())

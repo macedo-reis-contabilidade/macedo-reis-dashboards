@@ -284,6 +284,13 @@ chk('com a data de 16/12/2027 no simulador: 5 dias de 8h, 40 horas, cabendo nas 
   em40.includes('As escalas que cabem a partir de 16/12/2027') && em40.includes('5 dias de 8h, 40 horas por semana.') && em40.includes('Cabe nas 8 horas por dia: não pede convenção nem acordo coletivo. Vale pras 3 opções.'));
 const semMudar = relatorioJornadaPdf(PdfFalso, { empresa: { nome: 'Empresa Teste Ltda' }, grupos: [parcial], opcoes: { regime: 'Simples Nacional' }, etapa: 'e42', plano: {}, hoje: '2026-11-21', dadosAte: null }).textos.join(' ').replace(/\s+/g, ' ');
 chk('quem não muda nada não ganha a seção, e os próximos passos ficam como eram', !semMudar.includes('As escalas que cabem') && semMudar.includes('Definir a escala nova de cada grupo e assinar o aditivo'));
+// desde 16/12/2026 (23/12/2026): o aditivo não sai com a data no passado, e o S-2206 perde o "até" depois do prazo dele
+const passos = (hoje, etapa) => relatorioJornadaPdf(PdfFalso, { empresa: { nome: 'Empresa Teste Ltda' }, grupos: [seis], opcoes: {}, etapa, plano: {}, hoje, dadosAte: '2026-12-22' }).textos.join(' ').replace(/\s+/g, ' ').split('Os próximos passos')[1];
+chk('os próximos passos pela data: antes de 16/12, a data; depois, a regra já vale; nas 40 horas, a data delas',
+  passos('2026-12-15', 'e42').includes('com cada funcionário antes de 16/12/2026.') && passos('2026-12-15', 'e40').includes('com cada funcionário antes de 16/12/2026.')
+  && passos('2026-12-16', 'e42').includes('com cada funcionário o quanto antes: a regra vale desde 16/12/2026, e até a escala mudar o que passa das 42 horas na semana conta como hora extra.')
+  && !passos('2026-12-23', 'e42').includes('antes de 16/12/2026') && passos('2026-12-23', 'e40').includes('com cada funcionário antes de 16/12/2027.'), passos('2026-12-23', 'e42'));
+chk('o eSocial até 15/01/2027, e depois dele sem o prazo que passou', passos('2027-01-15', 'e42').includes('ao eSocial até 15/01/2027, mesmo de quem') && passos('2027-01-16', 'e42').includes('ao eSocial, mesmo de quem'), passos('2027-01-16', 'e42'));
 const digitada = relatorioJornadaPdf(PdfFalso, { empresa: { nome: 'Empresa Teste Ltda' }, grupos: [{ manual: true, escala: '6x1', dias: 6, horas: 44, empregados: 4 }, semJornada], opcoes: {}, etapa: 'e42', plano: {}, hoje: '2026-11-21', dadosAte: null }).textos.join(' ').replace(/\s+/g, ' ');
 chk('o grupo digitado sai sem os dias de hoje (são suposição), e a turma sem a semana diz o porquê de não ter opção',
   digitada.includes('6x1 (4 pessoas)') && !digitada.includes('6x1 (4 pessoas): hoje') && digitada.includes('Sem os dias da semana desta turma'));

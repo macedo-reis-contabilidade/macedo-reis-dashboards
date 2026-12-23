@@ -159,8 +159,11 @@ export function relatorioJornadaPdf(J, { empresa, grupos, opcoes = {}, etapa = '
   }
 
   titulo('Os próximos passos');
-  item('Definir a escala nova de cada grupo' + (comOpcoes ? ' (as opções acima são o ponto de partida)' : '') + ' e assinar o aditivo de jornada com cada funcionário antes de ' + dataBr(DATA_42) + '.');
-  item('Ajustar o horário no Domínio e mandar a alteração do contrato de cada funcionário ao eSocial até ' + dataBr(ESOCIAL.ate) + ', mesmo de quem não muda de horário (o escritório faz).');
+  // desde 16/12/2026 a data do aditivo não pode sair no passado: nas 42 horas, a regra já vale; nas 40, a data é a delas
+  const quando = hoje < DATA_42 ? ' antes de ' + dataBr(DATA_42) + '.' : etapa === 'e40' ? ' antes de ' + dataBr(DATA_40) + '.'
+    : ' o quanto antes: a regra vale desde ' + dataBr(DATA_42) + ', e até a escala mudar o que passa das 42 horas na semana conta como hora extra.';
+  item('Definir a escala nova de cada grupo' + (comOpcoes ? ' (as opções acima são o ponto de partida)' : '') + ' e assinar o aditivo de jornada com cada funcionário' + quando);
+  item('Ajustar o horário no Domínio e mandar a alteração do contrato de cada funcionário ao eSocial' + (hoje <= ESOCIAL.ate ? ' até ' + dataBr(ESOCIAL.ate) : '') + ', mesmo de quem não muda de horário (o escritório faz).');
   item('Rever o acordo de compensação e o banco de horas pelo limite novo.');
   item('Conferir a convenção da categoria: o que ela diz de jornada e folga, e se permite passar das 8 horas por dia.');
   item('Avisar os funcionários da escala nova.');

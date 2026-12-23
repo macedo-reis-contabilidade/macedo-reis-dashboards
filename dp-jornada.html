@@ -783,7 +783,8 @@
 
     async function gravar() {
       lerEstadoDaTela();
-      const msg = $('pMsg');
+      // a empresa e o que está digitado são os de agora: a ficha pode fechar, ou abrir outra, antes de o banco responder
+      const e = atual, tela = estado, msg = $('pMsg');
       const linha = {
         cliente_id: atual.id,
         situacao: $('pSituacao').value,
@@ -799,19 +800,20 @@
       const dias = atual.doDominio ? diasParaGravar(atual.dominio, estado.dias) : {};
       if (Object.keys(dias).length) linha.simulacao.dias = dias;
       msg.textContent = 'Gravando…';
+      $('pGravar').disabled = true;
       const { data, error } = await supabase.from('jornada_planos').upsert(linha, { onConflict: 'cliente_id' }).select('cliente_id, situacao, escolha, responsavel, simulacao, observacao, conversado_em, definido_em, aditivo_em, esocial_em, atualizado_em, atualizado_por').single();
-      if (error) { msg.textContent = 'Não gravou: ' + erroEmPortugues(error) + '. O que você preencheu ficou na ficha: tente de novo.'; return; }
-      atual.plano = data || { ...linha };
-      atual.digitados = ((atual.plano.simulacao || {}).grupos || []).map(g => ({ ...g, manual: true }));
+      if (error) { msg.textContent = 'Não gravou: ' + erroEmPortugues(error) + '. O que você preencheu ficou na ficha: tente de novo.'; if (atual === e) $('pGravar').disabled = false; return; }
+      e.plano = data || { ...linha };
+      e.digitados = ((e.plano.simulacao || {}).grupos || []).map(g => ({ ...g, manual: true }));
       // a lista acompanha o que foi gravado (os dias informados e a convenção)
-      atual.grupos = atual.doDominio ? comOsDiasInformados(atual.dominio, (atual.plano.simulacao || {}).dias) : atual.digitados;
-      atual.resumo = resumoDaEmpresa(atual.grupos, { cct: estado.cct });
-      if (!atual.doDominio) atual.funcionarios = atual.resumo.empregados || atual.funcionarios;
-      msg.textContent = 'Plano gravado.';
-      estado.rascunho = null;
+      e.grupos = e.doDominio ? comOsDiasInformados(e.dominio, (e.plano.simulacao || {}).dias) : e.digitados;
+      e.resumo = resumoDaEmpresa(e.grupos, { cct: tela.cct });
+      if (!e.doDominio) e.funcionarios = e.resumo.empregados || e.funcionarios;
       virada = resumoDaVirada(empresas, hoje);
       desenharFalta();
       desenharLista();
+      if (atual !== e) return;
+      if (estado === tela) estado.rascunho = null;
       desenharFicha();
       $('pMsg').textContent = 'Plano gravado.';
     }
@@ -845,7 +847,7 @@
     $('lista').addEventListener('click', ev => { const tr = ev.target.closest('tr[data-id]'); if (tr) abrir(tr.dataset.id); });
     $('lista').addEventListener('keydown', ev => { if (ev.key !== 'Enter') return; const tr = ev.target.closest('tr[data-id]'); if (tr) abrir(tr.dataset.id); });
     $('ov').addEventListener('click', ev => { if (ev.target === $('ov')) fechar(); });
-    document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !$('ov').hidden) fechar(); });
+    document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !ev.repeat && !ev.defaultPrevented && !$('ov').hidden) fechar(); });
 
     (async () => {
       const user = await getCurrentUser();
