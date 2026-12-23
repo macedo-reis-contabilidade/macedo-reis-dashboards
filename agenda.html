@@ -291,6 +291,10 @@
     .d-prova.cobrar small { font-weight:400; }
     .d-prova small { display:block; color:var(--text-muted); font-size:12px; }
     .d-prova a { color:var(--brand-light); text-decoration:none; }
+    /* o dia da lei de cada declaração (assets/js/prazo-legal.js, 22/12/2026), embaixo da data */
+    .d-legal { font-size:12.5px; line-height:1.4; margin:4px 0 0; overflow-wrap:anywhere; }
+    .d-legal.passa { font-weight:600; }
+    .fa-field-row + .d-legal { margin:-6px 0 12px; }
     .ag-foco-card .ag-foco-corpo > .ag-card-titulo { font-family:var(--font-display); font-size:30px; font-weight:600; line-height:1.18; letter-spacing:-.01em; text-wrap:balance; }
     .ag-foco-card .ag-emp { font-size:12px; white-space:normal; }
     .ag-foco-l2 { font-size:14px; font-weight:600; color:var(--text-muted); }
@@ -780,6 +784,7 @@
           <label class="fa-field"><span>Responsável</span><input type="text" id="dResp" class="input"></label>
           <label class="fa-field"><span>Prazo</span><input type="date" id="dPrazo" class="input"></label>
         </div>
+        <div id="dLegal" class="d-legal" aria-live="polite" hidden></div>
         <div id="dIrmas" style="display:none; margin:-4px 0 12px; font-size:12.5px;"><a href="#" id="dIrmasLink" style="color:var(--brand-light); text-decoration:none;"></a> <span id="dIrmasNota" style="color:var(--text-dim);"></span></div>
         <div class="fa-field-row">
           <label class="fa-field"><span>Hora <i style="font-style:normal;color:var(--text-dim);">(alimenta o 🕐)</i></span><input type="time" id="dHoraInp" class="input"></label>
@@ -866,6 +871,7 @@
     import { dataNoFim, comMaiuscula } from './assets/js/data-no-texto.js';   // a data escrita no fim do que se anota (20/12/2026)
     import { linkDaRotina, linkDeFora, linkParaGravar } from './assets/js/rotina-link.js';   // a tela da rotina (01/12/2026)
     import { carregarProvas, idsDoPgdas, textoDoChip, tituloDaProva, textoDaProva, textoDoDas } from './assets/js/receita-prova.js';   // o PGDAS segundo a Receita (09/12/2026)
+    import { avisoDoPrazoLegal, corDoNivel, curtoDoLegal, etiquetaDoLegal, grupoDoLegal } from './assets/js/prazo-legal.js';   // o dia da lei de cada declaração (22/12/2026)
     import { carregarProvasDominio, textoDoChip as chipDoDominio, textoDaProva as linhaDoDominio, tituloDaProva as tituloDoDominio,
       NOTA_DA_PROVA as NOTA_DO_DOMINIO, textoDoGrupo as grupoDoDominio, obsDoLote as obsDoDominio } from './assets/js/dominio-prova.js';   // o pró-labore segundo o Domínio (20/12/2026)
     import { carregarProvasSituacao, textoDoChip as chipDaSituacao, textoDaProva as linhaDaSituacao, tituloDaProva as tituloDaSituacao,
@@ -958,7 +964,10 @@
       const f = dicas.get(k);
       if (f) return { tipo: 'faturar', dica: f, conclui: f.cobra === false, chip: chipDaDica(f), titulo: tituloDaDica(f), linha: textoDaDica(f), nota: notaDaDica(f),
         link: f.cobra === false ? { href: 'comercial-precificacao.html?aba=carteira', texto: 'Ver o honorário na Carteira →' } : null };
-      return null;
+      // o dia da lei (assets/js/prazo-legal.js, 22/12/2026): só na aberta cujo prazo passa dele, ou em que ele já passou. A
+      // linha do editor é a de baixo do campo do prazo (pintarLegal), não a da prova
+      const l = etiquetaDoLegal(t, HOJE_STR);
+      return l ? { tipo: 'legal', conclui: false, chip: l.chip, titulo: l.titulo } : null;
     }
     // a etiqueta na tela: a prova, verde com o ✓; o aviso (conclui: false), amarelo e sem o ✓; o que cobrar no "Faturar", sem
     // cor (é o que há pra fazer, não um problema)
@@ -996,7 +1005,11 @@
       const f = resumoDasDicas((u.abertas || []).map(t => dicas.get(String(t.id))));
       if (f) return `<span class="${cls.replace(/\b(st|t)-pend\b/, 't-cobrar')}" title="Pelo que as empresas vêm pagando: a conta de cada uma está na linha dela.">${esc(f)}</span>`;
       const a = avisosDoLote(u);
-      if (!a.length) return '';
+      if (!a.length) {
+        // o dia da lei (22/12/2026), das que não têm a prova de fora
+        const semProva = (u.abertas || []).filter(t => { const e = etiquetaDe(t); return !e || e.tipo === 'legal'; });
+        return grupoDoLegal(semProva, HOJE_STR, n).map(x => `<span class="${cls}" title="O dia em que ela vence pela lei: depois dele, tem multa. Se já foi feito, é só concluir.">${esc(x)}</span>`).join('');
+      }
       const tit = 'Das ' + n + ' que faltam, ' + emLista(a) + '.';
       return a.map(x => `<span class="${cls}" title="${escA(tit)}">${esc(x)}</span>`).join('');
     };
@@ -1393,6 +1406,18 @@
       if (volta && document.contains(volta)) volta.focus();
     }
 
+    // a linha do dia da lei (assets/js/prazo-legal.js, 22/12/2026), embaixo da data: na janela do lote e no editor
+    function linhaDoLegal(el, tarefas, prazo){
+      const a = avisoDoPrazoLegal(tarefas, prazo, HOJE_STR);
+      el.hidden = !a;
+      el.textContent = a ? a.texto : '';
+      el.style.color = a ? corDoNivel(a.nivel) : '';
+      el.classList.toggle('passa', !!a && a.nivel === 'passa');
+    }
+    function pintarLegal(){
+      const t = procAtual, concl = !t || t.status === 'concluida';
+      linhaDoLegal(document.getElementById('dLegal'), concl ? [] : [t], document.getElementById('dPrazo').value);
+    }
     function abrirPrazoLote(tarefas, { data = '' } = {}){
       const abertas = (tarefas || []).filter(t => t && t.status !== 'concluida');
       if (!abertas.length) return;
@@ -1426,6 +1451,7 @@
           ${atalhos.map(([rot, v]) => `<button type="button" class="btn btn-ghost btn-sm lp-atalho" data-lp-dia="${v}" aria-pressed="false" title="${esc(comDiaSem(v))}">${rot}</button>`).join('')}
         </div>
         <div id="lpDia" style="font-size:13px; margin-top:6px; min-height:1.3em;"></div>
+        <div id="lpLegal" class="d-legal" aria-live="polite" hidden></div>
         <div style="margin:14px 0 6px; display:flex; justify-content:space-between; align-items:center; gap:10px;">
           <span style="font-size:12.5px; color:var(--text-muted);">Mudam as marcadas:</span>
           ${n > 3 ? '<button type="button" class="btn btn-ghost btn-sm" id="lpTodas">Desmarcar todas</button>' : ''}
@@ -1455,6 +1481,8 @@
           + (ja ? ' · ' + plural(ja, 'já está', 'já estão') + ' nesse dia' : '') : '';
         diaEl.style.color = fds || fer ? 'var(--warn)' : 'var(--text-muted)';
         diaEl.style.fontWeight = fds || fer ? '600' : '';
+        // o dia da lei das marcadas (22/12/2026): a data nova depois dele avisa, sem impedir
+        linhaDoLegal(document.getElementById('lpLegal'), marcadas.map(id => ctx.mapa.get(id)), ok ? v : '');
         corpo.querySelectorAll('.lp-atalho').forEach(b => b.setAttribute('aria-pressed', String(ok && b.dataset.lpDia === v)));
         ap.textContent = mudam ? 'Mudar ' + plural(mudam, 'prazo', 'prazos') : 'Mudar os prazos';
         ap.disabled = !mudam;
@@ -1546,6 +1574,7 @@
       if (!a || !a[lado] || !('prazo' in a[lado])) return;
       procAtual.prazo = a[lado].prazo;
       document.getElementById('dPrazo').value = a[lado].prazo ? String(a[lado].prazo).slice(0, 10) : '';
+      pintarLegal();
       verIrmas(procAtual);
     }
 
@@ -1558,7 +1587,7 @@
       if (!t || t.status === 'concluida' || !t.prazo || !t.titulo) return;
       const prazo = String(t.prazo).slice(0, 10);
       const { data, error } = await supabase.from('tarefas')
-        .select('id, titulo, prazo, status, responsavel, setor, cliente_id, obrigacao_id, transicao_id, origem, clientes(nome_principal)')
+        .select('id, titulo, prazo, status, responsavel, setor, cliente_id, obrigacao_id, competencia_fiscal, transicao_id, origem, clientes(nome_principal)')
         .eq('titulo', t.titulo).eq('prazo', prazo).neq('status', 'concluida').limit(1000);
       if (error || procAtual !== t || String(t.prazo || '').slice(0, 10) !== prazo) return;
       const lista = (data || []).filter(x => String(x.id) === String(t.id) || passaFiltro(x));
@@ -1568,6 +1597,7 @@
       document.getElementById('dIrmasNota').textContent = '· mesmo título, prazo ' + dataBR(prazo);
       el.style.display = 'block';
     }
+    ['input', 'change'].forEach(ev => document.getElementById('dPrazo').addEventListener(ev, pintarLegal));
     // a data já escolhida no campo do editor vem pra janela
     document.getElementById('dIrmasLink').addEventListener('click', e => {
       e.preventDefault();
@@ -1850,12 +1880,14 @@
 
     // ---- os pedaços dos cartões ----
     const STATUS_CHIP = { em_andamento: ['', 'em andamento'], aguardando: ['st-espera', 'aguardando terceiro'], bloqueada: ['st-bloq', 'bloqueada'] };
-    function chipsDaTarefa(t){
+    // o dia da lei igual pra todas do grupo vai uma vez só, em cima, como os atalhos (22/12/2026)
+    const legalNoTopo = u => (u.legalIgual ??= new Set(u.abertas.map(t => { const e = etiquetaDe(t); return e && e.tipo === 'legal' ? e.chip : ''; })).size === 1);
+    function chipsDaTarefa(t, semLegal = false){
       const h = horaDaTarefa(t), lista = rotuloDoProgresso(t.descricao), st = STATUS_CHIP[t.status];
       return (h ? `<span class="ag-chip">${IC.hora}${esc(h)}</span>` : '')
         + (lista ? `<span class="ag-chip" title="Itens da lista feitos">${esc(lista)}</span>` : '')
         + (t.competencia_fiscal ? `<span class="ag-chip" title="Competência">comp. ${esc(t.competencia_fiscal)}</span>` : '')
-        + (etiquetaDe(t) ? `<span class="ag-chip ${corDaEtiqueta(etiquetaDe(t), 'st-ok', 'st-pend')}" title="${escA(etiquetaDe(t).titulo)}">${marcaDa(etiquetaDe(t))}${esc(etiquetaDe(t).chip)}</span>` : '')
+        + (etiquetaDe(t) && !(semLegal && etiquetaDe(t).tipo === 'legal') ? `<span class="ag-chip ${corDaEtiqueta(etiquetaDe(t), 'st-ok', 'st-pend')}" title="${escA(etiquetaDe(t).titulo)}">${marcaDa(etiquetaDe(t))}${esc(etiquetaDe(t).chip)}</span>` : '')
         + (t.transicao_id ? '<span class="ag-chip" title="Tarefa de transição">🔁</span>' : '')
         + (t.faturavel ? '<span class="ag-chip" title="Faturável: ao concluir, gera a cobrança">💰</span>' : '')
         + (st ? `<span class="ag-chip ${st[0]}">${st[1]}</span>` : '');
@@ -1892,7 +1924,7 @@
       const ir = irDoItem(u, t, compacta ? 1 : ATALHOS_NA_LINHA);   // os atalhos só desta (os do grupo inteiro vão em cima)
       return `<div class="ag-card ag-item prio-${p}" data-taskid="${escA(t.id)}">`
         + `<button type="button" class="ag-ck ag-ck-s prio-${p}" data-concluir="${escA(t.id)}" aria-label="${escA('Concluir: ' + rot)}">${IC.check}</button>`
-        + `<div class="ag-card-main"><div class="ag-card-titulo">${esc(x.main)}${comEtiquetas(chipsDaTarefa(t) + (u.datasVarias ? chipVenceu(t) : '') + (ir ? `<span class="ag-ir">${ir}</span>` : ''))}</div>${x.sub ? `<div class="ag-emp">${esc(x.sub)}</div>` : ''}</div>`
+        + `<div class="ag-card-main"><div class="ag-card-titulo">${esc(x.main)}${comEtiquetas(chipsDaTarefa(t, legalNoTopo(u)) + (u.datasVarias ? chipVenceu(t) : '') + (ir ? `<span class="ag-ir">${ir}</span>` : ''))}</div>${x.sub ? `<div class="ag-emp">${esc(x.sub)}</div>` : ''}</div>`
         + (compacta ? '' : botoesDaLinha(t.id, rot)) + '</div>';
     }
 
@@ -2701,7 +2733,7 @@
       render();
       lerDeNovoSeForaDaSemana(r.alteradas.map(a => a.id));
       const nome = nomeDoDia(alvo) === 'amanhã' ? 'amanhã' : DIA_LONGO[alvo.getDay()] + ', ' + alvo.getDate() + ' de ' + MES_NOME[alvo.getMonth()];
-      avisar((r.alteradas.length === 1 ? 'Passou pra ' : r.alteradas.length + ' passaram pra ') + nome + '.', { desfazer: () => desfazerMudanca(r.alteradas, 'Voltou pro dia de antes.') });
+      avisar((r.alteradas.length === 1 ? 'Passou pra ' : r.alteradas.length + ' passaram pra ') + nome + '.' + curtoDoLegal(r.alteradas.map(a => acharTarefa(a.id)), prazo, HOJE_STR), { desfazer: () => desfazerMudanca(r.alteradas, 'Voltou pro dia de antes.') });
     }
     async function desfazerMudanca(alteradas, texto){
       const d = await desfazerAlteracao(supabase, alteradas, { autor: usuarioEmail, origem: ORIGEM_ATALHO });
@@ -2957,7 +2989,7 @@
       if (r.alteradas.length) {
         render();
         lerDeNovoSeForaDaSemana([id]);
-        avisar('Foi pra ' + diaDoAviso(alvo) + (feriado(prazo) ? ', que é feriado' : '') + '.', { desfazer: () => desfazerMudanca(r.alteradas, 'Voltou pro dia de antes.') });
+        avisar('Foi pra ' + diaDoAviso(alvo) + (feriado(prazo) ? ', que é feriado' : '') + '.' + curtoDoLegal([t], prazo, HOJE_STR), { desfazer: () => desfazerMudanca(r.alteradas, 'Voltou pro dia de antes.') });
         return;
       }
       if ((r.iguais || []).length) { render(); avisar('Ela já estava pra ' + diaDoAviso(alvo) + '.'); return; }   // alguém mudou antes
@@ -3157,7 +3189,7 @@
       {
         // a prova de fora: o PGDAS segundo a Receita (09/12/2026), com o DAS na consulta, e o pró-labore segundo o Domínio
         // (20/12/2026): a linha, a nota e o perfil da empresa em Integrações
-        const pw2 = document.getElementById('dProvaWrap'), e = etiquetaDe(t);
+        const pw2 = document.getElementById('dProvaWrap'), eti = etiquetaDe(t), e = eti && eti.tipo === 'legal' ? null : eti;   // o dia da lei tem a linha dele, embaixo do prazo
         pw2.hidden = !e;
         pw2.classList.toggle('pend', !!e && !ehProva(e) && e.tipo !== 'faturar');
         pw2.classList.toggle('cobrar', !!e && !ehProva(e) && e.tipo === 'faturar');
@@ -3182,6 +3214,7 @@
       }
       document.getElementById('dResp').value = t.responsavel || '';
       document.getElementById('dPrazo').value = t.prazo ? String(t.prazo).slice(0,10) : '';
+      pintarLegal();
       document.getElementById('dPrioridade').value = (norm(t.prioridade)==='alta'||norm(t.prioridade)==='baixa') ? norm(t.prioridade) : 'media';
       document.getElementById('dFaturavel').checked = !!t.faturavel;
       { const ds = document.getElementById('dSetor'); ds.innerHTML = SETORES_LISTA.map(x => `<option value="${x}">${(SETOR_INFO[x]||[x])[0]}</option>`).join(''); if (t.setor && !SETORES_LISTA.includes(t.setor)) ds.insertAdjacentHTML('beforeend', `<option value="${t.setor}">${t.setor}</option>`); ds.value = t.setor || 'geral'; }

@@ -48,6 +48,7 @@ import { concluirTarefas, desfazerConclusao, marcarPagos, desfazerPagos, criarTa
   incluirNaCampanha, desfazerInclusaoCampanha, dadosParaCompetencia, porNaCompetencia, desfazerPorNaCompetencia, COMPETENCIA_ISO,
   limparAjuste, ajusteDoVinculo, ajustarVinculos, desfazerAjusteVinculos, responderPergunta, desfazerResposta,
   MAX_LEMBRETE, REPETICOES, quandoDeBrasilia, emBrasilia, horaDoLembrete, textoDaHora, criarLembrete, cancelarLembretes, reativarLembretes, lembretesPendentes } from './tarefas-acoes.js';
+import { avisoDoPrazoLegal } from './prazo-legal.js';   // o dia da lei da declaração (22/12/2026)
 import { EQUIPE, SOCIOS, NOME_POR_EMAIL, nomePorEmail } from './equipe.js';
 import { SETORES } from './nova-tarefa.js';
 import { lerAchados, ignorarAchado, reabrirAchado, filtrarAchados, agruparAchados, linkSeguro, ehSocioPeloNome, marcarVisto,
@@ -319,7 +320,7 @@ function cartaoAlterar({ raiz, estado, salvar, ajuda, anunciar }) {
     trocar(raiz, sub('Lendo as tarefas…'));
     let tarefas, nomes;
     try {
-      tarefas = (await lerPorIds('tarefas', 'id, titulo, prazo, responsavel, prioridade, status, cliente_id, origem, obrigacao_id, admissao_id, rescisao_id, alvara_id', ids)).filter(t => t.status !== 'concluida');
+      tarefas = (await lerPorIds('tarefas', 'id, titulo, prazo, responsavel, prioridade, status, cliente_id, origem, obrigacao_id, competencia_fiscal, admissao_id, rescisao_id, alvara_id', ids)).filter(t => t.status !== 'concluida');
       nomes = await nomesDe(tarefas.map(t => t.cliente_id));
     } catch (e) { return trocar(raiz, h('div', { class: 'as-cartao-erro', text: 'Não consegui ler as tarefas agora.' }), h('div', { class: 'as-cartao-botoes' }, botao('Tentar de novo', desenhar))); }
     const daFicha = tarefas.filter(t => ficaDeFora(t, mudar));
@@ -340,7 +341,10 @@ function cartaoAlterar({ raiz, estado, salvar, ajuda, anunciar }) {
     const px = proximasNascemCom(mudam.map(x => x.t), mudar);
     const proximas = [px.obrigacao ? qtd(px.obrigacao, 'vem', 'vêm') + ' de obrigação fiscal: a próxima nasce com o responsável da obrigação — pra ficar de vez, troque em Obrigações fiscais' : null,
       px.recorrente ? qtd(px.recorrente, 'vem', 'vêm') + ' de tarefa recorrente: a próxima nasce com o responsável de lá — pra ficar de vez, troque em Tarefas recorrentes do setor' : null].filter(Boolean);
+    // o dia da lei das que mudam de prazo (22/12/2026): passar dele avisa, sem impedir
+    const legal = mudar.prazo ? avisoDoPrazoLegal(mudam.filter(x => 'prazo' in x.d).map(x => x.t), mudar.prazo, hojeISO()) : null;
     trocar(raiz, tit, Object.keys(mudar).length > 1 ? sub(resumoMudanca(mudar)) : null, avisos.length ? sub(avisos.join('. ') + '.') : null,
+      legal && legal.nivel !== 'cabe' ? h('div', { class: 'as-cartao-aviso', text: legal.texto }) : null,
       proximas.length ? h('div', { class: 'as-cartao-aviso', text: proximas.join('. ') + '.' }) : null, lista.el, msg.el,
       h('div', { class: 'as-cartao-botoes' }, ok, nao, alternarTodas(lista, mudam.length)), erro);
   }
@@ -809,7 +813,7 @@ async function atrasadasDe(pessoa) {
   const padrao = pessoa.replace(/[^\x00-\x7F]/g, '_');   // Vit_ria pega Vitória, Vitoria e VITÓRIA (como a função)
   const socio = ['samuel', 'diego'].includes(normal(pessoa));
   const { data, error } = await supabase.todasLinhas(() => {
-    let q = supabase.from('tarefas').select('id, titulo, prazo, cliente_id, status, faturavel, prioridade, responsavel').neq('status', 'concluida').lt('prazo', hoje);
+    let q = supabase.from('tarefas').select('id, titulo, prazo, cliente_id, status, faturavel, prioridade, responsavel, competencia_fiscal').neq('status', 'concluida').lt('prazo', hoje);
     q = socio ? q.or('responsavel.ilike.' + padrao + ',responsavel.ilike.ambos') : q.ilike('responsavel', padrao);
     return q.order('prazo', { ascending: true }).order('id', { ascending: true });
   });
@@ -890,8 +894,14 @@ function cartaoRevisao({ raiz, estado, salvar, ajuda, anunciar }) {
       const bData = botao('Remarcar', () => { if (/^\d{4}-\d{2}-\d{2}$/.test(data.value)) vai(data.value); else { erro.textContent = 'Escolha a data.'; erro.hidden = false; data.focus(); } });
       const bVoltar = botao('Voltar', voltar, 'link');
       const botoes = [bHoje, bProx, bData, bVoltar];
+      // o dia da lei das que vão mudar (22/12/2026), pela data escolhida
+      const legal = h('div', { class: 'as-cartao-aviso', hidden: true, 'aria-live': 'polite' });
+      const doGrupo = g.itens.filter(t => ids.includes(String(t.id)));
+      const verLegal = () => { const a = avisoDoPrazoLegal(doGrupo, data.value, hoje); legal.hidden = !a; legal.textContent = a ? a.texto : ''; legal.className = a && a.nivel === 'cabe' ? 'as-cartao-sub' : 'as-cartao-aviso'; };
+      data.addEventListener('input', verLegal);
+      verLegal();
       trocarDentro(box, cab, info, h('div', { class: 'as-cartao-pergunta', text: ids.length === 1 ? 'Remarcar pra quando?' : 'Remarcar as ' + ids.length + ' pra quando?' }), msg.el,
-        h('div', { class: 'as-cartao-botoes' }, bHoje, bProx), h('div', { class: 'as-cartao-botoes' }, h('label', { class: 'as-cartao-campo' }, 'Outra data', data), bData, bVoltar), erro);
+        h('div', { class: 'as-cartao-botoes' }, bHoje, bProx), h('div', { class: 'as-cartao-botoes' }, h('label', { class: 'as-cartao-campo' }, 'Outra data', data), bData, bVoltar), legal, erro);
     };
     const escolher = () => {
       const lista = listaComCaixas(g.itens.map(t => itemTarefa(t, nomes)), { marcadas: false, aoMudar: () => { const k = lista.marcadas().length; ok.textContent = k ? 'Concluir ' + k : 'Concluir as marcadas'; ok.disabled = !k; rem.disabled = !k; } });

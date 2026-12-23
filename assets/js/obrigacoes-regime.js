@@ -2,7 +2,7 @@
 //
 // O pedido do Samuel de 20/12/2026, na Carteira da Precificação: "obrigações fiscais podem ser revisadas minuciosamente
 // POR regime tributário, exibindo o que é obrigatório, o que é sujeito a multa, o que é facultativo". A leitura da lei
-// foi feita em 21/12/2026 (CONFERIDO_EM), nas fontes da Receita Federal, da Receita Estadual do RS, da Câmara e do
+// foi feita em 21/12/2026 (e a DeSTDA, de novo, em 22/12: CONFERIDO_EM), nas fontes da Receita Federal, da Receita Estadual do RS, da Câmara e do
 // Senado; o que não se achou numa fonte fica dito ("a conferir").
 //
 // Uma regra só pro painel "Obrigações do regime" (a Simulação e a revisão da Carteira), a janela "Obrigações por regime"
@@ -14,7 +14,7 @@
 // ano novo (a Instrução Normativa da Receita Estadual sai no fim do ano): em assets/js/tabelas-do-ano.js.
 import { UPF_RS, doAno } from './tabelas-do-ano.js';
 
-export const CONFERIDO_EM = '2026-12-21';
+export const CONFERIDO_EM = '2026-12-22';
 
 export const REGIMES = ['Simples Nacional', 'Lucro Presumido', 'Lucro Real'];
 const SIGLAS = { 'Simples Nacional': 'SN', 'Lucro Presumido': 'LP', 'Lucro Real': 'LR' };
@@ -67,10 +67,12 @@ export const OBRIGACOES = {
     sigla: 'DeSTDA', periodicidade: 'mensal',
     exige: { SN: 'condicional' },
     quando: 'Com inscrição estadual e operação com ICMS-ST, diferencial de alíquota ou antecipação no mês; sem essas operações, fica dispensada. O MEI não entrega.',
-    prazo: 'Dia 20 do mês seguinte.',
+    // o dia 28 é o da Receita Estadual do RS (as perguntas e respostas da DeSTDA, v16, de 20/02/2026, a 4); até 22/12/2026 esta
+    // linha dizia dia 20, errado
+    prazo: 'Dia 28 do mês seguinte (no RS; dia não útil, o primeiro útil depois).',
     multa: { tipo: 'upf', upf: 60, por: 'mês não entregue', mais: 'imposto informado a menor: 2,5% da diferença, mínimo de 15 UPF' },
-    base: 'Ajuste SINIEF 12/2015; Lei 6.537/1973 (RS), art. 11, IV, i (Lei 15.576/2020)',
-    nota: 'Quando a Apuração Assistida do Simples Nacional da SEFAZ-RS entrar em produção, a ASN do mês dispensa a DeSTDA do mesmo mês.',
+    base: 'Ajuste SINIEF 12/2015; IN DRP 45/1998 (RS), com a dispensa da IN RE 71/2023; Lei 6.537/1973 (RS), art. 11, IV, i (Lei 15.576/2020)',
+    nota: 'Desde a apuração de 11/2026, a Apuração Assistida do Simples Nacional (ASN), no e-CAC da Receita Estadual, vale no lugar da DeSTDA: vem preenchida das notas eletrônicas e, transmitida até o dia 28, dispensa a DeSTDA do mesmo mês. É uma ou outra: com a DeSTDA entregue antes, a ASN daquele mês não abre (Decreto 59.045/2026; IN RE 91/2026).',
   },
   efd_reinf: {
     sigla: 'EFD-Reinf', periodicidade: 'mensal',

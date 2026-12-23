@@ -336,6 +336,7 @@
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
     import { vincularObrigacoes, pessoaDaEquipe, alterarTarefas, desfazerAlteracao, tarefaDaObrigacao } from './assets/js/tarefas-acoes.js';
+    import { avisoDoPrazoLegal, corDoNivel } from './assets/js/prazo-legal.js';   // o dia da lei da declaração (22/12/2026)
     import { saiuDaEquipe } from './assets/js/equipe.js';
     import { avisoDaLeitura, ouvirTentar } from './assets/js/leitura-falha.js';
     import { erroEmPortugues, erroDaFuncao } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026)
@@ -874,7 +875,7 @@
       corpo.textContent = 'Lendo as tarefas do mês…';
       przOverlay.classList.add('is-open');
       if (!chaves.length) { corpo.textContent = 'Esta obrigação não vence em ' + ctx.rotuloMes + '.'; return; }
-      const { data, error } = await supabase.todasLinhas(() => supabase.from('tarefas').select('id, cliente_id, prazo, responsavel, status, clientes(nome_principal)')
+      const { data, error } = await supabase.todasLinhas(() => supabase.from('tarefas').select('id, cliente_id, prazo, responsavel, status, competencia_fiscal, clientes(nome_principal)')
         .eq('obrigacao_id', r.id).in('competencia', chaves).order('id'));
       if (przCtx !== ctx) return;
       if (error) { corpo.textContent = 'Não consegui ler as tarefas do mês: ' + erroEmPortugues(error) + '. Feche e abra de novo pra tentar.'; return; }
@@ -897,6 +898,7 @@
           <input type="date" id="przData" class="input" style="width:170px;" value="${prazos.length ? prazos[prazos.length - 1] : toYMD(new Date())}">
           <span id="przDia" style="font-size:13px;"></span>
         </div>
+        <div id="przLegal" aria-live="polite" style="font-size:12.5px;line-height:1.4;margin-top:6px;" hidden></div>
         <div style="margin:14px 0 6px;display:flex;justify-content:space-between;align-items:center;gap:10px;">
           <span style="font-size:12.5px;color:var(--text-muted);">Mudam as marcadas:</span>
           ${abertas.length > 3 ? '<button type="button" class="btn-mini" id="przTodas">Desmarcar todas</button>' : ''}
@@ -914,6 +916,11 @@
         dia.textContent = /^\d{4}-\d{2}-\d{2}$/.test(v) ? comDiaSem(v) + (fimDeSemana(v) ? ' — cai no fim de semana' : '') : '';
         dia.style.color = fimDeSemana(v) ? 'var(--warn)' : 'var(--text-muted)';
         dia.style.fontWeight = fimDeSemana(v) ? '600' : '';
+        // o dia da lei (assets/js/prazo-legal.js, 22/12/2026): a data nova depois dele avisa, sem impedir
+        const marcadas = new Set(caixas().filter(c => c.checked).map(c => c.dataset.id));
+        const al = avisoDoPrazoLegal(abertas.filter(t => marcadas.has(String(t.id))).map(t => ({ titulo: r.nome, competencia_fiscal: t.competencia_fiscal })), v, toYMD(new Date()));
+        const lg = document.getElementById('przLegal');
+        lg.hidden = !al; lg.textContent = al ? al.texto : ''; lg.style.color = al ? corDoNivel(al.nivel) : ''; lg.style.fontWeight = al && al.nivel === 'passa' ? '600' : '';
         ap.textContent = n ? 'Mudar ' + n + (n === 1 ? ' prazo' : ' prazos') : 'Mudar os prazos';
         ap.disabled = !n || !/^\d{4}-\d{2}-\d{2}$/.test(v);
       };
