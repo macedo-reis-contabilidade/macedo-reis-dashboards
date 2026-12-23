@@ -89,16 +89,21 @@ export function textosDosGrupos(ano, { ipi = false } = {}) {
 
 
 // ---------- o que a empresa pode adotar no ano da decisão ----------
+// o faturamento do ano ainda não passou do limite do Simples: quem o alcança é a projeção (o ritmo dos últimos meses, o
+// crescimento do estudo). As imagens dizem que é projeção; com o limite já passado, é fato
+export const limiteProjetado = conta => !!(conta && conta.situacao && !conta.situacao.jaPassou);
+
 // por que não dá pra adotar o regime no ano (null = dá). hoje: 'AAAA-MM-DD' (sem ele, as datas não contam)
 function impedimento(g, { atual, ano, hoje, rDec, conta }) {
   const x = rDec[g];
-  if (!x || !x.disponivel || x.total == null) return g === 'simples' ? 'o faturamento passa do limite do Simples (R$ 4,8 milhões por ano)' : 'fica fora desta comparação';
+  const proj = limiteProjetado(conta);
+  if (!x || !x.disponivel || x.total == null) return g === 'simples' ? (proj ? 'pela projeção, ' : '') + 'o faturamento passa do limite do Simples (R$ 4,8 milhões por ano)' : 'fica fora desta comparação';
   // a empresa do Simples pode seguir nele (sem o limite e sem o impedimento do cadastro): sair é escolha, com prazo. O Simples
   // fora da comparação (o estudo só do Presumido contra o Real) conta como "pode seguir": a conta não disse que ele acabou
   const sx = rDec.simples;
   const simplesFica = !conta.limite && !conta.vedado && !!sx && (sx.disponivel || !!sx.fora);
   if (g === 'simples') {
-    if (conta.limite) return 'pelo faturamento de ' + (ano - 1) + ', a empresa passa do limite do Simples';
+    if (conta.limite) return (proj ? 'pela projeção do faturamento de ' : 'pelo faturamento de ') + (ano - 1) + ', a empresa passa do limite do Simples';
     if (conta.vedado) return 'a atividade ou o quadro de sócios impede o Simples hoje';
     if (hoje && (atual === 'presumido' || atual === 'real') && hoje > ultimoDiaDaEntrada(ano)) return 'a entrada no Simples para ' + ano + ' fechou em ' + fmtData(ultimoDiaDaEntrada(ano));
     return null;
@@ -116,8 +121,13 @@ function proximosPassos({ atual, rec, ano, anos, naoDa, exObr, situacao }) {
   if (atual === 'simples') {
     if (exObr) {
       const grupo = situacao && (situacao.porEmpresa || []).length > 1;
-      out.push({ quando: 'Até ' + fmtData(exObr.ate), titulo: 'Comunicar a saída obrigatória do Simples',
-        texto: (grupo ? 'Somado às outras empresas dos mesmos sócios, o faturamento' : 'O faturamento') + ' passa do limite de R$ 4,8 milhões por ano: a saída vale a partir de ' + situacao.saiEm + '.' });
+      out.push(situacao.jaPassou
+        ? { quando: 'Até ' + fmtData(exObr.ate), titulo: 'Comunicar a saída obrigatória do Simples',
+          texto: (grupo ? 'Somado às outras empresas dos mesmos sócios, o faturamento' : 'O faturamento') + ' passou do limite de R$ 4,8 milhões por ano: a saída vale a partir de ' + situacao.saiEm + '.' }
+        // ainda não passou: quem decide é o faturamento até lá
+        : { quando: 'Até ' + fmtData(exObr.ate), titulo: 'Se passar do limite, comunicar a saída do Simples',
+          texto: 'No ritmo dos últimos 3 meses, o faturamento' + (grupo ? ', somado às outras empresas dos mesmos sócios,' : '') + ' passa do limite de R$ 4,8 milhões por ano em ' + situacao.passaEm
+            + '. Se isso se confirmar, a saída é obrigatória e vale a partir de ' + situacao.saiEm + '; se não, a empresa segue no Simples.' });
     } else if (rec !== 'simples') {
       out.push({ quando: 'Até 31/12/' + (ano - 1), titulo: 'Comunicar a saída do Simples', texto: 'No Portal do Simples, para valer a partir de 01/01/' + ano + '. Depois disso, a saída só vale para ' + (ano + 1) + '.' });
     }
@@ -277,7 +287,7 @@ export function apresentacaoDoEstudo({ conta, empresa = '', hoje = null, serie =
       modo: 'ano', ano: s.ano, limite: s.limite, acumulado: s.acumulado, ate: s.ate, projecao: s.projecao, passa: s.passaEm || null, jaPassou: !!s.jaPassou, saiEm: s.saiEm || null, grupo, perto,
       titulo: 'O limite do Simples',
       frase: comeco + (s.passaEm
-        ? (s.jaPassou ? ' e passou do limite em ' + s.passaEm : '; no ritmo dos últimos 3 meses, passa do limite em ' + s.passaEm) + ': a saída do Simples vale a partir de ' + s.saiEm + '.'
+        ? (s.jaPassou ? ' e passou do limite em ' + s.passaEm + ': ' : '; no ritmo dos últimos 3 meses, passa do limite em ' + s.passaEm + '. Se isso se confirmar, ') + 'a saída do Simples vale a partir de ' + s.saiEm + '.'
         : '; no ritmo dos últimos 3 meses, fecha o ano em ' + milhoes(s.projecao) + (perto ? ', perto' : ', abaixo') + ' do limite de ' + milhoes(s.limite) + '.')
     };
   } else if (importaSimples) {
@@ -312,7 +322,7 @@ export function apresentacaoDoEstudo({ conta, empresa = '', hoje = null, serie =
     // o mais barato da conta que não dá no ano da decisão: a frase do ano a ano diz por quê
     anos, fraseDosAnos: fraseDosAnos(anos) + (naoDa && (anos.find(x => x.ano === ano) || {}).melhor === naoDa.id ? ' Porém, ' + naoDa.porque + '.' : ''),
     composicao, legenda, notaDoLucro,
-    numeros, margem, limite,
+    numeros, margem, limite, limiteProjetado: limiteProjetado(conta),
     passos, notas,
     limiteSimples: LIMITE_SIMPLES
   };
@@ -323,6 +333,15 @@ export function faltasDoEstudo(conta) {
   const rot = conta && conta.roteiro;
   if (!rot || !rot.provisorio) return [];
   return (rot.passos || []).filter(p => p.estado !== 'feito' && p.peso === 'decide').map(p => p.curto || p.titulo);
+}
+
+// as compras acima de 80% do faturamento dos 12 meses (a parte, ou null): obra ou equipamento lançado como compra, a compra
+// de outra loja ou poucos meses levados a 12 — com elas infladas, o Presumido aparece mais barato que o Simples —, pra
+// janela avisar a equipe antes de mandar
+export const COMPRAS_ALTAS = 0.8;
+export function comprasAltas(conta) {
+  const c = conta && conta.comparacao, receita = num(c && c.anos && c.anos[0] && c.anos[0].receita), compras = num(c && c.entrada && c.entrada.compras);
+  return receita > 0 && compras > COMPRAS_ALTAS * receita ? compras / receita : null;
 }
 
 // ---------- a mensagem pro WhatsApp e o nome dos arquivos ----------

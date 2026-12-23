@@ -350,7 +350,7 @@ function pintarAnos(ctx, o) {
       ctx.fillText(v.rotulo || ROTULO_REGIME[v.id], M, y + 26);
       if (v.total == null) {
         ctx.fillStyle = COR.cinza; fonte(ctx, 500, 23, f.texto);
-        ctx.fillText('não entra: o faturamento passa do limite', x0, y + 26);
+        ctx.fillText(a.limiteProjetado ? 'não entra: pela projeção, passa do limite' : 'não entra: o faturamento passa do limite', x0, y + 26);
         y += 46;
         return;
       }

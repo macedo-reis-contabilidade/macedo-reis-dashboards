@@ -11,7 +11,7 @@ import { exclusaoObrigatoria } from '../assets/js/comparativo-dados.js';
 import { fmtData } from '../assets/js/rescisao-datas.js';
 import {
   TITULO, QUASE_EMPATE, GRUPOS, IMAGENS, reais, porcento, milhoes, dataPorExtenso, grupoDoTributo, textosDosGrupos, fraseDosAnos,
-  apresentacaoDoEstudo, faltasDoEstudo, mensagemDaApresentacao, nomeDoArquivo, nomeDoPdf
+  apresentacaoDoEstudo, faltasDoEstudo, comprasAltas, mensagemDaApresentacao, nomeDoArquivo, nomeDoPdf
 } from '../assets/js/comparativo-apresentacao.js';
 import { PINTORES } from '../assets/js/comparativo-apresentacao-imagem.js';
 import { pdfDasImagens, LARGURA_PDF } from '../assets/js/comparativo-apresentacao-janela.js';
@@ -199,11 +199,22 @@ const LIMITE = { objetivo: 'todos', regimeAtual: 'simples', atividades: [{ tipo:
   const { conta, a } = estudo(LIMITE, { serie: sr });
   const ex = exclusaoObrigatoria(conta.situacao);
   verdade('o Simples não entra em 2027: a linha sem total, com o porquê', a.linhas.find(l => l.id === 'simples').total == null && /limite do Simples/.test(a.linhas.find(l => l.id === 'simples').impede));
-  verdade('o primeiro passo: comunicar a saída obrigatória, no prazo da regra', ex && a.passos[0].quando === 'Até ' + fmtData(ex.ate) && a.passos[0].titulo === 'Comunicar a saída obrigatória do Simples' &&
-    a.passos[0].texto.includes('a saída vale a partir de ' + conta.situacao.saiEm), JSON.stringify(a.passos[0]));
+  verdade('o primeiro passo: comunicar a saída obrigatória, no prazo da regra', ex && a.passos[0].quando === 'Até ' + fmtData(ex.ate) && a.passos[0].titulo === 'Se passar do limite, comunicar a saída do Simples' &&
+    a.passos[0].texto.includes('em ' + conta.situacao.passaEm + '. Se isso se confirmar, a saída é obrigatória e vale a partir de ' + conta.situacao.saiEm + '; se não, a empresa segue no Simples.'), JSON.stringify(a.passos[0]));
+  verdade('enquanto é projeção, as imagens dizem que é', conta.situacao.jaPassou === false && a.limiteProjetado === true && /^pela projeção/.test(a.linhas.find(l => l.id === 'simples').impede), a.linhas.find(l => l.id === 'simples').impede);
+  const f = estudo(LIMITE, { serie: serieDe(420000, '2026-12'), hoje: '2027-01-10' });
+  verdade('com o limite passado, é fato: a saída obrigatória, sem a projeção', f.conta.situacao.jaPassou === true && f.a.limiteProjetado === false && f.a.passos[0].titulo === 'Comunicar a saída obrigatória do Simples'
+    && /O faturamento passou do limite de R\$ 4,8 milhões por ano: a saída vale a partir de/.test(f.a.passos[0].texto) && !/projeção|se confirmar/i.test(JSON.stringify(f.a)), JSON.stringify([f.a.passos[0], f.a.limite && f.a.limite.frase]));
   verdade('...e nunca "Seguir no Simples" junto', !a.passos.some(p => p.titulo === 'Seguir no Simples Nacional'));
   verdade('a régua do limite: passou ou passa, com a saída', a.limite && a.limite.passa && a.limite.perto && a.limite.frase.includes('a saída do Simples vale a partir de ' + conta.situacao.saiEm + '.'), a.limite && a.limite.frase);
   verdade('o ano a ano: o Simples sem total onde não entra', a.anos.filter(x => x.ano >= 2027).every(x => x.valores.find(v => v.id === 'simples').total == null));
+}
+
+console.log('=== as compras acima de 80% do faturamento (o aviso da janela) ===');
+{
+  const com = compras => comprasAltas(estudo({ objetivo: 'todos', regimeAtual: 'simples', atividades: [{ tipo: 'comercio', receita: 1000000 }], compras }).conta);
+  verdade('acima de 80%, diz quanto; até 80%, nada', Math.abs(com(860000) - 0.86) < 1e-9 && com(800000) === null && com(550000) === null, [com(860000), com(800000)].join(' | '));
+  verdade('sem a conta, nada', comprasAltas(null) === null && comprasAltas({ comparacao: null }) === null);
 }
 
 console.log('=== o que falta no estudo (o aviso da janela) ===');

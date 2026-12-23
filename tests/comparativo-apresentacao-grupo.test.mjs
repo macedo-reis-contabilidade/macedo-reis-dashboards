@@ -103,7 +103,7 @@ console.log('=== 4. a soma dos mesmos sócios passa do limite do Simples ===');
   verdade('o Simples fica sem total, no fim da lista, com o motivo das duas uma vez, sem o nome de nenhuma', l.total === null && a.linhas[a.linhas.length - 1] === l && /^as empresas, somadas, passam do limite/.test(l.impede || '') || (l.total === null && l.impede && !/\(/.test(l.impede.replace(/\(R\$[^)]*\)/, ''))), ver(l));
   verdade('o recomendado é um que dá, e a economia não é contra o Simples', a.resposta.regime !== 'simples' && a.economia.contra !== 'simples' && !a.economia.deHoje, ver(a.economia));
   verdade('o limite fala das empresas dos mesmos sócios, uma vez', !a.limite || (/^Somando as empresas dos mesmos sócios/.test(a.limite.frase) && a.limite.grupo), ver(a.limite && a.limite.frase));
-  verdade('a saída obrigatória uma vez só, valendo pras duas', a.passos.filter(p => /saída obrigatória/.test(p.titulo)).length <= 1 && a.passos.every(p => !/Inventada/.test(p.titulo)), ver(a.passos.map(p => p.titulo)));
+  verdade('a saída obrigatória uma vez só, valendo pras duas', a.passos.filter(p => /comunicar a saída/i.test(p.titulo)).length <= 1 && a.passos.every(p => !/Inventada/.test(p.titulo)), ver(a.passos.map(p => p.titulo)));
 }
 
 console.log('=== 5. o que não dá pra juntar ===');

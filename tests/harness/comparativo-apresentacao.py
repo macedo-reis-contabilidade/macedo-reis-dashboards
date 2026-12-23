@@ -53,7 +53,7 @@ SEMEAR = """
       { id: 'c9', nome_principal: 'MERCADO INVENTADO LTDA', nome_fantasia: null, documento: '99999999000199', status: 'ativo', regime_tributario: 'Simples Nacional', cnae_principal: '4711-3/02', cidade: 'Igrejinha', uf: 'RS' });
     v.socios = ['c6', 'c7', 'c8'].map((c, i) => ({ id: 's' + i, cliente_id: c, nome: 'SÓCIA INVENTADA', cpf: '11111111111', participacao_percentual: 100, eh_administrador: true }));
     v.comparativos = [{ id: 'e7', cliente_id: 'c7', nome: 'CONFEITARIA INVENTADA LTDA', atualizado_em: '2026-11-20T12:00:00Z', atualizado_por: 'fiscal@macedoereis.com.br', resultado: {},
-      entrada: { v: 1, metodo: 2, origens: {}, conferencia: null, entrada: { objetivo: 'todos', regimeAtual: 'simples', atividades: [{ tipo: 'comercio', receita: 600000 }], compras: 360000, folha: 60000, proLabore: 20000 } } }];
+      entrada: { v: 1, metodo: 2, origens: {}, conferencia: null, entrada: { objetivo: 'todos', regimeAtual: 'simples', atividades: [{ tipo: 'comercio', receita: 600000 }], compras: 510000, folha: 60000, proLabore: 20000 } } }];
     v.carteira_info = (v.carteira_info || []).concat(['c1', 'c4', 'c6', 'c7', 'c8', 'c9'].map(c => ({ cliente_id: c, saida: null })));
     v.rt_parametros = [{ chave: 'aliq_ref_2027', valor: { cbs: 11.3 } }];
     v.rt_casos = [{ id: 'rc1', cliente_id: 'c1', anexo: 'I', rbt12: 1200000, receita_mensal: 100000, sim_obs: SIM_OBS_JSON, atualizado_em: '2026-10-01T12:00:00Z' }, { id: 'rc6', cliente_id: 'c6', anexo: 'I', rbt12: 1200000, receita_mensal: 100000, sim_obs: SIM_OBS_JSON, atualizado_em: '2026-10-01T12:00:00Z' },
@@ -224,6 +224,7 @@ def main():
         ok('Segue o estudo tributário das duas empresas (PADARIA INVENTADA e CONFEITARIA INVENTADA)' in msg and 'seguir no Simples Nacional nas duas empresas.' in msg and 'Nas 6 imagens:' in msg and 'cada empresa' in msg,
            'a mensagem das duas → ' + msg.split('\n')[4][:120])
         ok('Os estudos de PADARIA INVENTADA e CONFEITARIA INVENTADA ainda são provisórios.' in txt('#aprPrelim'), 'o aviso diz de quem é o estudo provisório → ' + txt('#aprPrelim')[:110])
+        ok('Confira as compras. Elas dão 85% do faturamento de CONFEITARIA INVENTADA.' in txt('#aprPrelim'), 'as compras acima de 80% do faturamento, com de quem é → ' + txt('#aprPrelim')[-230:])
         with p.expect_download() as d:
             p.click('#aprPdf')
         ok(d.value.suggested_filename == 'Estudo tributário - PADARIA INVENTADA e CONFEITARIA INVENTADA.pdf' and len(p.evaluate('() => window.__pdf.imagens')) == 6, 'o PDF com as seis → ' + d.value.suggested_filename)

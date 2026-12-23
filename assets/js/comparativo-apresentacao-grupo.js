@@ -189,7 +189,7 @@ export function apresentacaoDoGrupo({ itens = [], nome = '', hoje = null } = {})
     titulo: TITULO, empresa: texto(nome).slice(0, 90) || nomeDasEmpresas(lista.map(x => x.nome)), data: dataPorExtenso(h), hoje: h, ano, periodo, preliminar,
     regimeAtual: atualIgual, regimes: regs, resposta, linhas: ordem, naoDa, economia,
     anos, fraseDosAnos: fraseDosAnos(anos, nomeDe) + (naoDa && (anos.find(a => a.ano === ano) || {}).melhor === naoDa.id ? ' Porém, ' + naoDa.porque + '.' : ''),
-    composicao, legenda, notaDoLucro, numeros, margem: null, limite,
+    composicao, legenda, notaDoLucro, numeros, margem: null, limite, limiteProjetado: lista.some(x => x.ap.limiteProjetado),
     passos: passosDoGrupo(lista), notas, limiteSimples: LIMITE_SIMPLES,
     grupo: {
       n, todas, nas, misto: !igual,

@@ -12,7 +12,7 @@
 // dos mesmos sócios vêm na lista, e a busca acha qualquer outra do cadastro. O estudo de cada uma é o gravado, senão o dos
 // números do sistema, no mesmo comparativo (lerOutra, da página); a apresentação é a de comparativo-apresentacao-grupo.js.
 // ============================================================================
-import { TITULO, IMAGENS, apresentacaoDoEstudo, faltasDoEstudo, mensagemDaApresentacao, nomeDoArquivo, nomeDoPdf } from './comparativo-apresentacao.js';
+import { TITULO, IMAGENS, apresentacaoDoEstudo, faltasDoEstudo, comprasAltas, mensagemDaApresentacao, nomeDoArquivo, nomeDoPdf } from './comparativo-apresentacao.js';
 import { apresentacaoDoGrupo, mensagemDoGrupo, nomeDasEmpresas, IMAGENS_DO_GRUPO } from './comparativo-apresentacao-grupo.js';
 import { imagensDaApresentacao } from './comparativo-apresentacao-imagem.js';
 import { criarJanelaWhats, ROTULO, esc, carregarJsPdf, pdfDeImagens } from './janela-whats.js';
@@ -46,17 +46,21 @@ function montarAp(st) {
 }
 const dia = iso => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('pt-BR'); };
 
-// o estudo provisório: o que ainda pode virar o resultado (as missões que decidem), antes de mandar; com mais de uma, de quem
+// o que conferir antes de mandar: o estudo provisório, com o que ainda pode virar o resultado (as missões que decidem), e as
+// compras acima de 80% do faturamento; com mais de uma empresa, de quem
 function pintarPrelim(s) {
   const box = $('aprPrelim'), itens = itensDe(s.st), n = itens.length;
   const provis = itens.filter(x => x.conta && x.conta.roteiro && x.conta.roteiro.provisorio);
-  if (!provis.length) { box.innerHTML = ''; box.hidden = true; return; }
+  const altas = itens.map(x => ({ nome: x.empresa, parte: comprasAltas(x.conta) })).filter(x => x.parte);
   const faltas = x => faltasDoEstudo(x.conta);
-  box.innerHTML = '<b>' + esc(n === 1 ? 'O estudo ainda é provisório.' : (provis.length === 1 ? 'O estudo de ' : 'Os estudos de ') + juntar(provis.map(x => x.empresa)) + (provis.length === 1 ? ' ainda é provisório.' : ' ainda são provisórios.')) + '</b> ' +
+  const dasCompras = altas.length ? '<b>Confira as compras.</b> ' + esc('Elas dão ' + juntar(altas.map(x => Math.round(x.parte * 100) + '%' + (n > 1 ? ' do faturamento de ' + x.nome : ' do faturamento')))
+    + '. Obra, equipamento, compra de outra loja ou poucos meses levados a 12 inflam o número, e ele muda o regime mais barato.') : '';
+  const doProvisorio = !provis.length ? '' : '<b>' + esc(n === 1 ? 'O estudo ainda é provisório.' : (provis.length === 1 ? 'O estudo de ' : 'Os estudos de ') + juntar(provis.map(x => x.empresa)) + (provis.length === 1 ? ' ainda é provisório.' : ' ainda são provisórios.')) + '</b> ' +
     esc((n === 1 ? (faltas(provis[0]).length ? 'Pode virar o resultado: ' + juntar(faltas(provis[0])) + '. ' : '')
       : provis.filter(x => faltas(x).length).map(x => 'Pode virar o resultado de ' + x.empresa + ': ' + juntar(faltas(x)) + '. ').join('')) +
       'As imagens e a mensagem saem como estudo preliminar; com o estudo pronto, abra a apresentação de novo.');
-  box.hidden = false;
+  box.innerHTML = [doProvisorio, dasCompras].filter(Boolean).join('<br>');
+  box.hidden = !box.innerHTML;
 }
 
 // a lista de quem dá pra juntar, com de onde veio o estudo de cada uma
