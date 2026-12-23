@@ -9,6 +9,7 @@ import {
 } from '../assets/js/jornada-6x1.js';
 import { TETO_RGPS } from '../assets/js/tabelas-do-ano.js';
 import { relatorioJornadaPdf, limpar } from '../assets/js/jornada-6x1-pdf.js';
+import { PERGUNTAS, PERGUNTAS_MTE, origemDaResposta, textoPraCopiar } from '../assets/js/jornada-perguntas.js';
 
 let falhas = 0;
 const chk = (nome, cond, extra) => { if (!cond) falhas++; console.log((cond ? '  ✓ ' : '  ✗ ') + nome + (!cond && extra !== undefined ? ' → ' + extra : '')); };
@@ -283,13 +284,16 @@ const em40 = relatorioJornadaPdf(PdfFalso, { empresa: { nome: 'Empresa Teste Ltd
 chk('com a data de 16/12/2027 no simulador: 5 dias de 8h, 40 horas, cabendo nas 8 horas por dia',
   em40.includes('As escalas que cabem a partir de 16/12/2027') && em40.includes('5 dias de 8h, 40 horas por semana.') && em40.includes('Cabe nas 8 horas por dia: não pede convenção nem acordo coletivo. Vale pras 3 opções.'));
 const semMudar = relatorioJornadaPdf(PdfFalso, { empresa: { nome: 'Empresa Teste Ltda' }, grupos: [parcial], opcoes: { regime: 'Simples Nacional' }, etapa: 'e42', plano: {}, hoje: '2026-11-21', dadosAte: null }).textos.join(' ').replace(/\s+/g, ' ');
-chk('quem não muda nada não ganha a seção, e os próximos passos ficam como eram', !semMudar.includes('As escalas que cabem') && semMudar.includes('Definir a escala nova de cada grupo e assinar o aditivo'));
-// desde 16/12/2026 (23/12/2026): o aditivo não sai com a data no passado, e o S-2206 perde o "até" depois do prazo dele
+chk('quem não muda nada não ganha a seção, e os próximos passos ficam como eram', !semMudar.includes('As escalas que cabem') && semMudar.includes('Definir a escala nova de cada grupo e comunicar por escrito a cada funcionário, com a assinatura de ciência, antes de 16/12/2026.'));
+// desde 16/12/2026 (23/12/2026): a escala nova não sai com a data no passado, e o S-2206 perde o "até" depois do prazo dele
 const passos = (hoje, etapa) => relatorioJornadaPdf(PdfFalso, { empresa: { nome: 'Empresa Teste Ltda' }, grupos: [seis], opcoes: {}, etapa, plano: {}, hoje, dadosAte: '2026-12-22' }).textos.join(' ').replace(/\s+/g, ' ').split('Os próximos passos')[1];
 chk('os próximos passos pela data: antes de 16/12, a data; depois, a regra já vale; nas 40 horas, a data delas',
-  passos('2026-12-15', 'e42').includes('com cada funcionário antes de 16/12/2026.') && passos('2026-12-15', 'e40').includes('com cada funcionário antes de 16/12/2026.')
-  && passos('2026-12-16', 'e42').includes('com cada funcionário o quanto antes: a regra vale desde 16/12/2026, e até a escala mudar o que passa das 42 horas na semana conta como hora extra.')
-  && !passos('2026-12-23', 'e42').includes('antes de 16/12/2026') && passos('2026-12-23', 'e40').includes('com cada funcionário antes de 16/12/2027.'), passos('2026-12-23', 'e42'));
+  passos('2026-12-15', 'e42').includes('com a assinatura de ciência, antes de 16/12/2026.') && passos('2026-12-15', 'e40').includes('com a assinatura de ciência, antes de 16/12/2026.')
+  && passos('2026-12-16', 'e42').includes('com a assinatura de ciência, o quanto antes: a regra vale desde 16/12/2026, e até a escala mudar o que passa das 42 horas na semana conta como hora extra.')
+  && !passos('2026-12-23', 'e42').includes('antes de 16/12/2026') && passos('2026-12-23', 'e40').includes('com a assinatura de ciência, antes de 16/12/2027.'), passos('2026-12-23', 'e42'));
+chk('a mudança vai por escrito a cada funcionário, e o aditivo é de quem tem os dias ou o horário no contrato (MTE, pergunta 36); as datas valem pra empresa de todo tamanho (26)',
+  passos('2026-12-23', 'e42').includes('Se o contrato diz os dias ou o horário, assinar também o aditivo de jornada. CLT, art. 468; Ministério do Trabalho, pergunta 36')
+  && passos('2026-12-23', 'e42').includes('até lá, as datas valem para empresas de todos os tamanhos.'), passos('2026-12-23', 'e42'));
 chk('o eSocial até 15/01/2027, e depois dele sem o prazo que passou', passos('2027-01-15', 'e42').includes('ao eSocial até 15/01/2027, mesmo de quem') && passos('2027-01-16', 'e42').includes('ao eSocial, mesmo de quem'), passos('2027-01-16', 'e42'));
 const digitada = relatorioJornadaPdf(PdfFalso, { empresa: { nome: 'Empresa Teste Ltda' }, grupos: [{ manual: true, escala: '6x1', dias: 6, horas: 44, empregados: 4 }, semJornada], opcoes: {}, etapa: 'e42', plano: {}, hoje: '2026-11-21', dadosAte: null }).textos.join(' ').replace(/\s+/g, ' ');
 chk('o grupo digitado sai sem os dias de hoje (são suposição), e a turma sem a semana diz o porquê de não ter opção',
@@ -315,6 +319,18 @@ chk('o horário sem as horas: as escalas saem no relatório, sem o aviso do escr
   comSemHoras.includes('7 dias com folga em rodízio (3 pessoas)') && comSemHoras.includes('Os 7 dias cobertos, com as folgas em rodízio de 3 semanas') && comSemHoras.includes('6x1 (5 pessoas)')
   && !/sem as horas de cada dia|Aviso do escritório|as opções supõem|hoje, de domingo a sexta/.test(comSemHoras), comSemHoras.slice(0, 1200));
 igual('limpar troca o travessão, as reticências e o ≥', limpar('a — b … ≥ c'), 'a - b ... >= c');
+
+console.log('O que as empresas perguntam, com a resposta do Ministério do Trabalho (23/12/2026):');
+igual('cada pergunta com o seu id, a resposta e o número da pergunta da página (de 1 a 86)',
+  [new Set(PERGUNTAS.map(x => x.id)).size === PERGUNTAS.length, PERGUNTAS.every(x => x.p.endsWith('?') && x.r.length > 40 && x.mte.length && x.mte.every(n => Number.isInteger(n) && n >= 1 && n <= PERGUNTAS_MTE.quantas))], [true, true]);
+chk('a página é a do Ministério, com o dia da leitura', PERGUNTAS_MTE.fonte.startsWith('https://www.gov.br/trabalho-e-emprego/') && /^2026-\d\d-\d\d$/.test(PERGUNTAS_MTE.lidas));
+chk('o texto que vai pro cliente é formal: sem "pra", "pro" nem travessão', !PERGUNTAS.some(x => /\b(pra|pras|pro|pros)\b|[—–]/i.test(x.p + ' ' + x.r + ' ' + (x.nosso || ''))), PERGUNTAS.filter(x => /\b(pra|pras|pro|pros)\b|[—–]/i.test(x.p + ' ' + x.r + ' ' + (x.nosso || ''))).map(x => x.id).join(', '));
+igual('de onde veio: uma pergunta, ou duas', [origemDaResposta(PERGUNTAS.find(x => x.id === 'porte')), origemDaResposta(PERGUNTAS.find(x => x.id === 'domingo'))], ['Ministério do Trabalho, pergunta 26', 'Ministério do Trabalho, perguntas 8 e 9']);
+const escrito = PERGUNTAS.find(x => x.id === 'escrito');
+igual('o texto pra colar: a pergunta em negrito, a resposta, a orientação do escritório dita como nossa e a fonte', textoPraCopiar(escrito).split('\n'),
+  ['*Precisa de papel assinado com o funcionário?*', escrito.r, 'Nossa orientação: ' + escrito.nosso, '', 'Ministério do Trabalho, pergunta 36: ' + PERGUNTAS_MTE.fonte]);
+igual('as contas do exemplo da hora são as do divisor de cada data, arredondadas pra cima (R$ 3.300,00 ÷ 210 e ÷ 200): 15,71 daria menos que o mês de antes',
+  [3300 / 210, 3300 / 200].map(v => PERGUNTAS.find(x => x.id === 'hora').r.includes('R$ ' + fmtReais(Math.ceil(v * 100 - 1e-9) / 100))), [true, true]);
 
 console.log('Os números na tela:');
 igual('8,4 h → 8h24; 7,333 h → 7h20; 8 h → 8h', [fmtHoras(8.4), fmtHoras(7 + 1 / 3), fmtHoras(8)], ['8h24', '7h20', '8h']);

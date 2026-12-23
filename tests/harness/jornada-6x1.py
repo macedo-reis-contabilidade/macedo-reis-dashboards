@@ -488,11 +488,28 @@ def main():
         s.click('#recorte [data-ver-todas]'); s.wait_for_timeout(150)
         ok(len(ids()) == 7 and s.is_hidden('#recorte') and s.get_attribute('#focos [data-foco="todas"]', 'aria-pressed') == 'true', 'o "Ver todas" volta')
         # o passo a passo
-        s.click('#falta .j6-passos-dom > summary'); s.wait_for_timeout(100)
-        passos = limpo(s.inner_text('#falta .j6-passos-dom'))
-        ok(s.locator('#falta .j6-passos-dom ol > li').count() == 6 and '"Horas mês" com 210,00' in passos and 'R$ 10,00 vira R$ 10,48' in passos and s.locator('#falta .j6-passos-dom dt').count() == 8
-           and s.eval_on_selector_all('#falta .j6-passos-dom a', "els => els.every(a => a.href.startsWith('https://') && a.target === '_blank' && a.rel.includes('noopener'))"),
+        s.click('#falta [data-passos] > summary'); s.wait_for_timeout(100)
+        passos = limpo(s.inner_text('#falta [data-passos]'))
+        ok(s.locator('#falta [data-passos] ol > li').count() == 6 and '"Horas mês" com 210,00' in passos and 'R$ 10,00 vira R$ 10,48' in passos and s.locator('#falta [data-passos] dt').count() == 8
+           and s.eval_on_selector_all('#falta [data-passos] a', "els => els.every(a => a.href.startsWith('https://') && a.target === '_blank' && a.rel.includes('noopener'))"),
            'o passo a passo no Domínio, as jornadas do eSocial e os três endereços')
+        # o que as empresas perguntam, com a resposta do Ministério do Trabalho pronta pra colar (23/12/2026)
+        ok(s.locator('#perguntas[open]').count() == 0, 'as perguntas das empresas vêm recolhidas')
+        s.click('#perguntas > summary'); s.wait_for_timeout(100)
+        n = s.locator('#perguntas [data-perg]').count()
+        porte = limpo(s.inner_text('#perguntas [data-perg="porte"]'))
+        ok(n == 17 and porte.startswith('Vale para empresa pequena e para o MEI? Vale.') and 'Ministério do Trabalho, pergunta 26 · EC 141/2026, art. 5º' in porte
+           and s.get_attribute('#perguntas > p a', 'href') == 'https://www.gov.br/trabalho-e-emprego/pt-br/assuntos/fim-da-escala-6-x-1' and 'com as 86 perguntas' in s.inner_text('#perguntas > p'),
+           f'as {n} perguntas, cada uma com a resposta e o número dela na página do Ministério ({porte[:120]!r})')
+        s.evaluate("() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async t => { window.__copiado = t; } } })")
+        s.click('#perguntas [data-copiar="escrito"]'); s.wait_for_timeout(100)
+        copiado = s.evaluate('window.__copiado') or ''
+        ok(copiado.startswith('*Precisa de papel assinado com o funcionário?*\nQualquer mudança de horário é comunicada por escrito ao funcionário.\nNossa orientação: ') and copiado.endswith('pergunta 36: https://www.gov.br/trabalho-e-emprego/pt-br/assuntos/fim-da-escala-6-x-1')
+           and s.inner_text('#perguntas [data-copiar="escrito"]') == '✓ Copiada', f'o Copiar leva a pergunta, a resposta e de onde veio ({copiado[:90]!r})')
+        s.evaluate("() => { navigator.clipboard.writeText = () => Promise.reject(new Error('sem permissão')); }")
+        s.click('#perguntas [data-copiar="porte"]'); s.wait_for_timeout(100)
+        ok(s.evaluate('getSelection().toString()').startswith('Vale. MEI, microempresa') and s.inner_text('#perguntas [data-copiar="porte"]') == 'Copie com Ctrl+C', 'sem a permissão do navegador, a resposta fica selecionada pra copiar à mão')
+        ok(len(ids()) == 7, 'copiar não muda a lista')
         # a ficha: cada turma, com o texto de fora como texto
         s.click('#lista tr[data-id="j11"]'); s.wait_for_selector('#secAcertar', timeout=3000)
         sec = limpo(s.inner_text('#secAcertar'))
@@ -511,8 +528,8 @@ def main():
         ok('Marcado como enviado em 22/12/2026.' in sec and 'As horas (40 h) e as folgas já cabem.' in sec and 'falta só' not in sec, f'gravado o plano, a ficha diz que foi, sem o "falta" ({sec[:200]})')
         s.click('#fechar')
         ultima = s.eval_on_selector_all('#falta > ul > li', "els => els.map(e => e.querySelector('span').innerText.trim()).find(t => t.startsWith('O S-2206'))")
-        ok(falta('j3') == '✓ horas e folgas certas ✓ S-2206' and ultima.endswith('2 empresas com o envio marcado no plano, 4 sem.') and s.locator('#falta .j6-passos-dom[open]').count() == 1,
-           f'a lista e o quadro acompanham, e o passo a passo segue aberto ({ultima})')
+        ok(falta('j3') == '✓ horas e folgas certas ✓ S-2206' and ultima.endswith('2 empresas com o envio marcado no plano, 4 sem.') and s.locator('#falta [data-passos][open]').count() == 1 and s.locator('#perguntas[open]').count() == 1,
+           f'a lista e o quadro acompanham, e o passo a passo e as perguntas seguem abertos ({ultima})')
         # gravar e fechar a ficha antes de o banco responder: o plano entra na lista, a outra ficha aberta não muda
         s.click('#lista tr[data-id="j13"]'); s.wait_for_selector('#pGravar', timeout=3000)
         s.evaluate('window.__mockDelay = 700'); s.select_option('#pSituacao', 'conversando'); s.click('#pGravar')
@@ -532,7 +549,10 @@ def main():
         m.route('**/cdnjs.cloudflare.com/**', lambda x: x.abort())
         m.clock.set_fixed_time('2026-12-22T10:00:00-03:00')
         m.add_init_script(TOUR); m.add_init_script(DEPOIS); m.add_init_script(SEMEAR)
-        m.goto(base + 'dp-jornada.html'); m.wait_for_selector('#falta li', timeout=8000); m.click('#falta .j6-passos-dom > summary'); m.wait_for_timeout(200)
+        m.goto(base + 'dp-jornada.html'); m.wait_for_selector('#falta li', timeout=8000); m.click('#falta [data-passos] > summary'); m.wait_for_timeout(200)
+        m.click('#perguntas > summary'); m.wait_for_timeout(100)
+        ok(m.evaluate('document.documentElement.scrollWidth <= innerWidth') and m.evaluate("[...document.querySelectorAll('#perguntas li')].every(li => { const t = li.querySelector('span').getBoundingClientRect(), b = li.querySelector('button').getBoundingClientRect(); return t.width > 200 && b.right <= innerWidth && b.left >= t.right - 1; })"),
+           'no celular, as perguntas com o Copiar ao lado, sem rolar de lado')
         ok(m.evaluate('document.documentElement.scrollWidth <= innerWidth') and m.evaluate("(() => { const li = document.querySelector('#falta > ul > li'), t = li.querySelector('span').getBoundingClientRect(), b = li.querySelector('button').getBoundingClientRect(); return b.top >= t.bottom && Math.abs(b.left - t.left) < 2; })()"),
            'no celular, o botão embaixo da frase, sem rolar de lado')
         m.context.close()

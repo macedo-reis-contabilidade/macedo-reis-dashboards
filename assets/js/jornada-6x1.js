@@ -40,6 +40,9 @@
 // - art. 13, § 5º: o banco de horas até 15/12/2026 segue o acordo que o criou; dali em diante, os limites novos;
 // - art. 17: a dupla visita da fiscalização, 90 dias desde 16/12/2026 (42 h e 2 repousos) e desde 16/12/2027 (40 h);
 // - art. 18: no eSocial, de 16/12/2026 a 15/12/2027, só as horas por semana, a escala e o tempo parcial.
+// As perguntas e respostas do MTE (a página oficial do fim da escala, 86 delas, lidas em 23/12/2026) estão em
+// jornada-perguntas.js, as que o cliente faz; daqui, a 26 (MEI, ME e EPP seguem as mesmas datas), a 31 (em atividade
+// insalubre, o dia acima de 8 horas pede licença ou norma coletiva) e a 36 (a mudança de horário vai por escrito).
 // O que é leitura, não texto (dito assim na tela e no relatório): o tamanho do ajuste da hora do horista (a portaria
 // manda manter a média do mês; a conta pelo contrato, 44 ÷ 42, é estimativa); as 8 h por dia sem convenção ou acordo.
 //

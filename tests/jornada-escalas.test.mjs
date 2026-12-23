@@ -191,7 +191,11 @@ igual('sem grade nenhuma, a nota dos dias seguidos não entra', escalasSugeridas
 console.log('Com a convenção marcada, em 16/12/2027 e sem a cautelar do STF:');
 chk('com a convenção: as 8h24 valem por ela', op(seis, 'seg_a_sex', 'e42', { cct: true }).exige.texto.includes('vale pela convenção'));
 igual('em 16/12/2027: 5 dias de 8h (40 h), sem pedir nada, e sem a nota de 2027', [op(seis, 'seg_a_sex', 'e40').horario, op(seis, 'seg_a_sex', 'e40').horasSemana, op(seis, 'seg_a_sex', 'e40').exige.nivel, escalasSugeridas(seis, 'e40').notas.some(n => n.texto.includes('16/12/2027'))], ['5 dias de 8h', 40, 'nada', false]);
-chk('em 16/12/2026: o intervalo, a nota de 2027, a convenção e os dias seguidos (TST, OJ 410)', (() => { const n = escalasSugeridas(seis, 'e42').notas; return n.length === 4 && n[0].base === 'CLT, art. 71, § 2º' && n[1].texto.includes('16/12/2027') && n[2].base.includes('item IV') && n[3].base === 'TST, OJ 410 da SDI-1' && n[3].texto.includes('6 dias seguidos'); })());
+chk('em 16/12/2026: o intervalo, a nota de 2027, a atividade insalubre, a convenção e os dias seguidos (TST, OJ 410)', (() => { const n = escalasSugeridas(seis, 'e42').notas; return n.length === 5 && n[0].base === 'CLT, art. 71, § 2º' && n[1].texto.includes('16/12/2027') && n[2].base.startsWith('CLT, arts. 60 e 611-A, XIII') && n[3].base.includes('item IV') && n[4].base === 'TST, OJ 410 da SDI-1' && n[4].texto.includes('6 dias seguidos'); })());
+// a pergunta 31 do MTE (23/12/2026): em atividade insalubre, o dia acima de 8 horas pede licença ou norma coletiva
+const insalubre = (g, etapa) => escalasSugeridas(g, etapa).notas.filter(n => n.texto.startsWith('Em atividade insalubre, o dia acima de 8 horas pede licença prévia')).length;
+igual('a nota da atividade insalubre só com opção acima de 8 horas: nas 42 h, sim; nas 40 h e na turma de 30 h, não',
+  [insalubre(seis, 'e42'), insalubre(seis, 'e40'), insalubre({ ...restaurante, horas_semana: 30, min_semana: 1800, min_maior_dia: 300 }, 'e42')], [1, 0, 0]);
 DECISAO_STF.vale = false;
 igual('sem a cautelar e sem convenção: 40 h já em 16/12/2026, 5 dias de 8h', [op(seis, 'seg_a_sex').horario, op(seis, 'seg_a_sex').horasSemana, op(seis, 'seg_a_sex').exige.nivel], ['5 dias de 8h', 40, 'nada']);
 DECISAO_STF.vale = true;

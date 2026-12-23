@@ -289,6 +289,9 @@ export function escalasSugeridas(g, etapa, { cct = false } = {}) {
   else opcoes = casoComDomingo(ctx);
   const notas = [{ texto: 'As horas são de trabalho: o intervalo de descanso e almoço fica fora da conta.', base: 'CLT, art. 71, § 2º' }];
   if (etapa === 'e42' && alvo > 40) notas.push({ texto: 'Em 16/12/2027 o limite cai pra 40 horas por semana: nas escalas de 5 dias, o dia passa a 8 horas.', base: 'EC 141, art. 6º, II' });
+  if (opcoes.some(o => o.horasDia > 8 + 1e-6)) {
+    notas.push({ texto: 'Em atividade insalubre, o dia acima de 8 horas pede licença prévia da autoridade ou autorização em convenção ou acordo coletivo.', base: 'CLT, arts. 60 e 611-A, XIII; MTE, pergunta 31' });
+  }
   notas.push({ texto: 'A convenção ou o acordo coletivo pode organizar as folgas de outro jeito, mantidas as 2 por semana.',
     base: DECISAO_STF.vale ? 'STF, ' + DECISAO_STF.processo + ', item IV' : 'CF, art. 7º, § 2º' });
   if (opcoes.some(o => !o.semGrade)) notas.push({ texto: 'Nenhuma opção passa de 6 dias seguidos de trabalho: a folga dada só depois do sétimo dia seguido se paga em dobro.', base: 'TST, OJ 410 da SDI-1' });

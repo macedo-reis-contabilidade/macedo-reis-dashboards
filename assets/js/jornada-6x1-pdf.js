@@ -159,16 +159,16 @@ export function relatorioJornadaPdf(J, { empresa, grupos, opcoes = {}, etapa = '
   }
 
   titulo('Os próximos passos');
-  // desde 16/12/2026 a data do aditivo não pode sair no passado: nas 42 horas, a regra já vale; nas 40, a data é a delas
+  // desde 16/12/2026 a data não pode sair no passado: nas 42 horas, a regra já vale; nas 40, a data é a delas
   const quando = hoje < DATA_42 ? ' antes de ' + dataBr(DATA_42) + '.' : etapa === 'e40' ? ' antes de ' + dataBr(DATA_40) + '.'
     : ' o quanto antes: a regra vale desde ' + dataBr(DATA_42) + ', e até a escala mudar o que passa das 42 horas na semana conta como hora extra.';
-  item('Definir a escala nova de cada grupo' + (comOpcoes ? ' (as opções acima são o ponto de partida)' : '') + ' e assinar o aditivo de jornada com cada funcionário' + quando);
+  item('Definir a escala nova de cada grupo' + (comOpcoes ? ' (as opções acima são o ponto de partida)' : '') + ' e comunicar por escrito a cada funcionário, com a assinatura de ciência,' + quando
+    + ' Se o contrato diz os dias ou o horário, assinar também o aditivo de jornada.', 'CLT, art. 468; Ministério do Trabalho, pergunta 36');
   item('Ajustar o horário no Domínio e mandar a alteração do contrato de cada funcionário ao eSocial' + (hoje <= ESOCIAL.ate ? ' até ' + dataBr(ESOCIAL.ate) : '') + ', mesmo de quem não muda de horário (o escritório faz).');
   item('Rever o acordo de compensação e o banco de horas pelo limite novo.');
   item('Conferir a convenção da categoria: o que ela diz de jornada e folga, e se permite passar das 8 horas por dia.');
-  item('Avisar os funcionários da escala nova.');
 
   y += 2;
-  texto('Pontos ainda em aberto: a escala 12x36 a partir de ' + dataBr(DATA_40) + ' (depende de lei ou de negociação coletiva) e a lei complementar de transição pras micro e pequenas empresas (EC 141, art. 5º), que ainda não existe (o STF deu ao Congresso 180 dias, em 12/11/2026, pras duas). Este relatório é uma estimativa com os dados disponíveis; a decisão é da empresa.', { tam: 8.5, cor: [110, 110, 110] });
+  texto('Pontos ainda em aberto: a escala 12x36 a partir de ' + dataBr(DATA_40) + ' (depende de lei ou de negociação coletiva) e a lei complementar de transição pras micro e pequenas empresas (EC 141, art. 5º), que ainda não existe (o STF deu ao Congresso 180 dias, em 12/11/2026, pras duas): até lá, as datas valem para empresas de todos os tamanhos. Este relatório é uma estimativa com os dados disponíveis; a decisão é da empresa.', { tam: 8.5, cor: [110, 110, 110] });
   return doc;
 }
