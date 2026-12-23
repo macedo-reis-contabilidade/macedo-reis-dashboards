@@ -368,7 +368,7 @@ function montar() {
     placeholder: 'Pergunte o que precisar…',
     status: () => 'Vê tudo do sistema · ' + nomeTela(),
     saudacao: () => '<p>Oi' + (nomePessoa ? ', ' + escapeHtml(nomePessoa) : '') + '! Eu vejo tudo do sistema — empresas, agenda, boletos, DP, fiscal, comercial — '
-      + 'e a base da Reforma, em qualquer tela. Pergunte com as suas palavras.</p><p>Só leio: pra mudar alguma coisa, eu digo em que tela se faz.</p>' + (tela.saudacaoExtra || ''),
+      + 'e a base da Reforma, em qualquer tela. Pergunte com as suas palavras.</p><p>Também concluo, remarco e crio tarefas, mando mensagem pra equipe e marco lembretes: eu mostro o que vai mudar, e só vale quando você confirma.</p>' + (tela.saudacaoExtra || ''),
     exemplos: c => (tela.exemplos && tela.exemplos(c)) || (c && c.tipo === 'cliente' ? ['Me resume esta empresa', 'O que está pendente com ela?', 'Ela está em dia com os honorários?', 'Como estão a folha e as notas dela no Domínio?'] : null)
       || (typeof cfg.exemplos === 'function' ? cfg.exemplos() : cfg.exemplos) || EXEMPLOS_SETOR[setor] || EXEMPLOS_GERAIS,
     seguintes: c => (tela.seguintes ? tela.seguintes(c) : c && c.tipo === 'cliente' ? ['O que está pendente com ela?', 'Ela está em dia com os honorários?'] : []),

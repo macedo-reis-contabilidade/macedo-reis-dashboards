@@ -14,7 +14,8 @@ Confere:
   2. cada número leva ao seu lugar: "atrasadas" abre a revisão do assistente, "avisos do vigia" o cartão do vigia,
      "mensagens da equipe" a aba Equipe e "pra hoje" a Agenda;
   3. o que muda nas tarefas refaz a conta (o evento mr:tarefas-mudaram);
-  4. a saudação pela hora (bom dia, boa noite) e o sábado sem rotina;
+  4. a saudação pela hora (bom dia, boa noite) e o sábado sem rotina; em 23/12, a frase com o Feliz Natal e a carinha do
+     assistente de gorro (assets/js/festas.js), que sai com o painel aberto;
   5. cada um vê o seu: a Thalia (sem as de "Ambos"), o Diego (nada marcado: sem números, o anel com o traço);
   6. o login de fora da equipe: o primeiro nome da conta como texto (HTML não vira HTML), sem números; a leitura que
      falha: a frase de sempre, sem o anel;
@@ -197,7 +198,13 @@ def main():
         p = pagina(SABADO); p.goto(base + 'index.html'); a = pronta(p)
         ok(a['data'] == 'Sábado, 14 de Novembro' and a['anel']['n'] == '1 de 3 feitas' and a['anel']['s'] == 'faltam 2' and a['anel']['pct'] == '33%',
            f'no sábado não tem rotina: só as 3 tarefas do dia ({a["data"]}, {a["anel"]["n"]}, {a["anel"]["s"]})')
+        ok(p.locator('.as-lancador .as-gorro').is_visible() is False and 'Feliz' not in p.inner_text('#pnFrase'), 'num dia comum, sem o gorro e sem o voto')
         p.close()
+        p = pagina('2026-12-23T09:00:00'); p.goto(base + 'index.html'); pronta(p); p.wait_for_selector('.as-lancador')
+        ok(p.inner_text('#pnFrase').endswith(' Feliz Natal!') and p.locator('.as-lancador .as-gorro').is_visible(), 'em 23/12, a frase termina com o Feliz Natal e a carinha usa o gorro')
+        p.click('.as-lancador'); p.wait_for_selector('.as-painel:not([hidden])')
+        ok(p.locator('.as-lancador .as-gorro').is_visible() is False and p.locator('.as-avatar .as-gorro').is_visible() is False, 'com o painel aberto, sem o gorro')
+        ok('Só leio' not in p.inner_text('.as-painel') and 'só vale quando você confirma' in p.inner_text('.as-painel'), 'a apresentação diz o que ele faz, e que só vale com a confirmação')
 
         print('5. Cada um vê o seu')
         p = pagina(SEXTA_TARDE, email=TH); p.goto(base + 'index.html'); a = pronta(p)

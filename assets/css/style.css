@@ -1171,6 +1171,11 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.65); backdrop-filter: blur(4px); 
 .as-rosto .as-olho { fill:#F4F8FB; transform-box:fill-box; transform-origin:center; transition:transform .1s ease; }
 .as-rosto .as-olhos { transition:opacity .15s; }
 .as-rosto .as-sorri { fill:none; stroke:#F4F8FB; stroke-width:2.8; stroke-linecap:round; opacity:0; transition:opacity .15s; }
+.as-rosto .as-gorro { display:none; }
+.as-natal .as-lancador .as-rosto { overflow:visible; }
+.as-natal:not(.as-aberto) .as-lancador .as-gorro { display:block; }
+.as-gorro { fill:#C8372D; }
+.as-gorro rect, .as-gorro circle { fill:#F4F8FB; }
 .as-piscar .as-olho { transform:scaleY(.12); }
 .as-pensando .as-olhos { animation:as-ler 1.6s ease-in-out infinite; }
 .as-sorrindo .as-olhos { opacity:0; }

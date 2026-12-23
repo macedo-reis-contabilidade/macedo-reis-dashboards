@@ -217,6 +217,7 @@
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
     import { nomePorEmail, SOCIOS } from './assets/js/equipe.js';
     import { dataPorExtenso, saudacaoDaHora, fraseDoDia, textoDoAnel, lerDia } from './assets/js/painel-dia.js';
+    import { festaDoDia } from './assets/js/festas.js';
     import { lerSequencia, sequenciaDeDias, chipDaSequencia } from './assets/js/sequencia.js';   // os dias zerados seguidos (20/12/2026)
     import { lerPlacar, linhaDoPainel } from './assets/js/placar.js';   // o placar da semana (20/12/2026)
 
@@ -256,7 +257,7 @@
     }
     function desenharAbertura() {
       const c = abertura.dia;
-      if (c !== undefined) $('pnFrase').textContent = fraseDoDia(c);
+      if (c !== undefined) { const festa = festaDoDia(); $('pnFrase').textContent = fraseDoDia(c) + (festa ? ' ' + festa.frase : ''); }
       // os números do dia, cada um com o seu caminho: só aparece o que tem
       const lugar = $('pnChips'), chips = [];
       if (c && c.faltam) chips.push(chip({ id: 'pnHoje', n: c.faltam, um: 'pra hoje', varios: 'pra hoje', cor: 'var(--sol)', href: 'agenda.html' }));

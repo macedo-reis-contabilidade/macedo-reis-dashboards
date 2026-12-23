@@ -22,6 +22,7 @@
 // ============================================================
 
 import { lerEventos } from './eventos-sse.js';
+import { festaDoDia } from './festas.js';
 
 export const escapeHtml = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -161,7 +162,9 @@ const hora = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocale
 const ROSTO = '<svg class="as-rosto" viewBox="0 0 56 56" aria-hidden="true" focusable="false">'
   + '<rect class="as-cabeca" x="2" y="2" width="52" height="52" rx="18"/>'
   + '<g class="as-mira"><g class="as-olhos"><rect class="as-olho" x="16" y="19.5" width="8" height="15" rx="4"/><rect class="as-olho" x="32" y="19.5" width="8" height="15" rx="4"/></g></g>'
-  + '<path class="as-sorri" d="M16 29.5q4-6.5 8 0M32 29.5q4-6.5 8 0"/></svg>';
+  + '<path class="as-sorri" d="M16 29.5q4-6.5 8 0M32 29.5q4-6.5 8 0"/>'
+  // o gorro do Natal (festas.js): só aparece com o .as-natal; a ponta cai pra esquerda, que o número fica na direita
+  + '<g class="as-gorro"><path d="M48 6C45-9 32-22 15-19C3-17-6-8-8 6L0 7C2 0 6-4 12-5C11-1 11 3 12 6Z"/><rect x="8" y="0" width="43" height="10" rx="5"/><circle cx="-4" cy="9" r="5.4"/></g></svg>';
 const ICONE = {
   nova: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
   maior: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>',
@@ -221,6 +224,7 @@ export function montarAssistente(op) {
   // ---------- DOM ----------
   const raiz = document.createElement('div');
   raiz.className = 'as-raiz';
+  { const festa = festaDoDia(); if (festa) raiz.classList.add('as-' + festa.chave); }   // o gorro do Natal
   raiz.dataset.assistente = op.id;
   const idPainel = 'as-painel-' + op.id;
   raiz.innerHTML =
