@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { normalizar, radical, tokens, secoesDe, criarIndice, buscar, lerMaterial } from '../supabase/functions/reforma-chat/busca.js';
 import { montarSistema, preambulo, INSTRUCOES } from '../supabase/functions/reforma-chat/prompt.js';
 import { DEFINICOES, criarFerramentas, aplicarAlteracoes, acharCaso, situacaoDoCaso, descreverEtapa } from '../supabase/functions/reforma-chat/ferramentas.js';
-import { responder, criarChamador, comCache, fontesDaResposta, erroDoChat, juntarResposta, MAX_TOKENS, RECADO_ULTIMA, LIMITE_SAIDA } from '../supabase/functions/reforma-chat/agente.js';
+import { responder, criarChamador, comCache, fontesDaResposta, erroDoChat, juntarResposta, MAX_TOKENS, RECADO_ULTIMA, RECADO_CARTAO, LIMITE_SAIDA } from '../supabase/functions/reforma-chat/agente.js';
 import { criarServidor, limparTela, limparHistorico, hojeBR, LIMITE_DIA, SIMULTANEAS, mensagemDeErro } from '../supabase/functions/reforma-chat/servidor.js';
 import { linhaDaBase, categoriasDaBase, comLinhaDaBase, semLinhaDaBase, diaDaLeitura } from '../supabase/functions/reforma-chat/procedencia.js';
 import { simular, aliquotas2027, entradaComAliquotas } from '../assets/js/rt-motor.js';
@@ -199,6 +199,17 @@ chk('a última rodada leva o recado de responder com o que tem, depois dos resul
   chk('a resposta repetida no fim aparece uma vez só', (await roda([T(RESPOSTA), F('propor_ver_vigia')], RESPOSTA + ' O cartão está embaixo.')).texto === RESPOSTA + ' O cartão está embaixo.'
     && juntarResposta(RESPOSTA, 'A empresa de teste deve o DAS de agosto e setembro: R$ 1.234,56 pelo relatório de 07/12, e julho está num parcelamento.') === 'A empresa de teste deve o DAS de agosto e setembro: R$ 1.234,56 pelo relatório de 07/12, e julho está num parcelamento.');
   chk('com uma consulta na mesma rodada, o texto era só o começo: vale o do fim', (await roda([T(RESPOSTA), F('propor_ver_vigia'), F('listar_casos', 'g')], 'Fim.')).texto === 'Fim.');
+  chk('a resposta reescrita com outras palavras e os mesmos números aparece uma vez só', juntarResposta(RESPOSTA, 'Tem, sim. São duas guias, 08 e 09, que somam R$ 1.234,56 no documento emitido em 07/12, e o período de 07 entrou num acordo.')
+    === 'Tem, sim. São duas guias, 08 e 09, que somam R$ 1.234,56 no documento emitido em 07/12, e o período de 07 entrou num acordo.'
+    && juntarResposta(RESPOSTA, 'Tem outra, de 1.234,56, em 07/12.') === RESPOSTA + '\n\nTem outra, de 1.234,56, em 07/12.');
+  {
+    // o recado do cartão vai junto com o resultado dele (e só dele), uma vez por rodada
+    const vistas = []; let n = 0;
+    const comRecado = async (blocos1, op = {}) => { vistas.length = 0; n = 0; await responder({ chamar: async c => { vistas.push(c.messages[c.messages.length - 1].content); return ++n === 1 ? { stop_reason: 'tool_use', content: blocos1, usage: {} } : { stop_reason: 'end_turn', content: [T('Fim.')], usage: {} }; },
+      sistema: sis, definicoes: DEFINICOES, ferramentas: { propor_ver_vigia: async () => 'cartão', propor_erro: async () => { throw new Error('x'); }, listar_casos: async () => 'casos' }, mensagem: 'x', guardaTexto: nome => nome.startsWith('propor_'), ...op }); return Array.isArray(vistas[1]) ? vistas[1].filter(b => b.type === 'text').map(b => b.text) : []; };
+    const r = [await comRecado([F('propor_ver_vigia'), F('propor_ver_vigia', 'g')]), await comRecado([F('listar_casos')]), await comRecado([F('propor_erro')]), await comRecado([F('propor_ver_vigia')], { guardaTexto: undefined })];
+    chk('depois do cartão, o recado de escrever a resposta inteira; sem cartão (ou com o erro dele), não', r.map(x => x.length).join() === '1,0,0,0' && r[0][0] === RECADO_CARTAO && /por inteiro/.test(RECADO_CARTAO), JSON.stringify(r).slice(0, 200));
+  }
   chk('sem o guardaTexto (o chat da Reforma), nada muda', (await roda([T(RESPOSTA), F('propor_ver_vigia')], 'Fim.', { guardaTexto: undefined })).texto === 'Fim.' && juntarResposta('', '') === '' && juntarResposta(null, 'x') === 'x');
 }
 chk('comCache não mexe nas mensagens originais', (() => { const m = [{ role: 'user', content: 'a' }]; comCache(m); return m[0].content === 'a'; })());

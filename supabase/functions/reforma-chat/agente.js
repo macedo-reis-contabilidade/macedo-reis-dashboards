@@ -91,11 +91,18 @@ export const MAX_TOKENS = 8000;
 export const RECADO_ULTIMA = 'Acabaram as consultas desta pergunta (o limite de rodadas ou de tempo). Responda agora, só com o que as consultas já trouxeram: '
   + 'o que você conferiu e o que deu. Se não deu pra concluir, diga o que faltou e como afinar a pergunta (uma empresa, um mês). Não diga que vai consultar mais.';
 
+// Depois de um cartão (guardaTexto), o modelo tende a escrever só o complemento, como se a pessoa já tivesse lido o que ele
+// escreveu antes — ou, quando percebe que o cartão não servia, só "Ignore o cartão…" (22/12/2026, a pergunta do DAS de uma
+// empresa). O recado vai junto com o resultado do cartão: a última mensagem é a resposta inteira.
+export const RECADO_CARTAO = 'A pessoa só lê a sua última mensagem: o que você escreveu até aqui não aparece pra ela. Nela, responda a pergunta por inteiro '
+  + '(os números, os nomes, as datas, os porquês que as consultas trouxeram) e, só no fim, uma frase sobre o cartão. Não mande ignorar o cartão nem peça desculpa por ele.';
+
 /**
  * A resposta que o modelo escreve na mesma rodada em que pede o cartão que a acompanha (o prompt do assistente manda "responda
  * e chame propor_…"): o texto do fim costuma ser só o complemento ("Abri também o cartão do vigia…"), e até 22/12/2026 a
  * resposta se perdia. Junta as duas. Vale só o fim quando o de antes era o aviso do que ia fazer ("Vou separar as tarefas."),
- * quando o fim já diz tudo o que o de antes dizia ou quando é a resposta reescrita; sem texto no fim, vale a de antes.
+ * quando o fim já diz tudo o que o de antes dizia ou quando é a resposta reescrita (as palavras, ou os números, de uma na
+ * outra); sem texto no fim, vale a de antes.
  */
 export function juntarResposta(antes, fim) {
   const a = String(antes || '').trim(), f = String(fim || '').trim();
@@ -103,7 +110,10 @@ export function juntarResposta(antes, fim) {
   if (a.length < 120 && /^(vou|deixa|deixe|estou|um momento|só um|separando|abrindo|buscando|consultando|preparando)\b/i.test(a)) return f;
   const palavras = t => [...new Set(t.toLowerCase().match(/[\p{L}\d][\p{L}\d.,/]{3,}/gu) || [])], pa = palavras(a), pf = palavras(f);
   const contido = (x, y) => (x.length ? x.filter(p => y.includes(p)).length / x.length : 1);
-  return contido(pa, pf) >= 0.6 || (contido(pf, pa) >= 0.6 && f.length > a.length / 2) ? f : a + '\n\n' + f;
+  // a reescrita com outras palavras: do tamanho da de antes (metade pra cima) e com os mesmos números, a partir de dois
+  const numeros = t => [...new Set((t.match(/\d[\d.,/]*/g) || []).map(n => n.replace(/[.,/]+$/, '')))], na = numeros(a);
+  const reescrita = f.length > a.length / 2 && (contido(pf, pa) >= 0.6 || (na.length >= 2 && contido(na, numeros(f)) >= 0.6));
+  return contido(pa, pf) >= 0.6 || reescrita ? f : a + '\n\n' + f;
 }
 
 export async function responder({ chamar, sistema, definicoes, ferramentas, historico = [], mensagem, aoEtapa = () => {},
@@ -148,6 +158,7 @@ export async function responder({ chamar, sistema, definicoes, ferramentas, hist
     }
     msgs.push({ role: 'assistant', content: blocos });
     const resultados = [];
+    let cartao = false;
     for (const b of pedidos) {
       const entrada = b.input && typeof b.input === 'object' && !Array.isArray(b.input) ? b.input : {};
       let desc = String(b.name);
@@ -169,7 +180,9 @@ export async function responder({ chamar, sistema, definicoes, ferramentas, hist
       if (saida.length > max) saida = saida.slice(0, max) + '\n…(cortado: a saída passou de ' + Math.round(max / 1000) + ' mil caracteres' + (DICA_CORTE[b.name] ? ' — ' + DICA_CORTE[b.name] : '') + ')';
       etapas.push({ ferramenta: b.name, entrada, descricao: desc, caracteres: saida.length, erro });
       resultados.push({ type: 'tool_result', tool_use_id: b.id, content: saida, ...(erro ? { is_error: true } : {}) });
+      if (!erro && typeof guardaTexto === 'function' && guardaTexto(String(b.name))) cartao = true;
     }
+    if (cartao) resultados.push({ type: 'text', text: RECADO_CARTAO });
     msgs.push({ role: 'user', content: resultados });
   }
 }
