@@ -188,6 +188,7 @@
 
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+    import { perguntar } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
     // o alvará repetido (12/11/2026, pedido da Adaini): a mesma empresa não fica com dois alvarás de mesmo tipo e número
     import { repetidosDe, emDobro, descreverAlvara, chaveDoNumero } from './assets/js/alvaras-repetidos.js';
     // as abas (11/12/2026, pedido da Adaini): os dos Bombeiros numa aba só deles, fora do Todos e dos outros números do alto,
@@ -452,14 +453,14 @@
       return { rep, mudou };
     }
     document.getElementById('dNumero').addEventListener('input', () => conferirDetalhe());
-    const perguntaOutroTipo = (numero, outro) => confirm('Esta empresa já tem o número ' + String(numero).trim() + ' em outro alvará (' + descreverAlvara(outro) + ').\n\nÉ outro documento mesmo? OK grava; Cancelar volta.');
+    const perguntaOutroTipo = (numero, outro) => perguntar('Esta empresa já tem o número ' + String(numero).trim() + ' em outro alvará (' + descreverAlvara(outro) + ').\n\nÉ outro documento mesmo?', { sim: 'É outro: gravar', nao: 'Voltar' });   // a promessa: quem chama espera
     // true = não gravar
     async function barrarNoDetalhe(){
       const { data, error } = await supabase.from('alvaras').select(COLUNAS_REP).eq('cliente_id', alvAtual.cliente_id);
       const { rep, mudou } = conferirDetalhe(error ? alvaras : (data || []));
       if (!mudou) return false;
       if (rep.iguais.length) { document.getElementById('dNumero').focus(); document.getElementById('dRepetido').scrollIntoView({ block: 'center' }); return true; }
-      return rep.outroTipo.length > 0 && !perguntaOutroTipo(document.getElementById('dNumero').value, rep.outroTipo[0]);
+      return rep.outroTipo.length > 0 && !(await perguntaOutroTipo(document.getElementById('dNumero').value, rep.outroTipo[0]));
     }
 
     /* ---------- MODAL NOVO ---------- */
@@ -605,7 +606,7 @@
       const cliente_id = document.getElementById('nCliente').value;
       let tipo = document.getElementById('nTipo').value;
       if (tipo==='__outro__') tipo = document.getElementById('nTipoOutro').value.trim();
-      if (!cliente_id) { alert('Selecione a empresa.'); return; }
+      if (!cliente_id) { alert('Selecione a empresa.'); document.getElementById('nCliente').focus(); return; }
       if (!tipo) { alert('Informe o tipo de alvará.'); return; }
       const enc = document.getElementById('nSituacao').value === 'encaminhado';
       if (!document.getElementById('nResp').value) { alert(enc ? 'Escolha o responsável: quem acompanha até o alvará sair.' : 'Escolha o responsável — a tarefa de renovação vai pra agenda dessa pessoa.'); return; }
@@ -614,7 +615,7 @@
         const { data: daEmpresa, error: eRep } = await supabase.from('alvaras').select(COLUNAS_REP).eq('cliente_id', cliente_id);
         const rep = conferirNovo(eRep ? alvaras : (daEmpresa || []));
         if (rep.iguais.length) { document.getElementById('nNumero').focus(); document.getElementById('nRepetido').scrollIntoView({ block: 'center' }); return; }
-        if (rep.outroTipo.length && !perguntaOutroTipo(document.getElementById('nNumero').value, rep.outroTipo[0])) return;
+        if (rep.outroTipo.length && !(await perguntaOutroTipo(document.getElementById('nNumero').value, rep.outroTipo[0]))) return;
       }
 
       const btn = document.getElementById('nSalvar');
@@ -715,7 +716,7 @@
     document.getElementById('dAddAnd').addEventListener('click', async () => {
       if (!alvAtual) return;
       const txt = document.getElementById('dNovoAnd').value.trim();
-      if (!txt) { alert('Escreva o andamento.'); return; }
+      if (!txt) { alert('Escreva o andamento.'); document.getElementById('dNovoAnd').focus(); return; }
       const btn = document.getElementById('dAddAnd');
       btn.disabled = true; btn.innerHTML = '<span class="spinner spinner-sm"></span>';
       const { error } = await supabase.from('alvara_historico').insert({ alvara_id: alvAtual.id, descricao: txt, autor: usuarioEmail });
@@ -758,9 +759,9 @@
     document.getElementById('dRenovar').addEventListener('click', async () => {
       if (!alvAtual) return;
       const novaData = document.getElementById('dVenc').value;
-      if (!novaData) { alert('Informe a nova data de vencimento (campo Vencimento) antes de renovar.'); return; }
+      if (!novaData) { alert('Informe a nova data de vencimento (campo Vencimento) antes de renovar.'); document.getElementById('dVenc').focus(); return; }
       const atual = alvAtual.vencimento ? String(alvAtual.vencimento).slice(0,10) : '';
-      if (novaData === atual && !confirm('A data de vencimento continua a mesma. Renovar mesmo assim?')) return;
+      if (novaData === atual && !(await perguntar('A data de vencimento continua a mesma. Renovar mesmo assim?', { sim: 'Renovar mesmo assim' }))) return;
       if (await barrarNoDetalhe()) return;
       const antiga = alvAtual.vencimento ? fmtData(alvAtual.vencimento) : '—';
       const patch = {
@@ -794,7 +795,7 @@
     document.getElementById('dEmitido').addEventListener('click', async () => {
       if (!alvAtual) return;
       const numero = document.getElementById('dNumero').value.trim(), venc = document.getElementById('dVenc').value;
-      if (!numero && !venc && !confirm('O alvará está sem número e sem vencimento. Marcar como emitido mesmo assim?')) return;
+      if (!numero && !venc && !(await perguntar('O alvará está sem número e sem vencimento. Marcar como emitido mesmo assim?', { sim: 'Marcar como emitido' }))) return;
       if (await barrarNoDetalhe()) return;
       const patch = {
         status: 'vigente',
@@ -825,7 +826,7 @@
 
     document.getElementById('dExcluir').addEventListener('click', async () => {
       if (!alvAtual) return;
-      if (!confirm('Excluir este alvará e toda a sua linha do tempo? Esta ação não pode ser desfeita.')) return;
+      if (!(await perguntar('Excluir este alvará e toda a sua linha do tempo? Esta ação não pode ser desfeita.', { sim: 'Excluir', perigo: true }))) return;
       const { error } = await supabase.from('alvaras').delete().eq('id', alvAtual.id);
       if (error) { alert('Não consegui excluir: ' + erroEmPortugues(error) + '. Tente de novo.'); return; }
       fecharDet();

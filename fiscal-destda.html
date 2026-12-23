@@ -329,6 +329,7 @@
 
 <script type="module">
 import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+import { perguntar } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
 import { normalizarDocumento, hojeLocal } from './assets/js/utils.js';
 import { nomePorEmail } from './assets/js/equipe.js';
 import { importarLote } from './assets/js/importar-xml.js';
@@ -1211,7 +1212,7 @@ $('regras').addEventListener('click', async ev => {
   const aviso = (t, tipo) => { msg.textContent = t; msg.className = 'ds-regra-msg' + (tipo === 'err' ? ' ds-err' : tipo === 'ok' ? ' ds-ok' : ''); };
   if (ev.target.closest('[data-cancelar]')) { regras.splice(k, 1); desenharRegras(); return; }
   if (ev.target.closest('[data-excluir]')) {
-    if (!confirm('Excluir a regra "' + r.nome + '"? A conferência deixa de procurar esse NCM.')) return;
+    if (!(await perguntar('Excluir a regra "' + r.nome + '"? A conferência deixa de procurar esse NCM.', { sim: 'Excluir', perigo: true }))) return;
     const { error } = await supabase.from('destda_regras_st').delete().eq('id', r.id);
     if (error) { aviso('Não consegui excluir a regra: ' + erroEmPortugues(error) + '.', 'err'); return; }
     regras.splice(k, 1); desenharRegras(); desenharConferencia(); return;

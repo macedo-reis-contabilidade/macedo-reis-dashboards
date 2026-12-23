@@ -15,6 +15,7 @@ import { supabase } from './supabase.js';
 import { dataLocal } from './utils.js';
 import { criarTarefasAvulsas } from './tarefas-acoes.js';
 import { erroEmPortugues } from './erro-banco.js';   // o erro do banco em português (20/12/2026)
+import { mesEDia } from './dias-uteis.js';
 
 export const SETORES = [
   ['clientes', 'Clientes'], ['dp', 'DP'], ['fiscal', 'Fiscal'], ['contabil', 'Contábil'],
@@ -65,7 +66,7 @@ function montar() {
             <option value="1">Segunda</option><option value="2">Terça</option><option value="3">Quarta</option><option value="4">Quinta</option><option value="5">Sexta</option><option value="6">Sábado</option><option value="7">Domingo</option>
           </select></label>
           <label class="fa-field" id="ntWrapMes" style="display:none;"><span>Dia do mês</span><input type="number" id="ntDiaMes" class="input" min="1" max="31" value="1"></label>
-          <label class="fa-field" id="ntWrapAnual" style="display:none;"><span>Data (MM-DD)</span><input type="text" id="ntAnual" class="input" placeholder="ex.: 01-15"></label>
+          <label class="fa-field" id="ntWrapAnual" style="display:none;"><span>Dia e mês</span><input type="text" id="ntAnual" class="input" placeholder="dd/mm" maxlength="5" autocomplete="off"></label>
         </div>
         <label style="display:flex; align-items:center; gap:8px; font-size:13px; color:var(--text); cursor:pointer; margin:-4px 0 0;"><input type="checkbox" id="ntFat"> 💰 Faturável (serviço avulso) <i style="font-style:normal; font-size:12px; color:var(--text-dim);">— ao concluir, o Samuel recebe a tarefa "Faturar:" na Agenda</i></label>
         <label id="ntWrapUtil" style="display:none; align-items:center; gap:8px; font-size:12.5px; color:var(--text-2); margin:-4px 0 12px; cursor:pointer;"><input type="checkbox" id="ntUtil" checked> <span id="ntUtilTx"></span></label>
@@ -171,9 +172,9 @@ async function salvar() {
       if (r.erro) { alert('Não consegui criar a tarefa: ' + erroEmPortugues(r.erro) + '. O que você preencheu ficou na janela: tente de novo.'); return; }
       fechar(); await cfg.aoSalvar?.('tarefa', r.ids.length, { ids: r.ids, prazo: $('ntPrazo').value || null, responsavel }); return;
     }
-    if (rep === 'anual' && !/^\d{2}-\d{2}$/.test($('ntAnual').value.trim())) { alert('Data anual no formato MM-DD, ex.: 01-15'); return; }
+    const mmdd = rep === 'anual' ? mesEDia($('ntAnual').value) : '';   // "15/01" → "01-15", como o banco guarda
+    if (rep === 'anual' && !mmdd) { alert('Informe o dia e o mês. Por exemplo: 15/01.'); $('ntAnual').focus(); return; }
     const diaMes = Math.min(31, Math.max(1, parseInt($('ntDiaMes').value || '1', 10)));
-    const mmdd = $('ntAnual').value.trim();
     if (!clis.length) {
       const rotina = { titulo, setor, responsavel, descricao, periodicidade: rep, ativo: true, ordem: 999,
         dia_semana: rep === 'semanal' ? parseInt($('ntSemana').value, 10) : null,

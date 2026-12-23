@@ -186,6 +186,7 @@
 
 <script type="module">
 import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+import { perguntar } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
 import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (a regra 2f)
 import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
 import { htmlDoVazio } from './assets/js/vazio.js';   // a tela vazia: por quê, e o botão do que fazer
@@ -558,7 +559,7 @@ function updateCards(){
 }
 
 async function removerRow(r){
-  if(!confirm('Remover '+r.nome+' do ano '+r.ano+'?')) return;
+  if(!(await perguntar('Remover '+r.nome+' do ano '+r.ano+'?', { sim: 'Remover', perigo: true }))) return;
   if(r.id){
     const { error } = await supabase.from('irpf_declaracoes').delete().eq('id',r.id);
     if(error){ msg('Não consegui remover: '+erroEmPortugues(error)+'. Tente de novo.'); return; }

@@ -411,6 +411,7 @@
 
   <script type="module">
     import { supabase, getCurrentUser, signOut } from '../assets/js/supabase.js';
+    import { avisarNaTela } from '../assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
     import { erroEmPortugues, erroDaFuncao } from '../assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026)
     import {
       bindMask, maskCNPJ, maskCPF, maskTelefone, maskCEP,
@@ -601,7 +602,7 @@
           const { error } = await supabase.from('servicos_contratados').insert({ cliente_id: novo.id, setor, ativo: true, data_inicio: payload.data_inicio_cliente });
           if (error) falhas.push(setor + ' (' + erroEmPortugues(error) + ')');
         }
-        if (falhas.length) alert('Cliente criado, mas os setores contratados não foram salvos: ' + falhas.join('; ') + '.\nMarque-os de novo na tela de edição do cliente.');
+        if (falhas.length) await avisarNaTela('Cliente criado, mas os setores contratados não foram salvos: ' + falhas.join('; ') + '.\nMarque-os de novo na tela de edição do cliente.');
       }
 
       // sócios detectados na extração do documento → gravados já no cadastro, com os dados pessoais da

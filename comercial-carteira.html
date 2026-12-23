@@ -242,6 +242,7 @@
   <script src="assets/js/tour.js"></script>
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+    import { perguntar } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
     import { hojeLocal, dataLocal, formatDocumento } from './assets/js/utils.js';   // dia no fuso local (toISOString é UTC)
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (19/12/2026, a regra 2f)
     import { COLUNAS_DO_PAGAMENTO, semAsColunas, porEmpresa, historicoDePagamento, textoDoHistorico } from './assets/js/boletos-pagos.js';   // quem deve boleto, pelo Conta Azul (22/12/2026)
@@ -502,7 +503,7 @@
         const r = rows.find(x => String(x.cliente_id) === String(sp.dataset.inad));
         if (!r) return;
         const novo = r.inadimplente_desde ? null : hojeLocal();
-        if (r.inadimplente_desde && !confirm('Marcar este cliente como em dia novamente?')) return;
+        if (r.inadimplente_desde && !(await perguntar('Marcar este cliente como em dia novamente?', { sim: 'Marcar em dia' }))) return;
         const { error } = await supabase.from('carteira_info').update({ inadimplente_desde: novo }).eq('cliente_id', r.cliente_id);
         if (error) { alert('Não consegui mudar a marca de inadimplente: ' + erroEmPortugues(error) + '.'); return; }
         r.inadimplente_desde = novo;
@@ -597,7 +598,7 @@
           + (inativo ? ' O cadastro está inativo: se ele ainda é atendido, reative na ficha do cliente.' : ''));
       } else if (patch.saida && r.clientes.status === 'ativo' &&
           // ponte inversa: saiu da carteira → oferecer a inativação no cadastro
-          confirm('Inativar ' + nomeVis(r.clientes) + ' também no cadastro? (deixa de aparecer em tarefas, alvarás e campanhas)')) {
+          (await perguntar('Inativar ' + nomeVis(r.clientes) + ' também no cadastro? (deixa de aparecer em tarefas, alvarás e campanhas)', { sim: 'Inativar no cadastro', nao: 'Deixar ativo' }))) {
         const { error: eInat } = await supabase.from('clientes').update({ status: 'inativo' }).eq('id', r.cliente_id);
         if (eInat) alert('A saída foi registrada, mas não consegui inativar no cadastro: ' + erroEmPortugues(eInat) + '. Inative pela ficha da empresa.');
         else r.clientes.status = 'inativo';
@@ -690,7 +691,7 @@
         + `<label style="display:flex;align-items:center;gap:8px;padding:8px 10px;font-size:12.5px;color:var(--text-2);cursor:pointer;"><input type="checkbox" data-pasta checked> 📁 criar a pasta no Drive junto com o pré-cadastro</label>`;
       const btnCriar = el.querySelector('[data-criar]');
       if (btnCriar) btnCriar.addEventListener('click', async () => {
-        if (!confirm('Criar o pré-cadastro "' + t.toUpperCase() + '" em transição, ainda sem CNPJ informado, e adicionar à carteira?\n\nQuando os dados chegarem (empresa vinda de outro escritório ou CNPJ recém-emitido), complete no cadastro do cliente.')) return;
+        if (!(await perguntar('Criar o pré-cadastro "' + t.toUpperCase() + '" em transição, ainda sem CNPJ informado, e adicionar à carteira?\n\nQuando os dados chegarem (empresa vinda de outro escritório ou CNPJ recém-emitido), complete no cadastro do cliente.', { sim: 'Criar o pré-cadastro' }))) return;
         // um clique por vez (20/12/2026: dois cliques seguidos criavam dois cadastros)
         if (btnCriar.disabled) return;
         btnCriar.disabled = true;
@@ -980,7 +981,7 @@
       document.getElementById('foraBody').querySelectorAll('[data-fora-inativar]').forEach(b => b.addEventListener('click', async () => {
         const c = foraCarteira.find(x => x.id === b.dataset.foraInativar);
         if (!c) return;
-        if (!confirm('Inativar ' + c.nome_principal + ' no cadastro?\n\nDeixa de aparecer em tarefas, alvarás e campanhas. Se voltar a ser cliente, reative no cadastro.')) return;
+        if (!(await perguntar('Inativar ' + c.nome_principal + ' no cadastro?\n\nDeixa de aparecer em tarefas, alvarás e campanhas. Se voltar a ser cliente, reative no cadastro.', { sim: 'Inativar' }))) return;
         const { error } = await supabase.from('clientes').update({ status: 'inativo' }).eq('id', c.id);
         if (error) { alert('Não consegui inativar no cadastro: ' + erroEmPortugues(error) + '. Tente de novo.'); return; }
         foraCarteira = foraCarteira.filter(x => x.id !== c.id);

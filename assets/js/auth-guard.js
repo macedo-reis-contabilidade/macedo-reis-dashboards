@@ -13,6 +13,10 @@ import { iniciarCards } from './cards-painel.js';   // os cards dos painéis: a 
 
 document.documentElement.style.visibility = 'hidden';
 
+// os avisos das telas (o alert) com a cara do sistema, no lugar da janela do navegador (23/12/2026, assets/js/dialogos.js).
+// Import dinâmico e com o erro engolido: sem o arquivo, o aviso sai na janela do navegador, como era
+import('./dialogos.js').then(m => m.ligarAvisos()).catch(() => {});
+
 // a tela de entrar, a partir deste arquivo (vale no site e nos testes, que servem o site em outra pasta)
 const LOGIN = new URL('../../login.html', import.meta.url);
 // a volta depois de entrar: a tela com o recorte dela, inclusive o que vem depois do # (o mês dos Relatórios Vivos, a

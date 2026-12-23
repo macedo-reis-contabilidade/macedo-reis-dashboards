@@ -751,6 +751,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+    import { perguntar } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
     import { carregarOperacao, MESES_ABREV, avisosVendasEspeciais } from './assets/js/operacao-xml.js';
     import { lerRelatorio, consolidar, resumirEntradas, GRUPOS, lerPlanilha, perfilAtividade, cnaeMaisCompleto, cnpjsParaConsultar, ramoComReducao, ramoComZero, reducaoServicoPorCnae, conferirRbt12, CREDITO_FORNECEDOR_SIMPLES, rotuloMeses } from './assets/js/dominio-relatorios.js';
     import { paginasDoPdf, abasDaPlanilha, rotuloRel } from './assets/js/relatorios-arquivos.js';
@@ -1097,7 +1098,7 @@
           // a opção registrada no portal não some com a decisão (17/12/2026): por dentro com a opção registrada é "cancelar";
           // se já foi cancelada lá, marca a opção cancelada
           if (c.status === 'opcao_registrada' && v === 'por_dentro'
-              && confirm('A opção por fora de ' + ((clientesMap[c.cliente_id] || {}).nome_principal || 'esta empresa') + ' está registrada no portal.\n\nOK: já foi cancelada no Portal do Simples Nacional (o caso fica por dentro, decidido, com a data no histórico).\nCancelar: ainda não (a decisão fica por dentro e a opção segue registrada, para cancelar no portal).')) {
+              && (await perguntar('A opção por fora de ' + ((clientesMap[c.cliente_id] || {}).nome_principal || 'esta empresa') + ' está registrada no portal. Ela já foi cancelada no Portal do Simples Nacional?\n\nJá foi cancelada: o caso fica por dentro, decidido, com a data no histórico.\nAinda não: a decisão fica por dentro e a opção segue registrada, para cancelar no portal.', { sim: 'Já foi cancelada', nao: 'Ainda não' }))) {
             const erros = await marcarCanceladas([c]);
             if (erros) alert('Não consegui marcar a opção cancelada: ' + erros + '. Tente de novo.');
             render(); return;
@@ -1158,8 +1159,8 @@
       const ids = [...sel]; if (!ids.length) return;
       // a opção registrada no portal não some com a decisão (17/12/2026): esses ficam com a opção registrada, pra cancelar
       const reg = ids.filter(id => (casos.find(c => c.id === id) || {}).status === 'opcao_registrada');
-      if (!confirm('Definir decisão POR DENTRO para ' + ids.length + ' cliente(s)? O fundamento padrão será gravado e a etapa vai para Decidido.'
-        + (reg.length ? '\n\n' + reg.length + ' com a opção por fora registrada no portal seguem como "Por fora registrada", para cancelar lá (depois, use "Opção cancelada no portal").' : ''))) return;
+      if (!(await perguntar('Definir decisão POR DENTRO para ' + ids.length + ' cliente(s)? O fundamento padrão será gravado e a etapa vai para Decidido.'
+        + (reg.length ? '\n\n' + reg.length + ' com a opção por fora registrada no portal seguem como "Por fora registrada", para cancelar lá (depois, use "Opção cancelada no portal").' : ''), { sim: 'Definir por dentro' }))) return;
       const upd = { decisao: 'por_dentro', fundamento: FUND_PADRAO_DENTRO, status: 'decidido', atualizado_em: agoraISO() };
       const outros = ids.filter(id => !reg.includes(id));
       for (const [lista, u] of [[outros, upd], [reg, { decisao: upd.decisao, fundamento: upd.fundamento, atualizado_em: upd.atualizado_em }]]) {
@@ -1196,24 +1197,24 @@
       const aptos = escolhidos.filter(comOpcaoPorFora);
       if (!aptos.length) { alert('Nenhum selecionado com a opção por fora (registrada ou decidida).'); return; }
       const nomes = aptos.map(c => (clientesMap[c.cliente_id] || {}).nome_principal || '?');
-      if (!confirm('Confirmar que a opção por fora foi CANCELADA no Portal do Simples Nacional para ' + aptos.length + ' empresa(s)?\n\n' + nomes.join('\n')
+      if (!(await perguntar('Confirmar que a opção por fora foi CANCELADA no Portal do Simples Nacional para ' + aptos.length + ' empresa(s)?\n\n' + nomes.join('\n')
         + (escolhidos.length > aptos.length ? '\n\n(' + (escolhidos.length - aptos.length) + ' selecionada(s) sem a opção por fora ficam de fora.)' : '')
-        + '\n\nCada caso fica por dentro, decidido, com a data no histórico.')) return;
+        + '\n\nCada caso fica por dentro, decidido, com a data no histórico.', { sim: 'Foi cancelada' }))) return;
       const erros = await marcarCanceladas(aptos);
       if (erros) alert('Não consegui marcar a opção cancelada de: ' + erros + '. Os que não gravaram seguem selecionados: tente de novo.');
       aptos.forEach(c => { if (c.status === 'decidido') sel.delete(c.id); });
       render();
     };
 
-    $('maComGerar').onclick = () => {
+    $('maComGerar').onclick = async () => {
       const escolhidos = casos.filter(c => sel.has(c.id));
       // (sem conclusão e sem decisão também é apto: sai o comunicado "faltam dados")
       const aptos = escolhidos.filter(c => semConclusaoPendente(c) || c.decisao === 'por_dentro' || (c.decisao === 'por_fora' && c.sim_custo_fora != null));
       const pulados = escolhidos.length - aptos.length;
       if (!aptos.length) { alert('Nenhum selecionado apto: o comunicado exige decisão definida (e simulação gravada, no caso por fora) — ou simulação gravada sem conclusão.'); return; }
-      if (pulados && !confirm(aptos.length + ' comunicado(s) serão gerados; ' + pulados + ' selecionado(s) ficam de fora (sem decisão, ou por fora sem simulação gravada). Continuar?')) return;
+      if (pulados && !(await perguntar(aptos.length + ' comunicado(s) serão gerados; ' + pulados + ' selecionado(s) ficam de fora (sem decisão, ou por fora sem simulação gravada). Continuar?', { sim: 'Continuar' }))) return;
       const semConc = aptos.filter(c => { const cf = confiancaGravada(c); return cf && cf.conclusao === 'sem_conclusao' && !semConclusaoPendente(c); });
-      if (semConc.length && !confirm(semConc.length + ' dos comunicados é(são) de simulação SEM CONCLUSÃO (dado decisivo com confiança baixa): ' + semConc.map(c => (clientesMap[c.cliente_id] || {}).nome_principal || '?').join(', ') + '.\n\nGerar mesmo assim, com a decisão gravada?')) return;
+      if (semConc.length && !(await perguntar(semConc.length + ' dos comunicados é(são) de simulação SEM CONCLUSÃO (dado decisivo com confiança baixa): ' + semConc.map(c => (clientesMap[c.cliente_id] || {}).nome_principal || '?').join(', ') + '.\n\nGerar mesmo assim, com a decisão gravada?', { sim: 'Gerar mesmo assim' }))) return;
       abrirJanelaComunicados(aptos);
     };
 
@@ -1223,7 +1224,7 @@
       const idsPend = [...sel].filter(id => { const c = casos.find(x => x.id === id); return c && semConclusaoPendente(c); });
       const pulados = sel.size - ids.length - idsPend.length;
       if (!ids.length && !idsPend.length) { alert('Nenhum selecionado apto: é preciso ter decisão definida, ou simulação gravada sem conclusão (quem já tem a opção registrada não regride).'); return; }
-      if (!confirm('Marcar ' + (ids.length + idsPend.length) + ' cliente(s) como comunicado(s) hoje?' + (idsPend.length ? ' (' + idsPend.length + ' sem conclusão: ficam com a data do comunicado e a decisão pendente.)' : '') + (pulados ? ' (' + pulados + ' ficam de fora: sem decisão ou com opção já registrada.)' : ''))) return;
+      if (!(await perguntar('Marcar ' + (ids.length + idsPend.length) + ' cliente(s) como comunicado(s) hoje?' + (idsPend.length ? ' (' + idsPend.length + ' sem conclusão: ficam com a data do comunicado e a decisão pendente.)' : '') + (pulados ? ' (' + pulados + ' ficam de fora: sem decisão ou com opção já registrada.)' : ''), { sim: 'Marcar' }))) return;
       const upd = { comunicado_em: hojeISO(), status: 'comunicado', atualizado_em: agoraISO() };
       const updPend = { comunicado_em: upd.comunicado_em, atualizado_em: upd.atualizado_em };
       for (const [lista, u] of [[ids, upd], [idsPend, updPend]]) {
@@ -1394,7 +1395,7 @@
     }
     $('fiRecCancelada').onclick = async () => {
       const c = casoAtual(); if (!c || !comOpcaoPorFora(c)) return;
-      if (!confirm('Confirmar que a opção por fora de ' + ((clientesMap[c.cliente_id] || {}).nome_principal || 'esta empresa') + ' foi CANCELADA no Portal do Simples Nacional?\n\nO caso fica por dentro, decidido, com a data no histórico.')) return;
+      if (!(await perguntar('Confirmar que a opção por fora de ' + ((clientesMap[c.cliente_id] || {}).nome_principal || 'esta empresa') + ' foi CANCELADA no Portal do Simples Nacional?\n\nO caso fica por dentro, decidido, com a data no histórico.', { sim: 'Foi cancelada' }))) return;
       $('fiRecMsg').style.color = 'var(--text-muted)'; $('fiRecMsg').textContent = 'Gravando…';
       const erros = await marcarCanceladas([c]);
       if (erros) { $('fiRecMsg').style.color = 'var(--err)'; $('fiRecMsg').textContent = 'Não consegui marcar a opção cancelada: ' + erros + '. Tente de novo.'; return; }
@@ -1736,10 +1737,10 @@
 
     // planilhas exportadas da Domínio (XLS/XLSX/CSV): SheetJS lê, o leitor de colunas faz o resto
     // relatório de outra empresa: por padrão não entra; exceção explícita, com confirmação, fica registrada nos avisos
-    document.addEventListener('click', e => {
+    document.addEventListener('click', async e => {
       const chip = e.target.closest('.dom-outra'); if (!chip) return;
       const o = (domEstado.outras || [])[+chip.dataset.outra]; if (!o || o.usado) return;
-      if (!confirm('Usar "' + o.nome + '" nesta ficha mesmo sendo do CNPJ ' + formatDocumento(o.doc) + (o.rel.empresa ? ' (' + o.rel.empresa + ')' : '') + '?\n\nA ficha é do CNPJ ' + formatDocumento(o.docFicha) + '. Os números desse relatório vão entrar no cálculo como se fossem desta empresa.')) return;
+      if (!(await perguntar('Usar "' + o.nome + '" nesta ficha mesmo sendo do CNPJ ' + formatDocumento(o.doc) + (o.rel.empresa ? ' (' + o.rel.empresa + ')' : '') + '?\n\nA ficha é do CNPJ ' + formatDocumento(o.docFicha) + '. Os números desse relatório vão entrar no cálculo como se fossem desta empresa.', { sim: 'Usar nesta ficha' }))) return;
       o.usado = true; o.rel.outraEmpresa = true;
       domEstado.rels.push(o.rel);
       chip.classList.remove('err', 'dom-outra'); chip.classList.add('warn'); chip.style.cursor = '';
@@ -3156,14 +3157,14 @@
 
     // a confiança gravada com a simulação (13/10/2026) — null nas gravadas antes
     const confiancaGravada = c => { try { const j = JSON.parse(c.sim_obs || 'null'); return (j && j.confianca) || null; } catch (e) { return null; } };
-    $('dGerar').onclick = () => {
+    $('dGerar').onclick = async () => {
       const c = casoAtual(); if (!c) return;
       // sem conclusão e sem decisão: sai o comunicado "faltam dados" (comunicadoFolha), sem pedir por dentro ou por fora
       if (semConclusaoPendente(c)) { abrirJanelaComunicados([c]); return; }
       if (!c.decisao || c.decisao === 'pendente') { alert('Grave a decisão antes de gerar o comunicado.'); return; }
       if (c.decisao === 'por_fora' && c.sim_custo_fora == null) { alert('O comunicado por fora usa os números da simulação — grave a simulação antes.'); return; }
       const cf = confiancaGravada(c);
-      if (cf && cf.conclusao === 'sem_conclusao' && !confirm('A simulação gravada está SEM CONCLUSÃO: ' + (cf.decisivos || []).join(', ') + ' — pouca base (confiança baixa ou não medido), e muda o resultado.' + (cf.faltam && cf.faltam.length ? ' Falta: ' + cf.faltam.join('; ') + '.' : '') + '\n\nGerar o comunicado com a decisão gravada mesmo assim?')) return;
+      if (cf && cf.conclusao === 'sem_conclusao' && !(await perguntar('A simulação gravada está SEM CONCLUSÃO: ' + (cf.decisivos || []).join(', ') + ' — pouca base (confiança baixa ou não medido), e muda o resultado.' + (cf.faltam && cf.faltam.length ? ' Falta: ' + cf.faltam.join('; ') + '.' : '') + '\n\nGerar o comunicado com a decisão gravada mesmo assim?', { sim: 'Gerar mesmo assim' }))) return;
       abrirJanelaComunicados([c]);
     };
 
@@ -3183,7 +3184,7 @@
 
     $('dOpcao').onclick = async () => {
       const c = casoAtual(); if (!c || c.decisao !== 'por_fora') return;
-      if (!confirm('Confirmar que a opção pelo regime regular foi registrada no Portal do Simples Nacional?')) return;
+      if (!(await perguntar('Confirmar que a opção pelo regime regular foi registrada no Portal do Simples Nacional?', { sim: 'Foi registrada' }))) return;
       const upd = { status: 'opcao_registrada', atualizado_em: agoraISO() };
       const { error } = await supabase.from('rt_casos').update(upd).eq('id', c.id);
       if (error) { $('dMsg').style.color = 'var(--err)'; $('dMsg').textContent = 'Não consegui marcar a opção registrada: ' + erroEmPortugues(error) + '. Tente de novo.'; return; }
@@ -3275,7 +3276,7 @@
     $('btnRefazer').onclick = async () => {
       const alvo = casos.filter(c => c.sim_custo_dentro != null && c.sim_obs);
       if (!alvo.length) { alert('Nenhuma simulação gravada para refazer.'); return; }
-      if (!confirm('Refazer as ' + alvo.length + ' simulações gravadas com o cálculo atual?\n\nOs valores e o resultado de cada uma são regravados. A decisão e o comunicado já gerado não mudam.')) return;
+      if (!(await perguntar('Refazer as ' + alvo.length + ' simulações gravadas com o cálculo atual?\n\nOs valores e o resultado de cada uma são regravados. A decisão e o comunicado já gerado não mudam.', { sim: 'Refazer' }))) return;
       const btn = $('btnRefazer'); btn.disabled = true;
       const res = { refeitas: 0, iguais: 0, mudaram: [], erros: [], revisar: [], semConclusao: [] };
       for (const [i, c] of alvo.entries()) {

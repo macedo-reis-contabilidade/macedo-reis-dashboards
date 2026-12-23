@@ -186,6 +186,7 @@
 
 <script type="module">
 import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+import { perguntar, pedirTexto } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
 import { formatDate } from './assets/js/utils.js';
 import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (a regra 2f)
 import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
@@ -377,7 +378,7 @@ async function incluirNoBoleto(f, comp, btn){
       return;
     }
     if (cob.status && cob.status !== 'a_emitir' &&
-        !confirm('O boleto de ' + nomeMes(comp) + ' de ' + nome + ' está ' + COB_STATUS_LBL[cob.status] + '. Incluir o extra mesmo assim? (o boleto vai precisar ser reemitido e reenviado)')) return;
+        !(await perguntar('O boleto de ' + nomeMes(comp) + ' de ' + nome + ' está ' + COB_STATUS_LBL[cob.status] + '. Incluir o extra mesmo assim? (o boleto vai precisar ser reemitido e reenviado)', { sim: 'Incluir mesmo assim' }))) return;
     // 1) reivindica o faturável primeiro: só quem ainda está na fila pode entrar num boleto
     //    (duas abas ao mesmo tempo → uma delas cai aqui e recarrega, sem cobrança dupla)
     const { data: meu, error: e0 } = await supabase.from('faturaveis')
@@ -402,7 +403,7 @@ async function incluirNoBoleto(f, comp, btn){
 }
 
 async function desfazer(f, btn){
-  if (!confirm('Tirar "' + f.descricao + '" do boleto de ' + nomeMes(f.competencia_boleto) + ' e devolver à fila?')) return;
+  if (!(await perguntar('Tirar "' + f.descricao + '" do boleto de ' + nomeMes(f.competencia_boleto) + ' e devolver à fila?', { sim: 'Tirar do boleto' }))) return;
   setBusy(btn, true, 'Desfazendo…');
   try {
     const { data: cob, error } = await supabase.from('cobrancas_mensais')
@@ -422,7 +423,7 @@ async function desfazer(f, btn){
 }
 
 async function lancar(f, btn){
-  const ref = prompt('Lançado no Conta Azul — referência (nº do lançamento / observação), opcional:', f.referencia || '');
+  const ref = await pedirTexto('Marcar como lançado no Conta Azul', { rotulo: 'Referência: o nº do lançamento ou uma observação (opcional)', valor: f.referencia || '', sim: 'Marcar como lançado' });
   if (ref === null) return;
   setBusy(btn, true, 'Marcando…');
   const { data: ok, error } = await supabase.from('faturaveis').update({ status: 'lancado', referencia: ref.trim() || null, atualizado_em: carimbo() }).eq('id', f.id).eq('status', 'a_faturar').select('id');
@@ -433,8 +434,7 @@ async function lancar(f, btn){
 }
 
 async function descartar(f, btn){
-  if (!confirm('Descartar "' + f.descricao + '" (' + BRL(f.valor) + ')? Ele sai da fila e não será cobrado.')) return;
-  const motivo = prompt('Motivo do descarte:', '');
+  const motivo = await pedirTexto('Descartar "' + f.descricao + '" (' + BRL(f.valor) + ')? Ele sai da fila e não será cobrado.', { rotulo: 'Motivo do descarte (opcional)', sim: 'Descartar', perigo: true });
   if (motivo === null) return;
   setBusy(btn, true, 'Descartando…');
   const { data: ok, error } = await supabase.from('faturaveis').update({ status: 'descartado', obs: motivo.trim() || null, atualizado_em: carimbo() }).eq('id', f.id).eq('status', 'a_faturar').select('id');

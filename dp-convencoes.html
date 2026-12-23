@@ -143,6 +143,7 @@
 
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+    import { perguntar } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
     import { formatDate } from './assets/js/utils.js';
     import { montarAbasDaFolha } from './assets/js/folha-abas.js';
     import { avisoDaLeitura, ouvirTentar } from './assets/js/leitura-falha.js';
@@ -386,7 +387,7 @@
 
     document.getElementById('nSalvar').addEventListener('click', async () => {
       const categoria = document.getElementById('nCategoria').value.trim();
-      if (!categoria) { alert('Informe ao menos a categoria.'); return; }
+      if (!categoria) { alert('Informe ao menos a categoria.'); document.getElementById('nCategoria').focus(); return; }
       const btn = document.getElementById('nSalvar');
       btn.disabled = true; btn.innerHTML = '<span class="spinner spinner-sm"></span>Salvando…';
       try {
@@ -542,7 +543,7 @@
 
     document.getElementById('dExcluir').addEventListener('click', async () => {
       if (!detAtual) return;
-      if (!confirm('Excluir esta convenção e todos os seus pisos? Esta ação não pode ser desfeita.')) return;
+      if (!(await perguntar('Excluir esta convenção e todos os seus pisos? Esta ação não pode ser desfeita.', { sim: 'Excluir', perigo: true }))) return;
       const c = detAtual;
       const { error } = await supabase.from('convencoes').delete().eq('id', c.id);
       if (error) { alert('Não consegui excluir: ' + erroEmPortugues(error) + '. Tente de novo.'); return; }

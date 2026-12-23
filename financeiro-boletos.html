@@ -227,6 +227,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script type="module">
 import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+import { escolher } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
 import { formatDocumento, hojeLocal } from './assets/js/utils.js';
 import { textoCnab, problemasBoleto, montarRemessa, seuNumero, controleDe, lerConta, pagavelAte, ONDE_IMPORTAR,
   lerRetorno, emAberto, codigoBarras, nossoNumeroImpresso, ONDE_RETORNO } from './assets/js/cnab-inter.js';
@@ -808,12 +809,16 @@ async function removerRow(r){
   let extras = extrasDe(r);
   if(r.id){ const { data: viva } = await supabase.from('cobrancas_mensais').select('itens_extras').eq('id', r.id).maybeSingle(); if(viva && Array.isArray(viva.itens_extras)) extras = viva.itens_extras.filter(Boolean); }
   const nAdic = extras.filter(x=>x.adicional_id).length;
-  const aviso = extras.length ? '\n\nAtenção: esta cobrança tem '+extras.length+' item(ns) extra(s) · '+BRL(extras.reduce((s,x)=>s+(Number(x.valor)||0),0))
+  const aviso = extras.length ? '\n\nAtenção: esta cobrança tem '+(extras.length===1 ? '1 item extra' : extras.length+' itens extras')+' · '+BRL(extras.reduce((s,x)=>s+(Number(x.valor)||0),0))
     +(extras.length>nAdic ? ' — os de Faturáveis voltam pra fila de lá' : '')
     +(nAdic ? (extras.length>nAdic ? '; o' : ' — o')+' honorário adicional anual continua lançado no Conta Azul (pra cobrar de novo, ponha a empresa no mês e use "Pôr no boleto as que faltam", em Honorário adicional anual)' : '')+'.' : '';
-  if(!confirm('Remover '+nome+' deste mês?'+aviso)) return;
+  // uma pergunta só, com os dois caminhos nos botões (23/12/2026): eram duas janelas, e na segunda o "Cancelar" queria dizer
+  // "só deste mês"
+  const escolha = await escolher('Remover '+nome+' deste mês?'+aviso+'\n\nParar de cobrar de vez também tira a empresa da base de cobrança: ela não entra mais em nenhuma geração futura.',
+    [{ valor:'mes', rotulo:'Só deste mês' }, { valor:'sempre', rotulo:'Parar de cobrar de vez', perigo:true }]);
+  if(!escolha) return;
   const avisosRemover = [];
-  const deVez = confirm('Também PARAR DE COBRAR de vez?\n\nOK = não entra mais em nenhuma geração futura (sai da base de cobrança)\nCancelar = remove só deste mês');
+  const deVez = escolha === 'sempre';
   // parar de cobrar vem antes de tirar do mês (20/12/2026): na ordem de antes, a base que não desativava deixava a empresa
   // fora do mês e ainda na base, sem linha na grade pra tentar de novo, e o "Gerar mês" seguinte a trazia de volta
   let desativou = false;

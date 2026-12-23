@@ -84,6 +84,7 @@
 
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+    import { perguntar } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
     import { formatDate } from './assets/js/utils.js';
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (a regra 2f)
     import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
@@ -173,7 +174,7 @@
     });
     async function salvarPauta() {
       const titulo = document.getElementById('gTitulo').value.trim();
-      if (!titulo) { alert('Informe o título.'); return; }
+      if (!titulo) { alert('Informe o título.'); document.getElementById('gTitulo').focus(); return; }
       const campos = {
         titulo,
         responsavel: document.getElementById('gResp').value || null,
@@ -312,7 +313,7 @@
           : 'Pauta convertida em tarefa. Veja na aba Tarefas.');
         await carregar();
       } else if (act === 'excluir') {
-        if (!confirm('Excluir este item?')) return;
+        if (!(await perguntar('Excluir este item?', { sim: 'Excluir', perigo: true }))) return;
         const { error } = await supabase.from('tarefas').delete().eq('id', id);
         if (error) { alert('Não consegui excluir: ' + erroEmPortugues(error) + '. Tente de novo.'); return; }
         await carregar();

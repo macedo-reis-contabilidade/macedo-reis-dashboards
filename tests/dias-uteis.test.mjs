@@ -3,7 +3,7 @@
 // recorrentes pelo dia útil (a folha da Vitória no 5º dia útil, o pró-labore no 10º, desde 04/11/2026).
 // Rodar com: node tests/dias-uteis.test.mjs
 import { createHash } from 'node:crypto';
-import { nesimoDiaUtil } from '../assets/js/dias-uteis.js';
+import { nesimoDiaUtil, mesEDia } from '../assets/js/dias-uteis.js';
 
 let falhas = 0;
 const chk = (nome, cond, extra) => { if (!cond) falhas++; console.log((cond ? '  ✓ ' : '  ✗ ') + nome + (!cond && extra !== undefined ? ' → ' + extra : '')); };
@@ -37,6 +37,11 @@ for (let a = 2023; a <= 2031; a++) for (let m = 1; m <= 12; m++) {
   linhas.push(mes + '=' + Array.from({ length: 22 }, (_, i) => nesimoDiaUtil(mes, i + 1)).join(','));
 }
 igual('108 meses × 22 dias úteis iguais aos do dia_util_do_mes', createHash('md5').update(linhas.join('|')).digest('hex'), IMPRESSAO_DO_BANCO);
+
+console.log('o dia e o mês digitados na Nova tarefa (23/12/2026):');
+for (const [de, para] of [['15/01', '01-15'], ['5/1', '01-05'], [' 31/12 ', '12-31'], ['15-01', '01-15'], ['15.1', '01-15'], ['29/02', '02-29'], ['01-15', '01-15'], ['1/2', '02-01'],
+  ['30/02', null], ['31/04', null], ['0/5', null], ['15/0', null], ['13/13', null], ['15/01/2027', null], ['quinze', null], ['', null], [null, null]])
+  igual(JSON.stringify(de) + ' → ' + para, mesEDia(de), para);
 
 console.log(falhas ? `\n${falhas} falha(s)` : '\nTudo certo.');
 process.exit(falhas ? 1 : 0);

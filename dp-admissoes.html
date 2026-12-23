@@ -242,6 +242,7 @@
 
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+    import { perguntar } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
     import { avisoDaLeitura, ouvirTentar } from './assets/js/leitura-falha.js';   // a leitura que falha (19/12/2026, a regra 2f)
     import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
     import { quemFez } from './assets/js/nome-da-conta.js';
@@ -453,7 +454,7 @@
         sel.addEventListener('change', async e => {
           const a = admissoes.find(x => x.id === e.target.dataset.id);
           if (!a) return;
-          if (e.target.value === 'cancelada' && !confirm('Cancelar esta admissão? A tarefa sai da agenda.')) { e.target.value = a.status; return; }
+          if (e.target.value === 'cancelada' && !(await perguntar('Cancelar esta admissão? A tarefa sai da agenda.', { sim: 'Cancelar a admissão', nao: 'Voltar', perigo: true }))) { e.target.value = a.status; return; }
           const ok = await gravarStatus(a, e.target.value);
           if (!ok) e.target.value = a.status;
           render();
@@ -611,8 +612,8 @@
       }, 300);
     });
 
-    function fecharFicha(perguntar = true) {
-      if (perguntar && fichaId && fotoFicha() !== fichaFoto && !confirm('Fechar sem salvar as mudanças?')) return;
+    async function fecharFicha(comPergunta = true) {
+      if (comPergunta && fichaId && fotoFicha() !== fichaFoto && !(await perguntar('Fechar sem salvar as mudanças?', { sim: 'Fechar sem salvar', nao: 'Voltar' }))) return;
       $('ovFicha').classList.remove('on'); fichaId = null; fichaCli = undefined;
     }
 
@@ -620,7 +621,7 @@
       const a = admissoes.find(x => x.id === fichaId);
       if (!a) return;
       const novo = $('fiStatus').value;
-      if (novo === 'cancelada' && a.status !== 'cancelada' && !confirm('Cancelar esta admissão? A tarefa sai da agenda.')) return;
+      if (novo === 'cancelada' && a.status !== 'cancelada' && !(await perguntar('Cancelar esta admissão? A tarefa sai da agenda.', { sim: 'Cancelar a admissão', nao: 'Voltar', perigo: true }))) return;
       const docs = clone(Array.isArray(a.documentos) ? a.documentos : []);
       document.querySelectorAll('#fiDocs [data-doc]').forEach(c => { if (docs[+c.dataset.doc]) docs[+c.dataset.doc].recebido = c.checked; });
       const p = { ...patchStatus(a, novo), funcionario_nome: $('fiNome').value.trim() || null, data_inicio: $('fiInicio').value || null,
@@ -726,7 +727,7 @@
       $('edSujo').style.color = ''; $('edSujo').textContent = v ? 'Alterações não salvas' : '';
     }
 
-    $('edBlocos').addEventListener('click', e => {
+    $('edBlocos').addEventListener('click', async e => {
       const btn = e.target.closest('[data-acao]');
       if (!btn) return;
       const i = +btn.closest('.ad-bl').dataset.i;
@@ -738,8 +739,8 @@
       else if (acao === 'desce' && i < bl.length - 1) [bl[i + 1], bl[i]] = [bl[i], bl[i + 1]];
       else if (acao === 'tira') {
         const liga = ['nome', 'data_inicio'].includes(bl[i].id);
-        if (!confirm(liga ? 'Esta pergunta preenche o nome ou a data de início da admissão quando a empresa envia. Tirar mesmo assim?'
-                          : 'Tirar "' + resumoBloco(bl[i]) + '" do formulário?')) return;
+        if (!(await perguntar(liga ? 'Esta pergunta preenche o nome ou a data de início da admissão quando a empresa envia. Tirar mesmo assim?'
+                          : 'Tirar "' + resumoBloco(bl[i]) + '" do formulário?', { sim: 'Tirar', nao: 'Deixar' }))) return;
         edAbertos.delete(bl[i]); bl.splice(i, 1);
       } else return;
       marcarSujo(true); renderBlocos();

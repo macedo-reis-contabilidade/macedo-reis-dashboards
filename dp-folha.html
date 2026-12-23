@@ -399,6 +399,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+    import { perguntar } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
     import { hojeLocal, formatDocumento, normalizarDocumento } from './assets/js/utils.js';
     import { nomePorEmail } from './assets/js/equipe.js';
     import { TIPOS, EVENTOS, COM_PERIODO, competenciaPadrao, competenciaTexto, competenciaValida, mudarMes, periodoPadrao, primeiroDia, ultimoDia,
@@ -681,7 +682,7 @@
       const p = problemaDoFuncionario(f);
       if (p) { $('fErro').textContent = p.texto; $(CAMPO_FUNC[p.campo] || 'fNome').focus(); return; }
       const xara = funcs.find(x => x.id !== (funcAtual && funcAtual.id) && semAcento(x.nome) === semAcento(f.nome));
-      if (xara && !confirm('Já tem um funcionário com esse nome nesta empresa (' + xara.nome + '). Cadastrar outro mesmo assim?')) return;
+      if (xara && !(await perguntar('Já tem um funcionário com esse nome nesta empresa (' + xara.nome + '). Cadastrar outro mesmo assim?', { sim: 'Cadastrar outro' }))) return;
       const btn = $('fSalvar'); btn.disabled = true;
       const { data, error } = funcAtual
         ? await supabase.from('folha_funcionarios').update(f).eq('id', funcAtual.id).select(COLS_F).single()
@@ -698,7 +699,7 @@
     });
     $('fExcluir').addEventListener('click', async () => {
       if (!funcAtual) return;
-      if (!confirm('Excluir ' + funcAtual.nome + ' do cadastro? Se ele só saiu da empresa, preencha a saída e salve.')) return;
+      if (!(await perguntar('Excluir ' + funcAtual.nome + ' do cadastro? Se ele só saiu da empresa, preencha a saída e salve.', { sim: 'Excluir', perigo: true }))) return;
       const { error } = await supabase.from('folha_funcionarios').delete().eq('id', funcAtual.id);
       if (error) { $('fErro').textContent = 'Não consegui excluir: ' + erroEmPortugues(error) + '.'; return; }
       funcs = funcs.filter(x => x.id !== funcAtual.id);
@@ -882,11 +883,11 @@
       const campos = $('rLinhas').querySelectorAll('.fp-q');
       if (campos.length) campos[campos.length - 1].focus();
     });
-    $('rTipo').addEventListener('change', () => {
+    $('rTipo').addEventListener('change', async () => {
       const novo = $('rTipo').value;
       if (!ed.id) {
         const preenchido = ed.linhas.some(l => l.q != null && !l.auto);
-        if (preenchido && !confirm('Trocar o tipo do recibo começa as linhas de novo. Continuar?')) { $('rTipo').value = ed.tipo; return; }
+        if (preenchido && !(await perguntar('Trocar o tipo do recibo começa as linhas de novo. Continuar?', { sim: 'Trocar o tipo' }))) { $('rTipo').value = ed.tipo; return; }
         ed.linhas = comTexto(linhasIniciais(novo, { ...ed.func, insalubridade: ed.insalubridade }, ed.comp, jaPago(recibos, ed.func.id, ed.comp)).map(l => ({ ...l, desc: null, auto: (l.ev === 'adiantamento' || l.ev === 'decimo_pago') && l.q != null })));
       }
       ed.tipo = novo; ed.sujo = true;
@@ -945,8 +946,8 @@
       lerBase();
     });
 
-    function fecharRecibo(forcar = false) {
-      if (!forcar && ed && ed.sujo && !confirm('Fechar sem salvar este recibo?')) return;
+    async function fecharRecibo(forcar = false) {
+      if (!forcar && ed && ed.sujo && !(await perguntar('Fechar sem salvar este recibo?', { sim: 'Fechar sem salvar', nao: 'Voltar' }))) return;
       ovRec.classList.remove('is-open');
       ed = null;
     }
@@ -968,7 +969,7 @@
       }
       if (!ed.id) {
         const igual = recibos.find(x => x.funcionario_id === ed.func.id && x.competencia === ed.comp && x.tipo === ed.tipo);
-        if (igual && !confirm('Já tem ' + TIPOS[ed.tipo].rotulo.toLowerCase() + ' de ' + competenciaTexto(ed.comp) + ' pra ' + ed.func.nome + '. Fazer outro mesmo assim?')) return;
+        if (igual && !(await perguntar('Já tem ' + TIPOS[ed.tipo].rotulo.toLowerCase() + ' de ' + competenciaTexto(ed.comp) + ' pra ' + ed.func.nome + '. Fazer outro mesmo assim?', { sim: 'Fazer outro' }))) return;
       }
       const dados = { cliente_id: empresa.id, funcionario_id: ed.func.id, nome: ed.func.nome, tipo: ed.tipo, competencia: ed.comp,
         periodo_de: COM_PERIODO.includes(ed.tipo) ? ed.de || null : null, periodo_ate: COM_PERIODO.includes(ed.tipo) ? ed.ate || null : null,
@@ -992,7 +993,7 @@
     $('rSalvarImprimir').addEventListener('click', () => salvarRecibo(true));
     $('rExcluir').addEventListener('click', async () => {
       if (!ed || !ed.id) return;
-      if (!confirm('Excluir este recibo de ' + ed.func.nome + '?')) return;
+      if (!(await perguntar('Excluir este recibo de ' + ed.func.nome + '?', { sim: 'Excluir', perigo: true }))) return;
       const { error } = await supabase.from('folha_recibos').delete().eq('id', ed.id);
       if (error) { $('rErro').textContent = 'Não consegui excluir o recibo: ' + erroEmPortugues(error) + '.'; return; }
       recibos = recibos.filter(x => x.id !== ed.id);
@@ -1053,8 +1054,8 @@
       if (leitor.pedacos.some(p => p.estado === 'fila')) lerFila();
       $('pArquivos').focus();
     }
-    function fecharPonto() {
-      if (leitor && leitor.lendo && !confirm('Ainda tem cartão sendo lido. Fechar e parar a leitura? O que já foi lido fica aqui.')) return;
+    async function fecharPonto() {
+      if (leitor && leitor.lendo && !(await perguntar('Ainda tem cartão sendo lido. Fechar e parar a leitura? O que já foi lido fica aqui.', { sim: 'Fechar e parar', nao: 'Continuar lendo' }))) return;
       if (leitor) leitor.parar = true;
       ovPonto.classList.remove('is-open');
     }
@@ -1418,7 +1419,7 @@
       const fila = todosOs('cartoes').map(c => ({ c, st: leitor.linhas.get(c.id) })).filter(x => x.st && x.st.marcado);
       if (!fila.length) return;
       const comp = $('pComp').value;
-      if (!confirm('Criar ' + (fila.length === 1 ? 'o recibo' : 'os ' + fila.length + ' recibos') + ' da folha mensal de ' + competenciaTexto(comp).toLowerCase() + '?')) return;
+      if (!(await perguntar('Criar ' + (fila.length === 1 ? 'o recibo' : 'os ' + fila.length + ' recibos') + ' da folha mensal de ' + competenciaTexto(comp).toLowerCase() + '?', { sim: 'Criar' }))) return;
       const b = $('pCriar'); b.disabled = true; b.textContent = 'Criando…';
       let feitos = 0;
       for (const { c, st } of fila) {

@@ -141,6 +141,7 @@
 
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+    import { perguntar } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
     import { hojeLocal, formatDocumento } from './assets/js/utils.js';
     import { nomePorEmail } from './assets/js/equipe.js';
     import { situacao, etapaDoAviso, prazoEmPalavras, mensagemDoAviso, numeroWhats, ordenar, fmtData, diaDoAviso,
@@ -411,7 +412,7 @@
     });
     $('dExcluir').addEventListener('click', async () => {
       if (!atual) return;
-      if (!confirm('Excluir o certificado de ' + atual.titular + '? Se ele só não precisa mais de aviso, desmarque "Acompanhar este certificado".')) return;
+      if (!(await perguntar('Excluir o certificado de ' + atual.titular + '? Se ele só não precisa mais de aviso, desmarque "Acompanhar este certificado".', { sim: 'Excluir', perigo: true }))) return;
       const { error } = await supabase.from('certificados_digitais').delete().eq('id', atual.id);
       if (error) { $('dErro').textContent = 'Não consegui excluir: ' + erroEmPortugues(error) + '.'; return; }
       certs = certs.filter(c => c.id !== atual.id);

@@ -305,6 +305,7 @@
 
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+    import { perguntar, pedirTexto } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
     import { hojeLocal, formatDocumento, normalizarDocumento } from './assets/js/utils.js';
     import { nomePorEmail } from './assets/js/equipe.js';
     import { fraseDaDecisao, TIPOS, ANEXOS, ROTULO_REGIME, REGIMES, OBJETIVOS, ehObjetivo, ehServico, rotuloDoTipo } from './assets/js/comparativo-motor.js';
@@ -425,7 +426,7 @@
     document.addEventListener('click', e => { if (!e.target.closest('.ct-busca')) { sug.hidden = true; busca.setAttribute('aria-expanded', 'false'); } });
 
     $('semCadastro').addEventListener('click', async () => {
-      const nome = (prompt('Nome da empresa (sem cadastro no sistema):') || '').trim();
+      const nome = ((await pedirTexto('Qual é a empresa?\nSem cadastro no sistema: o estudo fica com este nome.', { rotulo: 'Nome da empresa', sim: 'Começar o estudo' })) || '').trim();
       if (!nome) return;
       await gravarPendente();
       st.cliente = null; st.nome = nome; st.estudoId = null; st.gravadoEm = null; st.gravadoPor = null; st.rels = []; st.conferencia = null;
@@ -493,8 +494,8 @@
         '<div class="ct-linha-acoes">' + opRegime + recomecar + '</div>' + fontes;
       mostrarEstudo();
       $('regimeAtual').addEventListener('change', e => { st.entrada.regimeAtual = e.target.value || null; renderPergunta(); mudou(); });
-      if ($('recomecar')) $('recomecar').addEventListener('click', () => {
-        if (!confirm('Trocar os números deste estudo pelos que o sistema tem hoje? O que foi digitado se perde.')) return;
+      if ($('recomecar')) $('recomecar').addEventListener('click', async () => {
+        if (!(await perguntar('Trocar os números deste estudo pelos que o sistema tem hoje? O que foi digitado se perde.', { sim: 'Trocar pelos do sistema', perigo: true }))) return;
         const objetivo = st.entrada.objetivo;   // o comparativo escolhido fica
         st.entrada = comPadroes({ ...st.sistema.entrada, ...(objetivo ? { objetivo } : {}) }); st.origens = { ...ORIGENS_PADRAO, ...st.sistema.origens }; st.conferencia = st.sistema.conferencia;
         st.serie = st.sistema.serie || null; st.serieRel = null; st.folhaRel = null;

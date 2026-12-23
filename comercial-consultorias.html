@@ -243,6 +243,7 @@
 
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+    import { perguntar } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
     import { hojeLocal } from './assets/js/utils.js';
     import { EQUIPE, nomePorEmail } from './assets/js/equipe.js';
     import { fmtData } from './assets/js/rescisao-datas.js';
@@ -511,7 +512,7 @@
     async function mudarSituacao(id, nova, sel) {
       const s = sessoes.find(x => x.id === id);
       if (!s || nova === s.situacao) return;
-      if (nova === 'cancelada' && !confirm('Cancelar a sessão de ' + fmtData(s.data) + '? A tarefa de montar sai da Agenda.')) { sel.value = s.situacao; return; }
+      if (nova === 'cancelada' && !(await perguntar('Cancelar a sessão de ' + fmtData(s.data) + '? A tarefa de montar sai da Agenda.', { sim: 'Cancelar a sessão', nao: 'Deixar como está', perigo: true }))) { sel.value = s.situacao; return; }
       sel.disabled = true;
       await salvarPendentes();
       const { error } = await supabase.from('consultoria_sessoes').update({ situacao: nova }).eq('id', id);
@@ -830,7 +831,7 @@
     $('pTirar').addEventListener('click', async () => {
       const p = itemEd, s = sessaoAberta();
       if (!p || !s) return;
-      if (!confirm('Tirar "' + p.titulo + '" da pauta? As anotações e os arquivos dele saem junto.')) return;
+      if (!(await perguntar('Tirar "' + p.titulo + '" da pauta? As anotações e os arquivos dele saem junto.', { sim: 'Tirar da pauta', nao: 'Deixar', perigo: true }))) return;
       const { error } = await supabase.from('consultoria_pautas').delete().eq('id', p.id);
       if (error) { $('pErro').textContent = erroDoBanco(error, 'tirar o assunto'); return; }
       const caminhos = [...new Set(anexosValidos(p.anexos, s.id).map(a => a.caminho).concat(subidosAgora))];
@@ -1077,7 +1078,7 @@
         dados.situacao = $('cSit').value;
         if (dados.situacao !== 'ativa' && editando.situacao === 'ativa') {
           const faltam = sessoesDe(editando.id).filter(s => s.situacao === 'prevista' && s.data >= HOJE).length;
-          if (faltam && !confirm('Encerrar a consultoria? ' + (faltam === 1 ? 'A sessão que falta fica cancelada' : 'As ' + faltam + ' sessões que faltam ficam canceladas') + ', e as tarefas de montar saem da Agenda.')) return;
+          if (faltam && !(await perguntar('Encerrar a consultoria? ' + (faltam === 1 ? 'A sessão que falta fica cancelada' : 'As ' + faltam + ' sessões que faltam ficam canceladas') + ', e as tarefas de montar saem da Agenda.', { sim: 'Encerrar', perigo: true }))) return;
         }
         btn.disabled = true;
         const { error } = await supabase.from('consultorias').update(dados).eq('id', editando.id);

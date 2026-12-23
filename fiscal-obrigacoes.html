@@ -363,6 +363,7 @@
   <script src="assets/js/tour.js"></script>
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+    import { perguntar } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
     import { vincularObrigacoes, desfazerVinculoObrigacoes, excluirTarefasCriadas, pessoaDaEquipe, alterarTarefas, desfazerAlteracao, tarefaDaObrigacao } from './assets/js/tarefas-acoes.js';
     import { avisoDoPrazoLegal, corDoNivel } from './assets/js/prazo-legal.js';   // o dia da lei da declaração (22/12/2026)
     import { quemFalta, sinaisDasEmpresas, regraDaObrigacao, quemMaisCuida, nomeCurto, quantasEmpresas, textoDaLista, menosMeses, MESES_DO_DOMINIO, MESES_DAS_NOTAS } from './assets/js/obrigacoes-faltam.js';   // quem falta em cada obrigação (23/12/2026)
@@ -1376,7 +1377,7 @@
       if (!utTarefa) return;
       const inp = document.getElementById('utNovoAnd');
       const txt = inp.value.trim();
-      if (!txt) { alert('Escreva o andamento.'); return; }
+      if (!txt) { alert('Escreva o andamento.'); inp.focus(); return; }
       // desligado enquanto grava, como na Agenda: dois cliques seguidos gravavam o andamento duas vezes (20/12/2026)
       const btn = document.getElementById('utAddAnd'); if (btn.disabled) return;
       btn.disabled = true;
@@ -1435,7 +1436,7 @@
 
     document.getElementById('utExcluir').addEventListener('click', async () => {
       if (!utTarefa) return;
-      if (!confirm('Excluir a tarefa deste mês? A guia arquivada não é afetada.')) return;
+      if (!(await perguntar('Excluir a tarefa deste mês? A guia arquivada não é afetada.', { sim: 'Excluir', perigo: true }))) return;
       const { error } = await supabase.from('tarefas').delete().eq('id', utTarefa.id);
       if (error) { alert('Não consegui excluir a tarefa: ' + erroEmPortugues(error) + '.'); return; }
       if (guiaCtx) delete statusMes[guiaCtx.r.id + '|' + guiaCtx.v.cliente_id];
@@ -1805,7 +1806,7 @@
 
     async function montarPlano(){
       const mv = document.getElementById('mesRef').value;
-      if (!mv) { alert('Escolha o mês.'); return; }
+      if (!mv) { alert('Escolha o mês.'); document.getElementById('mesRef').focus(); return; }
       const [ano, mes] = mv.split('-').map(Number);
       genOverlay.classList.add('is-open');
       document.getElementById('genTitulo').textContent = 'Gerar rotinas de ' + pad(mes) + '/' + ano;

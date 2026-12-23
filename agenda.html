@@ -926,6 +926,7 @@
   <script src="assets/js/tour.js"></script>
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+    import { perguntar } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
     import { abrirNovaTarefa, FATURAVEL_SEM_EMPRESA } from './assets/js/nova-tarefa.js';
     import { formatDocumento, normalizarDocumento } from './assets/js/utils.js';
     import { rotinaDoDia, rotinaDeHoje, rotinaFeita, rotinaParouEm, adiadaPraEste, diaDoAdiamento, avisoDoAdiamento } from './assets/js/rotinas-dia.js';
@@ -1536,7 +1537,7 @@
       const obs = document.getElementById('loObs').value.trim();
       const ids = marcadasDoLote(), n = ids.length;
       if (!n || loteGravando) return;
-      if (loteModo === 'andamento' && !obs) { alert('Escreve o que aconteceu — é isso que vai pro histórico.'); return; }
+      if (loteModo === 'andamento' && !obs) { alert('Escreve o que aconteceu — é isso que vai pro histórico.'); document.getElementById('loObs').focus(); return; }
       loteGravando = true; pintarLote();
       const atrasadasAntes = minhasAtrasadas();
       let festa = [];   // o que o lote conquistou: a semana que passou a passada e as atrasadas que acabaram (depois de ler de novo)
@@ -3529,7 +3530,7 @@
       if (!procAtual) return;
       const inp = document.getElementById('dNovoAnd');
       const txt = inp.value.trim();
-      if (!txt){ alert('Escreva o andamento.'); return; }
+      if (!txt){ alert('Escreva o andamento.'); inp.focus(); return; }
       const btn = document.getElementById('dAddAnd'); btn.disabled = true; btn.textContent = 'Salvando…';
       const id = procAtual.id;
       const { error } = await supabase.from('tarefa_historico').insert({ tarefa_id: id, descricao: txt, autor: usuarioEmail });
@@ -3696,7 +3697,7 @@
     async function concluirTarefa(){
       if (!procAtual) return;
       if (procAtual.faturavel && !procAtual.cliente_id) { alert(FATURAVEL_SEM_EMPRESA); return; }
-      if (!confirm('Concluir esta tarefa?')) return;
+      if (!(await perguntar('Concluir esta tarefa?', { sim: 'Concluir' }))) return;
       const atrasadasAntes = minhasAtrasadas();
       const { error } = await supabase.from('tarefas').update({ status:'concluida', concluida_em:new Date().toISOString(), concluida_por:usuarioEmail }).eq('id', procAtual.id);
       if (error){ alert('Não consegui concluir a tarefa: ' + erroEmPortugues(error) + '.'); return; }
@@ -3721,7 +3722,7 @@
 
     async function excluirTarefa(){
       if (!procAtual) return;
-      if (!confirm('Excluir esta tarefa e toda a sua linha do tempo? Esta ação não pode ser desfeita.')) return;
+      if (!(await perguntar('Excluir esta tarefa e toda a sua linha do tempo? Esta ação não pode ser desfeita.', { sim: 'Excluir', perigo: true }))) return;
       const { error } = await supabase.from('tarefas').delete().eq('id', procAtual.id);
       if (error){ alert('Não consegui excluir a tarefa: ' + erroEmPortugues(error) + '.'); return; }
       fecharDetalhe();

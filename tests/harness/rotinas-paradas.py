@@ -13,6 +13,7 @@ Confere:
   3. o Painel conta a que ficou pra trás no que falta hoje, e os cards de Setores contam pela mesma regra (a adiada pra
      frente não conta);
   4. na Nova tarefa, a rotina (sem empresa) diz o que acontece no fim de semana e no feriado, e com empresa, o de sempre;
+  5. a rotina de uma vez por ano pede o dia e o mês ("15/01"), e o dia que não existe avisa com o foco no campo;
 e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -120,6 +121,21 @@ def main():
         p.evaluate("() => { const e = [...document.querySelectorAll('#ntCliRes *')].filter(x => /EMPRESA EXEMPLO/.test(x.textContent)).pop(); e.click(); }")
         p.wait_for_function("() => /EMPRESA EXEMPLO/.test(document.querySelector('#ntCliChips').textContent)", timeout=4000)
         ok(p.text_content('#ntUtilTx') == 'Se cair no fim de semana, vale o próximo dia útil', f'4. e com empresa, que nasce no banco, o de sempre ({p.text_content("#ntUtilTx")!r})')
+        p.close()
+
+        print('5. A rotina de uma vez por ano, com o dia e o mês (23/12/2026: o campo pedia "MM-DD")')
+        p = nova(b); avisos = []; p.on('dialog', lambda d: (avisos.append(d.message), d.accept()))
+        p.goto(base + 'agenda.html'); p.wait_for_selector('#agConteudo [data-taskid], #agConteudo .ag-vazio', timeout=10000)
+        p.click('.ag-view-btn[data-view="semana"]'); p.wait_for_selector('#agConteudo .ag-semana', timeout=6000); p.click('#btnNovaAv')
+        p.wait_for_selector('#ntRep', state='visible', timeout=5000); p.fill('#ntTitulo', 'Renovar o seguro da sala'); p.select_option('#ntRep', 'anual')
+        ok(p.get_attribute('#ntAnual', 'placeholder') == 'dd/mm', '5. o campo pede o dia e o mês')
+        p.fill('#ntAnual', '31/02'); p.click('#ntSalvar'); p.wait_for_timeout(300)
+        ok(avisos == ['Informe o dia e o mês. Por exemplo: 15/01.'] and p.evaluate("() => document.activeElement.id") == 'ntAnual' and not p.evaluate("() => window.__mockDb.rotinas.some(r => r.titulo === 'Renovar o seguro da sala')"),
+           f'5. o dia que não existe avisa, com o foco no campo, e nada é criado ({avisos})')
+        p.fill('#ntAnual', '15/01'); p.click('#ntSalvar')
+        p.wait_for_function("() => window.__mockDb.rotinas.some(r => r.titulo === 'Renovar o seguro da sala')", timeout=5000)
+        r = p.evaluate("() => { const r = window.__mockDb.rotinas.find(r => r.titulo === 'Renovar o seguro da sala'); return [r.periodicidade, r.dia_anual, r.dia_mes]; }")
+        ok(r == ['anual', '01-15', None], f'5. "15/01" vira 15 de janeiro ({r})')
         p.close()
 
         ok(not ERROS, 'nenhum erro de JavaScript' + (': ' + ' | '.join(ERROS[:3]) if ERROS else ''))

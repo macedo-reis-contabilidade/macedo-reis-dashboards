@@ -10,6 +10,7 @@
 // ("Gerar tarefas recorrentes") aparecem como rotinas "avulsas", com a opção "transformar em rotina".
 // =====================================================================
 import { supabase, getCurrentUser, signOut } from './supabase.js';
+import { perguntar, pedirTexto } from './dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
 import { hojeLocal } from './utils.js';
 import { somaDias, fmtData } from './rescisao-datas.js';
 import { nesimoDiaUtil } from './dias-uteis.js';
@@ -257,7 +258,7 @@ export function initRotinasSetor(cfg) {
 
   // ---------- rotina: nome ----------
   $('rvNova').onclick = async () => {
-    const nome = (prompt('Nome da rotina:') || '').trim(); if (!nome) return;
+    const nome = ((await pedirTexto('Nova rotina', { rotulo: 'Nome da rotina', sim: 'Criar' })) || '').trim(); if (!nome) return;
     const { data, error } = await supabase.from('rotinas_modelo').insert({ setor: SETOR, nome }).select('id').single();
     let id = data && data.id;
     if (error) {
@@ -285,7 +286,7 @@ export function initRotinasSetor(cfg) {
     sel = id; await carregar(); msg('Agora é uma rotina: dá pra vincular mais empresas.', 'var(--ok)');
   }
   async function renomear() {
-    const r = rotinas.find(x => x.id === sel); const nome = (prompt('Novo nome da rotina:', r.nome) || '').trim();
+    const r = rotinas.find(x => x.id === sel); const nome = ((await pedirTexto('Novo nome da rotina', { valor: r.nome, sim: 'Renomear' })) || '').trim();
     if (!nome || nome === r.nome) return;
     const { error } = await supabase.from('rotinas_modelo').update({ nome }).eq('id', r.id);
     if (error) { alert(/duplicate|unique/i.test(error.message || '') ? 'Já existe uma rotina com esse nome.' : 'Não consegui renomear a rotina: ' + erroEmPortugues(error) + '.'); return; }
@@ -303,7 +304,7 @@ export function initRotinasSetor(cfg) {
         : 'A rotina "' + r.nome + '" ainda tem ' + n + ' empresa(s) vinculada(s). Desvincule todas (marque e clique em "Desvincular") e depois exclua a rotina.');
       return;
     }
-    if (!confirm('Excluir a rotina "' + r.nome + '"? As tarefas já concluídas ficam no histórico.')) return;
+    if (!(await perguntar('Excluir a rotina "' + r.nome + '"? As tarefas já concluídas ficam no histórico.', { sim: 'Excluir', perigo: true }))) return;
     const { error } = await supabase.from('rotinas_modelo').update({ ativo: false }).eq('id', r.id);
     if (error) { alert('Não consegui excluir a rotina: ' + erroEmPortugues(error) + '.'); return; }
     sel = null; await carregar();
@@ -399,9 +400,9 @@ export function initRotinasSetor(cfg) {
     const per = $('ovPer').value, dia = parseInt($('ovDia').value, 10), mes = parseInt($('ovMes').value, 10);
     const resp = $('ovResp').value, obs = $('ovObs').value.trim(), util = $('ovUtil').checked;
     const porUteis = per === 'mensal' && $('ovTipo').value === 'util';
-    if (porUteis && !(dia >= 1 && dia <= 22)) { alert('Informe qual dia útil (1 a 22).'); return; }
-    if (!porUteis && !(dia >= 1 && dia <= 31)) { alert('Informe o dia (1 a 31).'); return; }
-    if (!resp) { alert('Escolha o responsável — a tarefa vai pra agenda dessa pessoa.'); return; }
+    if (porUteis && !(dia >= 1 && dia <= 22)) { alert('Informe qual dia útil (1 a 22).'); $('ovDia').focus(); return; }
+    if (!porUteis && !(dia >= 1 && dia <= 31)) { alert('Informe o dia (1 a 31).'); $('ovDia').focus(); return; }
+    if (!resp) { alert('Escolha o responsável — a tarefa vai pra agenda dessa pessoa.'); $('ovResp').focus(); return; }
     const campos = { periodicidade: per, dia_vencimento: porUteis ? null : dia, dia_util_n: porUteis ? dia : null,
       mes_vencimento: per === 'mensal' ? null : mes, dia_util: porUteis ? true : util, responsavel: resp };
     const r = rotinas.find(x => x.id === sel);
@@ -429,8 +430,8 @@ export function initRotinasSetor(cfg) {
     if (!lista.length) return;
     const r = rotinas.find(x => x.id === sel);
     const somem = r && r.avulsa && vinculos.filter(v => v.modelo_id === r.id).length === lista.length;
-    if (!confirm('Desvincular ' + lista.length + ' empresa(s) desta rotina? As tarefas pendentes dessas empresas saem da agenda (inclusive as atrasadas); as concluídas ficam no histórico.'
-      + (somem ? '\n\nSem nenhuma empresa, esta rotina sai da lista.' : ''))) return;
+    if (!(await perguntar('Desvincular ' + lista.length + ' empresa(s) desta rotina? As tarefas pendentes dessas empresas saem da agenda (inclusive as atrasadas); as concluídas ficam no histórico.'
+      + (somem ? '\n\nSem nenhuma empresa, esta rotina sai da lista.' : ''), { sim: 'Desvincular', perigo: true }))) return;
     const ids = lista.map(v => v.id);
     await apagarPendentes(ids);
     const { error } = await supabase.from('tarefas_recorrentes').update({ ativo: false }).in('id', ids);

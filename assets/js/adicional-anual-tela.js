@@ -9,6 +9,7 @@
 // ============================================================
 import { ROTULOS, mesBR, proximoDiaUtil, tarefaDasNotas, juntarNaTarefa, tirarDaTarefa, centavos } from './adicional-anual.js';
 import { criarTarefasAvulsas, excluirTarefasCriadas } from './tarefas-acoes.js';
+import { perguntar } from './dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
 import { nomePorEmail } from './equipe.js';
 import { somaDias } from './rescisao-datas.js';
 import { erroEmPortugues } from './erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
@@ -60,9 +61,9 @@ export async function abrirAdicionalAnual({ supabase, email, competencia, aoMuda
   const autor = nomePorEmail(email) || email;
 
   // fechar com empresa marcada e mudança que ainda não foi pro Conta Azul pergunta antes (a lista não fica gravada)
-  const fechar = () => {
+  const fechar = async () => {
     if (est.rodando) return;
-    if (est.mexeu && est.dados && prontas().length && !window.confirm('Fechar sem lançar? O que você mudou na lista se perde.')) return;
+    if (est.mexeu && est.dados && prontas().length && !(await perguntar('Fechar sem lançar? O que você mudou na lista se perde.', { sim: 'Fechar sem lançar', nao: 'Voltar pra lista' }))) return;
     ov.remove();
     if (deOnde && typeof deOnde.focus === 'function' && document.contains(deOnde)) deOnde.focus();
   };
@@ -243,7 +244,7 @@ export async function abrirAdicionalAnual({ supabase, email, competencia, aoMuda
     const fila = prontas();
     if (!fila.length) return;
     const alvo = soPrimeira ? fila.slice(0, 1) : fila;
-    if (!soPrimeira && !window.confirm('Lançar ' + plural(alvo.length, 'venda', 'vendas') + ' no Conta Azul, num total de ' + BRL(totalProntas()) + '?')) return;
+    if (!soPrimeira && !(await perguntar('Lançar ' + plural(alvo.length, 'venda', 'vendas') + ' no Conta Azul, num total de ' + BRL(totalProntas()) + '?', { sim: 'Lançar' }))) return;
     const comBoleto = corpo.querySelector('#aaBoleto').checked;
     const comTarefa = corpo.querySelector('#aaTarefa').checked;
     travar(true);
@@ -328,7 +329,7 @@ export async function abrirAdicionalAnual({ supabase, email, competencia, aoMuda
 
   async function desfazer() {
     const ids = est.daJanela.map(v => v.id);
-    if (!ids.length || !window.confirm('Excluir do Conta Azul ' + (ids.length === 1 ? 'a venda lançada' : 'as ' + ids.length + ' vendas lançadas') + ' agora (e tirar o adicional do boleto)?')) return;
+    if (!ids.length || !(await perguntar('Excluir do Conta Azul ' + (ids.length === 1 ? 'a venda lançada' : 'as ' + ids.length + ' vendas lançadas') + ' agora (e tirar o adicional do boleto)?', { sim: 'Excluir', perigo: true }))) return;
     travar(true);
     try {
       const r = await chamar({ modo: 'desfazer', ids });

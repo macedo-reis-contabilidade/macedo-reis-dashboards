@@ -230,6 +230,7 @@
 
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+    import { perguntar } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
     import { avisoDaLeitura, ouvirTentar } from './assets/js/leitura-falha.js';   // a leitura que falha (19/12/2026, a regra 2f)
     import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
     import { quemFez } from './assets/js/nome-da-conta.js';
@@ -385,7 +386,7 @@
         sel.addEventListener('change', async e => {
           const r = rescisoes.find(x => x.id === e.target.dataset.id);
           if (!r) return;
-          if (e.target.value === 'cancelada' && !confirm('Cancelar esta rescisão? A tarefa sai da agenda.')) { e.target.value = r.status; return; }
+          if (e.target.value === 'cancelada' && !(await perguntar('Cancelar esta rescisão? A tarefa sai da agenda.', { sim: 'Cancelar a rescisão', nao: 'Voltar', perigo: true }))) { e.target.value = r.status; return; }
           const ok = await gravarStatus(r, e.target.value);
           if (!ok) e.target.value = r.status;
           render();
@@ -580,8 +581,8 @@
       }, 300);
     });
 
-    function fecharFicha(perguntar = true) {
-      if (perguntar && fichaId && fotoFicha() !== fichaFoto && !confirm('Fechar sem salvar as mudanças?')) return;
+    async function fecharFicha(comPergunta = true) {
+      if (comPergunta && fichaId && fotoFicha() !== fichaFoto && !(await perguntar('Fechar sem salvar as mudanças?', { sim: 'Fechar sem salvar', nao: 'Voltar' }))) return;
       $('ovFicha').classList.remove('on'); fichaId = null; fichaCli = undefined;
     }
 
@@ -598,7 +599,7 @@
       if (exp && !c.iniciativa) return erro('Diga quem encerra o contrato de experiência.');
       const descExp = pedeDescontoExperiencia(calc);
       if (descExp && c.desconta == null) return erro('Diga se a empresa desconta a indenização do art. 480.');
-      if (novo === 'cancelada' && r.status !== 'cancelada' && !confirm('Cancelar esta rescisão? A tarefa sai da agenda.')) return;
+      if (novo === 'cancelada' && r.status !== 'cancelada' && !(await perguntar('Cancelar esta rescisão? A tarefa sai da agenda.', { sim: 'Cancelar a rescisão', nao: 'Voltar', perigo: true }))) return;
       const p = { ...patchStatus(r, novo), funcionario_nome: $('fiNome').value.trim() || null, responsavel: $('fiResp').value || null,
         observacoes: $('fiObs').value.trim() || null, tipo: c.tipo, aviso: exp ? null : c.aviso,
         desconta_aviso: (c.tipo === 'pedido' && c.aviso === 'imediato') || descExp ? c.desconta : null,

@@ -25,3 +25,14 @@ export function nesimoDiaUtil(anoMes, n) {
   while (!diaUtil(a)) a = somaDias(a, 1);
   return a;
 }
+
+// o dia e o mês digitados ("15/01", "5/1", "15-01") → 'MM-DD', como as rotinas guardam o dia do ano; null se o dia não
+// existe. O 29/02 vale. Escrito ao contrário, com o mês na frente ("01-15", como o campo pedia até 23/12/2026), também
+export function mesEDia(texto) {
+  const m = String(texto || '').trim().match(/^(\d{1,2})\s*[/.-]\s*(\d{1,2})$/);
+  if (!m) return null;
+  let dia = Number(m[1]), mes = Number(m[2]);
+  if (mes > 12 && dia <= 12) [dia, mes] = [mes, dia];
+  if (mes < 1 || mes > 12 || dia < 1 || dia > new Date(Date.UTC(2024, mes, 0)).getUTCDate()) return null;
+  return String(mes).padStart(2, '0') + '-' + String(dia).padStart(2, '0');
+}

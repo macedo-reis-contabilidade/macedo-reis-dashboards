@@ -885,6 +885,7 @@
 
   <script type="module">
     import { supabase, getCurrentUser, signOut } from '../assets/js/supabase.js';
+    import { perguntar } from '../assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
     import { vincularObrigacoes, dadosDaCobranca } from '../assets/js/tarefas-acoes.js';
     import { saiuDaEquipe, SOCIOS } from '../assets/js/equipe.js';
     import { retirantesDe, sociosQueFicam, retiranteQueE, mesmaPessoa, avisoDaSoma, linhaDoRetirante } from '../assets/js/leitura-socios.js';
@@ -2198,7 +2199,7 @@
     });
     async function salvarSocio() {
       const nome = document.getElementById('socio_nome').value.trim();
-      if (!nome) { alert('Informe o nome do sócio.'); return; }
+      if (!nome) { alert('Informe o nome do sócio.'); document.getElementById('socio_nome').focus(); return; }
       const semDoc = problemaDoDocumento(document.getElementById('socio_cpf').value);
       if (semDoc) { alert(semDoc); document.getElementById('socio_cpf').focus(); return; }
       const payload = {
@@ -2227,7 +2228,7 @@
     }
 
     async function removeSocio(id) {
-      if (!confirm('Remover este sócio?')) return;
+      if (!(await perguntar('Remover este sócio?', { sim: 'Remover', perigo: true }))) return;
       const { error } = await supabase.from('socios').delete().eq('id', id);
       if (error) { alert('Não consegui remover o sócio: ' + erroEmPortugues(error) + '.'); return; }
       socios = socios.filter(s => s.id !== id);
@@ -2263,7 +2264,7 @@
     });
     async function salvarContato() {
       const nome = document.getElementById('contato_nome').value.trim();
-      if (!nome) { alert('Informe o nome do contato.'); return; }
+      if (!nome) { alert('Informe o nome do contato.'); document.getElementById('contato_nome').focus(); return; }
       const payload = {
         cliente_id: clienteId, nome,
         papel: document.getElementById('contato_papel').value.trim() || null,
@@ -2282,7 +2283,7 @@
     }
 
     async function removeContato(id) {
-      if (!confirm('Remover este contato?')) return;
+      if (!(await perguntar('Remover este contato?', { sim: 'Remover', perigo: true }))) return;
       const { error } = await supabase.from('contatos').delete().eq('id', id);
       if (error) { alert('Não consegui remover o contato: ' + erroEmPortugues(error) + '.'); return; }
       contatos = contatos.filter(c => c.id !== id);
@@ -3198,8 +3199,8 @@
           cliPayload[cb.dataset.campo] = valor;
         }
       });
-      if (socRemover.length && !confirm('Remover DEFINITIVAMENTE do cadastro ' + socRemover.length + ' sócio(s)?\n\n'
-        + socRemover.map(r => '• ' + r.resumo).join('\n') + '\n\nEssa exclusão não tem desfazer.')) {
+      if (socRemover.length && !(await perguntar('Remover DEFINITIVAMENTE do cadastro ' + socRemover.length + ' sócio(s)?\n\n'
+        + socRemover.map(r => '• ' + r.resumo).join('\n') + '\n\nEssa exclusão não tem desfazer.', { sim: 'Remover', perigo: true }))) {
         atzStatus('Registro cancelado — nada foi gravado. Se quiser aplicar só o resto, desmarque as linhas de remoção e confirme de novo.', 'var(--warning)');
         return { cancelado: true };
       }

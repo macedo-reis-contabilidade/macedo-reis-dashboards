@@ -393,6 +393,7 @@
 
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+    import { perguntar, pedirTexto, avisarNaTela } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
     import { hojeLocal, dataLocal, normalizarDocumento, cnpjValido, formatDocumento } from './assets/js/utils.js';   // dia no fuso local (toISOString é UTC)
     import { tarefasDoKit, teraFuncionariosDaProposta } from './assets/js/transicao-kit.js';
     // o motor (o mesmo da aba Carteira) e a Carteira: o que o sistema já sabe de cada cliente da casa
@@ -752,7 +753,7 @@
     async function copiar(texto, aviso){
       const feed = document.getElementById('lnkFeed');
       try { await navigator.clipboard.writeText(texto); feed.textContent = '✓ ' + aviso; }
-      catch { prompt('Copia manualmente:', texto); feed.textContent = ''; }
+      catch { await pedirTexto('O navegador não deixou copiar: copie daqui.', { valor: texto, longo: true, sim: 'Fechar', nao: '' }); feed.textContent = ''; }
       clearTimeout(lnkTimer);
       lnkTimer = setTimeout(() => { feed.textContent = ''; }, 2500);
     }
@@ -1200,7 +1201,7 @@
         if (!error && p && novo === 'fechada' && !transPorProp[p.id]) abrirModalTransicao(p, true);
       }));
       tb.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', async () => {
-        if (!confirm('Excluir esta proposta?')) return;
+        if (!(await perguntar('Excluir esta proposta?', { sim: 'Excluir', perigo: true }))) return;
         await supabase.from('precificacoes').delete().eq('id', b.dataset.del);
         carregarProps();
       }));
@@ -1232,7 +1233,7 @@
         if (!p) return;
         const { data: jaTem } = await supabase.from('transicoes').select('id').eq('proposta_id', p.id).limit(1);
         if (jaTem && jaTem.length) {
-          if (confirm('Esta proposta já tem uma transição aberta. Abrir a transição?')) location.href = 'comercial-transicao.html?transicao=' + jaTem[0].id;
+          if ((await perguntar('Esta proposta já tem uma transição aberta. Abrir a transição?', { sim: 'Abrir a transição' }))) location.href = 'comercial-transicao.html?transicao=' + jaTem[0].id;
           return;
         }
         abrirModalTransicao(p);
@@ -1364,7 +1365,7 @@
         let eKit = eKitLer || null;
         if (doKit.length) ({ error: eKit } = await supabase.from('tarefas').insert(doKit));
         if (eKit) { doKit.length = 0; avisosTr.push('as tarefas do kit não entraram (' + erroEmPortugues(eKit) + '): crie pelo "Criar as tarefas do kit", na transição'); }
-        if (avisosTr.length) alert('A transição foi criada, mas ' + avisosTr.join('; e ') + '.');
+        if (avisosTr.length) await avisarNaTela('A transição foi criada, mas ' + avisosTr.join('; e ') + '.');   // com a pessoa lendo, antes de abrir a transição
         msg.style.color = 'var(--ok)';
         msg.textContent = '✓ Transição criada' + (doKit.length ? ' com ' + doKit.length + ' tarefa(s) do kit' : '') + (clienteId ? ' e cliente vinculado' : '') + '.' + pastaInfo + ' Abrindo a transição…';
         setTimeout(() => { location.href = 'comercial-transicao.html?transicao=' + tr.id; }, 1400);

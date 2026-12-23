@@ -1,6 +1,9 @@
 import { comNomeDaEquipe } from './nome-da-conta.js';
 import { faltaNaConsulta, faltaNaFuncao } from './conferir-esquema.js';   // a coluna que o banco de verdade não tem (22/12/2026)
 // MOCK — dados inventados, só pro harness visual
+// as perguntas e os avisos do sistema (assets/js/dialogos.js, 23/12/2026): os testes de tela respondem às janelas do
+// navegador (p.on('dialog')), e o teste das do sistema (dialogos.py) põe window.__dialogosDoNavegador = false
+if (window.__dialogosDoNavegador === undefined) window.__dialogosDoNavegador = true;
 // dia no fuso local, como as telas (hojeLocal/dataLocal): com toISOString (UTC), das 21h à meia-noite as tarefas
 // inventadas "de hoje" nasciam com a data de amanhã e o harness mostrava outra coisa que de dia
 const hoje = new Date(); const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');

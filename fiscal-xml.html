@@ -127,6 +127,7 @@
 
 <script type="module">
 import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+import { perguntar } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
 import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
 import { formatDocumento, normalizarDocumento } from './assets/js/utils.js';
 import { importarLote } from './assets/js/importar-xml.js';
@@ -303,7 +304,7 @@ async function carregarExistente(){
 }
 
 async function desfazerLote(id, n, btn){
-  if (!confirm('Desfazer este lote? As ' + n + ' nota(s) que entraram por ele (e os itens) serão apagadas. Notas que já existiam antes não são tocadas.')) return;
+  if (!(await perguntar('Desfazer este lote? As ' + n + ' nota(s) que entraram por ele (e os itens) serão apagadas. Notas que já existiam antes não são tocadas.', { sim: 'Desfazer o lote', perigo: true }))) return;
   btn.disabled = true; btn.textContent = 'Desfazendo…';
   const { error } = await supabase.from('nf_documentos').delete().eq('importacao_id', id).eq('cliente_id', cliente.id);
   if (error) { msg('Não consegui desfazer o lote: ' + erroEmPortugues(error) + '. Tente de novo.', 'err'); btn.disabled = false; btn.textContent = 'Desfazer lote'; return; }

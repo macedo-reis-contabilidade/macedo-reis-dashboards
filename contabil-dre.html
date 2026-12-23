@@ -277,7 +277,7 @@
     async function salvar() {
       if (salvandoDre) return;
       const cid = $('selCliente').value, periodo = $('inPeriodo').value.trim();
-      if (!cid) { alert('Selecione o cliente.'); return; }
+      if (!cid) { alert('Selecione o cliente.'); $('selCliente').focus(); return; }
       if (!periodo) { alert('Informe o período (ex.: Agosto/2026).'); $('inPeriodo').focus(); return; }
       salvandoDre = true; $('btnSalvar').disabled = true;
       try {
@@ -308,7 +308,7 @@
 
     async function gerarInsights() {
       const cid = $('selCliente').value; const cli = clientes.find(c => c.id === cid);
-      if (!cli) { alert('Selecione o cliente.'); return; }
+      if (!cli) { alert('Selecione o cliente.'); $('selCliente').focus(); return; }
       const t = totais(grupos);
       $('insPainel').classList.add('on'); $('insCorpo').innerHTML = '<div class="dre-carregando">Lendo os números…</div>'; $('insQuando').textContent = '';
       $('btnInsights').disabled = true; $('btnInsRegerar').disabled = true;
@@ -327,7 +327,7 @@
 
     function relatorio() {
       const cid = $('selCliente').value; const cli = clientes.find(c => c.id === cid);
-      if (!cli) { alert('Selecione o cliente.'); return; }
+      if (!cli) { alert('Selecione o cliente.'); $('selCliente').focus(); return; }
       const t = totais(grupos), base = t.receita;
       const logoUrl = new URL('assets/logo-mr.png', location.href).href;
       const hoje = new Date().toLocaleDateString('pt-BR');

@@ -74,6 +74,7 @@
 
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+    import { perguntar } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
     import { formatDocumento, formatDate, hojeLocal } from './assets/js/utils.js';
     import { EQUIPE } from './assets/js/equipe.js';
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (20/12/2026, a regra 2f)
@@ -193,7 +194,7 @@
 
     async function excluirAnalise() {
       if (!analiseAtual) return;
-      if (!confirm('Excluir esta análise? Esta ação não pode ser desfeita.')) return;
+      if (!(await perguntar('Excluir esta análise? Esta ação não pode ser desfeita.', { sim: 'Excluir', perigo: true }))) return;
       const { error } = await supabase.from('fiscal_analises').delete().eq('id', analiseAtual.id);
       if (error) { alert('Não consegui excluir a análise: ' + erroEmPortugues(error) + '. Tente de novo.'); return; }
       await carregarAnaliseMaisRecente();
@@ -573,11 +574,11 @@
     }
 
     // ---------- Relatório em PDF (interno / cliente) ----------
-    function gerarPDF(modo) {
+    async function gerarPDF(modo) {
       if (!analiseAtual) return;
       const interno = (modo === 'interno');
       if (!interno && !analiseAtual.revisado) {
-        if (!confirm('Esta análise ainda não foi marcada como revisada pela equipe. Recomenda-se revisar antes de enviar ao cliente. Gerar a versão do cliente mesmo assim?')) return;
+        if (!(await perguntar('Esta análise ainda não foi marcada como revisada pela equipe. Recomenda-se revisar antes de enviar ao cliente. Gerar a versão do cliente mesmo assim?', { sim: 'Gerar mesmo assim' }))) return;
       }
       const html = montarRelatorioHTML(analiseAtual, cliente, interno);
       const w = window.open('', '_blank');

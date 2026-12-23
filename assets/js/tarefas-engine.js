@@ -9,6 +9,7 @@
 // ============================================================
 
 import { supabase, getCurrentUser, signOut } from './supabase.js';
+import { perguntar } from './dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
 import { formatDate } from './utils.js';
 import { abrirNovaTarefa, FATURAVEL_SEM_EMPRESA } from './nova-tarefa.js';
 // aqui o editor não troca a empresa: ela se escolhe no editor da tarefa na Agenda
@@ -694,7 +695,7 @@ export function initTarefas(userCfg) {
 
   async function salvarRecorrenteNova() {
     const titulo = $('qTitulo').value.trim();
-    if (!titulo) { alert('Informe a obrigação / título.'); return; }
+    if (!titulo) { alert('Informe a obrigação / título.'); $('qTitulo').focus(); return; }
     const period = $('qPeri').value;
     const semDiaMes = (period === 'diaria' || period === 'semanal');
     const payload = {
@@ -714,7 +715,7 @@ export function initTarefas(userCfg) {
 
   async function salvarRotinaForm() {
     const titulo = $('rTitulo').value.trim();
-    if (!titulo) { alert('Informe o título da rotina.'); return; }
+    if (!titulo) { alert('Informe o título da rotina.'); $('rTitulo').focus(); return; }
     const peri = $('rPeri').value;
     const lk = linkParaGravar($('rLink').value, location.href);
     if (lk.erro) { alert('Tela da rotina: ' + lk.erro); return; }
@@ -731,12 +732,12 @@ export function initTarefas(userCfg) {
       campos.dia_semana = Number($('rDiaSemana').value);
     } else if (peri === 'mensal') {
       const dm = Number($('rDiaMes').value);
-      if (!dm || dm < 1 || dm > 31) { alert('Informe o dia do mês (1 a 31).'); return; }
+      if (!dm || dm < 1 || dm > 31) { alert('Informe o dia do mês (1 a 31).'); $('rDiaMes').focus(); return; }
       campos.dia_mes = dm;
     } else if (peri === 'anual') {
       const dd = Number($('rDiaAnualD').value);
       const mm = Number($('rDiaAnualM').value);
-      if (!dd || dd < 1 || dd > 31) { alert('Informe o dia (1 a 31) para a rotina anual.'); return; }
+      if (!dd || dd < 1 || dd > 31) { alert('Informe o dia (1 a 31) para a rotina anual.'); $('rDiaAnualD').focus(); return; }
       campos.dia_anual = String(mm).padStart(2, '0') + '-' + String(dd).padStart(2, '0');
     }
     let error;
@@ -753,7 +754,7 @@ export function initTarefas(userCfg) {
 
   $('rExcluir').addEventListener('click', async () => {
     if (!rotinaEditando) return;
-    if (!confirm('Excluir a rotina “' + rotinaEditando.titulo + '”?')) return;
+    if (!(await perguntar('Excluir a rotina “' + rotinaEditando.titulo + '”?', { sim: 'Excluir', perigo: true }))) return;
     const { error } = await supabase.from('rotinas').delete().eq('id', rotinaEditando.id);
     if (error) { alert('Não consegui excluir a rotina: ' + erroEmPortugues(error) + '.'); return; }
     fecharModal();
@@ -1270,7 +1271,7 @@ export function initTarefas(userCfg) {
     const id = procAtual.id;
     const inp = $('dNovoAnd');
     const txt = inp.value.trim();
-    if (!txt) { alert('Escreva o andamento.'); return; }
+    if (!txt) { alert('Escreva o andamento.'); inp.focus(); return; }
     const btn = $('dAddAnd'); btn.disabled = true; btn.textContent = 'Salvando…';
     const { error } = await supabase.from('tarefa_historico').insert({ tarefa_id: id, descricao: txt, autor: usuarioEmail });
     btn.disabled = false; btn.textContent = 'Adicionar andamento';
@@ -1321,7 +1322,7 @@ export function initTarefas(userCfg) {
     if (t.faturavel && !t.cliente_id) { alert(FATURAVEL_SEM_EMPRESA_AQUI); return; }
     const cob = lerCobranca(t);    // valida ANTES do confirm: valor zerado não conclui
     if (cob === false) return;
-    if (!confirm(cob ? C.confirmConcluir + '\n\nO serviço vai pra fila de Faturáveis: ' + cob.descricao + ' · ' + fmtBRL(cob.valor) + '.' : C.confirmConcluir)) return;
+    if (!(await perguntar(cob ? C.confirmConcluir + '\n\nO serviço vai pra fila de Faturáveis: ' + cob.descricao + ' · ' + fmtBRL(cob.valor) + '.' : C.confirmConcluir, { sim: 'Concluir' }))) return;
     btn.disabled = true;           // travado até o FIM da cadeia — reclique gerava faturável em dobro
     try {
       const { error } = await supabase.from('tarefas').update({ status:'concluida', concluida_em:new Date().toISOString(), concluida_por:usuarioEmail }).eq('id', id);
@@ -1376,7 +1377,7 @@ export function initTarefas(userCfg) {
     const id = procAtual.id;
     const f = procAtual.cliente_id ? await faturavelDaTarefa(id) : null;
     const extra = f ? '\n\nAtenção: esta tarefa tem cobrança à parte (' + f.descricao + ' · ' + fmtBRL(f.valor) + ', ' + FAT_STATUS_LBL(f) + ').' + (f.status === 'a_faturar' ? ' Ela será cancelada junto.' : ' Ela continua no Financeiro.') : '';
-    if (!confirm(C.confirmExcluir + extra)) return;
+    if (!(await perguntar(C.confirmExcluir + extra, { sim: 'Excluir', perigo: true }))) return;
     if (f && f.status === 'a_faturar') await tratarFaturavelAoDesfazer(id, 'Tarefa excluída');
     const { error } = await supabase.from('tarefas').delete().eq('id', id);
     if (error){ alert('Não consegui excluir a tarefa: ' + erroEmPortugues(error) + '.'); return; }
@@ -1515,7 +1516,7 @@ export function initTarefas(userCfg) {
   }
   $('adiConfirmar').addEventListener('click', () => {
     const v = $('adiData').value;
-    if (!v) { alert('Escolha a data.'); return; }
+    if (!v) { alert('Escolha a data.'); $('adiData').focus(); return; }
     salvarAdiar(v);
   });
   $('adiVoltar').addEventListener('click', () => salvarAdiar(null));
@@ -1686,7 +1687,7 @@ export function initTarefas(userCfg) {
     if (act === 'reativar') { await mutRotina({ ativo: true }, id); return; }
     if (act === 'converter') { await converterEmRecorrente(r); return; }
     if (act === 'excluir') {
-      if (!confirm('Excluir a rotina “' + r.titulo + '”?')) return;
+      if (!(await perguntar('Excluir a rotina “' + r.titulo + '”?', { sim: 'Excluir', perigo: true }))) return;
       const { error } = await supabase.from('rotinas').delete().eq('id', id);
       if (error) { alert('Não consegui excluir a rotina: ' + erroEmPortugues(error) + '.'); return; }
       await carregarRotinas();
@@ -1706,7 +1707,7 @@ export function initTarefas(userCfg) {
   // outra periodicidade criaria regra morta e sumiria com o trabalho.
   async function converterEmRecorrente(r){
     if (!['mensal', 'anual'].includes(periDe(r))) { alert('Só rotinas mensais ou anuais viram tarefa recorrente — diárias e semanais continuam como rotina.'); return; }
-    if (!confirm('Converter “' + r.titulo + '” em tarefa recorrente? A recorrente equivalente é criada na base de regras e a rotina fica pausada.')) return;
+    if (!(await perguntar('Converter “' + r.titulo + '” em tarefa recorrente? A recorrente equivalente é criada na base de regras e a rotina fica pausada.', { sim: 'Converter' }))) return;
     const payload = {
       setor: SETOR, titulo: r.titulo, descricao: r.descricao || null,
       responsavel: r.responsavel || null, periodicidade: periDe(r),

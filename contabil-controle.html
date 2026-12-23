@@ -149,6 +149,7 @@
   <script src="assets/js/tour.js"></script>
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+    import { perguntar } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
     import { hojeLocal } from './assets/js/utils.js';
     import { EQUIPE, nomePorEmail } from './assets/js/equipe.js';
     import { assistenteDaTela } from './assets/js/assistente-escritorio.js';
@@ -856,7 +857,7 @@
     $('ePend').parentElement.addEventListener('click', async ev => {
       const x = ev.target.closest('[data-apagar]'); if (!x || !st.aberta) return;
       const id = st.aberta, lista = st.pend.get(id) || [], p = lista.find(q => q.id === x.dataset.apagar); if (!p) return;
-      if (!confirm('Apagar a pendência "' + p.texto.slice(0, 80) + '"? Pra quando ela se resolveu, marque a caixa em vez de apagar.')) return;
+      if (!(await perguntar('Apagar a pendência "' + p.texto.slice(0, 80) + '"? Pra quando ela se resolveu, marque a caixa em vez de apagar.', { sim: 'Apagar', perigo: true }))) return;
       const { error } = await supabase.from('contabil_pendencias').delete().eq('id', p.id);
       if (error) { $('pErro').textContent = 'Não consegui apagar: ' + erroEmPortugues(error) + '.'; return; }
       lista.splice(lista.indexOf(p), 1);

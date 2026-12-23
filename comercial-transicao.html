@@ -300,6 +300,7 @@
 
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+    import { perguntar, pedirTexto } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
     import { hojeLocal } from './assets/js/utils.js';   // dia no fuso local (toISOString é UTC)
     import { tarefasDoKit, tarefasQueFaltam, rotuloFuncionarios } from './assets/js/transicao-kit.js';
     import { montarChecklist, rotuloDoProgresso } from './assets/js/checklist.js';
@@ -701,7 +702,7 @@
           : 'Concluir esta saída?' + (ligados.length
             ? '\n\nAinda está ligado no escritório: ' + ligados.join(', ') + '. Concluir não desliga nada: isso se faz em cada tela (o quadro "Encerrar no escritório" leva até elas).'
             : '\n\nNada mais ligado no escritório pra estas empresas.');
-        if (!confirm(msg)) return;
+        if (!(await perguntar(msg, { sim: 'Concluir' }))) return;
       }
       const { error } = await supabase.from('transicoes').update({
         status: fechar ? 'concluida' : 'em_andamento',
@@ -729,7 +730,7 @@
                 }
               } catch (eRt) { console.warn('Reforma: não consegui incluir na campanha', eRt); }
               if (pjs.length) {
-                let dEnt = prompt('Data de entrada na carteira de clientes (AAAA-MM-DD) — ajuste se o contrato começa em outra data:', hojeISO());
+                let dEnt = await pedirTexto('Qual é a data de entrada na carteira de clientes?\nAjuste se o contrato começa em outra data.', { valor: hojeISO(), campo: 'date', sim: 'Registrar a entrada', nao: 'Deixar sem a data' });
                 if (dEnt) {
                   dEnt = dEnt.trim();
                   if (!/^\d{4}-\d{2}-\d{2}$/.test(dEnt)) { alert('Data inválida — a entrada na carteira não foi registrada; preencha depois na tela da Carteira.'); dEnt = null; }
@@ -1019,7 +1020,7 @@
       renderDetalhe();
     });
     document.getElementById('edExcluir').addEventListener('click', async () => {
-      if (!confirm('Excluir esta tarefa da transição?')) return;
+      if (!(await perguntar('Excluir esta tarefa da transição?', { sim: 'Excluir', perigo: true }))) return;
       const { error } = await supabase.from('tarefas').delete().eq('id', tarefaEd.id);
       if (error) { alert('Não consegui excluir a tarefa: ' + erroEmPortugues(error) + '.'); return; }
       tarefasAtual = tarefasAtual.filter(x => x.id !== tarefaEd.id);

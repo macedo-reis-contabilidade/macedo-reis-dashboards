@@ -185,6 +185,7 @@
 
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+    import { perguntar } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
     import { linhaDaEmpresa, ordenarLinhas, proximoPA, textoDoProLabore } from './assets/js/fator-r-monitor.js';
     import { naCarteiraHoje } from './assets/js/carteira-primeiro.js';
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (19/12/2026, a regra 2f)
@@ -721,7 +722,7 @@
               const fn = somaFolhaSem(r);
               if (fa > 0.005 && fn >= fa * 1.5 - 0.005) suspeitas.push(mesRot(r.competencia) + ': ' + brl(fa) + ' → ' + brl(fn));
             });
-            if (suspeitas.length && !window.confirm('⚠ PROVÁVEL DUPLICAÇÃO DE FOLHA em ' + suspeitas.length + ' mês(es):\n\n' + suspeitas.join('\n') + '\n\nIsso costuma acontecer quando a mesma folha é importada de novo e entra por outra rubrica. Gravar mesmo assim?\n\nDica: cancele e desmarque as linhas repetidas, ou zere os campos duplicados na prévia.')) {
+            if (suspeitas.length && !(await perguntar('⚠ Provável folha em dobro em ' + suspeitas.length + (suspeitas.length === 1 ? ' mês' : ' meses') + '\n' + suspeitas.join('\n') + '\n\nIsso costuma acontecer quando a mesma folha é importada de novo e entra por outra rubrica. Gravar mesmo assim?\n\nDica: volte e desmarque as linhas repetidas, ou zere os campos duplicados na prévia.', { sim: 'Gravar mesmo assim', nao: 'Voltar pra conferir' }))) {
               el('impMsg').className = 'fr-dim'; el('impMsg').textContent = 'Gravação cancelada — confira as linhas suspeitas.'; return;
             }
             el('impMsg').className = 'fr-dim'; el('impMsg').textContent = 'Gravando…';
