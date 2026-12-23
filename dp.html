@@ -119,7 +119,7 @@
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="M8 15h2M14 15h2"/></svg>
           </div>
           <h3>Escala 6x1</h3>
-          <p>O fim da 6x1 (EC 141/2026: 42 h e 2 folgas em 16/12/2026, 40 h em 16/12/2027): a jornada de cada empresa pelo Domínio, o que muda, o simulador, as escalas que cabem e o plano combinado, com o relatório pra empresa.</p>
+          <p>O fim da 6x1 (EC 141/2026: 42 h e 2 folgas desde 16/12/2026, 40 h em 16/12/2027): o que falta em cada empresa no Domínio, o S-2206, o simulador, as escalas que cabem e o plano combinado, com o relatório pra empresa.</p>
           <div class="dashboard-card-footer"><span>Acessar →</span><span class="badge card-status st-load" data-mod="dp-jornada.html">·</span></div>
         </a>
 
@@ -156,7 +156,8 @@
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
     import { hojeLocal } from './assets/js/utils.js';   // dia no fuso local (toISOString é UTC)
-    import { padraoDoGrupo, comOsDiasInformados } from './assets/js/jornada-6x1.js';
+    import { padraoDoGrupo, comOsDiasInformados, ESOCIAL } from './assets/js/jornada-6x1.js';
+    import { resumoDaVirada } from './assets/js/jornada-virada.js';
     import { anoDoDecimo, prazosDoDecimo, tipoDaTarefaDecimo, anoDaTarefa, parteDaTarefa, parteOpcional, RX_SEGUNDA, RX_INSS, quandoTexto,
       fmtDiaCurto, temporadaDoFimDeAno, ehFimDeAno, fimDeAnoDaTarefa } from './assets/js/dp-anuais.js';
     pintar();   // os números não dependem de quem entrou: vão junto com a leitura do login
@@ -223,16 +224,32 @@
           else { const n = (fs || []).filter(f => !f.saida || f.saida >= hojeLocal()).length; setBadge('dp-folha.html', n + (n === 1 ? ' funcionário' : ' funcionários')); }
         },
         async () => {
-          // a Escala 6x1: as empresas com gente em 6 dias por semana no Domínio, com os dias que o escritório informou no
-          // plano quando o Domínio não os tem (a mesma conta da tela)
+          // a Escala 6x1: até 15/12/2026, as empresas com gente em 6 dias por semana no Domínio, com os dias que o
+          // escritório informou no plano quando o Domínio não os tem; desde 16/12/2026, as que seguem acima das 42 horas lá
+          // (a conta da tela, o quadro "O que falta"), com o prazo do S-2206 no selo do alto
           const { data: js, error: eJs } = await supabase.from('dominio_jornadas').select('codigo, cliente_id, jornada, tipo, tipo_escala, semana, min_semana, min_maior_dia, ciclo_dias, ciclo_trabalho, horas_semana, forma, controle, categoria, unidade, empregados');
           // sem a jornada no banco, o traço (até 19/12/2026 o selo dizia "até 16/12", a data da etapa das 42 h, que já passou)
           if (eJs || !(js || []).length) setBadge('dp-jornada.html', '—');
           else {
-            const { data: pls } = await supabase.from('jornada_planos').select('cliente_id, simulacao');
+            const { data: pls } = await supabase.from('jornada_planos').select('cliente_id, simulacao, esocial_em');
             const diasDe = new Map((pls || []).map(pl => [String(pl.cliente_id), pl.simulacao && pl.simulacao.dias]));
             const porEmpresa = new Map();
             for (const j of js || []) { if (!j.cliente_id) continue; const k = String(j.cliente_id); if (!porEmpresa.has(k)) porEmpresa.set(k, []); porEmpresa.get(k).push(j); }
+            const hoje = hojeLocal();
+            const { data: cart, error: eC } = await supabase.from('carteira_info').select('cliente_id, saida').or('saida.is.null,saida.gt.' + hoje);
+            const naCarteira = new Set((cart || []).filter(c => !c.saida || c.saida > hoje).map(c => String(c.cliente_id)));
+            const v = resumoDaVirada([...porEmpresa].filter(([k]) => naCarteira.has(k)).map(([k, grupos]) => ({ id: k, grupos, doDominio: true, plano: (pls || []).find(pl => String(pl.cliente_id) === k) || null })), hoje);
+            if (v) {
+              if (eC || !v.empresas) { setBadge('dp-jornada.html', '—'); return; }
+              setBadge('dp-jornada.html', v.acima.empresas ? v.acima.empresas + ' acima de ' + v.regra.horas + ' h' : v.jornada.empresas ? v.jornada.empresas + ' com a jornada de antes' : v.enviadas < v.empresas && hoje <= ESOCIAL.ate ? 'falta o ' + ESOCIAL.evento : 'Em dia');
+              if (v.enviadas < v.empresas && hoje <= ESOCIAL.ate) {
+                const pill = document.createElement('span');
+                pill.className = 'badge-hoje'; pill.textContent = 'até ' + fmtDiaCurto(ESOCIAL.ate);
+                pill.title = 'O ' + ESOCIAL.evento + ' de todos os funcionários, no eSocial';
+                document.querySelector('a[href="dp-jornada.html"]').appendChild(pill);
+              }
+              return;
+            }
             const seis = [...porEmpresa].filter(([k, gs]) => comOsDiasInformados(gs, diasDe.get(k)).some(g => padraoDoGrupo(g).escala === '6x1')).length;
             setBadge('dp-jornada.html', seis + (seis === 1 ? ' empresa em 6x1' : ' empresas em 6x1'));
           }

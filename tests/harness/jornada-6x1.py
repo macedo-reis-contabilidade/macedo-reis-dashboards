@@ -31,6 +31,12 @@ Confere:
      turma (os dias marcados e quantos cada pessoa trabalha, com a prévia), o que muda, as escalas e o relatório com
      esses dias, o plano gravado com eles, a lista acompanhando, o "Voltar aos dias do Domínio", o Esc que fecha só
      os dias, o grupo digitado com os dias informados e o card do DP contando com eles;
+  11. depois de 16/12/2026 (22/12/2026, com o relógio em 22/12): as datas da folha de dezembro e do S-2206, o quadro do
+     que falta no Domínio (quem segue acima das 42 horas, quem recebe por hora, quem ficou com a jornada de antes, o
+     S-2206), cada linha abrindo as empresas dela, com o "Ver todas"; o passo a passo; o que falta em cada linha da
+     lista; "O que acertar no Domínio" na ficha; o "eSocial enviado em" do plano tirando a empresa do que falta; e o
+     card do DP com as que seguem acima das 42 horas e o prazo do S-2206.
+     Até 15/12, nada disso aparece (nos cenários de cima, com o relógio em novembro);
 e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar.
 """
 import sys, pathlib
@@ -73,6 +79,22 @@ window.__j6Extra = (v, g, cli) => {
     g('j4', { codigo: 4, jornada: 22, semana: 'TTTTTTT', min_semana: null, min_maior_dia: null, horas_semana: 44, empregados: 3, salarios: 6600 }));
   // o plano da j4 com os dias da jornada 22 informados (só no teste do card do DP)
   if (window.__j6PlanoJ4) v.jornada_planos.push({ cliente_id: 'j4', situacao: 'a_conversar', simulacao: { etapa: 'e42', dias: { '4:22': { semana: 'TTTTTTF', dias: 6 } } } });
+};
+"""
+# cinco empresas a mais, no cenário 11: por hora e acima das 42 horas, com a jornada nova e as horas de antes, dentro das
+# horas com uma folga só, e duas certas (uma com o S-2206 marcado no plano)
+DEPOIS = """
+window.__j6Extra = (v, g, cli) => {
+  const emp = (id, nome, grupos, plano) => {
+    v.clientes.push(cli(id, nome, 'Simples Nacional'));
+    v.carteira_info.push({ cliente_id: id, entrada: '2023-01-01', saida: null });
+    grupos.forEach((x, i) => v.dominio_jornadas.push(g(id, { codigo: Number(id.slice(1)), jornada: 30 + i, dados_ate: '2026-12-22', ...x })));
+    if (plano) v.jornada_planos.push({ cliente_id: id, situacao: 'aplicado', simulacao: { etapa: 'e42' }, ...plano });
+  };
+  emp('j11', 'FÁBRICA DE TESTE LTDA', [{ jornada: '<img src=x onerror="window.__pego=2">', semana: 'TTTTTCF', min_semana: 2640, min_maior_dia: 528, horas_semana: 44, empregados: 9, unidade: 1, salarios: 90 }]);
+  emp('j12', 'MERCADO DE TESTE LTDA', [{ semana: 'TTTTTFF', min_semana: 2520, min_maior_dia: 504, horas_semana: 44, empregados: 6, salarios: 12000 }]);
+  emp('j13', 'ESTÉTICA DE TESTE LTDA', [{ min_semana: 1800, semana: 'TTTTTTF', min_maior_dia: 300, horas_semana: 30, horas_mes: 150, empregados: 1, salarios: null }]);
+  emp('j14', 'OFICINA DE TESTE LTDA', [{ semana: 'TTTTTFF', min_semana: 2520, min_maior_dia: 504, horas_semana: 42, horas_mes: 210, empregados: 4, salarios: 9000 }], { esocial_em: '2026-12-21' });
 };
 """
 DUBLE_PDF = r"""
@@ -140,6 +162,8 @@ def main():
         ok('16/12/2026' in datas and 'faltam 37 dias' in datas and '16/12/2027' in datas, f'as duas datas e os dias que faltam ({datas!r})')
         nums = {b_: p.inner_text(f'#focos [data-foco="{b_}"] .fc-num') for b_ in ('seis', 'horas', 'sem', 'plano', 'todas')}
         ok(nums == {'seis': '1', 'horas': '1', 'sem': '1', 'plano': '0', 'todas': '3'}, f'os filtros ({nums})')
+        ok(p.is_hidden('#falta') and p.is_hidden('#recorte') and p.inner_text('#thFalta').lower() == 'em 16/12/2026' and '07/01/2027' not in datas,
+           'até 15/12, sem o quadro do que falta e sem as datas da folha e do S-2206')
 
         print('2. A lista pela urgência')
         ids = p.eval_on_selector_all('#lista tr[data-id]', 'els => els.map(e => e.dataset.id)')
@@ -415,11 +439,90 @@ def main():
         r = cx.new_page()
         r.on('pageerror', lambda e: erros.append(str(e)))
         r.route('**/cdnjs.cloudflare.com/**', lambda x: x.abort())
+        r.clock.set_fixed_time('2026-11-09T10:00:00-03:00')
         r.add_init_script(TOUR); r.add_init_script('window.__j6PlanoJ4 = true'); r.add_init_script(EXTRA); r.add_init_script(SEMEAR)
         r.goto(base + 'dp.html'); r.wait_for_timeout(1500)
         card = r.locator('a.dashboard-card[href="dp-jornada.html"]').inner_text().lower()
         ok('2 empresas em 6x1' in card, f'o card do DP conta a j4 pelos dias informados no plano ({card!r})')
         r.close()
+
+        print('\n11. Depois de 16/12/2026: o que falta no Domínio')
+        s = cx.new_page()
+        s.on('pageerror', lambda e: erros.append(str(e)))
+        s.route('**/cdnjs.cloudflare.com/**', lambda x: x.abort())
+        s.clock.set_fixed_time('2026-12-22T10:00:00-03:00')
+        s.add_init_script(TOUR); s.add_init_script(DEPOIS); s.add_init_script(SEMEAR); s.add_init_script(DUBLE_PDF)
+        s.goto(base + 'dp-jornada.html'); s.wait_for_selector('#lista tr[data-id]', timeout=8000); s.wait_for_timeout(300)
+        limpo = lambda x: ' '.join(x.split())
+        datas = limpo(s.inner_text('#datas'))
+        ok('16/12/2026' in datas and 'em vigor' in datas and '07/01/2027 A folha de dezembro, com as horas novas faltam 16 dias' in datas
+           and '15/01/2027 O S-2206 de todos os funcionários faltam 24 dias' in datas and '16/12/2027' in datas, f'as datas: em vigor, a folha de dezembro e o S-2206 ({datas})')
+        # j1: 8 pessoas a 44 h; j11: 9 por hora a 44 h; j12: 6 com a jornada nova e as 44 h; j13: 1 a 30 h com uma folga;
+        # j3 (2 a 40 h) e j14 (4 a 42 h) certas; a j2, sem a jornada no Domínio, fica fora: 8 + 9 + 6 + 1 + 2 + 4 = 30
+        quadro = s.eval_on_selector_all('#falta > ul > li', "els => els.map(e => e.querySelector('span').innerText.trim())")
+        ok(quadro == ['23 funcionários de 3 empresas seguem acima das 42 horas no Domínio.',
+                      '9 deles recebem por hora, em 1 empresa: a hora sobe na mesma data, porque o salário do mês não pode cair.',
+                      '1 funcionário de 1 empresa está dentro das horas, mas com a jornada de antes no Domínio (uma folga só ou o sábado compensado).',
+                      'O S-2206 dos 30 funcionários vai até 15/01/2027 (faltam 24 dias), mesmo de quem já estava no limite: 1 empresa com o envio marcado no plano, 5 sem.'], f'o quadro, uma frase por coisa ({quadro})')
+        ok('pelo Domínio de 22/12/2026' in s.inner_text('#falta'), 'o dia da leitura do Domínio')
+        ids = lambda: s.eval_on_selector_all('#lista tr[data-id]', 'els => els.map(e => e.dataset.id)')
+        ok(ids() == ['j11', 'j1', 'j12', 'j13', 'j3', 'j2', 'j14'], f'a lista: quem tem mais gente a acertar primeiro ({ids()})')
+        falta = lambda cid: limpo(s.inner_text(f'#lista tr[data-id="{cid}"] td:nth-child(4)'))
+        ok([falta(x) for x in ['j11', 'j1', 'j12', 'j13', 'j2', 'j14', 'j3']] == ['9 acima das 42 h (9 por hora)', '8 acima das 42 h', '6 acima das 42 h', '1 com a jornada de antes', '—', '✓ horas e folgas certas ✓ S-2206', '✓ horas e folgas certas falta o S-2206'],
+           'o que falta em cada linha: as horas, a jornada de antes, o S-2206 só quando é o que falta ou já foi')
+        ok(s.inner_text('#thFalta').lower() == 'falta no domínio' and s.get_attribute('#lista tr[data-id="j1"] td:nth-child(4)', 'data-label') == 'Falta no Domínio'
+           and limpo(s.inner_text('#focos [data-foco="horas"]')) == '3 Acima de 42 h', 'o título da coluna e o cartão das horas falam do que é hoje')
+        # cada linha do quadro abre as empresas dela
+        s.click('#falta [data-falta="acima"]'); s.wait_for_timeout(150)
+        ok(ids() == ['j11', 'j1', 'j12'] and s.get_attribute('#focos [data-foco="horas"]', 'aria-pressed') == 'true' and s.is_hidden('#recorte'), f'as horas: o próprio cartão ({ids()})')
+        s.click('#falta [data-falta="hora"]'); s.wait_for_timeout(150)
+        ok(ids() == ['j11'] and 'Só a empresa com quem recebe por hora e ainda está acima das horas.' in s.inner_text('#recorte') and s.locator('#focos [aria-pressed="true"]').count() == 0,
+           f'quem recebe por hora, com a linha que diz o filtro ({s.inner_text("#recorte")!r})')
+        s.click('#falta [data-falta="jornada"]'); s.wait_for_timeout(150)
+        ok(ids() == ['j13'], f'a jornada de antes ({ids()})')
+        s.click('#falta [data-falta="envio"]'); s.wait_for_timeout(150)
+        ok(ids() == ['j11', 'j1', 'j12', 'j13', 'j3'] and 'Só as 5 empresas sem o envio do S-2206 marcado no plano.' in s.inner_text('#recorte'), f'sem o S-2206 marcado ({ids()})')
+        s.click('#recorte [data-ver-todas]'); s.wait_for_timeout(150)
+        ok(len(ids()) == 7 and s.is_hidden('#recorte') and s.get_attribute('#focos [data-foco="todas"]', 'aria-pressed') == 'true', 'o "Ver todas" volta')
+        # o passo a passo
+        s.click('#falta .j6-passos-dom > summary'); s.wait_for_timeout(100)
+        passos = limpo(s.inner_text('#falta .j6-passos-dom'))
+        ok(s.locator('#falta .j6-passos-dom ol > li').count() == 6 and '"Horas mês" com 210,00' in passos and 'R$ 10,00 vira R$ 10,48' in passos and s.locator('#falta .j6-passos-dom dt').count() == 8
+           and s.eval_on_selector_all('#falta .j6-passos-dom a', "els => els.every(a => a.href.startsWith('https://') && a.target === '_blank' && a.rel.includes('noopener'))"),
+           'o passo a passo no Domínio, as jornadas do eSocial e os três endereços')
+        # a ficha: cada turma, com o texto de fora como texto
+        s.click('#lista tr[data-id="j11"]'); s.wait_for_selector('#secAcertar', timeout=3000)
+        sec = limpo(s.inner_text('#secAcertar'))
+        ok('Jornada <img src=x onerror="window.__pego=2"> · 5x2 com o sábado compensado · 9 pessoas' in sec and 'De 44 h pra até 42 h por semana ("Horas mês" de 220 pra 210)' in sec
+           and 'recebem por hora: a hora × 220 ÷ 210 (mais 4,76%), na mesma data.' in sec and 'S-2206 · 9 funcionários' in sec and s.evaluate('window.__pego') is None and s.locator('#secAcertar img').count() == 0,
+           f'na ficha, o que acertar no Domínio, com o nome da jornada como texto ({sec[:260]})')
+        s.click('#pPdf'); s.wait_for_timeout(300)
+        ok(not any(x in ' '.join(s.evaluate('window.__pdfTextos')) for x in ['acertar no Domínio', 'Horas mês', 'por mandar']), 'o que acertar no Domínio não vai no relatório da empresa')
+        # o S-2206 marcado no plano tira a empresa do que falta, na hora
+        s.click('#fechar')
+        s.click('#lista tr[data-id="j3"]'); s.wait_for_selector('#secAcertar', timeout=3000)
+        ok('Enviado, ponha a data em "eSocial enviado em", no plano.' in limpo(s.inner_text('#secAcertar')), 'na ficha da que só falta o S-2206, onde marcar o envio')
+        s.fill('#pEsocial', '2026-12-22'); s.click('#pGravar'); s.wait_for_timeout(500)
+        sec = limpo(s.inner_text('#secAcertar'))
+        ok('Marcado como enviado em 22/12/2026.' in sec and 'As horas (40 h) e as folgas já cabem.' in sec and 'falta só' not in sec, f'gravado o plano, a ficha diz que foi, sem o "falta" ({sec[:200]})')
+        s.click('#fechar')
+        ultima = s.eval_on_selector_all('#falta > ul > li', "els => els.at(-1).querySelector('span').innerText.trim()")
+        ok(falta('j3') == '✓ horas e folgas certas ✓ S-2206' and ultima.endswith('2 empresas com o envio marcado no plano, 4 sem.') and s.locator('#falta .j6-passos-dom[open]').count() == 1,
+           f'a lista e o quadro acompanham, e o passo a passo segue aberto ({ultima})')
+        # o card do DP: quantas seguem acima das 42 horas (o número do quadro) e o prazo do S-2206
+        s.goto(base + 'dp.html'); s.wait_for_timeout(1500)
+        card = limpo(s.locator('a.dashboard-card[href="dp-jornada.html"]').inner_text())
+        ok('3 acima de 42 h' in card and card.lower().endswith('até 15/01'), f'o card do DP: quantas acima das 42 horas e até quando vai o S-2206 ({card[-60:]!r})')
+        s.close()
+        m = b.new_context(viewport={'width': 390, 'height': 800}).new_page()
+        m.on('pageerror', lambda e: erros.append(str(e)))
+        m.route('**/cdnjs.cloudflare.com/**', lambda x: x.abort())
+        m.clock.set_fixed_time('2026-12-22T10:00:00-03:00')
+        m.add_init_script(TOUR); m.add_init_script(DEPOIS); m.add_init_script(SEMEAR)
+        m.goto(base + 'dp-jornada.html'); m.wait_for_selector('#falta li', timeout=8000); m.click('#falta .j6-passos-dom > summary'); m.wait_for_timeout(200)
+        ok(m.evaluate('document.documentElement.scrollWidth <= innerWidth') and m.evaluate("(() => { const li = document.querySelector('#falta > ul > li'), t = li.querySelector('span').getBoundingClientRect(), b = li.querySelector('button').getBoundingClientRect(); return b.top >= t.bottom && Math.abs(b.left - t.left) < 2; })()"),
+           'no celular, o botão embaixo da frase, sem rolar de lado')
+        m.context.close()
         b.close()
     srv.shutdown()
     ok(not erros, 'nenhum erro de JavaScript' + (': ' + '; '.join(erros[:3]) if erros else ''))

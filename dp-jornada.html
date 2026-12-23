@@ -22,6 +22,27 @@
     .fc-num { font-size:22px; font-weight:600; color:var(--text); }
     .fc-lbl { font-size:12.5px; color:var(--text-muted); }
     @media (max-width:900px){ .fa-focus { grid-template-columns:repeat(2,1fr); } }
+    /* o que falta desde 16/12/2026 (22/12/2026): uma frase por linha, cada uma com o botão que mostra as empresas dela */
+    .j6-falta { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:14px 18px 12px; margin:0 0 16px; }
+    .j6-falta-cab { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; margin-bottom:8px; }
+    .j6-falta h2 { font-size:15.5px; margin:0; color:var(--text); }
+    .j6-falta ul { list-style:none; margin:0; padding:0; }
+    .j6-falta > ul > li { display:grid; grid-template-columns:8px minmax(0,1fr) auto; align-items:center; gap:4px 14px; padding:7px 0; border-top:1px solid var(--line); font-size:13.5px; line-height:1.45; color:var(--text); }
+    .j6-falta > ul > li::before { content:''; width:8px; height:8px; border-radius:50%; background:var(--text-dim); }
+    @media (max-width:640px) { .j6-falta > ul > li { align-items:start; } .j6-falta > ul > li::before { margin-top:6px; } .j6-falta > ul > li > button { grid-column:2; justify-self:start; } }
+    .j6-falta > ul > li.is-aviso::before { background:var(--warn, #E8A15C); }
+    .j6-falta > ul > li.is-ok::before { background:var(--ok); }
+    .j6-passos-dom { margin-top:10px; font-size:13px; }
+    .j6-passos-dom > summary { cursor:pointer; color:var(--brand-light); padding:4px 0; width:max-content; max-width:100%; }
+    .j6-passos-dom ol { margin:8px 0 0; padding-left:20px; display:flex; flex-direction:column; gap:8px; color:var(--text-muted); line-height:1.5; }
+    .j6-passos-dom li b { color:var(--text); }
+    .j6-passos-dom dl { margin:10px 0 0; display:grid; grid-template-columns:max-content minmax(0,1fr); gap:3px 10px; font-size:12.5px; color:var(--text-muted); }
+    .j6-passos-dom dt { font-weight:600; color:var(--text); text-align:right; }
+    .j6-passos-dom dd { margin:0; }
+    .j6-recorte { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; font-size:13px; color:var(--text); margin:0 0 12px; }
+    .j6-acertos { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px; }
+    .j6-falta-dom { font-size:13px; }
+    .j6-falta-dom .j6-certo { color:var(--ok); }
     .j6-aviso { background:rgba(232,161,92,.10); border:1px solid rgba(232,161,92,.35); border-radius:12px; padding:10px 14px; font-size:13.5px; color:var(--text); margin:0 0 14px; }
     .j6-chip { display:inline-block; font-size:12px; border:1px solid var(--line); border-radius:999px; padding:1px 8px; margin:2px 4px 2px 0; color:var(--text); white-space:nowrap; }
     .j6-chip.is-6x1 { border-color:rgba(230,102,102,.55); }
@@ -177,6 +198,7 @@
 
       <div class="j6-datas" id="datas"></div>
       <div class="j6-aviso" id="aviso" hidden></div>
+      <section class="j6-falta" id="falta" aria-labelledby="faltaTit" hidden></section>
 
       <div class="fa-focus" id="focos" role="group" aria-label="Separar as empresas">
         <button type="button" class="fa-focus-card" data-foco="seis" aria-pressed="false" title="Têm funcionários trabalhando 6 dias por semana"><span class="fc-num">—</span><span class="fc-lbl">Em 6x1</span></button>
@@ -189,10 +211,11 @@
       <div class="toolbar" style="margin-bottom:12px;">
         <input class="input input-search" id="busca" type="search" placeholder="Buscar empresa" aria-label="Buscar empresa" style="max-width:360px;">
       </div>
+      <p class="j6-recorte" id="recorte" role="status" hidden></p>
 
       <div class="table-wrap" style="overflow-x:auto;">
         <table class="table j6-lista">
-          <thead><tr><th>Empresa</th><th class="j6-num">Funcionários</th><th>Jornadas hoje</th><th>Em 16/12/2026</th><th>Plano</th></tr></thead>
+          <thead><tr><th>Empresa</th><th class="j6-num">Funcionários</th><th>Jornadas hoje</th><th id="thFalta">Em 16/12/2026</th><th>Plano</th></tr></thead>
           <tbody id="lista"><tr><td colspan="5" class="j6-dim">Carregando…</td></tr></tbody>
         </table>
       </div>
@@ -217,6 +240,8 @@
     } from './assets/js/jornada-6x1.js';
     import { DIAS, escalasDaEmpresa, garantias, diasDoGrupo, diasPorExtenso } from './assets/js/jornada-escalas.js';
     import { relatorioJornadaPdf } from './assets/js/jornada-6x1-pdf.js';
+    // o que falta desde 16/12/2026, pelo que o Domínio mostra (22/12/2026)
+    import { resumoDaVirada, guiaDaVirada, FOCOS_DA_VIRADA, passosNoDominio, JORNADAS_ESOCIAL, GUIA_DOMINIO, PERGUNTAS_ESOCIAL, PAGAR_DEZEMBRO, regraDeHoje } from './assets/js/jornada-virada.js';
     import { avisoDaLeitura, ouvirTentar } from './assets/js/leitura-falha.js';
     import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
 
@@ -226,13 +251,21 @@
     const DP = ['Vitória', 'Diego', 'Samuel', 'Thalia', 'Adaini', 'Edna'];
     const dias = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 86400000);
     let empresas = [], foco = 'todas', busca = '', jornadasOk = true, planosOk = true, dadosAte = null;
+    // desde 16/12/2026: a regra do dia e o que falta em cada empresa (null antes da data)
+    const regra = regraDeHoje(hoje);
+    let virada = null;
+    const faltaDe = e => virada ? virada.linhas.get(e.id) || null : null;
 
     // ---------- as datas ----------
     function desenharDatas() {
       const d42 = dias(hoje, DATA_42), d40 = dias(hoje, DATA_40);
       const um = (data, titulo, falta, extra) => '<div class="j6-data' + (falta >= 0 && falta <= 45 ? ' is-perto' : '') + '"><b>' + esc(fmtData(data)) + '</b>' + esc(titulo)
         + '<br><span>' + (falta > 0 ? 'faltam ' + falta + ' dias' : falta === 0 ? 'é hoje' : 'em vigor') + (extra ? ' · ' + esc(extra) : '') + '</span></div>';
+      // desde 16/12/2026, os dois prazos que vêm com ela, até passarem
+      const dFolha = dias(hoje, PAGAR_DEZEMBRO), dEnvio = dias(hoje, ESOCIAL.ate);
       $('datas').innerHTML = um(DATA_42, 'No máximo 42 h e 2 folgas por semana', d42, 'fim da 6x1')
+        + (regra && dFolha >= 0 ? um(PAGAR_DEZEMBRO, 'A folha de dezembro, com as horas novas', dFolha, 'o 5º dia útil') : '')
+        + (regra && dEnvio >= 0 ? um(ESOCIAL.ate, 'O ' + ESOCIAL.evento + ' de todos os funcionários', dEnvio, 'eSocial') : '')
         + um(DATA_40, 'No máximo 40 h por semana', d40, '')
         + '<div class="j6-data"><b>Sem reduzir salário</b>EC ' + esc(EMENDA.numero) + ', art. 2º<br><span><a href="' + esc(EMENDA.fonte) + '" target="_blank" rel="noopener noreferrer" style="color:var(--brand-light)">O texto da emenda</a></span></div>';
     }
@@ -294,15 +327,20 @@
           grupos, dominio: doDominio, doDominio: doDominio.length > 0, digitados, funcionarios: r.empregados || (funcMes.get(k)?.n || 0), mesFunc: funcMes.get(k)?.competencia || null,
           resumo: r, plano };
       }).filter(e => e.funcionarios > 0 || e.plano);
+      virada = resumoDaVirada(empresas, hoje);
     }
 
     // ---------- a lista ----------
-    const passa = (e, f) => f === 'seis' ? e.resumo.seis > 0
-      : f === 'horas' ? e.resumo.e42.horasPerdidas > 0
+    const passa = (e, f) => FOCOS_DA_VIRADA[f] ? FOCOS_DA_VIRADA[f].teste(faltaDe(e))
+      : f === 'seis' ? e.resumo.seis > 0
+      // desde 16/12/2026, quem segue acima das horas pelo Domínio (o mesmo número do quadro)
+      : f === 'horas' ? (virada ? FOCOS_DA_VIRADA.acima.teste(faltaDe(e)) : e.resumo.e42.horasPerdidas > 0)
       : f === 'sem' ? !e.doDominio
       : f === 'plano' ? !!(e.plano && ['definido', 'aplicado'].includes(e.plano.situacao))
       : true;
-    const ordem = (a, b) => (b.resumo.seis - a.resumo.seis) || (b.resumo.e42.horasPerdidas - a.resumo.e42.horasPerdidas) || a.nome.localeCompare(b.nome, 'pt-BR');
+    // desde 16/12/2026, quem tem mais gente a acertar no Domínio primeiro; antes dela, a urgência de quem mudaria
+    const acertar = e => { const l = faltaDe(e); return l ? [l.acima, l.jornada + l.conferir] : [0, 0]; };
+    const ordem = (a, b) => (virada ? acertar(b)[0] - acertar(a)[0] || acertar(b)[1] - acertar(a)[1] : 0) || (b.resumo.seis - a.resumo.seis) || (b.resumo.e42.horasPerdidas - a.resumo.e42.horasPerdidas) || a.nome.localeCompare(b.nome, 'pt-BR');
 
     function chips(e) {
       if (!e.grupos.length) return '<span class="j6-dim">a jornada ainda não chegou do Domínio</span>';
@@ -311,6 +349,23 @@
       return Object.entries(por).sort((a, b) => b[1] - a[1]).map(([r, n]) => '<span class="j6-chip' + (r === '6x1' ? ' is-6x1' : '') + '">' + n + ' em ' + esc(r) + '</span>').join('')
         + (e.doDominio ? '' : ' <span class="j6-dim">(digitado)</span>');
     }
+    // o que falta no Domínio, na linha da empresa (desde 16/12/2026)
+    function faltaNaLinha(l) {
+      const h = virada.regra.horas, partes = [];
+      if (l.acima) partes.push(l.acima + ' acima das ' + h + ' h' + (l.porHora ? ' (' + l.porHora + ' por hora)' : ''));
+      if (l.jornada) partes.push(l.jornada + ' com a jornada de antes');
+      if (l.conferir) partes.push(l.conferir + ' a conferir');
+      const horas = partes.length ? esc(partes.join(' · ')) : '<span class="j6-certo">✓ horas e folgas certas</span>';
+      // o S-2206 aparece quando já foi, ou quando é só o que falta (o quadro diz quantas empresas faltam)
+      const envio = virada.regra.desde !== DATA_42 || (partes.length && !l.envio.pronto) ? '' : '<br>' + (l.envio.pronto ? '<span class="j6-certo">✓ ' + esc(ESOCIAL.evento) + '</span>' : 'falta o ' + esc(ESOCIAL.evento));
+      return '<div class="j6-falta-dom">' + horas + envio + '</div>';
+    }
+    // o filtro que só o quadro abre não tem cartão: a linha em cima da lista diz qual é, com o "Ver todas"
+    function desenharRecorte(n) {
+      const f = FOCOS_DA_VIRADA[foco];
+      $('recorte').hidden = !f;
+      $('recorte').innerHTML = f ? '<span>' + (n === 1 ? 'Só a empresa ' : 'Só as ' + n + ' empresas ') + esc(f.rotulo) + '.</span><button type="button" class="btn btn-ghost btn-sm" data-ver-todas>Ver todas</button>' : '';
+    }
     function desenharLista() {
       const q = busca.trim().toLowerCase();
       for (const b of document.querySelectorAll('#focos [data-foco]')) {
@@ -318,10 +373,12 @@
         b.querySelector('.fc-num').textContent = empresas.filter(e => passa(e, f)).length;
         b.setAttribute('aria-pressed', f === foco ? 'true' : 'false');
       }
+      desenharRecorte(empresas.filter(e => passa(e, foco)).length);
       const vis = empresas.filter(e => passa(e, foco) && (!q || (e.nome + ' ' + (e.razao || '')).toLowerCase().includes(q))).sort(ordem);
       $('lista').innerHTML = vis.length ? vis.map(e => {
         const r = e.resumo.e42;
-        const muda = !e.grupos.length ? '<span class="j6-dim">—</span>'
+        const muda = faltaDe(e) ? faltaNaLinha(faltaDe(e))
+          : !e.grupos.length ? '<span class="j6-dim">—</span>'
           : r.pessoas ? r.pessoas + ' ' + (r.pessoas === 1 ? 'muda' : 'mudam') + (r.horasPerdidas ? ' · ' + fmtNum(r.horasPerdidas) + ' h/semana a menos' : '') + (r.presencaPerdida ? ' · ' + fmtNum(r.presencaPerdida) + ' dia(s)-pessoa a menos' : '')
           : '<span class="j6-dim">nada a mudar' + (r.semDados ? ' (' + r.semDados + ' a conferir)' : '') + '</span>';
         const sit = e.plano ? esc(rotuloDaSituacao(e.plano.situacao)) : '<span class="j6-dim">A conversar</span>';
@@ -329,10 +386,32 @@
         return '<tr class="is-clickable" data-id="' + esc(e.id) + '" tabindex="0"><td data-label="Empresa"><div class="j6-v"><div class="table-name">' + esc(e.nome) + '</div>'
           + (e.razao && e.razao !== e.nome ? '<div class="table-sub">' + esc(e.razao) + '</div>' : '') + '</div></td>'
           + '<td class="j6-num" data-label="Funcionários"><span class="j6-v">' + e.funcionarios + '</span></td><td class="j6-td-quebra" data-label="Jornadas hoje"><div class="j6-v">' + chips(e) + '</div></td>'
-          + '<td data-label="Em 16/12/2026"><div class="j6-v">' + muda + '</div></td><td data-label="Plano"><span class="j6-v j6-plano">' + sit + '</span></td></tr>';
+          + '<td data-label="' + (virada ? 'Falta no Domínio' : 'Em 16/12/2026') + '"><div class="j6-v">' + muda + '</div></td><td data-label="Plano"><span class="j6-v j6-plano">' + sit + '</span></td></tr>';
       }).join('') : '<tr><td colspan="5" class="j6-dim">Nenhuma empresa ' + (foco === 'todas' ? '' : 'neste filtro') + (q ? ' com essa busca' : '') + '.</td></tr>';
       $('rodape').innerHTML = 'A jornada vem do Domínio, pela ponte do escritório, somada por empresa e por jornada (nome e CPF ficam no PC)'
         + (dadosAte ? '; a última leitura é de ' + esc(fmtData(dadosAte)) : '') + '. As contas do simulador são estimativas: o custo não inclui vale-transporte, alimentação e os benefícios da convenção.';
+    }
+
+    // ---------- o que falta desde 16/12/2026 ----------
+    const passosHtml = (aberto = false) => { const ps = passosNoDominio(regra); return !ps.length ? '' : '<details class="j6-passos-dom"' + (aberto ? ' open' : '') + '><summary>O passo a passo no Domínio, em lote</summary><ol>'
+      + ps.map(x => '<li><b>' + esc(x.titulo) + '.</b> ' + esc(x.texto) + '</li>').join('') + '</ol>'
+      + '<dl><dt>Jornada eSocial</dt><dd>qual escolher, pelas duas folgas de cada turma:</dd>' + JORNADAS_ESOCIAL.map(([c, x]) => '<dt>' + c + '</dt><dd>' + esc(x) + '</dd>').join('') + '</dl>'
+      + '<p class="j6-base" style="margin:10px 0 0;"><a href="' + esc(GUIA_DOMINIO) + '" target="_blank" rel="noopener noreferrer">O guia da Domínio</a> · <a href="' + esc(ESOCIAL.fonte) + '" target="_blank" rel="noopener noreferrer">A notícia do eSocial</a> · <a href="' + esc(PERGUNTAS_ESOCIAL) + '" target="_blank" rel="noopener noreferrer">As perguntas do eSocial (5.9 a 5.11)</a></p></details>'; };
+    function desenharFalta() {
+      const linhas = virada ? guiaDaVirada(virada, hoje) : [];
+      $('falta').hidden = !linhas.length;
+      if (!linhas.length) { $('falta').innerHTML = ''; return; }
+      const aberto = !!document.querySelector('#falta .j6-passos-dom[open]');
+      $('falta').innerHTML = '<div class="j6-falta-cab"><h2 id="faltaTit">O que falta desde ' + esc(fmtData(virada.regra.desde).slice(0, 5)) + '</h2><span class="j6-dim" style="font-size:12.5px;">pelo Domínio de ' + esc(fmtData(dadosAte)) + ': o que mudar lá aparece aqui no dia seguinte</span></div>'
+        + '<ul>' + linhas.map(l => '<li class="' + (l.ok ? 'is-ok' : l.aviso ? 'is-aviso' : '') + '"><span>' + esc(l.texto) + '</span>' + (l.foco ? '<button type="button" class="btn btn-ghost btn-sm" data-falta="' + esc(l.foco) + '" aria-label="Ver as empresas ' + esc(FOCOS_DA_VIRADA[l.foco].rotulo) + '">Ver as empresas</button>' : '') + '</li>').join('') + '</ul>' + passosHtml(aberto);
+    }
+    // os cartões e o título da coluna falam do que é hoje, depois da data
+    function acertarRotulos() {
+      if (!virada) return;
+      $('thFalta').textContent = 'Falta no Domínio';
+      const c = document.querySelector('#focos [data-foco="horas"]');
+      c.querySelector('.fc-lbl').textContent = 'Acima de ' + virada.regra.horas + ' h';
+      c.title = 'Seguem com o contrato acima de ' + virada.regra.horas + ' horas por semana no Domínio';
     }
 
     function desenharAviso() {
@@ -529,6 +608,17 @@
       eco.textContent = (anterior ? 'Trocada na escolha do plano.' : 'Está na escolha do plano.') + ' Falta gravar o plano.';
     }
 
+    // o que acertar no Domínio nesta empresa (desde 16/12/2026): cada turma e o S-2206
+    function secaoAcertar(e) {
+      const l = faltaDe(e);
+      if (!l) return '';
+      const cor = { horas: 'horas', carga: 'horas', horario: 'horas', folgas: 'folgas', conferir: 'conferir', segue: 'conferir', esocial: 'ok' };
+      const itens = l.turmas.map(t => '<li class="j6-item t-' + cor[t.tipo] + '" style="margin:0;"><b>' + esc([t.jornada != null ? 'Jornada ' + t.jornada : null, t.rotulo, t.pessoas + ' ' + (t.pessoas === 1 ? 'pessoa' : 'pessoas')].filter(Boolean).join(' · ')) + '</b><br>' + esc(t.texto.charAt(0).toUpperCase() + t.texto.slice(1)) + '.</li>');
+      const v = l.envio, envio = virada.regra.desde !== DATA_42 ? '' : '<li class="j6-item t-' + (v.pronto ? 'ok' : 'conferir') + '" style="margin:0;"><b>' + esc(ESOCIAL.evento + ' · ' + l.vinculos + ' ' + (l.vinculos === 1 ? 'funcionário' : 'funcionários')) + '</b><br>'
+        + esc(v.pronto ? 'Marcado como enviado em ' + fmtData(v.em) + '.' : 'De todos, mesmo de quem já estava no limite, até ' + fmtData(ESOCIAL.ate) + '. Enviado, ponha a data em "eSocial enviado em", no plano.') + '</li>';
+      return '<div class="j6-sec" id="secAcertar"><h3>O que acertar no Domínio <small>pela leitura de ' + esc(fmtData(dadosAte)) + '</small></h3><ul class="j6-acertos">' + itens.join('') + envio + '</ul>' + passosHtml() + '</div>';
+    }
+
     function desenharFicha() {
       const e = atual, grupos = gruposDaFicha();
       const r = resumoDaEmpresa(grupos, { cct: estado.cct });
@@ -580,6 +670,7 @@
           ${passo(2, 'O simulador', 'Escolha a data e veja as saídas (contratar, hora extra ou reduzir) e as escalas que cabem.', passo2)}
           ${passo(3, 'O plano', 'Combine com a empresa, grave a situação e baixe o relatório pra ela.', passo3)}
         </div></div>
+        ${secaoAcertar(e)}
 
         <div class="j6-sec"><h3>O retrato de hoje <small>${e.doDominio ? 'do Domínio' + (dadosAte ? ', em ' + esc(fmtData(dadosAte)) : '') : 'digitado aqui'}</small></h3>
           <div class="j6-rola"><table class="j6-tab"><thead><tr><th>Jornada</th><th class="j6-num">Pessoas</th><th class="j6-num">Contrato</th><th class="j6-num">Dias/semana</th><th>Domingo</th><th class="j6-num">Salário médio</th><th></th></tr></thead><tbody>${linhasGrupos}</tbody></table></div>
@@ -715,6 +806,8 @@
       if (!atual.doDominio) atual.funcionarios = atual.resumo.empregados || atual.funcionarios;
       msg.textContent = 'Plano gravado.';
       estado.rascunho = null;
+      virada = resumoDaVirada(empresas, hoje);
+      desenharFalta();
       desenharLista();
       desenharFicha();
       $('pMsg').textContent = 'Plano gravado.';
@@ -735,6 +828,15 @@
     }
 
     // ---------- a tela ----------
+    // o quadro do que falta: cada linha abre as empresas dela (a das horas é o próprio cartão)
+    $('falta').addEventListener('click', ev => {
+      const b = ev.target.closest('[data-falta]');
+      if (!b) return;
+      foco = b.dataset.falta === 'acima' ? 'horas' : b.dataset.falta;
+      desenharLista();
+      $('focos').scrollIntoView({ block: 'start', behavior: 'smooth' });
+    });
+    $('recorte').addEventListener('click', ev => { if (ev.target.closest('[data-ver-todas]')) { foco = 'todas'; desenharLista(); } });
     $('focos').addEventListener('click', ev => { const b = ev.target.closest('[data-foco]'); if (!b) return; foco = b.dataset.foco; desenharLista(); });
     $('busca').addEventListener('input', ev => { busca = ev.target.value; desenharLista(); });
     $('lista').addEventListener('click', ev => { const tr = ev.target.closest('tr[data-id]'); if (tr) abrir(tr.dataset.id); });
@@ -761,6 +863,8 @@
         await carregar();
         falhou = false;
         desenharAviso();
+        acertarRotulos();
+        desenharFalta();
         desenharLista();
         const p = new URLSearchParams(location.search).get('empresa');
         if (!abriuEmpresa && p && empresas.some(e => e.id === p)) { abriuEmpresa = true; abrir(p); }
