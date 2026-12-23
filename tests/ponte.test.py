@@ -115,7 +115,9 @@ CONTRATO_DP = {
     'dp_experiencia': ['codigo', 'experiencia_10_dias', 'experiencia_prorrogavel', 'experiencia_vencida',
                        'experiencia_ativos', 'experiencia_proximo_fim'],
     'dp_afastamentos': ['codigo', 'afast_10_a_15', 'afast_16_a_45', 'afast_longos', 'afast_outros'],
-    'dp_esocial': ['codigo', 'esocial_recusados', 'esocial_pendentes', 'esocial_aceitos', 'esocial_ultimo_aceito'],
+    'dp_esocial': ['codigo', 'esocial_recusados', 'esocial_pendentes', 'esocial_aceitos', 'esocial_ultimo_aceito',
+                   # a ponte 0.12.0 (22/12/2026): a virada da jornada, ainda na versão 6 do pacote
+                   'esocial_jornada_nova', 'esocial_jornada_antiga', 'esocial_s2206_aceitos', 'esocial_s2206_abertos'],
 }
 DATAS_DP = ('ferias_proximo_limite', 'experiencia_proximo_fim', 'esocial_ultimo_aceito')
 
@@ -364,7 +366,7 @@ def caso_pacote():
     hora_com_fuso = r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d'
     ok(re.fullmatch(hora_com_fuso, r['inicio']) and re.fullmatch(hora_com_fuso, r['fim']) and r['inicio'] <= r['fim'],
        'inicio e fim com o fuso do PC, inicio <= fim')
-    ok(bool(r['maquina']) and r['ponte'] == '0.11.1', 'maquina preenchida, ponte 0.11.1')
+    ok(bool(r['maquina']) and r['ponte'] == '0.12.0', 'maquina preenchida, ponte 0.12.0')
 
     emp = {e['codigo']: e for e in p['empresas']}
     ok(sorted(emp) == [101, 102, 103, 104], 'as 4 empresas inventadas, pelo código')
@@ -546,6 +548,13 @@ def caso_pacote():
        and all(l[c] is None or re.fullmatch(r'\d{4}-\d{2}-\d{2}', l[c])
                for b, campos in CONTRATO_DP.items() for l in p[b] for c in campos if c in DATAS_DP),
        'os prazos do DP: as contagens inteiras e os dias em AAAA-MM-DD (ou null)')
+    # a virada da jornada (0.12.0): a nova e a antiga somam os empregados das jornadas da empresa
+    eso = {l['codigo']: l for l in p['dp_esocial']}
+    ok(all(eso[c]['esocial_jornada_nova'] + eso[c]['esocial_jornada_antiga']
+           == sum(l['empregados'] for l in jor if l['codigo'] == c) for c in (101, 104))
+       and all(l['esocial_s2206_aceitos'] <= l['esocial_jornada_nova'] for l in eso.values()),
+       'dp_esocial: a jornada nova mais a antiga dá os empregados das jornadas (a 101 e a 104), e o S-2206 aceito '
+       'não passa da nova')
     fer, exp_ = p['dp_ferias'], {l['codigo']: l for l in p['dp_experiencia']}
     ok([l['codigo'] for l in fer] == [101] and fer[0]['ferias_vencem_30'] == 1 and fer[0]['ferias_vencidas'] == 1
        and fer[0]['ferias_proximo_limite'] == (hoje() + datetime.timedelta(days=20)).isoformat(),

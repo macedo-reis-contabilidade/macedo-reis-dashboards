@@ -43,7 +43,9 @@
       "dp_experiencia":  [ { codigo, experiencia_10_dias, experiencia_prorrogavel, experiencia_vencida,
                              experiencia_ativos, experiencia_proximo_fim } ],
       "dp_afastamentos": [ { codigo, afast_10_a_15, afast_16_a_45, afast_longos, afast_outros } ],
-      "dp_esocial":      [ { codigo, esocial_recusados, esocial_pendentes, esocial_aceitos, esocial_ultimo_aceito } ],
+      "dp_esocial":      [ { codigo, esocial_recusados, esocial_pendentes, esocial_aceitos, esocial_ultimo_aceito,
+                             esocial_jornada_nova, esocial_jornada_antiga, esocial_s2206_aceitos,
+                             esocial_s2206_abertos } ],
                                                      (as fotos do dia dos prazos do DP: uma linha por empresa, só as
                                                       com algum número — quantos, nunca quem)
       "faltou":   [ { bloco, motivo } ] }
@@ -53,7 +55,9 @@ contabilidades (origens, cruzamentos, saldos, andamento e encerramento); a 3 (05
 6x1, 09/11/2026); a 4 (09/11/2026), o que o Comparativo tributário apura pelas notas e pela contabilidade (saidas_cfop,
 entradas_icms, servicos_iss, piscofins, presumido e resultado, 11/11/2026); a 5 (11/11/2026), os prazos do DP no
 vigia (dp_ferias, dp_experiencia, dp_afastamentos e dp_esocial, 10/12/2026). A versão diz ao sistema quais blocos foram
-lidos: o que uma versão antiga não tem, ele não mexe no que já tinha.
+lidos: o que uma versão antiga não tem, ele não mexe no que já tinha. Desde a ponte 0.12.0 (22/12/2026), ainda na
+versão 6, o dp_esocial leva quatro contagens a mais, a virada da jornada: os ativos com a Jornada eSocial nova e com a
+antiga, e com o S-2206 aceito e aberto (a função do sistema ignora o campo que não conhece).
 
 O pacote vai pro sistema (e pros pendentes) na forma compacta — compactar() e corpo(), abaixo: cada linha do `mensal` só
 com o código, a competência e os campos que têm valor (o que falta, o sistema lê como null) e o JSON sem espaços. Com os

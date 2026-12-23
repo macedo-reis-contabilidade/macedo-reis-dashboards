@@ -354,8 +354,12 @@ class FonteFalsa(Fonte):
 
     def dp_esocial(self, hoje):
         return [
+            # a virada da jornada (0.12.0): a nova e a antiga somam os empregados das jornadas da empresa (101: as
+            # três jornadas, 4 + o mês % 3; 104: os dois sem jornada no Domínio, que contam como a antiga)
             {'codigo': 101, 'esocial_recusados': 1, 'esocial_pendentes': 0, 'esocial_aceitos': 12,
-             'esocial_ultimo_aceito': hoje},
+             'esocial_ultimo_aceito': hoje, 'esocial_jornada_nova': 2 + hoje.month % 3, 'esocial_jornada_antiga': 2,
+             'esocial_s2206_aceitos': 1 + hoje.month % 3, 'esocial_s2206_abertos': 1},
             {'codigo': 104, 'esocial_recusados': 0, 'esocial_pendentes': 0, 'esocial_aceitos': 5,
-             'esocial_ultimo_aceito': hoje - datetime.timedelta(days=2)},
+             'esocial_ultimo_aceito': hoje - datetime.timedelta(days=2), 'esocial_jornada_nova': 0,
+             'esocial_jornada_antiga': 2, 'esocial_s2206_aceitos': 0, 'esocial_s2206_abertos': 0},
         ]
