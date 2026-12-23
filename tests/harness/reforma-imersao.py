@@ -130,7 +130,7 @@ def main():
             p.fill(campo, valor)
         p.click('#bImportarDom')
         p.wait_for_selector('#ovDom.on', timeout=5000)
-        p.wait_for_function("() => /nota\\(s\\) autorizada/.test(document.getElementById('domNotas').textContent)", timeout=5000)
+        p.wait_for_function("() => /notas? autorizada/.test(document.getElementById('domNotas').textContent)", timeout=5000)
         p.click('#domAplicar')
         p.wait_for_selector('#bXmlInfo:not([hidden])', timeout=5000); p.wait_for_timeout(400)
         # (1.530 + 1.000 + 600 + 400 + 1.020) ÷ 21.000 = 21,7% — a compra do fornecedor do Simples (R$ 3.000) fica fora
@@ -183,7 +183,7 @@ def main():
             p.fill(campo, valor)
         p.click('#bImportarDom')
         p.wait_for_selector('#ovDom.on', timeout=5000)
-        p.wait_for_function("() => /nota\\(s\\) autorizada/.test(document.getElementById('domNotas').textContent)", timeout=5000)
+        p.wait_for_function("() => /notas? autorizada/.test(document.getElementById('domNotas').textContent)", timeout=5000)
         p.click('#domAplicar')
         p.wait_for_selector('#bXmlInfo:not([hidden])', timeout=5000); p.wait_for_timeout(400)
         ok(p.input_value('#sPctEmb') == '18' and etiqueta(p, 'sPctEmb') == 'das notas de compra: ICMS, ICMS-ST e IPI ÷ valor de 1 nota de fornecedor do regime normal — 10% das compras com nota (o resto é serviço tomado, sem o ISS nas notas)',
@@ -193,7 +193,7 @@ def main():
         p.fill('#sPctEmb', '6')
         p.click('#bImportarDom')
         p.wait_for_selector('#ovDom.on', timeout=5000)
-        p.wait_for_function("() => /nota\\(s\\) autorizada/.test(document.getElementById('domNotas').textContent)", timeout=5000)
+        p.wait_for_function("() => /notas? autorizada/.test(document.getElementById('domNotas').textContent)", timeout=5000)
         p.click('#domAplicar')
         p.wait_for_selector('#bXmlInfo:not([hidden])', timeout=5000); p.wait_for_timeout(400)
         avisos = [br(x) for x in p.eval_on_selector_all('#bXmlInfo [data-aviso-notas]', 'els => els.map(e => e.textContent)')]

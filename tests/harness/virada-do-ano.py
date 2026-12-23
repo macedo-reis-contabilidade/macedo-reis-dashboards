@@ -159,7 +159,7 @@ def main():
         p.wait_for_timeout(500)
         novos = p.evaluate(f"() => window.__mockDb.irpf_declaracoes.filter(d => d.ano === {ANO}).map(d => [d.nome, d.situacao, d.cobranca])")
         ok(sorted(novos) == [['PESSOA DOIS DE TESTE', 'a_contatar', 'isento'], ['PESSOA UM DE TESTE', 'a_contatar', 'a_cobrar']], f'traz os 2 uma vez só, mesmo com o clique duplo ({novos})')
-        ok(p.is_hidden('#empty') and p.inner_text('#msg').startswith(f'2 cliente(s) trazido(s) de {ANO - 1}') and p.evaluate("() => document.activeElement.id") == 'busca', f'a lista aparece, com o recado ({p.inner_text("#msg")!r})')
+        ok(p.is_hidden('#empty') and p.inner_text('#msg').startswith(f'2 clientes trazidos de {ANO - 1}') and p.evaluate("() => document.activeElement.id") == 'busca', f'a lista aparece, com o recado ({p.inner_text("#msg")!r})')
         ok('250,00' in p.inner_text('#tbody'), 'o honorário do ano anterior ao lado')
         p.evaluate("() => { window.__mockDelay = 0; }")
         p.fill('#ano', '2030'); p.press('#ano', 'Tab')

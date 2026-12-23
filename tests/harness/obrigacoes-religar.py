@@ -126,7 +126,7 @@ def main():
             msg = p.inner_text('#voMsg')
             ok(vx['ativo'] is True and vx['responsavel'] == 'Thalia' and db("() => window.__mockDb.cliente_obrigacoes.filter(v => v.cliente_id === 'c1' && v.obrigacao_id === 'o3').length") == 1,
                '5. marcada, volta a ligar com Thalia, sem repetir o vínculo')
-            ok(msg.startswith('✓ 1 obrigação(ões) vinculada(s), 1 delas religada(s)'), f'5. a mensagem diz que religou ({msg!r})')
+            ok(msg.startswith('✓ 1 obrigação religada'), f'5. a mensagem diz que religou ({msg!r})')
             p.close()
         b.close()
     srv.shutdown()

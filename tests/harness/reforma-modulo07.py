@@ -125,7 +125,7 @@ def puxar_nfse(p, nome, mix):
 def aplicar(p):
     p.click('#bImportarDom')
     p.wait_for_selector('#ovDom.on', timeout=5000)
-    p.wait_for_function("() => /nota\\(s\\) autorizada/.test(document.getElementById('domNotas').textContent)", timeout=5000)
+    p.wait_for_function("() => /notas? autorizada/.test(document.getElementById('domNotas').textContent)", timeout=5000)
     p.click('#domAplicar')
     p.wait_for_selector('#bXmlInfo:not([hidden])', timeout=5000); p.wait_for_timeout(300)
     return [br(x) for x in p.eval_on_selector_all('#bXmlInfo [data-aviso-notas]', 'els => els.map(e => e.textContent)')]

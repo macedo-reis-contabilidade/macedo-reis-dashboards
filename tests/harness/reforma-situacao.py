@@ -170,9 +170,9 @@ def main():
         p.wait_for_selector('#ovRefazer.on', timeout=5000)
         resumo = p.inner_text('#refazerResumo')
         print('  · resumo: ' + ' | '.join(l for l in resumo.splitlines() if l.strip()))
-        ok('1 refeita(s)' in resumo, 'uma simulação refeita (a do ATELIÊ, a única com entrada completa)')
+        ok('1 refeita' in resumo, 'uma simulação refeita (a do ATELIÊ, a única com entrada completa)')
         ok('ATELIÊ DE TESTE LTDA: por dentro → empate técnico (manter)' in resumo, 'o resumo diz que o ATELIÊ passou de "por dentro" a empate técnico')
-        ok('3 não refeita(s)' in resumo and 'RBT12 não informado' in resumo, 'as entradas incompletas não são regravadas, com o motivo')
+        ok('3 não refeitas' in resumo and 'RBT12 não informado' in resumo, 'as entradas incompletas não são regravadas, com o motivo')
         rc1 = p.evaluate("window.__mockDb.rt_casos.find(c => c.id === 'rc1')")
         obs1 = json.loads(rc1.get('sim_obs') or '{}')
         ok(obs1.get('input', {}).get('cbs') == 10.4 and obs1.get('empate') is True and obs1.get('veredito') == 'MANTENHA',
@@ -191,7 +191,7 @@ def main():
         p.click('#btnRefazer')
         p.wait_for_selector('#ovRefazer.on', timeout=5000)
         resumo2 = p.inner_text('#refazerResumo')
-        ok('0 refeita(s)' in resumo2 and '1 já estava(m) com o cálculo atual' in resumo2, 'rodando de novo, a refeita conta como já atualizada e não é regravada')
+        ok('0 refeitas' in resumo2 and '1 já estava com o cálculo atual' in resumo2, 'rodando de novo, a refeita conta como já atualizada e não é regravada')
         p.click('#refazerFechar'); p.wait_for_timeout(200)
 
         ok(not erros, 'sem erro de JavaScript' + (f': {erros}' if erros else ''))

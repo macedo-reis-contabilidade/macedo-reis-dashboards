@@ -46,7 +46,7 @@ function montar() {
           <label class="fa-field"><span>Setor</span><select id="ntSetor" class="select">${SETORES.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></label>
           <label class="fa-field"><span>Responsável</span><select id="ntResp" class="select"><option value="">— ninguém ainda —</option></select></label>
         </div>
-        <label class="fa-field"><span>Cliente(s) <i style="font-style:normal;color:var(--text-dim);">— opcional; pode escolher vários, cada um vira uma tarefa própria</i></span>
+        <label class="fa-field"><span>Clientes <i style="font-style:normal;color:var(--text-dim);">— opcional; pode escolher vários, cada um vira uma tarefa própria</i></span>
           <input type="text" id="ntCliBusca" class="input" placeholder="Buscar por razão ou fantasia… (3+ letras)" autocomplete="off"></label>
         <div id="ntCliRes" class="nt-res" style="display:none;"></div>
         <div id="ntCliChips" class="cli-chips"></div>

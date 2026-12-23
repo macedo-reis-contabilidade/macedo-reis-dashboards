@@ -16,6 +16,7 @@ import { somaDias, fmtData } from './rescisao-datas.js';
 import { nesimoDiaUtil } from './dias-uteis.js';
 import { saiuDaEquipe } from './equipe.js';
 import { erroEmPortugues } from './erro-banco.js';   // o erro do banco em português (20/12/2026)
+import { plural } from './plural.js';
 
 const CSS = `
   .rv { display:grid; grid-template-columns:minmax(240px, 320px) minmax(0, 1fr); gap:16px; align-items:start; }
@@ -301,7 +302,7 @@ export function initRotinasSetor(cfg) {
     if (n) {
       alert(r.avulsa
         ? 'Pra apagar esta rotina, desvincule ' + (n === 1 ? 'a empresa' : 'as ' + n + ' empresas') + ': marque e clique em "Desvincular". Sem nenhuma empresa, ela sai da lista.'
-        : 'A rotina "' + r.nome + '" ainda tem ' + n + ' empresa(s) vinculada(s). Desvincule todas (marque e clique em "Desvincular") e depois exclua a rotina.');
+        : 'A rotina "' + r.nome + '" ainda tem ' + plural(n, 'empresa vinculada', 'empresas vinculadas') + '. Desvincule todas (marque e clique em "Desvincular") e depois exclua a rotina.');
       return;
     }
     if (!(await perguntar('Excluir a rotina "' + r.nome + '"? As tarefas já concluídas ficam no histórico.', { sim: 'Excluir', perigo: true }))) return;
@@ -414,14 +415,14 @@ export function initRotinasSetor(cfg) {
         const { error } = await supabase.from('tarefas_recorrentes').insert(linhas);
         if (error) { alert('Não consegui vincular: ' + erroEmPortugues(error) + '. O que você preencheu ficou na janela: tente de novo.'); return; }
         const n = await gerar(); fechar(); await carregar();
-        msg(linhas.length + ' empresa(s) vinculada(s)' + (n ? ' · ' + n + ' tarefa(s) já na agenda' : ' · as tarefas nascem até 31 dias antes da data'), 'var(--ok)');
+        msg(plural(linhas.length, 'empresa vinculada', 'empresas vinculadas') + (n ? ' · ' + plural(n, 'tarefa', 'tarefas') + ' já na agenda' : ' · as tarefas nascem até 31 dias antes da data'), 'var(--ok)');
       } else {
         const ids = alvo.map(v => v.id);
         const patch = alvo.length === 1 ? { ...campos, observacao: obs || null } : (obs ? { ...campos, observacao: obs } : campos);
         const { error } = await supabase.from('tarefas_recorrentes').update(patch).in('id', ids);
         if (error) { alert('Não consegui salvar: ' + erroEmPortugues(error) + '. O que você preencheu ficou na janela: tente de novo.'); return; }
         await apagarFuturas(ids); const n = await gerar(); marcados = new Set(); fechar(); await carregar();
-        msg(ids.length + ' vínculo(s) alterado(s)' + (n ? ' · ' + n + ' tarefa(s) refeita(s) com a data nova' : ''), 'var(--ok)');
+        msg(plural(ids.length, 'vínculo alterado', 'vínculos alterados') + (n ? ' · ' + plural(n, 'tarefa refeita', 'tarefas refeitas') + ' com a data nova' : ''), 'var(--ok)');
       }
     } finally { b.disabled = false; }
   };
@@ -430,14 +431,14 @@ export function initRotinasSetor(cfg) {
     if (!lista.length) return;
     const r = rotinas.find(x => x.id === sel);
     const somem = r && r.avulsa && vinculos.filter(v => v.modelo_id === r.id).length === lista.length;
-    if (!(await perguntar('Desvincular ' + lista.length + ' empresa(s) desta rotina? As tarefas pendentes dessas empresas saem da agenda (inclusive as atrasadas); as concluídas ficam no histórico.'
+    if (!(await perguntar('Desvincular ' + plural(lista.length, 'empresa', 'empresas') + ' desta rotina? As tarefas pendentes dessas empresas saem da agenda (inclusive as atrasadas); as concluídas ficam no histórico.'
       + (somem ? '\n\nSem nenhuma empresa, esta rotina sai da lista.' : ''), { sim: 'Desvincular', perigo: true }))) return;
     const ids = lista.map(v => v.id);
     await apagarPendentes(ids);
     const { error } = await supabase.from('tarefas_recorrentes').update({ ativo: false }).in('id', ids);
     if (error) { alert('Não consegui desvincular: ' + erroEmPortugues(error) + '.'); return; }
     marcados = new Set(); await carregar();
-    if (sel) msg(ids.length + ' empresa(s) desvinculada(s).', 'var(--ok)');
+    if (sel) msg(plural(ids.length, 'empresa desvinculada', 'empresas desvinculadas') + '.', 'var(--ok)');
     else if (r) aviso('✓ Rotina "' + r.nome + '" removida da lista. As tarefas já concluídas ficam no histórico.');
   }
   // desvinculou = a rotina parou pra essas empresas: as tarefas pendentes delas saem, de qualquer data (a atrasada

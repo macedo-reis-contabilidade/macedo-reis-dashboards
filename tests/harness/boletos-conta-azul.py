@@ -140,7 +140,7 @@ def fluxo(b, base_url, tema, erros):
     p.screenshot(path=str(FOTOS / f'{tema}-boletos-aviso-conta-azul.png'), clip={'x': 0, 'y': 520, 'width': 1440, 'height': 400})
     l1 = linha(p, 'ADEGA DE TESTE')
     ok(l1.locator('input[data-f="valor"]').input_value() == '1320', '1. o campo do valor mostra o total (660 + 660 do adicional): ' + l1.locator('input[data-f="valor"]').input_value())
-    ok('+1 extra(s) · R$ 660,00' in l1.inner_text() and 'mensalidade R$ 660,00' in l1.inner_text(), '1. o aviso do extra e a mensalidade embaixo: ' + l1.inner_text().replace('\n', ' | ')[:120])
+    ok('+1 extra · R$ 660,00' in l1.inner_text() and 'mensalidade R$ 660,00' in l1.inner_text(), '1. o aviso do extra e a mensalidade embaixo: ' + l1.inner_text().replace('\n', ' | ')[:120])
 
     print(f'[{tema}] 2. a janela')
     p.evaluate('() => { window.__renovando = 1; window.__chamadas = []; window.__viuRenovando = false; }')
@@ -191,7 +191,7 @@ def fluxo(b, base_url, tema, erros):
     ok(k2['valor'] == 825 and len(k2['itens_extras']) == 1 and k2['itens_extras'][0]['valor'] == 80, '3. a composição: 825 de mensalidade e o extra de 80 à parte')
     ok(k3['valor'] == 300 and k4['valor'] == 175 and k8['valor'] == 100 and len(k8['itens_extras']) == 1 and cobr(p, 'k10')['valor'] == 1000, '3. a que desce aplicada; o MEI e a desmarcada (cai mais de 30%) ficam como estavam')
     ok('4 boletos atualizados.' in p.inner_text('#caAviso') and '9 boletos: 6 iguais ao Conta Azul, 1 desce' in p.inner_text('#caBody'), '3. o aviso e a conferência de novo: agora batem')
-    ok(linha(p, 'ADEGA DE TESTE').locator('input[data-f="valor"]').input_value() == '1520' and '+2 extra(s) · R$ 860,00' in linha(p, 'ADEGA DE TESTE').inner_text(), '3. a grade com o total novo, sem ler o mês de novo')
+    ok(linha(p, 'ADEGA DE TESTE').locator('input[data-f="valor"]').input_value() == '1520' and '+2 extras · R$ 860,00' in linha(p, 'ADEGA DE TESTE').inner_text(), '3. a grade com o total novo, sem ler o mês de novo')
     p.click('#caDesfazer')
     p.wait_for_function('() => /voltaram ao que era/.test((document.querySelector("#caAviso") || {}).textContent || "")', timeout=8000)
     k1, k2 = cobr(p, 'k1'), cobr(p, 'k2')

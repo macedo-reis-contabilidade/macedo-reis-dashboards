@@ -237,6 +237,7 @@
 
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+    import { plural } from './assets/js/plural.js';
     import { biblioteca, naoVeio } from './assets/js/bibliotecas.js';
     import { nomePorEmail } from './assets/js/equipe.js';
     import { hojeLocal } from './assets/js/utils.js';
@@ -398,7 +399,7 @@
         const r = e.resumo.e42;
         const muda = faltaDe(e) ? faltaNaLinha(faltaDe(e))
           : !e.grupos.length ? '<span class="j6-dim">—</span>'
-          : r.pessoas ? r.pessoas + ' ' + (r.pessoas === 1 ? 'muda' : 'mudam') + (r.horasPerdidas ? ' · ' + fmtNum(r.horasPerdidas) + ' h/semana a menos' : '') + (r.presencaPerdida ? ' · ' + fmtNum(r.presencaPerdida) + ' dia(s)-pessoa a menos' : '')
+          : r.pessoas ? r.pessoas + ' ' + (r.pessoas === 1 ? 'muda' : 'mudam') + (r.horasPerdidas ? ' · ' + fmtNum(r.horasPerdidas) + ' h/semana a menos' : '') + (r.presencaPerdida ? ' · ' + fmtNum(r.presencaPerdida) + ' ' + plural.so(r.presencaPerdida, 'dia-pessoa', 'dias-pessoa') + ' a menos' : '')
           : '<span class="j6-dim">nada a mudar' + (r.semDados ? ' (' + r.semDados + ' a conferir)' : '') + '</span>';
         const sit = e.plano ? esc(rotuloDaSituacao(e.plano.situacao)) : '<span class="j6-dim">A conversar</span>';
         // cada valor numa caixa só (.j6-v): no celular a linha vira um cartão, com o nome da coluna à esquerda e o valor à direita
@@ -703,7 +704,7 @@
       $('painel').innerHTML = `
         <div class="j6-topo">
           <div><h2 id="fichaTitulo">${esc(e.nome)}</h2>
-            <div class="j6-dim" style="font-size:13px;margin-top:4px;">${esc([e.razao !== e.nome ? e.razao : null, e.regime, e.cidade].filter(Boolean).join(' · '))} · ${esc(e.funcionarios)} funcionário(s)${e.mesFunc ? ' no Domínio em ' + esc(e.mesFunc.split('-').reverse().join('/')) : ''}</div></div>
+            <div class="j6-dim" style="font-size:13px;margin-top:4px;">${esc([e.razao !== e.nome ? e.razao : null, e.regime, e.cidade].filter(Boolean).join(' · '))} · ${plural(esc(e.funcionarios), 'funcionário', 'funcionários')}${e.mesFunc ? ' no Domínio em ' + esc(e.mesFunc.split('-').reverse().join('/')) : ''}</div></div>
           <button class="btn btn-ghost btn-sm" id="fechar">Fechar</button>
         </div>
         <div class="j6-sec"><h3>Por onde começar</h3><div class="j6-passos">
@@ -742,7 +743,7 @@
           ${s ? `<div class="j6-saidas">
             <div class="j6-saida"><b>Contratar</b><div class="v">${s.contratar.pessoas} ${s.contratar.pessoas === 1 ? 'pessoa' : 'pessoas'}</div><p>${s.contratar.mes != null ? 'R$ ' + esc(fmtReais(s.contratar.mes)) + ' por mês (R$ ' + esc(fmtReais(s.porPessoa)) + ' cada, com 13º, férias e encargos)' : 'Falta o salário de referência.'}</p></div>
             <div class="j6-saida"><b>Hora extra</b><div class="v">${esc(fmtNum(s.horaExtra.horasMes))} h/mês</div><p>${s.horaExtra.mes != null ? 'R$ ' + esc(fmtReais(s.horaExtra.mes)) + ' por mês, com o reflexo nas folgas, 13º, férias e encargos. Hora extra todo mês vira salário: serve pra transição, não como regra.' : 'Falta o salário de referência.'}</p></div>
-            <div class="j6-saida"><b>Reduzir</b><div class="v">${esc(fmtNum(s.reduzir.horasSemana))} h/semana</div><p>Sem custo a mais: são as horas${s.reduzir.presenca ? ' e ' + esc(fmtNum(s.reduzir.presenca)) + ' dia(s)-pessoa' : ''} a menos por semana, pra empresa absorver (menos horário aberto ou mais gente por turno).</p></div>
+            <div class="j6-saida"><b>Reduzir</b><div class="v">${esc(fmtNum(s.reduzir.horasSemana))} h/semana</div><p>Sem custo a mais: são as horas${s.reduzir.presenca ? ' e ' + esc(fmtNum(s.reduzir.presenca)) + ' ' + plural.so(s.reduzir.presenca, 'dia-pessoa', 'dias-pessoa') : ''} a menos por semana, pra empresa absorver (menos horário aberto ou mais gente por turno).</p></div>
           </div>` : ''}
           <p class="j6-base" style="margin-top:10px;">A conta: contratar = as horas que faltam ÷ ${s ? esc(s.resumo.limite) : 40} h (ou os dias-pessoa ÷ 5, o maior); a hora extra = o salário ÷ ${esc(ETAPAS[estado.etapa].divisor)} × 1,5, mais o reflexo de 1/6 nos 2 repousos (Portaria MTE 2.041/2026, art. 11, § 7º), 13º, férias e encargos. Sem vale-transporte, alimentação e benefícios da convenção.</p>
         </div>

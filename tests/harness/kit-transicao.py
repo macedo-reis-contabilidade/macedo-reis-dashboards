@@ -306,7 +306,7 @@ def main():
         tr = p.evaluate("() => window.__mockDb.transicoes.find(t => t.proposta_id === 'pp10')")
         ok(bool(tr) and not tarefas_da(p, tr['id']), '11. a transição nasce, sem as tarefas')
         ok(any('A transição foi criada, mas as tarefas do kit não entraram' in m and 'Criar as tarefas do kit' in m for m in msgs), f'11. o aviso leva ao "Criar as tarefas do kit" ({msgs})')
-        ok('tarefa(s) do kit' not in p.inner_text('#tpMsg'), '11. a mensagem não diz que as tarefas entraram')
+        ok(' do kit' not in p.inner_text('#tpMsg'), '11. a mensagem não diz que as tarefas entraram')
         p.close()
 
         print('12. A empresa da transição nas tarefas')

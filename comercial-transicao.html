@@ -301,6 +301,7 @@
 
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+    import { plural } from './assets/js/plural.js';
     import { perguntar, pedirTexto } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
     import { hojeLocal } from './assets/js/utils.js';   // dia no fuso local (toISOString é UTC)
     import { tarefasDoKit, tarefasQueFaltam, rotuloFuncionarios } from './assets/js/transicao-kit.js';
@@ -900,7 +901,7 @@
           if (falta.concluir.length) await concluirTarefas(supabase, falta.concluir, { autor: usuarioEmail,
             historico: 'Concluída: a transição foi marcada ' + (campos.tera_funcionarios ? 'com' : 'sem') + ' funcionários.' });
           const n = falta.novas.length + falta.atualizar.length;
-          if (n) avisos.push((falta.novas.length ? falta.novas.length + ' tarefa(s) de funcionários do kit entraram' : '') + (falta.novas.length && falta.atualizar.length ? ' e ' : '')
+          if (n) avisos.push((falta.novas.length ? plural(falta.novas.length, 'tarefa de funcionários do kit entrou', 'tarefas de funcionários do kit entraram') : '') + (falta.novas.length && falta.atualizar.length ? ' e ' : '')
             + (falta.atualizar.length ? 'a lista de documentos ganhou os de funcionários' : '') + '.');
         }
       }

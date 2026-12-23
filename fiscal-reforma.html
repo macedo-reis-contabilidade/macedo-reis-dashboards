@@ -749,6 +749,7 @@
 
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+    import { plural } from './assets/js/plural.js';
     import { biblioteca, naoVeio } from './assets/js/bibliotecas.js';
     import { perguntar } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
     import { carregarOperacao, MESES_ABREV, avisosVendasEspeciais } from './assets/js/operacao-xml.js';
@@ -1150,7 +1151,7 @@
     // ---------- ações em massa ----------
     function atualizarMassa() {
       $('rtMassa').classList.toggle('on', sel.size > 0);
-      $('rtMassaQtd').textContent = sel.size + ' selecionado(s)';
+      $('rtMassaQtd').textContent = plural(sel.size, 'selecionado', 'selecionados');
     }
     $('maLimpar').onclick = () => { sel.clear(); render(); };
 
@@ -1158,7 +1159,7 @@
       const ids = [...sel]; if (!ids.length) return;
       // a opção registrada no portal não some com a decisão (17/12/2026): esses ficam com a opção registrada, pra cancelar
       const reg = ids.filter(id => (casos.find(c => c.id === id) || {}).status === 'opcao_registrada');
-      if (!(await perguntar('Definir decisão POR DENTRO para ' + ids.length + ' cliente(s)? O fundamento padrão será gravado e a etapa vai para Decidido.'
+      if (!(await perguntar('Definir decisão POR DENTRO para ' + plural(ids.length, 'cliente', 'clientes') + '? O fundamento padrão será gravado e a etapa vai para Decidido.'
         + (reg.length ? '\n\n' + reg.length + ' com a opção por fora registrada no portal seguem como "Por fora registrada", para cancelar lá (depois, use "Opção cancelada no portal").' : ''), { sim: 'Definir por dentro' }))) return;
       const upd = { decisao: 'por_dentro', fundamento: FUND_PADRAO_DENTRO, status: 'decidido', atualizado_em: agoraISO() };
       const outros = ids.filter(id => !reg.includes(id));
@@ -1166,7 +1167,7 @@
         if (!lista.length) continue;
         const { error } = await supabase.from('rt_casos').update(u).in('id', lista);
         // os da primeira parte que já gravaram ficam na tela; a seleção fica, pra gravar de novo (20/12/2026)
-        if (error) { render(); alert('Não consegui gravar a decisão de ' + lista.length + ' caso(s): ' + erroEmPortugues(error) + '. Os selecionados seguem marcados: tente de novo.'); return; }
+        if (error) { render(); alert('Não consegui gravar a decisão de ' + plural(lista.length, 'caso', 'casos') + ': ' + erroEmPortugues(error) + '. Os selecionados seguem marcados: tente de novo.'); return; }
         casos.forEach(c => { if (lista.includes(c.id)) Object.assign(c, u); });
       }
       sel.clear();
@@ -1196,8 +1197,8 @@
       const aptos = escolhidos.filter(comOpcaoPorFora);
       if (!aptos.length) { alert('Nenhum selecionado com a opção por fora (registrada ou decidida).'); return; }
       const nomes = aptos.map(c => (clientesMap[c.cliente_id] || {}).nome_principal || '?');
-      if (!(await perguntar('Confirmar que a opção por fora foi CANCELADA no Portal do Simples Nacional para ' + aptos.length + ' empresa(s)?\n\n' + nomes.join('\n')
-        + (escolhidos.length > aptos.length ? '\n\n(' + (escolhidos.length - aptos.length) + ' selecionada(s) sem a opção por fora ficam de fora.)' : '')
+      if (!(await perguntar('Confirmar que a opção por fora foi CANCELADA no Portal do Simples Nacional para ' + plural(aptos.length, 'empresa', 'empresas') + '?\n\n' + nomes.join('\n')
+        + (escolhidos.length > aptos.length ? '\n\n(' + plural(escolhidos.length - aptos.length, 'selecionada sem a opção por fora fica de fora.)', 'selecionadas sem a opção por fora ficam de fora.)') : '')
         + '\n\nCada caso fica por dentro, decidido, com a data no histórico.', { sim: 'Foi cancelada' }))) return;
       const erros = await marcarCanceladas(aptos);
       if (erros) alert('Não consegui marcar a opção cancelada de: ' + erros + '. Os que não gravaram seguem selecionados: tente de novo.');
@@ -1211,7 +1212,7 @@
       const aptos = escolhidos.filter(c => semConclusaoPendente(c) || c.decisao === 'por_dentro' || (c.decisao === 'por_fora' && c.sim_custo_fora != null));
       const pulados = escolhidos.length - aptos.length;
       if (!aptos.length) { alert('Nenhum selecionado apto: o comunicado exige decisão definida (e simulação gravada, no caso por fora) — ou simulação gravada sem conclusão.'); return; }
-      if (pulados && !(await perguntar(aptos.length + ' comunicado(s) serão gerados; ' + pulados + ' selecionado(s) ficam de fora (sem decisão, ou por fora sem simulação gravada). Continuar?', { sim: 'Continuar' }))) return;
+      if (pulados && !(await perguntar(plural(aptos.length, 'comunicado será gerado', 'comunicados serão gerados') + '; ' + plural(pulados, 'selecionado fica', 'selecionados ficam') + ' de fora (sem decisão, ou por fora sem simulação gravada). Continuar?', { sim: 'Continuar' }))) return;
       const semConc = aptos.filter(c => { const cf = confiancaGravada(c); return cf && cf.conclusao === 'sem_conclusao' && !semConclusaoPendente(c); });
       if (semConc.length && !(await perguntar(semConc.length + ' dos comunicados é(são) de simulação SEM CONCLUSÃO (dado decisivo com confiança baixa): ' + semConc.map(c => (clientesMap[c.cliente_id] || {}).nome_principal || '?').join(', ') + '.\n\nGerar mesmo assim, com a decisão gravada?', { sim: 'Gerar mesmo assim' }))) return;
       abrirJanelaComunicados(aptos);
@@ -1223,13 +1224,13 @@
       const idsPend = [...sel].filter(id => { const c = casos.find(x => x.id === id); return c && semConclusaoPendente(c); });
       const pulados = sel.size - ids.length - idsPend.length;
       if (!ids.length && !idsPend.length) { alert('Nenhum selecionado apto: é preciso ter decisão definida, ou simulação gravada sem conclusão (quem já tem a opção registrada não regride).'); return; }
-      if (!(await perguntar('Marcar ' + (ids.length + idsPend.length) + ' cliente(s) como comunicado(s) hoje?' + (idsPend.length ? ' (' + idsPend.length + ' sem conclusão: ficam com a data do comunicado e a decisão pendente.)' : '') + (pulados ? ' (' + pulados + ' ficam de fora: sem decisão ou com opção já registrada.)' : ''), { sim: 'Marcar' }))) return;
+      if (!(await perguntar('Marcar ' + plural(ids.length + idsPend.length, 'cliente como comunicado', 'clientes como comunicados') + ' hoje?' + (idsPend.length ? ' (' + idsPend.length + ' sem conclusão: ficam com a data do comunicado e a decisão pendente.)' : '') + (pulados ? ' (' + pulados + ' ficam de fora: sem decisão ou com opção já registrada.)' : ''), { sim: 'Marcar' }))) return;
       const upd = { comunicado_em: hojeISO(), status: 'comunicado', atualizado_em: agoraISO() };
       const updPend = { comunicado_em: upd.comunicado_em, atualizado_em: upd.atualizado_em };
       for (const [lista, u] of [[ids, upd], [idsPend, updPend]]) {
         if (!lista.length) continue;
         const { error } = await supabase.from('rt_casos').update(u).in('id', lista);
-        if (error) { render(); alert('Não consegui marcar ' + lista.length + ' caso(s) como comunicado(s): ' + erroEmPortugues(error) + '. Os selecionados seguem marcados: tente de novo.'); return; }
+        if (error) { render(); alert('Não consegui marcar ' + plural(lista.length, 'caso como comunicado', 'casos como comunicados') + ': ' + erroEmPortugues(error) + '. Os selecionados seguem marcados: tente de novo.'); return; }
         casos.forEach(c => { if (lista.includes(c.id)) Object.assign(c, u); });
       }
       sel.clear();
@@ -1576,7 +1577,7 @@
           $(id).value = valor; origemXml(id, texto, undefined, pn);
         };
         // preenche SEM gravar: o usuário confere, calcula e grava
-        seLivre('sReceita', brNum(Math.round(p.receitaMensal * 100) / 100), 'da operação: média de ' + p.mesesComVenda.length + ' mês(es) com venda', 'receita');
+        seLivre('sReceita', brNum(Math.round(p.receitaMensal * 100) / 100), 'da operação: média de ' + plural(p.mesesComVenda.length, 'mês', 'meses') + ' com venda', 'receita');
         $('sPctPJ').value = brPct(r1(p.pctPJ)); origemXml('sPctPJ', 'da operação: ' + brPct(r1(p.pctPJ)) + '% das vendas para PJ', undefined, { ...pn, porDocumento: true, regimeConsultado: false });
         seLivre('sPctMerc', brPct(r1(p.pctMerc)), 'da operação: compras de mercadoria ÷ vendas', '% compras de mercadorias');
         seLivre('sPctDesp', brPct(r1(p.pctDesp)), 'da operação: demais entradas ÷ vendas', '% compras de despesas');
@@ -1588,7 +1589,7 @@
         }
         if (p.pctComprasComCredito != null) {
           $('sPctCred').value = brPct(r1(p.pctComprasComCredito));
-          origemXml('sPctCred', 'da operação, pelo NCM das compras: ' + brPct(r1(p.mixCompras.cheia)) + '% à alíquota cheia · ' + brPct(r1(p.mixCompras.reducao_60)) + '% redução 60% · ' + brPct(r1(p.mixCompras.zero)) + '% alíquota zero' + (p.comprasSemNcm ? ' · ' + p.comprasSemNcm + ' item(ns) sem NCM' : ''), undefined, pn);
+          origemXml('sPctCred', 'da operação, pelo NCM das compras: ' + brPct(r1(p.mixCompras.cheia)) + '% à alíquota cheia · ' + brPct(r1(p.mixCompras.reducao_60)) + '% redução 60% · ' + brPct(r1(p.mixCompras.zero)) + '% alíquota zero' + (p.comprasSemNcm ? ' · ' + plural(p.comprasSemNcm, 'item', 'itens') + ' sem NCM' : ''), undefined, pn);
         }
         // IMPOSTO EMBUTIDO NAS COMPRAS (14/10/2026, Imersão): o ICMS, o ICMS-ST e o IPI destacados nas notas de compra de
         // fornecedor do regime normal, em % do valor delas — o crédito é sobre o valor sem eles (LC 214, art. 12, §2º, II e V).
@@ -1621,7 +1622,7 @@
         // exportação e Zona Franca (12/10/2026): entram pelo NCM, como venda tributada — o simulador ainda não separa
         avisos.push(...avisosVendasEspeciais(p.vendasEspeciais));
         return {
-          fonte: 'Notas: ' + p.nSaidas + ' nota(s) de saída' + (p.nServicos ? ' (' + p.nServicos + ' NFS-e de serviço = ' + brPct(r1(p.pctServicos)) + '% da receita)' : '') + ' e ' + p.nEntradas + ' de entrada' + (p.nServTomados ? ' (' + p.nServTomados + ' NFS-e de serviço tomado)' : '') + ' autorizadas, ' + periodo + '.' + notaPreservados,
+          fonte: 'Notas: ' + plural(p.nSaidas, 'nota', 'notas') + ' de saída' + (p.nServicos ? ' (' + p.nServicos + ' NFS-e de serviço = ' + brPct(r1(p.pctServicos)) + '% da receita)' : '') + ' e ' + p.nEntradas + ' de entrada' + (p.nServTomados ? ' (' + p.nServTomados + ' NFS-e de serviço tomado)' : '') + ' autorizadas, ' + periodo + '.' + notaPreservados,
           avisos
         };
       }
@@ -1654,7 +1655,7 @@
     function renderNotasDom() {
       const n = domEstado.notas || 0;
       $('domNotas').innerHTML = n
-        ? '✓ <b>' + n + '</b> nota(s) autorizada(s) de ' + ANO_XML + ' já na base desta empresa — ao aplicar, dão % de clientes PJ, mix e a carteira da análise.'
+        ? '✓ <b>' + n + '</b> ' + plural.so(n, 'nota autorizada', 'notas autorizadas') + ' de ' + ANO_XML + ' já na base desta empresa — ao aplicar, ' + plural.so(n, 'dá', 'dão') + ' % de clientes PJ, mix e a carteira da análise.'
         : 'Nenhuma nota de ' + ANO_XML + ' na base desta empresa ainda — solte os XML ou ZIP aqui.';
       atualizarAplicar();
     }
@@ -1676,19 +1677,19 @@
       const planilhas = files.filter(f => /\.(xls|xlsx|csv)$/i.test(f.name));
       const notas = files.filter(f => /\.(xml|zip)$/i.test(f.name));
       let fora = files.length - pdfs.length - notas.length - planilhas.length;
-      if (!pdfs.length && !notas.length && !planilhas.length) { domMsgErro(fora ? fora + ' arquivo(s) fora do padrão (PDF, XLS, XML ou ZIP) não entraram.' : 'Escolha ao menos um arquivo.'); return; }
+      if (!pdfs.length && !notas.length && !planilhas.length) { domMsgErro(fora ? plural(fora, 'arquivo fora do padrão (PDF, XLS, XML ou ZIP) não entrou.', 'arquivos fora do padrão (PDF, XLS, XML ou ZIP) não entraram.') : 'Escolha ao menos um arquivo.'); return; }
       domEstado.lendo = true; atualizarAplicar();
       try {
         // o ZIP do Domínio costuma trazer notas e relatórios juntos: os PDFs de dentro vão pro leitor
         if (notas.some(f => /\.zip$/i.test(f.name)) && (await biblioteca('zip'))) {
           const sep = await separarNaoXml(notas);
           pdfs = pdfs.concat(sep.pdfs);
-          if (sep.outros.length) $('domLidos').insertAdjacentHTML('beforeend', '<span class="dom-chip err" title="' + escapeHtml(sep.outros.slice(0, 30).join('\n')) + '">' + sep.outros.length + ' arquivo(s) dentro do ZIP que não são XML nem PDF — ignorados</span>');
+          if (sep.outros.length) $('domLidos').insertAdjacentHTML('beforeend', '<span class="dom-chip err" title="' + escapeHtml(sep.outros.slice(0, 30).join('\n')) + '">' + plural(sep.outros.length, 'arquivo dentro do ZIP que não é XML nem PDF — ignorado', 'arquivos dentro do ZIP que não são XML nem PDF — ignorados') + '</span>');
         }
         if (notas.length) await importarNotasDom(notas);
         if (planilhas.length) await lerPlanilhasDom(planilhas);
         if (pdfs.length) await lerPdfsDom(pdfs, fora);
-        else if (fora) $('domLidos').insertAdjacentHTML('beforeend', '<span class="dom-chip err">' + fora + ' arquivo(s) fora do padrão</span>');
+        else if (fora) $('domLidos').insertAdjacentHTML('beforeend', '<span class="dom-chip err">' + plural(fora, 'arquivo', 'arquivos') + ' fora do padrão</span>');
         if (!pdfs.length && planilhas.length) { domEstado.incluir = null; renderPreviaDom(); }
         await consultarRegimesDom();
       } finally { domEstado.lendo = false; atualizarAplicar(); }
@@ -1702,11 +1703,11 @@
       try {
         const r = await importarLote({ supabase, cliente: { id: cli.id, documento: cli.documento }, arquivos, usuario: nomePorEmail(usuarioEmail) || null,
           onProgresso: (n, m, t) => { $('domMsg').textContent = t; } });
-        const partes = [r.novas + ' nota(s) nova(s)'];
+        const partes = [plural(r.novas, 'nota nova', 'notas novas')];
         if (r.duplicadas) partes.push(r.duplicadas + ' já estavam');
-        if (r.canceladas) partes.push(r.canceladas + ' cancelada(s)');
-        if (r.ignorados.length) partes.push(r.ignorados.length + ' ignorado(s)');
-        if (r.erros.length) partes.push(r.erros.length + ' erro(s)');
+        if (r.canceladas) partes.push(plural(r.canceladas, 'cancelada', 'canceladas'));
+        if (r.ignorados.length) partes.push(plural(r.ignorados.length, 'ignorado', 'ignorados'));
+        if (r.erros.length) partes.push(plural(r.erros.length, 'erro', 'erros'));
         const detalhe = [...r.erros.map(e => e.arquivo + ' — ' + e.motivo), ...r.ignorados.map(e => e.arquivo + ' — ' + e.motivo)].slice(0, 30).join('\n');
         $('domLidos').insertAdjacentHTML('beforeend', '<span class="dom-chip' + (r.novas || r.duplicadas ? '' : ' err') + '" title="' + escapeHtml(detalhe) + '">notas · ' + escapeHtml(partes.join(' · ')) + '</span>');
         $('domMsg').textContent = '';
@@ -1748,7 +1749,7 @@
     });
     async function lerPlanilhasDom(arquivos) {
       if (arquivos.some(f => !/\.xls$/i.test(f.name)) && !(await biblioteca('planilha'))) { domMsgErro(naoVeio('planilha')); return; }
-      $('domMsg').style.color = 'var(--text-muted)'; $('domMsg').textContent = 'Lendo ' + arquivos.length + ' planilha(s)…';
+      $('domMsg').style.color = 'var(--text-muted)'; $('domMsg').textContent = 'Lendo ' + plural(arquivos.length, 'planilha', 'planilhas') + '…';
       const cFicha = casoAtual(); const cliF = cFicha ? clientesMap[cFicha.cliente_id] : null;
       const docFicha = cliF && cliF.documento ? normalizarDocumento(cliF.documento) : null;
       for (const f of arquivos) {
@@ -1776,7 +1777,7 @@
       $('domMsg').textContent = '';
     }
     async function lerPdfsDom(pdfs, fora) {
-      $('domMsg').style.color = 'var(--text-muted)'; $('domMsg').textContent = 'Lendo ' + pdfs.length + ' arquivo(s)…';
+      $('domMsg').style.color = 'var(--text-muted)'; $('domMsg').textContent = 'Lendo ' + plural(pdfs.length, 'arquivo', 'arquivos') + '…';
       // relatório de outra empresa não entra — mesma regra das notas ("XML de terceiro")
       const cFicha = casoAtual(); const cliF = cFicha ? clientesMap[cFicha.cliente_id] : null;
       const docFicha = cliF && cliF.documento ? normalizarDocumento(cliF.documento) : null;
@@ -1794,7 +1795,7 @@
           $('domLidos').insertAdjacentHTML('beforeend', '<span class="dom-chip err" title="' + escapeHtml(e.message || '') + '">' + escapeHtml(f.name) + ' · não lido</span>');
         }
       }
-      if (fora) $('domLidos').insertAdjacentHTML('beforeend', '<span class="dom-chip err">' + fora + ' arquivo(s) fora do padrão</span>');
+      if (fora) $('domLidos').insertAdjacentHTML('beforeend', '<span class="dom-chip err">' + plural(fora, 'arquivo', 'arquivos') + ' fora do padrão</span>');
       $('domMsg').textContent = '';
       domEstado.incluir = null;
       renderPreviaDom();
@@ -3326,8 +3327,8 @@
       btn.disabled = false; btn.textContent = 'Refazer simulações';
       render();
       const lista = itens => '<ul style="margin:4px 0 10px 18px;padding:0">' + itens.join('') + '</ul>';
-      $('refazerResumo').innerHTML = '<p style="margin:0 0 10px"><b>' + res.refeitas + '</b> refeita(s) · <b>' + res.iguais + '</b> já estava(m) com o cálculo atual'
-          + (res.erros.length ? ' · <b>' + res.erros.length + '</b> não refeita(s)' : '') + '.</p>'
+      $('refazerResumo').innerHTML = '<p style="margin:0 0 10px"><b>' + res.refeitas + '</b> ' + plural.so(res.refeitas, 'refeita', 'refeitas') + ' · <b>' + res.iguais + '</b> já ' + plural.so(res.iguais, 'estava', 'estavam') + ' com o cálculo atual'
+          + (res.erros.length ? ' · <b>' + res.erros.length + '</b> ' + plural.so(res.erros.length, 'não refeita', 'não refeitas') : '') + '.</p>'
         + (res.mudaram.length ? '<p style="margin:0"><b>Mudaram de resultado:</b></p>' + lista(res.mudaram.map(m => '<li>' + escapeHtml(m.nome) + ': ' + escapeHtml(m.antes) + ' → <b>' + escapeHtml(m.depois) + '</b></li>'))
           : '<p style="margin:0 0 10px">Nenhuma mudou de resultado.</p>')
         + (res.revisar.length ? '<p style="margin:0"><b>Decisão gravada diferente do resultado novo</b> — o fundamento ficou como estava, revise:</p>' + lista(res.revisar.map(x => '<li>' + escapeHtml(x.nome) + ': decidido ' + escapeHtml(x.decisao) + ', resultado novo <b>' + escapeHtml(x.resultado) + '</b></li>')) : '')

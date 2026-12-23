@@ -258,6 +258,7 @@
 
   <script type="module">
     import { supabase, getCurrentUser, signOut } from '../assets/js/supabase.js';
+    import { plural } from '../assets/js/plural.js';
     import { biblioteca, naoVeio } from '../assets/js/bibliotecas.js';
     import { formatDocumento, normalizarDocumento, formatDate, STATUS_LABELS } from '../assets/js/utils.js';
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from '../assets/js/leitura-falha.js';   // a leitura que falha (a regra 2f)
@@ -557,7 +558,7 @@
       if (!alvo.length) { drvLinha('Nada a fazer: nenhum listado é ativo/em transição com nome preenchido.'); return; }
       drvRodando = true; btn.disabled = true; btn.textContent = 'Rodando…';
       document.getElementById('drvProg').hidden = false;
-      if (pulados) drvLinha(`<span class="rcv-skip">${pulados} listado(s) fora do lote (pessoa física, inativo/prospect ou sem nome).</span>`);
+      if (pulados) drvLinha(`<span class="rcv-skip">${plural(pulados, 'listado', 'listados')} fora do lote (pessoa física, inativo/prospect ou sem nome).</span>`);
       let feitos = 0, criadas = 0, localizadas = 0, erros = 0;
       drvPainel(feitos, alvo.length, criadas, localizadas, erros);
       for (const c of alvo){
@@ -583,7 +584,7 @@
         drvPainel(feitos, alvo.length, criadas, localizadas, erros);
       }
       document.getElementById('drvAtual').textContent = '';
-      drvLinha(`<b>Concluído:</b> <span class="rcv-ok">${criadas} criada(s)</span> · <span class="rcv-skip">${localizadas} localizada(s)</span> · <span class="rcv-err">${erros} erro(s)</span>${erros ? ' — quem falhou continua sem pasta: é só rodar de novo que o lote tenta só esses.' : ''}`);
+      drvLinha(`<b>Concluído:</b> <span class="rcv-ok">${plural(criadas, 'criada', 'criadas')}</span> · <span class="rcv-skip">${plural(localizadas, 'localizada', 'localizadas')}</span> · <span class="rcv-err">${plural(erros, 'erro', 'erros')}</span>${erros ? ' — quem falhou continua sem pasta: é só rodar de novo que o lote tenta só esses.' : ''}`);
       drvRodando = false; btn.disabled = false; btn.textContent = 'Rodar de novo';
       render();
     });

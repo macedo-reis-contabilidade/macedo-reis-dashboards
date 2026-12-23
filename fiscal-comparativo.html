@@ -304,6 +304,7 @@
 
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+    import { plural } from './assets/js/plural.js';
     import { perguntar, pedirTexto } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
     import { hojeLocal, formatDocumento, normalizarDocumento } from './assets/js/utils.js';
     import { nomePorEmail } from './assets/js/equipe.js';
@@ -1191,7 +1192,7 @@
       if (lendo || !files.length) return;
       lendo = true;
       const docEmpresa = st.cliente && st.cliente.documento ? normalizarDocumento(st.cliente.documento) : null;
-      $('msgRel').textContent = 'Lendo ' + files.length + ' arquivo(s)…';
+      $('msgRel').textContent = 'Lendo ' + plural(files.length, 'arquivo', 'arquivos') + '…';
       const chip = (txt, err, title) => $('lidos').insertAdjacentHTML('beforeend', '<span class="ct-chip' + (err ? ' ct-err' : '') + '"' + (title ? ' title="' + esc(title) + '"' : '') + '>' + esc(txt) + '</span>');
       // o resumo da folha não é dos relatórios fiscais: vai pra leitura com IA do Fator R, no fim
       const folhas = [];

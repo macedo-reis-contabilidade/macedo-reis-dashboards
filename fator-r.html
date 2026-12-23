@@ -186,6 +186,7 @@
 
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+    import { plural } from './assets/js/plural.js';
     import { perguntar } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
     import { linhaDaEmpresa, ordenarLinhas, proximoPA, textoDoProLabore } from './assets/js/fator-r-monitor.js';
     import { naCarteiraHoje } from './assets/js/carteira-primeiro.js';
@@ -376,7 +377,7 @@
               return '<td><span class="fr-badge fr-vira ' + (pior ? 'fr-longe' : 'fr-ok') + '" title="Com o que está lançado até aqui, ' + mesRot(paProx) + ' abre no Anexo ' + r.anexo + '">' + c.anexo + ' → ' + r.anexo + ' ' + (pior ? '⚠' : '✓') + '</span></td>';
             }
             return '<td><span class="fr-mini ' + fr2.cls + '" title="Projeção com o já lançado">' + pct(r.r).replace('%', '') + '</span></td>'; })() +
-          '<td>' + (c && c.faltantes.length ? '<span class="fr-alerta">⚠ faltam ' + c.faltantes.length + ' mês(es)</span>' : '<span class="fr-salvo">✓ completo</span>') + '</td></tr>';
+          '<td>' + (c && c.faltantes.length ? '<span class="fr-alerta">⚠ ' + plural.so(c.faltantes.length, 'falta ', 'faltam ') + plural(c.faltantes.length, 'mês', 'meses') + '</span>' : '<span class="fr-salvo">✓ completo</span>') + '</td></tr>';
       // colunas: 8
       }).join('');
       el('painelCorpo').querySelectorAll('tr.clicavel').forEach(tr =>
@@ -490,13 +491,13 @@
         try {
           const { error: eH } = await supabase.from('fr_lancamentos').upsert(regs, { onConflict: 'empresa_id,competencia' });
           if (eH) { msg.style.color = 'var(--err)'; msg.textContent = 'Não consegui gravar: ' + erroEmPortugues(eH) + '. Nada foi salvo: tente de novo.'; return; }
-          if (consolidadas) alert(consolidadas + ' mês(es) tinham a folha em várias rubricas — o novo total foi consolidado na rubrica principal e as demais foram zeradas. Pro detalhe por rubrica, use a grade de competências.');
+          if (consolidadas) alert(plural(consolidadas, 'mês tinha', 'meses tinham') + ' a folha em várias rubricas — o novo total foi consolidado na rubrica principal e as demais foram zeradas. Pro detalhe por rubrica, use a grade de competências.');
           await carregarTudo();
           renderEmpresa(e.id);
           const b2 = el('histBarra');
           b2.style.display = '';
-          b2.innerHTML = '<span style="color:var(--ok);font-weight:600;">✓ ' + regs.length + ' mês(es) gravado(s) — histórico recalculado.</span>';
-          setTimeout(() => { if (b2.innerHTML.includes('gravado(s)')) { b2.style.display = 'none'; b2.innerHTML = ''; } }, 4000);
+          b2.innerHTML = '<span style="color:var(--ok);font-weight:600;">✓ ' + plural(regs.length, 'mês gravado', 'meses gravados') + ' — histórico recalculado.</span>';
+          setTimeout(() => { if (/mês gravado|meses gravados/.test(b2.innerHTML)) { b2.style.display = 'none'; b2.innerHTML = ''; } }, 4000);
         } catch (ex) {
           msg.style.color = 'var(--err)';
           msg.textContent = 'Não consegui terminar: ' + erroEmPortugues(ex) + '. Recarregue a página e confira se salvou.';
@@ -507,13 +508,13 @@
         if (!dirty.size) { b.style.display = 'none'; b.innerHTML = ''; return; }
         if (!el('histSalvar')) {
           b.style.display = '';
-          b.innerHTML = '<b><span id="histBarraN"></span> mês(es) alterado(s)</b> — as mudanças ainda não foram salvas. ' +
+          b.innerHTML = '<b id="histBarraN"></b> — as mudanças ainda não foram salvas. ' +
             '<button class="btn btn-primary btn-sm" id="histSalvar">Gravar alterações</button> ' +
             '<button class="btn btn-ghost btn-sm" id="histDescartar">Descartar</button> <span id="histBarraMsg" style="margin-left:6px;"></span>';
           el('histSalvar').onclick = salvarHist;
           el('histDescartar').onclick = () => { renderEmpresa(e.id); };
         }
-        el('histBarraN').textContent = dirty.size;
+        el('histBarraN').textContent = plural(dirty.size, 'mês alterado', 'meses alterados');
       };
       document.querySelectorAll('#fichaCorpo .fr-hcell').forEach(n => n.addEventListener('input', () => {
         dirty.add(n.dataset.pa);
@@ -615,7 +616,7 @@
         el('fichaArquivo').value = '';
         if (!fs.length) return;
         if (fs.reduce((a, f) => a + f.size, 0) > 9 * 1024 * 1024) { alert('Os arquivos somam mais de 9 MB — envie menos arquivos por vez (ou relatórios com menos meses).'); return; }
-        box.style.display = ''; box.innerHTML = '<span class="fr-dim">Lendo ' + fs.length + ' arquivo(s) com IA… (10–40 segundos)</span>';
+        box.style.display = ''; box.innerHTML = '<span class="fr-dim">Lendo ' + plural(fs.length, 'arquivo', 'arquivos') + ' com IA… (10–40 segundos)</span>';
         const docs = [];
         try {
           for (const f of fs) {
@@ -734,7 +735,7 @@
               renderEmpresa(e.id);
               const bx = el('fichaImport');
               bx.style.display = '';
-              bx.innerHTML = '<span style="color:var(--ok);font-weight:600;">✓ Gravadas ' + regs.length + ' competência(s) — histórico atualizado abaixo.</span>';
+              bx.innerHTML = '<span style="color:var(--ok);font-weight:600;">✓ ' + plural(regs.length, 'competência gravada', 'competências gravadas') + ' — histórico atualizado abaixo.</span>';
               setTimeout(() => { bx.style.display = 'none'; bx.innerHTML = ''; }, 5000);
             } catch (ex) {
               el('impMsg').className = 'fr-erro';
@@ -900,7 +901,7 @@
         }
         if (criadas.length) {
           const faixa = el('frAlertas');
-          faixa.innerHTML = '⚡ <b>' + criadas.length + ' alerta(s) do radar virou(aram) tarefa agora</b> — sem responsável definido; quem pega, pega: ' +
+          faixa.innerHTML = '⚡ <b>' + plural(criadas.length, 'alerta do radar virou', 'alertas do radar viraram') + ' tarefa agora</b> — sem responsável definido; quem pega, pega: ' +
             criadas.map(x => '<span class="fr-chip-emp">' + escHtml(x.nome) + ' · ' + escHtml(x.rotulo) + '</span>').join('') +
             ' <a href="fiscal-tarefas.html">abrir as Tarefas do Fiscal →</a>';
           faixa.style.display = 'block';

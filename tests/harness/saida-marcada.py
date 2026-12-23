@@ -329,7 +329,7 @@ def boletos(b, base, tema, erros):
     p.wait_for_timeout(300)
     ok(do_mes(p, '2026-11') == 'ba,bc,bd', '4. novembro: entram quem fica, quem saiu em 30/11 e quem sai em 31/12; ficam fora quem saiu em outubro e no dia 1º/11: ' + do_mes(p, '2026-11'))
     aviso = p.inner_text('#msg')
-    ok('3 empresa(s) adicionada(s)' in aviso and '2 pulada(s) por já ter saído da carteira' in aviso, '4. o aviso conta as que entraram e as puladas: ' + aviso)
+    ok('3 empresas adicionadas' in aviso and '2 puladas por já ter saído da carteira' in aviso, '4. o aviso conta as que entraram e as puladas: ' + aviso)
     ok('1 no último boleto, pela saída registrada na carteira (CCC SAIU NO FIM DE NOVEMBRO DE TESTE LTDA, 30/11/2026): confira o valor antes de emitir' in aviso and 'DDD SAI EM DEZEMBRO' not in aviso,
        '4. … e diz quem está no último boleto, com a data (quem sai em dezembro, não: novembro não é o último dela)')
     valores = p.evaluate("() => window.__mockDb.cobrancas_mensais.filter(x => x.competencia === '2026-11').map(x => x.cliente_id + ':' + x.valor + ':' + x.status + ':' + x.vencimento + ':' + JSON.stringify(x.observacao)).sort().join(' ')")
@@ -344,7 +344,7 @@ def boletos(b, base, tema, erros):
     # gerar de novo não repete nem traz quem foi pulado
     p.click('#btnGerar')
     p.wait_for_function("() => /Mês já estava completo/.test(document.getElementById('msg').textContent)", timeout=8000)
-    ok(do_mes(p, '2026-11') == 'ba,bc,bd' and '2 pulada(s) por já ter saído da carteira' in p.inner_text('#msg'), '4. gerar de novo não muda nada: ' + p.inner_text('#msg'))
+    ok(do_mes(p, '2026-11') == 'ba,bc,bd' and '2 puladas por já ter saído da carteira' in p.inner_text('#msg'), '4. gerar de novo não muda nada: ' + p.inner_text('#msg'))
 
     # dezembro (gerado antes da hora, só pra regra): quem sai em 31/12 entra, quem saiu em novembro não
     abrir_mes(p, '2026-12', 0)
@@ -353,7 +353,7 @@ def boletos(b, base, tema, erros):
     p.wait_for_timeout(300)
     aviso = p.inner_text('#msg')
     ok(do_mes(p, '2026-12') == 'ba,bd', '4. dezembro: entram quem fica e quem sai em 31/12; quem saiu em 30/11 não entra mais: ' + do_mes(p, '2026-12'))
-    ok('3 pulada(s) por já ter saído da carteira' in aviso and '1 no último boleto, pela saída registrada na carteira (DDD SAI EM DEZEMBRO DE TESTE LTDA, 31/12/2026): confira o valor antes de emitir' in aviso, '4. o aviso de dezembro: ' + aviso)
+    ok('3 puladas por já ter saído da carteira' in aviso and '1 no último boleto, pela saída registrada na carteira (DDD SAI EM DEZEMBRO DE TESTE LTDA, 31/12/2026): confira o valor antes de emitir' in aviso, '4. o aviso de dezembro: ' + aviso)
     ok(marca(p, 'DDD SAI EM DEZEMBRO DE TESTE LTDA') == 'último boleto: sai da carteira em 31/12/2026', '4. no mês da saída, a marca diz que é o último boleto: ' + str(marca(p, 'DDD SAI EM DEZEMBRO DE TESTE LTDA')))
 
     # janeiro: quem saiu em 31/12 não entra
@@ -361,7 +361,7 @@ def boletos(b, base, tema, erros):
     p.click('#btnGerar')
     p.wait_for_function("() => /adicionada/.test(document.getElementById('msg').textContent)", timeout=8000)
     p.wait_for_timeout(300)
-    ok(do_mes(p, '2027-01') == 'ba' and '4 pulada(s) por já ter saído da carteira' in p.inner_text('#msg'), '4. janeiro: só quem fica (' + do_mes(p, '2027-01') + '): ' + p.inner_text('#msg'))
+    ok(do_mes(p, '2027-01') == 'ba' and '4 puladas por já ter saído da carteira' in p.inner_text('#msg'), '4. janeiro: só quem fica (' + do_mes(p, '2027-01') + '): ' + p.inner_text('#msg'))
 
     # o mês antigo: a marca só onde ajuda
     abrir_mes(p, '2026-10', 6)

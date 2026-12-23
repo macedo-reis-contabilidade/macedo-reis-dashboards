@@ -412,6 +412,7 @@
 
   <script type="module">
     import { supabase, getCurrentUser, signOut } from '../assets/js/supabase.js';
+    import { plural } from '../assets/js/plural.js';
     import { avisarNaTela } from '../assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
     import { erroEmPortugues, erroDaFuncao } from '../assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026)
     import {
@@ -705,7 +706,7 @@
             <input type="checkbox" data-oid="${esc(a.r.id)}" ${a.marcada ? 'checked' : ''}>
             <span>${esc(a.r.nome)}</span>
             <span class="vv-dia">dia ${esc(a.r.dia_prazo)}</span>
-            <span class="vv-freq">${a.n ? a.n + ' cliente(s) do regime usam' : 'nenhum ainda'}</span>
+            <span class="vv-freq">${a.n ? plural(a.n, 'cliente do regime usa', 'clientes do regime usam') : 'nenhum ainda'}</span>
           </label>`).join('');
         document.getElementById('voRespList').innerHTML =
           [...new Set((vincs || []).map(v => v.responsavel).filter(r => r && !saiuDaEquipe(r)))].sort()
@@ -826,7 +827,7 @@
         preencherDoExtrator(d);
         const conf = d.confianca ? (' Confiança da leitura: ' + d.confianca + '.') : '';
         const obs = d.observacoes_extracao ? (' ' + d.observacoes_extracao) : '';
-        const nSoc = sociosExtraidos.length ? (' ' + sociosExtraidos.length + ' sócio(s) detectado(s) — serão gravados ao cadastrar' + resumoKitSocios(sociosExtraidos)) : '';
+        const nSoc = sociosExtraidos.length ? (' ' + plural(sociosExtraidos.length, 'sócio detectado — será gravado ao cadastrar', 'sócios detectados — serão gravados ao cadastrar') + resumoKitSocios(sociosExtraidos)) : '';
         // quem saiu da sociedade no documento (fica fora do cadastro) e a soma das participações que não fecha 100%
         const fora = textoDosRetirantes(retirantesExtraidos), soma = avisoDaSoma(sociosExtraidos);
         extraiStatus.textContent = 'Campos preenchidos abaixo — confira antes de cadastrar.' + conf + nSoc + (fora ? ' ' + fora : '') + (soma ? ' ⚠ ' + soma : '') + obs;

@@ -329,6 +329,7 @@
 
 <script type="module">
 import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+import { plural } from './assets/js/plural.js';
 import { perguntar } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
 import { normalizarDocumento, hojeLocal } from './assets/js/utils.js';
 import { nomePorEmail } from './assets/js/equipe.js';
@@ -1115,11 +1116,11 @@ function adicionar(lista){
   const aceitos = lista.filter(f => /\.(xml|zip)$/i.test(f.name));
   arquivos.push(...aceitos.filter(f => !arquivos.some(a => a.name === f.name && a.size === f.size)));
   desenharArquivos();
-  msgImp(lista.length > aceitos.length ? (lista.length - aceitos.length) + ' arquivo(s) fora do padrão (.xml ou .zip) não entraram.' : '', lista.length > aceitos.length ? 'err' : '');
+  msgImp(lista.length > aceitos.length ? plural(lista.length - aceitos.length, 'arquivo fora do padrão (.xml ou .zip) não entrou.', 'arquivos fora do padrão (.xml ou .zip) não entraram.') : '', lista.length > aceitos.length ? 'err' : '');
 }
 function desenharArquivos(){
   const xml = arquivos.filter(f => /\.xml$/i.test(f.name)).length, zip = arquivos.length - xml;
-  $('arqs').innerHTML = arquivos.length ? '<b>' + arquivos.length + '</b> arquivo(s) na fila: ' + xml + ' XML' + (zip ? ' · ' + zip + ' ZIP' : '') : '';
+  $('arqs').innerHTML = arquivos.length ? '<b>' + arquivos.length + '</b> ' + plural.so(arquivos.length, 'arquivo', 'arquivos') + ' na fila: ' + xml + ' XML' + (zip ? ' · ' + zip + ' ZIP' : '') : '';
   $('btnLimpar').style.display = arquivos.length ? 'inline-flex' : 'none';
   $('btnImportar').disabled = rodando || !arquivos.length;
 }

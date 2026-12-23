@@ -144,6 +144,7 @@
 
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+    import { plural } from './assets/js/plural.js';
     import { perguntar } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
     import { formatDate } from './assets/js/utils.js';
     import { montarAbasDaFolha } from './assets/js/folha-abas.js';
@@ -360,7 +361,7 @@
         const obs = d.observacoes_extracao ? (' ' + d.observacoes_extracao) : '';
         const nP = (d.pisos || []).length;
         st.style.color = nP ? 'var(--success)' : 'var(--warning)';
-        st.textContent = 'Campos preenchidos — confira e ajuste antes de salvar. ' + nP + ' piso(s) lido(s).' + conf + obs;
+        st.textContent = 'Campos preenchidos — confira e ajuste antes de salvar. ' + plural(nP, 'piso lido', 'pisos lidos') + '.' + conf + obs;
       } catch (e) {
         st.style.color = 'var(--danger)';
         st.textContent = 'Não consegui ler a convenção: ' + erroEmPortugues(e) + '. Tente de novo.';

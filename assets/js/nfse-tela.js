@@ -16,6 +16,7 @@ import { focosDe, mesValido, competenciaPadrao, limitesDoMes, mesVizinho, mesPor
   retencoes, textoDoIss, textoDoPcc, emitidaDepois, competenciaDa, conta, temRetencao, nomeDaEmpresa, contraparte,
   dataHora, dia, brl, xmlDaNota, textoDoDrive, caminhoDoXml, telaDe } from './nfse-tomadas.js';
 import { servicosNoDominio, contraODominio, difereDoDominio, prazoDoPgdas, conferirRetencoes, inicioDasRetencoes, TRIBUTOS, DESDE } from './nfse-conferencia.js';
+import { plural } from './plural.js';
 
 const $ = id => document.getElementById(id);
 const comMaiuscula = s => s.charAt(0).toUpperCase() + s.slice(1);
@@ -310,7 +311,7 @@ export async function initNfse({ tipo = 'tomadas' } = {}) {
     const ret = todas.reduce((s, d) => { const r = retencoes(d); s.iss += r.iss || 0; s.fed += (r.irrf || 0) + (r.inss || 0) + (r.pcc || 0); return s; }, { iss: 0, fed: 0 });
     ret.iss = Math.round(ret.iss * 100) / 100; ret.fed = Math.round(ret.fed * 100) / 100;
     $('resumo').textContent = todas.length
-      ? `${mesPorExtenso(comp)}: ${todas.length} nota(s) de ${grupos.filter(g => g.resumo.notas).length} empresa(s), ${brl(todas.reduce((s, d) => s + (Number(d.valor_total) || 0), 0))}; ${todas.filter(temRetencao).length} com retenção (ISS retido ${brl(ret.iss)}, federais retidos ${brl(ret.fed)}); ${todas.filter(emitidaDepois).length} emitida(s) depois do mês.`
+      ? `${mesPorExtenso(comp)}: ${plural(todas.length, 'nota', 'notas')} de ${plural(grupos.filter(g => g.resumo.notas).length, 'empresa', 'empresas')}, ${brl(todas.reduce((s, d) => s + (Number(d.valor_total) || 0), 0))}; ${todas.filter(temRetencao).length} com retenção (ISS retido ${brl(ret.iss)}, federais retidos ${brl(ret.fed)}); ${plural(todas.filter(emitidaDepois).length, 'emitida', 'emitidas')} depois do mês.`
       : '';
     if (!lista.length) {
       const vazio = foco === 'sem_leitura' ? 'Todas as empresas da lista foram lidas no Ambiente Nacional.'
@@ -345,8 +346,8 @@ export async function initNfse({ tipo = 'tomadas' } = {}) {
     const tags = [
       g.dominio && g.dominio.chave === 'igual' ? `<span class="nt-tag nt-tag-ok" title="${esc(comMaiuscula(g.dominio.texto))}">✓ bate com o Domínio</span>` : '',
       r.comRetencao ? `<span class="nt-tag nt-tag-ret">${r.comRetencao} com retenção</span>` : '',
-      r.depois ? `<span class="nt-tag nt-tag-warn">${r.depois} emitida(s) depois do mês</span>` : '',
-      r.canceladas ? `<span class="nt-tag">${r.canceladas} cancelada(s)</span>` : '',
+      r.depois ? `<span class="nt-tag nt-tag-warn">${plural(r.depois, 'emitida', 'emitidas')} depois do mês</span>` : '',
+      r.canceladas ? `<span class="nt-tag">${plural(r.canceladas, 'cancelada', 'canceladas')}</span>` : '',
       r.porEmissao ? `<span class="nt-tag">${r.porEmissao} sem a competência (pela emissão)</span>` : ''
     ].join('');
     return `<div class="nt-emp${aberta ? ' is-open' : ''}" role="listitem" data-id="${esc(g.id)}">
@@ -430,7 +431,7 @@ export async function initNfse({ tipo = 'tomadas' } = {}) {
     return `<div class="nt-tab"><table class="nt">
       <thead><tr><th>Emissão</th><th>Número</th><th>${esc(tela.parte)}</th><th>Serviço</th><th class="num">Valor</th><th class="num">ISS retido</th><th class="num">IRRF</th><th class="num">INSS</th><th class="num">PIS, Cofins e CSLL</th><th class="num">Total retido</th><th>XML</th><th>Chave</th></tr></thead>
       <tbody>${linhas}</tbody>
-      <tfoot><tr><td colspan="4">${t.notas} nota(s)${t.canceladas ? ` (fora ${t.canceladas} cancelada(s))` : ''}</td><td class="num">${brl(t.valor)}</td><td class="num">${brl(t.iss)}</td><td class="num">${brl(t.irrf)}</td><td class="num">${brl(t.inss)}</td><td class="num">${brl(t.pcc)}</td><td class="num">${brl(t.total)}</td><td></td><td></td></tr></tfoot>
+      <tfoot><tr><td colspan="4">${plural(t.notas, 'nota', 'notas')}${t.canceladas ? ` (fora ${plural(t.canceladas, 'cancelada', 'canceladas')})` : ''}</td><td class="num">${brl(t.valor)}</td><td class="num">${brl(t.iss)}</td><td class="num">${brl(t.irrf)}</td><td class="num">${brl(t.inss)}</td><td class="num">${brl(t.pcc)}</td><td class="num">${brl(t.total)}</td><td></td><td></td></tr></tfoot>
     </table></div>
     <p class="nt-nota">${esc(tx.retencoes)} O PIS, a Cofins e a CSLL retidos vêm somados num valor só, com quais foram retidos embaixo. "Emitida depois do mês": a nota saiu depois do último dia do mês da competência. O XML de cada nota fica no Drive da empresa, em ${esc(caminhoDoXml(tela.id))} (a cancelada, na pasta CANCELADAS do mês).</p>${emFechamento(g)}${blocoDasRetencoes(g)}`;
   }

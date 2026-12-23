@@ -187,6 +187,7 @@
 
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+    import { plural } from './assets/js/plural.js';
     import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
     import { hojeLocal, formatDocumento } from './assets/js/utils.js';
     import { ligarBuscaNoCadastro, nomeDoCadastro, COLS_CADASTRO } from './assets/js/cliente-cadastro.js';
@@ -609,11 +610,11 @@
       const aceitos = lista.filter(f => /\.(xml|zip)$/i.test(f.name));
       arquivos.push(...aceitos.filter(f => !arquivos.some(a => a.name === f.name && a.size === f.size)));
       desenharArquivos();
-      if (lista.length > aceitos.length) msg(`${lista.length - aceitos.length} arquivo(s) fora do padrão (.xml ou .zip) não entraram.`, 'warn');
+      if (lista.length > aceitos.length) msg(plural(lista.length - aceitos.length, 'arquivo fora do padrão (.xml ou .zip) não entrou.', 'arquivos fora do padrão (.xml ou .zip) não entraram.'), 'warn');
     }
     function desenharArquivos(){
       const f = modo === 'fora', lidos = f && fora && fora.arquivos === arquivos.length;
-      $('arqs').textContent = arquivos.length ? `${arquivos.length} arquivo(s) ${lidos ? 'lido(s)' : 'na fila'}.` : '';
+      $('arqs').textContent = arquivos.length ? `${plural(arquivos.length, 'arquivo', 'arquivos')} ${lidos ? plural.so(arquivos.length, 'lido', 'lidos') : 'na fila'}.` : '';
       $('btnImportar').textContent = f ? 'Ler os XML' : 'Importar e analisar';
       $('btnImportar').hidden = !arquivos.length || lidos; $('btnLimpar').hidden = !arquivos.length;
       $('btnImportar').disabled = rodando;
@@ -627,7 +628,7 @@
         progresso(0, 0);
         arquivos = []; desenharArquivos();
         const ign = (r.ignorados || []).length;
-        msg(`${r.novas} nota(s) nova(s) (${r.saidas} de venda, ${r.entradas} de compra) e ${r.duplicadas} que já estavam no sistema${ign ? `; ${ign} arquivo(s) ignorado(s)` : ''}.`, 'ok');
+        msg(`${plural(r.novas, 'nota nova', 'notas novas')} (${r.saidas} de venda, ${r.entradas} de compra) e ${r.duplicadas} que já estavam no sistema${ign ? `; ${plural(ign, 'arquivo ignorado', 'arquivos ignorados')}` : ''}.`, 'ok');
         // o período acompanha os meses das notas importadas, se elas ficaram todas fora dele
         const ms = Object.keys(r.meses || {}).filter(mesValido).sort();
         const per = new Set(mesesEntre($('de').value, $('ate').value));

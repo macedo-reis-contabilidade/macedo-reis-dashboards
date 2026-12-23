@@ -83,7 +83,7 @@ def main():
         p.wait_for_function("document.getElementById('extraiStatus').textContent.includes('sócio')", timeout=5000)
         status = p.inner_text('#extraiStatus')
         print('  · aviso: ' + status)
-        ok('3 sócio(s) detectado(s)' in status, 'o aviso conta os 3 sócios')
+        ok('3 sócios detectados' in status, 'o aviso conta os 3 sócios')
         ok('RG, endereço residencial de CICRANO DE TESTE' in status, 'o aviso diz que faltou RG e endereço do CICRANO')
         ok('nascimento de BELTRANO DE TESTE' in status, 'o aviso diz que faltou o nascimento do BELTRANO (data impossível não conta)')
         ok('FULANA' not in status, 'a FULANA, completa, não aparece no aviso')

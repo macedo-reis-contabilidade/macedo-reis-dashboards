@@ -299,7 +299,7 @@ def main():
 
         print('9. A importação de um XML de venda')
         p.set_input_files('#fileInput', files=[{'name': 'venda.xml', 'mimeType': 'text/xml', 'buffer': XML.encode('utf-8')}])
-        ok(p.is_visible('#btnImportar') and '1 arquivo(s) na fila' in p.inner_text('#arqs'), 'o arquivo na fila')
+        ok(p.is_visible('#btnImportar') and '1 arquivo na fila' in p.inner_text('#arqs'), 'o arquivo na fila')
         p.click('#btnImportar')
         p.wait_for_function("() => /nova/.test(document.getElementById('msg').textContent) || document.querySelector('#painel') && /LEITE/.test(document.body.innerText)", timeout=8000)
         p.wait_for_function("() => /LEITE UHT/.test(document.body.innerText)", timeout=8000)
@@ -337,7 +337,7 @@ def main():
             {'name': 'c1.xml', 'mimeType': 'text/xml', 'buffer': XML_C1.encode('utf-8')},
             {'name': 'x1.xml', 'mimeType': 'text/xml', 'buffer': XML_X1.encode('utf-8')},
             {'name': 'lote.zip', 'mimeType': 'application/zip', 'buffer': lote}])
-        ok(p.inner_text('#btnImportar') == 'Ler os XML' and '4 arquivo(s) na fila' in p.inner_text('#arqs'), 'os arquivos na fila, com o Ler os XML')
+        ok(p.inner_text('#btnImportar') == 'Ler os XML' and '4 arquivos na fila' in p.inner_text('#arqs'), 'os arquivos na fila, com o Ler os XML')
         p.click('#btnImportar')
         p.wait_for_selector('#res:not([hidden]) .an-card', timeout=8000)
         ok(len(zips) == 1, f'o leitor de ZIP carregado na hora ({len(zips)})')

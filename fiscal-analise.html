@@ -75,6 +75,7 @@
 
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+    import { plural } from './assets/js/plural.js';
     import { perguntar } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
     import { formatDocumento, formatDate, hojeLocal } from './assets/js/utils.js';
     import { EQUIPE } from './assets/js/equipe.js';
@@ -313,7 +314,7 @@
         html += `
           <div class="fa-banner">
             <div class="fa-banner-text">
-              <strong>Esta análise tem ${itens} ponto(s) que precisam de revisão humana.</strong>
+              <strong>Esta análise tem ${plural(itens, 'ponto que precisa', 'pontos que precisam')} de revisão humana.</strong>
               Confira a seção “Pontos para revisão” abaixo antes de usar em parecer ou orientação ao cliente.
             </div>
             <button class="btn btn-primary btn-sm" id="btnRevisar">Marcar como revisada</button>

@@ -364,6 +364,7 @@
   <script src="assets/js/tour.js"></script>
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+    import { plural } from './assets/js/plural.js';
     import { perguntar } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
     import { vincularObrigacoes, desfazerVinculoObrigacoes, excluirTarefasCriadas, pessoaDaEquipe, alterarTarefas, desfazerAlteracao, tarefaDaObrigacao } from './assets/js/tarefas-acoes.js';
     import { avisoDoPrazoLegal, corDoNivel } from './assets/js/prazo-legal.js';   // o dia da lei da declaração (22/12/2026)
@@ -1710,7 +1711,7 @@
       vinculos.forEach(v => { const k = v.responsavel || ''; cont[k] = (cont[k] || 0) + 1; });
       const sel = document.getElementById('renDe');
       sel.innerHTML = Object.entries(cont).sort((a, b) => b[1] - a[1])
-        .map(([nome, n]) => '<option value="' + nome.replace(/"/g, '&quot;') + '">' + (nome || '(sem responsável)') + ' — ' + n + ' vínculo(s)</option>').join('');
+        .map(([nome, n]) => '<option value="' + nome.replace(/"/g, '&quot;') + '">' + (nome || '(sem responsável)') + ' — ' + plural(n, 'vínculo', 'vínculos') + '</option>').join('');
       document.getElementById('renPara').value = '';
       document.getElementById('renTarefas').checked = true;
       document.getElementById('renSalvar').hidden = false;
@@ -1722,7 +1723,7 @@
     function renPreview(){
       const de = document.getElementById('renDe').value;
       const n = vinculos.filter(v => (v.responsavel || '') === de).length;
-      document.getElementById('renInfo').textContent = n + ' vínculo(s) serão atualizados.';
+      document.getElementById('renInfo').textContent = plural(n, 'vínculo será atualizado.', 'vínculos serão atualizados.');
     }
 
     async function renExecutar(){
@@ -1850,7 +1851,7 @@
         '<div>' + (x.criar ? '<span class="gen-ok">✚ ' + x.criar + '</span>' : '<span class="gen-skip">–</span>') +
         ' <b>' + escR(x.nome) + '</b>' + (x.pular ? ' <span class="gen-skip">(' + x.pular + ' já existiam)</span>' : '') + '</div>'
       ).join('') + '</div>' +
-      '<div class="gp-total"><b>' + novas.length + '</b> tarefa(s) nova(s) a criar' +
+      '<div class="gp-total"><b>' + novas.length + '</b> ' + plural.so(novas.length, 'tarefa nova', 'tarefas novas') + ' a criar' +
       (jaExistiam ? ' <span class="gen-skip">· ' + jaExistiam + ' já existiam (puladas)</span>' : '') + '</div>';
       document.getElementById('genConfirmar').disabled = novas.length === 0;
     }
@@ -1872,13 +1873,13 @@
         if (error) { erro = error; break; }
         feito += lote.length;
         fill.style.width = Math.round(feito / total * 100) + '%';
-        log.insertAdjacentHTML('beforeend', '<div class="gen-ok">✓ lote ' + (Math.floor(i / 100) + 1) + ': ' + lote.length + ' tarefa(s) criada(s)</div>');
+        log.insertAdjacentHTML('beforeend', '<div class="gen-ok">✓ lote ' + (Math.floor(i / 100) + 1) + ': ' + plural(lote.length, 'tarefa criada', 'tarefas criadas') + '</div>');
         log.scrollTop = log.scrollHeight;
       }
       if (erro) {
         log.insertAdjacentHTML('beforeend', '<div class="gen-err">✗ Parou depois de ' + feito + ' criadas: ' + escR(erroEmPortugues(erro)) + '. Gere de novo: as que já existem não se repetem.</div>');
       } else {
-        log.insertAdjacentHTML('beforeend', '<div><b>Concluído:</b> <span class="gen-ok">' + feito + ' tarefa(s) criada(s)</span> — já visíveis em Tarefas e na Agenda.</div>');
+        log.insertAdjacentHTML('beforeend', '<div><b>Concluído:</b> <span class="gen-ok">' + plural(feito, 'tarefa criada', 'tarefas criadas') + '</span> — já ' + plural.so(feito, 'visível', 'visíveis') + ' em Tarefas e na Agenda.</div>');
       }
       gerando = false;
       btn.textContent = 'Gerar agora';

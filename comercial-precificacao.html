@@ -393,6 +393,7 @@
 
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+    import { plural } from './assets/js/plural.js';
     import { biblioteca, naoVeio } from './assets/js/bibliotecas.js';
     import { perguntar, pedirTexto, avisarNaTela } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
     import { hojeLocal, dataLocal, normalizarDocumento, cnpjValido, formatDocumento } from './assets/js/utils.js';   // dia no fuso local (toISOString é UTC)
@@ -1368,7 +1369,7 @@
         if (eKit) { doKit.length = 0; avisosTr.push('as tarefas do kit não entraram (' + erroEmPortugues(eKit) + '): crie pelo "Criar as tarefas do kit", na transição'); }
         if (avisosTr.length) await avisarNaTela('A transição foi criada, mas ' + avisosTr.join('; e ') + '.');   // com a pessoa lendo, antes de abrir a transição
         msg.style.color = 'var(--ok)';
-        msg.textContent = '✓ Transição criada' + (doKit.length ? ' com ' + doKit.length + ' tarefa(s) do kit' : '') + (clienteId ? ' e cliente vinculado' : '') + '.' + pastaInfo + ' Abrindo a transição…';
+        msg.textContent = '✓ Transição criada' + (doKit.length ? ' com ' + plural(doKit.length, 'tarefa', 'tarefas') + ' do kit' : '') + (clienteId ? ' e cliente vinculado' : '') + '.' + pastaInfo + ' Abrindo a transição…';
         setTimeout(() => { location.href = 'comercial-transicao.html?transicao=' + tr.id; }, 1400);
       } catch (ex) {
         msg.style.color = 'var(--err)';

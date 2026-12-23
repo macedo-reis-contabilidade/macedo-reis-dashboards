@@ -90,7 +90,7 @@ def abrir_e_puxar(p, nome):
         p.fill(campo, valor)
     p.click('#bImportarDom')
     p.wait_for_selector('#ovDom.on', timeout=5000)
-    p.wait_for_function("() => /nota\\(s\\) autorizada/.test(document.getElementById('domNotas').textContent)", timeout=5000)
+    p.wait_for_function("() => /notas? autorizada/.test(document.getElementById('domNotas').textContent)", timeout=5000)
     p.click('#domAplicar')
     p.wait_for_selector('#bXmlInfo:not([hidden])', timeout=5000); p.wait_for_timeout(300)
 

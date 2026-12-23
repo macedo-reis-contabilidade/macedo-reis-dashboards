@@ -127,6 +127,7 @@
 
 <script type="module">
 import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+import { plural } from './assets/js/plural.js';
 import { perguntar } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
 import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
 import { formatDocumento, normalizarDocumento } from './assets/js/utils.js';
@@ -221,11 +222,11 @@ function adicionarArquivos(lista){
   const recusados = lista.length - aceitos.length;
   arquivos.push(...aceitos.filter(f => !arquivos.some(a => a.name === f.name && a.size === f.size)));
   renderArquivos();
-  if (recusados) msg(recusados + ' arquivo(s) fora do padrão (.xml ou .zip) não entraram.', 'err');
+  if (recusados) msg(plural(recusados, 'arquivo fora do padrão (.xml ou .zip) não entrou.', 'arquivos fora do padrão (.xml ou .zip) não entraram.'), 'err');
 }
 function renderArquivos(){
   const xml = arquivos.filter(f => /\.xml$/i.test(f.name)).length, zip = arquivos.length - xml;
-  $('filesInfo').innerHTML = arquivos.length ? '<b>' + arquivos.length + '</b> arquivo(s) na fila: ' + xml + ' XML' + (zip ? ' · ' + zip + ' ZIP' : '') : '';
+  $('filesInfo').innerHTML = arquivos.length ? '<b>' + arquivos.length + '</b> ' + plural.so(arquivos.length, 'arquivo', 'arquivos') + ' na fila: ' + xml + ' XML' + (zip ? ' · ' + zip + ' ZIP' : '') : '';
   $('btnLimpar').style.display = arquivos.length ? 'inline-flex' : 'none';
   atualizarBotao();
 }
@@ -257,16 +258,16 @@ function relatorio(r){
   const lista = arr => '<ul>' + arr.map(a => '<li>' + esc(a) + '</li>').join('') + '</ul>';
   $('rel').innerHTML = `
     <div class="xm-kpis">
-      <div class="xm-kpi ok"><div class="n">${r.novas}</div><div class="l">notas novas · ${r.saidas} saída(s), ${r.entradas} entrada(s)${r.nfse ? ' · ' + r.nfse + ' NFS-e de serviço' : ''} · ${r.itens} itens</div></div>
+      <div class="xm-kpi ok"><div class="n">${r.novas}</div><div class="l">${plural.so(r.novas, 'nota nova', 'notas novas')} · ${plural(r.saidas, 'saída', 'saídas')}, ${plural(r.entradas, 'entrada', 'entradas')}${r.nfse ? ' · ' + r.nfse + ' NFS-e de serviço' : ''} · ${r.itens} itens</div></div>
       <div class="xm-kpi dup"><div class="n">${r.duplicadas}</div><div class="l">duplicadas (já estavam na base — os itens conferidos com o XML)</div></div>
       <div class="xm-kpi ign"><div class="n">${r.ignorados.length}</div><div class="l">ignorados</div></div>
       <div class="xm-kpi err"><div class="n">${r.erros.length}</div><div class="l">erros de leitura</div></div>
     </div>
     <div class="xm-det">
-      ${r.canceladas ? `<div>✓ ${r.canceladas} nota(s) marcada(s) como <b>cancelada(s)</b> por evento.</div>` : ''}
-      ${r.naoAchadas ? `<div>⚠ ${r.naoAchadas} evento(s) de cancelamento sem a nota correspondente na base — importe o XML da nota e depois o evento.</div>` : ''}
-      ${Object.keys(porMotivo).map(m => `<details><summary>${porMotivo[m].length} ignorado(s): ${esc(m)}</summary>${lista(porMotivo[m])}</details>`).join('')}
-      ${r.erros.length ? `<details open><summary style="color:var(--err);">${r.erros.length} erro(s) de leitura</summary>${lista(r.erros.map(e => e.arquivo + ' — ' + e.motivo))}</details>` : ''}
+      ${r.canceladas ? `<div>✓ ${plural(r.canceladas, 'nota marcada', 'notas marcadas')} como <b>${plural.so(r.canceladas, 'cancelada', 'canceladas')}</b> por evento.</div>` : ''}
+      ${r.naoAchadas ? `<div>⚠ ${plural(r.naoAchadas, 'evento', 'eventos')} de cancelamento sem a nota correspondente na base — importe o XML da nota e depois o evento.</div>` : ''}
+      ${Object.keys(porMotivo).map(m => `<details><summary>${plural(porMotivo[m].length, 'ignorado', 'ignorados')}: ${esc(m)}</summary>${lista(porMotivo[m])}</details>`).join('')}
+      ${r.erros.length ? `<details open><summary style="color:var(--err);">${plural(r.erros.length, 'erro', 'erros')} de leitura</summary>${lista(r.erros.map(e => e.arquivo + ' — ' + e.motivo))}</details>` : ''}
     </div>`;
   $('rel').classList.add('is-on');
 }
@@ -304,7 +305,7 @@ async function carregarExistente(){
 }
 
 async function desfazerLote(id, n, btn){
-  if (!(await perguntar('Desfazer este lote? As ' + n + ' nota(s) que entraram por ele (e os itens) serão apagadas. Notas que já existiam antes não são tocadas.', { sim: 'Desfazer o lote', perigo: true }))) return;
+  if (!(await perguntar('Desfazer este lote? ' + plural.so(n, 'A nota que entrou por ele (e os itens) será apagada.', 'As ' + n + ' notas que entraram por ele (e os itens) serão apagadas.') + ' Notas que já existiam antes não são tocadas.', { sim: 'Desfazer o lote', perigo: true }))) return;
   btn.disabled = true; btn.textContent = 'Desfazendo…';
   const { error } = await supabase.from('nf_documentos').delete().eq('importacao_id', id).eq('cliente_id', cliente.id);
   if (error) { msg('Não consegui desfazer o lote: ' + erroEmPortugues(error) + '. Tente de novo.', 'err'); btn.disabled = false; btn.textContent = 'Desfazer lote'; return; }

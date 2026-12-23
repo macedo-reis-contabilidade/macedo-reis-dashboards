@@ -306,8 +306,8 @@ def fluxo(b, base, tema, erros):
         {'name': 'nota-505-mg.xml', 'mimeType': 'text/xml', 'buffer': N5.encode('utf-8')},
         {'name': 'relatorio.pdf', 'mimeType': 'application/pdf', 'buffer': b'%PDF-1.4'},
     ])
-    ok(p.inner_text('#arqs').strip() == '2 arquivo(s) na fila: 1 XML · 1 ZIP', f'a fila ({p.inner_text("#arqs")!r})')
-    ok('1 arquivo(s) fora do padrão (.xml ou .zip) não entraram.' in p.inner_text('#msgImp'), 'o PDF fica de fora, com o aviso')
+    ok(p.inner_text('#arqs').strip() == '2 arquivos na fila: 1 XML · 1 ZIP', f'a fila ({p.inner_text("#arqs")!r})')
+    ok('1 arquivo fora do padrão (.xml ou .zip) não entrou.' in p.inner_text('#msgImp'), 'o PDF fica de fora, com o aviso')
     p.click('#btnImportar')
     p.wait_for_function("() => document.getElementById('btnImportar').textContent === 'Importar' && /novas/.test(document.getElementById('msgImp').textContent)", timeout=15000)
     esperar_mes(p, '09/2026')

@@ -96,7 +96,7 @@ def main():
         p.click('#btnExtrair')
         p.wait_for_function("document.getElementById('extraiStatus').textContent.includes('sócio')", timeout=5000)
         st = p.inner_text('#extraiStatus')
-        ok('1 sócio(s) detectado(s)' in st and 'Fora: PEDRO VENDEDOR DE TESTE, que saiu da sociedade neste documento.' in st and '⚠' not in st,
+        ok('1 sócio detectado' in st and 'Fora: PEDRO VENDEDOR DE TESTE, que saiu da sociedade neste documento.' in st and '⚠' not in st,
            f'o cadastro: conta só o comprador e diz quem ficou de fora ({st!r})')
         p.click('#btnSalvar')
         p.wait_for_function("(window.__mockDb.socios || []).length >= 1", timeout=5000)

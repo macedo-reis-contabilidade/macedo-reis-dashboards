@@ -17,6 +17,7 @@
 import { RT_PRAZO, RT_NOTAS, janelaAberta as janelaAbertaEm } from './rt-prazos.js';
 import { REFERENCIA_CBS_2027 } from './rt-motor.js';
 import { formatDocumento } from './utils.js';
+import { plural } from './plural.js';
 
 const brl = v => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const brl0 = v => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
@@ -326,7 +327,7 @@ export function gerarAnalise(d, opts = {}) {
     const v = dominio.vendas;
     const pf = (v.pf || 0) + (v.consumidor || 0);
     P('<h2>2. Para quem a empresa vende — e por que isso simplifica a conta</h2>');
-    P('<p>Pelo ' + esc(v.fonte || 'acompanhamento de saídas do Domínio') + ': de ' + brl(v.total) + ' vendidos, <b>' + pct1(pf / v.total * 100) + '% foram para pessoa física ou consumidor não identificado</b> e ' + pct1((v.pj || 0) / v.total * 100) + '% para ' + (v.nPJ || 0) + ' CNPJ(s).</p>');
+    P('<p>Pelo ' + esc(v.fonte || 'acompanhamento de saídas do Domínio') + ': de ' + brl(v.total) + ' vendidos, <b>' + pct1(pf / v.total * 100) + '% foram para pessoa física ou consumidor não identificado</b> e ' + pct1((v.pj || 0) / v.total * 100) + '% para ' + plural(v.nPJ || 0, 'CNPJ', 'CNPJs') + '.</p>');
     P('<div class="cx chave"><h4>O ponto central</h4>'
       + '<p>Pessoa física não credita imposto — nem hoje, nem em 2027. Apurar <b>por fora</b> não devolve crédito a quase ninguém: a carteira PJ aproveitaria ' + brl0(s.aproveitadoFora) + ' no semestre (contra ' + brl0(s.aproveitadoDentro) + ' por dentro).</p>'
       + '<p style="margin-bottom:0">Por isso a decisão aqui é só a conta da própria empresa: o que ela paga por dentro contra o que pagaria por fora.</p></div>');

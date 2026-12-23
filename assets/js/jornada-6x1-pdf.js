@@ -8,6 +8,7 @@
 // =====================================================================
 import { EMENDA, DECISAO_STF, DECRETO, PORTARIA, PORTARIA_AJUSTE, PORTARIA_ESPECIAIS, ESOCIAL, DATA_42, DATA_40, ETAPAS, padraoDoGrupo, diagnostico, simular, fmtNum, fmtReais } from './jornada-6x1.js';
 import { DIAS, escalasDaEmpresa, garantias } from './jornada-escalas.js';
+import { plural } from './plural.js';
 
 const dataBr = iso => iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '';
 export const limpar = t => String(t == null ? '' : t)
@@ -92,7 +93,7 @@ export function relatorioJornadaPdf(J, { empresa, grupos, opcoes = {}, etapa = '
   titulo('As saídas e o custo estimado por mês, a partir de ' + dataBr(ETAPAS[etapa].desde));
   item('Contratar: ' + s.contratar.pessoas + ' ' + (s.contratar.pessoas === 1 ? 'pessoa' : 'pessoas') + (s.contratar.mes != null ? ', R$ ' + fmtReais(s.contratar.mes) + ' por mês (R$ ' + fmtReais(s.porPessoa) + ' cada, com 13º, férias e encargos).' : '.'));
   item('Hora extra: ' + fmtNum(s.horaExtra.horasMes) + ' horas por mês' + (s.horaExtra.mes != null ? ', R$ ' + fmtReais(s.horaExtra.mes) + ' por mês.' : '.') + ' Hora extra todo mês passa a integrar o salário: serve pra transição, não como regra.');
-  item('Reduzir: ' + fmtNum(s.reduzir.horasSemana) + ' horas por semana a menos' + (s.reduzir.presenca ? ' e ' + fmtNum(s.reduzir.presenca) + ' dia(s)-pessoa a menos' : '') + ', sem custo a mais, absorvidas no horário de funcionamento ou na distribuição dos turnos.');
+  item('Reduzir: ' + fmtNum(s.reduzir.horasSemana) + ' horas por semana a menos' + (s.reduzir.presenca ? ' e ' + fmtNum(s.reduzir.presenca) + ' ' + plural.so(s.reduzir.presenca, 'dia-pessoa', 'dias-pessoa') + ' a menos' : '') + ', sem custo a mais, absorvidas no horário de funcionamento ou na distribuição dos turnos.');
   texto('Como foi calculado: salário de referência R$ ' + (s.salario != null ? fmtReais(s.salario) : '-') + '; ' + s.encargos.rotulo + '; a hora extra com 50%, o divisor ' + ETAPAS[etapa].divisor + ', o reflexo de 1/6 nos 2 repousos, 13º, férias e encargos. Não inclui vale-transporte, alimentação e os benefícios da convenção.', { tam: 8.5, cor: [110, 110, 110], depois: 2 });
 
   // as escalas que cabem na data do simulador: pra cada turma que muda, as opções em grade (quem folga em cada dia e

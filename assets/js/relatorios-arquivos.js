@@ -8,6 +8,7 @@
 
 import { lerXls } from './xls-biff.js';
 import { biblioteca, naoVeio, PDFJS_WORKER } from './bibliotecas.js';
+import { plural } from './plural.js';
 
 // as linhas de cada página: os pedaços de texto na mesma altura (2 pt de tolerância), da esquerda pra direita, com
 // dois espaços onde há buraco entre eles — é assim que os leitores separam as colunas
@@ -55,8 +56,8 @@ export async function abasDaPlanilha(file) {
 
 // o rótulo curto de um relatório lido, pros chips das telas
 export function rotuloRel(r) {
-  if (r.tipo === 'faturamento') return 'faturamento · ' + r.meses.length + ' mês(es)' + (r.conferido === false ? ' ⚠ soma não fecha' : '');
+  if (r.tipo === 'faturamento') return 'faturamento · ' + plural(r.meses.length, 'mês', 'meses') + (r.conferido === false ? ' ⚠ soma não fecha' : '');
   if (r.tipo === 'simples') return 'PGDAS ' + (r.competencia || '?');
-  if (r.tipo === 'saidas' || r.tipo === 'servicos') return (r.tipo === 'saidas' ? 'saídas' : 'serviços') + ' · ' + r.vendas.length + ' nota(s)' + (r.fonte === 'planilha' ? ' · CNPJ do cliente' : '') + (r.conferido === false ? ' ⚠ soma não fecha' : '');
-  return 'entradas · ' + r.lancamentos.length + ' lançamento(s)' + (r.conferido === false ? ' ⚠ soma não fecha' : '');
+  if (r.tipo === 'saidas' || r.tipo === 'servicos') return (r.tipo === 'saidas' ? 'saídas' : 'serviços') + ' · ' + plural(r.vendas.length, 'nota', 'notas') + (r.fonte === 'planilha' ? ' · CNPJ do cliente' : '') + (r.conferido === false ? ' ⚠ soma não fecha' : '');
+  return 'entradas · ' + plural(r.lancamentos.length, 'lançamento', 'lançamentos') + (r.conferido === false ? ' ⚠ soma não fecha' : '');
 }

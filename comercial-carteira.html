@@ -241,6 +241,7 @@
   <script src="assets/js/tour.js"></script>
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+    import { plural } from './assets/js/plural.js';
     import { biblioteca, naoVeio } from './assets/js/bibliotecas.js';
     import { perguntar } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
     import { hojeLocal, dataLocal, formatDocumento } from './assets/js/utils.js';   // dia no fuso local (toISOString é UTC)
@@ -947,8 +948,8 @@
       const sYtd = rows.filter(r => r.saida && String(r.saida).startsWith(anoAtual)).length;
       ins.push(`Em ${anoAtual}: <b>${eYtd} entradas</b> × <b>${sYtd} saídas</b>.`);
       const semEntrada = ativos.filter(r => !r.entrada).length;
-      if (semEntrada) ins.push(`⚠ <b>${semEntrada} ativo(s) sem data de entrada</b> — contam como presentes desde sempre e nunca aparecem na movimentação. Preencha a coluna Entrada na carteira.`);
-      if (foraCarteira.length) ins.push(`⚠ <b>${foraCarteira.length} cliente(s) ativos no cadastro sem registro na carteira</b> — poluem as telas que filtram por ativo. <button class="btn-mini" id="btnForaRevisar">Revisar</button>`);
+      if (semEntrada) ins.push(`⚠ <b>${plural(semEntrada, 'ativo', 'ativos')} sem data de entrada</b> — ${plural.so(semEntrada, 'conta como presente desde sempre e nunca aparece', 'contam como presentes desde sempre e nunca aparecem')} na movimentação. Preencha a coluna Entrada na carteira.`);
+      if (foraCarteira.length) ins.push(`⚠ <b>${plural(foraCarteira.length, 'cliente ativo', 'clientes ativos')} no cadastro sem registro na carteira</b> — ${plural.so(foraCarteira.length, 'polui', 'poluem')} as telas que filtram por ativo. <button class="btn-mini" id="btnForaRevisar">Revisar</button>`);
       document.getElementById('dInsights').innerHTML = ins.map(t => `<div class="ins-item">${t}</div>`).join('');
       const bf = document.getElementById('btnForaRevisar');
       if (bf) bf.addEventListener('click', abrirFora);
@@ -965,7 +966,7 @@
     }
     function renderFora(){
       document.getElementById('foraTitulo').textContent =
-        foraCarteira.length + ' cliente(s) ativos no cadastro sem carteira';
+        plural(foraCarteira.length, 'cliente ativo', 'clientes ativos') + ' no cadastro sem carteira';
       document.getElementById('foraBody').innerHTML = foraCarteira.length
         ? `<p style="font-size:12.5px;color:var(--text-muted);margin:0 0 10px;">Quem não é cliente mensal, inative no cadastro; quem é, adicione à carteira com a data de entrada.</p>
           <table class="pr-tab"><thead><tr><th>Empresa</th><th>CNPJ</th><th>Cidade</th><th>Status</th><th></th></tr></thead><tbody>` +

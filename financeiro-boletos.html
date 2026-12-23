@@ -226,6 +226,7 @@
 <!-- PDFs dos boletos pelo retorno do Inter (um .zip com um PDF por empresa) -->
 <script type="module">
 import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+import { plural } from './assets/js/plural.js';
 import { biblioteca, naoVeio } from './assets/js/bibliotecas.js';
 import { escolher } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
 import { formatDocumento, hojeLocal } from './assets/js/utils.js';
@@ -641,12 +642,12 @@ async function gerarMes(){
     // antes de emitir — o mês inteiro, o proporcional, ou fora (o ✕ da linha). Quem sai num mês adiante só leva a marca da linha
     const nomesSaida = ultimos.slice(0,5).map(x => `${clientesMap[x.cliente_id]?.nome || 'empresa'}, ${fmtDia(x.saida)}`).join('; ') + (ultimos.length > 5 ? `; e mais ${ultimos.length - 5}` : '');
     msg(novos.length
-      ? `${novos.length} empresa(s) adicionada(s)` + (copiados ? ` — ${copiados} copiada(s) de ${nomeFonte}` : '') + (daBase ? `, ${daBase} da base (sem histórico)` : '') + (puladasSaida ? `; ${puladasSaida} pulada(s) por já ter saído da carteira` : '')
+      ? plural(novos.length, 'empresa adicionada', 'empresas adicionadas') + (copiados ? ` — ${plural(copiados, 'copiada', 'copiadas')} de ${nomeFonte}` : '') + (daBase ? `, ${daBase} da base (sem histórico)` : '') + (puladasSaida ? `; ${plural(puladasSaida, 'pulada', 'puladas')} por já ter saído da carteira` : '')
         + (ultimos.length ? `; ${ultimos.length} no último boleto, pela saída registrada na carteira (${nomesSaida}): confira o valor antes de emitir` : '')
         + (reajustados.length ? `; ${reajustados.length} com o reajuste combinado na Carteira (Precificação)` : '')
         + (adicionais ? `; ${adicionais} com o honorário adicional anual no boleto` : '')
         + (adicionalFicou ? '; algum adicional anual não entrou no boleto: confira em "Honorário adicional anual" › "Pôr no boleto as que faltam"' : '') + '.'
-      : 'Mês já estava completo (nada novo a gerar)' + (puladasSaida ? ` — ${puladasSaida} pulada(s) por já ter saído da carteira.` : '.'));
+      : 'Mês já estava completo (nada novo a gerar)' + (puladasSaida ? ` — ${plural(puladasSaida, 'pulada', 'puladas')} por já ter saído da carteira.` : '.'));
     // o passo seguinte (05/11/2026): o que vence no Conta Azul no mês de cada empresa entra sozinho nos boletos que acabaram
     // de nascer (ainda sem ajuste à mão) — a janela abre com o que foi feito, pro Desfazer. Só os sócios (a função confere)
     if(novos.length && SOCIOS.includes(String(emailUsuario).toLowerCase())) abrirContaAzul({ aplicarEm: new Set(novos.map(n => n.cliente_id)) });
@@ -680,7 +681,7 @@ function render(){
     tr.innerHTML=`
       <td class="num">${i}</td>
       <td class="bo-emp">${esc(c.nome)}<small>${fmtDoc(c.doc)}</small>${marcaDaSaida(r.cliente_id, r.competencia || $('comp').value)}</td>
-      <td><input class="ci val" type="number" step="0.01" value="${totalLinha(r)}" data-f="valor" aria-label="Valor do boleto${extrasAtivos(r.itens_extras).length ? ' (com os extras)' : ''}"${extrasAtivos(r.itens_extras).length ? ` title="O total do boleto: a mensalidade (${BRL(r.valor)}) e os extras"` : ''}>${extrasDe(r).length ? `<button type="button" class="bo-extra" data-extras aria-expanded="${r._open ? 'true' : 'false'}" title="ver o que está no boleto">${extrasAtivos(r.itens_extras).length ? `+${extrasAtivos(r.itens_extras).length} extra(s) · ${BRL(somaExtras(r))}` : 'extras fora do boleto'}</button><span class="bo-tot">mensalidade ${BRL(r.valor)}</span>` : ''}</td>
+      <td><input class="ci val" type="number" step="0.01" value="${totalLinha(r)}" data-f="valor" aria-label="Valor do boleto${extrasAtivos(r.itens_extras).length ? ' (com os extras)' : ''}"${extrasAtivos(r.itens_extras).length ? ` title="O total do boleto: a mensalidade (${BRL(r.valor)}) e os extras"` : ''}>${extrasDe(r).length ? `<button type="button" class="bo-extra" data-extras aria-expanded="${r._open ? 'true' : 'false'}" title="ver o que está no boleto">${extrasAtivos(r.itens_extras).length ? `+${plural(extrasAtivos(r.itens_extras).length, 'extra', 'extras')} · ${BRL(somaExtras(r))}` : 'extras fora do boleto'}</button><span class="bo-tot">mensalidade ${BRL(r.valor)}</span>` : ''}</td>
       <td><input class="ci dt" type="date" value="${r.vencimento||''}" data-f="vencimento"></td>
       <td><select class="ci sel" data-f="canal">
             <option value="whatsapp"${r.canal==='whatsapp'?' selected':''}>WhatsApp</option>
@@ -1097,7 +1098,7 @@ function renderInter(){
   for(const id of [...inter.marcados]) if(!prontos.has(id)) inter.marcados.delete(id);
   const g=inter.gerado, pl=ehPlanilha();
   const gerado = g ? `<div style="border:1px solid rgba(63,176,122,.45);background:rgba(63,176,122,.08);border-radius:12px;padding:12px 14px;margin-bottom:14px;font-size:13px;color:var(--text);line-height:1.6;">
-      <div style="font-weight:600;">✓ ${g.tipo==='planilha' ? 'Planilha' : 'Arquivo'} ${esc(g.nome)} baixad${g.tipo==='planilha' ? 'a' : 'o'} — ${g.qtd} boleto(s), ${BRL(g.total)}</div>
+      <div style="font-weight:600;">✓ ${g.tipo==='planilha' ? 'Planilha' : 'Arquivo'} ${esc(g.nome)} baixad${g.tipo==='planilha' ? 'a' : 'o'} — ${plural(g.qtd, 'boleto', 'boletos')}, ${BRL(g.total)}</div>
       <div>1. No Inter: <b>${esc(g.tipo==='planilha' ? ONDE_IMPORTAR_PLANILHA : ONDE_IMPORTAR)}</b>, e escolha ess${g.tipo==='planilha' ? 'a planilha' : 'e arquivo'}.</div>
       <div>2. ${g.tipo==='planilha' ? `Confira os boletos lá. Os PDFs, com o QR Code do Pix, ficam em <b>${esc(ONDE_PDFS)}</b>.` : 'Confira os boletos lá.'}</div>
       <div>3. ${g.marcado ? '<span style="color:var(--ok);font-weight:600;">Marcados como Emitido na grade.</span>'
@@ -1200,15 +1201,15 @@ function blocoRetorno(){
   const err=R.casados.filter(x=>x.t.ocorrencia==='03'), canc=R.casados.filter(x=>x.t.ocorrencia==='07');
   const alt=reg.filter(x=>x.t.ocorrencia!=='02');   // data e/ou valor mudados no site do Inter: o PDF sai com os novos
   const nome=x=>(inter.clientes[x.r.cliente_id]||{}).nome_principal || x.t.pagador;
-  const feitos=[R.feitos.emitido ? `${R.feitos.emitido} marcado(s) como Emitido` : '', R.feitos.pago ? `${R.feitos.pago} marcado(s) como Pago` : ''].filter(Boolean).join(' · ');
+  const feitos=[R.feitos.emitido ? `${plural(R.feitos.emitido, 'marcado', 'marcados')} como Emitido` : '', R.feitos.pago ? `${plural(R.feitos.pago, 'marcado', 'marcados')} como Pago` : ''].filter(Boolean).join(' · ');
   return barra + `<div id="inRetorno" style="border:1px solid var(--fill-3);border-radius:12px;padding:12px 14px;margin-bottom:12px;font-size:13px;color:var(--text);line-height:1.6;">
       <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;"><b>Retorno ${esc(R.nome)} · ${fmtDia(R.data)}</b><button class="btn btn-ghost btn-sm" id="inRetFechar">Fechar retorno</button></div>
-      <div>${reg.length} registrado(s) em aberto · ${pag.length} pago(s) · ${err.length} com erro · ${canc.length} cancelado(s)${R.fora.length ? ` · ${R.fora.length} de outra competência ou emitido(s) fora do sistema` : ''}</div>
+      <div>${plural(reg.length, 'registrado', 'registrados')} em aberto · ${plural(pag.length, 'pago', 'pagos')} · ${err.length} com erro · ${plural(canc.length, 'cancelado', 'cancelados')}${R.fora.length ? ` · ${R.fora.length} de outra competência ou ${plural.so(R.fora.length, 'emitido', 'emitidos')} fora do sistema` : ''}</div>
       ${feitos ? `<div style="color:var(--ok);font-weight:600;">✓ ${feitos} na grade</div>` : ''}
-      ${reg.length ? `<div style="margin-top:6px;"><button class="btn btn-primary btn-sm" id="inRetPdf">Baixar os ${reg.length} boleto(s) em PDF</button> <span style="font-size:12px;color:var(--text-muted);">um PDF por empresa, num .zip — sem QR Code de Pix (o retorno não traz)</span></div>` : ''}
-      ${alt.length ? `<div style="color:var(--text-muted);margin-top:6px;">Alterado(s) no site do Inter — o PDF sai com a data e o valor de lá: ${alt.map(x=>`${esc(nome(x))} (vence ${fmtDia(x.t.vencimento)} · ${BRL(x.t.valor)})`).join(', ')}</div>` : ''}
+      ${reg.length ? `<div style="margin-top:6px;"><button class="btn btn-primary btn-sm" id="inRetPdf">${plural.so(reg.length, 'Baixar o boleto', 'Baixar os ' + reg.length + ' boletos')} em PDF</button> <span style="font-size:12px;color:var(--text-muted);">um PDF por empresa, num .zip — sem QR Code de Pix (o retorno não traz)</span></div>` : ''}
+      ${alt.length ? `<div style="color:var(--text-muted);margin-top:6px;">${plural.so(alt.length, 'Alterado', 'Alterados')} no site do Inter — o PDF sai com a data e o valor de lá: ${alt.map(x=>`${esc(nome(x))} (vence ${fmtDia(x.t.vencimento)} · ${BRL(x.t.valor)})`).join(', ')}</div>` : ''}
       ${err.length ? `<div style="color:var(--err);margin-top:6px;">${err.map(x=>`${esc(nome(x))}: ${esc(x.t.motivo || 'erro sem motivo informado')}`).join('<br>')}</div>` : ''}
-      ${canc.length ? `<div style="color:var(--text-muted);margin-top:6px;">Cancelado(s) no Inter: ${canc.map(x=>esc(nome(x))).join(', ')}</div>` : ''}
+      ${canc.length ? `<div style="color:var(--text-muted);margin-top:6px;">${plural.so(canc.length, 'Cancelado', 'Cancelados')} no Inter: ${canc.map(x=>esc(nome(x))).join(', ')}</div>` : ''}
     </div>`;
 }
 
@@ -1277,7 +1278,7 @@ async function baixarPdfsRetorno(){
   }
   if(n) baixarBlob(await zip.generateAsync({ type:'blob' }), `Boletos Inter - ${fmtDia(R.data).replace(/\//g,'-')}.zip`);
   if(btn) btn.disabled=false;
-  inMsg(falhas.length ? `${n} PDF(s) no .zip; ${falhas.length} não saíram — ${falhas.join('; ')}` : `${n} PDF(s) baixado(s) num .zip.`, falhas.length ? 'err' : 'ok');
+  inMsg(falhas.length ? `${plural(n, 'PDF', 'PDFs')} no .zip; ${plural(falhas.length, 'não saiu', 'não saíram')} — ${falhas.join('; ')}` : `${plural(n, 'PDF baixado', 'PDFs baixados')} num .zip.`, falhas.length ? 'err' : 'ok');
 }
 
 function baixarBlob(blob, nome){
@@ -1295,7 +1296,7 @@ function atualizarGerarInter(){
   const soma=marc.reduce((s,x)=>s+(Number(x.b.valor)||0),0);
   const o = ehPlanilha() ? 'Gerar planilha' : 'Gerar arquivo';
   btn.disabled=!marc.length;
-  btn.textContent = marc.length ? `${o} · ${marc.length} boleto(s) · ${BRL(soma)}` : o;
+  btn.textContent = marc.length ? `${o} · ${plural(marc.length, 'boleto', 'boletos')} · ${BRL(soma)}` : o;
   if(marc.length && inter.editandoConta && !ehPlanilha()) inMsg(DICA_CONTA);
   else if(($('inMsg')||{}).textContent===DICA_CONTA) inMsg('');
 }
@@ -1385,7 +1386,7 @@ async function marcarEmitidosInter(){
   rows.forEach(r=>{ if(g.ids.includes(r.id) && r.status==='a_emitir') jaGravado(r,{ status:'emitido' }); });
   g.marcado=true;
   render(); renderInter();
-  inMsg(`${g.qtd} cobrança(s) marcada(s) como Emitido.`, 'ok');
+  inMsg(`${plural(g.qtd, 'cobrança marcada', 'cobranças marcadas')} como Emitido.`, 'ok');
 }
 
 function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }

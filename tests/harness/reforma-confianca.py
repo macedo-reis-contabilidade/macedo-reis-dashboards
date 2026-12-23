@@ -300,7 +300,7 @@ def main():
         p.wait_for_function("() => /% compras de mercadorias/.test(document.getElementById('domPrevia').textContent) && !document.getElementById('domAplicar').disabled", timeout=8000)
         p.wait_for_timeout(300)
         lidos = br(p.inner_text('#domLidos'))
-        ok('faturamento · 12 mês(es)' in lidos and 'entradas · 16 lançamento(s)' in lidos and 'saídas · 14 nota(s) · CNPJ do cliente' in lidos, f'os três relatórios lidos ({lidos})')
+        ok('faturamento · 12 meses' in lidos and 'entradas · 16 lançamentos' in lidos and 'saídas · 14 notas · CNPJ do cliente' in lidos, f'os três relatórios lidos ({lidos})')
         prev = br(p.inner_text('#domPrevia'))
         ok('Mercadorias' in prev and 'R$ 44.000,00' in prev, 'a prévia mostra as entradas de setembro (antes saía vazia: o mês não estava no faturamento)')
         ok('entradas Domínio de set/26 (1 mês): R$ 44.000,00 ÷ R$ 110.000,00 de receita no mesmo período (saídas)' in prev, 'compras de set/26 ÷ receita de set/26 (das saídas), não zero nem ÷ 12 meses')

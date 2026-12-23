@@ -187,6 +187,7 @@
 
 <script type="module">
 import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+import { plural } from './assets/js/plural.js';
 import { perguntar } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
 import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (a regra 2f)
 import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
@@ -426,7 +427,7 @@ async function gerarAno(){
       if(e2) throw e2;
     }
     await carregarAno();
-    msg(novos.length? `${novos.length} cliente(s) trazido(s) de ${ano-1}.` : 'Ano já estava completo (nada novo a gerar).');
+    msg(novos.length? `${plural(novos.length, 'cliente trazido', 'clientes trazidos')} de ${ano-1}.` : 'Ano já estava completo (nada novo a gerar).');
   }catch(e){ msg('Não consegui gerar o ano: '+erroEmPortugues(e)+'. Gere de novo: quem já está no ano não entra outra vez.'); }
   finally{ btn.disabled=false; btn.textContent='Gerar ano a partir do anterior'; if(daVazia) daVazia.disabled=false; }
 }

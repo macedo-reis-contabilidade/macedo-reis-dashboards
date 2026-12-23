@@ -188,7 +188,7 @@ def main():
         ids = p.eval_on_selector_all('#lista tr[data-id]', 'els => els.map(e => e.dataset.id)')
         ok(ids[0] == 'j1', f'a empresa em 6x1 primeiro ({ids})')
         linha = p.inner_text('#lista tr[data-id="j1"]')
-        ok('5 em 6x1' in linha and '3 em 5x2 com o sábado compensado' in linha and '8 mudam' in linha and '16 h/semana a menos' in linha and '5 dia(s)-pessoa a menos' in linha,
+        ok('5 em 6x1' in linha and '3 em 5x2 com o sábado compensado' in linha and '8 mudam' in linha and '16 h/semana a menos' in linha and '5 dias-pessoa a menos' in linha,
            f'quantos mudam, as horas e os dias-pessoa ({linha!r})')
         ok('nada a mudar' in p.inner_text('#lista tr[data-id="j3"]'), 'a de 40 h em 5 dias: nada a mudar')
         cols = p.evaluate(COLUNAS, '.j6-lista')

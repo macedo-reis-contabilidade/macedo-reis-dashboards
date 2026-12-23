@@ -320,6 +320,7 @@
 
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+    import { plural } from './assets/js/plural.js';
     import { hojeLocal, formatDocumento } from './assets/js/utils.js';   // dia no fuso local (toISOString é UTC)
     import { semRejeitar, avisoDaLeitura, ouvirTentar } from './assets/js/leitura-falha.js';   // a leitura que falha (20/12/2026, a regra 2f)
     import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
@@ -451,7 +452,7 @@
           '<td><b style="color:var(--text)">' + escapeHtml(cli.nome_principal || '?') + '</b><br><span style="font-size:11.5px;color:var(--text-dim)">' + escapeHtml(fmtCnpj(cli.documento)) + '</span></td>' +
           '<td class="num tot">' + brl(c.total_debitos) + '</td>' +
           '<td class="num">' + brl(c.entrada_prevista) + '</td>' +
-          '<td class="oculta-m">' + (pend ? '<span class="rg-mini p">' + pend + ' pendente(s)</span>' : '') + (feitos ? '<span class="rg-mini ok">' + feitos + ' encaminhado(s)</span>' : '') + '</td>' +
+          '<td class="oculta-m">' + (pend ? '<span class="rg-mini p">' + plural(pend, 'pendente', 'pendentes') + '</span>' : '') + (feitos ? '<span class="rg-mini ok">' + plural(feitos, 'encaminhado', 'encaminhados') + '</span>' : '') + '</td>' +
           '<td class="oculta-m">' + (situacoes ? rec.chipsDaReceita(daReceita(c.cliente_id)) : '<span class="rg-nada" title="' + (receitaFalhou ? 'Não consegui ler agora' : 'Lendo…') + '">—</span>') + '</td>' +
           '<td><select class="rg-status st-caso" data-id="' + c.id + '">' + STATUS.map(s => '<option value="' + s[0] + '"' + (c.status === s[0] ? ' selected' : '') + '>' + s[1] + '</option>').join('') + '</select></td></tr>';
       }).join('');
@@ -570,7 +571,7 @@
         if (tr.querySelector('.s-alt').checked) { if (v != null) alts++; }
         else if (v) t += v;
       });
-      $('fiTotSrv').textContent = (t ? 'Total dos honorários fixos: ' + brl(t) : '') + (alts ? (t ? ' · ' : '') + alts + ' opção(ões) alternativa(s) à parte' : '');
+      $('fiTotSrv').textContent = (t ? 'Total dos honorários fixos: ' + brl(t) : '') + (alts ? (t ? ' · ' : '') + plural(alts, 'opção alternativa', 'opções alternativas') + ' à parte' : '');
     }
     const ehExclusao = c => /exclus/i.test(c.campanha || '');
     function contextoPadrao(c) {

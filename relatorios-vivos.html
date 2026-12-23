@@ -184,6 +184,7 @@
 
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+    import { plural } from './assets/js/plural.js';
     import { biblioteca, naoVeio } from './assets/js/bibliotecas.js';
     import { dataLocal } from './assets/js/utils.js';   // dia no fuso local (toISOString é UTC)
     import { avisoDaLeitura, ouvirTentar } from './assets/js/leitura-falha.js';
@@ -519,7 +520,7 @@
         const t = porTitular.get(tit) || { pm: 0, rest: 0, n: 0 };
         t.pm += pm; t.rest += rest; t.n++; porTitular.set(tit, t);
         const obs = [];
-        if (Number(o.atraso_qtd) > 0) obs.push('<span class="neg">' + o.atraso_qtd + ' parcela(s) em atraso (' + brl(Number(o.atraso_valor)) + ')</span>');
+        if (Number(o.atraso_qtd) > 0) obs.push('<span class="neg">' + plural(o.atraso_qtd, 'parcela', 'parcelas') + ' em atraso (' + brl(Number(o.atraso_valor)) + ')</span>');
         if (o.primeira_parcela > hojeStr) obs.push('inicia em ' + mmaa(o.primeira_parcela));
         if (Number(o.parcelas_total) === 1) obs.push('parcela única');
         html += '<tr class="' + classeFim(o.ultima_parcela) + '" title="' + (o.descricao || '').replace(/"/g, '&quot;') + '">' +

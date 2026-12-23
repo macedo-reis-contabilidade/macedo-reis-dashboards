@@ -169,8 +169,8 @@ def main():
         ok(f == {'todas': '3', 'retencao': '1', 'depois': '1', 'recolher': '0', 'sem_leitura': '2'}, f'os números dos focos ({f})')
         ok(empresas(p) == ['c1', 'c2', 'c3'], f'uma linha por empresa com nota, pelo nome ({empresas(p)})')
         res = p.inner_text('#resumo')
-        ok('4 nota(s) de 3 empresa(s)' in res and 'R$ 3.580,00' in res and '1 com retenção' in res and 'ISS retido R$ 50,00' in res
-           and 'federais retidos R$ 61,50' in res and '1 emitida(s) depois do mês' in res, f'o resumo do mês, sem a cancelada ({res!r})')
+        ok('4 notas de 3 empresas' in res and 'R$ 3.580,00' in res and '1 com retenção' in res and 'ISS retido R$ 50,00' in res
+           and 'federais retidos R$ 61,50' in res and '1 emitida depois do mês' in res, f'o resumo do mês, sem a cancelada ({res!r})')
         txt = p.inner_text('#lista')
         ok('NF-E DE COMPRA' not in txt and 'A PRÓPRIA' not in txt, 'a NF-e e a NFS-e de saída ficam de fora')
 
@@ -189,7 +189,7 @@ def main():
         canc = p.eval_on_selector_all('.nt-emp[data-id="c1"] table.nt:not(.nt-ret) tbody tr.nt-canc', 'trs => trs.length')
         ok(canc == 1 and 'cancelada' in next((l for l in linhas if '103' in l), ''), 'a cancelada riscada')
         pe = p.inner_text('.nt-emp[data-id="c1"] table.nt tfoot')
-        ok('2 nota(s) (fora 1 cancelada(s))' in pe and 'R$ 1.500,00' in pe and 'R$ 161,50' in pe and 'R$ 0,00' in pe, f'o total da empresa, sem a cancelada ({pe!r})')
+        ok('2 notas (fora 1 cancelada)' in pe and 'R$ 1.500,00' in pe and 'R$ 161,50' in pe and 'R$ 0,00' in pe, f'o total da empresa, sem a cancelada ({pe!r})')
         ok(p.get_attribute('.nt-emp[data-id="c1"] .nt-emp-linha > a', 'href') == 'clientes/editar.html?id=c1', 'o link da ficha da empresa')
         p.click('.nt-emp[data-id="c1"] .nt-emp-nome button')
         ok(p.is_hidden('#corpo-c1'), 'fecha de novo')
@@ -294,7 +294,7 @@ def main():
         f = focos(p)
         ok(f == {'todas': '2', 'retencao': '1', 'depois': '0', 'dominio': '0', 'sem_leitura': '2'}, f'os números dos focos ({f})')
         res = p.inner_text('#resumo')
-        ok('3 nota(s) de 2 empresa(s)' in res and 'R$ 1.827,00' in res and 'ISS retido R$ 20,00' in res, f'o resumo do mês ({res!r})')
+        ok('3 notas de 2 empresas' in res and 'R$ 1.827,00' in res and 'ISS retido R$ 20,00' in res, f'o resumo do mês ({res!r})')
         ok('CONSULTORIA ZETA' not in p.inner_text('#lista') and 'NF-E DE COMPRA' not in p.inner_text('#lista'), 'as tomadas e a NF-e de fora')
         p.click('.nt-emp[data-id="c1"] .nt-emp-nome button')
         p.wait_for_selector('.nt-emp[data-id="c1"] table.nt', timeout=3000)
