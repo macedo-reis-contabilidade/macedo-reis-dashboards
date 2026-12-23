@@ -301,6 +301,8 @@ def main():
         print('6. O hub do DP')
         p = nova(b, base, 'dp.html', erros=erros)
         p.wait_for_function("() => ['dp-decimo-terceiro.html','dp-ferias.html'].every(h => { const e = document.querySelector('.card-status[data-mod=\"' + h + '\"]'); return e && !e.classList.contains('st-load'); })", timeout=8000)
+        # o número chega antes de o guarda do login mostrar a tela: sem esperar ela aparecer, o inner_text volta vazio
+        p.wait_for_selector('.card-status[data-mod="dp-ferias.html"]', state='visible', timeout=8000)
         s13 = p.inner_text('.card-status[data-mod="dp-decimo-terceiro.html"]'); sfe = p.inner_text('.card-status[data-mod="dp-ferias.html"]')
         p13 = p.locator('a[href="dp-decimo-terceiro.html"] .badge-hoje').inner_text(); pfe = p.locator('a[href="dp-ferias.html"] .badge-hoje').inner_text()
         ok(s13 == '4 a fazer' and p13.lower() == 'até 18/12', f'o card do 13º ({s13!r}, {p13!r})')
