@@ -7,11 +7,13 @@
 //
 // verify_jwt = true. Quem chama é só o banco (receita_debitos_pedir, pelo pg_cron, um pedido por empresa: a função tem 2 s de
 // processador por chamada, e um relatório de 13 páginas leva menos de meio segundo), com a chave no cabeçalho x-chave
-// (configuracoes_escritorio.debitos_chave, que só o servidor lê). Corpo: { cliente_id, de_novo? }.
+// (configuracoes_escritorio.debitos_chave, que só o servidor lê). Corpo: { cliente_id, de_novo? } ou { cliente_id, socios }.
 // O que sai na resposta são contagens: nunca o valor, o nome ou o CNPJ. O endereço do relatório o leitor não devolve, e dos
 // sócios não fica o nome nem o CPF de ninguém (23/12/2026, quadroSemPessoa): de cada pessoa, uma chave que só diz se é a mesma
 // em duas empresas, com a participação e se administra; da empresa que é sócia, o CNPJ, o nome e a participação. É o que diz
 // quem entrega o e-BEF por ter outra empresa no quadro e quais clientes somam no limite do Simples por terem o mesmo sócio.
+// Com `socios: 'gravar'`, os sócios do relatório entram na ficha da empresa que não tem nenhum (a tabela socios, onde o nome e
+// o CPF já ficam); com 'prever', só a conta do que entraria. A empresa que já tem sócio na ficha não é tocada.
 // No Drive, só baixa (a mesma autorização da função ponte); nada é criado, movido nem apagado.
 // Puro: o banco, o fetch, os segredos e o leitor de PDF vêm de fora (index.ts). Testes: tests/debitos-receita.test.mjs.
 // ============================================================
@@ -69,8 +71,23 @@ export async function quadroSemPessoa(q, segredo) {
   const chave = async doc => [...new Uint8Array(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode('quadro:' + soDoc(doc))))].slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join('');
   const socios = q.socios.map(s => ({ ...s, documento: soDoc(s.documento) }));
   return { obrigatorio: q.obrigatorio, sobras: q.sobras, resp: q.responsavel ? await chave(q.responsavel.documento) : null,
-    pessoas: await Promise.all(socios.filter(s => s.documento.length === 11).map(async s => ({ k: await chave(s.documento), p: s.participacao, a: /administrador|titular|empres[áa]ri|diretor|presidente/i.test(s.qualificacao) }))),
+    pessoas: await Promise.all(socios.filter(s => s.documento.length === 11).map(async s => ({ k: await chave(s.documento), p: s.participacao, a: ADMINISTRA.test(s.qualificacao) }))),
     empresas: socios.filter(s => s.documento.length === 14).map(s => ({ documento: s.documento, nome: s.nome, p: s.participacao })) };
+}
+
+// a qualificação como a ficha escreve; a que não está aqui fica como o relatório diz, em minúsculas com a primeira maiúscula
+const QUALIFICACOES = { 'socio-administrador': 'Sócio-Administrador', socio: 'Sócio', administrador: 'Administrador' };
+const semAcento = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+const ADMINISTRA = /administrador|titular|empres[áa]ri|diretor|presidente/i;
+
+/** Os sócios do relatório como linhas da ficha (a tabela socios): o nome, o CPF ou o CNPJ só com os dígitos, a participação, a
+ *  qualificação e se administra. O mesmo documento duas vezes entra uma vez; sem o nome ou o documento inteiro, não entra. */
+export function sociosParaFicha(q) {
+  const vistos = new Set();
+  return q.socios.map(s => {
+    const quali = String(s.qualificacao || '').trim(), m = quali.toLowerCase();
+    return { nome: String(s.nome || '').trim(), cpf: soDoc(s.documento), participacao_percentual: s.participacao, qualificacao: QUALIFICACOES[semAcento(quali)] || (m ? m[0].toUpperCase() + m.slice(1) : null), eh_administrador: ADMINISTRA.test(quali) };
+  }).filter(s => s.nome && (s.cpf.length === 11 || s.cpf.length === 14) && !vistos.has(s.cpf) && vistos.add(s.cpf));
 }
 
 /** A linha do banco com a leitura de um relatório. Os totais são os do dia do relatório (juntar): o que estava vencido, com
@@ -105,11 +122,13 @@ export function criarServidor({ criarDb, env = () => null, fetch: f = (u, i) => 
       db.from('clientes').select('documento').eq('id', id).maybeSingle()]);
     if (e2 || e3) return resposta({ erro: 'O banco não respondeu.' }, 503);
     const mesmo = antes && antes.pdf_id === pdf_id && antes.leitor >= LEITOR;
-    if (mesmo && antes.situacao === 'ok' && corpo.de_novo !== true) return resposta({ ok: true, lido: false, motivo: 'ja_lido' });
+    const daFicha = corpo.socios === 'prever' || corpo.socios === 'gravar';
+    if (mesmo && antes.situacao === 'ok' && corpo.de_novo !== true && !daFicha) return resposta({ ok: true, lido: false, motivo: 'ja_lido' });
 
     const lido_em = new Date(agora()).toISOString();
     const gravar = async linha => { const { error } = await db.from('receita_debitos').upsert(linha, { onConflict: 'cliente_id,relatorio_em' }); return error ? resposta({ erro: 'O banco não gravou.' }, 503) : null; };
-    const falhou = async erro => (await gravar({ cliente_id: id, relatorio_em, pdf_id, leitor: LEITOR, lido_em, situacao: 'erro', erro, tentativas: mesmo ? (antes.tentativas || 0) + 1 : 1,
+    // na leitura dos sócios pra ficha, a que falha só responde: a leitura dos débitos que já está no banco fica
+    const falhou = async erro => (daFicha ? null : await gravar({ cliente_id: id, relatorio_em, pdf_id, leitor: LEITOR, lido_em, situacao: 'erro', erro, tentativas: mesmo ? (antes.tentativas || 0) + 1 : 1,
       em_aberto: null, vencidos: null, parcelas: null, a_vencer: null, sem_valor: null, declaracoes: null, sobras: null, inteiro: null, dados: null })) || resposta({ ok: true, lido: false, motivo: 'erro', erro });
 
     let bytes;
@@ -125,7 +144,16 @@ export function criarServidor({ criarDb, env = () => null, fetch: f = (u, i) => 
     if (qualRelatorio(linhas) !== 'situacao') return await falhou(OUTRO_RELATORIO);
     const dados = lerSituacao(linhas), raiz = soDoc(c && c.documento).slice(0, 8);
     if (!raiz || String(dados.raiz || '').slice(0, 8) !== raiz) return await falhou(OUTRA_EMPRESA);
-    dados.quadro = await quadroSemPessoa(lerQuadro(linhas), conf.valor);
+    const quadro = lerQuadro(linhas);
+    if (daFicha) {
+      const lista = sociosParaFicha(quadro), { data: tem, error: e4 } = await db.from('socios').select('id').eq('cliente_id', id).limit(1);
+      if (e4) return resposta({ erro: 'O banco não respondeu.' }, 503);
+      const conta = { ok: true, socios: lista.length, ja_tem: !!(tem || []).length, qualificacoes: lista.map(s => s.qualificacao), soma: somar(lista.map(s => s.participacao_percentual)), sobras: quadro.sobras };
+      if (corpo.socios === 'prever' || conta.ja_tem || !lista.length) return resposta({ ...conta, entraram: 0 });
+      const { error: e5 } = await db.from('socios').insert(lista.map(s => ({ cliente_id: id, ...s })));
+      return e5 ? resposta({ erro: 'O banco não gravou.' }, 503) : resposta({ ...conta, entraram: lista.length });
+    }
+    dados.quadro = await quadroSemPessoa(quadro, conf.valor);
     const linha = linhaDoBanco(dados, { cliente_id: id, relatorio_em, pdf_id, lido_em });
     return (await gravar(linha)) || resposta({ ok: true, lido: true, linhas: linhas.length, debitos: dados.debitos.length, sem_valor: linha.sem_valor, sobras: linha.sobras, inteiro: linha.inteiro,
       socios: dados.quadro.pessoas.length, socias: dados.quadro.empresas.length });

@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { baixarDoDrive, criarServidor, linhaDoBanco, quadroSemPessoa, LEITOR, NAO_ABRE, NAO_E_PDF, OUTRA_EMPRESA, OUTRO_RELATORIO } from '../supabase/functions/debitos-receita/servidor.js';
+import { baixarDoDrive, criarServidor, linhaDoBanco, quadroSemPessoa, sociosParaFicha, LEITOR, NAO_ABRE, NAO_E_PDF, OUTRA_EMPRESA, OUTRO_RELATORIO } from '../supabase/functions/debitos-receita/servidor.js';
 import { juntar, lerQuadro, lerSituacao } from '../assets/js/situacao-pdf.js';
 
 let falhas = 0;
@@ -29,6 +29,8 @@ function banco(tabelas) {
   const db = { from(t) {
     const filtros = [];
     const q = { select: () => q, eq: (c, v) => { filtros.push([c, v]); return q; },
+      limit: async n => (tabelas.fora === t ? { data: null, error: { message: 'fora' } } : { data: (tabelas[t] || []).filter(r => filtros.every(([c, v]) => String(r[c]) === String(v))).slice(0, n), error: null }),
+      insert: async l => { if (tabelas.naoGrava) return { error: { message: 'não grava' } }; gravou.push({ t, l }); (tabelas[t] = tabelas[t] || []).push(...l); return { error: null }; },
       maybeSingle: async () => (tabelas.fora === t ? { data: null, error: { message: 'fora' } } : { data: (tabelas[t] || []).find(r => filtros.every(([c, v]) => String(r[c]) === String(v))) || null, error: null }),
       upsert: async (l, o) => {
         if (tabelas.naoGrava) return { error: { message: 'não grava' } };
@@ -102,6 +104,28 @@ console.log('O quadro com outra empresa:');
   linhas.splice(i, 1, '123.456.789-09  FULANO DE TESTE  SÓCIO-ADMINISTRADOR  REGULAR  40,00%', '11.222.333/0001-81  HOLDING DE TESTE PARTICIPACOES LTDA  SÓCIO  ATIVA  60,00%');
   const q = await quadroSemPessoa(lerQuadro(linhas), 's');
   chk('a empresa que é sócia vai com o CNPJ, o nome e a participação; a pessoa, só com a chave', JSON.stringify(q.empresas) === '[{"documento":"11222333000181","nome":"HOLDING DE TESTE PARTICIPACOES LTDA","p":60}]' && q.pessoas.length === 1 && q.pessoas[0].p === 40 && !/FULANO|12345678909/.test(JSON.stringify(q)), q);
+}
+
+console.log('Os sócios do relatório na ficha da empresa:');
+{
+  const s = montar(), prever = await ir(s, { cliente_id: A, socios: 'prever' });
+  chk('prever: a conta do que entraria, sem nome nem CPF, e nada é gravado', prever.st === 200 && prever.j.socios === 1 && prever.j.entraram === 0 && prever.j.ja_tem === false && prever.j.soma === 100 && prever.j.qualificacoes.join() === 'Sócio-Administrador'
+    && !s.gravou.length && !/FULANO|12345678909/.test(JSON.stringify(prever.j)), prever.j);
+  const g = await ir(s, { cliente_id: A, socios: 'gravar' }), l = s.gravou[0] && s.gravou[0].l[0];
+  chk('gravar: entra o nome, o CPF só com os dígitos, a participação, a qualificação e quem administra', g.j.entraram === 1 && s.gravou.length === 1 && s.gravou[0].t === 'socios' && l.cliente_id === A && l.cpf === '12345678909' && /^FULANO/.test(l.nome)
+    && l.participacao_percentual === 100 && l.qualificacao === 'Sócio-Administrador' && l.eh_administrador === true && Object.keys(l).length === 6, s.gravou);
+  chk('a resposta não diz quem', !/FULANO|12345678909/.test(JSON.stringify(g.j)), g.j);
+  const de = await ir(s, { cliente_id: A, socios: 'gravar' });
+  chk('a empresa que já tem sócio na ficha não é tocada', de.j.entraram === 0 && de.j.ja_tem === true && s.gravou.length === 1, de.j);
+  chk('a leitura dos débitos segue como estava: nada foi pra receita_debitos', s.gravou.every(x => x.t !== 'receita_debitos'));
+  const semPdf = montar(base(), drive({})), f = await ir(semPdf, { cliente_id: A, socios: 'gravar' });
+  chk('o PDF que não abre só responde, sem marcar erro na leitura dos débitos', f.j.lido === false && f.j.erro === NAO_ABRE && !semPdf.gravou.length, f.j);
+  chk('o banco fora na conferência, ou que não grava: 503', (await ir(montar({ ...base(), fora: 'socios' }), { cliente_id: A, socios: 'gravar' })).st === 503 && (await ir(montar({ ...base(), naoGrava: true }), { cliente_id: A, socios: 'gravar' })).st === 503);
+  const lista = sociosParaFicha({ socios: [{ documento: '123.456.789-09', nome: 'FULANO DE TESTE', qualificacao: 'SÓCIO', participacao: 40 }, { documento: '11.222.333/0001-81', nome: 'HOLDING DE TESTE LTDA', qualificacao: 'SÓCIO PESSOA JURÍDICA', participacao: 60 },
+    { documento: '123.456.789-09', nome: 'FULANO DE TESTE', qualificacao: 'ADMINISTRADOR', participacao: null }, { documento: '123', nome: 'CORTADO', qualificacao: 'SÓCIO', participacao: 1 }, { documento: '98765432100', nome: '', qualificacao: 'SÓCIO', participacao: 1 }] });
+  chk('a empresa sócia entra com o CNPJ; o repetido, o cortado e o sem nome ficam de fora', JSON.stringify(lista) === JSON.stringify([
+    { nome: 'FULANO DE TESTE', cpf: '12345678909', participacao_percentual: 40, qualificacao: 'Sócio', eh_administrador: false },
+    { nome: 'HOLDING DE TESTE LTDA', cpf: '11222333000181', participacao_percentual: 60, qualificacao: 'Sócio pessoa jurídica', eh_administrador: false }]), lista);
 }
 
 console.log('O que dá errado:');
