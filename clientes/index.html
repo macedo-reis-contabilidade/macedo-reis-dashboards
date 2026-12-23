@@ -64,6 +64,12 @@
     .rcv-soc-msg { margin:12px 0 0; font-size:13px; line-height:1.55; }
     .rcv-soc-msg.erro { color:var(--err); }
     #rcvIncluir[hidden] { display:none; }
+    /* a empresa que é sócia de outra (23/12/2026, assets/js/socio-empresa.js) */
+    .rcv-emp { margin-top:16px; padding:12px 14px; border:1px solid color-mix(in srgb, var(--warn) 45%, transparent); border-radius:10px; background:color-mix(in srgb, var(--warn) 9%, transparent); }
+    .rcv-emp ul { margin:8px 0 0; padding:0; list-style:none; display:grid; gap:6px; }
+    .rcv-emp li { font-size:13px; line-height:1.5; color:var(--text-2); overflow-wrap:anywhere; }
+    .rcv-emp li a { font-weight:600; color:var(--text); }
+    .rcv-emp p a { color:var(--accent); }
     .chk-pasta { display:flex; align-items:center; gap:7px; font-size:13.5px; color:var(--text-muted); cursor:pointer; white-space:nowrap; user-select:none; }
     .chk-pasta input { accent-color:var(--brand-primary); }
     .lnk-pasta { margin-right:10px; text-decoration:none; font-size:15px; }
@@ -239,6 +245,7 @@
           <div class="rcv-atual" id="rcvAtual"></div>
         </div>
         <div class="rcv-log" id="rcvLog"></div>
+        <div id="rcvEmpresas" hidden></div>
         <div class="rcv-socios" id="rcvSocios" hidden></div>
       </div>
       <div class="imp-foot">
@@ -255,6 +262,7 @@
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from '../assets/js/leitura-falha.js';   // a leitura que falha (a regra 2f)
     import { erroEmPortugues, erroDaFuncao } from '../assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026)
     import { ITENS as ITENS_DO_CADASTRO, faltasNoCadastro, textoDasFaltas, contarFaltas, textoDasContas, precisaDeSocios, sociosDoQsa } from '../assets/js/cadastro-faltas.js';   // o cadastro incompleto (20/12/2026)
+    import { empresasSocias, impedeOSimples, oQueMuda, MANUAL_EBEF } from '../assets/js/socio-empresa.js';   // a empresa que é sócia de outra (23/12/2026)
     import { htmlDoVazio } from '../assets/js/vazio.js';   // a lista vazia que diz por quê (20/12/2026)
 
     const tbody = document.getElementById('tbody');
@@ -780,7 +788,8 @@
       atualizaPainel(n, total);
       // sem saber quem já tem sócio, o lote segue sem eles (a leitura que falha não vira "ninguém tem", a regra 2f)
       const jaTem = eSoc ? null : new Set((comSocio || []).map(s => s.cliente_id));
-      const semQuadro = [];
+      const semQuadro = [], comEmpresa = [];
+      pintarEmpresas(comEmpresa);
       if (eSoc) logLinha('<span class="rcv-warn">Não consegui ler os sócios do cadastro: os da Receita ficam pra quando você rodar de novo.</span>');
       if (!total) { logLinha('<span class="rcv-skip">Nenhuma empresa PJ na carteira de hoje.</span>'); encerra(btn, n); return; }
 
@@ -801,6 +810,9 @@
             } else {
               const res = regra.preenchimentoPelaReceita(atual, r.dados);
               const extras = [];
+              // a empresa que é sócia de outra, em toda a carteira (também em quem já tem os sócios no cadastro)
+              const socias = empresasSocias(sociosDoQsa(r.dados.qsa));
+              if (socias.length) comEmpresa.push({ id: c.id, nome: c.nome_principal, regime: atual.regime_tributario, socias });
               if (res.endereco === 'diferente') extras.push(`o endereço da Receita não entrou: ${esc(res.motivo)}`);
               res.avisos.forEach(a => extras.push(esc(a)));
               if (extras.length) n.avisos++;
@@ -828,9 +840,25 @@
       if (semQuadro.length) logLinha(`<span class="rcv-skip">Sem ninguém no quadro de sócios da Receita: ${esc(semQuadro.join(', '))}</span>`);
       encerra(btn, n);
       loadClientes();
+      pintarEmpresas(comEmpresa);
       pintarSocios();
       if (soc.empresas.length) document.getElementById('rcvSocT').focus();
+      else if (comEmpresa.length) document.getElementById('rcvEmpT').focus();
     });
+
+    // quem tem outra empresa no quadro de sócios (23/12/2026): entrega o e-BEF todo ano até 31/12 e, no Simples, a empresa
+    // sócia impede a opção. A consulta do lote já traz o quadro de todas; aqui só se mostra, nada é gravado
+    function pintarEmpresas(lista) {
+      const el = document.getElementById('rcvEmpresas');
+      el.hidden = !lista.length;
+      if (!lista.length) { el.innerHTML = ''; return; }
+      const docDe = s => esc(s.nome) + (s.cnpj ? ' (' + esc(formatDocumento(s.cnpj)) + ')' : '');
+      const noSimples = lista.some(e => impedeOSimples(e.regime));
+      el.innerHTML = `<div class="rcv-emp" role="group" aria-labelledby="rcvEmpT">
+        <h4 class="rcv-soc-t" id="rcvEmpT" tabindex="-1">${lista.length === 1 ? '1 empresa tem' : lista.length + ' empresas têm'} outra empresa como sócia</h4>
+        <p class="rcv-nota">${esc(oQueMuda(noSimples ? 'Simples Nacional' : '').join(' '))} <a href="${MANUAL_EBEF}" target="_blank" rel="noopener noreferrer">O manual da Receita</a></p>
+        <ul>${lista.map(e => `<li><a href="editar.html?id=${encodeURIComponent(e.id)}" target="_blank" rel="noopener">${esc(e.nome)}</a>: ${e.socias.length === 1 ? 'sócia' : 'sócias'} ${e.socias.map(docDe).join(' e ')}${impedeOSimples(e.regime) ? ' · <b class="rcv-warn">no Simples: confira</b>' : ''}</li>`).join('')}</ul></div>`;
+    }
 
     // os sócios da Receita (22/12/2026): em 20/12, das 74 sociedades da carteira, 61 estavam sem sócio no cadastro, e o
     // caminho era abrir uma ficha por vez. A mesma consulta do lote já traz o quadro de cada empresa; nada entra sem a
@@ -873,7 +901,7 @@
       if (eLer) { parou('Não consegui conferir o cadastro: ' + erroEmPortugues(eLer) + '. Nada foi incluído, e os marcados continuam aqui: tente de novo.'); return; }
       const jaTem = new Set((agora || []).map(s => s.cliente_id));
       const entram = vao.filter(e => !jaTem.has(e.id)), ficaram = vao.filter(e => jaTem.has(e.id)).map(e => e.nome);
-      const linhas = entram.flatMap(e => marcadosDe(e).map(s => ({ cliente_id: e.id, nome: s.nome, qualificacao: s.qualificacao, eh_administrador: s.eh_administrador })));
+      const linhas = entram.flatMap(e => marcadosDe(e).map(s => ({ cliente_id: e.id, nome: s.nome, ...(s.cpf ? { cpf: s.cpf } : {}), qualificacao: s.qualificacao, eh_administrador: s.eh_administrador })));
       if (linhas.length) {
         const { error } = await semRejeitar(supabase.from('socios').insert(linhas));
         if (error) { parou('Não consegui incluir: ' + erroEmPortugues(error) + '. Nada foi incluído, e os marcados continuam aqui: tente de novo.'); return; }

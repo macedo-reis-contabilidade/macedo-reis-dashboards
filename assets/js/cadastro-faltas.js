@@ -15,8 +15,10 @@
 //    entidade sindical têm dirigentes, não sócios.
 //  • sociosDoQsa(qsa) e lerQsaDaReceita(cnpj, buscar): o quadro de sócios e administradores da Receita (a BrasilAPI, a
 //    mesma consulta do "Consultar CNPJ na Receita" do Registrar processo) como linhas da tabela socios: o nome, a
-//    qualificação e quem administra. O CPF a Receita mascara, e a participação ela não diz.
+//    qualificação e quem administra. O CPF a Receita mascara, e a participação ela não diz. O CNPJ do sócio que é empresa
+//    vem inteiro, e vai no cpf (23/12/2026: ver socio-empresa.js).
 // ============================================================
+import { ehCnpj, normalizarDocumento } from './utils.js';
 
 const semAcento = s => String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const vazio = v => v == null || String(v).trim() === '';
@@ -97,13 +99,16 @@ export function textoDasContas(contas) {
 }
 
 /** O quadro de sócios e administradores da Receita (a lista qsa da BrasilAPI) como linhas da tabela socios, sem repetir
- *  o nome: o nome, a qualificação e quem administra (a mesma regra do "Consultar CNPJ na Receita" da ficha). */
+ *  o nome: o nome, a qualificação e quem administra (a mesma regra do "Consultar CNPJ na Receita" da ficha); do sócio que
+ *  é empresa, também o CNPJ (cpf), que a Receita não mascara. */
 export function sociosDoQsa(qsa) {
   const vistos = new Set();
   return (Array.isArray(qsa) ? qsa : []).map(q => {
     const nome = String((q && q.nome_socio) || '').replace(/\s+/g, ' ').trim();
     const qualificacao = String((q && q.qualificacao_socio) || '').trim() || null;
-    return { nome, qualificacao, eh_administrador: /administrador|titular|empres[áa]rio/i.test(qualificacao || '') };
+    const doc = String((q && q.cnpj_cpf_do_socio) || '');
+    return { nome, qualificacao, eh_administrador: /administrador|titular|empres[áa]rio/i.test(qualificacao || ''),
+      ...(!doc.includes('*') && ehCnpj(doc) ? { cpf: normalizarDocumento(doc) } : {}) };
   }).filter(s => {
     const k = semAcento(s.nome).toUpperCase();
     if (!s.nome || vistos.has(k)) return false;

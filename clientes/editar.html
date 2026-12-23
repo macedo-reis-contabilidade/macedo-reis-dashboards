@@ -145,6 +145,9 @@
     .sr-ok:focus { outline:2px solid var(--ok); outline-offset:2px; }
     .sr-kit { display:flex; align-items:center; gap:8px 12px; flex-wrap:wrap; margin:0 0 10px; padding:9px 12px; border-radius:var(--radius); background:color-mix(in srgb, var(--accent) 10%, transparent); border:1px solid color-mix(in srgb, var(--accent) 35%, transparent); color:var(--text); font-size:13px; line-height:1.45; }
     .sr-kit[hidden] { display:none; }
+    /* a empresa que é sócia desta (23/12/2026, assets/js/socio-empresa.js) */
+    .soc-emp { margin:0 0 10px; padding:9px 12px; border-radius:var(--radius); background:color-mix(in srgb, var(--warn) 10%, transparent); border:1px solid color-mix(in srgb, var(--warn) 45%, transparent); color:var(--text); font-size:13px; line-height:1.5; overflow-wrap:anywhere; }
+    .soc-emp a { color:var(--accent); }
     #sectionSocios, #sectionReceita { scroll-margin-top:84px; }   /* o título fica abaixo da barra do alto quando a tela vai até a seção */
   </style>
 </head>
@@ -634,7 +637,7 @@
       </div>
       <div class="form-grid">
         <div class="fg-col-12"><div class="form-group"><label for="socio_nome">Nome completo<span class="required-mark">*</span></label><input type="text" id="socio_nome" class="input"></div></div>
-        <div class="fg-col-7"><div class="form-group"><label for="socio_cpf">CPF</label><input type="text" id="socio_cpf" class="input"></div></div>
+        <div class="fg-col-7"><div class="form-group"><label for="socio_cpf">CPF ou CNPJ</label><input type="text" id="socio_cpf" class="input"></div></div>
         <div class="fg-col-5"><div class="form-group"><label for="socio_participacao">Participação (%)</label><input type="number" id="socio_participacao" class="input" step="0.01" min="0" max="100"></div></div>
         <div class="fg-col-7"><div class="form-group"><label for="socio_qualificacao">Qualificação</label><input type="text" id="socio_qualificacao" class="input" placeholder="Ex: Sócio-Administrador"></div></div>
         <div class="fg-col-5"><div class="form-group" style="display: flex; align-items: flex-end; height: 100%;"><label class="checkbox-card" style="width: 100%;"><input type="checkbox" id="socio_admin"><span class="check-indicator"></span><span>É administrador</span></label></div></div>
@@ -888,6 +891,7 @@
     import { carregarDominio, htmlDoDominio } from '../assets/js/dominio-ficha.js';
     import { lerRelance, chipsDoRelance, htmlDoRelance, contarTarefas } from '../assets/js/ficha-relance.js';   // a empresa num relance (20/12/2026)
     import { telasDaEmpresa, RAIZ as RAIZ_DO_SITE } from '../assets/js/atalhos-tarefa.js';   // o "Abrir em" (21/12/2026)
+    import { cnpjDoSocio, empresasSocias, sociosQueAssinam, oQueMuda, mascaraDoDocumento, documentoParaGravar, problemaDoDocumento, MANUAL_EBEF } from '../assets/js/socio-empresa.js';   // o sócio que é empresa (23/12/2026)
     import { precisaDeSocios, lerQsaDaReceita, textoDoErroDaReceita } from '../assets/js/cadastro-faltas.js';   // os sócios da Receita (20/12/2026)
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from '../assets/js/leitura-falha.js';   // a leitura que falha (20/12/2026, a regra 2f)
     import { erroEmPortugues, erroDaFuncao } from '../assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026)
@@ -1218,7 +1222,7 @@
     async function abrirKit() {
       if (!cliente) return;
       const gen = ++kitGen;
-      let quem = socios.slice();
+      let quem = sociosQueAssinam(socios).slice();   // a empresa sócia não assina (23/12/2026)
       if (!quem.length && cliente.tipo_pessoa === 'PJ' && !precisaDeSocios(cliente)) {
         let D = null;
         try { D = await import('../assets/js/distrato.js'); } catch (e) { D = null; }   // as regras do titular são as do distrato
@@ -1446,7 +1450,7 @@
     function opcoesAssinantes() {
       if (ds.pf) return [{ v: 'cliente', nome: cliente.nome_principal || '', cpf: formatCPF(ds.doc), papel: 'titular', rot: cliente.nome_principal || '' }];
       const lista = [];
-      const socs = [...socios].sort((a, b) => (b.eh_administrador ? 1 : 0) - (a.eh_administrador ? 1 : 0));
+      const socs = [...sociosQueAssinam(socios)].sort((a, b) => (b.eh_administrador ? 1 : 0) - (a.eh_administrador ? 1 : 0));   // a empresa sócia não assina
       socs.forEach(s => lista.push({ v: 's:' + s.id, nome: s.nome || '', cpf: s.cpf ? formatCPF(String(s.cpf)) : '',
         papel: ds.ei ? 'titular' : (s.eh_administrador ? 'administrador' : 'socio'), rot: (s.nome || '') + (s.eh_administrador ? ' (administrador)' : '') }));
       if (!socs.length && ds.ei) {
@@ -1745,7 +1749,7 @@
 
     bindMask(document.getElementById('telefone_principal'), maskTelefone);
     bindMask(document.getElementById('cep'), maskCEP);
-    bindMask(document.getElementById('socio_cpf'), maskCPF);
+    bindMask(document.getElementById('socio_cpf'), mascaraDoDocumento);   // o sócio pode ser empresa: até 23/12/2026, o CNPJ era cortado em 11 números
     bindMask(document.getElementById('socio_telefone'), maskTelefone);
     bindMask(document.getElementById('contato_telefone'), maskTelefone);
 
@@ -2019,12 +2023,12 @@
       pintarEsperaDoKit();   // e o kit que esperava alguém pra assinar
       const wrap = document.getElementById('sociosList');
       if (socios.length === 0) { wrap.innerHTML = htmlDosSociosDaReceita(); return; }
-      wrap.innerHTML = socios.map(s => `
+      wrap.innerHTML = htmlDaEmpresaSocia() + socios.map(s => `
         <div class="list-item">
           <div class="list-item-info">
             <div class="list-item-name">${escH(s.nome)}${s.eh_administrador ? '<span class="list-item-meta-tag">Administrador</span>' : ''}</div>
             <div class="list-item-meta">
-              ${s.cpf ? `<span>CPF: ${formatCPF(s.cpf)}</span>` : ''}
+              ${s.cpf ? `<span>${cnpjDoSocio(s) ? 'CNPJ: ' + formatCNPJ(cnpjDoSocio(s)) : 'CPF: ' + escH(formatCPF(s.cpf))}</span>` : ''}
               ${s.participacao_percentual ? `<span>${s.participacao_percentual}%</span>` : ''}
               ${s.qualificacao ? `<span>${escH(s.qualificacao)}</span>` : ''}
               ${s.telefone ? `<span>${formatTelefone(s.telefone)}</span>` : ''}
@@ -2039,6 +2043,13 @@
       `).join('');
       wrap.querySelectorAll('[data-edit-socio]').forEach(b => b.addEventListener('click', () => openSocioDialog(b.dataset.editSocio)));
       wrap.querySelectorAll('[data-remove-socio]').forEach(b => b.addEventListener('click', () => removeSocio(b.dataset.removeSocio)));
+    }
+
+    // a empresa no quadro de sócios (23/12/2026): o e-BEF de todo ano e, no Simples, o impedimento
+    function htmlDaEmpresaSocia() {
+      const l = empresasSocias(socios);
+      if (!l.length || !cliente || cliente.tipo_pessoa !== 'PJ') return '';
+      return `<p class="soc-emp" id="socEmpresa"><b>${l.length === 1 ? 'Tem uma empresa como sócia' : 'Tem ' + l.length + ' empresas como sócias'}: ${escH(l.map(s => s.nome).join(' e '))}.</b> ${escH(oQueMuda(cliente.regime_tributario).join(' '))} <a href="${MANUAL_EBEF}" target="_blank" rel="noopener noreferrer">O manual da Receita</a></p>`;
     }
 
     function renderContatos() {
@@ -2128,7 +2139,7 @@
         if (!marcados.length) return;
         sr.estado = 'gravando'; sr.msg = '';
         renderSocios();
-        const linhas = marcados.map(s => ({ cliente_id: clienteId, nome: s.nome, qualificacao: s.qualificacao, eh_administrador: s.eh_administrador }));
+        const linhas = marcados.map(s => ({ cliente_id: clienteId, nome: s.nome, ...(s.cpf ? { cpf: s.cpf } : {}), qualificacao: s.qualificacao, eh_administrador: s.eh_administrador }));
         const { data, error } = await semRejeitar(supabase.from('socios').insert(linhas).select());
         if (error) {
           sr.estado = 'lista';
@@ -2154,7 +2165,7 @@
       if (id) {
         const s = socios.find(x => x.id === id);
         document.getElementById('socio_nome').value = s.nome || '';
-        document.getElementById('socio_cpf').value = s.cpf ? maskCPF(s.cpf) : '';
+        document.getElementById('socio_cpf').value = s.cpf ? mascaraDoDocumento(s.cpf) : '';
         document.getElementById('socio_participacao').value = s.participacao_percentual || '';
         document.getElementById('socio_qualificacao').value = s.qualificacao || '';
         document.getElementById('socio_admin').checked = !!s.eh_administrador;
@@ -2187,9 +2198,11 @@
     async function salvarSocio() {
       const nome = document.getElementById('socio_nome').value.trim();
       if (!nome) { alert('Informe o nome do sócio.'); return; }
+      const semDoc = problemaDoDocumento(document.getElementById('socio_cpf').value);
+      if (semDoc) { alert(semDoc); document.getElementById('socio_cpf').focus(); return; }
       const payload = {
         cliente_id: clienteId, nome,
-        cpf: onlyDigits(document.getElementById('socio_cpf').value) || null,
+        cpf: documentoParaGravar(document.getElementById('socio_cpf').value),
         participacao_percentual: document.getElementById('socio_participacao').value || null,
         qualificacao: document.getElementById('socio_qualificacao').value.trim() || null,
         eh_administrador: document.getElementById('socio_admin').checked,
