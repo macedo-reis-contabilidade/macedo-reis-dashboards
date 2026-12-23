@@ -62,13 +62,13 @@ function montar() {
             <option value="anual">Todo ano</option>
           </select></label>
           <label class="fa-field" id="ntWrapSemana" style="display:none;"><span>Dia da semana</span><select id="ntSemana" class="select">
-            <option value="1">Segunda</option><option value="2">Terça</option><option value="3">Quarta</option><option value="4">Quinta</option><option value="5">Sexta</option><option value="6">Sábado</option><option value="0">Domingo</option>
+            <option value="1">Segunda</option><option value="2">Terça</option><option value="3">Quarta</option><option value="4">Quinta</option><option value="5">Sexta</option><option value="6">Sábado</option><option value="7">Domingo</option>
           </select></label>
           <label class="fa-field" id="ntWrapMes" style="display:none;"><span>Dia do mês</span><input type="number" id="ntDiaMes" class="input" min="1" max="31" value="1"></label>
           <label class="fa-field" id="ntWrapAnual" style="display:none;"><span>Data (MM-DD)</span><input type="text" id="ntAnual" class="input" placeholder="ex.: 01-15"></label>
         </div>
         <label style="display:flex; align-items:center; gap:8px; font-size:13px; color:var(--text); cursor:pointer; margin:-4px 0 0;"><input type="checkbox" id="ntFat"> 💰 Faturável (serviço avulso) <i style="font-style:normal; font-size:12px; color:var(--text-dim);">— ao concluir, o Samuel recebe a tarefa "Faturar:" na Agenda</i></label>
-        <label id="ntWrapUtil" style="display:none; align-items:center; gap:8px; font-size:12.5px; color:var(--text-2); margin:-4px 0 12px; cursor:pointer;"><input type="checkbox" id="ntUtil" checked> Se cair no fim de semana, vale o próximo dia útil</label>
+        <label id="ntWrapUtil" style="display:none; align-items:center; gap:8px; font-size:12.5px; color:var(--text-2); margin:-4px 0 12px; cursor:pointer;"><input type="checkbox" id="ntUtil" checked> <span id="ntUtilTx"></span></label>
         <div id="ntRepDica" class="nt-dica" style="display:none;"></div>
         <label class="fa-field"><span>Descrição (opcional)</span><textarea id="ntDesc" class="input" rows="3"></textarea></label>
       </div>
@@ -123,6 +123,9 @@ function atualizarRep() {
   $('ntWrapUtil').style.display = (rep === 'mensal' || rep === 'anual') ? 'flex' : 'none';
   $('ntPrazo').closest('label').style.display = rep === 'nao' ? '' : 'none';
   const n = clis.length;
+  // a rotina olha também o feriado e, sem marcar, vem no dia útil antes (rotinas-dia.js); a recorrente com cliente nasce no
+  // banco, que só olha o fim de semana
+  $('ntUtilTx').textContent = n ? 'Se cair no fim de semana, vale o próximo dia útil' : 'Caindo em fim de semana ou feriado, vem no próximo dia útil (sem marcar, no dia útil antes)';
   const dica = $('ntRepDica');
   let txt = '', btn = 'Criar tarefa';
   if (rep === 'nao') { btn = n > 1 ? `Criar ${n} tarefas` : 'Criar tarefa'; }

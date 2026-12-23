@@ -17,6 +17,15 @@ Confere:
      diárias, a segunda seguinte com a semanal pelo nome; a aberta de um dia que passou em vermelho; o "+N mais"
      contando o resto; o clique na tarefa abre a janela;
   4. no celular (390 px), o Mês não rola de lado;
+  5. as de mesmo título num item só (23/12/2026: num dia cheio eram dezenas de itens, quase todos com o mesmo nome): quantas
+     faltam e quantas já foram feitas, e no canto do dia, quantas tem abertas; a tarefa com a empresa embaixo; o grupo do
+     dia que passou, atrasado; as feitas, uma linha cada, as 5 primeiras e o "+N feitas"; o clique (e o Enter) no grupo abre
+     o dia com ele aberto, e no grupo das feitas, com elas à vista; o grupo arrastado pra outra coluna abre a janela de
+     mudar o prazo de várias, já no dia; no Mês, o grupo com o número e as feitas numa linha;
+  6. o feriado pelo nome (na Semana, no Mês, nos dias da semana e na frase do dia), a semana que vira o ano com os dois
+     anos, o fim de semana vazio mais estreito e o "1 vence hoje" no singular;
+  7. a rotina que ficou pra trás segue na lista de hoje, com o dia dela, até alguém marcar; a que caiu em feriado ou no fim
+     de semana muda pro dia útil; adiar abre no próximo dia útil e avisa quando a data não tem expediente;
 e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -58,14 +67,42 @@ ROTINAS = [
     {'id': 'rg3', 'titulo': 'Diária adiada (teste)', 'setor': 'gestao', 'responsavel': 'Samuel', 'ativo': True,
      'periodicidade': 'diaria', 'ultima_execucao': None, 'adiada_para': '2026-12-24'},
 ]
-SEMEAR = """
+def semear(tarefas, rotinas, so=False):
+    return """
 (() => {
-  const EXTRA = %s, ROT = %s;
+  const EXTRA = %s, ROT = %s, SO = %s;
   let db;
   Object.defineProperty(window, '__mockDb', { configurable: true, get() { return db; }, set(v) { db = v;
-    v.tarefas = v.tarefas.concat(EXTRA.map(t => ({ ...t }))); v.rotinas = v.rotinas.concat(ROT.map(r => ({ ...r }))); } });
+    v.tarefas = (SO ? [] : v.tarefas).concat(EXTRA.map(t => ({ ...t }))); v.rotinas = (SO ? [] : v.rotinas).concat(ROT.map(r => ({ ...r }))); } });
 })();
-""" % (json.dumps(TAREFAS, ensure_ascii=False), json.dumps(ROTINAS, ensure_ascii=False))
+""" % (json.dumps(tarefas, ensure_ascii=False), json.dumps(rotinas, ensure_ascii=False), 'true' if so else 'false')
+SEMEAR = semear(TAREFAS, ROTINAS)
+
+# 5 a 7: só estas tarefas e estas rotinas
+def D(id, titulo, prazo, empresa=None, prio='media', feita=False):
+    x = {'cliente_id': 'cg' + str(len(empresa)), 'clientes': {'nome_principal': empresa, 'cidade': 'Três Coroas'}} if empresa else {}
+    if feita: x.update(status='concluida', concluida_em='2026-12-22T09:00:00-03:00', concluida_por='financeiro@macedoereis.com.br')
+    return T(id, titulo, 'fiscal', prazo, prio, **x)
+UM, DOIS, TRES, QUATRO = 'EMPRESA FICTÍCIA UM LTDA', 'EMPRESA FICTÍCIA DOIS LTDA', 'EMPRESA FICTÍCIA TRÊS E CIA LTDA', 'EMPRESA FICTÍCIA QUATRO E FILHOS LTDA'
+GUIA, COBRAR, EXTRATO = 'Enviar a guia do mês (teste)', 'Cobrar o documento (teste)', 'Conferir o extrato (teste)'
+EM_GRUPO = [
+    D('ga0', 'Urgente da quinta (teste)', '2026-12-24', prio='alta'),
+    D('ga1', GUIA, '2026-12-24', UM), D('ga2', GUIA, '2026-12-24', DOIS), D('ga3', GUIA, '2026-12-24', TRES), D('ga4', GUIA, '2026-12-24', QUATRO, feita=True),
+    D('gb1', COBRAR, '2026-12-21', UM), D('gb2', COBRAR, '2026-12-21', DOIS),
+    D('gc1', EXTRATO, '2026-12-22', UM, feita=True), D('gc2', EXTRATO, '2026-12-22', DOIS, feita=True),
+    *[D(f'gf{i}', f'Feita número {i} (teste)', '2026-12-22', feita=True) for i in range(1, 7)],
+    D('gh1', 'Só uma de hoje (teste)', '2026-12-22'),
+    D('gd1', 'Assinar o contrato (teste) — ' + UM, '2026-12-23', UM),
+]
+def R(id, titulo, **x):
+    return {'id': id, 'titulo': titulo, 'setor': 'financeiro', 'responsavel': 'Samuel', 'ativo': True, 'ultima_execucao': None, 'adiada_para': None, **x}
+DAS_ROTINAS = [
+    R('rv1', 'Boletos do mês (teste)', periodicidade='mensal', dia_mes=18, dia_util=False, ultima_execucao='2026-11-18'),
+    R('rv2', 'Do dia 25 (teste)', periodicidade='mensal', dia_mes=25, dia_util=False),
+    R('rv3', 'Do dia 26, no dia útil (teste)', periodicidade='mensal', dia_mes=26, dia_util=True),
+    R('rv4', 'Da sexta (teste)', periodicidade='semanal', dia_semana=5),
+    R('rv5', 'Conferir o caixa (teste)', periodicidade='diaria'),
+]
 
 falhas = 0
 def ok(cond, msg):
@@ -147,7 +184,8 @@ def main():
         ok(janela_aberta() == 'Assinar o contrato (teste)', '2. o clique na tarefa abre a janela dela')
         fechar_janela()
         ok(p.is_visible('#agConteudo .ag-semana'), '2. e não sai da Semana')
-        p.click(col('2026-12-23'), position={'x': 60, 'y': 130})
+        fundo = p.locator(col('2026-12-23')).bounding_box()
+        p.click(col('2026-12-23'), position={'x': 60, 'y': fundo['height'] - 8})   # embaixo dos itens dela
         p.wait_for_selector('#agConteudo .ag-dia-layout', timeout=6000)
         ok('23' in (p.text_content('#agNum') or ''), f'2. o clique no resto da coluna abre o dia ({p.text_content("#agNum")})')
         p.click('.ag-view-btn[data-view="semana"]')
@@ -190,6 +228,109 @@ def main():
         p.wait_for_timeout(300)
         larg = p.evaluate("() => [document.documentElement.scrollWidth, window.innerWidth]")
         ok(larg[0] <= larg[1], f'4. o Mês não rola de lado ({larg})')
+        p.close()
+
+        p = b.new_page(viewport={'width': 1440, 'height': 1000})
+        p.clock.set_fixed_time(TERCA)
+        p.add_init_script(TOUR)
+        p.add_init_script(semear(EM_GRUPO, DAS_ROTINAS, so=True))
+        p.on('pageerror', lambda e: erros.append(str(e)))
+        p.goto(base + 'agenda.html')
+        p.wait_for_selector('#agConteudo [data-taskid="gh1"]', timeout=10000)
+        def abrir_semana(espera='[data-grade-grupo]'):
+            p.click('.ag-view-btn[data-view="semana"]')
+            p.wait_for_selector(f'#agConteudo .ag-semana {espera}', timeout=6000)
+        GRUPO = '''([sel, titulo]) => {
+          const g = [...document.querySelectorAll(sel + ' [data-grade-grupo]')].find(e => e.title.startsWith(titulo));
+          return g ? { titulo: g.querySelector('.tt').textContent, quantas: g.querySelector('small')?.textContent || null, n: g.querySelector('.n')?.textContent || null,
+            title: g.title, rotulo: g.getAttribute('aria-label'), atrasada: g.classList.contains('atrasada'), feita: g.classList.contains('feita'), arrasta: g.getAttribute('draggable') } : null; }'''
+        total = lambda sel: p.evaluate("s => { const e = document.querySelector(s + ' .ag-gr-tot'); return e ? [e.textContent.trim(), e.classList.contains('atrasou')] : null; }", sel)
+
+        print('5. As de mesmo título num item só')
+        abrir_semana()
+        qui, quiCol = p.evaluate(GRUPO, [col('2026-12-24'), GUIA]), caixa(col('2026-12-24'))
+        ok(qui and qui['titulo'] == GUIA and qui['quantas'] == '3 empresas · 1 feita' and [i['id'] for i in quiCol['itens'] if i['id']] == ['ga0'],
+           f'5. a quinta: as 4 guias num item só, com quantas faltam e quantas já foram ({qui})')
+        ok(qui['rotulo'] == f'Abrir o dia neste grupo: {GUIA}, 3 abertas' and qui['arrasta'] == 'true' and not qui['atrasada'], f'5. o rótulo diz o que o clique faz, e ele se arrasta ({qui["rotulo"]!r})')
+        ok(total(col('2026-12-24')) == ['4abertas', False], f'5. no canto do dia, quantas tem abertas ({total(col("2026-12-24"))})')
+        seg = p.evaluate(GRUPO, [col('2026-12-21'), 'Cobrar'])
+        ok(seg and seg['atrasada'] and seg['quantas'] == '2 empresas' and total(col('2026-12-21')) == ['2atrasadas', True], f'5. o do dia que passou, atrasado ({seg}, {total(col("2026-12-21"))})')
+        qua = p.evaluate("""() => { const e = document.querySelector('[data-grade-tarefa="gd1"]'); return [e.querySelector('.tt').textContent, e.querySelector('small').textContent, e.title]; }""")
+        ok(qua == ['Assinar o contrato (teste)', UM, 'Assinar o contrato (teste) — ' + UM], f'5. a tarefa sozinha, com a empresa embaixo ({qua})')
+        feitas = p.evaluate("""s => [...document.querySelectorAll(s + ' .ag-wk-feitas > *')].map(e => e.textContent.trim())""", col('2026-12-22'))
+        ok(len(feitas) == 6 and any(x.startswith(EXTRATO) and x.endswith('2') for x in feitas[:5]) and feitas[5] in ('+2 feitas', '+3 feitas'),
+           f'5. as feitas de hoje, uma linha cada, e o resto contado ({feitas})')
+        ok(not p.query_selector(f'{col("2026-12-24")} .ag-wk-feitas'), '5. as do grupo que ainda tem aberta já vêm contadas nele')
+
+        NO_DIA = '''() => { const b = document.activeElement, l = b && b.closest('.ag-lote');
+          return { dia: document.querySelector('#agNum').textContent, titulo: l ? l.querySelector('.ag-card-titulo').textContent : null, aberto: b ? b.getAttribute('aria-expanded') : null,
+            itens: l ? [...l.querySelectorAll('.ag-lote-itens [data-taskid]')].filter(e => e.offsetParent).length : 0, feito: !!(l && l.closest('#agFeito')) }; }'''
+        p.click(f'{col("2026-12-24")} [data-grade-grupo]')
+        p.wait_for_function("() => document.activeElement && document.activeElement.closest('.ag-lote')", timeout=6000)
+        d = p.evaluate(NO_DIA)
+        ok(d == {'dia': '24', 'titulo': GUIA, 'aberto': 'true', 'itens': 3, 'feito': False}, f'5. o clique abre o dia, com o grupo aberto ({d})')
+        abrir_semana()
+        p.focus(f'{col("2026-12-22")} [data-grade-grupo]'); p.keyboard.press('Enter')
+        p.wait_for_function("() => document.activeElement && document.activeElement.closest('.ag-lote')", timeout=6000)
+        d = p.evaluate(NO_DIA)
+        ok(d == {'dia': '22', 'titulo': EXTRATO, 'aberto': 'true', 'itens': 2, 'feito': True}, f'5. o Enter no grupo das feitas abre o dia, com elas à vista ({d})')
+        abrir_semana()
+        r = p.evaluate('''([de, para]) => { const s = document.querySelector(de), a = document.querySelector(para), dt = new DataTransfer(), ev = (t, e) => e.dispatchEvent(new DragEvent(t, { bubbles: true, cancelable: true, dataTransfer: dt }));
+          ev('dragstart', s); const marcados = [...document.querySelectorAll('.ag-wk-col[data-pode]')].map(e => e.dataset.goto); ev('dragover', a); ev('drop', a); ev('dragend', s); return marcados; }''',
+          [f'{col("2026-12-24")} [data-grade-grupo]', col('2026-12-23')])
+        p.wait_for_selector('#lpOverlay.is-open #lpData', timeout=6000)
+        jan = [p.text_content('#lpTitulo'), p.input_value('#lpData'), p.locator('#lpLista input:checked').count()]
+        ok('2026-12-24' not in r and jan == ['Mudar o prazo de 3 tarefas', '2026-12-23', 3], f'5. arrastado pra quarta, a janela de mudar o prazo das 3, já no dia ({r}, {jan})')
+        p.click('#lpCancelar'); p.wait_for_function("() => !document.querySelector('#lpOverlay.is-open')", timeout=4000)
+        ok(p.evaluate("() => window.__mockDb.tarefas.filter(t => t.id.startsWith('ga')).every(t => t.prazo === '2026-12-24')"), '5. e nada muda sem confirmar')
+        p.click('.ag-view-btn[data-view="mes"]'); p.wait_for_selector('#agConteudo .ag-mes [data-grade-grupo]', timeout=6000)
+        mes = p.evaluate("""sels => sels.map(s => { const c = document.querySelector(s); return { tot: c.querySelector('.ag-gr-tot')?.textContent.trim() || null, feitas: c.querySelector('.ag-mo-feitas')?.textContent || null,
+          chips: [...c.querySelectorAll('.ag-mo-chip')].map(e => e.querySelector('.t').textContent + (e.querySelector('.n') ? ' ' + e.querySelector('.n').textContent : '')) }; })""", [cel('2026-12-24'), cel('2026-12-21'), cel('2026-12-22')])
+        ok(mes[0]['chips'][:2] == ['Urgente da quinta (teste)', GUIA + ' 3'] and mes[0]['tot'] == '4abertas' and mes[0]['feitas'] == '1 feita', f'5. no Mês, o grupo com quantas são ({mes[0]})')
+        ok(mes[1]['tot'] == '2atrasadas' and mes[2]['feitas'] == '8 feitas', f'5. e as feitas numa linha só ({mes[1]["tot"]}, {mes[2]["feitas"]})')
+
+        print('6. O feriado, os dois anos e o singular')
+        natal = p.evaluate("s => [document.querySelector(s + ' .ag-fer')?.textContent, document.querySelector(s).classList.contains('parado')]", cel('2026-12-25'))
+        abrir_semana()
+        natalS = p.evaluate("s => [document.querySelector(s + ' .ag-fer')?.textContent, document.querySelector(s).classList.contains('parado')]", col('2026-12-25'))
+        ok(natal == ['Natal', True] and natalS == ['Natal', True], f'6. o Natal pelo nome, no Mês e na Semana ({natal}, {natalS})')
+        lg = p.evaluate("() => ['2026-12-25', '2026-12-26', '2026-12-27'].map(d => Math.round(document.querySelector('.ag-wk-col[data-goto=\"' + d + '\"]').getBoundingClientRect().width))")
+        ok(lg[1] < lg[0] * .6 and lg[2] == lg[1], f'6. o fim de semana sem nada fica estreito ({lg})')
+        foco = p.locator('#agFoco [data-foco="hoje"]').inner_text().split()
+        ok(foco == ['1', 'vence', 'hoje'], f'6. uma só, no singular ({foco})')
+        p.click('#agNext')
+        p.wait_for_function("() => (document.querySelector('#agDow').textContent || '').startsWith('28')", timeout=6000)
+        ok([p.text_content('#agDow'), p.text_content('#agMesAno')] == ['28 de Dezembro a 3 de Janeiro', '2026 e 2027'], f'6. a semana que vira o ano ({p.text_content("#agDow")!r}, {p.text_content("#agMesAno")!r})')
+        seg28 = caixa(col('2026-12-28'))
+        p.click('#agHoje'); p.click('.ag-view-btn[data-view="dia"]'); p.wait_for_selector('#agSemana .ag-wk[data-sddia="2026-12-25"]', timeout=6000)
+        rot = p.get_attribute('#agSemana .ag-wk[data-sddia="2026-12-25"]', 'aria-label')
+        p.click('#agSemana .ag-wk[data-sddia="2026-12-25"]'); p.wait_for_function("() => document.querySelector('#agNum').textContent === '25'", timeout=6000)
+        frase = ' '.join((p.text_content('#agFrase') or '').split())
+        ok(rot == 'sexta-feira, 25 de dezembro, feriado (Natal)' and 'Feriado: Natal. Nada marcado neste dia.' in frase, f'6. nos dias da semana e na frase do dia ({rot!r}, {frase!r})')
+
+        print('7. As rotinas que não somem')
+        abrir_semana()
+        nomes = lambda c: [i['rotina'] for i in c['itens'] if i['rotina']]
+        ok(nomes(caixa(col('2026-12-24'))) == ['rv2', 'rv4'] and nomes(caixa(col('2026-12-25'))) == [] and nomes(seg28) == ['rv3'],
+           f'7. a do dia 25 e a da sexta vêm na quinta, e a do sábado no dia útil, na segunda ({nomes(caixa(col("2026-12-24")))}, {nomes(seg28)})')
+        hj = [i for i in caixa(col('2026-12-22'))['itens'] if i['rotina']]
+        ok([(i['rotina'], i['title'], i['texto']) for i in hj] == [('rv1', 'Rotina mensal, de 18/12: Boletos do mês (teste)', '↻ Boletos do mês (teste)desde 18/12')], f'7. a do dia 18, que ninguém marcou, está em hoje ({hj})')
+        p.click('.ag-view-btn[data-view="dia"]'); p.click('#agHoje'); p.wait_for_selector('.sd-rot [data-rotcard="rv1"]', timeout=6000)
+        nota = lambda: p.evaluate("() => { const e = document.querySelector('.sd-rot [data-rotcard=\"rv1\"]'); return [e.querySelector('small.parou')?.textContent || null, e.closest('.sd-rot').classList.contains('on')]; }")
+        ok(nota() == ['desde 18/12', False], f'7. com o dia dela embaixo do nome ({nota()})')
+        p.click('.sd-rot [data-rotcard="rv1"]'); p.wait_for_selector('#raData', state='visible', timeout=4000)
+        abre = p.input_value('#raData')
+        p.fill('#raData', '2026-12-25')
+        ok(abre == '2026-12-23' and p.text_content('#raQuando') == 'É feriado (Natal): a rotina aparece na segunda-feira, 28/12.', f'7. adiar abre no próximo dia útil e avisa do feriado ({abre}, {p.text_content("#raQuando")!r})')
+        p.keyboard.press('Escape'); p.wait_for_selector('#raOverlay', state='hidden', timeout=4000)
+        p.click('.sd-rot [data-rotid="rv1"]')
+        p.wait_for_function("() => window.__mockDb.rotinas.find(r => r.id === 'rv1').ultima_execucao === '2026-12-22'", timeout=6000)
+        p.wait_for_function("() => document.querySelector('.sd-rot [data-rotcard=\"rv1\"]').closest('.sd-rot').classList.contains('on')", timeout=6000)
+        ok(nota() == [None, True], f'7. marcada, sai o "desde" ({nota()})')
+        p.click('.sd-rot [data-rotid="rv1"]')
+        p.wait_for_function("() => window.__mockDb.rotinas.find(r => r.id === 'rv1').ultima_execucao === '2026-11-18'", timeout=6000)
+        p.wait_for_function("() => document.querySelector('.sd-rot [data-rotcard=\"rv1\"] small.parou')", timeout=6000)
+        ok(nota() == ['desde 18/12', False], f'7. desmarcada, volta como era ({nota()})')
 
         p.close(); b.close()
     srv.shutdown()

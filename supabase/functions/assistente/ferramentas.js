@@ -43,7 +43,8 @@
 // e a Reforma — testes em tests/assistente-funcao.test.mjs.
 // ============================================================
 
-import { rotinaDoDia, rotinaFeita, ymd } from '../../../assets/js/rotinas-dia.js';
+import { rotinaDoDia, rotinaDeHoje, rotinaFeita, rotinaParouEm, adiadaPraEste, ymd } from '../../../assets/js/rotinas-dia.js';
+import { feriado } from '../../../assets/js/rescisao-datas.js';
 import { EQUIPE, NOME_POR_EMAIL } from '../../../assets/js/equipe.js';
 import { ficaDeFora, mudancaDe, proximasNascemCom, PRIORIDADES, limparMensagem, ajusteDoVinculo, vencimentoDaCompetencia, COMPETENCIA_ISO,
   pessoaDaEquipe } from '../../../assets/js/tarefas-acoes.js';
@@ -1416,12 +1417,14 @@ export function criarFerramentas({ banco, contexto = {}, usuario = {}, hoje, ago
     for (let d = new Date(d0); d <= d1; d.setDate(d.getDate() + 1)) {
       const s = ymd(d);
       const doDia = periodo.filter(t => String(t.prazo).slice(0, 10) === s).sort((a, b) => (PRIO[a.prioridade] ?? 3) - (PRIO[b.prioridade] ?? 3) || String(a.hora || '99').localeCompare(String(b.hora || '99')));
-      const rots = rotinas.linhas.filter(r => daPessoa(r) && rotinaDoDia(r, d));
-      if (!doDia.length && !rots.length && de !== ate) continue;
-      linhas.push(DIAS[d.getDay()] + ', ' + dataBR(s) + (s === hoje ? ' (hoje)' : '') + ': ' + doDia.length + ' tarefa(s)' + (rots.length ? ', ' + rots.length + ' rotina(s)' : ''));
+      // hoje, também a rotina que passou do dia dela sem ninguém marcar (a lista de hoje da Agenda)
+      const rots = rotinas.linhas.filter(r => daPessoa(r) && (s === hoje ? rotinaDeHoje(r, d) : rotinaDoDia(r, d)));
+      const fer = feriado(s);
+      if (!doDia.length && !rots.length && !fer && de !== ate) continue;
+      linhas.push(DIAS[d.getDay()] + ', ' + dataBR(s) + (s === hoje ? ' (hoje)' : '') + (fer ? ' (feriado: ' + fer + ')' : '') + ': ' + doDia.length + ' tarefa(s)' + (rots.length ? ', ' + rots.length + ' rotina(s)' : ''));
       doDia.forEach(t => linhas.push(tarefaTxt(t)));
       rots.forEach(r => linhas.push('  - rotina: ' + valorCurto(r.titulo || r.descricao, 90) + ' · ' + (r.setor || '—') + (todos && r.responsavel ? ' · ' + r.responsavel : '') + ' · ' + (rotinaFeita(r, d) ? 'feita' : 'a fazer')
-        + (r.adiada_para === s ? ' (adiada pra este dia)' : '')));
+        + (adiadaPraEste(r, d) ? ' (adiada pra este dia)' : s === hoje && rotinaParouEm(r, d) ? ' (ficou de ' + dataBR(ymd(rotinaParouEm(r, d))) + ')' : '')));
     }
     // a saída tem tamanho: o aviso do corte vai em cima, onde não é cortado
     const avisos = [];

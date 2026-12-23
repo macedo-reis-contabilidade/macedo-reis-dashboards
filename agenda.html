@@ -63,6 +63,7 @@
     .ag-painel .ag-foco .fc-lbl { order:1; flex:1; text-align:left; }
     .ag-painel .ag-foco .fc-lbl::first-letter { text-transform:uppercase; }
     .ag-painel .ag-foco .fc-num { order:2; font-size:14px; }
+    .ag:not(.ag-painel) .fa-focus-card.um .fc-pl { display:none; }   /* o número na frente e um só: "1 atrasada" */
     .ag-painel .ag-toolbar { margin:26px 0 22px; }
     .ag-painel .sd { gap:14px; }
     .ag-painel .sd-bloco { padding:14px 0 0; border:0; border-top:1px solid var(--line); border-radius:0; background:transparent; }
@@ -133,7 +134,7 @@
     .ag-wk:not(.tem) .ag-wk-bar { visibility:hidden; }   /* sem nada aberto, sem a barrinha vazia */
     .ag-wk.sel { border-color:var(--brand-primary); background:color-mix(in srgb, var(--brand-primary) 15%, var(--surface)); }
     .ag-wk.sel .ag-wk-d { color:var(--brand-light); }
-    .ag-wk.hoje .ag-wk-d { color:var(--sol); }
+    .ag-wk.hoje .ag-wk-d, .ag-wk.feriado .ag-wk-d, .ag-wk.feriado.livre .ag-wk-c { color:var(--sol); }
     /* arrastar a tarefa pra outro dia (20/12/2026): enquanto se arrasta, os dias que recebem ficam com a borda tracejada, e o
        que está embaixo do ponteiro, cheio */
     .ag-tira.recebe .ag-wk[data-pode] { border-style:dashed; border-color:var(--brand-light); }
@@ -441,6 +442,8 @@
     .sd-rot:hover { background:var(--fill-2); }
     .sd-rot-t { flex:1; min-width:0; padding:6px 0; border:none; background:none; color:var(--text); font:inherit; font-size:14px; font-weight:600; text-align:left; cursor:pointer; overflow-wrap:anywhere; }
     .sd-rot-t small { display:block; font-size:11.5px; font-weight:600; color:var(--sol); }
+    .ag-pil-t small { margin-left:7px; font-size:11.5px; font-weight:600; color:var(--sol); }
+    .sd-rot-t small.parou, .ag-pil-t small.parou { color:var(--warn); }   /* passou do dia dela sem ninguém marcar */
     .sd-rot.on .sd-rot-t { color:var(--text-dim); text-decoration:line-through; }
     /* a tela da rotina (rotinas.link, 01/12/2026): o Abrir ao lado do nome */
     .sd-rot-ir, .ag-pil-ir { display:inline-flex; align-items:center; gap:3px; flex:none; padding:6px 10px; border-radius:999px; color:var(--accent); font-size:12.5px; font-weight:700; text-decoration:none; }
@@ -584,24 +587,54 @@
     @media (hover:none) { .ag-acoes { opacity:1; } }
     @media (prefers-reduced-motion:reduce) { .ag *, .ag-toast { transition:none !important; animation:none !important; } }
 
-    /* ---------- SEMANA ---------- */
+    /* ---------- SEMANA E MÊS (23/12/2026: as de mesmo título num item só, quantas cada dia tem e o feriado) ---------- */
     .ag-semana { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:8px; }
-    .ag-wk-col { background:var(--surface); border:1px solid var(--line); border-radius:14px; min-height:140px; padding:10px; cursor:pointer; transition:border-color .15s; min-width:0; }
-    .ag-wk-col:hover { border-color:var(--line-strong); }
-    .ag-wk-col.hoje { border-color:var(--brand-primary); background:color-mix(in srgb, var(--brand-primary) 10%, var(--surface)); }
-    .ag-wk-head { font-size:12px; color:var(--text-muted); margin-bottom:8px; font-weight:700; }
+    .ag-mes { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:6px; }
+    /* o fim de semana sem nada marcado fica estreito */
+    .ag-semana.fds-vazio, .ag-mes.fds-vazio { grid-template-columns:repeat(5,minmax(0,1fr)) repeat(2,minmax(0,.46fr)); }
+    .ag-wk-col, .ag-mo-cell { background:var(--surface); border:1px solid var(--line); cursor:pointer; transition:border-color .15s; min-width:0; }
+    .ag-wk-col { border-radius:14px; min-height:140px; padding:10px; }
+    .ag-mo-cell { border-radius:12px; min-height:96px; padding:7px; }
+    .ag-wk-col:hover, .ag-mo-cell:hover { border-color:var(--line-strong); }
+    .ag-wk-col.parado, .ag-mo-cell.parado { background:transparent; }   /* sem expediente: o fim de semana e o feriado */
+    .ag-wk-col.hoje, .ag-mo-cell.hoje { border-color:var(--brand-primary); background:color-mix(in srgb, var(--brand-primary) 10%, var(--surface)); }
+    /* o número do dia, um botão (o teclado chega nele) com a cara do texto de antes; do lado, quantas ele tem abertas */
+    .ag-wk-head { display:flex; align-items:flex-end; justify-content:space-between; gap:6px; font-size:12px; color:var(--text-muted); margin-bottom:8px; font-weight:700; }
     .ag-wk-head .dnum { display:block; font-family:var(--font-display); font-size:24px; font-weight:600; line-height:1.1; color:var(--text); }
-    .ag-wk-item { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--text); padding:5px 7px; border-radius:8px; background:var(--fill-1); margin-bottom:4px; border-left:2px solid var(--pc, var(--text-muted)); }
-    .ag-wk-item.feita { opacity:.5; text-decoration:line-through; }
-    .ag-wk-item .t { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .ag-mo-day { display:flex; align-items:baseline; justify-content:space-between; gap:6px; font-family:var(--font-display); font-size:15px; color:var(--text-2); font-weight:600; margin-bottom:4px; }
+    .ag-mo-cell.hoje .ag-mo-day { color:var(--text); }
+    .ag-grade-dia { display:block; background:none; border:0; padding:0; margin:0; font:inherit; color:inherit; text-align:inherit; cursor:pointer; border-radius:6px; }
+    .ag-gr-tot { display:inline-flex; align-items:center; gap:4px; min-width:0; font-family:var(--font-body); font-size:11.5px; font-weight:600; line-height:1.5; color:var(--text-muted); white-space:nowrap; }
+    .ag-gr-tot b { font-weight:700; color:var(--text-2); }
+    .ag-gr-tot svg { width:12px; height:12px; flex:none; }
+    .ag-gr-tot.zerado { color:var(--sol); }
+    .ag-gr-tot.atrasou, .ag-gr-tot.atrasou b { color:var(--err); }
+    .ag-mo-day .ag-gr-tot { font-size:10.5px; }
+    .ag-fer { margin:-3px 0 8px; font-size:11.5px; font-weight:700; line-height:1.35; color:var(--sol); overflow-wrap:break-word; }
+    .ag-mo-cell .ag-fer { margin:0 0 3px; font-size:10.5px; }
+    /* a tarefa e o grupo na Semana: o título em até duas linhas e, embaixo, a empresa ou quantas são */
+    .ag-wk-item { display:flex; align-items:flex-start; gap:7px; font-size:12.5px; line-height:1.35; color:var(--text); padding:6px 8px; border-radius:8px; background:var(--fill-1); margin-bottom:4px; border-left:2px solid var(--pc, var(--text-muted)); }
+    .ag-wk-item > .setor-dot { margin-top:.4em; }
+    .ag-wk-item .t { flex:1; min-width:0; }
+    .ag-wk-item .tt { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:break-word; }
+    .ag-wk-item .t small { display:block; margin-top:1px; font-size:11.5px; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .ag-wk-item .t small b { font-weight:700; color:var(--text-2); }
+    .ag-wk-item .t small.parou { color:var(--warn); }
+    .ag-wk-item.rotina { background:none; border-left-color:transparent; color:var(--text-2); }
     .ag-wk-item[draggable="true"] { cursor:grab; }
     .ag-wk-item.arrastando { opacity:.45; }
-    /* a tarefa abre no clique (20/12/2026): o realce no hover e no foco; a aberta de um dia que passou, em vermelho */
-    .ag-wk-item[role="button"]:hover { background:var(--fill-2); }
-    .ag-wk-item.atrasada .t { color:var(--err); }
+    /* abre no clique (20/12/2026): o realce no hover e no foco; a aberta de um dia que passou, em vermelho */
+    .ag-wk-item[role="button"]:hover, .ag-mo-chip[role="button"]:hover { background:var(--fill-2); }
+    .ag-wk-item.atrasada .t, .ag-mo-chip.atrasada { color:var(--err); }
     .ag-wk-item[role="button"]:focus-visible, .ag-mo-chip[role="button"]:focus-visible, .ag-grade-dia:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
-    /* o número do dia, um botão (o teclado chega nele) com a cara do texto de antes */
-    .ag-grade-dia { display:block; background:none; border:0; padding:0; margin:0; font:inherit; color:inherit; text-align:inherit; cursor:pointer; border-radius:6px; }
+    /* as feitas, uma linha cada */
+    .ag-wk-feitas { margin-top:8px; }
+    .ag-wk-item.feita { align-items:center; gap:6px; padding:2px 8px; margin-bottom:1px; background:none; border-left-color:transparent; font-size:11.5px; color:var(--text-muted); }
+    .ag-wk-item.feita > svg { flex:none; width:11px; height:11px; color:var(--ok); }
+    .ag-wk-item.feita .t { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .ag-wk-item.feita .tt { display:inline; }
+    .ag-wk-item.feita .n { flex:none; font-weight:700; color:var(--text-2); }
+    .ag-wk-mais { padding:2px 8px 2px 25px; font-size:11.5px; color:var(--text-dim); }
     /* as rotinas diárias de hoje, numa linha */
     .ag-wk-rot, .ag-mo-rot { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--text-dim); font-size:11.5px; font-weight:600; margin-top:6px; }
     .ag-mo-rot { font-size:10.5px; margin-top:3px; }
@@ -609,26 +642,37 @@
     .ag-semana.recebe .ag-wk-col[data-pode] { border-style:dashed; border-color:var(--brand-light); }
     .ag-semana.recebe .ag-wk-col.alvo { border-style:solid; border-color:var(--brand-primary); background:color-mix(in srgb, var(--brand-primary) 18%, var(--surface)); }
 
-    /* ---------- MÊS ---------- */
-    .ag-mes { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:6px; }
     .ag-mes-dow { text-align:center; font-size:11.5px; color:var(--text-muted); font-weight:700; padding-bottom:4px; }
-    .ag-mo-cell { background:var(--surface); border:1px solid var(--line); border-radius:12px; min-height:96px; padding:7px; cursor:pointer; transition:border-color .15s; min-width:0; }
-    .ag-mo-cell:hover { border-color:var(--line-strong); }
     .ag-mo-cell.fora { opacity:.4; }
-    .ag-mo-cell.hoje { border-color:var(--brand-primary); background:color-mix(in srgb, var(--brand-primary) 10%, var(--surface)); }
-    .ag-mo-day { font-family:var(--font-display); font-size:15px; color:var(--text-2); font-weight:600; margin-bottom:4px; }
-    .ag-mo-cell.hoje .ag-mo-day { color:var(--text); }
-    .ag-mo-chip { display:block; font-size:11px; line-height:1.5; color:var(--text); margin-bottom:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-    .ag-mo-chip[role="button"] { margin:0 -4px 3px; padding:0 4px; border-radius:5px; }
-    .ag-mo-chip[role="button"]:hover { background:var(--fill-2); }
-    .ag-mo-chip.atrasada { color:var(--err); }
-    .ag-mo-chip.feita { opacity:.5; text-decoration:line-through; }
-    .ag-mo-mais { font-size:10.5px; color:var(--text-muted); margin-top:2px; }
+    .ag-mo-chip { display:flex; align-items:center; gap:5px; margin:0 -4px 2px; padding:0 4px; border-radius:5px; font-size:11px; line-height:1.55; color:var(--text); }
+    .ag-mo-chip > .setor-dot { width:7px; height:7px; }
+    .ag-mo-chip .t { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .ag-mo-chip .n { flex:none; font-weight:700; color:var(--text-2); }
+    .ag-mo-chip.atrasada .n { color:inherit; }
+    .ag-mo-chip.feita { color:var(--text-dim); }
+    .ag-mo-mais, .ag-mo-feitas { font-size:10.5px; color:var(--text-muted); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .ag-mo-feitas { color:var(--text-dim); }
     @media (max-width:820px){
-      .ag-semana, .ag-mes { grid-template-columns:repeat(7,1fr); font-size:10px; }
-      .ag-wk-item .t, .ag-mo-chip { font-size:10px; }
+      .ag-semana, .ag-mes { gap:5px; }
+      .ag-wk-col { padding:8px 6px; }
+      .ag-wk-item { gap:5px; padding:5px 6px; font-size:11.5px; }
+      .ag-semana .ag-gr-pal { display:none; }
     }
-    @media (max-width:560px){ .ag-semana { grid-template-columns:1fr; } }
+    /* no celular, a Semana é uma lista de dias, e o Mês, um mapa: a cor do setor e quantas são */
+    @media (max-width:560px){
+      .ag-semana, .ag-semana.fds-vazio { grid-template-columns:minmax(0,1fr); gap:8px; }
+      .ag-wk-col { min-height:0; padding:10px; }
+      .ag-wk-head { margin-bottom:6px; }
+      .ag-wk-head .ag-grade-dia { display:flex; align-items:baseline; gap:8px; }
+      .ag-wk-item { font-size:13px; }
+      .ag-semana .ag-gr-pal { display:inline; }
+      .ag-mes, .ag-mes.fds-vazio { gap:3px; }
+      .ag-mo-cell { min-height:74px; padding:5px 4px; border-radius:9px; }
+      .ag-mo-day { font-size:14px; gap:2px; }
+      .ag-mes .ag-gr-pal, .ag-mo-chip .t, .ag-mo-mais, .ag-mo-feitas, .ag-mo-rot { display:none; }
+      .ag-mo-chip { display:inline-flex; gap:2px; margin:0 5px 2px 0; padding:0; font-size:10.5px; }
+      .ag-mo-cell .ag-fer { font-size:9px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+    }
 
     /* modal de detalhe da tarefa (igual ao setor) */
     .d-cli-res { background:var(--surface); border:1px solid var(--fill-3); border-radius:8px; margin-top:4px; max-height:170px; overflow:auto; }
@@ -714,8 +758,8 @@
         <nav class="ag-tira" id="agSemana" aria-label="Dias da semana"></nav>
         <!-- as listas de todas as datas (a mesma faixa dos setores): clica pra ver a lista, clica de novo pra voltar ao dia -->
         <div class="ag-foco" id="agFoco" role="group" aria-label="Listas de tarefas abertas">
-          <button type="button" class="fa-focus-card fc-danger" data-foco="atrasadas" aria-pressed="false"><span class="fc-num" id="fcAtras">0</span><span class="fc-lbl">atrasadas</span></button>
-          <button type="button" class="fa-focus-card" data-foco="hoje" aria-pressed="false"><span class="fc-num" id="fcHoje">0</span><span class="fc-lbl">vencem hoje</span></button>
+          <button type="button" class="fa-focus-card fc-danger" data-foco="atrasadas" aria-pressed="false"><span class="fc-num" id="fcAtras">0</span><span class="fc-lbl">atrasada<span class="fc-pl">s</span></span></button>
+          <button type="button" class="fa-focus-card" data-foco="hoje" aria-pressed="false"><span class="fc-num" id="fcHoje">0</span><span class="fc-lbl">vence<span class="fc-pl">m</span> hoje</span></button>
           <button type="button" class="fa-focus-card" data-foco="7dias" aria-pressed="false"><span class="fc-num" id="fc7">0</span><span class="fc-lbl">nos próximos 7 dias</span></button>
           <button type="button" class="fa-focus-card" data-foco="mes" aria-pressed="false"><span class="fc-num" id="fcMes">0</span><span class="fc-lbl">neste mês</span></button>
         </div>
@@ -871,6 +915,7 @@
       <div id="raAtual" style="font-size:12px; color:#C6A75A; margin-bottom:8px;"></div>
       <label style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Fazer em</label>
       <input type="date" id="raData" class="input" style="width:100%;">
+      <div id="raQuando" role="status" style="font-size:12px; color:var(--text-muted); min-height:16px; margin-top:6px;"></div>
       <div class="janela-pe" style="bottom:-18px; display:flex; gap:8px; justify-content:flex-end; margin:6px -20px -18px; padding:8px 20px 18px; border-radius:0 0 14px 14px;">
         <button class="btn btn-ghost btn-sm" id="raVoltar" style="margin-right:auto;">↩ Voltar ao normal</button>
         <button class="btn btn-ghost btn-sm" id="raCancelar">Cancelar</button>
@@ -883,7 +928,7 @@
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
     import { abrirNovaTarefa, FATURAVEL_SEM_EMPRESA } from './assets/js/nova-tarefa.js';
     import { formatDocumento, normalizarDocumento } from './assets/js/utils.js';
-    import { rotinaDoDia, rotinaFeita } from './assets/js/rotinas-dia.js';
+    import { rotinaDoDia, rotinaDeHoje, rotinaFeita, rotinaParouEm, adiadaPraEste, diaDoAdiamento, avisoDoAdiamento } from './assets/js/rotinas-dia.js';
     import { corDaPessoa, inicialDaPessoa } from './assets/js/cores-pessoas.js';   // cada pessoa com a sua cor (13/11/2026)
     import { comMaiusculas, saudacaoDaHora } from './assets/js/painel-dia.js';
     import { montarChecklist, rotuloDoProgresso, itensDoChecklist, marcarItem } from './assets/js/checklist.js';
@@ -1085,8 +1130,8 @@
 
     // ---- rótulo de rotina (campo varia) ----
     function rotuloRotina(r){ return r.titulo || r.descricao || r.nome || r.tarefa || r.atividade || 'Rotina'; }
-    // caiNoDia, rotinaDoDia e rotinaFeita: a regra das rotinas mora em assets/js/rotinas-dia.js (a mesma das telas dos
-    // setores e do assistente do escritório)
+    // quando a rotina cai no dia, quando está feita e a que ficou pra trás: a regra mora em assets/js/rotinas-dia.js (a
+    // mesma do Painel, das telas dos setores e do assistente do escritório)
 
     // ---- filtros (responsável) ----
     const norm = (s)=> String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
@@ -1202,7 +1247,11 @@
       document.getElementById('fcHoje').textContent = n('hoje');
       document.getElementById('fc7').textContent = n('7dias');
       document.getElementById('fcMes').textContent = n('mes');
-      document.querySelectorAll('#agFoco .fa-focus-card').forEach(c => { const on = c.dataset.foco === estado.foco; c.classList.toggle('is-active', on); c.setAttribute('aria-pressed', String(on)); });
+      document.querySelectorAll('#agFoco .fa-focus-card').forEach(c => {
+        const on = c.dataset.foco === estado.foco;
+        c.classList.toggle('is-active', on); c.setAttribute('aria-pressed', String(on));
+        c.classList.toggle('um', n(c.dataset.foco) === 1);   // "1 atrasada", com o número na frente
+      });
       // atrasadas e vencem hoje só com alguma (o zero não é notícia); a lista aberta fica, pra dar pra fechar
       ['atrasadas', 'hoje'].forEach(k => { document.querySelector(`#agFoco [data-foco="${k}"]`).hidden = focoLido && !b[k].length && estado.foco !== k; });
       document.querySelector('#agFoco [data-foco="atrasadas"]').classList.toggle('tem', focoLido && b.atrasadas.length > 0);   // o número vermelho só quando há atrasada
@@ -1259,20 +1308,28 @@
       const s = ymd(d);
       return cacheTarefas.filter(t => t.prazo === s && passaFiltro(t));
     }
-    // escritório é seg–sex (fim de semana sem rotina); "adiada pra" manda — a regra é a de rotinas-dia.js
-    function rotinasDoDia(d){ return cacheRotinas.filter(r => rotinaDoDia(r, d) && passaFiltro(r)); }
+    // sem expediente (fim de semana, feriado) não tem rotina e "adiada pra" manda; em hoje entra também a que passou do dia
+    // dela sem ninguém marcar (23/12/2026) — a regra é a de rotinas-dia.js
+    const rotinaNaLista = (r, d) => (ymd(d) === HOJE_STR ? rotinaDeHoje(r, d) : rotinaDoDia(r, d));
+    function rotinasDoDia(d){ return cacheRotinas.filter(r => rotinaNaLista(r, d) && passaFiltro(r)); }
+    // o recado embaixo do nome: a adiada pro dia, ou de quando é a que ficou pra trás
+    const parouEm = (r, d) => { const x = ymd(d) === HOJE_STR ? rotinaParouEm(r, d) : null; return x ? ddmm(ymd(x)) : ''; };
+    function notaDaRotina(r, d){
+      if (adiadaPraEste(r, d)) return '<small>↪ adiada pra ' + (ymd(d) === HOJE_STR ? 'hoje' : 'este dia') + '</small>';
+      return parouEm(r, d) ? '<small class="parou">desde ' + parouEm(r, d) + '</small>' : '';
+    }
     // as rotinas na Semana e no Mês (20/12/2026): o dia que passou não tem nenhuma (a feita dele não se sabe: só a
     // última execução fica guardada); a que não é diária, e a adiada pra este dia, aparece pelo nome; as diárias, só
     // hoje, numa linha com quantas estão feitas (nos outros dias são as mesmas de todo dia, e escondiam as tarefas)
     const PERIODO_DA_ROTINA = { semanal: 'semanal', mensal: 'mensal', anual: 'anual' };
-    const ehDiaria = (r, d) => (r.periodicidade || 'diaria') === 'diaria' && r.adiada_para !== ymd(d);
+    const ehDiaria = (r, d) => (r.periodicidade || 'diaria') === 'diaria' && !adiadaPraEste(r, d);
     function rotinasDaGrade(d){
       const s = ymd(d);
       if (s < HOJE_STR) return { eventos: [], diarias: [] };
       const rs = rotinasDoDia(d);
       return { eventos: rs.filter(r => !ehDiaria(r, d)), diarias: s === HOJE_STR ? rs.filter(r => ehDiaria(r, d)) : [] };
     }
-    const tituloDaRotina = (r, d) => (r.adiada_para === ymd(d) ? 'Rotina adiada pra este dia: ' : 'Rotina ' + (PERIODO_DA_ROTINA[r.periodicidade] || 'diária') + ': ') + rotuloRotina(r);
+    const tituloDaRotina = (r, d) => (adiadaPraEste(r, d) ? 'Rotina adiada pra este dia: ' : 'Rotina ' + (PERIODO_DA_ROTINA[r.periodicidade] || 'diária') + (parouEm(r, d) ? ', de ' + parouEm(r, d) : '') + ': ') + rotuloRotina(r);
     // a linha das diárias de hoje: "↻ 1 de 2 rotinas", com os nomes no title
     function linhaDasDiarias(rs, d, cls){
       if (!rs.length) return '';
@@ -1285,12 +1342,49 @@
     // passou vem como atrasada
     function atributosDaTarefaNaGrade(t, d){
       const aberta = t.status !== 'concluida', atrasada = aberta && ymd(d) < HOJE_STR;
-      const nome = (t.titulo || '—') + (t.competencia_fiscal ? ' · ' + t.competencia_fiscal : '');
-      return { aberta, atrasada, nome,
-        attrs: ` data-grade-tarefa="${escA(t.id)}" tabindex="0" role="button" aria-label="${escA('Abrir a tarefa: ' + nome + (atrasada ? ' (atrasada)' : aberta ? '' : ' (concluída)'))}" title="${escA((atrasada ? 'Atrasada · ' : '') + nome)}"` };
+      const emp = empDe(t), nome = (tituloSemEmpresa(t) || '—') + (t.competencia_fiscal ? ' · ' + t.competencia_fiscal : '');
+      const inteiro = nome + (emp ? ' — ' + emp : '');
+      return { aberta, atrasada, nome, emp,
+        attrs: ` data-grade-tarefa="${escA(t.id)}" tabindex="0" role="button" aria-label="${escA('Abrir a tarefa: ' + inteiro + (atrasada ? ' (atrasada)' : aberta ? '' : ' (concluída)'))}" title="${escA((atrasada ? 'Atrasada · ' : '') + inteiro)}"` };
     }
-    // abertas primeiro (pela prioridade), as concluídas no fim
-    const ordemNaGrade = (a, b) => ((a.status === 'concluida') - (b.status === 'concluida')) || ((PRIO_ORDEM[norm(a.prioridade)] ?? 1) - (PRIO_ORDEM[norm(b.prioridade)] ?? 1));
+    // as de mesmo título num item só, como no Dia (23/12/2026: num dia cheio eram dezenas de itens, quase todos com o
+    // mesmo nome). O grupo com uma só aberta é ela mesma: as feitas dele vão com as feitas do dia
+    function unidadesNaGrade(d){
+      const u = unidadesDoDia(tarefasDoDia(d));
+      return { abertas: u.abertas.map(x => (x.lote && x.abertas.length === 1 ? { lote: false, t: x.abertas[0], rep: x.abertas[0] } : x)), feitas: u.feitas };
+    }
+    // o grupo na grade: quantas são, e o clique que abre o dia com ele aberto
+    let gruposDaGrade = new Map();
+    function atributosDoGrupoNaGrade(u, d){
+      const n = u.feito ? u.feitas.length : u.abertas.length, atrasada = !u.feito && ymd(d) < HOJE_STR, tit = tituloDoLote(u);
+      const id = 'agG' + (gruposDaGrade.size + 1), quantas = quantasDoLote(u, n), estado1 = u.feito ? 'feitas' : atrasada ? 'atrasadas' : 'abertas';
+      gruposDaGrade.set(id, { u, dia: ymd(d) });
+      return { atrasada, tit, n, quantas: `<b>${n}</b>${esc(quantas.slice(String(n).length))}`,
+        attrs: ` data-grade-grupo="${id}" tabindex="0" role="button" aria-label="${escA('Abrir o dia neste grupo: ' + tit + ', ' + n + ' ' + estado1)}" title="${escA(tit + ' · ' + quantas + (u.feito ? ' (feitas)' : atrasada ? ' (atrasadas)' : '') + (!u.feito && u.feitas.length ? ' · ' + u.feitas.length + (u.feitas.length === 1 ? ' já feita' : ' já feitas') : ''))}"` };
+    }
+    // no canto do dia, quantas estão abertas (as de um dia que passou, atrasadas) ou o dia zerado; embaixo, o feriado
+    function totalNaGrade(d){
+      const e = estadoDoDia(d);
+      if (!e.abertas && !e.zerado) return '';
+      const r = resumoDoDia(e);
+      return `<span class="ag-gr-tot${r.cls}" title="${escA((r.num ? r.num + ' ' : 'dia ') + r.pal)}">${r.ico}${r.num ? `<b>${r.num}</b>` : ''}<span class="ag-gr-pal">${esc(r.pal)}</span></span>`;
+    }
+    const feriadoNaGrade = d => { const f = feriado(ymd(d)); return f ? `<div class="ag-fer" title="${escA('Feriado: ' + f)}">${esc(f)}</div>` : ''; };
+    const semExpediente = d => d.getDay() === 0 || d.getDay() === 6 || !!feriado(ymd(d));
+    // o grupo da Semana e do Mês abre o dia dele, com o grupo aberto e à vista
+    async function abrirGrupoDaGrade(id){
+      const g = gruposDaGrade.get(id);
+      if (!g) return;
+      lotesAbertos.set(chaveDeAbrir(g.u), true);
+      if (g.u.feito) verFeitas = true;   // as feitas moram numa seção recolhida
+      await irParaDia(g.dia);
+      if (estado.view !== 'dia' || ymd(estado.cursor) !== g.dia) return;
+      const achado = [...lotesNaTela].find(([, u]) => !!u.feito === !!g.u.feito && !u.atras && u.chave === g.u.chave);
+      const el = achado && document.querySelector(`#agConteudo [data-lote="${achado[0]}"]`);
+      if (!el) return;
+      el.scrollIntoView({ block: 'nearest' });
+      (el.querySelector('[data-lote-alternar]') || el.querySelector('button'))?.focus({ preventScroll: true });
+    }
     const botaoDoDiaNaGrade = (d, html) => `<button type="button" class="ag-grade-dia" data-grade-dia="${ymd(d)}" aria-label="${escA('Abrir o dia: ' + DIA_LONGO[d.getDay()] + ', ' + d.getDate() + ' de ' + MES_NOME[d.getMonth()])}">${html}</button>`;
 
     // ---- busca global (todas as datas) ----
@@ -2295,7 +2389,7 @@
     function rotinasCelular(rs, d){
       const feitas = rs.filter(r => rotinaFeita(r, d)).length;
       return `<section class="ag-rot-cel" aria-labelledby="agTitRotCel"><div class="ag-sec-cab"><h2 class="ag-sec-t" id="agTitRotCel">Rotinas</h2><span class="ag-cont">${feitas} de ${rs.length}</span></div>`
-        + `<div class="ag-pilulas">${rs.map(r => `<div class="ag-pilula${rotinaFeita(r, d) ? ' on' : ''}">${botaoDaRotina(r, d)}<button type="button" class="ag-pil-t" data-rotcard="${escA(r.id)}" title="Renomear, pôr a tela ou adiar">${esc(rotuloRotina(r))}</button>${irDaRotina(r, 'ag-pil-ir')}</div>`).join('')}</div></section>`;
+        + `<div class="ag-pilulas">${rs.map(r => `<div class="ag-pilula${rotinaFeita(r, d) ? ' on' : ''}">${botaoDaRotina(r, d)}<button type="button" class="ag-pil-t" data-rotcard="${escA(r.id)}" title="Renomear, pôr a tela ou adiar">${esc(rotuloRotina(r))}${notaDaRotina(r, d)}</button>${irDaRotina(r, 'ag-pil-ir')}</div>`).join('')}</div></section>`;
     }
 
     function renderDia(){
@@ -2397,7 +2491,7 @@
       const h = hojeMeiaNoite();
       const fonte = cacheRange && cacheRange[0] <= HOJE_STR && HOJE_STR <= cacheRange[1] ? cacheTarefas : (seq.tarefas || []);
       const ts = fonte.filter(t => t.prazo === HOJE_STR && daPessoa(t, pessoa));
-      const rs = cacheRotinas.filter(r => rotinaDoDia(r, h) && daPessoa(r, pessoa));
+      const rs = cacheRotinas.filter(r => rotinaDeHoje(r, h) && daPessoa(r, pessoa));
       const total = ts.length + rs.length;
       return { total, zerado: rotinasLidas && total > 0 && ts.every(t => t.status === 'concluida') && rs.every(r => rotinaFeita(r, h)) };
     }
@@ -2468,7 +2562,7 @@
       const feitas = rs.filter(r => rotinaFeita(r, d)).length;
       el.innerHTML = `<div class="sd-cab"><h2 class="sd-t">Rotinas</h2><span class="ag-cont">${feitas} de ${rs.length}</span><span class="ag-minibar" aria-hidden="true"><i style="width:${Math.round(feitas / rs.length * 100)}%"></i></span></div>`
         + `<div class="sd-rots">${rs.map(r => `<div class="sd-rot${rotinaFeita(r, d) ? ' on' : ''}">${botaoDaRotina(r, d)}<button type="button" class="sd-rot-t" data-rotcard="${escA(r.id)}" title="Renomear, pôr a tela ou adiar">`
-          + `${esc(rotuloRotina(r))}${r.adiada_para === ymd(d) ? '<small>↪ adiada pra hoje</small>' : ''}</button>${irDaRotina(r, 'sd-rot-ir')}</div>`).join('')}</div>`;
+          + `${esc(rotuloRotina(r))}${notaDaRotina(r, d)}</button>${irDaRotina(r, 'sd-rot-ir')}</div>`).join('')}</div>`;
     }
     // "Revisar com o assistente" (20/10/2026): as atrasadas da pessoa do filtro (sem filtro, de quem entrou), de todos os
     // setores, grupo por grupo. Desde 21/12/2026, junto das atrasadas: em "Ficaram pra trás" e na lista de todas as datas
@@ -2539,7 +2633,10 @@
         const n = cacheTarefas.filter(t => String(t.prazo || '').startsWith(pref) && t.status !== 'concluida' && passaFiltro(t)).length;
         return n ? nTarefas(n, 'abertas neste mês.') : 'Nenhuma tarefa aberta neste mês.';
       }
-      const e = estadoDoDia(d);
+      const fer = feriado(ymd(d));
+      return (fer ? 'Feriado: ' + fer + '. ' : '') + fraseDeUmDia(estadoDoDia(d));
+    }
+    function fraseDeUmDia(e){
       if (e.ehHoje) {
         if (e.zerado) return 'Dia zerado.';   // o dia seguinte está nos dias da semana e na lista
         if (!e.abertas) return e.rotFaltam ? (e.total ? 'As tarefas acabaram. ' : 'Nenhuma tarefa pra hoje. ') + (e.rotFaltam === 1 ? 'Falta 1 rotina.' : 'Faltam ' + e.rotFaltam + ' rotinas.') : 'Nada marcado pra hoje.';
@@ -2558,7 +2655,7 @@
         per.textContent = fmtDiaLongo(d); h1.classList.remove('sem-num');
       } else if (estado.view === 'semana') {
         const seg = segundaDaSemana(d), dom = addDias(seg, 6), txt = intervaloDaSemana(seg, dom);
-        num.textContent = ''; dow.textContent = txt; ma.textContent = String(dom.getFullYear());
+        num.textContent = ''; dow.textContent = txt; ma.textContent = (seg.getFullYear() === dom.getFullYear() ? '' : seg.getFullYear() + ' e ') + dom.getFullYear();
         per.textContent = 'Semana de ' + txt; h1.classList.add('sem-num');
       } else {
         num.textContent = ''; dow.textContent = comMaiusculas(MES_NOME[d.getMonth()]); ma.textContent = String(d.getFullYear());
@@ -2568,6 +2665,14 @@
       document.getElementById('agFrase').innerHTML = `<span class="ag-oi">${esc(saudacaoDaHora(new Date().getHours()) + (nome ? ', ' + nome : '') + '.')}</span> ${esc(fraseDoDiaAberto())}`;
       pintarDisco();
       pintarTira();
+    }
+    // o que se diz de um dia: as abertas (as de um dia que passou são as atrasadas), o dia zerado, o que sobrou
+    function resumoDoDia(e){
+      if (e.zerado) return { num: '', pal: 'zerado', cls: ' zerado', ico: IC.check };
+      if (e.abertas) return { num: String(e.abertas), pal: e.passado ? (e.abertas === 1 ? 'atrasada' : 'atrasadas') : (e.abertas === 1 ? 'aberta' : 'abertas'), cls: e.passado ? ' atrasou' : '', ico: '' };
+      if (e.ehHoje && e.rotFaltam) return { num: '', pal: 'só rotinas', cls: '', ico: '' };
+      if (e.total) return { num: '', pal: 'feito', cls: '', ico: '' };
+      return { num: '', pal: feriado(e.s) ? 'feriado' : e.passado ? '–' : 'livre', cls: ' livre', ico: '' };
     }
     // os cartões da semana do dia aberto (de segunda a sexta, e o sábado ou o domingo quando é ele o aberto)
     function pintarTira(){
@@ -2580,18 +2685,12 @@
       if (diaSemanaISO(estado.cursor) > 5) dias.push(new Date(estado.cursor));
       const ests = dias.map(estadoDoDia), max = Math.max(1, ...ests.map(e => e.abertas));
       el.innerHTML = dias.map((d, i) => {
-        const e = ests[i], sel = ymd(d) === ymd(estado.cursor);
+        const e = ests[i], sel = ymd(d) === ymd(estado.cursor), fer = feriado(ymd(d));
         // o número e a palavra separados: na tela estreita, a palavra que não cabe some e fica o número (ou o ✓)
-        let num = '', pal, cls = '', ico = '';
-        if (!lido) pal = '';   // enquanto lê, os dias já no lugar, sem os números
-        else if (e.zerado) { pal = 'zerado'; cls = ' zerado'; ico = IC.check; }
-        else if (e.abertas) { num = String(e.abertas); pal = e.passado ? (e.abertas === 1 ? 'atrasada' : 'atrasadas') : (e.abertas === 1 ? 'aberta' : 'abertas'); if (e.passado) cls = ' atrasou'; }
-        else if (e.ehHoje && e.rotFaltam) pal = 'só rotinas';
-        else if (e.total) pal = 'feito';
-        else { pal = e.passado ? '–' : 'livre'; cls = ' livre'; }
+        const { num, pal, cls, ico } = lido ? resumoDoDia(e) : { num: '', pal: '', cls: '', ico: '' };   // enquanto lê, os dias já no lugar, sem os números
         const txt = num ? num + ' ' + pal : pal;
-        const rot = (e.ehHoje ? 'Hoje, ' : '') + DIA_LONGO[d.getDay()] + ', ' + d.getDate() + ' de ' + MES_NOME[d.getMonth()] + (lido ? ': ' + (txt === '–' ? 'nada marcado' : txt) : '');
-        return `<button type="button" class="ag-wk${e.passado ? ' passado' : ''}${e.ehHoje ? ' hoje' : ''}${sel ? ' sel' : ''}${e.abertas ? ' tem' : ''}${cls}" data-sddia="${ymd(d)}" aria-pressed="${sel}"${e.ehHoje ? ' aria-current="date"' : ''} aria-label="${escA(rot)}">`
+        const rot = (e.ehHoje ? 'Hoje, ' : '') + DIA_LONGO[d.getDay()] + ', ' + d.getDate() + ' de ' + MES_NOME[d.getMonth()] + (fer ? ', feriado (' + fer + ')' : '') + (lido && txt !== 'feriado' ? ': ' + (txt === '–' ? 'nada marcado' : txt) : '');
+        return `<button type="button" class="ag-wk${e.passado ? ' passado' : ''}${e.ehHoje ? ' hoje' : ''}${sel ? ' sel' : ''}${e.abertas ? ' tem' : ''}${fer ? ' feriado' : ''}${cls}" data-sddia="${ymd(d)}" aria-pressed="${sel}"${e.ehHoje ? ' aria-current="date"' : ''}${fer ? ` title="${escA('Feriado: ' + fer)}"` : ''} aria-label="${escA(rot)}">`
           + `<span class="ag-wk-d">${e.ehHoje ? 'hoje' : DIA_CURTO[d.getDay()]}</span><span class="ag-wk-n">${d.getDate()}</span>`
           + `<span class="ag-wk-pe"><span class="ag-wk-c">${ico}${num ? `<b>${num}</b> ` : ''}<span class="ag-wk-p">${esc(pal)}</span></span><span class="ag-wk-bar"><i style="width:${e.abertas ? Math.round(e.abertas / max * 100) : 0}%"></i></span></span></button>`;
       }).join('');
@@ -2602,7 +2701,7 @@
       estado.cursor = new Date(y, m - 1, dd); estado.view = 'dia'; estado.foco = null;
       if (modoBusca) { modoBusca = false; cacheBusca = []; termoBusca = ''; buscaCheia = false; buscaVisiveis = []; buscaSemFiltro = false; document.getElementById('agBusca').value = ''; }
       marcarVisao();
-      mostrarDia();
+      return mostrarDia();
     }
     // o dia aberto mudou: dentro da semana que já está na tela, redesenha na hora (e lê o dia seguinte, pro "Dia zerado")
     async function mostrarDia(){
@@ -2904,16 +3003,24 @@
       if (error) { aplicarLocal(id, { descricao: antes }); render(); avisar('Não consegui marcar o item: ' + erroEmPortugues(error) + '.'); }
     }
     // concluir ou desfazer a rotina do dia
+    // o que a rotina tinha antes de ser marcada: desmarcar devolve (com o vazio no lugar, a que ficou pra trás sairia de hoje)
+    const rotinaAntes = new Map();
     async function alternarRotina(btn){
       const id = btn.dataset.rotid, estaFeita = btn.dataset.feita === '1';
+      const daCache = () => cacheRotinas.find(x => String(x.id) === String(id)), tinha = daCache();
       const antes = estadoDoDia(estado.cursor);
       document.querySelectorAll(`.ag-rot-check[data-rotid="${CSS.escape(id)}"]`).forEach(b => { b.disabled = true; });
-      const novoValor = estaFeita ? null : ymd(estado.cursor);
-      const { error } = await supabase.from('rotinas').update({ ultima_execucao: novoValor, adiada_para: null }).eq('id', id);
+      const novo = estaFeita ? { ultima_execucao: null, adiada_para: null, ...rotinaAntes.get(id) } : { ultima_execucao: ymd(estado.cursor), adiada_para: null };
+      const guardar = tinha ? { ultima_execucao: tinha.ultima_execucao || null, adiada_para: tinha.adiada_para || null } : null;
+      const { error } = await supabase.from('rotinas').update(novo).eq('id', id);
       document.querySelectorAll(`.ag-rot-check[data-rotid="${CSS.escape(id)}"]`).forEach(b => { b.disabled = false; });
       if (error) { avisar('Não consegui marcar a rotina: ' + erroEmPortugues(error) + '.'); return; }
-      if (novoValor) window.dispatchEvent(new CustomEvent('mr:feito', { detail: { n: 1 } }));   // o assistente comemora
-      const r = cacheRotinas.find(x => String(x.id) === String(id)); if (r) { r.ultima_execucao = novoValor; r.adiada_para = null; }
+      if (estaFeita) rotinaAntes.delete(id);
+      else {
+        if (guardar) rotinaAntes.set(id, guardar);
+        window.dispatchEvent(new CustomEvent('mr:feito', { detail: { n: 1 } }));   // o assistente comemora
+      }
+      const r = daCache(); if (r) Object.assign(r, novo);
       render();
       comemorarSeZerou(antes);
     }
@@ -2970,13 +3077,13 @@
     document.getElementById('agConteudo').addEventListener('click', cliquesDoDia);
     ladoEl.addEventListener('click', cliquesDoDia);
     document.getElementById('agSemana').addEventListener('click', ev => { const b = ev.target.closest('[data-sddia]'); if (b) irParaDia(b.dataset.sddia); });
-    // na Semana e no Mês, a tarefa abre pelo teclado também (o Enter e o espaço); o número do dia é um botão de verdade
+    // na Semana e no Mês, a tarefa e o grupo abrem pelo teclado também (o Enter e o espaço); o número do dia é um botão de verdade
     document.getElementById('agConteudo').addEventListener('keydown', ev => {
       if ((ev.key !== 'Enter' && ev.key !== ' ') || ev.ctrlKey || ev.metaKey || ev.altKey) return;
-      const t = ev.target instanceof Element && ev.target.matches('[data-grade-tarefa]') ? ev.target : null;
+      const t = ev.target instanceof Element && ev.target.matches('[data-grade-tarefa], [data-grade-grupo]') ? ev.target : null;
       if (!t) return;
       ev.preventDefault();
-      abrirDetalhe(t.dataset.gradeTarefa);
+      if (t.dataset.gradeGrupo) abrirGrupoDaGrade(t.dataset.gradeGrupo); else abrirDetalhe(t.dataset.gradeTarefa);
     });
     // os botões da tela vazia (vazio.js, 20/12/2026). Os filtros mudam pelo próprio seletor (o change grava o filtro
     // desta pessoa e lê a sequência de novo), e o foco vai pro controle que mudou: o botão some com a lista nova
@@ -3051,16 +3158,18 @@
         lista.addEventListener('drop', e => { if (arrastado) e.preventDefault(); });
       });
     }
-    // na visão Semana, a tarefa aberta se arrasta pra outra coluna (20/12/2026)
+    // na visão Semana, a tarefa aberta se arrasta pra outra coluna (20/12/2026); o grupo também (23/12/2026), pela janela de
+    // mudar o prazo de várias
     function ligarArrastarSemana(){
       const sem = document.querySelector('#agConteudo .ag-semana');
       if (!sem) return;
       sem.querySelectorAll('.ag-wk-item[draggable="true"]').forEach(it => {
         it.addEventListener('dragstart', e => {
+          const g = it.dataset.gradeGrupo ? gruposDaGrade.get(it.dataset.gradeGrupo) : null;
           it.classList.add('arrastando');
-          comecarArrasto({ id: it.dataset.taskid }, sem, '.ag-wk-col[data-goto]', 'goto');
+          comecarArrasto(g ? { lote: g.u } : { id: it.dataset.taskid }, sem, '.ag-wk-col[data-goto]', 'goto');
           e.dataTransfer.effectAllowed = 'move';
-          try { e.dataTransfer.setData('text/plain', it.dataset.taskid); } catch (x) { /* alguns navegadores não deixam */ }
+          try { e.dataTransfer.setData('text/plain', g ? g.u.abertas.map(t => t.id).join(',') : it.dataset.taskid); } catch (x) { /* alguns navegadores não deixam */ }
         });
         it.addEventListener('dragend', () => { it.classList.remove('arrastando'); acabarArrasto(); });
       });
@@ -3188,73 +3297,89 @@
     function nomePorEmail(e){ if(!e) return ''; const inv={'fiscal@macedoereis.com.br':'Thalia','rh@macedoereis.com.br':'Vitória','contabil@macedoereis.com.br':'Adaini','financeiro@macedoereis.com.br':'Samuel','diego@macedoereis.com.br':'Diego','atendimento@macedoereis.com.br':'Deize'}; return inv[String(e).toLowerCase()] || String(e).split('@')[0]; }
 
     // ---------- SEMANA ----------
+    // Cada dia: quantas tem abertas, o feriado, as abertas (o grupo com quantas faltam, a tarefa com a empresa embaixo), as
+    // rotinas e as feitas, uma linha cada, as primeiras. A aberta se arrasta pra outra coluna: a tarefa muda o prazo na hora
+    // (arrastarProDia), o grupo abre a janela de mudar o prazo de várias, já no dia
+    const FEITAS_NA_SEMANA = 5;
+    const itemFeito = (attrs, tit, n = 0) => `<div class="ag-wk-item feita"${attrs}>${IC.check}<span class="t">${esc(tit)}</span>${n ? `<b class="n">${n}</b>` : ''}</div>`;
     function renderSemana(){
       const seg = segundaDaSemana(estado.cursor);
-      let html = '<div class="ag-semana">';
-      for (let i=0;i<7;i++){
-        const d = addDias(seg,i);
-        const ts = tarefasDoDia(d).sort(ordemNaGrade), { eventos, diarias } = rotinasDaGrade(d);
-        const ehHoje = ymd(d)===HOJE_STR;
-        html += `<div class="ag-wk-col ${ehHoje?'hoje':''}" data-goto="${ymd(d)}">
-          <div class="ag-wk-head">${botaoDoDiaNaGrade(d, `${DOW[i]}<span class="dnum">${d.getDate()}</span>`)}</div>`;
-        const tarefa = t => {
-          // a aberta se arrasta pra outra coluna (20/12/2026): o prazo muda (arrastarProDia); o título inteiro no title;
-          // o clique abre a tarefa, e a do dia que passou vem como atrasada
-          const g = atributosDaTarefaNaGrade(t, d);
-          return `<div class="ag-wk-item ${classePrio(t.prioridade)}${g.aberta ? '' : ' feita'}${g.atrasada ? ' atrasada' : ''}"${g.aberta ? ` data-taskid="${escA(t.id)}" draggable="true"` : ''}${g.attrs}>${dot(t.setor)}<span class="t">${esc(t.titulo)||'—'}${t.competencia_fiscal ? ' · ' + esc(t.competencia_fiscal) : ''}</span></div>`;
-        };
-        html += ts.filter(t => t.status !== 'concluida').map(tarefa).join('');
+      gruposDaGrade = new Map();
+      const dias = [0, 1, 2, 3, 4, 5, 6].map(i => { const d = addDias(seg, i); return { d, u: unidadesNaGrade(d), ...rotinasDaGrade(d) }; });
+      // o sábado e o domingo sem nada ficam estreitos, e os dias de trabalho, mais largos
+      const vazio = x => !x.u.abertas.length && !x.u.feitas.length && !x.eventos.length;
+      let html = `<div class="ag-semana${dias.slice(5).every(vazio) ? ' fds-vazio' : ''}">`;
+      dias.forEach(({ d, u, eventos, diarias }, i) => {
+        const ehHoje = ymd(d) === HOJE_STR;
+        html += `<div class="ag-wk-col${ehHoje ? ' hoje' : ''}${semExpediente(d) ? ' parado' : ''}" data-goto="${ymd(d)}">
+          <div class="ag-wk-head">${botaoDoDiaNaGrade(d, `${DOW[i]}<span class="dnum">${d.getDate()}</span>`)}${totalNaGrade(d)}</div>${feriadoNaGrade(d)}`;
+        html += u.abertas.map(x => {
+          if (x.lote) {
+            const g = atributosDoGrupoNaGrade(x, d);
+            return `<div class="ag-wk-item ${classePrio(x.rep.prioridade)}${g.atrasada ? ' atrasada' : ''}" draggable="true"${g.attrs}>${dot(x.rep.setor)}<span class="t"><span class="tt">${esc(g.tit)}</span><small>${g.quantas}${x.feitas.length ? ' · ' + x.feitas.length + (x.feitas.length === 1 ? ' feita' : ' feitas') : ''}</small></span></div>`;
+          }
+          // o título inteiro no title; o clique abre a tarefa, e a do dia que passou vem como atrasada
+          const g = atributosDaTarefaNaGrade(x.t, d);
+          return `<div class="ag-wk-item ${classePrio(x.t.prioridade)}${g.atrasada ? ' atrasada' : ''}" data-taskid="${escA(x.t.id)}" draggable="true"${g.attrs}>${dot(x.t.setor)}<span class="t"><span class="tt">${esc(g.nome)}</span>${g.emp ? `<small>${esc(g.emp)}</small>` : ''}</span></div>`;
+        }).join('');
         html += eventos.map(r => {
           const f = ehHoje && rotinaFeita(r, d);
-          return `<div class="ag-wk-item${f ? ' feita' : ''}" data-rotina="${escA(r.id)}" title="${escA(tituloDaRotina(r, d))}"><span class="setor-dot" style="background:var(--text-muted);"></span><span class="t">↻ ${esc(rotuloRotina(r))}</span></div>`;
+          return `<div class="ag-wk-item rotina${f ? ' feita' : ''}" data-rotina="${escA(r.id)}" title="${escA(tituloDaRotina(r, d))}">${f ? IC.check : ''}<span class="t"><span class="tt">↻ ${esc(rotuloRotina(r))}</span>${parouEm(r, d) ? `<small class="parou">desde ${parouEm(r, d)}</small>` : ''}</span></div>`;
         }).join('');
-        html += ts.filter(t => t.status === 'concluida').map(tarefa).join('');
         html += linhaDasDiarias(diarias, d, 'ag-wk-rot');
+        const abertos = new Set(u.abertas.filter(x => x.lote).map(x => x.chave)), soltas = u.feitas.filter(x => !abertos.has(chaveDoLote(x.rep)));   // as do grupo aberto já vêm contadas nele
+        const vis = soltas.slice(0, FEITAS_NA_SEMANA), resto = soltas.slice(FEITAS_NA_SEMANA).reduce((s, x) => s + (x.lote ? x.feitas.length : 1), 0);
+        if (vis.length) html += `<div class="ag-wk-feitas">${vis.map(x => {
+          if (x.lote) { const g = atributosDoGrupoNaGrade(x, d); return itemFeito(g.attrs, g.tit, g.n); }
+          const g = atributosDaTarefaNaGrade(x.t, d);
+          return itemFeito(g.attrs, g.nome + (g.emp ? ', ' + g.emp : ''));
+        }).join('')}${resto ? `<div class="ag-wk-mais">+${resto} ${resto === 1 ? 'feita' : 'feitas'}</div>` : ''}</div>`;
         html += `</div>`;
-      }
+      });
       return html + '</div>';
     }
 
     // ---------- MÊS ----------
+    const ITENS_NO_MES = 3;
     function renderMes(){
       const d = estado.cursor;
       const primeiro = new Date(d.getFullYear(), d.getMonth(), 1);
       const inicioGrade = segundaDaSemana(primeiro);
-      let html = '<div class="ag-mes">';
-      DOW.forEach(n => html += `<div class="ag-mes-dow">${n}</div>`);
+      gruposDaGrade = new Map();
+      let cels = '', fdsVazio = true;
       for (let i=0;i<42;i++){
         const cur = addDias(inicioGrade, i);
         const fora = cur.getMonth() !== d.getMonth();
         const ehHoje = ymd(cur)===HOJE_STR;
-        const ts = tarefasDoDia(cur).sort(ordemNaGrade), { eventos, diarias } = rotinasDaGrade(cur);
-        // as abertas, as rotinas que não são diárias (de hoje em diante) e as concluídas no fim; a tarefa abre no
-        // clique, e a aberta de um dia que passou vem em vermelho (20/12/2026)
-        const tarefa = t => {
-          const g = atributosDaTarefaNaGrade(t, cur);
-          return `<div class="ag-mo-chip${g.aberta ? '' : ' feita'}${g.atrasada ? ' atrasada' : ''}"${g.attrs}>${dot(t.setor)} ${esc(g.nome)}</div>`;
-        };
+        const u = unidadesNaGrade(cur), { eventos, diarias } = rotinasDaGrade(cur);
+        if (diaSemanaISO(cur) > 5 && (u.abertas.length || u.feitas.length || eventos.length)) fdsVazio = false;
+        // as abertas (o grupo com quantas faltam), as rotinas que não são diárias (de hoje em diante) e, no fim, quantas estão
+        // feitas; a tarefa abre no clique, e a aberta de um dia que passou vem em vermelho (20/12/2026)
         const itens = [
-          ...ts.filter(t => t.status !== 'concluida').map(tarefa),
-          ...eventos.map(r => `<div class="ag-mo-chip${ehHoje && rotinaFeita(r, cur) ? ' feita' : ''}" data-rotina="${escA(r.id)}" title="${escA(tituloDaRotina(r, cur))}">${dot(r.setor)} ${esc('↻ ' + rotuloRotina(r))}</div>`),
-          ...ts.filter(t => t.status === 'concluida').map(tarefa)
+          ...u.abertas.map(x => {
+            if (x.lote) { const g = atributosDoGrupoNaGrade(x, cur); return { n: g.n, h: `<div class="ag-mo-chip${g.atrasada ? ' atrasada' : ''}"${g.attrs}>${dot(x.rep.setor)}<span class="t">${esc(g.tit)}</span><b class="n">${g.n}</b></div>` }; }
+            const g = atributosDaTarefaNaGrade(x.t, cur);
+            return { n: 1, h: `<div class="ag-mo-chip${g.atrasada ? ' atrasada' : ''}"${g.attrs}>${dot(x.t.setor)}<span class="t">${esc(g.nome)}</span></div>` };
+          }),
+          ...eventos.map(r => ({ n: 1, h: `<div class="ag-mo-chip${ehHoje && rotinaFeita(r, cur) ? ' feita' : ''}" data-rotina="${escA(r.id)}" title="${escA(tituloDaRotina(r, cur))}">${dot(r.setor)}<span class="t">${esc('↻ ' + rotuloRotina(r))}</span></div>` }))
         ];
-        let chips = itens.slice(0,3).join('');
-        if (itens.length>3) chips += `<div class="ag-mo-mais">+${itens.length-3} mais</div>`;
-        chips += linhaDasDiarias(diarias, cur, 'ag-mo-rot');
-        html += `<div class="ag-mo-cell ${fora?'fora':''} ${ehHoje?'hoje':''}" data-goto="${ymd(cur)}">
-          <div class="ag-mo-day">${botaoDoDiaNaGrade(cur, String(cur.getDate()))}</div>${chips}</div>`;
+        const resto = itens.slice(ITENS_NO_MES).reduce((s, x) => s + x.n, 0), feitas = u.feitas.reduce((s, x) => s + (x.lote ? x.feitas.length : 1), 0);
+        const chips = itens.slice(0, ITENS_NO_MES).map(x => x.h).join('') + (resto ? `<div class="ag-mo-mais">+${resto} mais</div>` : '')
+          + linhaDasDiarias(diarias, cur, 'ag-mo-rot') + (feitas ? `<div class="ag-mo-feitas">${feitas} ${feitas === 1 ? 'feita' : 'feitas'}</div>` : '');
+        cels += `<div class="ag-mo-cell${fora ? ' fora' : ''}${ehHoje ? ' hoje' : ''}${semExpediente(cur) ? ' parado' : ''}" data-goto="${ymd(cur)}">
+          <div class="ag-mo-day">${botaoDoDiaNaGrade(cur, String(cur.getDate()))}${totalNaGrade(cur)}</div>${feriadoNaGrade(cur)}${chips}</div>`;
         if (i>=34 && cur.getMonth()!==d.getMonth() && diaSemanaISO(cur)===7) break;
       }
-      return html + '</div>';
+      return `<div class="ag-mes${fdsVazio ? ' fds-vazio' : ''}">` + DOW.map(n => `<div class="ag-mes-dow">${n}</div>`).join('') + cels + '</div>';
     }
 
     // ---- interações pós-render ----
     // os cliques do dia moram no ouvinte do conteúdo (acima); aqui, o clique nos dias da Semana e do Mês e o arrastar
     function ligarInteracoes(){
-      // na caixa do dia: a tarefa abre na janela dela, o resto abre o dia
+      // na caixa do dia: a tarefa abre na janela dela, o grupo abre o dia com ele aberto, o resto abre o dia
       document.querySelectorAll('[data-goto]').forEach(cel => cel.addEventListener('click', ev => {
-        const t = ev.target.closest('[data-grade-tarefa]');
-        if (t && cel.contains(t)) { abrirDetalhe(t.dataset.gradeTarefa); return; }
+        const t = ev.target.closest('[data-grade-tarefa], [data-grade-grupo]');
+        if (t && cel.contains(t)) { if (t.dataset.gradeGrupo) abrirGrupoDaGrade(t.dataset.gradeGrupo); else abrirDetalhe(t.dataset.gradeTarefa); return; }
         irParaDia(cel.dataset.goto);
       }));
       if (estado.view === 'dia' && !estado.foco && !modoBusca) ligarArrastar();
@@ -3471,8 +3596,8 @@
       clearTimeout(raLinkTimer); raLinkTimer = null;
       document.getElementById('raLink').value = linkDaRotina(r.link) || '';
       document.getElementById('raLinkStatus').textContent = '';
-      const amanha = new Date(estado.cursor.getTime() + 864e5);
-      document.getElementById('raData').value = r.adiada_para || ymd(amanha);
+      document.getElementById('raData').value = r.adiada_para || ymd(diaDoAdiamento(ymd(addDias(estado.cursor, 1))));   // o próximo dia útil
+      document.getElementById('raQuando').textContent = avisoDoAdiamento(document.getElementById('raData').value);
       document.getElementById('raAtual').textContent = r.adiada_para ? ('Adiada pra ' + r.adiada_para.split('-').reverse().join('/') + '.') : '';
       document.getElementById('raVoltar').style.display = r.adiada_para ? 'inline-block' : 'none';
       document.getElementById('raOverlay').style.display = 'flex';
@@ -3532,6 +3657,7 @@
       if (raLinkTimer) await salvarLinkRotina();   // o link grava sozinho, como o nome: fechar não perde o que foi digitado
       document.getElementById('raOverlay').style.display = 'none'; rotAdiando = null; render();
     });
+    document.getElementById('raData').addEventListener('input', ev => { document.getElementById('raQuando').textContent = avisoDoAdiamento(ev.target.value); });
     document.getElementById('raConfirmar').addEventListener('click', () => {
       const v = document.getElementById('raData').value;
       if (!v) { alert('Escolhe a data.'); return; }

@@ -8,7 +8,7 @@
 // Aqui só leitura e conta: nada é gravado. Regras puras em cima (testadas no node, tests/painel-dia.test.mjs), a leitura
 // do banco embaixo. A data por extenso do jeito da casa (comMaiusculas) também é a da Agenda.
 // ============================================================
-import { rotinaDoDia, rotinaFeita, ymd } from './rotinas-dia.js';
+import { rotinaDeHoje, rotinaFeita, ymd } from './rotinas-dia.js';
 
 const semAcento = s => String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
@@ -28,7 +28,7 @@ export function daPessoa(item, pessoa) {
 export function contarDia({ tarefasHoje = [], atrasadas = [], rotinas = [], pessoa, dia = new Date() } = {}) {
   const hoje = ymd(dia);
   const minhas = tarefasHoje.filter(t => t && t.prazo === hoje && daPessoa(t, pessoa));
-  const rot = rotinas.filter(r => r && rotinaDoDia(r, dia) && daPessoa(r, pessoa));
+  const rot = rotinas.filter(r => r && rotinaDeHoje(r, dia) && daPessoa(r, pessoa));
   const feitasR = rot.filter(r => rotinaFeita(r, dia)).length;
   const total = minhas.length + rot.length;
   const feitas = minhas.filter(t => t.status === 'concluida').length + feitasR;

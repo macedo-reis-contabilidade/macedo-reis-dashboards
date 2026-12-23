@@ -44,6 +44,9 @@ const t = contarDia({ tarefasHoje, atrasadas, rotinas, pessoa: 'Thalia', dia });
 chk('a Thalia: só as dela, sem as de "Ambos" e sem rotina', igual(t, { total: 2, feitas: 1, faltam: 1, pct: 50, rotinas: { total: 0, feitas: 0 }, atrasadas: 0, desde: null }), t);
 const a = contarDia({ tarefasHoje, atrasadas, rotinas, pessoa: 'Adaini', dia });
 chk('a Adaini: nenhuma tarefa de hoje, 1 rotina e 1 atrasada', igual(a, { total: 1, feitas: 0, faltam: 1, pct: 0, rotinas: { total: 1, feitas: 0 }, atrasadas: 1, desde: '2026-10-20' }), a);
+const parada = { responsavel: 'Samuel', periodicidade: 'mensal', dia_mes: 9, ultima_execucao: '2026-10-09' };   // 09/11 foi segunda, e ninguém marcou
+chk('a rotina que passou do dia dela conta no dia, até alguém marcar', contarDia({ rotinas: [parada], pessoa: 'Samuel', dia }).rotinas.total === 1
+  && contarDia({ rotinas: [{ ...parada, ultima_execucao: '2026-11-10' }], pessoa: 'Samuel', dia }).rotinas.total === 0, contarDia({ rotinas: [parada], pessoa: 'Samuel', dia }));
 const fds = contarDia({ tarefasHoje: [T('Samuel', '2026-11-14')], atrasadas, rotinas, pessoa: 'Samuel', dia: D('2026-11-14') });
 chk('no sábado não tem rotina (só a tarefa do dia), e a de sexta já é atrasada', fds.total === 1 && fds.rotinas.total === 0 && fds.atrasadas === 4, fds);
 chk('a atrasada concluída, a de hoje e a sem prazo não contam como atrasadas', s.atrasadas === 3);

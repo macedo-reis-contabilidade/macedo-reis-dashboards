@@ -148,7 +148,9 @@ def conferir_tira(p, pessoa, setor, msg):
             certo = t['num'] == str(c['abertas']) and t['pal'] == pal
         elif ehHoje: certo = t['num'] is None   # hoje: "zerado", "só rotinas", "feito" ou "livre" (pelas rotinas)
         elif c['total']: certo = t['num'] is None and t['pal'] == ('zerado' if passado and c['noPrazo'] else 'feito')
-        else: certo = t['num'] is None and t['pal'] == ('–' if passado else 'livre')
+        else:   # sem nada marcado: o feriado (a lista da casa, rescisao-datas.js), o dia que passou ou o livre
+            fer = p.evaluate("async d => (await import(new URL('assets/js/rescisao-datas.js', location.href).href)).feriado(d) || ''", t['dia'])
+            certo = t['num'] is None and t['pal'] == ('feriado' if fer else '–' if passado else 'livre')
         if not certo: erradas.append((t['dia'], t['num'], t['pal'], c))
     ok(not erradas, f'{msg}: quantas abertas em cada dia, e o que passou' + (f' — errados: {erradas}' if erradas else ''))
 

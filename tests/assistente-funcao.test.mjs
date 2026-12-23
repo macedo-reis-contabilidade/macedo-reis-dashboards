@@ -202,6 +202,12 @@ function bancoFalso({ tarefas = [], rotinas = [], extras = {} } = {}) {
   chk('agenda: o filtro de pessoa vai pro banco ("Ambos" junto pros sócios)', log.some(x => x.caminho.startsWith('tarefas?') && decodeURIComponent(x.caminho).includes('or=(responsavel.ilike.Samuel,responsavel.ilike.ambos)')));
   const sem = await fs.agenda({ de: '2026-10-14', ate: '2026-10-18', pessoa: 'Samuel', atrasadas: false });
   chk('agenda da semana: a rotina semanal na sexta; sábado e domingo sem rotina', /sexta, 16\/10\/2026: 0 tarefa\(s\), 2 rotina\(s\)/.test(sem) && /rotina: Backup · gestao · a fazer/.test(sem) && !/sábado/.test(sem) && !/Atrasadas/.test(sem), sem);
+  // a rotina mensal do dia 9 (sexta), que ninguém marcou, segue em hoje com o dia dela; nos outros dias, não. E o feriado vem dito
+  const paradas = criarFerramentas({ banco: bancoFalso({ tarefas: [], rotinas: [{ id: 'r4', setor: 'financeiro', titulo: 'Emitir os boletos', responsavel: 'Samuel', periodicidade: 'mensal', dia_mes: 9, ultima_execucao: '2026-09-09', ativo: true }] }).banco,
+    hoje: '2026-10-14', usuario: { nome: 'Samuel', socio: true } });
+  const par = await paradas.agenda({ de: '2026-10-12', ate: '2026-10-16', atrasadas: false });
+  chk('agenda: a rotina que passou do dia dela vem em hoje, dizendo de quando é', /quarta, 14\/10\/2026 \(hoje\): 0 tarefa\(s\), 1 rotina\(s\)/.test(par) && /rotina: Emitir os boletos · financeiro · a fazer \(ficou de 09\/10\/2026\)/.test(par) && par.split('Emitir os boletos').length === 2, par);
+  chk('agenda: o feriado vem dito, mesmo sem nada no dia', /segunda, 12\/10\/2026 \(feriado: [^)]+\): 0 tarefa\(s\)/.test(par) && !/terça/.test(par), par);
   chk('agenda de todos: com o responsável em cada linha', /Folha · ESQUINA DO PÃO LTDA · dp · Vitória/.test(await fs.agenda({ pessoa: 'todos' })));
   chk('agenda: período de mais de 31 dias não vai', /até 31 dias/.test(await fs.agenda({ de: '2026-10-01', ate: '2026-12-01' })));
   const fut = await fs.agenda({ de: '2026-10-19', ate: '2026-10-23' });
@@ -1620,7 +1626,7 @@ function importados(inicio) {
 }
 const ARQS = importados('supabase/functions/assistente/servidor.js');
 chk('a trava segue os imports: o servidor, as ferramentas, o prompt, o laço da Reforma, as rotinas, a equipe, os eventos, os boletos × Conta Azul e quem paga', ['supabase/functions/assistente/ferramentas.js', 'supabase/functions/assistente/prompt.js',
-  'supabase/functions/reforma-chat/agente.js', 'assets/js/rotinas-dia.js', 'assets/js/equipe.js', 'assets/js/eventos-sse.js', 'assets/js/boletos-conta-azul.js', 'assets/js/boletos-pagos.js'].every(a => ARQS.includes(a)), ARQS.join(', '));
+  'supabase/functions/reforma-chat/agente.js', 'assets/js/rotinas-dia.js', 'assets/js/rescisao-datas.js', 'assets/js/equipe.js', 'assets/js/eventos-sse.js', 'assets/js/boletos-conta-azul.js', 'assets/js/boletos-pagos.js'].every(a => ARQS.includes(a)), ARQS.join(', '));
 if (m) {
   const atrasados = ARQS.filter(a => {
     let noCommit = null;

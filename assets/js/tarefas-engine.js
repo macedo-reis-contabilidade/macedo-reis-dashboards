@@ -13,7 +13,7 @@ import { formatDate } from './utils.js';
 import { abrirNovaTarefa, FATURAVEL_SEM_EMPRESA } from './nova-tarefa.js';
 // aqui o editor não troca a empresa: ela se escolhe no editor da tarefa na Agenda
 const FATURAVEL_SEM_EMPRESA_AQUI = FATURAVEL_SEM_EMPRESA + ' A empresa se escolhe no editor da tarefa, na Agenda.';
-import { rotinaDoDia, rotinaFeita } from './rotinas-dia.js';
+import { rotinaDeHoje, rotinaFeita, rotinaParouEm, diaDaRotina, diaDoAdiamento, adiadaPraEste, avisoDoAdiamento } from './rotinas-dia.js';
 import { avisarDependentes } from './tarefas-acoes.js';
 import { montarChecklist, rotuloDoProgresso } from './checklist.js';
 import { EQUIPE as EQUIPE_ATUAL, saiuDaEquipe } from './equipe.js';
@@ -372,7 +372,7 @@ export function initTarefas(userCfg) {
               <select id="rDiaAnualM" class="select">${MESES_NOME.map((m, i) => '<option value="' + (i + 1) + '">' + m + '</option>').join('')}</select>
             </label>
           </div>
-          <label class="fa-checkline" id="campoUtil" style="display:none;"><input type="checkbox" id="rDiaUtil"><span>Cair sempre em dia útil (fim de semana empurra pra segunda)</span></label>
+          <label class="fa-checkline" id="campoUtil" style="display:none;"><input type="checkbox" id="rDiaUtil"><span>Caindo em fim de semana ou feriado, vem no próximo dia útil (sem marcar, no dia útil antes)</span></label>
           <label class="fa-field"><span>Descrição</span><textarea id="rDesc" class="input" rows="3" placeholder="O que fazer nessa rotina (opcional)"></textarea></label>
           <label class="fa-field"><span>Tela da rotina (opcional: o “abrir” da rotina leva pra ela)</span><input type="text" id="rLink" class="input" placeholder="Ex.: comercial-carteira.html" autocomplete="off" spellcheck="false" inputmode="url" maxlength="300"></label>
           <label class="fa-checkline"><input type="checkbox" id="rAtivo" checked><span>Rotina ativa (aparece no checklist)</span></label>
@@ -454,6 +454,7 @@ export function initTarefas(userCfg) {
         <div class="fa-modal-body">
           <div style="color:var(--brand-pale);font-size:14px;" id="adiNome"></div>
           <label class="fa-field"><span>Adiar para</span><input type="date" id="adiData" class="input"></label>
+          <div style="font-size:12.5px;color:var(--text-muted);" id="adiQuando" role="status"></div>
           <div style="font-size:12.5px;color:var(--text-muted);" id="adiAtual"></div>
         </div>
         <div class="fa-modal-foot">
@@ -1392,22 +1393,13 @@ export function initTarefas(userCfg) {
   // ==================== ROTINAS ====================
   // Ciclo transplantado da agenda (dia útil + adiada_para) e da
   // financeiro-rotinas.html (feitaNoPeriodo, CRUD, seções).
-  function diaSemanaISO(d){ const x = d.getDay(); return x === 0 ? 7 : x; }
-  function diasNoMes(ano, mes0){ return new Date(ano, mes0 + 1, 0).getDate(); }
-  function segundaDaSemana(d){ const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - (diaSemanaISO(x) - 1)); return x; }
   function periDe(r){ return r.periodicidade || 'diaria'; }
 
   // a regra do ciclo e do "feita" mora em assets/js/rotinas-dia.js (a mesma da agenda e do assistente do escritório)
   function feitaNoPeriodo(r){ return rotinaFeita(r, hojeD); }
-  function dataGatilho(r){
-    const ano = hojeD.getFullYear(), mes0 = hojeD.getMonth();
-    const p = periDe(r);
-    if (p === 'semanal') { const seg = segundaDaSemana(hojeD); const alvo = new Date(seg); alvo.setDate(seg.getDate() + ((r.dia_semana || 1) - 1)); return alvo; }
-    if (p === 'mensal') return new Date(ano, mes0, Math.min(r.dia_mes || 1, diasNoMes(ano, mes0)));
-    if (p === 'anual') { const a = String(r.dia_anual || '01-01').split('-').map(Number); const mm = a[0], dd = a[1]; return new Date(ano, (mm || 1) - 1, Math.min(dd || 1, diasNoMes(ano, (mm || 1) - 1))); }
-    return hojeD;
-  }
+  function dataGatilho(r){ return diaDaRotina(r, hojeD) || hojeD; }   // o dia dela neste período, já no dia útil
   function gatilhoChegou(r){ return periDe(r) === 'diaria' ? true : dataGatilho(r) <= hojeD; }
+  const adiadaPraFrente = r => !!r.adiada_para && diaDoAdiamento(r.adiada_para) > hojeD;
   function pillTexto(r){
     const p = periDe(r);
     if (p === 'semanal') return 'Semanal · ' + (SEM_ABREV[r.dia_semana] || 'seg');
@@ -1417,8 +1409,9 @@ export function initTarefas(userCfg) {
   }
   function fmtDia(d){ return d.toLocaleDateString('pt-BR', { day:'2-digit', month:'2-digit' }); }
 
-  // devidas hoje = semântica da agenda (fim de semana zera; adiada_para manda)
-  function rotinasDevidasHoje(){ return rotinas.filter(r => r.ativo && rotinaDoDia(r, hojeD)); }
+  // devidas hoje = a lista de hoje da agenda (sem expediente zera; adiada_para manda; a que passou do dia dela sem ninguém
+  // marcar segue nela, com o dia em que devia ter sido feita)
+  function rotinasDevidasHoje(){ return rotinas.filter(r => r.ativo && rotinaDeHoje(r, hojeD)); }
 
   let rotinasErro = null;
   // a leitura que falha (19/12/2026, a regra 2f): o aviso com o Tentar de novo, e as rotinas que já estavam na tela ficam
@@ -1462,7 +1455,7 @@ export function initTarefas(userCfg) {
         '<div class="te-rot-item">'
         + '<button class="rt-check" data-marca="' + r.id + '" title="Marcar feita"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></button>'
         + '<span class="te-rot-nome">' + escF(r.titulo)
-          + (r.adiada_para === hojeStr ? ' <small>↪ adiada pra hoje</small>' : '')
+          + (adiadaPraEste(r, hojeD) ? ' <small>↪ adiada pra hoje</small>' : rotinaParouEm(r, hojeD) ? ' <small style="color:var(--warn);">desde ' + fmtDia(rotinaParouEm(r, hojeD)) + '</small>' : '')
           + (r.responsavel ? ' <small>' + escF(r.responsavel) + '</small>' : '') + '</span>'
         + '<span class="rt-pill">' + pillTexto(r) + '</span>'
         + irDaRotina(r)
@@ -1473,10 +1466,21 @@ export function initTarefas(userCfg) {
     box.querySelectorAll('[data-adia]').forEach(b => b.addEventListener('click', () => abrirAdiar(b.dataset.adia)));
   }
 
+  // o que a rotina tinha antes de ser marcada: desmarcar devolve (com o vazio no lugar, a que ficou pra trás sairia de hoje)
+  const rotinaAntes = new Map();
+  function aoMarcar(r){
+    rotinaAntes.set(String(r.id), { ultima_execucao: r.ultima_execucao || null, ultima_por: r.ultima_por || null, adiada_para: r.adiada_para || null });
+    return { ultima_execucao: hojeStr, ultima_por: usuarioNome, adiada_para: null };
+  }
+  function aoDesmarcar(r){
+    const antes = rotinaAntes.get(String(r.id));
+    rotinaAntes.delete(String(r.id));
+    return antes || { ultima_execucao: null, ultima_por: null };
+  }
   async function marcarRotina(id){
     const r = rotinas.find(x => String(x.id) === String(id));
     if (!r) return;
-    const patch = { ultima_execucao: hojeStr, ultima_por: usuarioNome, adiada_para: null };
+    const patch = aoMarcar(r);
     Object.assign(r, patch);   // atualização otimista
     renderRotinasFaixa();
     refreshGerenciar();        // a lista (inline ou modal aberto) acompanha na hora — antes só depois do round-trip
@@ -1494,8 +1498,9 @@ export function initTarefas(userCfg) {
     if (!r) return;
     rotAdiando = r;
     $('adiNome').textContent = r.titulo || '';
-    const amanha = new Date(hojeD.getTime() + 864e5);
-    $('adiData').value = r.adiada_para || toYMD(amanha);
+    const amanha = new Date(hojeD.getFullYear(), hojeD.getMonth(), hojeD.getDate() + 1);
+    $('adiData').value = r.adiada_para || toYMD(diaDoAdiamento(toYMD(amanha)));   // o próximo dia útil
+    $('adiQuando').textContent = avisoDoAdiamento($('adiData').value);
     $('adiAtual').textContent = r.adiada_para ? ('Adiada pra ' + r.adiada_para.split('-').reverse().join('/') + '.') : '';
     $('adiVoltar').style.display = r.adiada_para ? 'inline-flex' : 'none';
     adiOverlay.classList.add('is-open');
@@ -1516,6 +1521,7 @@ export function initTarefas(userCfg) {
     salvarAdiar(v);
   });
   $('adiVoltar').addEventListener('click', () => salvarAdiar(null));
+  $('adiData').addEventListener('input', () => { $('adiQuando').textContent = avisoDoAdiamento($('adiData').value); });
   $('adiCancelar').addEventListener('click', () => { adiOverlay.classList.remove('is-open'); rotAdiando = null; });
   $('adiClose').addEventListener('click', () => { adiOverlay.classList.remove('is-open'); rotAdiando = null; });
   adiOverlay.addEventListener('click', e => { if (e.target === adiOverlay) { adiOverlay.classList.remove('is-open'); rotAdiando = null; } });
@@ -1543,10 +1549,10 @@ export function initTarefas(userCfg) {
       const u = r.ultima_execucao ? new Date(String(r.ultima_execucao).slice(0,10) + 'T00:00:00') : null;
       partes.push('feito' + (u ? ' em ' + fmtDia(u) : '') + (r.ultima_por ? ' por ' + escF(r.ultima_por) : ''));
     } else if (agendada) {
-      if (r.adiada_para && r.adiada_para > hojeStr) partes.push('adiada pra ' + r.adiada_para.split('-').reverse().join('/'));
-      else partes.push('abre ' + (periDe(r) === 'semanal' ? (SEM_NOME[r.dia_semana] || 'segunda') : fmtDia(dataGatilho(r))));
+      if (adiadaPraFrente(r)) partes.push('adiada pra ' + r.adiada_para.split('-').reverse().join('/'));
+      else partes.push('abre ' + (periDe(r) === 'semanal' ? SEM_NOME[dataGatilho(r).getDay() || 7] : fmtDia(dataGatilho(r))));
     } else {
-      const g = dataGatilho(r);
+      const g = rotinaParouEm(r, hojeD) || dataGatilho(r);
       if (periDe(r) !== 'diaria' && g < hojeD) partes.push('desde ' + fmtDia(g));
       if (r.adiada_para) partes.push('adiada pra ' + r.adiada_para.split('-').reverse().join('/'));
     }
@@ -1596,8 +1602,8 @@ export function initTarefas(userCfg) {
     ativas.forEach(r => {
       if (feitaNoPeriodo(r)) feitas.push(r);
       // adiada pra depois de hoje: some da faixa, então aqui também sai de "A fazer" (vira agendada)
-      else if (r.adiada_para && r.adiada_para > hojeStr) agendadas.push(r);
-      else if (gatilhoChegou(r) || r.adiada_para === hojeStr) aFazer.push(r);
+      else if (adiadaPraFrente(r)) agendadas.push(r);
+      else if (gatilhoChegou(r) || adiadaPraEste(r, hojeD) || rotinaParouEm(r, hojeD)) aFazer.push(r);
       else agendadas.push(r);
     });
     let html = '';
@@ -1622,7 +1628,7 @@ export function initTarefas(userCfg) {
     const r = rotinas.find(x => String(x.id) === String(id));
     if (!r) return;
     const done = feitaNoPeriodo(r);
-    const patch = done ? { ultima_execucao: null, ultima_por: null } : { ultima_execucao: hojeStr, ultima_por: usuarioNome, adiada_para: null };
+    const patch = done ? aoDesmarcar(r) : aoMarcar(r);
     Object.assign(r, patch);
     renderRotinasGerenciar();
     renderRotinasFaixa();
