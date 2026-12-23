@@ -621,7 +621,7 @@ export async function initFerias() {
   let lista = [], foco = null, falhou = false;
   const abertas = new Set(q.get('empresa') ? [q.get('empresa')] : []);
   const TODOS = [...FOCOS_FERIAS, ...FOCOS_EXTRAS_FERIAS];
-  $('prazos').innerHTML = '<b>Pague até 2 dias antes do início</b> (CLT, art. 145) · avise o funcionário com 30 dias (art. 135) · as férias têm de caber nos 12 meses depois do período aquisitivo (art. 134): o dia fora dele sai em dobro (art. 137).';
+  $('prazos').innerHTML = '<b>Pague até 2 dias antes do início</b> (CLT, art. 145) · avise o funcionário com 30 dias (art. 135) · não comece nos 2 dias antes de um feriado ou de uma folga (art. 134, § 3º): com o sábado e o domingo de folga, só de segunda a quarta · as férias têm de caber nos 12 meses depois do período aquisitivo (art. 134): o dia fora dele sai em dobro (art. 137).';
 
   async function carregar() {
     $('lista').innerHTML = '<div class="da-emps"><div class="da-vazio"><span class="spinner spinner-sm"></span> Carregando as férias…</div></div>';
