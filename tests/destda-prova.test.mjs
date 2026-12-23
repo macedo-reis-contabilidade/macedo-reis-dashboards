@@ -1,7 +1,7 @@
 // A conferência da SEDIF/DeSTDA, na tarefa da Agenda (assets/js/destda-prova.js, 23/12/2026): quais tarefas pedem a conta, o que cada
 // uma diz, o resumo do grupo e a leitura (a mesma da tela, destda-leitura.js), com um Supabase de mentira. Empresas e notas inventadas.
 //   node tests/destda-prova.test.mjs
-import { carregarProvasDestda, ehDaDestda, ehDaGuia, esquecer, linksDaProva, notaDaProva, provaDaLinha, resumoDoGrupo, tarefasDaDestda, temFalta, textoDaProva, textoDoChip, tituloDaProva, VALE_POR } from '../assets/js/destda-prova.js';
+import { carregarProvasDestda, dispensada, ehDaDestda, ehDaGuia, esquecer, grupoDasDispensadas, linksDaProva, obsDasDispensadas, notaDaProva, provaDaLinha, resumoDoGrupo, tarefasDaDestda, temFalta, textoDaProva, textoDoChip, tituloDaProva, VALE_POR } from '../assets/js/destda-prova.js';
 import { lerMes, linhasDaConferencia } from '../assets/js/destda-leitura.js';
 
 let falhas = 0;
@@ -46,6 +46,18 @@ chk('o grupo: quantas com DIFAL, com ICMS-ST, sem nada e, à parte, as que esper
   igual(resumoDoGrupo([difal, st, nada, nada, semNotas, P({ difal: 5, notasDifal: 1, faltam: 1 }), null]), [{ t: '2 com DIFAL' }, { t: '1 com ICMS-ST' }, { t: '2 sem nada a recolher' }, { t: '2 a importar ou conferir', falta: true }])
   && igual(resumoDoGrupo([]), []) && igual(resumoDoGrupo([undefined]), []));
 
+console.log('A do mês que o RS dispensa');
+{
+  const disp = P({ situacao: 'nada', semOperacao: true }), BASE = 'IN DRP 45/1998, item 1.1.1, da IN RE 71/2023';
+  chk('o chip diz que é dispensada, e por quê; na tarefa da guia, segue "nada a recolher"', textoDoChip(disp) === 'Dispensada: sem compra de fora' && dispensada(disp) && !temFalta(disp)
+    && textoDoChip({ ...disp, guia: true }) === 'Nada a recolher' && !dispensada({ ...disp, guia: true }) && !dispensada(nada) && !dispensada(null));
+  chk('a linha, com a base: pelas notas, pela Domínio e pela marca', textoDaProva(disp) === 'Nenhuma nota de entrada de fora do RS em 11/2026: no mês sem operação que a DeSTDA declara, o RS dispensa a declaração (' + BASE + ').'
+    && textoDaProva({ ...disp, semCompra: true }).startsWith('Pela Domínio, a empresa não comprou mercadoria em 11/2026: no mês sem operação') && textoDaProva({ ...disp, marcada: true }).startsWith('A empresa está marcada sem notas de entrada em 11/2026: '));
+  chk('a nota manda conferir antes de concluir, sem o recado da apuração assistida', notaDaProva(disp) === DE_ONDE.replace('declarar.', 'concluir.'));
+  chk('o grupo conta as dispensadas à parte, no botão delas', igual(resumoDoGrupo([difal, nada, disp, disp]), [{ t: '1 com DIFAL' }, { t: '1 sem nada a recolher' }]) && grupoDasDispensadas(1) === '1 dispensada, sem compra de fora do RS' && grupoDasDispensadas(11) === '11 dispensadas, sem compra de fora do RS');
+  chk('o que vai pro histórico: o mês e a base', obsDasDispensadas([nada, disp]) === 'Dispensada: sem compra de fora do RS em 11/2026 (' + BASE + ').' && obsDasDispensadas([]) === 'Dispensada: sem compra de fora do RS no mês (' + BASE + ').');
+}
+
 console.log('A leitura, a mesma da tela');
 // um Supabase de mentira: os filtros que a leitura usa, sobre linhas em memória
 function banco(tabelas, { erro = null } = {}) {
@@ -81,10 +93,10 @@ const tarefas = ['cA', 'cB', 'cC', 'cD', 'cE'].map((c, i) => T(i + 1, { cliente_
   const s = banco(tabelas), m = await carregarProvasDestda(s, tarefas, { hoje: HOJE, agora: 1000 });
   const chips = Object.fromEntries([...m].map(([k, p]) => [k, textoDoChip(p)]));
   chk('cada empresa com a conta dela: o DIFAL de 13% da base a 4%, a só com nota do RS, a sem compra pela Domínio, a sem nota nenhuma e a que tem nota faltando',
-    igual(chips, { 1: 'DIFAL R$ 130,00', 2: 'Nada a recolher', 3: 'Nada a recolher', 4: 'Sem as notas de entrada do mês', 5: '1 nota a importar' }), chips);
+    igual(chips, { 1: 'DIFAL R$ 130,00', 2: 'Nada a recolher', 3: 'Dispensada: sem compra de fora', 4: 'Sem as notas de entrada do mês', 5: '1 nota a importar' }), chips);
   const g = await carregarProvasDestda(s, [T(91, { cliente_id: 'cA', titulo: GUIA }), T(92, { cliente_id: 'cA' })], { hoje: HOJE, agora: 1001 });
   chk('a da guia e a da declaração, da mesma conta', textoDoChip(g.get('91')) === 'DIFAL R$ 130,00' && g.get('91').guia === true && !g.get('92').guia);
-  chk('a da sem compra diz o porquê', textoDaProva(m.get('3')).includes('pela Domínio, a empresa não comprou mercadoria'));
+  chk('a da sem compra diz o porquê', textoDaProva(m.get('3')).includes('Pela Domínio, a empresa não comprou mercadoria'));
   const antes = s.pedidos.length;
   await carregarProvasDestda(s, tarefas.slice(0, 3), { hoje: HOJE, agora: 1000 + VALE_POR - 1 });
   chk('a conta do mês serve de novo por uns minutos, pras mesmas empresas ou menos', s.pedidos.length === antes);
@@ -94,11 +106,25 @@ const tarefas = ['cA', 'cB', 'cC', 'cD', 'cE'].map((c, i) => T(i + 1, { cliente_
 {
   const ids = Object.keys(DOC), empresas = tabelas.clientes, codigos = new Map([['cC', [7]]]);
   const tela = await lerMes(banco(tabelas), { comp: '2026-11', ids, codigos }), conta = await lerMes(banco(tabelas), { comp: '2026-11', ids, codigos, soConta: true });
-  const resumo = r => linhasDaConferencia(empresas, r.mes, []).map(l => [l.e.id, l.situacao, l.conf.totais.diferencial.difal, l.faltam.length, l.semCompra]);
+  const resumo = r => linhasDaConferencia(empresas, r.mes, []).map(l => [l.e.id, l.situacao, l.conf.totais.diferencial.difal, l.faltam.length, l.semCompra, l.semOperacao]);
   chk('a leitura curta da etiqueta dá o mesmo que a da tela, empresa por empresa', igual(resumo(tela), resumo(conta)), [resumo(tela), resumo(conta)]);
   chk('a tela que troca de mês no meio para', await lerMes(banco(tabelas), { comp: '2026-11', ids, codigos, seguir: () => false }) === null);
   chk('as notas e os itens que não se leem vêm ditos', igual(await lerMes(banco(tabelas, { erro: 'nf_documentos' }), { comp: '2026-11', ids, codigos }), { erro: 'notas' })
     && igual(await lerMes(banco(tabelas, { erro: 'nf_itens' }), { comp: '2026-11', ids, codigos }), { erro: 'itens' }));
+}
+{
+  // quem o RS dispensa: ligada à Domínio, com a lista lida depois do mês, sem nenhuma nota de fora e sem ICMS-ST nas saídas
+  const ids = ['cB', 'cE', 'cF'], doc = { ...DOC, cF: '66666666000166' }, codigos = new Map([['cB', [21]], ['cE', [22]], ['cF', [23]]]);
+  const mensal = c => ({ codigo: c, competencia: '2026-11', notas_saida: 9, notas_entrada: 3, compras: 100, ativo_e_consumo: 0, outras_entradas: 0, devolucoes_de_venda: 0, icms_st_saidas: 0 });
+  const lista = [{ cliente_id: 'cA', chave: 'K1', entrada: '2026-11-12', visto_em: '2026-12-02T10:05:00Z', saiu_em: null }];
+  const base = { ...tabelas, nf_documentos: [NOTA('cB', 'RS'), { ...NOTA('cE', 'SC'), id: 'n12' }, NOTA('cF', 'RS')], nf_itens: [{ documento_id: 'n12', n_item: 1, ncm: '39269090', descricao: 'PEÇA', cfop: '6102', valor_total: 500, icms_base: 500, icms_aliquota: 12, icms_valor: 60 }],
+    dominio_mensal: [mensal(21), mensal(22), { ...mensal(23), icms_st_saidas: 12.5 }], nf_entradas_dominio: lista };
+  const ver = async (t, cods = codigos) => linhasDaConferencia(ids.map(id => ({ id, documento: doc[id] })), (await lerMes(banco(t), { comp: '2026-11', ids: [...ids, 'cA'], codigos: cods, soConta: true })).mes, []).map(l => [l.situacao, l.semOperacao]);
+  const so = { ...base, nf_documentos: base.nf_documentos.concat(notas[0]) };   // a da lista está na base
+  chk('sem nota de fora: dispensada; com a de 12%, sem imposto a pagar, não; a que retém ICMS-ST nas saídas, não', igual(await ver(so), [['nada', true], ['nada', false], ['nada', false]]), await ver(so));
+  chk('a lista da Domínio lida antes de o mês acabar, ou nenhuma lista: ninguém garante', igual((await ver({ ...so, nf_entradas_dominio: [{ ...lista[0], visto_em: '2026-11-30T10:05:00Z' }] })).map(x => x[1]), [false, false, false])
+    && igual((await ver({ ...so, nf_entradas_dominio: [] })).map(x => x[1]), [false, false, false]));
+  chk('a que não está ligada à Domínio, e sem os códigos lidos, não', igual((await ver(so, new Map([['cE', [22]]]))).map(x => x[1]), [false, false, false]) && igual((await ver(so, null)).map(x => x[1]), [false, false, false]));
 }
 for (const erro of ['nf_documentos', 'nf_itens', 'clientes', 'destda_regras_st']) {
   esquecer();
@@ -111,7 +137,7 @@ for (const erro of ['nf_documentos', 'nf_itens', 'clientes', 'destda_regras_st']
   chk('sem tarefa da SEDIF/DeSTDA, nenhuma leitura', (await carregarProvasDestda(s, [T(1, { titulo: 'PGDAS' })], { hoje: HOJE })).size === 0 && s.pedidos.length === 0);
 }
 chk('a prova sai da linha da conferência', igual(provaDaLinha({ situacao: 'a_conferir', semCompra: false, marca: null, faltam: [{}], conf: { semAliquota: [{}, {}], totais: { diferencial: { difal: 5, notas: 1 }, st: { recolher: 6, notas: 2, retido: 7, conferir: 1, semBase: 2 } } } }, { mes: '2026-11' }),
-  { mes: '2026-11', visto: null, situacao: 'a_conferir', difal: 5, notasDifal: 1, st: 6, notasSt: 2, retido: 7, conferir: 3, deNovo: 2, faltam: 1, semCompra: false, marcada: false }));
+  { mes: '2026-11', visto: null, situacao: 'a_conferir', difal: 5, notasDifal: 1, st: 6, notasSt: 2, retido: 7, conferir: 3, deNovo: 2, faltam: 1, semCompra: false, marcada: false, semOperacao: false }));
 
 console.log(falhas ? falhas + ' FALHA(S)' : 'Tudo certo.');
 process.exit(falhas ? 1 : 0);

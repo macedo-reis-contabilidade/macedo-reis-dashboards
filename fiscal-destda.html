@@ -334,7 +334,7 @@ import { importarLote } from './assets/js/importar-xml.js';
 import { avisoDaLeitura, ouvirTentar } from './assets/js/leitura-falha.js';
 import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
 import { conferirEmpresa, agruparNotas, mesAnterior, rotuloDoMes, lerUfs, ncmDaRegra, ncmFormatado, lerNomes, palavrasDoNome, ehQuatro, ALIQUOTA_INTERNA_RS, stRetido, stSemBase,
-  entrouNoutroMes, problemaDaEntrada, entradaSugerida, cnpjFormatado, empresasDaConferencia } from './assets/js/destda.js';
+  entrouNoutroMes, problemaDaEntrada, entradaSugerida, cnpjFormatado, empresasDaConferencia, BASE_DA_DISPENSA } from './assets/js/destda.js';
 import { COLS_REGRA, lerCodigosDominio, lerMes, linhasDaConferencia } from './assets/js/destda-leitura.js';   // a leitura do mês, a mesma da etiqueta da tarefa na Agenda (23/12/2026)
 
 const $ = id => document.getElementById(id);
@@ -652,12 +652,17 @@ const quemMarcou = m => (nomePorEmail(m.marcado_por) || (m.marcado_por ? String(
 // a sem compra pela Domínio (27/11/2026): ninguém marcou, e a marca, se houver, não precisa — ela fica sem botão
 function blocoNada(l, mes){
   const marcadas = l.filter(x => x.marca && !x.semCompra).length, semCompra = l.filter(x => x.semCompra).length;
-  const comNotas = l.length - marcadas - semCompra;
+  const comNotas = l.filter(x => !x.marca && !x.semCompra && !x.semOperacao).length, dispensadas = l.filter(x => x.semOperacao).length;
+  // a do mês que o RS dispensa (23/12/2026, semOperacao de destda.js): sem compra de fora do RS, não há o que a DeSTDA declara
+  const disp = x => (x.semOperacao ? '<b>DeSTDA dispensada</b>: ' : '');
   return l.length ? { titulo: 'Sem nada a recolher em ' + esc(mes) + ' (' + l.length + ')', classe: '',
-    corpo: listaDeNomes(l, x => x.semCompra ? '<small>sem compra de mercadoria no mês, pela Domínio</small>'
-      : x.marca ? '<small>sem notas de entrada no mês · marcado por ' + esc(quemMarcou(x.marca)) + '</small>'
-      + '<button type="button" class="ds-marcar" data-desmarcar="' + esc(x.e.id) + '">Desmarcar</button>' : '')
-      + '<p class="ds-vazio">' + (comNotas ? 'Têm notas de entrada do mês na base, e nenhuma de fora do RS a 4% nem das regras de ICMS-ST. ' : '')
+    corpo: listaDeNomes(l, x => (x.semCompra ? '<small>' + disp(x) + 'sem compra de mercadoria no mês, pela Domínio</small>'
+      : x.marca ? '<small>' + disp(x) + 'sem notas de entrada no mês · marcado por ' + esc(quemMarcou(x.marca)) + '</small>'
+      + '<button type="button" class="ds-marcar" data-desmarcar="' + esc(x.e.id) + '">Desmarcar</button>'
+      : x.semOperacao ? '<small>' + disp(x) + 'nenhuma nota de fora do RS no mês</small>' : ''))
+      + '<p class="ds-vazio">' + (dispensadas ? '<b>' + (dispensadas === 1 ? 'Uma sem operação que a DeSTDA declara' : dispensadas + ' sem operação que a DeSTDA declara') + '</b>: nenhuma nota de fora do RS no mês, nem aqui nem na lista da Domínio. '
+        + 'O Estado dispensa a declaração do mês (' + BASE_DA_DISPENSA + '). ' : '')
+      + (!comNotas ? '' : dispensadas ? 'As outras com notas de entrada do mês na base não têm nenhuma de fora do RS a 4% nem das regras de ICMS-ST. ' : 'Têm notas de entrada do mês na base, e nenhuma de fora do RS a 4% nem das regras de ICMS-ST. ')
       + (semCompra ? 'As sem compra de mercadoria no mês, pela Domínio: as saídas do mês já estão lá, e as compras, o ativo e o uso e consumo, as outras entradas e as devoluções de venda estão zerados. ' : '')
       + (marcadas ? 'As marcadas sem notas de entrada no mês ficam aqui até chegar alguma nota de entrada do mês na base: aí vale a nota.' : '') + '</p>' } : null;
 }

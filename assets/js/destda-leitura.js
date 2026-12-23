@@ -8,8 +8,8 @@
 //
 // Testes: tests/harness/destda.py (a tela) e tests/harness/agenda-prova-destda.py (a etiqueta).
 // ============================================================
-import { aplicarLista, chaveDaNota, conferirEmpresa, datasDaLista, faltamPorEmpresa, limitesDoMes, MERCADORIA_NA_DOMINIO, saiuDoMes, semCompraNaDominio,
-  situacaoDaEmpresa, viradaDoMes } from './destda.js';
+import { aplicarLista, chaveDaNota, conferirEmpresa, datasDaLista, faltamPorEmpresa, limitesDoMes, MERCADORIA_NA_DOMINIO, notaDeFora, saiuDoMes, semCompraNaDominio,
+  semOperacao, situacaoDaEmpresa, viradaDoMes } from './destda.js';
 import { normalizarDocumento } from './utils.js';
 
 // a nota conta no mês em que entrou na empresa (26/11/2026, o caso da Thalia: a de 30/09 que entrou em 01/10 a Domínio
@@ -34,22 +34,26 @@ export async function lerCodigosDominio(supabase, ids) {
 
 // o mês de cada empresa na Domínio (27/11/2026, as do Simples todas na conferência): as que ela diz que não compraram
 // mercadoria no mês — as saídas do mês lá e as compras, o ativo e o uso e consumo, as outras entradas e as devoluções de
-// venda zeradas (semCompraNaDominio). Set(cliente_id); a leitura que falha devolve o vazio (a conferência segue como era)
+// venda zeradas (semCompraNaDominio) — e as que têm ICMS-ST nas saídas do mês (23/12/2026: a substituta declara o que reteve).
+// { semCompra: Set(cliente_id), stNaSaida: Set(cliente_id) }; a leitura que falha devolve os vazios (a conferência segue como era)
 export async function lerMesNaDominio(supabase, comp, codigos) {
-  const semCompra = new Set();
-  if (!codigos || !codigos.size) return semCompra;
+  const semCompra = new Set(), stNaSaida = new Set(), nada = () => ({ semCompra: new Set(), stNaSaida: new Set() });
+  if (!codigos || !codigos.size) return nada();
   const doCliente = new Map();
   codigos.forEach((cods, id) => cods.forEach(c => doCliente.set(c, id)));
   const linhas = new Map();
-  const cols = 'codigo, competencia, notas_entrada, notas_saida, ' + MERCADORIA_NA_DOMINIO.join(', ');
+  const cols = 'codigo, competencia, notas_entrada, notas_saida, icms_st_saidas, ' + MERCADORIA_NA_DOMINIO.join(', ');
   for (const f of fatias([...doCliente.keys()], 150)) {
     const { data, error } = await supabase.todasLinhas(() => supabase.from('dominio_mensal').select(cols).eq('competencia', comp).in('codigo', f).order('codigo'));
-    if (error) return new Set();
+    if (error) return nada();
     (data || []).forEach(l => { const id = doCliente.get(l.codigo); if (!linhas.has(id)) linhas.set(id, []); linhas.get(id).push(l); });
   }
   // a empresa com dois códigos e um sem a linha do mês: a Domínio não disse do outro, então não diz
-  linhas.forEach((ls, id) => { if (ls.length === (codigos.get(id) || []).length && semCompraNaDominio(ls)) semCompra.add(id); });
-  return semCompra;
+  linhas.forEach((ls, id) => {
+    if (ls.length === (codigos.get(id) || []).length && semCompraNaDominio(ls)) semCompra.add(id);
+    if (ls.some(l => Number(l.icms_st_saidas) > 0)) stNaSaida.add(id);
+  });
+  return { semCompra, stNaSaida };
 }
 
 // a lista das NF-e de fora do RS que a Domínio tem (26/11/2026, o "vai" do Samuel; a ponte manda todo dia às 7h): as
@@ -88,7 +92,8 @@ export async function lerLista(supabase, ids, lim, lidas) {
 
 /**
  * O mês da conferência: { mes: { comp, comNotas: Set(cliente_id), docs, itens: Map(id → itens), virada, sairam, marcadas: Map(cliente_id →
- * { marcado_por, marcado_em }), semMarcas, semCompra: Set(cliente_id), dominio: { erro, lista, faltam: Map(cliente_id → notas), visto } } },
+ * { marcado_por, marcado_em }), semMarcas, semCompra: Set(cliente_id), stNaSaida: Set(cliente_id), naDominio: Set(cliente_id), as ligadas a ela,
+ * dominio: { erro, lista, faltam: Map(cliente_id → notas), visto } } },
  * ou { erro: 'notas' | 'itens' }, ou null quando o seguir() diz que não precisa mais (a tela trocou de mês no meio).
  * soConta: só o que decide a situação de cada empresa (a etiqueta da tarefa) — sem as emitidas no mês que entraram noutro, e a
  * leitura de quem tem nota de entrada só das empresas sem nenhuma de fora do RS.
@@ -103,7 +108,7 @@ export async function lerMes(supabase, { comp, ids, codigos = null, seguir = () 
     supabase.todasLinhas(() => entradas('cliente_id', quais).gte('data_entrada', lim.de).lte('data_entrada', lim.ate).order('id')),
     supabase.todasLinhas(() => entradas('cliente_id', quais).is('data_entrada', null).gte('data_emissao', lim.de).lte('data_emissao', lim.ate).order('id'))
   ]);
-  const [cobertas, entraram, emitidasSemData, viraLidas, emitidas, marcas, semCompra] = await Promise.all([
+  const [cobertas, entraram, emitidasSemData, viraLidas, emitidas, marcas, { semCompra, stNaSaida }] = await Promise.all([
     soConta ? [] : cobertura(ids),
     // as de fora do RS do mês: as que entraram nele e as sem a data de entrada emitidas nele
     supabase.todasLinhas(() => deFora().gte('data_entrada', lim.de).lte('data_entrada', lim.ate).order('data_emissao').order('id')),
@@ -148,21 +153,25 @@ export async function lerMes(supabase, { comp, ids, codigos = null, seguir = () 
     (data || []).forEach(i => { if (!itens.has(i.documento_id)) itens.set(i.documento_id, []); itens.get(i.documento_id).push(i); });
   }
   return { mes: { comp, comNotas, docs: ap.docs, itens, virada: { ...vir, docs: ap.vira }, sairam: ap.sairam,
-    marcadas: new Map((marcas.data || []).map(m => [m.cliente_id, m])), semMarcas: !!marcas.error, semCompra,
+    marcadas: new Map((marcas.data || []).map(m => [m.cliente_id, m])), semMarcas: !!marcas.error, semCompra, stNaSaida, naDominio: new Set(codigos ? codigos.keys() : []),
     dominio: { erro: dominio.erro, lista: dominio.lista, faltam: dominio.faltam, visto: dominio.visto } } };
 }
 
 /**
- * Cada empresa no mês lido, na ordem em que veio: { e, conf (conferirEmpresa), faltam, situacao (situacaoDaEmpresa), marca, semCompra }.
+ * Cada empresa no mês lido, na ordem em que veio: { e, conf (conferirEmpresa), faltam, situacao (situacaoDaEmpresa), marca, semCompra, semOperacao (a do mês que
+ * o RS dispensa: semOperacao de destda.js) }.
  * empresas: [{ id, documento, … }] · mes: o de lerMes · regras: destda_regras_st.
  */
 export function linhasDaConferencia(empresas, mes, regras) {
   const porEmpresa = new Map();
   mes.docs.forEach(d => { if (!porEmpresa.has(d.cliente_id)) porEmpresa.set(d.cliente_id, []); porEmpresa.get(d.cliente_id).push(d); });
+  // a lista da Domínio lida depois que o mês acabou: antes disso, a nota de fora ainda pode chegar
+  const visto = mes.dominio.visto ? String(mes.dominio.visto).slice(0, 10) : '', lida = !mes.dominio.erro && visto > limitesDoMes(mes.comp).ate;
   return empresas.map(e => {
-    const conf = conferirEmpresa(porEmpresa.get(e.id) || [], mes.itens, regras, normalizarDocumento(e.documento));
+    const docs = porEmpresa.get(e.id) || [], doc = normalizarDocumento(e.documento), conf = conferirEmpresa(docs, mes.itens, regras, doc);
     const temNotas = mes.comNotas.has(e.id), faltam = mes.dominio.faltam.get(e.id) || [], semCompra = !temNotas && mes.semCompra.has(e.id);
-    return { e, conf, faltam, situacao: situacaoDaEmpresa(conf, temNotas, mes.marcadas.has(e.id), faltam.length, semCompra),
-      marca: temNotas ? null : mes.marcadas.get(e.id) || null, semCompra };
+    const situacao = situacaoDaEmpresa(conf, temNotas, mes.marcadas.has(e.id), faltam.length, semCompra);
+    return { e, conf, faltam, situacao, marca: temNotas ? null : mes.marcadas.get(e.id) || null, semCompra,
+      semOperacao: semOperacao({ situacao, deFora: docs.filter(d => notaDeFora(d, doc)).length, listaLida: lida && mes.naDominio.has(e.id), stNaSaida: mes.stNaSaida.has(e.id) }) };
   });
 }

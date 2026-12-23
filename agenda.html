@@ -881,7 +881,8 @@
     import { carregarProvasNfse, textoDoChip as chipDasNotas, textoDaProva as linhaDasNotas, tituloDaProva as tituloDasNotas, notaDaProva as notaDasNotas,
       linksDaProva as linksDasNotas, resumoDoGrupo as resumoDasNotas } from './assets/js/nfse-prova.js';   // as notas de serviço do mês na DEISS, na Reinf e na NFS-e (23/12/2026)
     import { carregarProvasDestda, textoDoChip as chipDaDestda, textoDaProva as linhaDaDestda, tituloDaProva as tituloDaDestda, notaDaProva as notaDaDestda,
-      linksDaProva as linksDaDestda, resumoDoGrupo as resumoDaDestda, temFalta as faltaNaDestda } from './assets/js/destda-prova.js';   // o que a conferência da SEDIF/DeSTDA diz da empresa (23/12/2026)
+      linksDaProva as linksDaDestda, resumoDoGrupo as resumoDaDestda, temFalta as faltaNaDestda, dispensada as dispensadaDaDestda, grupoDasDispensadas,
+      obsDasDispensadas } from './assets/js/destda-prova.js';   // o que a conferência da SEDIF/DeSTDA diz da empresa (23/12/2026)
     import { carregarProvasJornada, textoDoChip as chipDaJornada, textoDaProva as linhaDaJornada, tituloDaProva as tituloDaJornada, notaDaProva as notaDaJornada,
       linksDaProva as linksDaJornada, resumoDoGrupo as resumoDaJornada } from './assets/js/jornada-prova.js';   // na tarefa da folha, quem ainda está acima das 42 horas (23/12/2026)
     import { andamentoHtml } from './assets/js/andamento.js';   // o link do Drive no andamento: a guia do parcelamento (19/12/2026)
@@ -959,7 +960,7 @@
     const lerProvas = ts => Promise.all([carregarProvas(supabase, ts), carregarProvasDominio(supabase, ts), carregarProvasSituacao(supabase, ts), dicasDe(ts), notasDe(ts), destdaDe(ts), jornadaDe(ts)]);
     const juntarProvas = ([r, d, s, f, n, c, j]) => { r.forEach((v, k) => provas.set(k, v)); d.forEach((v, k) => provasDom.set(k, v)); s.forEach((v, k) => provasSit.set(k, v)); f.forEach((v, k) => dicas.set(k, v)); n.forEach((v, k) => notasNfse.set(k, v)); c.forEach((v, k) => contasDestda.set(k, v)); j.forEach((v, k) => jornadas.set(k, v)); };
     const etiquetaDasNotas = t => { const n = t && notasNfse.get(String(t.id)); return n ? { tipo: 'nfse', conclui: false, chip: chipDasNotas(n), titulo: tituloDasNotas(n), linha: linhaDasNotas(n), nota: notaDasNotas(n), links: linksDasNotas(n, t.cliente_id) } : null; };
-    const etiquetaDaDestda = t => { const c = t && contasDestda.get(String(t.id)); return c ? { tipo: 'destda', conclui: false, falta: faltaNaDestda(c), chip: chipDaDestda(c), titulo: tituloDaDestda(c), linha: linhaDaDestda(c), nota: notaDaDestda(c), links: linksDaDestda(c, t.cliente_id) } : null; };
+    const etiquetaDaDestda = t => { const c = t && contasDestda.get(String(t.id)); return c ? { tipo: 'destda', prova: c, conclui: dispensadaDaDestda(c), falta: faltaNaDestda(c), chip: chipDaDestda(c), titulo: tituloDaDestda(c), linha: linhaDaDestda(c), nota: notaDaDestda(c), links: linksDaDestda(c, t.cliente_id) } : null; };
     const etiquetaDaJornada = t => { const j = t && jornadas.get(String(t.id)); return j ? { tipo: 'jornada', conclui: false, chip: chipDaJornada(j), titulo: tituloDaJornada(j), linha: linhaDaJornada(j), nota: notaDaJornada(j), links: linksDaJornada(t.cliente_id) } : null; };
     const contaDaTarefa = t => etiquetaDasNotas(t) || etiquetaDaDestda(t) || etiquetaDaJornada(t);
     function etiquetaDe(t){
@@ -1002,6 +1003,9 @@
       // o "Faturar": as que a empresa não vem pagando à parte
       if (tipo === 'faturar') return { tarefas: so, m, todas: m === n, texto: grupoDaDica(m), acao: 'Concluir ' + (m === 1 ? 'a ' : 'as ') + grupoDaDica(m).replace(/^1 /, ''),
         deTotal: m + ' de ' + n + (m === 1 ? ' costuma' : ' costumam') + ' sair sem cobrança à parte', obs: obsDaDica() };
+      // a SEDIF/DeSTDA do mês sem compra de fora do RS (23/12/2026): o Estado dispensa a declaração
+      if (tipo === 'destda') return { tarefas: so, m, todas: m === n, texto: grupoDasDispensadas(m), acao: 'Concluir ' + (m === 1 ? 'a ' : 'as ') + grupoDasDispensadas(m).replace(/^1 /, ''),
+        deTotal: m + ' de ' + n + ' sem compra de fora do RS: o Estado dispensa a do mês', obs: obsDasDispensadas(so.map(t => contasDestda.get(String(t.id)))) };
       const texto = dom ? grupoDoDominio(m) : sit ? grupoDaSituacao(m) : m + (m === 1 ? ' transmitida' : ' transmitidas') + ' segundo a Receita';
       return { tarefas: so, m, todas: m === n, texto,
         acao: sit ? (m === 1 ? 'Concluir a que está sem pendências na Receita' : 'Concluir as ' + texto) : 'Concluir ' + (m === 1 ? 'a ' + texto.replace(/^1 /, '') : 'as ' + texto),

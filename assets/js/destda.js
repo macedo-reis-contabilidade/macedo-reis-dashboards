@@ -271,6 +271,17 @@ export function situacaoDaEmpresa(conf, temNotas, marcadaSemNotas = false, falta
   return faltam ? 'faltam' : 'nada';
 }
 
+// ---------- a do mês que o RS dispensa (23/12/2026) ----------
+// A DeSTDA declara o ICMS-ST que a empresa retém como substituta, a antecipação e a diferença de alíquota das compras de outros
+// estados (a IN DRP 45/1998, como o Ajuste SINIEF 12/2015; a venda a consumidor de outro estado está suspensa pro Simples). No mês
+// sem nenhuma dessas operações, o RS dispensa a declaração desde 18/09/2023. Todo mês eram umas treze das 35, entregues sem
+// precisar. A regra é estreita de propósito: qualquer nota de fora do RS no mês, mesmo a de 12% sem imposto a pagar, já é compra
+// de outro estado, e a empresa sai daqui (segue "nada a recolher").
+// deFora: quantas notas de fora do RS ela tem no mês · listaLida: a lista da Domínio foi lida depois que o mês acabou, e a
+// empresa está ligada à Domínio (sem isso, ninguém garante que não falta nota) · stNaSaida: a Domínio mostra ICMS-ST nas saídas
+export const BASE_DA_DISPENSA = 'IN DRP 45/1998, item 1.1.1, da IN RE 71/2023';
+export const semOperacao = ({ situacao, deFora = 0, listaLida = false, stNaSaida = false } = {}) => situacao === 'nada' && listaLida === true && !deFora && !stNaSaida;
+
 // ---------- a data de entrada (26/11/2026, o caso da Thalia) ----------
 // A Domínio apura a nota no mês em que a mercadoria entrou na empresa; o XML só traz a emissão. A nota emitida em 30/09
 // que entrou em 01/10 a Domínio põe em outubro, e a conferência punha em setembro. A data de entrada (nf_documentos.
