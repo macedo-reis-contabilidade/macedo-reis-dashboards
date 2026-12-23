@@ -4,7 +4,7 @@
 // Rodar com: node tests/jornada-virada.test.mjs
 import {
   GUIA_DOMINIO, PERGUNTAS_ESOCIAL, JORNADAS_ESOCIAL, PAGAR_DEZEMBRO, FOCOS_DA_VIRADA,
-  regraDeHoje, acertoDaTurma, acertosDaEmpresa, envioDaEmpresa, resumoDaVirada, guiaDaVirada, passosNoDominio
+  regraDeHoje, acertoDaTurma, acertosDaEmpresa, envioDaEmpresa, resumoDaVirada, guiaDaVirada, passosNoDominio, saiAntesDoPrazo
 } from '../assets/js/jornada-virada.js';
 import { DATA_42, DATA_40, ESOCIAL } from '../assets/js/jornada-6x1.js';
 
@@ -92,8 +92,19 @@ igual('sem empresa nenhuma, sem quadro', [guiaDaVirada(null, HOJE), guiaDaVirada
 igual('em 2027, sem o S-2206 de 15/01 e com as 40 horas', guiaDaVirada(resumoDaVirada([todas[2]], '2027-12-20'), '2027-12-20').map(l => l.texto), ['4 funcionários de 1 empresa seguem acima das 40 horas no Domínio.']);
 const quem = f => [...v.linhas.values()].filter(FOCOS_DA_VIRADA[f].teste).map(l => l.id);
 igual('cada filtro com as empresas da frase', ['acima', 'hora', 'jornada', 'envio'].map(quem), [['a'], ['a'], ['b'], ['a', 'b']]);
-igual('a empresa fora do resumo não entra em filtro nenhum', Object.values(FOCOS_DA_VIRADA).map(f => f.teste(null)), [false, false, false, false]);
+igual('a empresa fora do resumo não entra em filtro nenhum', Object.values(FOCOS_DA_VIRADA).map(f => f.teste(null)), [false, false, false, false, false]);
 chk('todo filtro do quadro existe', guia.every(l => FOCOS_DA_VIRADA[l.foco] && FOCOS_DA_VIRADA[l.foco].rotulo));
+
+console.log('Quem sai da carteira antes do prazo do S-2206:');
+igual('a saída até 15/01/2027 conta; depois dela e sem a saída, não', ['2026-12-31', '2027-01-15', '2027-01-16', null, undefined].map(saiAntesDoPrazo), [true, true, false, false, false]);
+const comSaida = (saidas, dia = HOJE) => { const r = resumoDaVirada(todas.map(x => ({ ...x, saida: saidas[x.id] || null })), dia); return { r, g: guiaDaVirada(r, dia) }; };
+const s1 = comSaida({ a: '2026-12-31' });
+igual('uma empresa, com todos os funcionários dela, por último no quadro', [s1.r.saindo, s1.g.at(-1)], [{ empresas: 1, pessoas: 8 },
+  { foco: 'saindo', texto: '1 empresa, com 8 funcionários, sai da carteira até 15/01/2027: combine quem manda o S-2206, nós ou o novo escritório.' }]);
+igual('duas, e a que já marcou o envio fica fora da frase', [comSaida({ a: '2026-12-31', b: '2027-01-10', c: '2026-12-31' }).g.at(-1).texto], ['2 empresas, com 9 funcionários, saem da carteira até 15/01/2027: combine quem manda o S-2206, nós ou o novo escritório.']);
+igual('o filtro com as mesmas empresas', [...comSaida({ a: '2026-12-31', c: '2026-12-31' }).r.linhas.values()].filter(FOCOS_DA_VIRADA.saindo.teste).map(l => l.id), ['a']);
+igual('a saída depois do prazo não muda nada', [comSaida({ a: '2027-02-01' }).g.map(l => l.foco), comSaida({ a: '2027-02-01' }).r.linhas.get('a').saida], [['acima', 'hora', 'jornada', 'envio'], null]);
+igual('em 2027, sem o S-2206, a saída não entra', comSaida({ a: '2027-12-31' }, '2027-12-20').r.saindo, { empresas: 0, pessoas: 0 });
 
 console.log('O passo a passo no Domínio:');
 const passos = passosNoDominio(R), junto = passos.map(p => p.titulo + ': ' + p.texto).join(' ');

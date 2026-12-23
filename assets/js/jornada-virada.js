@@ -102,19 +102,23 @@ export function envioDaEmpresa(plano) {
   return { em, pronto: !!em };
 }
 
+// a empresa com a saída da carteira marcada pra antes do prazo do S-2206: quem manda é conversa com o novo escritório
+export const saiAntesDoPrazo = saida => !!saida && saida <= ESOCIAL.ate;
+
 // ---------- o escritório inteiro ----------
-// empresas: as da tela, cada uma com { id, grupos, doDominio, plano }. Só as com a jornada no Domínio.
+// empresas: as da tela, cada uma com { id, grupos, doDominio, plano, saida }. Só as com a jornada no Domínio.
 export function resumoDaVirada(empresas, hoje) {
   const regra = regraDeHoje(hoje);
   if (!regra) return null;
   const linhas = (empresas || []).filter(e => e.doDominio && (e.grupos || []).length).map(e => {
     const envio = envioDaEmpresa(e.plano);
-    return { id: e.id, ...acertosDaEmpresa(e.grupos, regra, envio.pronto), envio };
+    return { id: e.id, ...acertosDaEmpresa(e.grupos, regra, envio.pronto), envio, saida: regra.desde === DATA_42 && saiAntesDoPrazo(e.saida) ? e.saida : null };
   }).filter(l => l.vinculos > 0);
   const conta = campo => { const com = linhas.filter(l => l[campo] > 0); return { empresas: com.length, pessoas: com.reduce((s, l) => s + l[campo], 0) }; };
+  const saindo = linhas.filter(l => l.saida && !l.envio.pronto);
   return { regra, linhas: new Map(linhas.map(l => [l.id, l])), empresas: linhas.length, vinculos: linhas.reduce((s, l) => s + l.vinculos, 0),
     acima: conta('acima'), porHora: conta('porHora'), jornada: conta('jornada'), conferir: conta('conferir'),
-    enviadas: linhas.filter(l => l.envio.pronto).length };
+    enviadas: linhas.filter(l => l.envio.pronto).length, saindo: { empresas: saindo.length, pessoas: saindo.reduce((s, l) => s + l.vinculos, 0) } };
 }
 
 // os filtros que o quadro abre (o "Acima de 42 h" é também um cartão da tela); l: a linha do resumo daquela empresa
@@ -122,7 +126,8 @@ export const FOCOS_DA_VIRADA = {
   acima: { rotulo: 'acima das horas no Domínio', teste: l => !!l && l.acima > 0 },
   hora: { rotulo: 'com quem recebe por hora e ainda está acima das horas', teste: l => !!l && l.porHora > 0 },
   jornada: { rotulo: 'dentro das horas, com a jornada de antes', teste: l => !!l && l.jornada > 0 },
-  envio: { rotulo: 'sem o envio do S-2206 marcado no plano', teste: l => !!l && !l.envio.pronto }
+  envio: { rotulo: 'sem o envio do S-2206 marcado no plano', teste: l => !!l && !l.envio.pronto },
+  saindo: { rotulo: 'com a saída da carteira até ' + fmtData(ESOCIAL.ate) + ' e sem o envio do S-2206', teste: l => !!l && !!l.saida && !l.envio.pronto }
 };
 
 // o quadro "O que falta": uma frase por coisa, a mais urgente primeiro, cada uma com o filtro que ela abre
@@ -144,6 +149,10 @@ export function guiaDaVirada(r, hoje) {
     const quando = prazo > 1 ? 'até ' + fmtData(ESOCIAL.ate) + ' (faltam ' + prazo + ' dias)' : prazo === 1 ? 'até amanhã, ' + fmtData(ESOCIAL.ate) : prazo === 0 ? 'até hoje' : 'até ' + fmtData(ESOCIAL.ate) + ' (o prazo passou)';
     out.push({ foco: 'envio', aviso: prazo <= 10, texto: 'O ' + ESOCIAL.evento + ' dos ' + r.vinculos + ' funcionários vai ' + quando + ', mesmo de quem já estava no limite: '
       + (r.enviadas ? plural(r.enviadas, 'empresa', 'empresas') + ' com o envio marcado no plano, ' + (r.empresas - r.enviadas) + ' sem.' : 'nenhuma empresa com o envio marcado no plano.') });
+  }
+  if (r.saindo.empresas) {
+    out.push({ foco: 'saindo', texto: plural(r.saindo.empresas, 'empresa', 'empresas') + ', com ' + plural(r.saindo.pessoas, 'funcionário', 'funcionários') + (r.saindo.empresas === 1 ? ', sai' : ', saem')
+      + ' da carteira até ' + fmtData(ESOCIAL.ate) + ': combine quem manda o ' + ESOCIAL.evento + ', nós ou o novo escritório.' });
   }
   if (!out.length) {
     out.push({ ok: true, texto: 'No Domínio, todos dentro das ' + h + ' horas e com as duas folgas' + (r.regra.desde === DATA_42 ? ', com o ' + ESOCIAL.evento + ' em dia' : '') + '.' });

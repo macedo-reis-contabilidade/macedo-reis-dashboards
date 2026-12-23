@@ -43,6 +43,7 @@
     .j6-acertos { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px; }
     .j6-falta-dom { font-size:13px; }
     .j6-falta-dom .j6-certo { color:var(--ok); }
+    .j6-falta-dom .j6-sai { color:var(--warn); }
     .j6-aviso { background:rgba(232,161,92,.10); border:1px solid rgba(232,161,92,.35); border-radius:12px; padding:10px 14px; font-size:13.5px; color:var(--text); margin:0 0 14px; }
     .j6-chip { display:inline-block; font-size:12px; border:1px solid var(--line); border-radius:999px; padding:1px 8px; margin:2px 4px 2px 0; color:var(--text); white-space:nowrap; }
     .j6-chip.is-6x1 { border-color:rgba(230,102,102,.55); }
@@ -295,6 +296,8 @@
       ]);
       if (rc.error) throw rc.error;
       const naCarteira = new Set((rc.data || []).filter(c => !c.saida || c.saida > hoje).map(c => String(c.cliente_id)));
+      // a saída marcada pra frente: até o dia a empresa segue aqui, com o aviso de quem manda o S-2206
+      const saidaDe = new Map((rc.data || []).map(c => [String(c.cliente_id), c.saida || null]));
 
       let jornadas = [];
       if (rj.error) { if (naoExiste(rj.error)) jornadasOk = false; else throw rj.error; } else jornadas = rj.data || [];
@@ -325,7 +328,7 @@
         const r = resumoDaEmpresa(grupos, { cct: !!(plano && plano.simulacao && plano.simulacao.cct) });
         return { id: k, nome: c.nome_fantasia || c.nome_principal, razao: c.nome_principal, regime: c.regime_tributario, cidade: c.cidade,
           grupos, dominio: doDominio, doDominio: doDominio.length > 0, digitados, funcionarios: r.empregados || (funcMes.get(k)?.n || 0), mesFunc: funcMes.get(k)?.competencia || null,
-          resumo: r, plano };
+          resumo: r, plano, saida: saidaDe.get(k) || null };
       }).filter(e => e.funcionarios > 0 || e.plano);
       virada = resumoDaVirada(empresas, hoje);
     }
@@ -358,7 +361,7 @@
       const horas = partes.length ? esc(partes.join(' · ')) : '<span class="j6-certo">✓ horas e folgas certas</span>';
       // o S-2206 aparece quando já foi, ou quando é só o que falta (o quadro diz quantas empresas faltam)
       const envio = virada.regra.desde !== DATA_42 || (partes.length && !l.envio.pronto) ? '' : '<br>' + (l.envio.pronto ? '<span class="j6-certo">✓ ' + esc(ESOCIAL.evento) + '</span>' : 'falta o ' + esc(ESOCIAL.evento));
-      return '<div class="j6-falta-dom">' + horas + envio + '</div>';
+      return '<div class="j6-falta-dom">' + horas + envio + (l.saida ? '<br><span class="j6-sai">sai da carteira em ' + esc(fmtData(l.saida)) + '</span>' : '') + '</div>';
     }
     // o filtro que só o quadro abre não tem cartão: a linha em cima da lista diz qual é, com o "Ver todas"
     function desenharRecorte(n) {
@@ -615,7 +618,7 @@
       const cor = { horas: 'horas', carga: 'horas', horario: 'horas', folgas: 'folgas', conferir: 'conferir', segue: 'conferir', esocial: 'ok' };
       const itens = l.turmas.map(t => '<li class="j6-item t-' + cor[t.tipo] + '" style="margin:0;"><b>' + esc([t.jornada != null ? 'Jornada ' + t.jornada : null, t.rotulo, t.pessoas + ' ' + (t.pessoas === 1 ? 'pessoa' : 'pessoas')].filter(Boolean).join(' · ')) + '</b><br>' + esc(t.texto.charAt(0).toUpperCase() + t.texto.slice(1)) + '.</li>');
       const v = l.envio, envio = virada.regra.desde !== DATA_42 ? '' : '<li class="j6-item t-' + (v.pronto ? 'ok' : 'conferir') + '" style="margin:0;"><b>' + esc(ESOCIAL.evento + ' · ' + l.vinculos + ' ' + (l.vinculos === 1 ? 'funcionário' : 'funcionários')) + '</b><br>'
-        + esc(v.pronto ? 'Marcado como enviado em ' + fmtData(v.em) + '.' : 'De todos, mesmo de quem já estava no limite, até ' + fmtData(ESOCIAL.ate) + '. Enviado, ponha a data em "eSocial enviado em", no plano.') + '</li>';
+        + esc(v.pronto ? 'Marcado como enviado em ' + fmtData(v.em) + '.' : 'De todos, mesmo de quem já estava no limite, até ' + fmtData(ESOCIAL.ate) + '. Enviado, ponha a data em "eSocial enviado em", no plano.' + (l.saida ? ' A empresa sai da carteira em ' + fmtData(l.saida) + ': combine quem manda, nós ou o novo escritório.' : '')) + '</li>';
       return '<div class="j6-sec" id="secAcertar"><h3>O que acertar no Domínio <small>pela leitura de ' + esc(fmtData(dadosAte)) + '</small></h3><ul class="j6-acertos">' + itens.join('') + envio + '</ul>' + passosHtml() + '</div>';
     }
 
