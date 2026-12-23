@@ -7,7 +7,9 @@
 // receita", "liste de forma objetiva e organizada" e "um relatório só, que eu mandaria pra empresa".
 // Puro e sem import nenhum: a tela (Fiscal › Regularizações, por assets/js/situacao-janela.js) entrega as linhas do PDF,
 // que não saem do navegador. O que a leitura não reconhece vai em `sobras` e em `outras`, nunca some calado (a regra 2f).
-// Os sócios, os CPFs e o endereço do relatório não entram no que é devolvido.
+// Os sócios, os CPFs e o endereço do relatório não entram no que a lerSituacao devolve. O quadro de sócios tem a leitura dele,
+// a lerQuadro (23/12/2026), que só a função debitos-receita usa: pra saber quem tem outra empresa como sócia e pra completar
+// os sócios que faltam no cadastro.
 // A função debitos-receita lê com ele, todo mês, o relatório que a ponte guarda no Drive: ela importa este arquivo num commit
 // fixado. Mudou aqui? Troque o commit no index.ts dela e reimplante (tests/debitos-receita.test.mjs avisa).
 // Testes: tests/situacao-pdf.test.mjs (relatórios inventados, no formato dos de verdade).
@@ -303,6 +305,41 @@ export function lerSituacao(linhas) {
     if (u && u.linhas) u.linhas.push(texto(l));   // a parte que a leitura não conhece vai inteira
   }
   r.nome = texto(r.nome);
+  return r;
+}
+
+// ---------------------------------------------------------------------
+// O quadro de sócios e administradores do relatório de situação fiscal (23/12/2026): { obrigatorio, socios: [{ documento,
+// nome, qualificacao, situacao, participacao }], responsavel: { documento, nome }, sobras }. O empresário individual e a
+// associação não têm quadro (obrigatorio: false), e o responsável pela empresa na Receita é quem responde por ela (no
+// individual, o dono). A linha que a leitura não reconhece conta em `sobras`, nunca some calada.
+// ---------------------------------------------------------------------
+const RE_DOC_NA_FRENTE = new RegExp('^(' + DOC + ')\\s+(\\S.*)$');
+const SITUACAO_DO_DOC = /^(regular|suspens[ao]|cancelad[ao]|pendente de regularizacao|ativa|inapta|baixada|nul[ao]|titular falecido)$/;
+const QUALIFICACAO_NO_FIM = /^(.+)\s+(s[óo]ci[oa]\b.*|administrador.*|titular\b.*|diretor.*|presidente.*|conselheiro.*|empres[áa]ri[oa].*|procurador.*|representante\b.*)$/i;
+export function lerQuadro(linhas) {
+  const r = { obrigatorio: true, socios: [], responsavel: null, sobras: 0 };
+  let dentro = false, u = null;
+  for (const bruta of linhas || []) {
+    const l = String(bruta == null ? '' : bruta).trim(), k = semAcento(l);
+    if (!k) continue;
+    if (/_{4,}/.test(l)) { dentro = /^socios e admin/.test(semAcento(l.replace(/_+/g, ' '))); u = null; continue; }
+    let m;
+    if (!r.responsavel && (m = /^Respons[áa]vel:\s*(\d{3}\.\d{3}\.\d{3}-\d{2})\s*-\s*(.+)$/i.exec(l))) { r.responsavel = { documento: digitos(m[1]), nome: texto(m[2]) }; continue; }
+    if (!dentro || /^(cpf\/cnpj nome|ministerio d|secretaria especial da receita|procuradoria-geral|informacoes de apoio|pagina:? \d|cnpj:|final do relatorio)/.test(k)) continue;
+    if (/quadro societario nao obrigatorio/.test(k)) { r.obrigatorio = false; continue; }
+    if ((m = RE_DOC_NA_FRENTE.exec(l))) {
+      const c = m[2].split(/\s{2,}/).map(texto).filter(Boolean), pct = [];
+      while (c.length && /^\d{1,3},\d{2}%$/.test(c[c.length - 1])) pct.unshift(valorDe(c.pop().replace('%', '')));
+      const situacao = c.length > 1 && SITUACAO_DO_DOC.test(semAcento(c[c.length - 1])) ? c.pop() : '';
+      let nome = c.shift() || '', qualificacao = c.join(' '), g;
+      if (!qualificacao && (g = QUALIFICACAO_NO_FIM.exec(nome))) { nome = g[1]; qualificacao = g[2]; }   // o nome comprido encosta na qualificação
+      u = { documento: m[1].replace(/[^\dA-Z]/g, ''), nome: texto(nome), qualificacao: texto(qualificacao), situacao, participacao: pct.length ? pct[0] : null };
+      r.socios.push(u);
+      continue;
+    }
+    r.sobras++;
+  }
   return r;
 }
 

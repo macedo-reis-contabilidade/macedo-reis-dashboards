@@ -1,7 +1,7 @@
 // Os PDFs da Receita viram lista (assets/js/situacao-pdf.js, 22/12/2026): node tests/situacao-pdf.test.mjs
 // Os relatórios são INVENTADOS, no formato dos de verdade: tests/fixtures/receita-pdf/relatorios.json.
 import fs from 'node:fs';
-import { brDe, documentoEscrito, inscricoesPorTributo, juntar, lerCadin, lerSituacao, linhasDaPagina, linhasDoCaso, linhasDoPdf, nomeDoParcelamento, periodoDe, periodoEscrito, periodosCurtos, periodosPorExtenso,
+import { brDe, documentoEscrito, inscricoesPorTributo, juntar, lerCadin, lerQuadro, lerSituacao, linhasDaPagina, linhasDoCaso, linhasDoPdf, nomeDoParcelamento, periodoDe, periodoEscrito, periodosCurtos, periodosPorExtenso,
   porTributo, processoDe, qualRelatorio, reais, situacaoDaInscricao, somar, tambemNoRelatorio, textoDoResumo, tributoDe } from '../assets/js/situacao-pdf.js';
 
 let falhas = 0;
@@ -119,6 +119,27 @@ console.log('Os textos:');
   const limpo = juntar({ situacao: lerSituacao(TUDO.LIMPO) }, HOJE);
   igual('sem pendência: nenhuma linha, e o resumo diz', [linhasDoCaso(limpo), limpo.total, limpo.inteiro, textoDoResumo(limpo).split('\n').pop()], [[], 0, true, 'O relatório não aponta débito nem pendência.']);
 }
+console.log('O quadro de sócios:');
+{
+  const q = lerQuadro(TUDO.A);
+  igual('o do relatório: o sócio com o CPF, a qualificação e a participação, e quem responde pela empresa', [q.obrigatorio, q.sobras, q.socios, q.responsavel],
+    [true, 0, [{ documento: '12345678909', nome: 'FULANO DE TESTE', qualificacao: 'SÓCIO-ADMINISTRADOR', situacao: 'REGULAR', participacao: 100 }], { documento: '12345678909', nome: 'FULANO DE TESTE' }]);
+  // três sócios em duas páginas: a empresa que é sócia, o nome comprido encostado na qualificação, o sem participação e a linha que a leitura não conhece
+  const L = ['Responsável: 123.456.789-09 - NOEMIA DE TESTE', 'Sócios e Administradores  ________________________', 'CPF/CNPJ  Nome  Qualificação  Situação Cadastral  Cap. Social  Cap. Votante',
+    '123.456.789-09  NOEMIA DE TESTE  SÓCIO-ADMINISTRADOR  REGULAR  33,34%  33,34%', '11.222.333/0001-81  HOLDING DE TESTE PARTICIPACOES LTDA  SÓCIO  ATIVA  66,66%',
+    'MINISTÉRIO DA FAZENDA  Por meio do Portal de Serviços da Receita Federal', 'SECRETARIA ESPECIAL DA RECEITA FEDERAL DO BRASIL  CNPJ do certificado: 99.888.777/0001-66', 'PROCURADORIA-GERAL DA FAZENDA NACIONAL  22/12/2026 10:15:00',
+    'INFORMAÇÕES DE APOIO PARA EMISSÃO DE CERTIDÃO', 'Página: 2 / 3', 'CNPJ: 22.333.444 - EXEMPLO DE TESTE LTDA', 'CPF/CNPJ  Nome  Qualificação  Situação Cadastral  Cap. Social  Cap. Votante',
+    '987.654.321-00  DORIVALDO DE UM NOME BEM COMPRIDO DE TESTE ADMINISTRADOR  REGULAR', 'uma linha que ninguém conhece', 'Certidão  Emitida  ________________________', '111.222.333-96  FORA DO QUADRO  SÓCIO  REGULAR  1,00%'];
+  const v = lerQuadro(L);
+  igual('três sócios em duas páginas', v.socios.map(s => [s.documento, s.nome, s.qualificacao, s.situacao, s.participacao]), [['12345678909', 'NOEMIA DE TESTE', 'SÓCIO-ADMINISTRADOR', 'REGULAR', 33.34],
+    ['11222333000181', 'HOLDING DE TESTE PARTICIPACOES LTDA', 'SÓCIO', 'ATIVA', 66.66], ['98765432100', 'DORIVALDO DE UM NOME BEM COMPRIDO DE TESTE', 'ADMINISTRADOR', 'REGULAR', null]]);
+  igual('a linha desconhecida conta, e o que vem depois do quadro não entra', [v.sobras, v.responsavel.nome], [1, 'NOEMIA DE TESTE']);
+  const i = lerQuadro(['Responsável: 123.456.789-09 - NOEMIA DE TESTE', 'Sócios e Administradores  ________________________', 'Quadro societário não obrigatório para a natureza jurídica']);
+  igual('o empresário individual: sem quadro, com quem responde', [i.obrigatorio, i.socios, i.sobras, i.responsavel.documento], [false, [], 0, '12345678909']);
+  igual('sem nada pra ler', lerQuadro(null), { obrigatorio: true, socios: [], responsavel: null, sobras: 0 });
+  chk('a leitura dos débitos segue sem os sócios, o CPF e o endereço', !/FULANO|123\.456\.789|12345678909|R DO TESTE/.test(JSON.stringify(a)));
+}
+
 igual('os miúdos: a data, o dinheiro, o documento, o processo e a soma em centavos', [brDe('2026-12-22'), brDe(null), reais(1234.5), documentoEscrito('11222333000181'), documentoEscrito('11222333'), processoDe('10100.100.100/2026-10'), somar([0.1, 0.2, null])],
   ['22/12/2026', '', 'R$ 1.234,50', '11.222.333/0001-81', '11.222.333', '10100.100100/2026-10', 0.3]);
 igual('o tributo pelo código (o Cadin não traz a sigla), pela sigla e o desconhecido', [{ codigo: '2172-01' }, { codigo: '1138-04' }, { codigo: '5440-01' }, { sigla: 'SIMPLES NAC.' }, { codigo: '1191-01', sigla: 'CP-TERCEIROS' }, { codigo: '9999-01' }].map(d => tributoDe(d).inteiro),

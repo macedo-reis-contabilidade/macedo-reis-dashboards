@@ -8,12 +8,14 @@
 // verify_jwt = true. Quem chama é só o banco (receita_debitos_pedir, pelo pg_cron, um pedido por empresa: a função tem 2 s de
 // processador por chamada, e um relatório de 13 páginas leva menos de meio segundo), com a chave no cabeçalho x-chave
 // (configuracoes_escritorio.debitos_chave, que só o servidor lê). Corpo: { cliente_id, de_novo? }.
-// O que sai na resposta são contagens: nunca o valor, o nome ou o CNPJ. Os sócios, o CPF e o endereço que vêm no relatório o
-// leitor não devolve.
+// O que sai na resposta são contagens: nunca o valor, o nome ou o CNPJ. O endereço do relatório o leitor não devolve, e dos
+// sócios não fica o nome nem o CPF de ninguém (23/12/2026, quadroSemPessoa): de cada pessoa, uma chave que só diz se é a mesma
+// em duas empresas, com a participação e se administra; da empresa que é sócia, o CNPJ, o nome e a participação. É o que diz
+// quem entrega o e-BEF por ter outra empresa no quadro e quais clientes somam no limite do Simples por terem o mesmo sócio.
 // No Drive, só baixa (a mesma autorização da função ponte); nada é criado, movido nem apagado.
 // Puro: o banco, o fetch, os segredos e o leitor de PDF vêm de fora (index.ts). Testes: tests/debitos-receita.test.mjs.
 // ============================================================
-import { juntar, lerSituacao, linhasDoPdf, qualRelatorio, somar } from '../../../assets/js/situacao-pdf.js';
+import { juntar, lerQuadro, lerSituacao, linhasDoPdf, qualRelatorio, somar } from '../../../assets/js/situacao-pdf.js';
 
 /** A versão da leitura. Mudou o que se lê do PDF? Some 1 aqui e na receita_debitos_pedir: os relatórios voltam pra fila. */
 export const LEITOR = 1;
@@ -56,6 +58,19 @@ export async function baixarDoDrive({ fetch: f, env, id }) {
   if (a.status === 404 || a.status === 403) return null;
   if (!a.ok) throw new ErroDrive('o Drive respondeu ' + a.status);
   return new Uint8Array(await a.arrayBuffer());
+}
+
+/** O quadro de sócios do relatório (lerQuadro) sem pessoa nenhuma: { obrigatorio, sobras, resp, pessoas: [{ k, p, a }], empresas:
+ *  [{ documento, nome, p }] }. O `k` é o resumo do CPF com o segredo que só o servidor lê (HMAC-SHA-256, 16 letras): a mesma
+ *  pessoa em duas empresas dá a mesma chave, e dela ninguém volta ao CPF. O `p` é a participação e o `a`, se administra; o
+ *  `resp`, a chave de quem responde pela empresa na Receita (no empresário individual, que não tem quadro, o dono). */
+export async function quadroSemPessoa(q, segredo) {
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(String(segredo)), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const chave = async doc => [...new Uint8Array(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode('quadro:' + soDoc(doc))))].slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join('');
+  const socios = q.socios.map(s => ({ ...s, documento: soDoc(s.documento) }));
+  return { obrigatorio: q.obrigatorio, sobras: q.sobras, resp: q.responsavel ? await chave(q.responsavel.documento) : null,
+    pessoas: await Promise.all(socios.filter(s => s.documento.length === 11).map(async s => ({ k: await chave(s.documento), p: s.participacao, a: /administrador|titular|empres[áa]ri|diretor|presidente/i.test(s.qualificacao) }))),
+    empresas: socios.filter(s => s.documento.length === 14).map(s => ({ documento: s.documento, nome: s.nome, p: s.participacao })) };
 }
 
 /** A linha do banco com a leitura de um relatório. Os totais são os do dia do relatório (juntar): o que estava vencido, com
@@ -110,7 +125,9 @@ export function criarServidor({ criarDb, env = () => null, fetch: f = (u, i) => 
     if (qualRelatorio(linhas) !== 'situacao') return await falhou(OUTRO_RELATORIO);
     const dados = lerSituacao(linhas), raiz = soDoc(c && c.documento).slice(0, 8);
     if (!raiz || String(dados.raiz || '').slice(0, 8) !== raiz) return await falhou(OUTRA_EMPRESA);
+    dados.quadro = await quadroSemPessoa(lerQuadro(linhas), conf.valor);
     const linha = linhaDoBanco(dados, { cliente_id: id, relatorio_em, pdf_id, lido_em });
-    return (await gravar(linha)) || resposta({ ok: true, lido: true, linhas: linhas.length, debitos: dados.debitos.length, sem_valor: linha.sem_valor, sobras: linha.sobras, inteiro: linha.inteiro });
+    return (await gravar(linha)) || resposta({ ok: true, lido: true, linhas: linhas.length, debitos: dados.debitos.length, sem_valor: linha.sem_valor, sobras: linha.sobras, inteiro: linha.inteiro,
+      socios: dados.quadro.pessoas.length, socias: dados.quadro.empresas.length });
   };
 }

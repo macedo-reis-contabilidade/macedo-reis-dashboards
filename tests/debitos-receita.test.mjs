@@ -6,8 +6,8 @@ import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { baixarDoDrive, criarServidor, linhaDoBanco, LEITOR, NAO_ABRE, NAO_E_PDF, OUTRA_EMPRESA, OUTRO_RELATORIO } from '../supabase/functions/debitos-receita/servidor.js';
-import { juntar, lerSituacao } from '../assets/js/situacao-pdf.js';
+import { baixarDoDrive, criarServidor, linhaDoBanco, quadroSemPessoa, LEITOR, NAO_ABRE, NAO_E_PDF, OUTRA_EMPRESA, OUTRO_RELATORIO } from '../supabase/functions/debitos-receita/servidor.js';
+import { juntar, lerQuadro, lerSituacao } from '../assets/js/situacao-pdf.js';
 
 let falhas = 0;
 const chk = (nome, cond, extra) => { if (!cond) falhas++; console.log((cond ? '  ✓ ' : '  ✗ ') + nome + (!cond && extra !== undefined ? ' → ' + (typeof extra === 'string' ? extra : JSON.stringify(extra)) : '')); };
@@ -79,6 +79,11 @@ console.log('A leitura:');
   chk('a leitura inteira fica, e a tela refaz a conta com ela', JSON.stringify(juntar({ situacao: JSON.parse(JSON.stringify(l.dados)) }, '2026-12-22')) === JSON.stringify(esperado));
   chk('os sócios, o CPF e o endereço do relatório não entram', !/FULANO|123\.456|12345678909|R DO TESTE/.test(JSON.stringify(l)));
   chk('a resposta só conta: nem valor, nem nome, nem CNPJ', !/MODELO|11222333|3847|3047/.test(JSON.stringify(r.j)) && r.j.debitos === 5, r.j);
+  const q = l.dados.quadro, qb = montar(); await ir(qb, { cliente_id: B });
+  chk('do quadro de sócios, só a chave de cada pessoa, com a participação e se administra', q.obrigatorio === true && q.sobras === 0 && q.pessoas.length === 1 && /^[0-9a-f]{16}$/.test(q.pessoas[0].k) && q.pessoas[0].p === 100 && q.pessoas[0].a === true && q.resp === q.pessoas[0].k && !q.empresas.length, q);
+  chk('a mesma pessoa em duas empresas dá a mesma chave', qb.gravou[0].l.dados.quadro.pessoas[0].k === q.pessoas[0].k);
+  chk('e com outro segredo, outra: sem ele, ninguém chega na chave a partir do CPF', (await quadroSemPessoa(lerQuadro(F.situacao.flat()), 'outro segredo')).pessoas[0].k !== q.pessoas[0].k);
+  chk('a resposta conta os sócios', r.j.socios === 1 && r.j.socias === 0, r.j);
   const de = await ir(s, { cliente_id: A });
   chk('o mesmo PDF não é lido de novo', de.j.motivo === 'ja_lido' && s.gravou.length === 1 && s.g.pedidos.length === 2);
   chk('de novo, só quando se pede', (await ir(s, { cliente_id: A, de_novo: true })).j.lido === true && s.gravou.length === 2);
@@ -89,6 +94,14 @@ console.log('A leitura:');
   const c = montar(); await ir(c, { cliente_id: C });
   chk('a sem pendência: zero, que é diferente de não lida', c.gravou[0].l.em_aberto === 0 && c.gravou[0].l.sem_valor === 0 && c.gravou[0].l.situacao === 'ok');
   chk('a empresa sem PDF: nada a ler, nada gravado', (await ir(s, { cliente_id: D })).j.motivo === 'sem_pdf' && (await ir(s, { cliente_id: 'eeeeeeee-5555-4555-8555-eeeeeeeeeeee' })).j.motivo === 'sem_pdf');
+}
+
+console.log('O quadro com outra empresa:');
+{
+  const linhas = F.limpo.flat(), i = linhas.findIndex(x => x.startsWith('123.456.789-09'));
+  linhas.splice(i, 1, '123.456.789-09  FULANO DE TESTE  SÓCIO-ADMINISTRADOR  REGULAR  40,00%', '11.222.333/0001-81  HOLDING DE TESTE PARTICIPACOES LTDA  SÓCIO  ATIVA  60,00%');
+  const q = await quadroSemPessoa(lerQuadro(linhas), 's');
+  chk('a empresa que é sócia vai com o CNPJ, o nome e a participação; a pessoa, só com a chave', JSON.stringify(q.empresas) === '[{"documento":"11222333000181","nome":"HOLDING DE TESTE PARTICIPACOES LTDA","p":60}]' && q.pessoas.length === 1 && q.pessoas[0].p === 40 && !/FULANO|12345678909/.test(JSON.stringify(q)), q);
 }
 
 console.log('O que dá errado:');
