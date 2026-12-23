@@ -126,7 +126,10 @@ CAMPOS_DP = {
     'dp_experiencia': ('experiencia_10_dias', 'experiencia_prorrogavel', 'experiencia_vencida', 'experiencia_ativos',
                        'experiencia_proximo_fim'),
     'dp_afastamentos': ('afast_10_a_15', 'afast_16_a_45', 'afast_longos', 'afast_outros'),
-    'dp_esocial': ('esocial_recusados', 'esocial_pendentes', 'esocial_aceitos', 'esocial_ultimo_aceito'),
+    # a virada da jornada (0.12.0, 22/12/2026): os ativos com a Jornada eSocial nova e com a antiga, e com o S-2206
+    # aceito e aberto desde 01/12/2026 — contagens, depois do esocial_ultimo_aceito
+    'dp_esocial': ('esocial_recusados', 'esocial_pendentes', 'esocial_aceitos', 'esocial_ultimo_aceito',
+                   'esocial_jornada_nova', 'esocial_jornada_antiga', 'esocial_s2206_aceitos', 'esocial_s2206_abertos'),
 }
 BLOCOS_DP = tuple(CAMPOS_DP)
 DATAS_DP = {'ferias_proximo_limite', 'experiencia_proximo_fim', 'esocial_ultimo_aceito'}
