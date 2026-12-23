@@ -25,7 +25,9 @@ Confere:
      receita e o fim do mês;
   8. o cabeçalho dos meses preso ao rolar, como o congelar painéis do Excel (05/11/2026, pedido da Adaini): com a grade
      inteira na largura, a página rola e o cabeçalho fica logo abaixo da barra do alto, por cima das linhas; na tela
-     estreita, a grade rola dentro dela, com o cabeçalho e a coluna das empresas presos, e as opções do mês fecham ao rolar.
+     estreita, a grade rola dentro dela, com o cabeçalho e a coluna das empresas presos, e as opções do mês fecham ao rolar;
+  9. a virada do ano (23/12/2026): em janeiro, a tela abre no ano que passou, o do último mês que dá pra fechar; o ano
+     novo está ao lado, e o ?ano= e o ano escolhido antes seguem valendo; em fevereiro, abre no ano novo.
 Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -125,10 +127,12 @@ def ok(cond, msg):
     print(('  ✓ ' if cond else '  ✗ ') + msg)
     if not cond: falhas += 1
 
-def nova(b, base, erros, caminho, rotulo, largura=1500, ctx=None, tour_visto=True, altura=950):
-    p = (ctx or b).new_page(viewport={'width': largura, 'height': altura})
+def nova(b, base, erros, caminho, rotulo, largura=1500, ctx=None, tour_visto=True, altura=950, agora='2026-11-04T12:00:00'):
+    if ctx:   # o mesmo navegador (o que ele guarda fica de uma tela pra outra)
+        p = ctx.new_page(); p.set_viewport_size({'width': largura, 'height': altura})
+    else: p = b.new_page(viewport={'width': largura, 'height': altura})
     p.on('pageerror', lambda e: erros.append(f'{rotulo}: {e}'))
-    p.clock.set_fixed_time('2026-11-04T12:00:00')
+    p.clock.set_fixed_time(agora)
     if tour_visto: p.add_init_script(TOUR)
     p.add_init_script(SEMEAR)
     p.goto(base + caminho)
@@ -419,6 +423,28 @@ def main():
             p.evaluate("() => { const w = document.getElementById('gradeWrap'); w.scrollLeft = w.scrollWidth; w.scrollTop = w.scrollHeight; }"); p.wait_for_timeout(250)
             ok(p.is_hidden('#pop'), 'e fecham quando o mês sai de vista')
         p.screenshot(path=str(FOTOS / 'contabil-controle-congelado-estreita.png'))
+        p.close()
+
+        print('9. A virada do ano')
+        ano_aberto = lambda p: p.eval_on_selector_all('#anos .is-on', 'els => els.map(e => e.textContent).join()')
+        ctx = b.new_context()
+        p = nova(b, base, erros, 'contabil-controle.html', 'janeiro', ctx=ctx, agora='2027-01-04T08:05:00')
+        p.wait_for_selector('.cc-grade tbody tr', timeout=8000); p.wait_for_timeout(200)
+        ok(ano_aberto(p) == '2026' and p.locator('[data-ano="2027"]').count() == 1 and cel(p, 'c-a', '2026-12').count() == 1, f'em 04/01/2027, abre em 2026, com 2027 ao lado ({ano_aberto(p)})')
+        p.click('[data-ano="2027"]'); p.wait_for_timeout(200)
+        ok(ano_aberto(p) == '2027' and 'is-agora' in classes(p, 'c-a', '2027-01'), 'e 2027 abre no clique')
+        p.close()
+        p = nova(b, base, erros, 'contabil-controle.html', 'janeiro-de-novo', ctx=ctx, agora='2027-01-04T08:05:00')
+        p.wait_for_selector('.cc-grade tbody tr', timeout=8000); p.wait_for_timeout(200)
+        ok(ano_aberto(p) == '2027', f'o ano escolhido fica pra próxima vez ({ano_aberto(p)})')
+        p.close(); ctx.close()
+        p = nova(b, base, erros, 'contabil-controle.html?ano=2027', 'janeiro-pelo-link', agora='2027-01-04T08:05:00')
+        p.wait_for_selector('.cc-grade tbody tr', timeout=8000); p.wait_for_timeout(200)
+        ok(ano_aberto(p) == '2027', f'o ?ano= vale ({ano_aberto(p)})')
+        p.close()
+        p = nova(b, base, erros, 'contabil-controle.html', 'fevereiro', agora='2027-02-01T08:05:00')
+        p.wait_for_selector('.cc-grade tbody tr', timeout=8000); p.wait_for_timeout(200)
+        ok(ano_aberto(p) == '2027', f'em fevereiro, abre em 2027 ({ano_aberto(p)})')
         p.close()
         b.close()
     srv.shutdown()

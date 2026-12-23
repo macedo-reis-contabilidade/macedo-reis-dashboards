@@ -25,6 +25,10 @@ Confere:
   9. a entrada segue com os setores, "Dia X" e "de 90", e a previsão de conclusão;
   10. a entrada com todas as tarefas concluídas (23/12/2026): na ficha e no cartão, "Tudo feito" e falta concluir, no lugar
      dos dias além da previsão, com o botão Concluir em destaque;
+  11. quem concluiu (23/12/2026): a tarefa concluída na janela grava o dia, quem concluiu e a linha no histórico, a carinha
+     comemora e o cartão diz por quem; reabrir apaga os dois e conta no histórico; a situação e o setor que mudam ganham a
+     linha; salvar a concluída sem mexer na situação não muda quem concluiu; a gravação que falha avisa e deixa a janela
+     aberta, com o Salvar ligado;
 e nenhum erro de JavaScript.
 Termina com código 1 se alguma checagem falhar. Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -257,14 +261,44 @@ def main():
 
         print('10. Tudo feito: falta concluir')
         ok('btn-primary' not in p.get_attribute('#btnConcluir', 'class'), '10. com a tarefa aberta, o botão Concluir como sempre')
+        p.evaluate("() => { window.__feitos = 0; window.addEventListener('mr:feito', e => { window.__feitos += e.detail.n; }); }")
         p.click('.tcard[data-tid="tt6"]'); p.wait_for_timeout(300)
         p.select_option('#edStatus', 'concluida'); p.click('#edSalvar'); p.wait_for_timeout(700)
+        feita = next(t for t in banco(p, 'tarefas') if t['id'] == 'tt6')
+        do_hist = lambda: [(h['descricao'], h['autor']) for h in banco(p, 'tarefa_historico') if h['tarefa_id'] == 'tt6']
+        EU = 'financeiro@macedoereis.com.br'
+        ok(feita['status'] == 'concluida' and feita['concluida_por'] == EU and (feita['concluida_em'] or '')[:4].isdigit(), f'11. a conclusão grava o dia e quem concluiu ({feita["concluida_por"]!r})')
+        ok(do_hist() == [('Tarefa concluída.', EU)] and p.evaluate('() => window.__feitos') == 1, f'11. a linha no histórico, e a carinha comemora ({do_hist()})')
+        ok(p.get_attribute('.tcard[data-tid="tt6"] .st-tag', 'title') == 'Concluída por Samuel', f'11. o cartão diz por quem ({p.get_attribute(chr(46) + "tcard[data-tid=tt6] .st-tag", "title")!r})')
         ok(p.inner_text('#detDias').strip() == 'Tudo feito' and p.inner_text('#detPrev') == 'a tarefa está concluída: falta concluir a transição'
            and 'pronta' in p.get_attribute('#detPrev', 'class') and 'alerta' not in p.get_attribute('#detPrev', 'class'), f'10. a ficha ({p.inner_text("#detDias")!r}, {p.inner_text("#detPrev")!r})')
         ok('btn-primary' in p.get_attribute('#btnConcluir', 'class'), '10. o botão Concluir em destaque')
         p.click('#btnVoltar'); p.wait_for_timeout(700)
         cf = p.locator('.tr-card[data-id="te1"]')
         ok('✓ tudo feito: falta concluir' in cf.inner_text() and 'além da previsão' not in cf.inner_text() and cf.locator('.tr-prazo.pronta').count() == 1, f'10. o cartão da lista ({cf.inner_text()!r})')
+
+        print('11. Quem concluiu, e o que mudou, no histórico')
+        t6 = lambda: next(t for t in banco(p, 'tarefas') if t['id'] == 'tt6')
+        cf.click(); p.wait_for_timeout(900)
+        quando = t6()['concluida_em']
+        p.click('.tcard[data-tid="tt6"]'); p.wait_for_timeout(300)
+        p.fill('#edSituacao', 'conferida'); p.click('#edSalvar'); p.wait_for_timeout(500)
+        ok(t6()['situacao'] == 'conferida' and t6()['concluida_em'] == quando and t6()['concluida_por'] == EU and len(do_hist()) == 1, '11. salvar a concluída não mexe em quando nem em quem concluiu')
+        p.click('.tcard[data-tid="tt6"]'); p.wait_for_timeout(300)
+        p.select_option('#edStatus', 'em_andamento'); p.select_option('#edSetor', 'contabil'); p.click('#edSalvar'); p.wait_for_timeout(500)
+        ok(t6()['status'] == 'em_andamento' and t6()['concluida_em'] is None and t6()['concluida_por'] is None and t6()['setor'] == 'contabil', '11. reabrir apaga o dia e quem concluiu')
+        ok(do_hist()[1:] == [('Tarefa reaberta.', EU), ('Setor alterado de Fiscal para Contábil.', EU)], f'11. o histórico conta as duas mudanças ({do_hist()[1:]})')
+        p.click('.tcard[data-tid="tt6"]'); p.wait_for_timeout(300)
+        p.select_option('#edStatus', 'aguardando'); p.click('#edSalvar'); p.wait_for_timeout(500)
+        ok(do_hist()[-1] == ('Status alterado para: Aguardando terceiro.', EU) and p.evaluate('() => window.__feitos') == 1, f'11. a situação que muda ({do_hist()[-1]})')
+        p.click('.tcard[data-tid="tt6"]'); p.wait_for_timeout(300)
+        p.evaluate("() => { window.__mockErroTabela = { tarefas: 'statement timeout' }; }")
+        p.select_option('#edStatus', 'concluida'); dialogos.clear(); p.click('#edSalvar'); p.wait_for_timeout(500)
+        ok(any('Não consegui salvar a tarefa: o sistema demorou demais pra responder' in d for d in dialogos) and p.locator('#ovTarefa.aberto').count() == 1
+           and p.is_enabled('#edSalvar') and t6()['status'] == 'aguardando', f'11. a gravação que falha avisa e deixa a janela aberta ({dialogos})')
+        p.evaluate("() => { window.__mockErroTabela = null; }")
+        p.click('#edSalvar'); p.wait_for_timeout(500)
+        ok(t6()['status'] == 'concluida' and p.locator('#ovTarefa.aberto').count() == 0, '11. e o Salvar de novo conclui')
         b.close()
     srv.shutdown()
     for e in erros: print('  ✗ erro de JavaScript:', e)

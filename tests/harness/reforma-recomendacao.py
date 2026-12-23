@@ -23,7 +23,7 @@ Confere:
      "Cancelar"); "já cancelei" marca a opção cancelada;
   8. em massa: "Opção cancelada no portal" com dois selecionados;
   9. a janela fechada (21/12/2026): o prazo até a janela de março e o aviso de que a triagem foi do cancelamento de 2026;
- 10. no celular (390 px): o bloco sem passar da tela; a lista sem os sinais e o score (fora desde 18/12/2026);
+ 10. no celular (390 px): o bloco e a lista (que rola dentro dela) sem passar da tela; a lista sem os sinais e o score (fora desde 18/12/2026);
  11. a tela não dá erro de JavaScript;
  12. as vendas da ficha (o relatório de saídas do Domínio com o regime dos clientes, 17/12/2026, à tarde): a empresa com
      95% das vendas para empresas fora do Simples, acima do limite, fica em "Conferir" com a pergunta do preço, nunca
@@ -311,6 +311,8 @@ def main():
             sinais: !document.querySelector('.col-sinais') && ![...document.querySelectorAll('.rg-tabela thead th')].some(th => /Sinais|Score/.test(th.textContent)),
             rec: getComputedStyle(document.querySelector('#rtLista .col-rec')).display !== 'none' })""")
         ok(cel['passa'] == 0, f'no celular, nada do bloco passa dos 390 px ({cel["passa"]})')
+        rola = p.evaluate("() => document.documentElement.scrollWidth - document.documentElement.clientWidth")
+        ok(rola == 0 and p.evaluate("() => { const t = document.querySelector('.rg-tabela'); return t.getBoundingClientRect().right <= 390.5; }"), f'e a lista rola dentro dela: a página não passa da largura ({rola})')
         ok(cel['sinais'] and cel['rec'], 'a lista não tem mais os sinais nem o score (18/12/2026), e a recomendação fica')
         p.close()
 

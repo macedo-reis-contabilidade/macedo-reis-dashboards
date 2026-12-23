@@ -18,6 +18,7 @@
 // seguinte; o faturamento que passa do limite; o cadastro que impede o Simples; a troca entre o Presumido e o Real depois
 // do primeiro pagamento do IRPJ do ano. Aí a imagem diz quanto ele sairia mais barato e por que não dá.
 // Nas imagens, o recomendado é o champanhe (a cor do "Recomendado pra você" dos planos do MEI) e os outros, o cinza-azulado.
+// Duas ou mais empresas numa apresentação só: comparativo-apresentacao-grupo.js, que junta as daqui (23/12/2026).
 // ============================================================================
 import { REGIMES, ROTULO_REGIME, LIMITE_SIMPLES } from './comparativo-motor.js';
 import { janelaDaReceita, rotuloComp, exclusaoObrigatoria } from './comparativo-dados.js';
@@ -139,7 +140,8 @@ function proximosPassos({ atual, rec, ano, anos, naoDa, exObr, situacao }) {
 }
 
 // a frase do ano a ano: "Pelas regras de hoje, o Simples Nacional custa menos; em 2027 e 2028, o Lucro Presumido."
-export function fraseDosAnos(anos) {
+// nomeDe: como se chama cada regime na frase (a apresentação do grupo tem mais um, "cada empresa no seu regime")
+export function fraseDosAnos(anos, nomeDe = g => 'o ' + R[g]) {
   const seq = (anos || []).filter(a => a && a.melhor);
   if (!seq.length) return '';
   const grupos = [];
@@ -148,8 +150,8 @@ export function fraseDosAnos(anos) {
     const base = g.anos.some(a => a.base), datas = g.anos.filter(a => !a.base).map(a => String(a.ano));
     return base ? 'pelas regras de hoje' + (datas.length ? ' e em ' + juntar(datas) : '') : 'em ' + juntar(datas);
   };
-  if (grupos.length === 1) return (seq.length > 1 ? 'Em todos os cenários' : cap(quando(grupos[0]))) + ', o ' + R[grupos[0].melhor] + ' é o que custa menos.';
-  return grupos.map((g, i) => (i === 0 ? cap(quando(g)) + ', o ' + R[g.melhor] + ' custa menos' : quando(g) + ', o ' + R[g.melhor])).join('; ') + '.';
+  if (grupos.length === 1) return (seq.length > 1 ? 'Em todos os cenários' : cap(quando(grupos[0]))) + ', ' + nomeDe(grupos[0].melhor) + ' é o que custa menos.';
+  return grupos.map((g, i) => (i === 0 ? cap(quando(g)) + ', ' + nomeDe(g.melhor) + ' custa menos' : quando(g) + ', ' + nomeDe(g.melhor))).join('; ') + '.';
 }
 
 // ---------- a apresentação ----------
@@ -325,14 +327,17 @@ export function faltasDoEstudo(conta) {
 
 // ---------- a mensagem pro WhatsApp e o nome dos arquivos ----------
 export const IMAGENS = ['a resposta', 'o ano a ano', 'para onde vai o imposto', 'o que decide', 'os próximos passos'];
+// o começo da mensagem: "Oi, Maria! Tudo bem? Aqui é a Thalia, da Macedo & Reis Contabilidade."
+export function aberturaDaMensagem(cliente = '', quem = '') {
+  const pn = primeiroNome(cliente), eu = texto(quem);
+  return `Oi${pn ? ', ' + pn : ''}! Tudo bem? ${eu ? `Aqui é ${[artigo(eu), eu].filter(Boolean).join(' ')}, da Macedo & Reis Contabilidade.` : 'Aqui é da Macedo & Reis Contabilidade.'}`;
+}
 // a mensagem que vai junto das imagens (a janela deixa mudar antes de copiar). cliente: o nome de quem recebe (pra falar com
 // ele); quem: o nome de quem manda (o da equipe)
 export function mensagemDaApresentacao(a, { cliente = '', quem = '', imagens = IMAGENS.length } = {}) {
   if (!a) return '';
-  const pn = primeiroNome(cliente);
-  const eu = texto(quem);
   const L = [];
-  L.push(`Oi${pn ? ', ' + pn : ''}! Tudo bem? ${eu ? `Aqui é ${[artigo(eu), eu].filter(Boolean).join(' ')}, da Macedo & Reis Contabilidade.` : 'Aqui é da Macedo & Reis Contabilidade.'}`);
+  L.push(aberturaDaMensagem(cliente, quem));
   L.push('');
   L.push(`Segue o estudo tributário ${a.empresa ? 'da ' + a.empresa : 'da empresa'}, feito com os números ${a.periodo ? 'de ' + a.periodo : 'dos últimos 12 meses'}.`);
   L.push('');

@@ -1301,6 +1301,24 @@
     // ---------- a apresentação pro cliente (29/11/2026) ----------
     // as cinco imagens do estudo, a mensagem pro WhatsApp e o PDF, com a conta como está na tela (a que estava marcada pra
     // daqui a pouco sai agora); a janela é carregada só no clique
+    // (23/12/2026) juntar outra empresa na mesma apresentação: as dos mesmos sócios vêm na lista (as da soma do limite e as
+    // que a regra deixa fora dela), e o estudo de cada uma é o gravado, senão o dos números do sistema, no comparativo daqui
+    const nomeCurto = c => c.nome_fantasia || c.nome_principal;
+    function dosMesmosSocios() {
+      const vistos = new Set([st.cliente ? st.cliente.id : null]);
+      return [...((st.entrada && st.entrada.grupo) || []), ...(st.grupoFora || [])].filter(g => g.cliente_id && !vistos.has(g.cliente_id) && vistos.add(g.cliente_id))
+        .map(g => { const c = clientes.find(k => k.id === g.cliente_id); return { cliente_id: g.cliente_id, nome: c ? nomeCurto(c) : g.nome }; });
+    }
+    async function lerOutra(id) {
+      const c = clientes.find(k => k.id === id);
+      if (!c) return null;
+      const objetivo = st.entrada.objetivo;
+      const est = await carregarEstudo({ ler: lerDoBanco, chamar: chamarBanco, cliente: c, cadastroDe: async ids => new Map(clientes.filter(k => ids.includes(k.id)).map(k => [k.id, k])) });
+      const conta = contaDoEstudo({ entrada: { ...est.entrada, objetivo }, origens: est.origens, conferencia: est.conferencia, notas: est.notas, notasSimples: est.notasSimples || [], serie: est.serie,
+        grupoSeries: est.grupoSeries, grupoFora: est.grupoFora || [], socios: est.socios, aliq2027, hoje: hojeLocal(), vedacoes: est.vedacoes || null, contabil: est.contabil || null, atividade: est.atividade || null,
+        resultadoPonte: est.resultadoPonte || null });
+      return { conta, empresa: nomeCurto(c), serie: est.serie, gravadoEm: est.estudoId ? est.gravadoEm : null };
+    }
     async function abrirApresentacao() {
       if (calcPendente) { clearTimeout(tCalc); calcular(); }
       const conta = ultimaConta;
@@ -1309,7 +1327,8 @@
       $('apErro').hidden = true;
       try {
         const { abrirApresentacao: abrir } = await import('./assets/js/comparativo-apresentacao-janela.js');
-        await abrir({ conta, empresa: c ? (c.nome_fantasia || c.nome_principal) : st.nome, hoje: hojeLocal(), serie: st.serie, quem: usuario ? nomePorEmail(usuario) || '' : '' });
+        await abrir({ conta, empresa: c ? nomeCurto(c) : st.nome, hoje: hojeLocal(), serie: st.serie, quem: usuario ? nomePorEmail(usuario) || '' : '',
+          clienteId: c ? c.id : null, outras: dosMesmosSocios(), lerOutra, supabase });
       } catch (e) {
         $('apErro').textContent = 'Não deu pra abrir a apresentação agora: recarregue a página e tente de novo.';
         $('apErro').hidden = false;

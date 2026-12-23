@@ -174,7 +174,8 @@
     // o estado da tela
     const st = { empresas: new Map(), meses: new Map(), pend: new Map(), clientes: new Map(), carteira: new Map(), domEmp: new Map(), dominio: new Map(),
       andamento: new Map(), encerramento: new Map(),
-      ano: +HOJE.slice(0, 4), foco: 'todas', busca: '', ordem: 'nome', aberta: null, pop: null, desfazer: null };
+      ano: +ULTIMO.slice(0, 4),   // o ano do último mês que dá pra fechar: em janeiro, o que passou (é nele que está o trabalho)
+      foco: 'todas', busca: '', ordem: 'nome', aberta: null, pop: null, desfazer: null };
     let EU = null;
     try { const a = +localStorage.getItem('mr_contabil_ano'); if (a >= 2000 && a <= +HOJE.slice(0, 4)) st.ano = a; } catch (e) {}
     const pAno = +new URLSearchParams(location.search).get('ano');

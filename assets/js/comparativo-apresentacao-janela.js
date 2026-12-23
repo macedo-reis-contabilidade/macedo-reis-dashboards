@@ -8,10 +8,15 @@
 // mostrar na reunião). A empresa (o nome que vai nas imagens) refaz as imagens; o cliente (o nome de quem recebe) muda só a
 // mensagem. Com o estudo provisório, o aviso no alto diz o que ainda pode virar o resultado, e as imagens e a mensagem saem
 // com "estudo preliminar". A janela em si é a de janela-whats.js, a mesma dos produtos da Vitrine. Nada é gravado.
+// Juntar com outra empresa (23/12/2026: a Thalia quis a apresentação "consolidada" de duas empresas dos mesmos sócios): as
+// dos mesmos sócios vêm na lista, e a busca acha qualquer outra do cadastro. O estudo de cada uma é o gravado, senão o dos
+// números do sistema, no mesmo comparativo (lerOutra, da página); a apresentação é a de comparativo-apresentacao-grupo.js.
 // ============================================================================
 import { TITULO, IMAGENS, apresentacaoDoEstudo, faltasDoEstudo, mensagemDaApresentacao, nomeDoArquivo, nomeDoPdf } from './comparativo-apresentacao.js';
+import { apresentacaoDoGrupo, mensagemDoGrupo, nomeDasEmpresas, IMAGENS_DO_GRUPO } from './comparativo-apresentacao-grupo.js';
 import { imagensDaApresentacao } from './comparativo-apresentacao-imagem.js';
 import { criarJanelaWhats, ROTULO, esc, carregarJsPdf, pdfDeImagens } from './janela-whats.js';
+import { ligarBuscaNoCadastro } from './cliente-cadastro.js';
 
 const $ = id => document.getElementById(id);
 const CAMPO = 'display:flex; flex-direction:column; gap:4px;';
@@ -26,7 +31,76 @@ export function pdfDasImagens(JsPDF, canvases, { empresa = '' } = {}) {
 
 function mensagem(s) {
   const st = s.st;
-  return st.ap ? mensagemDaApresentacao(st.ap, { cliente: st.cliente, quem: st.quem }) : '';
+  if (!st.ap) return '';
+  return (st.ap.grupo ? mensagemDoGrupo : mensagemDaApresentacao)(st.ap, { cliente: st.cliente, quem: st.quem });
+}
+
+// ---------- as empresas juntas ----------
+export const MAX_EMPRESAS = 6;
+const juntas = st => st.outras.filter(o => o.marcada && o.lida);
+const itensDe = st => [{ conta: st.conta, empresa: st.dela, serie: st.serie }, ...juntas(st).map(o => ({ conta: o.lida.conta, empresa: o.lida.empresa, serie: o.lida.serie }))];
+function montarAp(st) {
+  const itens = itensDe(st);
+  return itens.length > 1 ? apresentacaoDoGrupo({ itens, nome: st.empresa, hoje: st.hoje })
+    : apresentacaoDoEstudo({ conta: st.conta, empresa: st.empresa, hoje: st.hoje, serie: st.serie });
+}
+const dia = iso => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('pt-BR'); };
+
+// o estudo provisório: o que ainda pode virar o resultado (as missões que decidem), antes de mandar; com mais de uma, de quem
+function pintarPrelim(s) {
+  const box = $('aprPrelim'), itens = itensDe(s.st), n = itens.length;
+  const provis = itens.filter(x => x.conta && x.conta.roteiro && x.conta.roteiro.provisorio);
+  if (!provis.length) { box.innerHTML = ''; box.hidden = true; return; }
+  const faltas = x => faltasDoEstudo(x.conta);
+  box.innerHTML = '<b>' + esc(n === 1 ? 'O estudo ainda é provisório.' : (provis.length === 1 ? 'O estudo de ' : 'Os estudos de ') + juntar(provis.map(x => x.empresa)) + (provis.length === 1 ? ' ainda é provisório.' : ' ainda são provisórios.')) + '</b> ' +
+    esc((n === 1 ? (faltas(provis[0]).length ? 'Pode virar o resultado: ' + juntar(faltas(provis[0])) + '. ' : '')
+      : provis.filter(x => faltas(x).length).map(x => 'Pode virar o resultado de ' + x.empresa + ': ' + juntar(faltas(x)) + '. ').join('')) +
+      'As imagens e a mensagem saem como estudo preliminar; com o estudo pronto, abra a apresentação de novo.');
+  box.hidden = false;
+}
+
+// a lista de quem dá pra juntar, com de onde veio o estudo de cada uma
+function pintarOutras(s) {
+  const st = s.st, box = $('aprOutras'), foco = document.activeElement && document.activeElement.getAttribute('data-apr-outra');
+  box.innerHTML = st.outras.map(o => {
+    const quem = o.dosSocios ? 'dos mesmos sócios' : 'do cadastro';
+    const como = o.lendo ? 'lendo o estudo…' : o.erro ? o.erro : !o.lida ? '' : o.lida.gravadoEm ? 'estudo gravado em ' + dia(o.lida.gravadoEm)
+      : 'sem estudo gravado: com os números que o sistema tem, confira antes de mandar';
+    return `<label style="display:flex; align-items:baseline; gap:8px; font-size:13.5px; cursor:pointer; min-width:0; padding:3px 0;"><input type="checkbox" data-apr-outra="${esc(o.cliente_id)}"${o.marcada ? ' checked' : ''}${o.lendo ? ' disabled' : ''}>` +
+      `<span style="min-width:0;">${esc(o.nome)} <small style="color:var(${o.erro ? '--err' : '--text-dim'});">${esc([quem, como].filter(Boolean).join(' · '))}</small></span></label>`;
+  }).join('');
+  box.hidden = !st.outras.length;
+  if (foco) { const el = [...box.querySelectorAll('[data-apr-outra]')].find(x => x.getAttribute('data-apr-outra') === foco); if (el) el.focus(); }
+}
+
+// o nome das imagens acompanha quem está junto, enquanto ninguém o mudou à mão
+function acertarNome(s) {
+  const st = s.st;
+  if ($('aprEmpresa').value !== st.automatico) return;
+  st.empresa = st.automatico = nomeDasEmpresas(itensDe(st).map(x => x.empresa));
+  $('aprEmpresa').value = st.empresa;
+}
+
+async function marcarOutra(j, id, sim) {
+  const s = j.sessao(), o = s && s.st.outras.find(x => x.cliente_id === id);
+  if (!o || o.lendo) return;
+  o.erro = '';
+  if (sim && s.st.outras.filter(x => x.marcada || x.lendo).length >= MAX_EMPRESAS - 1) { o.erro = `até ${MAX_EMPRESAS} empresas por apresentação`; o.marcada = false; pintarOutras(s); return; }
+  o.marcada = sim;
+  if (sim && !o.lida) {
+    o.lendo = true;
+    pintarOutras(s);
+    s.aviso('Lendo o estudo de ' + o.nome + '…');
+    let lida = null;
+    try { lida = await s.st.lerOutra(id); } catch (e) { o.erro = 'não deu pra ler agora: marque de novo'; }
+    if (!s.ativa()) return;
+    o.lendo = false;
+    if (lida && apresentacaoDoEstudo({ conta: lida.conta, empresa: lida.empresa, hoje: s.st.hoje, serie: lida.serie })) o.lida = lida;
+    else { o.marcada = false; if (!o.erro) o.erro = 'sem o resultado do estudo: abra a empresa no Comparativo e confira os números'; }
+    if (!o.marcada) { pintarOutras(s); s.aviso('As imagens seguem sem ' + o.nome + '.', 'var(--err)'); return; }
+  }
+  pintarOutras(s); acertarNome(s); pintarPrelim(s);
+  j.redesenhar();
 }
 
 async function baixarPdf(s, j) {
@@ -57,9 +131,16 @@ const janela = criarJanelaWhats({
       <div style="display:flex; flex-wrap:wrap; gap:12px 18px; align-items:flex-end; margin-bottom:12px;">
         <label style="${CAMPO} flex:3 1 260px; min-width:0;"><span style="${ROTULO}">A empresa (o nome que vai nas imagens)</span><input id="aprEmpresa" class="input" maxlength="90" autocomplete="off"></label>
         <label style="${CAMPO} flex:2 1 220px; min-width:0;"><span style="${ROTULO}">Cliente (pra mensagem)</span><input id="aprCliente" class="input" maxlength="120" placeholder="o nome de quem recebe" autocomplete="off"></label>
-      </div>`,
-  instrucao: 'No WhatsApp: copie a imagem 1, cole na conversa (Ctrl+V) e mande; depois as outras, na ordem, e a mensagem por último. Pra mandar por e-mail ou mostrar na reunião, o "Baixar em PDF" junta as cinco num arquivo só, uma por página.',
-  legenda: i => IMAGENS[i] || '',
+      </div>
+      <details id="aprJuntar" hidden style="margin-bottom:14px;">
+        <summary style="cursor:pointer; font-size:13.5px; color:var(--text-muted);">Juntar com outra empresa na mesma apresentação</summary>
+        <div style="padding:10px 0 0; display:flex; flex-wrap:wrap; gap:12px 18px; align-items:flex-start;">
+          <div id="aprOutras" role="group" aria-label="Empresas pra juntar" style="flex:3 1 260px; min-width:0;" hidden></div>
+          <label style="${CAMPO} flex:2 1 220px; max-width:460px; min-width:0;"><span style="${ROTULO}">Outra empresa do cadastro</span><input id="aprBusca" class="input" maxlength="120" placeholder="o nome ou o CNPJ" autocomplete="off"></label>
+        </div>
+      </details>`,
+  instrucao: 'No WhatsApp: copie a imagem 1, cole na conversa (Ctrl+V) e mande; depois as outras, na ordem, e a mensagem por último. Pra mandar por e-mail ou mostrar na reunião, o "Baixar em PDF" junta todas num arquivo só, uma por página.',
+  legenda: (i, n, s) => (s && s.st.ap && s.st.ap.grupo ? IMAGENS_DO_GRUPO : IMAGENS)[i] || '',
   nomeDoArquivo: (s, i, n) => nomeDoArquivo(s.st.ap, i, n),
   botoes: [{ id: 'Pdf', rotulo: 'Baixar em PDF', titulo: 'As imagens num arquivo só, uma por página: pra mandar por e-mail ou mostrar na reunião', acao: baixarPdf }],
   ligar(j) {
@@ -76,19 +157,37 @@ const janela = criarJanelaWhats({
       s.st.cliente = $('aprCliente').value;
       if (s.st.ap) $('aprMsg').value = mensagem(s);
     });
+    $('aprOutras').addEventListener('change', e => {
+      const id = e.target.getAttribute && e.target.getAttribute('data-apr-outra');
+      if (id) marcarOutra(j, id, e.target.checked);
+    });
+    const busca = ligarBuscaNoCadastro($('aprBusca'), {
+      supabase: () => { const s = j.sessao(); return s ? s.st.supabase : null; },
+      aoEscolher: c => {
+        const s = j.sessao();
+        $('aprBusca').value = '';
+        busca.limpar();
+        if (!s) return;
+        if (c.id === s.st.clienteId) { s.aviso('Essa é a empresa do estudo aberto: escolha outra.'); return; }
+        if (!s.st.outras.some(o => o.cliente_id === c.id)) s.st.outras.push({ cliente_id: c.id, nome: c.nome_fantasia || c.nome_principal, dosSocios: false, marcada: false, lida: null, erro: '', lendo: false });
+        const o = s.st.outras.find(x => x.cliente_id === c.id);
+        if (!o.marcada) marcarOutra(j, c.id, true);
+      }
+    });
   },
-  iniciar(s, { conta = null, empresa = '', cliente = '', quem = '', hoje = null, serie = null }) {
-    s.st = { conta, empresa: String(empresa || ''), cliente: String(cliente || ''), quem: String(quem || ''), hoje, serie, ap: null };
+  iniciar(s, { conta = null, empresa = '', cliente = '', quem = '', hoje = null, serie = null, outras = [], lerOutra = null, supabase = null, clienteId = null }) {
+    const nome = String(empresa || '');
+    // dela: o nome da empresa do estudo aberto; automatico: o que o campo tem enquanto ninguém o mudou
+    s.st = { conta, empresa: nome, dela: nome, automatico: nome, cliente: String(cliente || ''), quem: String(quem || ''), hoje, serie, ap: null, lerOutra, supabase, clienteId,
+      outras: (lerOutra ? outras : []).map(o => ({ cliente_id: o.cliente_id, nome: o.nome, dosSocios: true, marcada: false, lida: null, erro: '', lendo: false })) };
     $('aprEmpresa').value = s.st.empresa;
     $('aprCliente').value = s.st.cliente;
-    // o estudo provisório: o que ainda pode virar o resultado (as missões que decidem), antes de mandar
-    const box = $('aprPrelim');
-    if (conta && conta.roteiro && conta.roteiro.provisorio) {
-      const faltas = faltasDoEstudo(conta);
-      box.innerHTML = '<b>O estudo ainda é provisório.</b> ' + esc((faltas.length ? 'Pode virar o resultado: ' + juntar(faltas) + '. ' : '') +
-        'As imagens e a mensagem saem como estudo preliminar; com o estudo pronto, abra a apresentação de novo.');
-      box.hidden = false;
-    } else { box.innerHTML = ''; box.hidden = true; }
+    $('aprBusca').value = '';
+    // com empresa dos mesmos sócios, o juntar já vem aberto; sem ela, fechado, só com a busca
+    $('aprJuntar').hidden = !lerOutra;
+    $('aprJuntar').open = s.st.outras.length > 0;
+    pintarOutras(s);
+    pintarPrelim(s);
   },
   preparar(s) {
     const st = s.st;
@@ -98,7 +197,7 @@ const janela = criarJanelaWhats({
   },
   async gerar(s) {
     const st = s.st;
-    st.ap = apresentacaoDoEstudo({ conta: st.conta, empresa: st.empresa, hoje: st.hoje, serie: st.serie });
+    st.ap = montarAp(st);
     if (!st.ap) throw new Error('sem o resultado do estudo');
     const canvases = await imagensDaApresentacao(st.ap, { logo: s.logo });
     return { canvases, mensagem: mensagem(s) };
@@ -107,6 +206,8 @@ const janela = criarJanelaWhats({
 
 // abre a janela. opc: { conta (o que contaDoEstudo devolveu), empresa (o nome que vai nas imagens), cliente (o nome de quem
 // recebe), quem (o nome de quem manda), hoje ('AAAA-MM-DD'), serie (a receita datada da empresa: o período dos números),
+// pra juntar outra empresa: clienteId (a do estudo aberto), outras ([{ cliente_id, nome }], as dos mesmos sócios), lerOutra
+// (async id → { conta, empresa, serie, gravadoEm }: o estudo dela, no mesmo comparativo) e supabase (a busca do cadastro),
 // logo (Image da logo; sem ela, carrega assets/logo-mr.png) }
 export function abrirApresentacao(opc = {}) {
   return janela.abrir(opc);

@@ -19,6 +19,9 @@ Confere:
   5. Esc fecha a janela, e o foco volta pro botão;
   6. com o estudo pronto (a folha e o crescimento conferido), o botão aparece também no veredito; a janela abre sem o
      aviso, e a mensagem sem o "preliminar";
+  7. duas empresas juntas (23/12/2026): a dos mesmos sócios vem na lista; marcada, as seis imagens (com a "cada empresa"),
+     o nome e a mensagem das duas, o aviso de qual estudo é provisório; a leitura que falha e a empresa sem o resultado não
+     entram, dizendo por quê; a busca do cadastro junta outra; desmarcar volta às cinco; o PDF com as seis;
 e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -42,9 +45,19 @@ SEMEAR = """
       { id: 'c1', nome_principal: 'COMÉRCIO INVENTADO ME', nome_fantasia: 'LOJA INVENTADA', documento: '00000000000000', status: 'ativo', regime_tributario: 'Simples Nacional', cnae_principal: '4711-3/02', cidade: 'Três Coroas', uf: 'RS' },
       { id: 'c4', nome_principal: 'EMPRESA SEM NUMEROS LTDA', nome_fantasia: null, documento: '44444444444444', status: 'ativo', regime_tributario: 'Simples Nacional', cnae_principal: '4711-3/02', cidade: 'Igrejinha', uf: 'RS' }
     ];
-    v.carteira_info = (v.carteira_info || []).concat([{ cliente_id: 'c1', saida: null }, { cliente_id: 'c4', saida: null }]);
+    // três empresas da mesma sócia: a padaria, a confeitaria (com o estudo gravado) e a que não tem número nenhum
+    v.clientes.push(
+      { id: 'c6', nome_principal: 'PADARIA INVENTADA LTDA', nome_fantasia: 'PADARIA INVENTADA', documento: '66666666000166', status: 'ativo', regime_tributario: 'Simples Nacional', cnae_principal: '4711-3/02', cidade: 'Igrejinha', uf: 'RS' },
+      { id: 'c7', nome_principal: 'CONFEITARIA INVENTADA LTDA', nome_fantasia: 'CONFEITARIA INVENTADA', documento: '77777777000177', status: 'ativo', regime_tributario: 'Simples Nacional', cnae_principal: '4711-3/02', cidade: 'Igrejinha', uf: 'RS' },
+      { id: 'c8', nome_principal: 'QUITANDA SEM NUMEROS LTDA', nome_fantasia: null, documento: '88888888000188', status: 'ativo', regime_tributario: 'Simples Nacional', cnae_principal: '4711-3/02', cidade: 'Igrejinha', uf: 'RS' },
+      { id: 'c9', nome_principal: 'MERCADO INVENTADO LTDA', nome_fantasia: null, documento: '99999999000199', status: 'ativo', regime_tributario: 'Simples Nacional', cnae_principal: '4711-3/02', cidade: 'Igrejinha', uf: 'RS' });
+    v.socios = ['c6', 'c7', 'c8'].map((c, i) => ({ id: 's' + i, cliente_id: c, nome: 'SÓCIA INVENTADA', cpf: '11111111111', participacao_percentual: 100, eh_administrador: true }));
+    v.comparativos = [{ id: 'e7', cliente_id: 'c7', nome: 'CONFEITARIA INVENTADA LTDA', atualizado_em: '2026-11-20T12:00:00Z', atualizado_por: 'fiscal@macedoereis.com.br', resultado: {},
+      entrada: { v: 1, metodo: 2, origens: {}, conferencia: null, entrada: { objetivo: 'todos', regimeAtual: 'simples', atividades: [{ tipo: 'comercio', receita: 600000 }], compras: 360000, folha: 60000, proLabore: 20000 } } }];
+    v.carteira_info = (v.carteira_info || []).concat(['c1', 'c4', 'c6', 'c7', 'c8', 'c9'].map(c => ({ cliente_id: c, saida: null })));
     v.rt_parametros = [{ chave: 'aliq_ref_2027', valor: { cbs: 11.3 } }];
-    v.rt_casos = [{ id: 'rc1', cliente_id: 'c1', anexo: 'I', rbt12: 1200000, receita_mensal: 100000, sim_obs: SIM_OBS_JSON, atualizado_em: '2026-10-01T12:00:00Z' }];
+    v.rt_casos = [{ id: 'rc1', cliente_id: 'c1', anexo: 'I', rbt12: 1200000, receita_mensal: 100000, sim_obs: SIM_OBS_JSON, atualizado_em: '2026-10-01T12:00:00Z' }, { id: 'rc6', cliente_id: 'c6', anexo: 'I', rbt12: 1200000, receita_mensal: 100000, sim_obs: SIM_OBS_JSON, atualizado_em: '2026-10-01T12:00:00Z' },
+      { id: 'rc9', cliente_id: 'c9', anexo: 'I', rbt12: 1200000, receita_mensal: 100000, sim_obs: SIM_OBS_JSON, atualizado_em: '2026-10-01T12:00:00Z' }];
   } });
 })();
 """.replace('SIM_OBS_JSON', json.dumps(SIM_OBS))
@@ -74,7 +87,7 @@ def espera(p, js, ms=8000, arg=None):
 
 ABERTA = "() => { const o = document.getElementById('ovApresentacao'); return !!o && getComputedStyle(o).display === 'flex'; }"
 FECHADA = "() => { const o = document.getElementById('ovApresentacao'); return !o || getComputedStyle(o).display === 'none'; }"
-PRONTAS = "() => { const i = [...document.querySelectorAll('#aprImagens img')]; return i.length === 5 && i.every(x => x.complete && x.naturalWidth > 0) && /^Pronto/.test(document.getElementById('aprStatus').textContent); }"
+PRONTAS = "(n) => { const i = [...document.querySelectorAll('#aprImagens img')]; return i.length === (n || 5) && i.every(x => x.complete && x.naturalWidth > 0) && /^Pronto/.test(document.getElementById('aprStatus').textContent); }"
 
 def escolher(p, texto, nome, objetivo):
     p.fill('#busca', '')
@@ -189,6 +202,47 @@ def main():
         ok(not p.is_visible('#aprPrelim'), 'sem o aviso do estudo provisório')
         msg = p.input_value('#aprMsg')
         ok('preliminar' not in msg and 'Em 2027, o que custa menos é seguir no Simples Nacional' in msg, 'a mensagem sem o "preliminar"')
+        p.click('#aprFechar')
+        ok(espera(p, FECHADA), 'o × fecha')
+
+        print('7. Duas empresas juntas')
+        escolher(p, 'padaria', 'PADARIA INVENTADA LTDA', 'todos')
+        p.wait_for_selector('#resultado table.ct', timeout=5000)
+        p.click('#btnApresentacao')
+        ok(espera(p, ABERTA) and espera(p, PRONTAS, 20000), 'a janela abre com as cinco imagens da padaria')
+        ok(p.evaluate("() => document.getElementById('aprJuntar').open") and 'CONFEITARIA INVENTADA dos mesmos sócios' in txt('#aprOutras') and 'QUITANDA SEM NUMEROS LTDA dos mesmos sócios' in txt('#aprOutras') and 'PADARIA' not in txt('#aprOutras'),
+           'as outras duas da mesma sócia na lista, sem a do estudo aberto → ' + ' | '.join(txt('#aprOutras').split('\n')))
+        p.check('[data-apr-outra="c7"]')
+        ok(espera(p, PRONTAS, 20000, 6), 'marcada a confeitaria, seis imagens')
+        ok('dos mesmos sócios · estudo gravado em 20/11/2026' in txt('#aprOutras'), 'a lista diz de onde veio o estudo dela')
+        legendas = p.evaluate("() => [...document.querySelectorAll('#aprImagens figcaption > span')].map(s => s.textContent)")
+        ok(legendas[:3] == ['1 · a resposta', '2 · cada empresa', '3 · o ano a ano'] and len(legendas) == 6, 'as legendas, com a "cada empresa" → ' + str(legendas))
+        tam = p.evaluate("() => [...document.querySelectorAll('#aprImagens img')].map(i => [i.naturalWidth, i.naturalHeight])")
+        ok(all(w == 1080 for w, h in tam) and len({h for w, h in tam}) == 1 and 1300 <= tam[0][1] <= 1600, 'todas do mesmo tamanho → ' + str(tam[0]))
+        ok(p.input_value('#aprEmpresa') == 'PADARIA INVENTADA e CONFEITARIA INVENTADA', 'o nome das imagens junta as duas')
+        msg = p.input_value('#aprMsg')
+        ok('Segue o estudo tributário das duas empresas (PADARIA INVENTADA e CONFEITARIA INVENTADA)' in msg and 'seguir no Simples Nacional nas duas empresas.' in msg and 'Nas 6 imagens:' in msg and 'cada empresa' in msg,
+           'a mensagem das duas → ' + msg.split('\n')[4][:120])
+        ok('Os estudos de PADARIA INVENTADA e CONFEITARIA INVENTADA ainda são provisórios.' in txt('#aprPrelim'), 'o aviso diz de quem é o estudo provisório → ' + txt('#aprPrelim')[:110])
+        with p.expect_download() as d:
+            p.click('#aprPdf')
+        ok(d.value.suggested_filename == 'Estudo tributário - PADARIA INVENTADA e CONFEITARIA INVENTADA.pdf' and len(p.evaluate('() => window.__pdf.imagens')) == 6, 'o PDF com as seis → ' + d.value.suggested_filename)
+        p.locator('[data-apr-outra="c8"]').click()
+        ok(espera(p, "() => /sem o resultado do estudo: abra a empresa no Comparativo/.test(document.getElementById('aprOutras').textContent)") and not p.is_checked('[data-apr-outra="c8"]')
+           and p.locator('#aprImagens img').count() == 6, 'a empresa sem os números não entra, e a lista diz por quê')
+        p.fill('#aprEmpresa', 'Grupo Inventado')
+        ok(espera(p, "() => document.getElementById('aprMsg').value.includes('das duas empresas (Grupo Inventado)') && /^Pronto/.test(document.getElementById('aprStatus').textContent)", 15000), 'o nome do grupo escrito à mão vai pras imagens e pra mensagem')
+        p.uncheck('[data-apr-outra="c7"]')
+        ok(espera(p, PRONTAS, 20000, 5) and p.input_value('#aprEmpresa') == 'Grupo Inventado', 'desmarcada, volta às cinco; o nome escrito à mão fica')
+        p.fill('#aprBusca', 'mercado inv')
+        p.wait_for_selector('#aprJuntar [role="option"]', timeout=5000)
+        p.locator('#aprJuntar [role="option"]', has_text='MERCADO INVENTADO').first.click()
+        ok(espera(p, PRONTAS, 20000, 6) and p.is_checked('[data-apr-outra="c9"]') and 'MERCADO INVENTADO LTDA do cadastro · sem estudo gravado' in txt('#aprOutras') and p.input_value('#aprBusca') == '',
+           'a busca do cadastro junta outra empresa, com o aviso de que ela não tem estudo gravado → ' + ' | '.join(txt('#aprOutras').split('\n')))
+        p.fill('#aprBusca', 'padaria')
+        p.wait_for_selector('#aprJuntar [role="option"]', timeout=5000)
+        p.locator('#aprJuntar [role="option"]', has_text='PADARIA INVENTADA').first.click()
+        ok('Essa é a empresa do estudo aberto' in txt('#aprStatus') and p.locator('[data-apr-outra="c6"]').count() == 0, 'a do próprio estudo não entra de novo')
         p.click('#aprFechar')
         ok(espera(p, FECHADA), 'o × fecha')
 

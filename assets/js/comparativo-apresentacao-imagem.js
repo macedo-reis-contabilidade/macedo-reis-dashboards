@@ -75,6 +75,13 @@ function carimbo(ctx, t, xDir, y, f) {
   ctx.fillStyle = BRONZE; ctx.textAlign = 'left';
   ctx.fillText(t, xDir - w + 16, y + 27);
 }
+// o texto que não cabe na largura termina com reticências (o nome de uma empresa, ao lado do valor)
+function cortar(ctx, t, larg) {
+  let s = String(t == null ? '' : t);
+  if (ctx.measureText(s).width <= larg) return s;
+  while (s.length > 1 && ctx.measureText(s.trimEnd() + '…').width > larg) s = s.slice(0, -1);
+  return s.trimEnd() + '…';
+}
 // o texto com pedaços de pesos e cores diferentes ("Sobre a folha: o INSS..."), quebrado na largura: as linhas, e escrever
 // devolve onde terminou
 function linhasDePedacos(ctx, pedacos, larg, tam, fam) {
@@ -263,7 +270,7 @@ function pintarResposta(ctx, o) {
   ctx.fillStyle = MARINHO; fonte(ctx, 600, 36, f.titulo);
   y = escrever(ctx, quebrar(ctx, 'Os impostos de ' + a.ano + ' em cada regime', W), M, y, 36, 44) + 2;
   ctx.fillStyle = COR.cinza; fonte(ctx, 400, 24, f.texto);
-  y = escrever(ctx, quebrar(ctx, 'Quanto a empresa pagaria no ano, com os números ' + (a.periodo ? 'de ' + a.periodo : 'dos últimos 12 meses') + '.', W), M, y, 24, 33) + 26;
+  y = escrever(ctx, quebrar(ctx, (a.grupo ? 'Somando ' + a.grupo.todas + ', com os números ' : 'Quanto a empresa pagaria no ano, com os números ') + (a.periodo ? 'de ' + a.periodo : 'dos últimos 12 meses') + '.', W), M, y, 24, 33) + 26;
   // cada regime: o nome (e o que ele é) com a parte do faturamento à direita; embaixo, a barra e o valor, alinhado à direita
   // como numa tabela
   const VAL = 230, BW = W - VAL - 24;
@@ -322,7 +329,7 @@ function pintarAnos(ctx, o) {
   const ex = folga(o, a.anos.length);
   fundo(ctx, o);
   let y = topo(ctx, o);
-  y = tituloDaPagina(ctx, 'Ano a ano', 'A reforma tributária muda o cálculo a partir de 2027.', y, f) + 26;
+  y = tituloDaPagina(ctx, 'Ano a ano', a.grupo ? 'Somando ' + a.grupo.todas + '. A reforma muda o cálculo a partir de 2027.' : 'A reforma tributária muda o cálculo a partir de 2027.', y, f) + 26;
   y = legendaDasCores(ctx, a, y, f) + 30;
   const NOME = 250, VAL = 230, x0 = M + NOME, BW = W - NOME - VAL;
   const max = Math.max(1, ...a.anos.flatMap(x => x.valores.map(v => v.total || 0)));
@@ -340,7 +347,7 @@ function pintarAnos(ctx, o) {
     bl.valores.forEach(v => {
       const rec = v.id === a.resposta.regime;
       ctx.fillStyle = COR.tinta; fonte(ctx, rec ? 700 : 500, 25, f.texto);
-      ctx.fillText(ROTULO_REGIME[v.id], M, y + 26);
+      ctx.fillText(v.rotulo || ROTULO_REGIME[v.id], M, y + 26);
       if (v.total == null) {
         ctx.fillStyle = COR.cinza; fonte(ctx, 500, 23, f.texto);
         ctx.fillText('não entra: o faturamento passa do limite', x0, y + 26);
@@ -378,7 +385,7 @@ function pintarComposicao(ctx, o) {
   const ex = folga(o, a.composicao.length - 1);
   fundo(ctx, o);
   let y = topo(ctx, o);
-  y = tituloDaPagina(ctx, 'Para onde vai o imposto', 'Em ' + a.ano + ', por tipo de imposto.', y, f) + 30;
+  y = tituloDaPagina(ctx, 'Para onde vai o imposto', 'Em ' + a.ano + ', por tipo de imposto' + (!a.grupo ? '' : a.grupo.misto ? ', cada empresa no seu regime' : ', somando ' + a.grupo.todas) + '.', y, f) + 30;
   const max = Math.max(1, ...a.composicao.flatMap(c => c.partes.map(p => p.valor)));
   const rotulo = Object.fromEntries(a.legenda.map(g => [g.grupo, g.rotulo]));
   const PAD = 26, xIn = M + PAD + 8, R = 19, LINHA = 48;
@@ -390,11 +397,14 @@ function pintarComposicao(ctx, o) {
     if (c.recomendado) { ctx.save(); caixa(ctx, M, y, W, h, 12); ctx.clip(); ctx.fillStyle = MARINHO; ctx.fillRect(M, y, 8, h); ctx.restore(); }
     caixa(ctx, M, y, W, h, 12); ctx.lineWidth = 2; ctx.strokeStyle = FIO; ctx.stroke();
     let yy = y + PAD;
-    ctx.fillStyle = COR.tinta; fonte(ctx, 700, 29, f.texto); ctx.textAlign = 'left';
-    ctx.fillText(c.rotulo, xIn, yy + 29);
-    etiquetas(ctx, c, xIn + ctx.measureText(c.rotulo).width + 16, yy + 28, f);
     ctx.textAlign = 'right'; ctx.fillStyle = MARINHO; fonte(ctx, 600, 32, f.titulo);
     ctx.fillText(reais(c.total), M + W - PAD, yy + 30);
+    const wTotal = ctx.measureText(reais(c.total)).width;
+    ctx.fillStyle = COR.tinta; fonte(ctx, 700, 29, f.texto); ctx.textAlign = 'left';
+    // o cartão de uma empresa do grupo traz o nome dela e o regime: cabe até o total, e todos são o recomendado de cada uma
+    const umaDoGrupo = !!(a.grupo && a.grupo.misto), nome = umaDoGrupo ? cortar(ctx, c.rotulo, M + W - PAD - wTotal - 28 - xIn) : c.rotulo;
+    ctx.fillText(nome, xIn, yy + 29);
+    if (!umaDoGrupo) etiquetas(ctx, c, xIn + ctx.measureText(nome).width + 16, yy + 28, f);
     ctx.textAlign = 'left';
     yy += 38 + 14;
     ctx.fillStyle = FIO; ctx.fillRect(xIn, yy, M + W - PAD - xIn, 2);
@@ -512,7 +522,7 @@ function pintarDecide(ctx, o) {
   const ex = folga(o, 1 + (a.margem && a.limite ? 1 : 0));
   fundo(ctx, o);
   let y = topo(ctx, o);
-  y = tituloDaPagina(ctx, 'O que decide', 'Os números da empresa ' + (a.periodo ? 'de ' + a.periodo : 'dos últimos 12 meses') + '.', y, f) + 30;
+  y = tituloDaPagina(ctx, 'O que decide', (a.grupo ? 'Os números das ' + a.grupo.todas.slice(3) + ' somados, ' : 'Os números da empresa ') + (a.periodo ? 'de ' + a.periodo : 'dos últimos 12 meses') + '.', y, f) + 30;
   // os números, em quadros de fio, com o ícone num aro champanhe
   const G = 20, tw = (W - G) / 2, th = 128;
   a.numeros.forEach((n, i) => {
@@ -592,24 +602,77 @@ function pintarPassos(ctx, o) {
   return fim(ctx, o, y);
 }
 
+// ---------- cada empresa (só na apresentação de duas ou mais, 23/12/2026) ----------
+// um cartão por empresa: o nome e o imposto do ano no regime recomendado dela; o faturamento, o regime atual e o do ano, em
+// colunas; e quanto ela economiza. Embaixo, a soma
+function pintarEmpresas(ctx, o) {
+  const f = o.fontes, a = o.ap, g = a.grupo;
+  const ex = folga(o, g.empresas.length);
+  fundo(ctx, o);
+  let y = topo(ctx, o);
+  y = tituloDaPagina(ctx, 'Cada empresa', 'O imposto é calculado em cada uma, e cada uma pode ter o seu regime.', y, f) + 30;
+  const PAD = 28, xi = M + PAD, xd = M + W - PAD, li = xd - xi, cw = li / 3;
+  g.empresas.forEach(e => {
+    fonte(ctx, 500, 24, f.texto);
+    const lf = quebrar(ctx, e.frase, li);
+    const h = PAD + 38 + 14 + 2 + 20 + 62 + 14 + lf.length * 33 + PAD - 6;
+    caixa(ctx, M, y, W, h, 12); ctx.fillStyle = BRANCO; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = FIO; ctx.stroke();
+    let yy = y + PAD;
+    ctx.textAlign = 'right'; ctx.fillStyle = MARINHO; fonte(ctx, 600, 34, f.titulo);
+    const v = reais(e.total);
+    ctx.fillText(v, xd, yy + 30);
+    let wv = ctx.measureText(v).width + 14;
+    ctx.fillStyle = COR.cinza; fonte(ctx, 500, 21, f.texto);
+    ctx.fillText('impostos em ' + a.ano, xd - wv, yy + 28);
+    wv += ctx.measureText('impostos em ' + a.ano).width;
+    ctx.textAlign = 'left'; ctx.fillStyle = COR.tinta; fonte(ctx, 700, 28, f.texto);
+    ctx.fillText(cortar(ctx, e.nome, li - wv - 28), xi, yy + 29);
+    yy += 38 + 14;
+    ctx.fillStyle = FIO; ctx.fillRect(xi, yy, li, 2);
+    yy += 2 + 20;
+    [['Faturamento em 12 meses', reais(e.receita)], ['Regime atual', e.regimeAtual || 'não informado'], ['Regime em ' + a.ano, e.recomendado]].forEach(([rot, val], k) => {
+      ctx.fillStyle = COR.cinza; fonte(ctx, 500, 21, f.texto); ctx.fillText(rot, xi + k * cw, yy + 18);
+      // o regime do ano em bronze quando muda
+      ctx.fillStyle = k === 2 && !e.fica ? BRONZE : COR.tinta; fonte(ctx, 700, 26, f.texto);
+      ctx.fillText(cortar(ctx, val, cw - 16), xi + k * cw, yy + 52);
+    });
+    yy += 62 + 14;
+    ctx.fillStyle = COR.cinza; fonte(ctx, 500, 24, f.texto);
+    escrever(ctx, lf, xi, yy, 24, 33);
+    y += h + 18 + ex;
+  });
+  // a soma, no quadro claro com o fio azul-marinho (o da conclusão)
+  const h = 92, soma = reais(a.resposta.total);
+  ctx.fillStyle = SUAVE; ctx.fillRect(M, y, W, h);
+  ctx.fillStyle = MARINHO; ctx.fillRect(M, y, 6, h);
+  ctx.textAlign = 'right'; fonte(ctx, 600, 38, f.titulo); ctx.fillText(soma, xd, y + 59);
+  const ws = ctx.measureText(soma).width;
+  ctx.textAlign = 'left'; ctx.fillStyle = COR.tinta; fonte(ctx, 700, 27, f.texto);
+  ctx.fillText(cortar(ctx, 'Impostos d' + g.todas + ' em ' + a.ano, li - ws - 28), xi + 6, y + 56);
+  return fim(ctx, o, y + h);
+}
+
 export const PINTORES = [pintarResposta, pintarAnos, pintarComposicao, pintarDecide, pintarPassos];
+export const PINTORES_DO_GRUPO = [pintarResposta, pintarEmpresas, pintarAnos, pintarComposicao, pintarDecide, pintarPassos];
 
 // as imagens da apresentação, na ordem de mandar (canvas de 1080 px de largura, todos da mesma altura). ap: o que
-// apresentacaoDoEstudo devolve; opc: { logo (Image carregada), fontes }
+// apresentacaoDoEstudo (ou apresentacaoDoGrupo) devolve; opc: { logo (Image carregada), fontes }
 export async function imagensDaApresentacao(ap, opc = {}, doc = document) {
   await carregarFontes(doc);
   const o = { ...opc, ap, fontes: opc.fontes || FONTES };
-  const n = PINTORES.length;
+  const pintores = ap.grupo ? PINTORES_DO_GRUPO : PINTORES;   // duas ou mais empresas: com a imagem "cada empresa"
+  const n = pintores.length;
   const pagina = i => ({ n: i + 1, total: n });
   // a primeira passada mede cada uma (num rascunho); a segunda pinta todas com a altura da maior, e cada uma reparte a
   // própria sobra entre os blocos (medida: a altura que ela mediu)
-  const alturas = PINTORES.map((p, i) => {
+  const alturas = pintores.map((p, i) => {
     const rasc = doc.createElement('canvas');
     rasc.width = LARGURA; rasc.height = 10;
     return p(rasc.getContext('2d'), { ...o, pagina: pagina(i) }).altura;
   });
   const H = Math.max(ALTURA_MIN, Math.ceil(Math.max(...alturas)));
-  return PINTORES.map((p, i) => {
+  return pintores.map((p, i) => {
     const c = doc.createElement('canvas');
     c.width = LARGURA; c.height = H;
     p(c.getContext('2d'), { ...o, pagina: pagina(i), altura: H, medida: alturas[i] });

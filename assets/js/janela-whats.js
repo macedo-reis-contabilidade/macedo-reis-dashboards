@@ -48,7 +48,7 @@ export const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, m => ({ '
 //   iniciar(s, opc): põe nos campos o que veio de quem abriu (s: a sessão, abaixo);
 //   preparar(s, opc): async e opcional, lê o que falta antes do primeiro desenho; false = não deu (já avisou);
 //   gerar(s): async, devolve { canvases, mensagem, pronto? (o aviso do fim) };
-//   legenda(i, n): o texto de cada imagem; nomeDoArquivo(s, i, n): o nome do arquivo de cada uma;
+//   legenda(i, n, s): o texto de cada imagem; nomeDoArquivo(s, i, n): o nome do arquivo de cada uma;
 //   semImagens (opcional, 17/12/2026, a mensagem da abertura de MEI): só a mensagem, sem imagens: a grade, o "Baixar
 //     todas" e o "Compartilhar todas" não aparecem, e o gerar(s) devolve { canvases: [], mensagem, pronto? };
 //   botoes (opcional, 29/11/2026, o PDF da apresentação do Comparativo): [{ id, rotulo, titulo, acao(s, j) }], os botões
@@ -166,11 +166,11 @@ export function criarJanelaWhats(def) {
     $(P + 'Imagens').innerHTML = canvases.map((cv, i) => `
       <figure style="margin:0; min-width:0;">
         <figcaption style="display:flex; gap:6px; align-items:center; margin-bottom:8px; font-size:12.5px; color:var(--text-muted); flex-wrap:wrap;">
-          <span style="flex:1 1 100%;">${i + 1} · ${esc(def.legenda(i, n))}</span>
+          <span style="flex:1 1 100%;">${i + 1} · ${esc(def.legenda(i, n, s))}</span>
           <button class="btn btn-ghost btn-sm" type="button" data-${P}-copiar="${i}">Copiar</button>
           <button class="btn btn-ghost btn-sm" type="button" data-${P}-baixar="${i}">Baixar</button>
         </figcaption>
-        <div style="max-height:52vh; overflow:auto; border:1px solid var(--line); border-radius:10px; background:#fff;"><img id="${P}Img${i + 1}" alt="Imagem ${i + 1} de ${n}: ${esc(def.legenda(i, n))}" width="${cv.width}" height="${cv.height}" style="display:block; width:100%; height:auto;"></div>
+        <div style="max-height:52vh; overflow:auto; border:1px solid var(--line); border-radius:10px; background:#fff;"><img id="${P}Img${i + 1}" alt="Imagem ${i + 1} de ${n}: ${esc(def.legenda(i, n, s))}" width="${cv.width}" height="${cv.height}" style="display:block; width:100%; height:auto;"></div>
       </figure>`).join('');
     s.urls.forEach((u, i) => { $(P + 'Img' + (i + 1)).src = u; });
   }

@@ -307,6 +307,7 @@
     import { tarefasDoKit, tarefasQueFaltam, rotuloFuncionarios } from './assets/js/transicao-kit.js';
     import { montarChecklist, rotuloDoProgresso } from './assets/js/checklist.js';
     import { concluirTarefas } from './assets/js/tarefas-acoes.js';
+    import { quemFez } from './assets/js/nome-da-conta.js';
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (20/12/2026, a regra 2f)
     import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026)
     import { datasPadrao, mensagemDoPedido, rotuloDoDia, avisoDaData } from './assets/js/transicao-pedido.js';
@@ -636,7 +637,7 @@
         const tag = x.status === 'aguardando' ? '<span class="st-tag ag">⏳ aguardando terceiro</span>'
           : x.status === 'bloqueada' ? '<span class="st-tag bl">🔗 bloqueada</span>'
           : x.status === 'em_andamento' ? '<span class="st-tag an">em andamento</span>'
-          : x.status === 'concluida' ? `<span class="st-tag">✓ ${fmtData(x.concluida_em ? x.concluida_em.slice(0, 10) : x.prazo)}</span>` : '';
+          : x.status === 'concluida' ? `<span class="st-tag"${x.concluida_por ? ` title="Concluída por ${escHtml(quemFez(x.concluida_por))}"` : ''}>✓ ${x.concluida_em ? new Date(x.concluida_em).toLocaleDateString('pt-BR') : fmtData(x.prazo)}</span>` : '';
         const setor = saida ? `<span class="st-tag">${escHtml(SETORES.find(z => z[0] === x.setor)?.[1] || x.setor || 'sem setor')}</span>` : '';
         // as telas de que a tarefa fala (21/12/2026), até 2; a concluída, sem
         const ir = x.status === 'concluida' ? '' : htmlDosAtalhos(atalhosDaTransicao(x), { max: 2 });
@@ -1002,24 +1003,55 @@
       abrirTarefa(data.id);
     }
     document.getElementById('edCancelar').addEventListener('click', () => ovTarefa.classList.remove('aberto'));
+    // Salvar a tarefa. Concluir vai pela regra de todas as telas (concluirTarefas): o dia, quem concluiu e a linha no
+    // histórico; reabrir apaga os dois. Até 23/12/2026 a conclusão feita aqui não dizia quem concluiu nem ia pro histórico,
+    // e não contava no placar da semana, no "Por quem" dos relatórios nem no resumo do dia. A situação e o setor que mudam
+    // também ganham a linha, como na Agenda
+    const SITUACAO_LBL = { pendente: 'Pendente', em_andamento: 'Em andamento', aguardando: 'Aguardando terceiro', bloqueada: 'Bloqueada' };
+    const setorLbl = s => SETORES.find(z => z[0] === s)?.[1] || s || 'Geral';
     document.getElementById('edSalvar').addEventListener('click', async () => {
+      const t = tarefaEd, btn = document.getElementById('edSalvar');
+      if (!t || btn.disabled) return;
       const status = document.getElementById('edStatus').value;
+      const era = { status: t.status, setor: t.setor };
+      const concluir = status === 'concluida' && era.status !== 'concluida', reabrir = status !== 'concluida' && era.status === 'concluida';
       const campos = {
         titulo: document.getElementById('edTitulo').value.trim() || 'Sem título',
         responsavel: document.getElementById('edResp').value.trim() || null,
         prazo: document.getElementById('edPrazo').value || null,
-        setor: document.getElementById('edSetor').value || tarefaEd.setor,
-        status,
+        setor: document.getElementById('edSetor').value || t.setor,
         fase: document.getElementById('edFase').value.trim() || null,
         situacao: document.getElementById('edSituacao').value.trim() || null,
         descricao: document.getElementById('edDescricao').value.trim() || null,
-        concluida_em: status === 'concluida' ? (tarefaEd.concluida_em || new Date().toISOString()) : null
+        ...(concluir ? {} : { status }),
+        ...(reabrir ? { concluida_em: null, concluida_por: null } : {})
       };
-      const { error } = await supabase.from('tarefas').update(campos).eq('id', tarefaEd.id);
-      if (error) { alert('Não consegui salvar a tarefa: ' + erroEmPortugues(error) + '. O que você mudou ficou na janela: tente de novo.'); return; }
-      Object.assign(tarefaEd, campos);
-      ovTarefa.classList.remove('aberto');
-      renderDetalhe();
+      btn.disabled = true;
+      try {
+        const { error } = await semRejeitar(supabase.from('tarefas').update(campos).eq('id', t.id));
+        if (error) { alert('Não consegui salvar a tarefa: ' + erroEmPortugues(error) + '. O que você mudou ficou na janela: tente de novo.'); return; }
+        Object.assign(t, campos);
+        const linhas = [];
+        if (concluir) {
+          const r = await concluirTarefas(supabase, [t.id], { autor: usuarioEmail });
+          if (r.erro && !r.concluidas.length) {
+            alert('O que você mudou foi salvo, mas não consegui concluir a tarefa: ' + erroEmPortugues(r.erro) + '.');
+            renderDetalhe();
+            return;
+          }
+          t.status = 'concluida';
+          if (r.concluidas.length) {
+            t.concluida_em = new Date().toISOString(); t.concluida_por = usuarioEmail;
+            window.dispatchEvent(new CustomEvent('mr:feito', { detail: { n: 1 } }));   // o assistente comemora, como na Agenda
+          }
+        }
+        else if (reabrir) linhas.push('Tarefa reaberta.');
+        else if (status !== era.status) linhas.push('Status alterado para: ' + (SITUACAO_LBL[status] || status) + '.');
+        if (campos.setor !== era.setor) linhas.push('Setor alterado de ' + setorLbl(era.setor) + ' para ' + setorLbl(campos.setor) + '.');
+        if (linhas.length) await semRejeitar(supabase.from('tarefa_historico').insert(linhas.map(descricao => ({ tarefa_id: t.id, descricao, autor: usuarioEmail }))));
+        ovTarefa.classList.remove('aberto');
+        renderDetalhe();
+      } finally { btn.disabled = false; }
     });
     document.getElementById('edExcluir').addEventListener('click', async () => {
       if (!(await perguntar('Excluir esta tarefa da transição?', { sim: 'Excluir', perigo: true }))) return;
