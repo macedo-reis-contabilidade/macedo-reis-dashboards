@@ -74,6 +74,8 @@
     .ds-emps-cab { font-size:11px; font-weight:600; color:var(--brand-light); padding-top:9px; padding-bottom:9px; border-bottom:1px solid var(--line); }
     .ds-emps-cab .num, .ds-emp-val { text-align:right; }
     .ds-emp + .ds-emp { border-top:1px solid var(--line); }
+    .ds-pedida { scroll-margin-top:96px; box-shadow:inset 3px 0 0 var(--accent); }   /* a empresa do endereço (?empresa=) */
+    li.ds-pedida { padding-left:10px; }
     .ds-emp > .ds-emp-linha { cursor:pointer; }
     .ds-emp > .ds-emp-linha:hover, .ds-emp.is-open > .ds-emp-linha { background:var(--fill-1); }
     .ds-emp-linha h3 { margin:0; font-size:14px; font-weight:600; color:var(--text); min-width:0; }
@@ -331,9 +333,9 @@ import { nomePorEmail } from './assets/js/equipe.js';
 import { importarLote } from './assets/js/importar-xml.js';
 import { avisoDaLeitura, ouvirTentar } from './assets/js/leitura-falha.js';
 import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
-import { conferirEmpresa, situacaoDaEmpresa, agruparNotas, mesAnterior, limitesDoMes, rotuloDoMes, lerUfs, ncmDaRegra, ncmFormatado, lerNomes, palavrasDoNome, ehQuatro, ALIQUOTA_INTERNA_RS, stRetido, stSemBase,
-  entrouNoutroMes, saiuDoMes, viradaDoMes, problemaDaEntrada, entradaSugerida, chaveDaNota, datasDaLista, aplicarLista, faltamPorEmpresa, cnpjFormatado, digitos,
-  empresasDaConferencia, semCompraNaDominio, MERCADORIA_NA_DOMINIO } from './assets/js/destda.js';
+import { conferirEmpresa, agruparNotas, mesAnterior, rotuloDoMes, lerUfs, ncmDaRegra, ncmFormatado, lerNomes, palavrasDoNome, ehQuatro, ALIQUOTA_INTERNA_RS, stRetido, stSemBase,
+  entrouNoutroMes, problemaDaEntrada, entradaSugerida, cnpjFormatado, empresasDaConferencia } from './assets/js/destda.js';
+import { COLS_REGRA, lerCodigosDominio, lerMes, linhasDaConferencia } from './assets/js/destda-leitura.js';   // a leitura do mês, a mesma da etiqueta da tarefa na Agenda (23/12/2026)
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -341,7 +343,6 @@ const BRL = v => (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigit
 const pct = v => v == null || v === '' ? '—' : (Number(v) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + '%';
 const dataBR = iso => /^\d{4}-\d{2}-\d{2}/.test(String(iso || '')) ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : '—';
 const qtd = (n, um, varios) => n + ' ' + (n === 1 ? um : varios);
-const fatias = (lista, t) => { const out = []; for (let i = 0; i < lista.length; i += t) out.push(lista.slice(i, i + t)); return out; };
 
 let usuario = null;
 let emailUsuario = null;      // quem marca a data de entrada de uma nota
@@ -359,6 +360,7 @@ let doMes = null;             // { comp, comNotas: Set(cliente_id), docs: [], it
 let aba = 'todas';            // difal | st | nada | importar | todas — fica ao trocar o mês e ao importar
 let arquivos = [];
 let rodando = false;
+let pedida = new URLSearchParams(location.search).get('empresa');   // o ?empresa=<id> da tarefa na Agenda: a tela abre nela (23/12/2026)
 
 // ---------- início ----------
 (async () => {
@@ -405,7 +407,7 @@ async function carregarBase(){
   const [cs, os, rs, ks] = await Promise.all([
     supabase.todosClientes('id, nome_principal, nome_fantasia, documento, regime_tributario, tipo_pessoa'),
     supabase.from('obrigacoes_fiscais').select('id, nome').ilike('nome', '%destda%'),
-    supabase.from('destda_regras_st').select('id, nome, ncm, ufs, ativo, observacao, nomes_entram, nomes_fora').order('nome'),
+    supabase.from('destda_regras_st').select(COLS_REGRA).order('nome'),
     supabase.todasLinhas(() => supabase.from('carteira_info').select('cliente_id, entrada, saida').order('cliente_id'))
   ]);
   const erro = cs.error || os.error || rs.error || ks.error;
@@ -425,12 +427,7 @@ async function carregarBase(){
   empresas = conf.map(c => porId.get(c.id)).filter(Boolean).sort((a, b) => nomeDe(a).localeCompare(nomeDe(b), 'pt-BR'));
   // os códigos do Domínio de cada uma (o mês delas na Domínio diz quem não comprou mercadoria); a leitura que falha só
   // deixa a conferência sem isso
-  codigosDominio = new Map();
-  for (const f of fatias(empresas.map(e => e.id), 60)) {
-    const { data, error } = await supabase.todasLinhas(() => supabase.from('dominio_empresas').select('codigo, cliente_id').in('cliente_id', f).order('codigo'));
-    if (error) { codigosDominio = null; break; }
-    (data || []).forEach(d => { if (!codigosDominio.has(d.cliente_id)) codigosDominio.set(d.cliente_id, []); codigosDominio.get(d.cliente_id).push(d.codigo); });
-  }
+  codigosDominio = await lerCodigosDominio(supabase, empresas.map(e => e.id));
   desenharRegras();
   if (falhou === 'base') falhou = null;
   return true;
@@ -438,13 +435,10 @@ async function carregarBase(){
 const nomeDe = c => (c && (c.nome_principal || c.nome_fantasia)) || 'Empresa sem nome';
 
 // ---------- o mês ----------
-// a nota conta no mês em que entrou na empresa (26/11/2026, o caso da Thalia: a de 30/09 que entrou em 01/10 a Domínio
-// apura em outubro): pela data de entrada, quando a nota tem (a da Domínio, pela ponte, ou a marcada aqui); sem ela, pela
-// emissão. Duas leituras pra cada lista — a do mês pela entrada e a sem a entrada pela emissão.
-const COLS_NOTA = 'id, cliente_id, chave, tipo, status, emit_uf, emit_doc, emit_nome, dest_doc, data_emissao, numero, data_entrada, entrada_origem, entrada_por, entrada_em';
+// a leitura do mês mora em assets/js/destda-leitura.js (23/12/2026): a mesma da etiqueta da tarefa na Agenda
 // quieto: lê de novo sem trocar a tela pelo "Carregando…" (depois de gravar uma data de entrada: a página não pula)
 async function carregarMes(quieto = false){
-  const alvo = comp, lim = limitesDoMes(alvo), vir = viradaDoMes(alvo);
+  const alvo = comp;
   doMes = null;                                   // clicar numa aba enquanto carrega não desenha o mês de antes
   $('tMes').textContent = 'de ' + rotuloDoMes(alvo);
   $('abas').hidden = !empresas.length;
@@ -454,109 +448,32 @@ async function carregarMes(quieto = false){
     return;
   }
   if (!quieto) $('lista').innerHTML = '<div class="ds-vazio"><span class="spinner spinner-sm"></span> Carregando as notas de ' + esc(rotuloDoMes(alvo)) + '…</div>';
-  const ids = empresas.map(e => e.id);
-  // a NFS-e tomada (08/12/2026, a ponte do Ambiente Nacional) não é compra de mercadoria: fica fora daqui
-  const entradas = c => supabase.from('nf_documentos').select(c).in('cliente_id', ids).eq('tipo', 'entrada').neq('modelo', 'nfse');
-  const deFora = () => entradas(COLS_NOTA).neq('emit_uf', 'RS');
-  const leituras = await Promise.all([
-    // quais têm nota de entrada do mês na base (só a venda importada não diz nada sobre as compras)
-    supabase.todasLinhas(() => entradas('cliente_id').gte('data_entrada', lim.de).lte('data_entrada', lim.ate).order('id')),
-    supabase.todasLinhas(() => entradas('cliente_id').is('data_entrada', null).gte('data_emissao', lim.de).lte('data_emissao', lim.ate).order('id')),
-    // as de fora do RS do mês: as que entraram nele e as sem a data de entrada emitidas nele
-    supabase.todasLinhas(() => deFora().gte('data_entrada', lim.de).lte('data_entrada', lim.ate).order('data_emissao').order('id')),
-    supabase.todasLinhas(() => deFora().is('data_entrada', null).gte('data_emissao', lim.de).lte('data_emissao', lim.ate).order('data_emissao').order('id')),
-    // as do fim do mês anterior sem a data de entrada (podem ter entrado neste mês) e as emitidas neste mês com ela (as
-    // que entraram noutro mês saem da conta daqui)
-    supabase.todasLinhas(() => deFora().is('data_entrada', null).gte('data_emissao', vir.de).lte('data_emissao', vir.ate).order('data_emissao').order('id')),
-    supabase.todasLinhas(() => deFora().not('data_entrada', 'is', null).gte('data_emissao', lim.de).lte('data_emissao', lim.ate).order('data_emissao').order('id')),
-    // as marcadas sem notas de entrada no mês (26/11/2026, pedido da Thalia)
-    supabase.todasLinhas(() => supabase.from('destda_sem_notas').select('cliente_id, marcado_por, marcado_em').eq('competencia', alvo).in('cliente_id', ids).order('cliente_id')),
-    // o mês de cada uma na Domínio (27/11/2026): quem não comprou mercadoria no mês
-    lerMesNaDominio(alvo)
-  ]);
-  if (alvo !== comp) return;                      // trocou de mês no meio
-  // o mês na Domínio que não se lê também não para: sem ele, a que não tem nota fica em "Falta importar", como era
-  const semCompra = leituras.pop();
-  // as marcas que não se leem não param a conferência: sem elas, quem não tem nota fica em "Falta importar", sem o botão
-  const lidaMarcas = leituras.pop();
-  const erro = (leituras.find(r => r.error) || {}).error;
-  if (erro) { avisarFalha('as notas de ' + rotuloDoMes(alvo), 'mes'); return; }
-  const [cobE, cobN, entE, entN, viraLidas, emitidas] = leituras.map(r => r.data || []);
-  const porId = new Map();
-  [...entE, ...entN].forEach(d => porId.set(d.id, d));
-  // a lista da Domínio (26/11/2026): a nota sem a data de entrada ganha a da lista, e as do mês se arrumam por ela
-  const dominio = await lerLista(ids, lim, [...porId.values(), ...viraLidas, ...emitidas]);
-  if (alvo !== comp) return;
-  const ap = aplicarLista({ docs: [...porId.values()], vira: viraLidas, sairam: emitidas.filter(d => saiuDoMes(d, alvo)), extras: dominio.extras }, dominio.datas, alvo);
-  const docs = ap.docs, vira = ap.vira, sairam = ap.sairam;
-  const itens = new Map();
-  for (const f of fatias([...new Set([...docs, ...vira, ...sairam].map(d => d.id))], 150)) {
-    const { data, error } = await supabase.todasLinhas(() => supabase.from('nf_itens')
-      .select('documento_id, n_item, ncm, cest, descricao, cfop, valor_total, icms_base, icms_aliquota, icms_valor, icms_st_base, icms_st_valor')
-      .in('documento_id', f).order('documento_id').order('n_item'));
-    if (error) { if (alvo === comp) avisarFalha('os itens das notas de ' + rotuloDoMes(alvo), 'mes'); return; }
-    (data || []).forEach(i => { if (!itens.has(i.documento_id)) itens.set(i.documento_id, []); itens.get(i.documento_id).push(i); });
-  }
-  if (alvo !== comp) return;
-  doMes = { comp: alvo, comNotas: new Set([...cobE, ...cobN].map(d => d.cliente_id).concat([...ap.entram])), docs, itens, virada: { ...vir, docs: vira }, sairam,
-    marcadas: new Map((lidaMarcas.data || []).map(m => [m.cliente_id, m])), semMarcas: !!lidaMarcas.error, semCompra,
-    dominio: { erro: dominio.erro, lista: dominio.lista, faltam: dominio.faltam, visto: dominio.visto } };
+  const r = await lerMes(supabase, { comp: alvo, ids: empresas.map(e => e.id), codigos: codigosDominio, seguir: () => alvo === comp });
+  if (!r || alvo !== comp) return;                // trocou de mês no meio
+  if (r.erro) { avisarFalha((r.erro === 'itens' ? 'os itens das notas de ' : 'as notas de ') + rotuloDoMes(alvo), 'mes'); return; }
+  doMes = r.mes;
   falhou = null;
+  const foco = pedida;
+  pedida = null;
+  if (foco) abrirNela(foco);
   desenharConferencia();
+  if (foco) irAte(foco);
 }
-
-// o mês de cada empresa na Domínio (27/11/2026, as do Simples todas na conferência): as que ela diz que não compraram
-// mercadoria no mês — as saídas do mês lá e as compras, o ativo e o uso e consumo, as outras entradas e as devoluções de
-// venda zeradas (semCompraNaDominio). Set(cliente_id); a leitura que falha devolve o vazio (a conferência segue como era)
-async function lerMesNaDominio(alvo){
-  const semCompra = new Set();
-  if (!codigosDominio || !codigosDominio.size) return semCompra;
-  const doCliente = new Map();
-  codigosDominio.forEach((cods, id) => cods.forEach(c => doCliente.set(c, id)));
-  const linhas = new Map();
-  const cols = 'codigo, competencia, notas_entrada, notas_saida, ' + MERCADORIA_NA_DOMINIO.join(', ');
-  for (const f of fatias([...doCliente.keys()], 150)) {
-    const { data, error } = await supabase.todasLinhas(() => supabase.from('dominio_mensal').select(cols).eq('competencia', alvo).in('codigo', f).order('codigo'));
-    if (error) return new Set();
-    (data || []).forEach(l => { const id = doCliente.get(l.codigo); if (!linhas.has(id)) linhas.set(id, []); linhas.get(id).push(l); });
-  }
-  // a empresa com dois códigos e um sem a linha do mês: a Domínio não disse do outro, então não diz
-  linhas.forEach((ls, id) => { if (ls.length === (codigosDominio.get(id) || []).length && semCompraNaDominio(ls)) semCompra.add(id); });
-  return semCompra;
+// a empresa do endereço: aberta, na lista em que ela está no mês, com a tela nela e o foco no botão (ou na linha) dela
+function abrirNela(id){
+  const l = linhasDaConferencia(empresas.filter(e => e.id === id), doMes, regras)[0];
+  if (l) aberto.set({ a_conferir: 'e:' + id, nada: 'l:nada', sem_notas: 'l:semNotas', faltam: 'l:faltam' }[l.situacao], true);
 }
-
-// a lista das NF-e de fora do RS que a Domínio tem (26/11/2026, o "vai" do Samuel; a ponte manda todo dia às 7h): as
-// deste mês pela data de entrada da Domínio, as datas das notas da base que ainda não têm a dela, as notas da base que só
-// a lista põe neste mês (extras) e as que não estão na base (faltam). A leitura que falha não para a conferência: sem a
-// lista, ela segue como era
-async function lerLista(ids, lim, lidas){
-  const vazio = erro => ({ erro, lista: [], datas: new Map(), extras: [], faltam: new Map(), visto: null });
-  const ler = q => supabase.todasLinhas(() => q().order('cliente_id').order('chave'));
-  const COLS = 'cliente_id, chave, entrada, visto_em';
-  const lidaMes = await ler(() => supabase.from('nf_entradas_dominio').select(COLS).in('cliente_id', ids).is('saiu_em', null).gte('entrada', lim.de).lte('entrada', lim.ate));
-  if (lidaMes.error) return vazio(true);
-  const lista = lidaMes.data || [];
-  const linhas = [...lista];
-  // a data da Domínio das notas lidas que ainda não têm a dela (a do fim do mês anterior, a emitida neste mês)
-  const semData = [...new Set(lidas.filter(d => !d.data_entrada && d.chave).map(d => d.chave))];
-  for (const f of fatias(semData, 60)) {
-    const r = await ler(() => supabase.from('nf_entradas_dominio').select(COLS).in('cliente_id', ids).is('saiu_em', null).in('chave', f));
-    if (r.error) return vazio(true);
-    linhas.push(...(r.data || []));
-  }
-  // as da lista que a tela não leu: estão na base (noutro mês, ou sem a data) ou faltam
-  const lidasK = new Set(lidas.map(d => chaveDaNota(d.cliente_id, d.chave)));
-  const naBase = new Set(lidasK), extras = [];
-  for (const f of fatias([...new Set(lista.filter(l => !lidasK.has(chaveDaNota(l.cliente_id, l.chave))).map(l => l.chave))], 60)) {
-    const r = await supabase.todasLinhas(() => supabase.from('nf_documentos').select(COLS_NOTA).in('cliente_id', ids).in('chave', f).order('id'));
-    if (r.error) return vazio(true);
-    (r.data || []).forEach(d => {
-      naBase.add(chaveDaNota(d.cliente_id, d.chave));
-      if (d.tipo === 'entrada' && d.emit_uf !== 'RS') extras.push(d);
-    });
-  }
-  const visto = lista.reduce((m, l) => (l.visto_em && (!m || l.visto_em > m) ? l.visto_em : m), null);
-  return { erro: false, lista, datas: datasDaLista(linhas), extras, faltam: faltamPorEmpresa(lista, naBase), visto };
+// a página só aparece depois que o login é conferido (auth-guard.js), e o foco num campo escondido não pega
+const quandoAparecer = fn => { if (document.documentElement.style.visibility === 'hidden') setTimeout(() => quandoAparecer(fn), 40); else fn(); };
+function irAte(id){
+  const alvo = [...document.querySelectorAll('#lista [data-empresa], #lista [data-de], #curtas [data-de]')].find(x => (x.dataset.empresa || x.dataset.de) === id && x.offsetParent);
+  if (!alvo) return;
+  alvo.classList.add('ds-pedida');
+  alvo.scrollIntoView({ block: alvo.dataset.empresa ? 'start' : 'center' });
+  const f = alvo.querySelector('.ds-abre') || alvo;
+  if (f === alvo) alvo.tabIndex = -1;
+  quandoAparecer(() => f.focus({ preventScroll: true }));
 }
 
 // o que está aberto (27/10/2026, pedido do Samuel: "recolher cada categoria, por empresa, por data, por nota e por
@@ -575,16 +492,7 @@ const montadas = new Map();                 // empresa → { l, modo }: o detalh
 function desenharConferencia(){
   if (!doMes) return;
   const mes = rotuloDoMes(doMes.comp);
-  const porEmpresa = new Map();
-  doMes.docs.forEach(d => { if (!porEmpresa.has(d.cliente_id)) porEmpresa.set(d.cliente_id, []); porEmpresa.get(d.cliente_id).push(d); });
-  const linhas = empresas.map(e => {
-    const conf = conferirEmpresa(porEmpresa.get(e.id) || [], doMes.itens, regras, normalizarDocumento(e.documento));
-    const temNotas = doMes.comNotas.has(e.id);
-    const faltam = doMes.dominio.faltam.get(e.id) || [];
-    const semCompra = !temNotas && doMes.semCompra.has(e.id);
-    return { e, conf, faltam, situacao: situacaoDaEmpresa(conf, temNotas, doMes.marcadas.has(e.id), faltam.length, semCompra),
-      marca: temNotas ? null : doMes.marcadas.get(e.id) || null, semCompra };
-  });
+  const linhas = linhasDaConferencia(empresas, doMes, regras);
   const aConferir = linhas.filter(l => l.situacao === 'a_conferir');
   // as abas (27/10/2026, pedido da Thalia): a empresa com DIFAL e ICMS-ST fica nas duas; a da nota importada antes de
   // 27/10/2026, sem a alíquota, também em "Falta importar" (importar de novo completa), e a com nota de fora do RS que a
@@ -738,7 +646,7 @@ function mostrar(alvo, k){
 // as listas de nomes: as sem nada a recolher, as sem notas de entrada e as da nota importada antes de 27/10/2026 — abertas
 // nas abas delas, recolhíveis em "Todas"
 const nomeDaEmpresa = e => esc(nomeDe(e)) + (e.nome_fantasia && e.nome_fantasia !== e.nome_principal ? ' <span class="ds-fant">(' + esc(e.nome_fantasia) + ')</span>' : '');
-const listaDeNomes = (l, extra) => '<ul class="ds-nomes">' + l.map(x => '<li>' + nomeDaEmpresa(x.e) + (extra ? extra(x) : '') + '</li>').join('') + '</ul>';
+const listaDeNomes = (l, extra) => '<ul class="ds-nomes">' + l.map(x => '<li data-de="' + esc(x.e.id) + '">' + nomeDaEmpresa(x.e) + (extra ? extra(x) : '') + '</li>').join('') + '</ul>';
 // a marca "sem notas de entrada no mês" (26/11/2026, pedido da Thalia): quem e quando, e o Desmarcar
 const quemMarcou = m => (nomePorEmail(m.marcado_por) || (m.marcado_por ? String(m.marcado_por).split('@')[0] : 'alguém')) + (m.marcado_em ? ' em ' + diaMes(m.marcado_em) : '');
 // a sem compra pela Domínio (27/11/2026): ninguém marcou, e a marca, se houver, não precisa — ela fica sem botão
@@ -823,7 +731,7 @@ function blocoFaltam(l, mes){
   return { titulo: 'Notas de fora do RS que a Domínio tem e não estão aqui (' + total + (l.length > 1 ? ', de ' + l.length + ' empresas' : '') + ')', classe: 'ds-warn',
     corpo: '<p class="ds-vazio">A Domínio tem estas NF-e de entrada de ' + esc(mes) + ' lançadas, e o XML delas não chegou: sem elas, o DIFAL e o ICMS-ST do mês ficam incompletos. '
       + 'Importe o XML de cada uma em "Importar as notas do mês", aqui em cima; o "Copiar as chaves" copia as chaves de acesso da empresa, uma por linha.</p>'
-      + l.map(x => '<div class="ds-falta"><h4>' + nomeDaEmpresa(x.e) + ' <small>' + qtd(x.faltam.length, 'nota', 'notas') + '</small> ' + botaoCopiar(x.e.id) + '</h4>'
+      + l.map(x => '<div class="ds-falta" data-de="' + esc(x.e.id) + '"><h4>' + nomeDaEmpresa(x.e) + ' <small>' + qtd(x.faltam.length, 'nota', 'notas') + '</small> ' + botaoCopiar(x.e.id) + '</h4>'
         + tabelaFaltam(x.faltam) + '</div>').join('') };
 }
 async function copiarChaves(id, botao){
