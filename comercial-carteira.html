@@ -24,6 +24,7 @@
       color:var(--warn); font-size:13px; }
     .ct-alerta.is-on { display:flex; }
     .ct-alerta button { margin-left:auto; }
+    .ct-alerta > span { flex:1 1 300px; min-width:0; }   /* o texto comprido quebra ao lado do botão */
     .pr-tab { width:100%; border-collapse:collapse; font-size:13px; }
     /* no celular, a tabela rola de lado dentro dela, e não a tela inteira (19/12/2026) */
     @media (max-width: 768px) { .pr-tab { display:block; overflow-x:auto; } }
@@ -152,6 +153,7 @@
             <span id="ctAlertaTxt"></span>
             <button class="btn-mini" id="ctAlertaBtn">Revisar</button>
           </div>
+          <div id="ctFaltas"></div>
           <div id="ctFalha"></div><div id="ctFalhaBol"></div>
           <table class="pr-tab"><thead><tr>
             <th>Empresa</th><th>Regime</th><th>Município</th><th>Entrada</th><th>Segmento</th><th>Sistemas</th><th>Contato</th><th>Ramo</th><th>Saída</th>
@@ -275,7 +277,7 @@
       return g ? { entrada_registrada_em: g.entrada_registrada_em ?? null, saida_registrada_em: g.saida_registrada_em ?? null } : {};
     };
 
-    let rows = [], filtro = { busca: '', regime: '', mun: '', seg: '', saidas: false, soPend: false };
+    let rows = [], filtro = { busca: '', regime: '', mun: '', seg: '', saidas: false, soPend: false, falta: '' };
     let foraCarteira = [];
 
     // a leitura que falha não vira a tabela vazia (19/12/2026, a regra 2f): o aviso, com o Tentar de novo, e o que já estava na
@@ -304,9 +306,71 @@
       preencherFiltros();
       render();
       carregarDevedores();
+      lerComecoNoDominio();
       renderAnalise();
       abrirDoEndereco();
     }
+
+    // sem a data de entrada ou sem o regime (23/12/2026: uma empresa atendida desde janeiro passou o ano sem a data, e outra
+    // entrou sem o regime, sem que a tela dissesse): as pontes (a Receita, as notas de serviço), as Integrações, as
+    // obrigações e os avisos do vigia escolhem as empresas por esses dois campos, então ela fica de fora de tudo isso em
+    // silêncio. O alto da lista diz, com o botão que abre o campo; pra data, quando dá pra saber, o mês em que o movimento
+    // dela começa no Domínio
+    const FALTAS = {
+      entrada: { tem: r => !!r.entrada, sem: 'sem a data de entrada', ela: 'Sem ela', por: 'Pôr a data', campo: cid => `[data-ed="entrada"][data-cid="${cid}"]` },
+      regime: { tem: r => !!r.clientes.regime_tributario, sem: 'sem o regime no cadastro', ela: 'Sem ele', por: 'Pôr o regime', campo: cid => `[data-reg="${cid}"]` },
+    };
+    const falta = (r, q) => !FALTAS[q].tem(r) && !jaSaiu(r);
+    let comecoNoDominio = new Map();
+    async function lerComecoNoDominio(){
+      const ids = rows.filter(r => falta(r, 'entrada')).map(r => r.cliente_id).slice(0, 40);
+      if (!ids.length) return;
+      const { data, error } = await semRejeitar(supabase.todasLinhas(() => supabase.from('dominio_mensal')
+        .select('codigo, cliente_id, competencia, receita_bruta, notas_saida, funcionarios_ativos').in('cliente_id', ids).order('competencia').order('codigo')));
+      if (error) return;   // é só a dica: o aviso fica sem ela
+      const meses = new Map();
+      for (const m of data || []) {
+        const teve = Number(m.receita_bruta) > 0 || Number(m.notas_saida) > 0 || Number(m.funcionarios_ativos) > 0;
+        if (!meses.has(m.cliente_id)) meses.set(m.cliente_id, new Map());
+        const dele = meses.get(m.cliente_id); dele.set(m.competencia, dele.get(m.competencia) || teve);
+      }
+      // o começo só vale com um mês sem movimento antes dele: a leitura do Domínio tem 14 meses, e o primeiro deles não é começo
+      comecoNoDominio = new Map([...meses].map(([id, dele]) => { const l = [...dele].sort((a, b) => a[0].localeCompare(b[0])), i = l.findIndex(x => x[1]); return [id, i > 0 ? l[i][0] : null]; }).filter(x => x[1]));
+      mostrarFaltas();
+    }
+    function mostrarFaltas(){
+      if (filtro.falta && !rows.some(r => falta(r, filtro.falta))) filtro.falta = '';
+      document.getElementById('ctFaltas').innerHTML = Object.entries(FALTAS).map(([q, f]) => {
+        const l = rows.filter(r => falta(r, q)), um = l.length === 1 ? l[0] : null;
+        if (!l.length) return '';
+        const comeco = um && q === 'entrada' ? comecoNoDominio.get(um.cliente_id) : null;
+        const texto = (um ? nomeVis(um.clientes) + ' está na carteira ' : l.length + ' clientes estão na carteira ') + f.sem
+          + (comeco ? ' (no Domínio, o movimento começa em ' + comeco.slice(5, 7) + '/' + comeco.slice(0, 4) + ')' : '')
+          + '. ' + f.ela + (um ? ', a empresa fica' : ', ficam') + ' fora das consultas da Receita, das notas de serviço e de quase todos os avisos do vigia.';
+        return `<div class="ct-alerta is-on" data-falta="${q}"><span>⚠ ${esc(texto)}</span><button type="button" class="btn-mini" data-por="${q}">${um ? f.por : filtro.falta === q ? 'Mostrar todos' : 'Mostrar'}</button></div>`;
+      }).join('');
+    }
+    // abre o campo que falta na linha da empresa (com um filtro que a esconde, a lista passa a mostrar só ela)
+    function porOQueFalta(cid, q){
+      const campo = () => document.querySelector('#ctBody ' + FALTAS[q].campo(CSS.escape(String(cid))));
+      if (!campo()) {
+        const nome = nomeVis(rows.find(r => String(r.cliente_id) === String(cid)).clientes);
+        Object.assign(filtro, { busca: norm(nome), regime: '', mun: '', seg: '', inad: false, soPend: false, falta: '' });
+        document.getElementById('fBusca').value = nome;
+        ['fRegime', 'fMun', 'fSeg'].forEach(id => { document.getElementById(id).value = ''; });
+        document.getElementById('fInad').checked = false;
+        render();
+      }
+      const c = campo(); if (!c) return;
+      c.scrollIntoView({ block: 'center' }); c.click();
+    }
+    document.getElementById('ctFaltas').addEventListener('click', e => {
+      const q = e.target.closest('[data-por]')?.dataset.por; if (!q) return;
+      const l = rows.filter(r => falta(r, q));
+      if (l.length === 1) { porOQueFalta(l[0].cliente_id, q); return; }
+      filtro.falta = filtro.falta === q ? '' : q; render();
+      document.querySelector(`#ctFaltas [data-por="${q}"]`)?.focus();
+    });
 
     // o caminho que vem de uma tarefa (21/12/2026, o Samuel: "pq nao por exemplo eu acessar a carteira por aí? na tarefa da
     // agenda?"): ?cliente=<id> abre a carteira já na empresa (a busca com o nome dela; a que já saiu, com as saídas à
@@ -314,6 +378,8 @@
     // (o Tentar de novo também serve); o saida=1 sai do endereço, e recarregar não abre a janela de novo
     const PEDIDO = new URLSearchParams(location.search);
     let pedidoDoEndereco = PEDIDO.has('cliente');
+    // a tela só aparece depois do login conferido (auth-guard.js): escondida, o campo abre e o cursor não entra nele
+    const quandoAparecer = fn => { if (document.documentElement.style.visibility === 'hidden') setTimeout(() => quandoAparecer(fn), 40); else fn(); };
     function abrirDoEndereco(){
       if (!pedidoDoEndereco || !carteiraLida) return;
       pedidoDoEndereco = false;
@@ -325,12 +391,14 @@
       document.getElementById('fBusca').value = nome;
       filtro.busca = norm(nome);
       render();
+      const pede = ['entrada', 'regime'].find(q => PEDIDO.get(q) === '1' && falta(r, q));   // o link que pede a data de entrada ou o regime
+      if (pede) { quandoAparecer(() => porOQueFalta(r.cliente_id, pede)); return; }
       if (PEDIDO.get('saida') === '1') {
         const q = new URLSearchParams(location.search);
         q.delete('saida');
         history.replaceState(history.state, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
         abrirSaida(r.cliente_id);
-        document.getElementById('saiData').focus();
+        quandoAparecer(() => document.getElementById('saiData').focus());
       }
     }
 
@@ -374,6 +442,7 @@
     function passa(r){
       if (filtro.inad && !r.inadimplente_desde && !devem.has(r.cliente_id)) return false;
       if (filtro.soPend && !pendenteSaida(r)) return false;
+      if (filtro.falta && !falta(r, filtro.falta)) return false;
       if (!filtro.saidas && jaSaiu(r) && !filtro.soPend) return false;
       if (filtro.busca && !r._busca.includes(filtro.busca)) return false;
       if (filtro.regime && r.clientes.regime_tributario !== filtro.regime) return false;
@@ -385,6 +454,7 @@
     const ed = (r, campo, val, tipo) => `<span class="ed ${val ? '' : 'vazio'}" data-ed="${campo}" data-cid="${r.cliente_id}" data-tipo="${tipo || 'texto'}">${val ? esc(val) : '—'}</span>`;
 
     function render(){
+      mostrarFaltas();
       const vis = rows.filter(passa);
       const tb = document.getElementById('ctBody');
       document.getElementById('ctVazio').style.display = vis.length ? 'none' : 'block';
@@ -411,9 +481,9 @@
         return `<tr${estilo}>
           <td class="ct-emp"><span data-inad="${r.cliente_id}" title="${inad ? 'Marcar como em dia' : 'Marcar como inadimplente'}" style="cursor:pointer; margin-right:6px; opacity:${inad ? '1' : '.35'};">${inad ? '⚠' : '💰'}</span><a href="clientes/editar.html?id=${c.id}" target="_blank" rel="noopener"${nomeVis(c) !== c.nome_principal ? ` title="Nome oficial: ${esc(c.nome_principal)}"` : ''}>${esc(nomeVis(c))}</a>${/^https?:\/\//i.test(c.drive_folder_url || '') ? ` <a href="${String(c.drive_folder_url).replace(/"/g, '&quot;')}" target="_blank" rel="noopener" title="Abrir a pasta do cliente no Drive" style="text-decoration:none;">📁</a>` : ''}
             ${c.nome_fantasia ? `<small>${esc(c.nome_fantasia)}</small>` : ''}${emTransicao ? ' <span class="chip" style="background:rgba(91,130,166,.16); color:var(--brand-light);">em transição</span>' : ''}${inativo ? ' <span class="chip c-ama">inativo no cadastro</span>' : ''}${inad ? ` <span class="chip c-verm">⚠ inadimplente desde ${dBR(r.inadimplente_desde)}</span>` : ''}${dv ? ` <a class="chip c-verm" data-deve href="financeiro-boletos.html?competencia=${encodeURIComponent(deve.devendo[0].competencia)}" title="${esc(dv.longo)}">${esc(dv.curto.replace(/^Deve/, 'deve'))}</a>` : ''}</td>
-          <td><span class="chip" data-reg="${r.cliente_id}" style="cursor:pointer;" title="Clique para definir o regime — grava direto no cadastro">${esc(c.regime_tributario || '—')}</span></td>
+          <td><span class="chip${falta(r, 'regime') ? ' c-ama' : ''}" data-reg="${r.cliente_id}" style="cursor:pointer;" title="Clique para definir o regime — grava direto no cadastro">${esc(c.regime_tributario || (falta(r, 'regime') ? 'sem o regime' : '—'))}</span></td>
           <td>${c.cidade ? esc(c.cidade) : '<span class="chip c-ama" title="Preencha a cidade no cadastro do cliente">sem cidade</span>'}</td>
-          <td>${ed(r, 'entrada', dBR(r.entrada), 'data')}</td>
+          <td>${falta(r, 'entrada') ? `<span class="ed chip c-ama" data-ed="entrada" data-cid="${r.cliente_id}" data-tipo="data" title="Sem a data de entrada, a empresa fica fora das consultas da Receita, das notas de serviço e de quase todos os avisos do vigia. Clique pra pôr.">sem a data</span>` : ed(r, 'entrada', dBR(r.entrada), 'data')}</td>
           <td>${ed(r, 'segmento', r.segmento)}</td>
           <td>${ed(r, 'sistemas', r.sistemas)}</td>
           <td>${ed(r, 'contato', r.contato)}</td>
