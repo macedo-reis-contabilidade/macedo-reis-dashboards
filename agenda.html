@@ -897,7 +897,7 @@
     import { carregarProvas, idsDoPgdas, textoDoChip, tituloDaProva, textoDaProva, textoDoDas } from './assets/js/receita-prova.js';   // o PGDAS segundo a Receita (09/12/2026)
     import { avisoDoPrazoLegal, corDoNivel, curtoDoLegal, etiquetaDoLegal, grupoDoLegal } from './assets/js/prazo-legal.js';   // o dia da lei de cada declaração (22/12/2026)
     import { carregarProvasDominio, textoDoChip as chipDoDominio, textoDaProva as linhaDoDominio, tituloDaProva as tituloDoDominio,
-      NOTA_DA_PROVA as NOTA_DO_DOMINIO, textoDoGrupo as grupoDoDominio, obsDoLote as obsDoDominio } from './assets/js/dominio-prova.js';   // o pró-labore segundo o Domínio (20/12/2026)
+      notaDaProva as notaDoDominio, textoDoGrupo as grupoDoDominio, doGrupo as doGrupoNoDominio, obsDoLote as obsDoDominio } from './assets/js/dominio-prova.js';   // o pró-labore (20/12/2026) e a folha (23/12/2026) segundo o Domínio
     import { carregarProvasSituacao, textoDoChip as chipDaSituacao, textoDaProva as linhaDaSituacao, tituloDaProva as tituloDaSituacao,
       notaDaProva as notaDaSituacao, linkDoPdf as pdfDaSituacao, textoDoGrupo as grupoDaSituacao, obsDoLote as obsDaSituacao, somaEmAberto } from './assets/js/situacao-prova.js';   // a situação fiscal segundo a Receita (20/12/2026)
     import { carregarDicas, ehFaturar, textoDoChip as chipDaDica, textoDaDica, tituloDaDica, notaDaDica, resumoDoGrupo as resumoDasDicas,
@@ -997,7 +997,13 @@
         return { tipo: 'receita', chip: textoDoChip(r), titulo: tituloDaProva(r), linha: textoDaProva(r),
           nota: (das ? das + ' ' : '') + 'A Receita diz que a declaração foi entregue, não que os números estão certos.', link: link('integracao-receita.html', 'Ver na Receita →') };
       }
-      if (d) return { tipo: 'dominio', prova: d, chip: chipDoDominio(d), titulo: tituloDoDominio(d), linha: linhaDoDominio(d), nota: NOTA_DO_DOMINIO, link: link('integracao-dominio.html', 'Ver no Domínio →') };
+      if (d) {
+        // a folha (23/12/2026): a começada não é prova, e a calculada com alguém ainda acima das 42 horas é pra conferir antes
+        const j = d.oque === 'folha' ? jornadas.get(k) : null;
+        return { tipo: 'dominio', prova: d, conclui: !d.comecada && !j, andando: !!d.comecada && !j, chip: chipDoDominio(d) + (j ? ', ' + chipDaJornada(j) : ''),
+          titulo: j ? linhaDoDominio(d) + ' ' + linhaDaJornada(j) + ' Confira a folha antes de mandar.' : tituloDoDominio(d), linha: linhaDoDominio(d) + (j ? ' ' + linhaDaJornada(j) : ''), nota: j ? notaDaJornada(j) : notaDoDominio(d),
+          links: [link('integracao-dominio.html', 'Ver no Domínio →'), ...(j && t.cliente_id ? linksDaJornada(t.cliente_id) : [])].filter(Boolean) };
+      }
       if (s) return { tipo: 'situacao', prova: s, conclui: s.conclui, chip: chipDaSituacao(s), titulo: tituloDaSituacao(s), linha: linhaDaSituacao(s),
         nota: notaDaSituacao(s), pdf: pdfDaSituacao(s),
         // com o valor lido, a relação do que está em aberto (22/12/2026); senão, o perfil da empresa na Receita
@@ -1014,7 +1020,7 @@
     // a etiqueta na tela: a prova, verde com o ✓; o aviso (conclui: false), amarelo e sem o ✓; o que cobrar no "Faturar" e a
     // conta das notas, sem cor (é o que há pra fazer, não um problema); a da DeSTDA em que falta nota ou item, amarela
     const ehProva = e => !!e && e.conclui !== false;
-    const semCor = e => e.tipo === 'faturar' || e.tipo === 'nfse' || (e.tipo === 'destda' && !e.falta);
+    const semCor = e => e.tipo === 'faturar' || e.tipo === 'nfse' || (e.tipo === 'destda' && !e.falta) || (e.tipo === 'dominio' && e.andando);
     const marcaDa = e => (ehProva(e) ? '✓ ' : '');
     const corDaEtiqueta = (e, prova, pend) => (ehProva(e) ? prova : semCor(e) ? 't-cobrar' : pend);
     const chipProva = t => { const e = etiquetaDe(t); return e ? `<span class="t-hora ${corDaEtiqueta(e, 't-prova', 't-pend')}" title="${escA(e.titulo)}">${marcaDa(e)}${esc(e.chip)}</span>` : ''; };
@@ -1034,7 +1040,7 @@
       const texto = dom ? grupoDoDominio(m) : sit ? grupoDaSituacao(m) : m + (m === 1 ? ' transmitida' : ' transmitidas') + ' segundo a Receita';
       return { tipo, tarefas: so, m, todas: m === n, texto,
         acao: sit ? (m === 1 ? 'Concluir a que está sem pendências na Receita' : 'Concluir as ' + texto) : 'Concluir ' + (m === 1 ? 'a ' + texto.replace(/^1 /, '') : 'as ' + texto),
-        deTotal: m + ' de ' + n + (dom ? ' com o pró-labore calculado no Domínio' : sit ? ' sem pendências na Receita' : ' transmitidas segundo a Receita'),
+        deTotal: m + ' de ' + n + (dom ? doGrupoNoDominio(so.map(t => provasDom.get(String(t.id)))) : sit ? ' sem pendências na Receita' : ' transmitidas segundo a Receita'),
         obs: dom ? obsDoDominio(so.map(t => provasDom.get(String(t.id)))) : sit ? obsDaSituacao(so.map(t => provasSit.get(String(t.id))))
           : 'A Receita mostrava a declaração transmitida.' };
     }
@@ -1420,8 +1426,8 @@
       setTimeout(() => { if (loEl('loOverlay').style.display !== 'none') loEl(modo === 'concluir' && obs ? 'loConfirmar' : 'loObs').focus({ preventScroll: true }); }, 50);
     }
     // as provadas (o grupo, o "Comece por aqui" e as que parecem prontas): o porquê já escrito e o que a prova não mostra
-    const NOTA_DO_LOTE = { dominio: NOTA_DO_DOMINIO + ' Desmarque as que ainda faltam.' };
-    const abrirProvadas = pv => abrirLote('concluir', pv.tarefas.map(t => String(t.id)), { obs: pv.obs, nota: NOTA_DO_LOTE[pv.tipo] || '' });
+    const notaDoLote = pv => (pv.tipo === 'dominio' ? notaDoDominio(provasDom.get(String(pv.tarefas[0].id))) + ' Desmarque as que ainda faltam.' : '');
+    const abrirProvadas = pv => abrirLote('concluir', pv.tarefas.map(t => String(t.id)), { obs: pv.obs, nota: notaDoLote(pv) });
     loEl('loLista').addEventListener('change', pintarLote);
     loEl('loTodas').addEventListener('click', () => { const marcar = !marcadasDoLote().length; caixasDoLote().forEach(c => { c.checked = marcar; }); pintarLote(); });
     function fecharLote(){

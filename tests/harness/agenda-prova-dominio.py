@@ -1,8 +1,8 @@
-"""O pró-labore segundo o Domínio na Agenda (20/12/2026, assets/js/dominio-prova.js). Sem login e sem banco: o mock do
+"""O pró-labore e a folha segundo o Domínio na Agenda (20 e 23/12/2026, assets/js/dominio-prova.js). Sem login e sem banco: o mock do
 conferir.py, entrando como a Vitória, com o relógio parado numa terça-feira (22/12/2026), as tarefas e as linhas do
 dominio_mensal inventadas.
 
-    python tests/harness/agenda-prova-dominio.py
+    python tests/harness/agenda-prova-dominio.py [--fotos]
 
 Confere:
   1. nas que ficaram pra trás, o grupo do pró-labore diz quantas estão calculadas no Domínio, e cada uma dessas tem a
@@ -17,6 +17,9 @@ Confere:
   5. o grupo em que todas estão calculadas: sem a barra, e o concluir do grupo já vem com o porquê;
   6. a leitura do dominio_mensal que falha deixa a Agenda como era, sem a etiqueta e sem erro;
   7. no celular, o grupo aberto com a barra não faz a tela rolar de lado;
+  8. a folha (no dia do prazo dela, 07/01/2027): a calculada, verde; a pela metade, "folha começada", sem cor e sem o ✓; a
+     calculada com alguém acima das 42 horas, amarela, pra conferir antes; a sem cálculo, nada; o grupo, o editor de cada
+     uma, a janela de concluir com o que a prova não mostra e a seção "Parecem prontas";
 e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -71,6 +74,34 @@ SEMEAR = """
 })();
 """ % (json.dumps(TAREFAS, ensure_ascii=False), json.dumps(DOMINIO))
 
+# a folha de dezembro, no dia do prazo dela
+FOLHA = 'FOLHA DE PAGAMENTO (SOLICITAÇÃO INFORMAÇÕES E ENVIO)'
+T_FOLHA = [{**T('z1', 'Uma tarefa qualquer', '2027-01-07', 'OUTRA (teste) LTDA', comp='12/2026'), 'prioridade': 'alta', 'origem': 'avulsa'}] + [T(k, FOLHA, '2027-01-07', n + ' (teste) LTDA', comp='12/2026') for k, n in [('f1', 'ALFA'), ('f2', 'BETA'), ('f3', 'GAMA'), ('f4', 'DELTA'), ('f5', 'EPSILON')]]
+def S(k, comp, salarios, func=4, **extra):
+    return {'codigo': 300 + int(k[1]), 'cliente_id': 'c-' + k, 'competencia': comp, 'salarios': salarios, 'ferias': 0, 'rescisoes': 0, 'funcionarios_ativos': func, 'pro_labore': 0, 'atualizado_em': '2027-01-07T10:20:00Z', **extra}
+D_FOLHA = [S('f1', '2026-12', 9100.40), S('f1', '2026-11', 9000.10), S('f2', '2026-12', 2100.30), S('f2', '2026-11', 9000.10), S('f3', '2026-11', 9000.10), S('f3', '2026-12', 1500.20, ferias=1500.20),
+           S('f4', '2026-12', 15000.70, 6), S('f4', '2026-11', 15000.70, 6), S('f5', '2026-12', 1700.90, 1)]
+J_FOLHA = [{'codigo': 304, 'cliente_id': 'c-f4', 'jornada': 1, 'tipo': 1, 'tipo_escala': None, 'semana': 'TTTTTTF', 'min_semana': 2640, 'min_maior_dia': 480, 'ciclo_dias': None, 'ciclo_trabalho': None, 'horas_semana': 44,
+            'horas_mes': 220, 'forma': 1, 'controle': 1, 'categoria': 101, 'unidade': 5, 'empregados': 6, 'afastados': 0, 'compensa_sabado': 0, 'superior': 0, 'superior_teto': 0, 'salarios': None, 'dados_ate': '2027-01-07'}]
+SEMEAR_FOLHA = """
+(() => {
+  window.__mockEmail = 'rh@macedoereis.com.br';
+  const S = %s;
+  let db;
+  Object.defineProperty(window, '__mockDb', { configurable: true, get() { return db; }, set(v) {
+    db = v;
+    v.tarefas = v.tarefas.filter(t => t.responsavel !== 'Vitória').concat(S.tarefas.map(t => ({ ...t })));
+    v.dominio_mensal = S.mensal.map(l => ({ ...l })); v.dominio_jornadas = S.jornadas.map(l => ({ ...l })); v.jornada_planos = [];
+  } });
+})();
+""" % json.dumps({'tarefas': T_FOLHA, 'mensal': D_FOLHA, 'jornadas': J_FOLHA}, ensure_ascii=False)
+GRUPO_FOLHA = """() => { const x = [...document.querySelectorAll('main .ag-lote')].find(l => l.querySelector('[data-taskid="f1"]')); if (!x) return null;
+  const cor = c => (c.classList.contains('st-ok') ? 'verde ' : c.classList.contains('st-pend') ? 'amarela ' : 'sem cor ') + c.textContent;
+  return { cab: [...x.querySelectorAll('.ag-lote-cab .st-ok, .ag-lote-cab .st-pend')].map(cor), barra: (x.querySelector('.ag-lote-prova > span') || {}).textContent || '',
+    itens: Object.fromEntries([...x.querySelectorAll('.ag-item')].map(i => [i.dataset.taskid, [...i.querySelectorAll('.st-ok, .st-pend, .t-cobrar')].map(cor).join('|')])) }; }"""
+FICHA_FOLHA = """() => { const w = document.getElementById('dProvaWrap');
+  return { t: w.hidden ? null : w.childNodes[0].textContent, cor: w.classList.contains('pend') ? 'amarela' : w.classList.contains('cobrar') ? 'sem cor' : 'verde', nota: (w.querySelector('small') || {}).textContent || '', links: [...w.querySelectorAll('a')].map(a => a.getAttribute('href')) }; }"""
+
 GRUPOS = """() => [...document.querySelectorAll('#agAtrasLista .ag-lote')].map(x => ({
   tit: x.querySelector('.ag-lote-cab .ag-card-titulo').textContent,
   chip: (x.querySelector('.ag-lote-cab .st-ok') || {}).textContent || '',
@@ -89,6 +120,8 @@ def ok(cond, msg):
 
 def main():
     from playwright.sync_api import sync_playwright
+    fotos = pathlib.Path('.harness/fotos') if '--fotos' in sys.argv else None
+    if fotos: fotos.mkdir(parents=True, exist_ok=True)
     montar_site()
     srv, porta = servir(); base = f'http://127.0.0.1:{porta}/'
     erros = []
@@ -189,6 +222,41 @@ def main():
         p.wait_for_selector('#agAtrasLista .ag-lote-prova', timeout=10000)
         larg = p.evaluate("() => ({ doc: document.documentElement.scrollWidth, win: window.innerWidth, barra: document.querySelector('.ag-lote-prova').getBoundingClientRect().right })")
         ok(larg['doc'] <= larg['win'] and larg['barra'] <= larg['win'], f'a tela não rola de lado com a barra ({larg})')
+        p.close()
+
+        print('8. A folha, no dia do prazo dela')
+        p = b.new_page()
+        p.set_viewport_size({'width': 1440, 'height': 1000})
+        p.clock.set_fixed_time('2027-01-07T10:00:00')
+        p.add_init_script(TOUR); p.add_init_script(SEMEAR_FOLHA)
+        p.on('pageerror', lambda e: erros.append(str(e)))
+        p.goto(base + 'agenda.html')
+        p.wait_for_function("() => [...document.querySelectorAll('main .ag-lote-cab .st-ok')].some(x => /calculadas no Domínio/.test(x.textContent)) && [...document.querySelectorAll('main .ag-item .st-pend')].some(x => /acima de 42 h/.test(x.textContent))", timeout=10000)
+        g = p.evaluate(GRUPO_FOLHA)
+        ok(g and g['itens'] == {'f1': 'verde ✓ Domínio: folha calculada', 'f2': 'sem cor Domínio: folha começada', 'f3': '', 'f4': 'amarela Domínio: folha calculada, 6 acima de 42 h', 'f5': 'verde ✓ Domínio: folha calculada'},
+           f'a calculada, a começada, a sem cálculo e a com alguém acima das 42 horas ({g and g["itens"]})')
+        ok(g and g['cab'][0] == 'verde ✓ 2 calculadas no Domínio' and '✓ 2 de 5 com a folha calculada no Domínio' == g['barra'], f'o grupo e a barra ({g and g["cab"]}, {g and g["barra"]!r})')
+        pr = p.evaluate("() => { const s = document.getElementById('agProntas'); return s ? s.innerText.replace(/\\s+/g, ' ') : null; }")
+        ok(pr is not None and '2 calculadas no Domínio' in pr, f'as duas em "Parecem prontas" ({pr!r})')
+        def ficha(k):
+            p.evaluate("k => document.querySelector(`main [data-abrir=\"${k}\"]`).click()", k)
+            p.wait_for_selector('#detOverlay.is-open', timeout=5000); p.wait_for_timeout(250)
+            r = p.evaluate(FICHA_FOLHA)
+            p.click('#detClose'); p.wait_for_selector('#detOverlay:not(.is-open)', state='attached', timeout=5000)
+            return r
+        e = ficha('f1')
+        ok(e['t'] == '✓ A folha de dezembro de 2026 está calculada no Domínio (4 funcionários, R$ 9.100,40 em proventos), pela leitura da ponte de 07/01/2027.' and 'O envio dos recibos, o eSocial e as guias não aparecem aqui.' in e['nota'] and e['cor'] == 'verde',
+           f'o editor da calculada ({e["t"]!r}, {e["cor"]})')
+        e = ficha('f2')
+        ok(e['t'] == 'A folha de dezembro de 2026 está começada no Domínio: R$ 2.100,30 em proventos na leitura de 07/01/2027, contra R$ 9.000,10 no mês anterior.' and e['cor'] == 'sem cor', f'o da começada ({e["t"]!r}, {e["cor"]})')
+        e = ficha('f4')
+        ok('está calculada no Domínio' in (e['t'] or '') and '6 funcionários seguem com mais de 42 horas por semana' in e['t'] and e['cor'] == 'amarela' and e['links'] == ['integracao-dominio.html?empresa=c-f4', 'dp-jornada.html?empresa=c-f4'],
+           f'o da calculada com a jornada de antes: as duas coisas, e os dois caminhos ({e["t"]!r}, {e["links"]})')
+        p.evaluate("() => { const x = [...document.querySelectorAll('main .ag-lote')].find(l => l.querySelector('[data-taskid=\"f1\"]')); x.querySelector('[data-lote-provadas]').click(); }")
+        p.wait_for_function("() => document.getElementById('loOverlay').style.display === 'flex'", timeout=5000)
+        jan = p.evaluate("() => ({ t: document.getElementById('loTitulo').textContent, obs: document.getElementById('loObs').value, nota: document.getElementById('loNota').textContent })")
+        ok(jan['t'] == 'Concluir 2 tarefas' and jan['obs'] == 'A folha estava calculada no Domínio (a leitura da ponte de 07/01/2027).' and 'recibos' in jan['nota'] and 'Desmarque' in jan['nota'], f'a janela de concluir as duas, com o que a prova não mostra ({jan})')
+        if fotos: p.click('#loCancelar'); p.wait_for_timeout(200); p.screenshot(path=str(fotos / 'agenda-folha-dominio.png'))
         p.close()
 
         b.close()

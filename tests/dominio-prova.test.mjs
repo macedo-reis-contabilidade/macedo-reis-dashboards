@@ -1,11 +1,12 @@
 // O pró-labore segundo o Domínio (assets/js/dominio-prova.js, 20/12/2026): só a tarefa recorrente do DP do pró-labore,
 // com a empresa e a competência fiscal, pede a prova; a prova vem do dominio_mensal da empresa e do mês (o maior número de
 // sócios calculados entre os códigos do Domínio da empresa, a leitura mais recente); os textos; e a leitura do banco vem em
-// blocos, até o fim, e volta vazia em qualquer erro.
+// blocos, até o fim, e volta vazia em qualquer erro. E a folha (23/12/2026): calculada, começada ou nada, pelos proventos do
+// mês sem as férias e as rescisões, contra a do mês anterior.
 // Rodar com: node tests/dominio-prova.test.mjs
 import {
   ehTarefaDoProLabore, tarefasDoProLabore, provaDasLinhas, mesPorExtenso, textoDoChip, textoDaProva, tituloDaProva, NOTA_DA_PROVA,
-  textoDoGrupo, obsDoLote, carregarProvasDominio, BLOCO_PROVAS
+  textoDoGrupo, obsDoLote, carregarProvasDominio, BLOCO_PROVAS, tarefasDaFolhaDoMes, folhaDasLinhas, mesAnterior, FOLHA_INTEIRA, notaDaProva, doGrupo
 } from '../assets/js/dominio-prova.js';
 
 let falhas = 0;
@@ -105,8 +106,8 @@ const LINHAS = [L(10, 'c1', '2026-11', 2), L(11, 'c1', '2026-11', 0), L(10, 'c1'
 }
 {
   const sb = banco({ linhas: LINHAS });
-  const m = await carregarProvasDominio(sb, [T('t5', { origem: 'avulsa' }), T('t6', { titulo: 'FOLHA DE PAGAMENTO' })]);
-  chk('sem tarefa do pró-labore: nenhuma prova, sem ler o banco', m.size === 0 && sb.consultas.length === 0);
+  const m = await carregarProvasDominio(sb, [T('t5', { origem: 'avulsa' }), T('t6', { titulo: 'ADIANTAMENTO SALARIAL' })]);
+  chk('sem tarefa do pró-labore nem da folha: nenhuma prova, sem ler o banco', m.size === 0 && sb.consultas.length === 0);
 }
 {
   const muitas = Array.from({ length: BLOCO_PROVAS * 2 + 5 }, (_, i) => 'k' + i);
@@ -130,6 +131,34 @@ const LINHAS = [L(10, 'c1', '2026-11', 2), L(11, 'c1', '2026-11', 0), L(10, 'c1'
 {
   const m = await carregarProvasDominio({ from() { throw new Error('caiu'); }, todasLinhas: async f => f() }, [T('t1')]);
   chk('o erro que estoura: nenhuma prova', m instanceof Map && m.size === 0);
+}
+
+console.log('A folha:');
+const F = (id, extra = {}) => T(id, { titulo: 'FOLHA DE PAGAMENTO (SOLICITAÇÃO INFORMAÇÕES E ENVIO)', competencia_fiscal: '12/2026', ...extra });
+const S = (cliente_id, competencia, salarios, func = 4, extra = {}) => ({ codigo: 900, cliente_id, competencia, salarios, ferias: 0, rescisoes: 0, funcionarios_ativos: func, atualizado_em: '2027-01-05T10:20:00Z', ...extra });
+igual('só a recorrente do DP, com a empresa e a competência, uma vez', tarefasDaFolhaDoMes([F('f1'), F('f1'), F('f2', { origem: 'avulsa' }), F('f3', { cliente_id: null }), F('f4', { competencia_fiscal: '13/2026' }), T('p1'), null]).map(t => t.id), ['f1']);
+igual('o mês anterior, com a virada do ano', [mesAnterior('2026-12'), mesAnterior('2027-01'), mesAnterior('x')], ['2026-11', '2026-12', null]);
+const cheia = folhaDasLinhas([S('c1', '2026-12', 9100.4)], [S('c1', '2026-11', 9000)]);
+igual('calculada: o valor, a do mês anterior e os funcionários', cheia, { tipo: 'dominio', oque: 'folha', competencia: '2026-12', valor: 9100.4, antes: 9000, funcionarios: 4, comecada: false, lidoEm: '2027-01-05T10:20:00Z' });
+const pela = folhaDasLinhas([S('c1', '2026-12', 3100)], [S('c1', '2026-11', 9000)]);
+chk('bem abaixo da do mês anterior: começada', pela.comecada === true && pela.valor === 3100 && pela.antes === 9000);
+chk('o limite é por funcionário: metade da folha com metade do pessoal é a folha inteira', folhaDasLinhas([S('c1', '2026-12', 4500, 2)], [S('c1', '2026-11', 9000, 4)]).comecada === false
+  && folhaDasLinhas([S('c1', '2026-12', 9000 * FOLHA_INTEIRA)], [S('c1', '2026-11', 9000)]).comecada === false && folhaDasLinhas([S('c1', '2026-12', 9000 * FOLHA_INTEIRA - 1)], [S('c1', '2026-11', 9000)]).comecada === true);
+igual('só férias ou só rescisão no mês: a folha mensal não foi calculada', [folhaDasLinhas([S('c1', '2026-12', 2500, 4, { ferias: 2500 })], []), folhaDasLinhas([S('c1', '2026-12', 2500, 4, { rescisoes: 2500 })], []), folhaDasLinhas([S('c1', '2026-12', 0)], []), folhaDasLinhas([], []), folhaDasLinhas(null, null)], [null, null, null, null, null]);
+chk('a rescisão fica fora do valor e da comparação', folhaDasLinhas([S('c1', '2026-12', 12000, 3, { rescisoes: 5250 })], [S('c1', '2026-11', 9000, 4)]).valor === 6750 && folhaDasLinhas([S('c1', '2026-12', 12000, 3, { rescisoes: 5250 })], [S('c1', '2026-11', 9000, 4)]).comecada === false);
+chk('sem o mês anterior, vale o que há', folhaDasLinhas([S('c1', '2026-12', 1700, 1)], []).comecada === false && folhaDasLinhas([S('c1', '2026-12', 1700, 1)], []).antes === null);
+chk('dois códigos no Domínio: a maior folha de cada mês', folhaDasLinhas([S('c1', '2026-12', 200), S('c1', '2026-12', 9000)], [S('c1', '2026-11', 100), S('c1', '2026-11', 9000)]).valor === 9000);
+igual('as etiquetas', [textoDoChip(cheia), textoDoChip(pela)], ['Domínio: folha calculada', 'Domínio: folha começada']);
+igual('a linha da calculada', textoDaProva(cheia), 'A folha de dezembro de 2026 está calculada no Domínio (4 funcionários, R$ 9.100,40 em proventos), pela leitura da ponte de 05/01/2027.');
+igual('a linha da começada', textoDaProva(pela), 'A folha de dezembro de 2026 está começada no Domínio: R$ 3.100,00 em proventos na leitura de 05/01/2027, contra R$ 9.000,00 no mês anterior.');
+chk('a nota: o que a calculada não mostra; e quando a começada muda', /recibos/.test(notaDaProva(cheia)) && /eSocial/.test(notaDaProva(cheia)) && /amanhã/.test(notaDaProva(pela)) && notaDaProva(P) === NOTA_DA_PROVA && tituloDaProva(cheia).endsWith(notaDaProva(cheia)));
+igual('o grupo e o histórico dizem folha', [doGrupo([cheia]), doGrupo([P]), obsDoLote([cheia])], [' com a folha calculada no Domínio', ' com o pró-labore calculado no Domínio', 'A folha estava calculada no Domínio (a leitura da ponte de 05/01/2027).']);
+{
+  const sb = banco({ linhas: [S('c1', '2026-12', 9100), S('c1', '2026-11', 9000), S('c2', '2026-12', 2000), S('c2', '2026-11', 9000), S('c3', '2026-11', 9000), S('c4', '2026-12', 800, 1, { ferias: 800 }), ...LINHAS.map(l => ({ ...l, salarios: null }))] });
+  const m = await carregarProvasDominio(sb, [F('f1'), F('f2', { cliente_id: 'c2' }), F('f3', { cliente_id: 'c3' }), F('f4', { cliente_id: 'c4' }), T('t1')]);
+  igual('a folha e o pró-labore na mesma leitura, cada um com o seu', [...m.entries()].map(([k, p]) => k + ' ' + p.oque + (p.comecada ? ' começada' : '')).sort(), ['f1 folha', 'f2 folha começada', 't1 pro_labore']);
+  const c = sb.consultas.find(x => x.f.some(y => y[1] === 'salarios'));
+  chk('a da folha lê o mês e o anterior, só com proventos', !!c && JSON.stringify(c.f.find(x => x[1] === 'competencia')[2].sort()) === JSON.stringify(['2026-11', '2026-12']) && sb.consultas.length === 2, JSON.stringify(sb.consultas.map(x => x.f)));
 }
 
 console.log(falhas ? `\n${falhas} falha(s).` : '\nTudo certo.');
