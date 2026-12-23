@@ -427,7 +427,7 @@ def planilha(b, base, erros):
     abrir(p)
     linha(p, ID1).locator('input').check(); p.wait_for_timeout(100)
     p.click('#inGerar'); p.wait_for_timeout(300)
-    ok('Não carregou o gerador da planilha' in p.inner_text('#inMsg') and db(p, 'window.__mockDb.configuracoes_escritorio.length') == 0,
+    ok('Não consegui carregar o gerador de planilha' in p.inner_text('#inMsg') and db(p, 'window.__mockDb.configuracoes_escritorio.length') == 0,
        '9. sem o gerador, avisa e não gasta número nem sequência')
     p.close()
 

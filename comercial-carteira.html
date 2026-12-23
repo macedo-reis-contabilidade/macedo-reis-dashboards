@@ -238,11 +238,10 @@
     </main>
   </div>
 
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <script src="assets/js/tour.js"></script>
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+    import { biblioteca, naoVeio } from './assets/js/bibliotecas.js';
     import { perguntar } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
     import { hojeLocal, dataLocal, formatDocumento } from './assets/js/utils.js';   // dia no fuso local (toISOString é UTC)
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from './assets/js/leitura-falha.js';   // a leitura que falha (19/12/2026, a regra 2f)
@@ -1035,8 +1034,8 @@
     document.getElementById('anaMes').value = ymNow;
     document.getElementById('anaMes').addEventListener('change', renderAnalise);
 
-    document.getElementById('btnPdfCart').addEventListener('click', () => {
-      if (!window.jspdf) { alert('Gerador de PDF carregando — tenta de novo em 2 segundos.'); return; }
+    document.getElementById('btnPdfCart').addEventListener('click', async () => {
+      if (!(await biblioteca('pdf'))) { alert(naoVeio('pdf')); return; }
       const mes = document.getElementById('anaMes').value || ymNow;
       const fimDe = ym => { const [a, m] = ym.split('-').map(Number); return dataLocal(new Date(a, m, 0)); };
       const presenteEm = fim => rows.filter(r =>
@@ -1242,8 +1241,8 @@
       doc.save('Carteira de clientes - ' + mesM + '-' + anoM + '.pdf');
     });
 
-    document.getElementById('btnXlsCart').addEventListener('click', () => {
-      if (!window.XLSX) { alert('Gerador de Excel carregando — tenta de novo em 2 segundos.'); return; }
+    document.getElementById('btnXlsCart').addEventListener('click', async () => {
+      if (!(await biblioteca('planilha'))) { alert(naoVeio('planilha')); return; }
       const mes = document.getElementById('anaMes').value || ymNow;
       const fimDe = ym => { const [a, m] = ym.split('-').map(Number); return dataLocal(new Date(a, m, 0)); };
       const presenteEm = fim => rows.filter(r =>

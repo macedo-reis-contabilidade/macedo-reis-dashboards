@@ -3,7 +3,7 @@
 // Fiscal › Regularizações: solta-se o PDF da situação fiscal, o do Cadin ou os dois, e a janela mostra o que está em aberto,
 // em grupos, com o que há dentro de cada linha. Daí, o resumo pra copiar, o relatório pra empresa (situacao-relatorio.js,
 // neutro por padrão) e o caso de regularização com as linhas marcadas, já com o valor. O PDF é lido aqui, no navegador
-// (situacao-pdf.js, com o pdf.js do cdnjs): não é enviado nem guardado. Nada vai pro banco até a pessoa abrir o caso.
+// (situacao-pdf.js, com o pdf.js, por bibliotecas.js): não é enviado nem guardado. Nada vai pro banco até a pessoa abrir o caso.
 // A mesma janela mostra a situação fiscal que o sistema já leu do Drive (op.lido, da receita_debitos, que a função
 // debitos-receita grava): aí ela abre com o relatório dentro, e dá pra soltar o do Cadin junto.
 // Carregado só no clique do botão. Teste de tela: tests/harness/regularizacao-pdf.py.
@@ -12,27 +12,23 @@ import { brDe, documentoEscrito, juntar, lerCadin, lerSituacao, linhasDoCaso, li
 import { htmlDoRelatorio } from './situacao-relatorio.js';
 import { descontadoDosFuncionarios, fraseDoDescontado } from './regularizacao-receita.js';
 import { semRejeitar } from './leitura-falha.js';
+import { biblioteca, PDFJS_WORKER } from './bibliotecas.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
 const TITULOS = { situacao: 'Situação fiscal', cadin: 'Cadin' };
 const GRUPOS = [['debito', 'Vencido, sem parcelamento', 'vencidos'], ['processo', 'Processos fiscais', 'processos'], ['cadin', 'Só no Cadin', 'cadin'], ['parcelamento', 'Parcelamentos com pendência', 'parcelas'], ['parc_pgfn', 'Parcelamentos na PGFN com pendência'],
   ['divida', 'Dívida ativa da União (PGFN)'], ['divergencia', 'A conferir'], ['declaracao', 'A conferir'], ['cadastro', 'A conferir'], ['outra', 'A conferir']];
 
-let op = null, lidos = {}, j = null, linhas = [], empresa = null, cadastro = null, leitorNoAr = null, ligada = false, vez = 0;
+let op = null, lidos = {}, j = null, linhas = [], empresa = null, cadastro = null, ligada = false, vez = 0;
 
 // ---------------------------------------------------------------------
 // O pdf.js, só na primeira leitura
 // ---------------------------------------------------------------------
-function leitor() {
-  if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
-  if (!leitorNoAr) leitorNoAr = new Promise((ok, erro) => {
-    const s = document.createElement('script'); s.src = PDFJS + 'pdf.min.js';
-    s.onload = () => (window.pdfjsLib ? ok(window.pdfjsLib) : erro(new Error('pdf.js'))); s.onerror = () => erro(new Error('pdf.js'));
-    document.head.appendChild(s);
-  }).then(lib => { lib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.js'; return lib; }, e => { leitorNoAr = null; throw e; });
-  return leitorNoAr;
+async function leitor() {
+  if (!(await biblioteca('leitorDePdf'))) throw new Error('pdf.js');
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
+  return window.pdfjsLib;
 }
 
 // ---------------------------------------------------------------------

@@ -235,9 +235,9 @@
     <div class="j6-painel" id="painel" role="dialog" aria-modal="true" aria-labelledby="fichaTitulo"></div>
   </div>
 
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+    import { biblioteca, naoVeio } from './assets/js/bibliotecas.js';
     import { nomePorEmail } from './assets/js/equipe.js';
     import { hojeLocal } from './assets/js/utils.js';
     import { fmtData } from './assets/js/rescisao-datas.js';
@@ -857,18 +857,18 @@
       $('pMsg').textContent = 'Plano gravado.';
     }
 
-    function baixarPdf() {
+    async function baixarPdf() {
       lerEstadoDaTela();
-      const J = window.jspdf && window.jspdf.jsPDF;
-      if (!J) { $('pMsg').textContent = 'O gerador de PDF não carregou; recarregue a página.'; return; }
       const grupos = gruposDaFicha();
-      const doc = relatorioJornadaPdf(J, {
+      const dados = {
         empresa: { nome: atual.razao || atual.nome, fantasia: atual.nome, regime: atual.regime },
         grupos, opcoes: { regime: atual.regime, anexoIV: estado.anexoIV, cct: estado.cct, presenca: estado.presenca, salario: estado.salario },
         etapa: estado.etapa, plano: { escolha: $('pEscolha').value.trim(), situacao: $('pSituacao').value },
         hoje, dadosAte: atual.doDominio ? dadosAte : null
-      });
-      doc.save('Escala 6x1 - ' + (atual.nome || 'empresa').replace(/[\\/:*?"<>|]/g, ' ').slice(0, 60) + '.pdf');
+      };
+      const nome = 'Escala 6x1 - ' + (atual.nome || 'empresa').replace(/[\\/:*?"<>|]/g, ' ').slice(0, 60) + '.pdf';
+      if (!(await biblioteca('pdf'))) { $('pMsg').textContent = naoVeio('pdf'); return; }
+      relatorioJornadaPdf(window.jspdf.jsPDF, dados).save(nome);
     }
 
     // ---------- a tela ----------

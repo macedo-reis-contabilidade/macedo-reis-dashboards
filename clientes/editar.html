@@ -881,11 +881,10 @@
       </div>
     </div>
   </div>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 
   <script type="module">
     import { supabase, getCurrentUser, signOut } from '../assets/js/supabase.js';
+    import { biblioteca, naoVeio, PDFJS_WORKER } from '../assets/js/bibliotecas.js';
     import { perguntar } from '../assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
     import { vincularObrigacoes, dadosDaCobranca } from '../assets/js/tarefas-acoes.js';
     import { saiuDaEquipe, SOCIOS } from '../assets/js/equipe.js';
@@ -1344,7 +1343,7 @@
       valores.ASS2_NOME = s2 ? (s2.nome || '') : '';
       msg.style.color = 'var(--text-muted)'; msg.textContent = 'Gerando…';
       try {
-        if (!window.jspdf) { msg.style.color = 'var(--err)'; msg.textContent = 'Gerador de PDF ainda carregando — tenta de novo em 2 segundos.'; return; }
+        if (!(await biblioteca('pdf'))) { msg.style.color = 'var(--err)'; msg.textContent = naoVeio('pdf'); return; }
         let qtd = 0;
         if (querContrato) { gerarContratoPdf(valores); qtd++; }
         if (querCarta) { gerarCartaPdf(valores); qtd++; }
@@ -1700,9 +1699,10 @@
     dsEl('dsData').addEventListener('change', () => { if (ds) ds.dataTocada = true; });
     dsEl('dsMotivo').addEventListener('change', () => { if (ds) ds.motivoTocado = true; });
 
-    dsEl('dsGerar').addEventListener('click', () => {
+    dsEl('dsGerar').addEventListener('click', async () => {
       if (!ds || !DS || !DSPDF || dsEl('dsGerar').disabled) return;
-      if (!window.jspdf) { dsMsg('O gerador de PDF ainda está carregando: tente de novo em 2 segundos.', 'var(--err)'); return; }
+      if (!(await biblioteca('pdf'))) { dsMsg(naoVeio('pdf'), 'var(--err)'); return; }
+      if (!ds) return;   // fecharam a janela enquanto ele vinha
       const termino = dsEl('dsTermino').value;
       const itens = ds.itens.filter(i => (ds.edicoes.get(i.chave) || {}).marcado !== false)
         .map(i => { const ed = ds.edicoes.get(i.chave) || {}; return { ...i, texto: ed.texto != null ? ed.texto : i.texto }; });
@@ -2573,8 +2573,8 @@
       if (pdfInfoCache.has(file)) return pdfInfoCache.get(file);
       const info = { tipo: 'outro', data: null, registro: null, eventos: [], nome: file.name };
       try {
-        if (window.pdfjsLib && /\.pdf$/i.test(file.name)) {
-          pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        if (/\.pdf$/i.test(file.name) && (await biblioteca('leitorDePdf'))) {
+          pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
           const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
           let texto = '';
           for (let i = 1; i <= Math.min(2, pdf.numPages); i++) {

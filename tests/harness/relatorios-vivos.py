@@ -68,7 +68,7 @@ def main():
 
         p.click('#btnPDF')
         p.wait_for_timeout(200)
-        ok(dialogos == ['Abre um mes primeiro.'], f'3. o PDF não leva outubro com o título de novembro ({dialogos})')
+        ok(dialogos == ['Abra um mês primeiro.'], f'3. o PDF não leva outubro com o título de novembro ({dialogos})')
 
         p.evaluate("() => { window.__mockErroTabela = { vw_ca_realizado: '<img src=x onerror=\"window.__xss=1\">' }; }")
         p.click('#dreTentar')

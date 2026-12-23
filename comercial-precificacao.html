@@ -362,7 +362,6 @@
     </main>
   </div>
 
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <div id="modalObrig" style="display:none; position:fixed; inset:0; background:var(--overlay); z-index:60; overflow:auto; padding:32px 18px;">
     <div style="max-width:1080px; margin:0 auto; background:var(--surface); border:1px solid var(--fill-3); border-radius:16px; padding:20px 22px; max-height:100%; overflow-y:auto; overscroll-behavior:contain;">
       <div class="janela-topo" style="top:-20px; display:flex; align-items:center; gap:10px; margin:-20px -22px 4px; padding:20px 22px 8px; border-radius:16px 16px 0 0;">
@@ -394,6 +393,7 @@
 
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+    import { biblioteca, naoVeio } from './assets/js/bibliotecas.js';
     import { perguntar, pedirTexto, avisarNaTela } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
     import { hojeLocal, dataLocal, normalizarDocumento, cnpjValido, formatDocumento } from './assets/js/utils.js';   // dia no fuso local (toISOString é UTC)
     import { tarefasDoKit, teraFuncionariosDaProposta } from './assets/js/transicao-kit.js';
@@ -835,7 +835,7 @@
       if (el) el.addEventListener('input', () => { respostas[chave] = el.value; if (chave === 'ajuste_honorario') renderPainel(); });
     });
     document.getElementById('prOrc').addEventListener('click', async () => {
-      if (!window.jspdf) { alert('Gerador de PDF ainda carregando — tenta de novo em 2 segundos.'); return; }
+      if (!(await biblioteca('pdf'))) { alert(naoVeio('pdf')); return; }
       await logoPronto();
       const c = calcular();
       const nome = String(respostas['A1'] || '').trim();
@@ -952,8 +952,8 @@
       doc.save(`Orçamento de honorários - ${nome}.pdf`);
     });
 
-    document.getElementById('prPdf').addEventListener('click', () => {
-      if (!window.jspdf) { alert('Gerador de PDF ainda carregando — tenta de novo em 2 segundos.'); return; }
+    document.getElementById('prPdf').addEventListener('click', async () => {
+      if (!(await biblioteca('pdf'))) { alert(naoVeio('pdf')); return; }
       const c = calcular();
       const nome = String(respostas['A1'] || '').trim() || '(cliente sem nome)';
       const { jsPDF } = window.jspdf;
@@ -1538,7 +1538,7 @@
         cliente: mei.cliente, marcados: [...mei.bases], nfs: mei.nfsInclusas, quem: nomePorEmail(user && user.email), logo: LOGO_MR });
     }
     async function gerarOrcamentoMei(){
-      if (!window.jspdf) { alert('Gerador de PDF ainda carregando — tenta de novo em 2 segundos.'); return; }
+      if (!(await biblioteca('pdf'))) { alert(naoVeio('pdf')); return; }
       const nome = String(mei.cliente || '').trim();
       if (!nome) { alert('Preencha o nome do cliente MEI.'); return; }
       const { linhas, total, preset } = calcMei();

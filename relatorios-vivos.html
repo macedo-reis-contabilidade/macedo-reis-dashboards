@@ -8,8 +8,6 @@
   <script src="assets/js/abrir.js"></script>
   <link rel="stylesheet" href="assets/css/style.css">
   <script type="module" src="assets/js/auth-guard.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <style>
     .saude-pill { display:inline-flex; align-items:center; gap:8px; font-size:12px; font-weight:600; padding:6px 14px; border-radius:999px; border:1px solid var(--fill-3); background:var(--fill-1); color:var(--text-2); }
     .saude-dot { width:8px; height:8px; border-radius:50%; background:var(--text-muted); }
@@ -186,6 +184,7 @@
 
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+    import { biblioteca, naoVeio } from './assets/js/bibliotecas.js';
     import { dataLocal } from './assets/js/utils.js';   // dia no fuso local (toISOString é UTC)
     import { avisoDaLeitura, ouvirTentar } from './assets/js/leitura-falha.js';
 
@@ -616,7 +615,7 @@
 
     // ---------- PDF do Caixa: capa anual P×R + detalhamento do mês corrente ----------
     async function gerarPDFCaixa() {
-      if (!window.jspdf) { alert('Gerador de PDF carregando. Tenta de novo em 2 segundos.'); return; }
+      if (!(await biblioteca('pdf'))) { alert(naoVeio('pdf')); return; }
       const errCx = await carregarCaixaMensal();
       if (errCx) { alert('Não consegui ler o caixa agora (' + textoDoErro(errCx) + '). Tente de novo.'); return; }
       const { dias, error: errDias } = await carregarDiasDoMes(mesAtualIso);
@@ -703,7 +702,7 @@
 
     // ---------- PDF dos Empréstimos: contratos, resumo por titular e alívio ----------
     async function gerarPDFEmprestimos() {
-      if (!window.jspdf) { alert('Gerador de PDF carregando. Tenta de novo em 2 segundos.'); return; }
+      if (!(await biblioteca('pdf'))) { alert(naoVeio('pdf')); return; }
       const errPl = await carregarPlanilha();
       if (errPl) { alert('Não consegui ler os contratos agora (' + textoDoErro(errPl) + '). Tente de novo.'); return; }
       const logo = await logoParaPDF();
@@ -1053,9 +1052,9 @@
       pintarNota('dre');
     }
     async function gerarExcelDRE() {
-      if (!window.XLSX) { alert('Gerador de Excel carregando. Tenta de novo em 2 segundos.'); return; }
-      const btn = el('btnExcel');
+      const btn = el('btnExcel'), rotulo = btn.textContent;
       btn.textContent = 'Montando…'; btn.disabled = true;
+      if (!(await biblioteca('planilha'))) { btn.textContent = rotulo; btn.disabled = false; alert(naoVeio('planilha')); return; }
       try {
         const meses = Array.from({ length: 12 }, (_, m) => anoSel + '-' + String(m + 1).padStart(2, '0') + '-01');
         const dados = new Map();
@@ -1111,9 +1110,11 @@
       }
     }
     el('btnExcel').addEventListener('click', gerarExcelDRE);
-    function gerarPDFDRE() {
-      if (!dreCache || !dreMesSel) { alert('Abre um mes primeiro.'); return; }
-      if (!window.jspdf) { alert('Gerador de PDF carregando. Tenta de novo em 2 segundos.'); return; }
+    async function gerarPDFDRE() {
+      const semMes = () => { if (dreCache && dreMesSel) return false; alert('Abra um mês primeiro.'); return true; };
+      if (semMes()) return;
+      if (!(await biblioteca('pdf'))) { alert(naoVeio('pdf')); return; }
+      if (semMes()) return;   // trocaram de mês enquanto o gerador vinha
       const { jsPDF } = window.jspdf;
       const doc = new jsPDF({ unit: 'pt', format: 'a4' });
       const W = doc.internal.pageSize.getWidth();

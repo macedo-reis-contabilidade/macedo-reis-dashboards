@@ -10,6 +10,7 @@
 import { supabase, getCurrentUser, signOut } from './supabase.js';
 import { hojeLocal, formatDocumento } from './utils.js';
 import { nomePorEmail } from './equipe.js';
+import { biblioteca, naoVeio } from './bibliotecas.js';
 import { competenciaTexto, mudarMes, fmtValor, centavos, ordenarRecibos } from './folha-recibos.js';
 import { recibosPdf, nomeDoArquivo } from './folha-recibos-pdf.js';
 import { fmtDia, fmtDiaCurto, diaDaSemana, quandoTexto, diaEmBrasilia, partesDaDescricao, prazosDoDecimo, anoDoDecimo,
@@ -570,10 +571,10 @@ export async function initDecimo() {
     $('daLoteImprimir').focus();
   });
   $('daLoteImprimir').addEventListener('click', () => { if (lote && lote.criados.length) imprimir(lote.criados, lote.e.cliente); });
-  function imprimir(recs, c) {
-    const J = window.jspdf && window.jspdf.jsPDF;
+  async function imprimir(recs, c) {
     const aviso = $('daLoteErro');
-    if (!J) { aviso.textContent = 'O gerador de PDF ainda está carregando: tente de novo em 2 segundos.'; return false; }
+    if (!(await biblioteca('pdf'))) { aviso.textContent = naoVeio('pdf'); return false; }
+    const J = window.jspdf.jsPDF;
     const ordem = ordenarRecibos(recs);
     const itens = ordem.map(r => ({ empresa: { nome: c.nome_principal, documento: c.documento, cidade: c.cidade }, funcionario: base.funcs.find(f => f.id === r.funcionario_id) || { nome: r.nome }, recibo: r }));
     const doc = recibosPdf(J, itens, { vias: $('daVias').checked ? 2 : 1 });
@@ -588,7 +589,7 @@ export async function initDecimo() {
       ev.stopPropagation();
       const c = base.clientes.find(x => x.id === bi.dataset.imprimir13);
       const recs = base.recibos.filter(r => r.cliente_id === bi.dataset.imprimir13 && ['decimo1', 'decimo2'].includes(r.tipo) && String(r.competencia).slice(0, 4) === String(ano));
-      if (c && recs.length && !imprimir(recs, c)) bi.textContent = 'O gerador de PDF ainda está carregando: tente de novo';
+      if (c && recs.length) imprimir(recs, c).then(foi => { if (!foi) bi.textContent = 'O gerador de PDF não veio: tente de novo'; });
     }
   }, true);
 

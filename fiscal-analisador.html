@@ -191,6 +191,7 @@
     import { hojeLocal, formatDocumento } from './assets/js/utils.js';
     import { ligarBuscaNoCadastro, nomeDoCadastro, COLS_CADASTRO } from './assets/js/cliente-cadastro.js';
     import { importarLote, parseXml, expandirArquivos } from './assets/js/importar-xml.js';
+    import { biblioteca } from './assets/js/bibliotecas.js';
     import { ALIQ_PADRAO, aliquotasDe, prepararTabela, analisar, periodoPadrao, mesesEntre, brl, ncmComPontos, rotuloDaNatureza,
       ROTULO_REGIME, empresasDasNotas, notasDaEmpresa, periodoDasNotas, regimeDoCrt, REGIMES_DA_EMPRESA, vendeUsoPessoal,
       periodoPorExtenso, mesesPorExtenso } from './assets/js/analisador-notas.js';
@@ -200,9 +201,6 @@
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const semAcento = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     const dig = s => String(s ?? '').replace(/\D/g, '');
-    const JSPDF = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
-    // o leitor de ZIP, só quando a fila tem um .zip (o expandirArquivos usa o window.JSZip; sem ele, o ZIP não abria aqui)
-    const JSZIP = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
     const COLS_TABELA = 'codigo, cst, cst_descricao, descricao, reducao_cbs, reducao_ibs, credito_cbs, credito_ibs, dfe, ncm, lc116, anexo_itens, inicio, fim, base_versao, base_data';
     const COLS_NOTA = 'id, modelo, tipo, tp_nf, finalidade, status, chave, numero, data_emissao, data_entrada, data_competencia, emit_doc, emit_nome, emit_uf, emit_crt, dest_doc, dest_nome, dest_uf, valor_total';
     const COLS_ITEM = 'id, documento_id, n_item, codigo, descricao, ncm, cfop, quantidade, valor_total, desconto, icms_valor';
@@ -343,8 +341,7 @@
       $('btnAnalisar').disabled = !tab || (f ? !fora : !empresa);
     }
     async function garantirZip(lista){
-      if (window.JSZip || !lista.some(f => /\.zip$/i.test(f.name))) return;
-      try { await carregarScript(JSZIP); } catch (e) { throw new Error('não consegui abrir o leitor de ZIP agora. Solte os .xml fora do ZIP, ou tente de novo'); }
+      if (lista.some(f => /\.zip$/i.test(f.name)) && !(await biblioteca('zip'))) throw new Error('não consegui abrir o leitor de ZIP agora. Solte os .xml fora do ZIP, ou tente de novo');
     }
     async function lerFora(){
       if (rodando || !arquivos.length) return;
@@ -591,14 +588,11 @@
     }
 
     // ---------- o relatório pro cliente ----------
-    function carregarScript(src){
-      return new Promise((ok, falha) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => falha(new Error('script')); document.head.appendChild(s); });
-    }
     async function gerarPdf(){
       if (!analise || !empresa) return;
       const el = $('msgPdf'); el.className = 'an-msg'; el.textContent = 'Montando o relatório…';
       try {
-        if (!(window.jspdf && window.jspdf.jsPDF)) await carregarScript(JSPDF);
+        if (!(await biblioteca('pdf'))) throw new Error('jsPDF');
         const nome = nomeDoCadastro(empresa);
         const pdf = relatorioDoAnalisador({ jsPDF: window.jspdf.jsPDF, empresa: { nome, documento: empresa.documento, simples: simples(), porFora: porFora() },
           periodo: analise.periodo, analise, base: { versao: tab.versao, data: tab.data }, aliq, emitidoEm: hojeLocal().split('-').reverse().join('/') });

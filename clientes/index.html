@@ -82,7 +82,6 @@
     .cf-rcv:focus-visible { outline:2px solid var(--accent); outline-offset:3px; border-radius:3px; }
     .cf-falta { color:var(--warn); }
   </style>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <script type="module" src="../assets/js/auth-guard.js"></script>
 </head>
 <body>
@@ -259,6 +258,7 @@
 
   <script type="module">
     import { supabase, getCurrentUser, signOut } from '../assets/js/supabase.js';
+    import { biblioteca, naoVeio } from '../assets/js/bibliotecas.js';
     import { formatDocumento, normalizarDocumento, formatDate, STATUS_LABELS } from '../assets/js/utils.js';
     import { avisoDaLeitura, ouvirTentar, semRejeitar } from '../assets/js/leitura-falha.js';   // a leitura que falha (a regra 2f)
     import { erroEmPortugues, erroDaFuncao } from '../assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026)
@@ -676,8 +676,8 @@
     impAcao.addEventListener('click', async () => {
       if (novosParaImportar === null) {
         if (!impFile.files.length) return;
-        if (typeof XLSX === 'undefined') { impResumo.hidden = false; impResumo.innerHTML = '<span style="color:var(--err);">A biblioteca de leitura não carregou. Verifique a conexão e recarregue a página.</span>'; return; }
         impAcao.disabled = true; impAcao.textContent = 'Analisando…';
+        if (!(await biblioteca('planilha'))) { impResumo.hidden = false; impResumo.innerHTML = '<span style="color:var(--err);">' + naoVeio('planilha') + '</span>'; impAcao.disabled = false; impAcao.textContent = 'Analisar arquivo'; return; }
         try {
           const rows = await lerArquivo(impFile.files[0]);
           const validos = rows.map(mapearLinha).filter(Boolean);

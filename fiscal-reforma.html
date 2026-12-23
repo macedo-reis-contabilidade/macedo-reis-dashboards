@@ -747,11 +747,9 @@
     </div>
   </div>
 
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+    import { biblioteca, naoVeio } from './assets/js/bibliotecas.js';
     import { perguntar } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
     import { carregarOperacao, MESES_ABREV, avisosVendasEspeciais } from './assets/js/operacao-xml.js';
     import { lerRelatorio, consolidar, resumirEntradas, GRUPOS, lerPlanilha, perfilAtividade, cnaeMaisCompleto, cnpjsParaConsultar, ramoComReducao, ramoComZero, reducaoServicoPorCnae, conferirRbt12, CREDITO_FORNECEDOR_SIMPLES, rotuloMeses } from './assets/js/dominio-relatorios.js';
@@ -1682,7 +1680,7 @@
       domEstado.lendo = true; atualizarAplicar();
       try {
         // o ZIP do Domínio costuma trazer notas e relatórios juntos: os PDFs de dentro vão pro leitor
-        if (notas.some(f => /\.zip$/i.test(f.name)) && window.JSZip) {
+        if (notas.some(f => /\.zip$/i.test(f.name)) && (await biblioteca('zip'))) {
           const sep = await separarNaoXml(notas);
           pdfs = pdfs.concat(sep.pdfs);
           if (sep.outros.length) $('domLidos').insertAdjacentHTML('beforeend', '<span class="dom-chip err" title="' + escapeHtml(sep.outros.slice(0, 30).join('\n')) + '">' + sep.outros.length + ' arquivo(s) dentro do ZIP que não são XML nem PDF — ignorados</span>');
@@ -1699,7 +1697,7 @@
     async function importarNotasDom(arquivos) {
       const c = casoAtual(); const cli = clientesMap[c.cliente_id];
       if (!cli) { domMsgErro('Esta ficha não está vinculada a um cliente do cadastro — as notas não têm onde entrar.'); return; }
-      if (!window.JSZip && arquivos.some(f => /\.zip$/i.test(f.name))) { domMsgErro('O leitor de ZIP não carregou — recarregue a página (Ctrl+F5).'); return; }
+      if (arquivos.some(f => /\.zip$/i.test(f.name)) && !(await biblioteca('zip'))) { domMsgErro(naoVeio('zip')); return; }
       $('domMsg').style.color = 'var(--text-muted)';
       try {
         const r = await importarLote({ supabase, cliente: { id: cli.id, documento: cli.documento }, arquivos, usuario: nomePorEmail(usuarioEmail) || null,
@@ -1749,7 +1747,7 @@
       domEstado.incluir = null; renderPreviaDom();
     });
     async function lerPlanilhasDom(arquivos) {
-      if (!window.XLSX && arquivos.some(f => !/\.xls$/i.test(f.name))) { domMsgErro('O leitor de planilha não carregou — verifique a conexão e recarregue a página (Ctrl+F5).'); return; }
+      if (arquivos.some(f => !/\.xls$/i.test(f.name)) && !(await biblioteca('planilha'))) { domMsgErro(naoVeio('planilha')); return; }
       $('domMsg').style.color = 'var(--text-muted)'; $('domMsg').textContent = 'Lendo ' + arquivos.length + ' planilha(s)…';
       const cFicha = casoAtual(); const cliF = cFicha ? clientesMap[cFicha.cliente_id] : null;
       const docFicha = cliF && cliF.documento ? normalizarDocumento(cliF.documento) : null;

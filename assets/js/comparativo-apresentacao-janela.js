@@ -15,7 +15,7 @@ import { criarJanelaWhats, ROTULO, esc, carregarJsPdf, pdfDeImagens } from './ja
 
 const $ = id => document.getElementById(id);
 const CAMPO = 'display:flex; flex-direction:column; gap:4px;';
-export { JSPDF_URL, LARGURA_PDF } from './janela-whats.js';
+export { LARGURA_PDF } from './janela-whats.js';
 
 const juntar = l => (l.length <= 1 ? (l[0] || '') : l.slice(0, -1).join(', ') + ' e ' + l[l.length - 1]);
 

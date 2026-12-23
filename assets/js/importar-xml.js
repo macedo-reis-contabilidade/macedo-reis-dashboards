@@ -2,9 +2,10 @@
 // Módulo compartilhado: o importador (fiscal-xml.html), a ficha da Reforma e o lote da
 // campanha usam este mesmo código — o comportamento é um só, aconteça onde acontecer.
 //
-// Precisa de DOMParser (navegador) e, para ZIP, de JSZip carregado na página (window.JSZip).
+// Precisa de DOMParser (navegador); para ZIP, o JSZip vem na hora, por bibliotecas.js.
 
 import { normalizarDocumento } from './utils.js';
+import { biblioteca, naoVeio } from './bibliotecas.js';
 import { erroEmPortugues } from './erro-banco.js';   // o erro do banco em português (20/12/2026, a regra 2h)
 
 export const dig = s => String(s == null ? '' : s).replace(/\D/g, '');
@@ -271,7 +272,8 @@ export async function expandirArquivos(files, erros, nivel = 0){
   for (const f of files) {
     if (/\.zip$/i.test(f.name)) {
       let zip;
-      try { zip = await JSZip.loadAsync(f); }
+      if (!(await biblioteca('zip'))) { erros.push({ arquivo: f.name, motivo: naoVeio('zip') }); continue; }
+      try { zip = await globalThis.JSZip.loadAsync(f); }
       catch (e) { erros.push({ arquivo: f.name, motivo: 'ZIP não abriu (corrompido, com senha ou não é ZIP)' }); continue; }
       for (const e of Object.values(zip.files)) {
         if (e.dir) continue;
@@ -302,7 +304,8 @@ export async function separarNaoXml(files) {
   for (const f of files) {
     if (!/\.zip$/i.test(f.name)) continue;
     let zip;
-    try { zip = await JSZip.loadAsync(f); }
+    if (!(await biblioteca('zip'))) { erros.push({ arquivo: f.name, motivo: naoVeio('zip') }); continue; }
+    try { zip = await globalThis.JSZip.loadAsync(f); }
     catch (e) { erros.push({ arquivo: f.name, motivo: 'ZIP não abriu (corrompido, com senha ou não é ZIP)' }); continue; }
     for (const e of Object.values(zip.files)) {
       if (e.dir) continue;

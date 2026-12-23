@@ -397,9 +397,9 @@
     </div>
   </div>
 
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script type="module">
     import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+    import { biblioteca, naoVeio, PDFJS_WORKER } from './assets/js/bibliotecas.js';
     import { perguntar } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
     import { hojeLocal, formatDocumento, normalizarDocumento } from './assets/js/utils.js';
     import { nomePorEmail } from './assets/js/equipe.js';
@@ -415,7 +415,7 @@
     import { recibosPdf, nomeDoArquivo } from './assets/js/folha-recibos-pdf.js';
     import { lerResposta, conferirCartao, horasDoCartao, acharFuncionario, chaveDoNome, comprovantesDoCartao, atestadoDosComprovantes,
       textoDoComprovante, periodoDoCartao, periodoDosCartoes, linhasDoCartao, tipoDoArquivo, entradaUtil, abaComoTexto, hhmm, NOME_DO_PAPEL, giroDaResposta } from './assets/js/cartao-ponto.js';
-    import { abasDaPlanilha, PDFJS_WORKER } from './assets/js/relatorios-arquivos.js';
+    import { abasDaPlanilha } from './assets/js/relatorios-arquivos.js';
     import { lerPlanilhaDeFrios, planoDaImportacao } from './assets/js/folha-planilha.js';
 
     const $ = id => document.getElementById(id);
@@ -1003,14 +1003,14 @@
     });
 
     // ---------- o PDF ----------
-    function imprimir(lista) {
-      const J = window.jspdf && window.jspdf.jsPDF;
-      if (!J) { alert('O gerador de PDF ainda está carregando: tente de novo em 2 segundos.'); return; }
+    async function imprimir(lista) {
       const ordem = ordenarRecibos(lista);
       const itens = ordem.map(r => ({ empresa: { nome: empresa.nome_principal, documento: empresa.documento, cidade: empresa.cidade }, funcionario: funcs.find(f => f.id === r.funcionario_id) || { nome: r.nome }, recibo: r }));
-      const doc = recibosPdf(J, itens, { vias: $('duasVias').checked ? 2 : 1 });
-      doc.save(ordem.length > 1 ? nomeDoArquivo({ empresa: empresa.nome_fantasia || empresa.nome_principal, recibo: { competencia: comp }, varios: true })
-        : nomeDoArquivo({ funcionario: ordem[0].nome, recibo: ordem[0] }));
+      const nome = ordem.length > 1 ? nomeDoArquivo({ empresa: empresa.nome_fantasia || empresa.nome_principal, recibo: { competencia: comp }, varios: true })
+        : nomeDoArquivo({ funcionario: ordem[0].nome, recibo: ordem[0] });
+      const vias = $('duasVias').checked ? 2 : 1;
+      if (!(await biblioteca('pdf'))) { alert(naoVeio('pdf')); return; }
+      recibosPdf(window.jspdf.jsPDF, itens, { vias }).save(nome);
     }
     $('btnImprimirMes').addEventListener('click', () => {
       const doMes = recibos.filter(r => r.competencia === comp);
@@ -1023,20 +1023,6 @@
     // mostrado por cartão: o funcionário do cadastro, as horas, a soma dos dias contra os totais e o valor do recibo.
     // Nada é gravado até "Criar os recibos" (ou o "Abrir o recibo" de um, que abre o editor de sempre).
     const ovPonto = $('ovPonto');
-    const LIBS = { zip: ['https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js', 'JSZip'],
-      pdf: ['https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js', 'pdfjsLib'],
-      xlsx: ['https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js', 'XLSX'] };
-    const carregando = {};
-    function carregar(qual) {
-      const [url, global] = LIBS[qual];
-      if (window[global]) return Promise.resolve(true);
-      if (!carregando[qual]) carregando[qual] = new Promise(res => {
-        const s = document.createElement('script');
-        s.src = url; s.onload = () => res(!!window[global]); s.onerror = () => { delete carregando[qual]; res(false); };
-        document.head.appendChild(s);
-      });
-      return carregando[qual];
-    }
     const MAX_PAGINAS = 40, LADO_MAX = 2000, MAX_GIROS = 2;
     // a pausa antes da nova tentativa da leitura que falhou (o teste encurta por window.__esperaLeitura)
     const ESPERA_DE_NOVO = typeof window.__esperaLeitura === 'number' ? window.__esperaLeitura : 2000;
@@ -1097,7 +1083,7 @@
     }
     // cada página do PDF vira uma imagem (um cartão por página, quase sempre); serve pro PDF de texto e pro escaneado
     async function paginasParaLeitura(blob) {
-      if (!await carregar('pdf')) throw new Error('o leitor de PDF não carregou: confira a internet e recarregue a página (Ctrl+F5)');
+      if (!(await biblioteca('leitorDePdf'))) throw new Error('o leitor de PDF não carregou: confira a internet e tente de novo');
       window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
       const doc = await window.pdfjsLib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
       const out = [];
@@ -1119,7 +1105,7 @@
       try {
         if (tipo === 'zip') {
           if (nivel > 1) return erro('ZIP dentro de ZIP dentro de ZIP: abra antes de mandar');
-          if (!await carregar('zip')) return erro('o leitor de ZIP não carregou: confira a internet e recarregue a página (Ctrl+F5)');
+          if (!(await biblioteca('zip'))) return erro('o leitor de ZIP não carregou: confira a internet e tente de novo');
           const z = await window.JSZip.loadAsync(blob);
           const entradas = Object.values(z.files).filter(e => !e.dir && entradaUtil(e.name)).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { numeric: true }));
           if (!entradas.length) return erro('o ZIP está vazio');
@@ -1136,7 +1122,7 @@
           return out.length ? out : erro('o PDF está vazio');
         }
         if (tipo === 'planilha') {
-          if (!/\.xls$/i.test(rotulo) && !await carregar('xlsx')) return erro('o leitor de planilha não carregou: confira a internet e recarregue a página (Ctrl+F5)');
+          if (!/\.xls$/i.test(rotulo) && !(await biblioteca('planilha'))) return erro('o leitor de planilha não carregou: confira a internet e recarregue a página (Ctrl+F5)');
           const abas = await abasDaPlanilha(new File([blob], nomeCurto(rotulo)));
           const out = abas.map(a => ({ rotulo: rotulo + (abas.length > 1 ? ' · aba ' + a.nome : ''), media_type: 'text/plain', data: abaComoTexto(a) })).filter(p => p.data);
           return out.length ? out : erro('a planilha está vazia');
@@ -1471,7 +1457,7 @@
     async function lerPlanilha(f) {
       $('iErro').textContent = ''; $('iAviso').textContent = 'Lendo ' + f.name + '…'; $('iRevisao').hidden = true; plan = null; atualizarImportar();
       if (!/\.(xlsx|xlsm|xls)$/i.test(f.name)) { $('iAviso').textContent = ''; $('iErro').textContent = 'Escolha a planilha do Excel (.xlsx, .xlsm ou .xls).'; return; }
-      if (!/\.xls$/i.test(f.name) && !await carregar('xlsx')) { $('iAviso').textContent = ''; $('iErro').textContent = 'O leitor de planilha não carregou: confira a internet e recarregue a página (Ctrl+F5).'; return; }
+      if (!/\.xls$/i.test(f.name) && !(await biblioteca('planilha'))) { $('iAviso').textContent = ''; $('iErro').textContent = 'O leitor de planilha não carregou: confira a internet e recarregue a página (Ctrl+F5).'; return; }
       let abas;
       try { abas = await abasDaPlanilha(f); } catch (e) { $('iAviso').textContent = ''; $('iErro').textContent = 'Não consegui abrir a planilha: ' + (e && e.message ? e.message : 'arquivo com problema'); return; }
       const lido = lerPlanilhaDeFrios(abas);

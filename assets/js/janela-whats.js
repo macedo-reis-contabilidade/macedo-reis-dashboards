@@ -16,27 +16,14 @@
 // Produto novo com material = um módulo como estes dois, com criarJanelaWhats; nunca copiar esta lógica.
 // ============================================================================
 import { paraBlob } from './imagens-whats.js';
+import { biblioteca } from './bibliotecas.js';
 
 export const ROTULO = 'font-size:12.5px; color:var(--text-muted);';
 
 // o PDF das imagens (18/12/2026, saído da apresentação do Comparativo pra valer também na da Reforma): uma página por imagem,
 // da largura do A4 e na altura dela. O jsPDF das outras telas (a mesma versão), carregado só no clique
-export const JSPDF_URL = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
 export const LARGURA_PDF = 595.28;
-let carregandoPdf = null;
-export function carregarJsPdf() {
-  if (window.jspdf && window.jspdf.jsPDF) return Promise.resolve(window.jspdf.jsPDF);
-  if (!carregandoPdf) {
-    carregandoPdf = new Promise((ok, falhou) => {
-      const sc = document.createElement('script');
-      sc.src = JSPDF_URL; sc.async = true;
-      sc.onload = () => (window.jspdf && window.jspdf.jsPDF ? ok(window.jspdf.jsPDF) : falhou(new Error('jsPDF')));
-      sc.onerror = () => falhou(new Error('jsPDF'));
-      document.head.appendChild(sc);
-    }).catch(e => { carregandoPdf = null; throw e; });
-  }
-  return carregandoPdf;
-}
+export const carregarJsPdf = async () => { if (!(await biblioteca('pdf'))) throw new Error('jsPDF'); return window.jspdf.jsPDF; };
 // JsPDF: o construtor (window.jspdf.jsPDF); titulo: o do PDF, com a empresa depois
 export function pdfDeImagens(JsPDF, canvases, { titulo = '', empresa = '' } = {}) {
   let doc = null;

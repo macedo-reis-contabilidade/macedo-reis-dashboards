@@ -224,10 +224,9 @@
   </div>
 
 <!-- PDFs dos boletos pelo retorno do Inter (um .zip com um PDF por empresa) -->
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script type="module">
 import { supabase, getCurrentUser, signOut } from './assets/js/supabase.js';
+import { biblioteca, naoVeio } from './assets/js/bibliotecas.js';
 import { escolher } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
 import { formatDocumento, hojeLocal } from './assets/js/utils.js';
 import { textoCnab, problemasBoleto, montarRemessa, seuNumero, controleDe, lerConta, pagavelAte, ONDE_IMPORTAR,
@@ -1253,11 +1252,12 @@ function pagadorPdf(c){
 
 async function baixarPdfsRetorno(){
   const R=inter.retorno; if(!R) return;
-  const J=window.jspdf && window.jspdf.jsPDF, Z=window.JSZip;
-  if(!J || !Z){ inMsg('Não carregou o gerador de PDF — confira a internet e recarregue a página.', 'err'); return; }
   const ben=inter.beneficiario;
   if(!ben || !ben.nome || !ben.documento){ inMsg('Faltam os dados do beneficiário pros PDFs (configurações do escritório: inter_beneficiario).', 'err'); return; }
   const btn=$('inRetPdf'); if(btn) btn.disabled=true;
+  const [temPdf, temZip]=await Promise.all([biblioteca('pdf'), biblioteca('zip')]);
+  if(!temPdf || !temZip){ if(btn) btn.disabled=false; inMsg(naoVeio('pdf'), 'err'); return; }
+  const J=window.jspdf.jsPDF, Z=window.JSZip;
   const zip=new Z(), falhas=[], nomes=new Set();
   let n=0;
   for(const { t, r } of R.casados.filter(x=>emAberto(x.t.ocorrencia))){
@@ -1328,9 +1328,9 @@ async function gerarPlanilha(){
   const cfg=inter.cfg;
   const itens=itensInter().filter(x=>inter.marcados.has(x.r.id) && !x.probl.length);
   if(!itens.length) return;
-  const Z=window.JSZip;
-  if(!Z){ inMsg('Não carregou o gerador da planilha — confira a internet e recarregue a página.', 'err'); return; }
   const btn=$('inGerar'); btn.disabled=true;
+  if(!(await biblioteca('zip'))){ btn.disabled=false; inMsg(naoVeio('planilha'), 'err'); return; }
+  const Z=window.JSZip;
   const hoje=hojeLocal(), numero=(Number(cfg.planilha)||0)+1;
   const seq0 = cfg.seq_dia===hoje ? (Number(cfg.seq)||0) : 0;
   const codigos=itens.map((x,i)=>seuNumero(hoje, seq0+i+1));
