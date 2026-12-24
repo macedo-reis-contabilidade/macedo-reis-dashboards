@@ -282,12 +282,13 @@ const { figurasDaEquipe, curtinho, PINTORES, MAX_FIGURAS } = await import('../as
   const literais = [...fonte.matchAll(/'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g)].map(m => m[1] ?? m[2]).filter(t => informal.test(t));
   ok(literais.length === 0, 'nenhum texto do desenho com "pra", "pro", "você" ou palavra do sistema', literais);
 }
-ok(p.imagens.every(i => PINTORES[i.id]) && Object.keys(PINTORES).length === 6, 'um desenho pra cada imagem');
+ok(p.imagens.every(i => PINTORES[i.id]) && Object.keys(PINTORES).length === 7, 'um desenho pra cada imagem');
 ok([[1, 1, 1], [30, 1, 30], [31, 2, 16], [41, 2, 21], [140, 5, 28], [900, 50, 18]].every(([n, cada, figuras]) => { const x = figurasDaEquipe(n); return x.cada === cada && x.figuras === figuras && x.figuras <= MAX_FIGURAS; }), 'a equipe grande: cada figura representa mais de uma pessoa', figurasDaEquipe(31));
 ok(curtinho(92000) === '92 mil' && curtinho(1250000) === '1,25 mi' && curtinho(0) === '0', 'o valor curto da tabela dos meses', [curtinho(92000), curtinho(1250000), curtinho(0), curtinho(450)]);
 
 console.log('Os nomes dos documentos no meio da frase:');
 ok(nomeCorrido('Alvará de Localização') === 'Alvará de localização' && nomeCorrido('Licença Ambiental') === 'Licença ambiental' && nomeCorrido('Alvará dos Bombeiros') === 'Alvará dos Bombeiros' && nomeCorrido('Alvará AVCB') === 'Alvará AVCB', 'o tipo em minúscula, a sigla e os Bombeiros como são');
+ok(nomeCorrido('LICENÇA SANITÁRIA DE EXEMPLO') === 'Licença sanitária de exemplo' && comArtigo(nomeCorrido('LICENÇA SANITÁRIA DE EXEMPLO')) === 'a licença sanitária de exemplo' && nomeCorrido('AVCB') === 'AVCB', 'o digitado em maiúsculas');
 ok(comArtigo('Alvará sanitário') === 'o alvará sanitário' && comArtigo('Licença ambiental') === 'a licença ambiental' && comArtigo('Inscrição municipal') === 'a inscrição municipal' && comArtigo('AVCB') === 'o AVCB', 'o artigo de cada um');
 
 console.log('A leitura (lerPanorama), com um banco de mentira:');
@@ -309,11 +310,17 @@ console.log('A leitura (lerPanorama), com um banco de mentira:');
   };
   const tab = { dominio_mensal: mensal, receita_pgdas: pgdas, receita_pagamentos: Array.from({ length: 1203 }, (_, i) => ({ numero_documento: 'N' + i })), receita_empresas: [receita], certificados_digitais: certificados, alvaras,
     carteira_info: [{ entrada: '2020-05-11' }], contabil_empresas: [{ faz: true, inicio: '2025-01', fim: null }], contabil_meses: [{ competencia: '2025-01', situacao: 'feita', feita_em: null }],
+    cliente_obrigacoes: [{ obrigacao_id: 'o1', ativo: true }, { obrigacao_id: 'o2', ativo: false }, { obrigacao_id: 'o3', ativo: true }],
+    obrigacoes_fiscais: [{ id: 'o1', nome: 'PGDAS', meses_vencimento: [1, 2], ativo: true }, { id: 'o2', nome: 'DEFIS', meses_vencimento: [3], ativo: true }, { id: 'o3', nome: 'ANTIGA', meses_vencimento: [3], ativo: false }],
     das_em_aberto: [{ cliente_id: 'c1', relatorio_em: '2026-12-07', abertos: [{ c: '2026-08', v: 100 }] }] };
   const b = banco(tab), r = await lerPanorama(b, 'c1');
   ok(r.falhas.length === 0 && r.mensal.length === mensal.length && r.guias.length === 1203 && r.receita === receita && r.certificados.length === certificados.length && r.alvaras.length === 2, 'as nove leituras, as guias até o fim (mais de mil)', { falhas: r.falhas, guias: r.guias.length });
-  ok(b.pedidos.every(x => x.eq === 'cliente_id=c1' && x.cols && !x.cols.includes('*')), 'só da empresa, e só as colunas do panorama');
+  // o catálogo das obrigações é um só pra todas: é a única leitura sem a empresa
+  ok(b.pedidos.every(x => (x.eq === 'cliente_id=c1' || x.t === 'obrigacoes_fiscais') && x.cols && !x.cols.includes('*')), 'só da empresa, e só as colunas do panorama');
+  ok(JSON.stringify(r.obrigacoes) === '[{"nome":"PGDAS","meses":[1,2]}]', 'as obrigações: só as ligadas na empresa, pelo catálogo, sem a desligada e a que saiu dele', r.obrigacoes);
   ok(r.das.valor === 100 && JSON.stringify(funcoes) === '[["das_em_aberto",{"p_cliente":"c1"}]]', 'o DAS em aberto, pela função do banco', funcoes);
+  const o = await lerPanorama(banco(tab, { obrigacoes_fiscais: 'erro' }), 'c1');
+  ok(o.falhas.join() === 'obrigacoes' && o.obrigacoes === null, 'sem o catálogo, uma falha, e nunca "nenhuma obrigação"', o.falhas);
   const semFuncao = await lerPanorama(banco(tab, { das_em_aberto: 'erro' }), 'c1');
   ok(semFuncao.das === null && semFuncao.falhas.join() === 'das' && semFuncao.pgdas.length === pgdas.length, 'a função que falha: o nome dela em falhas, e as outras vêm', semFuncao.falhas);
   const f = await lerPanorama(banco(tab, { receita_pagamentos: 'erro', alvaras: 'rejeita' }), 'c1');

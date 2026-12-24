@@ -2,24 +2,26 @@
 // MACEDO & REIS — As imagens do panorama da empresa (22/12/2026): o material da reunião que cada plano de contabilidade
 // promete, no jeito que o Samuel pediu pro que vai ao cliente ("de forma bem ilustrada, com imagens por exemplo, e não só
 // coisas escritas", sem "que deixe de ser algo formal"). O conteúdo vem pronto de panorama.js; aqui só se desenha. Até
-// seis, na ordem de mandar, só as que têm dado (p.imagens):
+// sete, na ordem de mandar, só as que têm dado (p.imagens):
 // 1. as vendas: o total no quadro azul-marinho, a comparação com o ano anterior e os meses como uma serra, com a bandeira
 //    no melhor deles e a serra do ano anterior atrás (menos de 6 meses: barras);
 // 2. de cada R$ 100 vendidos: uma nota de R$ 100 cortada nas partes, e a tabela de cada uma;
 // 3. os impostos pagos: o total, cada tipo, as guias pagas com multa e o medidor do limite do Simples;
 // 4. a equipe: as pessoas, quem entrou e quem saiu, e o custo;
 // 5. o trabalho do escritório: uma estante, com o que foi feito pela empresa em pé em cada prateleira;
-// 6. a situação: a lista do que está em dia e do que pede atenção, e os próximos passos numa linha do tempo.
+// 6. a situação: a lista do que está em dia e do que pede atenção, e os próximos passos numa linha do tempo;
+// 7. o caminho do ano: o trabalho que corre o ano todo e, na estrada, cada mês com o que tem data (24/12/2026).
 // A primeira leva a capa (o título, a empresa, o período e a loja), seja ela qual for; as outras levam a empresa e o período
 // no alto, pra cada imagem se explicar sozinha quando for encaminhada.
 // O visual formal é o da apresentação do Comparativo e da Reforma: o azul-marinho nos títulos, no quadro e na linha do
 // tempo, o champanhe da logo no destaque, o bronze nas datas, fios finos no lugar das caixas. As cores das partes dos R$ 100
 // (COR_PARTE) foram conferidas com o validador de cores do dataviz (o par vizinho separa para os daltônicos e para quem
 // enxerga todas as cores); "o que sobra" é o cinza neutro, e toda parte leva o nome e o valor escritos.
-// Todas têm a mesma altura (a maior, de ALTURA_MIN a 1600 px), e a sobra de cada uma vai entre os blocos (folga).
+// Todas têm a mesma altura (a maior, de ALTURA_MIN a 1600 px), e a sobra de cada uma vai entre os blocos (folga). O caminho do
+// ano, que costuma ser a mais alta, tem a dele: não estica as outras.
 // ============================================================================
-import { LARGURA, M, W, COR, FONTES, ESCRITORIO, carregarFontes, fonte, quebrar, semViuva, escrever, caixa, marca, cabecalho, caber } from './imagens-whats.js';
-import { ret, circ, traco, em, arvore, loja } from './societario-produtos-imagem.js';
+import { LARGURA, ALTURA_MAX, M, W, COR, FONTES, ESCRITORIO, carregarFontes, fonte, quebrar, semViuva, escrever, caixa, marca, cabecalho, caber } from './imagens-whats.js';
+import { MAPA, ret, circ, traco, em, arvore, loja } from './societario-produtos-imagem.js';
 import { reais, porcento, valorCurto, mesCurto, mesExtenso, noPeriodo, PERTO_DO_LIMITE } from './panorama.js';
 
 export const ALTURA_MIN = 1350;
@@ -600,10 +602,109 @@ function pintarSituacao(ctx, o) {
   return fim(ctx, o, y + h);
 }
 
-export const PINTORES = { vendas: pintarVendas, cem: pintarCem, impostos: pintarImpostos, equipe: pintarEquipe, trabalho: pintarTrabalho, situacao: pintarSituacao };
+// ---------- 7. o caminho do ano ----------
+// A placa do ano no alto; o quadro do que corre o ano todo; e a estrada do mapa (a dos produtos da Vitrine), que entra por
+// cima e sai por baixo do quadro, com a folhinha de cada mês e o que tem data nele: o ✓ é o trabalho do escritório, o losango
+// é o que muda na lei. A data fica na coluna da direita. Com muita linha, as letras e os vãos encolhem um pouco (NIVEIS_DO_ANO),
+// pra imagem não passar dos 1600 px que o WhatsApp mostra inteiros.
+const NIVEIS_DO_ANO = [{ tam: 24, alt: 32, vao: 15, min: 64, folha: 1 }, { tam: 23, alt: 30, vao: 10, min: 60, folha: 0.94 }, { tam: 21, alt: 27, vao: 7, min: 54, folha: 0.86 }];
+const MES_CURTO = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+const desenhoDaPlaca = ano => (ctx, x, y, f) => {
+  em(ctx, x + 2, y, 1, () => {
+    [38, 110].forEach(px => ret(ctx, px, 70, 9, 52, 2, MAPA.tronco, 2.5, MARINHO));
+    ret(ctx, 0, 4, 158, 74, 12, BRANCO, 3, MARINHO); ret(ctx, 8, 12, 142, 58, 7, COR.azul, 0);
+    frase(ctx, String(ano), 79, 56, { peso: 600, tam: 42, cor: BRANCO, fam: f.titulo, alinhar: 'center' });
+  });
+};
+// a folhinha do mês, com o centro no ponto da estrada
+function folhinha(ctx, cx, cy, mes, f, k) {
+  const L = 68, A = 60;
+  em(ctx, cx - L / 2 * k, cy - A / 2 * k, k, () => {
+    ret(ctx, 0, 0, L, A, 9, BRANCO, 3, MARINHO);
+    ctx.save(); caixa(ctx, 1.5, 1.5, L - 3, A - 3, 7.5); ctx.clip(); ctx.fillStyle = MARINHO; ctx.fillRect(0, 0, L, 16); ctx.restore();
+    [18, L - 18].forEach(x => ret(ctx, x - 3, -6, 6, 15, 3, COR.champ, 2, MARINHO));
+    frase(ctx, MES_CURTO[mes - 1], L / 2, 44, { peso: 600, tam: 27, cor: MARINHO, fam: f.titulo, alinhar: 'center' });
+  });
+}
+function losango(ctx, cx, cy, r) {
+  ctx.fillStyle = COR.champ; ctx.beginPath(); ctx.moveTo(cx, cy - r); ctx.lineTo(cx + r, cy); ctx.lineTo(cx, cy + r); ctx.lineTo(cx - r, cy); ctx.closePath(); ctx.fill();
+}
+function estrada(ctx, pts) {
+  const risca = (cor, lw, corte = []) => {
+    ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], c = (b.y - a.y) / 2;
+      ctx.bezierCurveTo(a.x, a.y + c, b.x, b.y - c, b.x, b.y);
+    }
+    ctx.strokeStyle = cor; ctx.lineWidth = lw; ctx.lineCap = 'butt'; ctx.lineJoin = 'round'; ctx.setLineDash(corte); ctx.stroke(); ctx.setLineDash([]);
+  };
+  risca(MAPA.borda, 46); risca(BRANCO, 38); risca(COR.champ, 4, [13, 12]);
+}
+function pintarAno(ctx, o) {
+  // no alto, o mês em que foi feita: o período do panorama é o que passou, e esta é do ano que vem
+  const oo = { ...o, p: { ...o.p, periodo: { ...o.p.periodo, titulo: o.p.data } } };
+  const nivel = NIVEIS_DO_ANO.find(n => desenharAno(ctx, { ...oo, altura: 0, medida: 0 }, n).altura <= ALTURA_MAX) || NIVEIS_DO_ANO[NIVEIS_DO_ANO.length - 1];
+  return desenharAno(ctx, oo, nivel);
+}
+function desenharAno(ctx, o, N) {
+  const f = o.fontes, c = o.p.caminho, PAD = 28;
+  let y = comeco(ctx, o, `O caminho de ${c.ano}`, 'O que a Macedo & Reis fará pela empresa e o que muda na lei.', desenhoDaPlaca(c.ano)) + 22;
+  const extra = folga(o, c.meses.length + 3, 40);
+  // o ano todo: em duas colunas, com o ✓
+  const eI = { peso: 500, tam: N.tam, alt: N.alt, cor: COR.tinta, fam: f.texto }, meio = Math.round(N.tam * 0.8) - 8;
+  if (c.sempre.length) {
+    const col = (W - PAD * 2 - 24) / 2, lt = col - 38, filas = Math.ceil(c.sempre.length / 2), de = (i, k) => c.sempre[i + k * filas];
+    const alturas = Array.from({ length: filas }, (_, i) => Math.max(...[0, 1].map(k => (de(i, k) ? altura(ctx, de(i, k).texto, lt, eI) : 0))) + 8);
+    const h = PAD + 38 + 10 + alturas.reduce((s, a) => s + a, 0) + PAD - 14;
+    caixa(ctx, M, y, W, h, 14); ctx.fillStyle = SUAVE; ctx.fill();
+    let yy = paragrafo(ctx, 'O ano todo', M + PAD, y + PAD - 4, W - PAD * 2, { peso: 600, tam: 30, alt: 38, cor: MARINHO, fam: f.titulo }) + 10;
+    alturas.forEach((a, i) => {
+      [0, 1].forEach(k => {
+        const item = de(i, k), x = M + PAD + k * (col + 24);
+        if (!item) return;
+        marca(ctx, x + 12, yy + meio, 11, SERRA);
+        paragrafo(ctx, item.texto, x + 38, yy, lt, eI);
+      });
+      yy += a;
+    });
+    y += h + 22 + extra;
+  }
+  // a estrada: a folhinha de cada mês e, à direita dela, o que tem data
+  const XT = M + 166, QUANDO = 142, eL = eI, lt = M + W - PAD - QUANDO - (XT + 34);
+  const linhasDe = m => m.linhas.map(l => ({ ...l, h: altura(ctx, l.texto, l.quando ? lt : lt + QUANDO, eL) + 4 }));
+  const blocos = c.meses.map(m => { const ls = linhasDe(m), h = ls.reduce((s, l) => s + l.h, 0); return { mes: m.mes, ls, h, alto: Math.max(h, N.min) }; });
+  const VAO = N.vao + extra, topoDaEstrada = 28, hc = topoDaEstrada + blocos.reduce((s, b) => s + b.alto, 0) + VAO * (blocos.length - 1) + 24;
+  caixa(ctx, M, y, W, hc, 18); ctx.fillStyle = MAPA.fundo; ctx.fill();
+  let yb = y + topoDaEstrada;
+  const pts = blocos.map((b, i) => { const cy = yb + b.alto / 2; yb += b.alto + VAO; return { x: M + 54 + (i % 2 ? 34 : 0), y: cy }; });
+  ctx.save(); caixa(ctx, M, y, W, hc, 18); ctx.clip();
+  estrada(ctx, [{ x: M + 88, y: y - 40 }, ...pts, { x: M + 54 + (pts.length % 2 ? 34 : 0), y: y + hc + 40 }]);
+  ctx.restore();
+  blocos.forEach((b, i) => {
+    folhinha(ctx, pts[i].x, pts[i].y, b.mes, f, N.folha);
+    let yy = pts[i].y - b.h / 2;
+    b.ls.forEach(l => {
+      const cy = yy + 2 + meio;
+      if (l.tipo === 'lei') losango(ctx, XT + 11, cy, 11); else marca(ctx, XT + 11, cy, 11, SERRA);
+      paragrafo(ctx, l.texto, XT + 34, yy + 2, l.quando ? lt : lt + QUANDO, eL);
+      if (l.quando) frase(ctx, l.quando, M + W - PAD, yy + 2 + Math.round(N.tam * 0.8), { peso: 700, tam: N.tam - 2, cor: BRONZE, fam: f.texto, alinhar: 'right' });
+      yy += l.h;
+    });
+  });
+  y += hc + 18;
+  // o que cada marca é
+  const leg = { peso: 500, tam: 21, cor: COR.cinza, fam: f.texto };
+  marca(ctx, M + 11, y + 11, 10, SERRA);
+  let x = M + 30 + frase(ctx, 'Trabalho do escritório', M + 30, y + 18, leg) + 34;
+  if (c.comLei) { losango(ctx, x + 10, y + 11, 10); frase(ctx, 'O que muda na lei', x + 29, y + 18, leg); }
+  y = notas(ctx, o, [c.nota], y + 40);
+  return fim(ctx, o, y);
+}
 
-/** As imagens do panorama, na ordem de mandar (canvas de 1080 px de largura, todos da mesma altura). p: o que panorama()
- *  devolve; opc: { logo (Image carregada), fontes }. */
+export const PINTORES = { vendas: pintarVendas, cem: pintarCem, impostos: pintarImpostos, equipe: pintarEquipe, trabalho: pintarTrabalho, situacao: pintarSituacao, ano: pintarAno };
+
+/** As imagens do panorama, na ordem de mandar (canvas de 1080 px de largura, todos da mesma altura; o caminho do ano pode ser
+ *  mais alto). p: o que panorama() devolve; opc: { logo (Image carregada), fontes }. */
 export async function imagensDoPanorama(p, opc = {}, doc = document) {
   await carregarFontes(doc);
   const lista = (p && p.imagens || []).map(i => PINTORES[i.id]).filter(Boolean);
@@ -613,8 +714,9 @@ export async function imagensDoPanorama(p, opc = {}, doc = document) {
     rasc.width = LARGURA; rasc.height = 10;
     return pintar(rasc.getContext('2d'), { ...o, pagina: pagina(i) }).altura;
   });
-  const H = Math.max(ALTURA_MIN, Math.ceil(Math.max(0, ...alturas)));
+  const daVez = Math.max(ALTURA_MIN, Math.ceil(Math.max(0, ...alturas.filter((_, i) => lista[i] !== pintarAno))));
   return lista.map((pintar, i) => {
+    const H = pintar === pintarAno ? Math.max(daVez, Math.ceil(alturas[i])) : daVez;
     const c = doc.createElement('canvas');
     c.width = LARGURA; c.height = H;
     pintar(c.getContext('2d'), { ...o, pagina: pagina(i), altura: H, medida: alturas[i] });

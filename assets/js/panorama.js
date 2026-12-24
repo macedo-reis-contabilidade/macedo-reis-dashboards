@@ -3,8 +3,9 @@
 // Os planos de contabilidade de 2027 prometem a reunião com cada cliente (uma por ano, a cada quadrimestre ou todo mês) e
 // os relatórios dela, e o sistema já tem os números: as vendas, as compras, a folha e a apuração do Simples (a ponte do
 // Domínio), as guias pagas, as declarações e a situação fiscal (a ponte da Receita), os certificados e os alvarás.
-// O panorama junta tudo em até seis imagens: as vendas, de cada R$ 100 vendidos, os impostos pagos, a equipe, o trabalho
-// do escritório (o que o honorário paga, em números) e a situação com os próximos passos. O tom das imagens é o dos outros materiais: formal, ilustrado e sem termo de sistema
+// O panorama junta tudo em até sete imagens: as vendas, de cada R$ 100 vendidos, os impostos pagos, a equipe, o trabalho
+// do escritório (o que o honorário paga, em números), a situação com os próximos passos e, desde 24/12/2026, o caminho do ano
+// (o que o escritório vai fazer pela empresa, mês a mês: panorama-ano.js). O tom das imagens é o dos outros materiais: formal, ilustrado e sem termo de sistema
 // (o teste confere). O que não dá pra dizer com certeza não entra na imagem: vira aviso pra quem vai mandar (avisos).
 // O desenho é do panorama-imagem.js e a janela, do panorama-janela.js. Puro: sem DOM e sem banco.
 // Teste: tests/panorama.test.mjs.
@@ -16,10 +17,11 @@ import { fmtData, isoValida, somaDias, diasEntre } from './rescisao-datas.js';
 import { resumoDaEmpresa } from './contabil-controle.js';
 import { diaEmBrasilia } from './receita-ficha.js';
 import { situacao as situacaoDoCertificado } from './certificados.js';
-import { vencido as alvaraVencido, emRenovacao, encaminhado, aConfirmar } from './alvaras-abas.js';
+import { vencido as alvaraVencido, emRenovacao, encaminhado, aConfirmar, ehDosBombeiros } from './alvaras-abas.js';
 import { nomeDoAlvara, DIAS_DO_RELATORIO } from './ficha-relance.js';
 import { primeiroNome, artigo } from './mei-planos.js';
 import { emitidasNoPeriodo } from './notas-emitidas.js';
+import { caminhoDoAno, anoDoCaminho } from './panorama-ano.js';
 
 export const TITULO = 'Panorama da empresa';
 export const LIMITE_SIMPLES = 4800000;      // LC 123/2006, art. 3º, II: a receita bruta do ano-calendário
@@ -306,8 +308,10 @@ function montarEquipe({ meses, porMes, vendas, comFilial, comeco }) {
   };
 }
 
-// o nome do documento no meio da frase: "Alvará de Localização" vira "Alvará de localização" (a sigla e os Bombeiros ficam)
-export const nomeCorrido = nome => String(nome || '').split(' ')
+// o nome do documento no meio da frase: "Alvará de Localização" vira "Alvará de localização" (a sigla e os Bombeiros ficam); o
+// digitado todo em maiúsculas, também ("LICENÇA SANITÁRIA")
+const semGritar = nome => (/ /.test(nome) && nome === nome.toUpperCase() ? nome.charAt(0) + nome.slice(1).toLowerCase() : nome);
+export const nomeCorrido = nome => semGritar(String(nome || '').trim()).split(' ')
   .map((w, i) => (i && /^\p{Lu}\p{Ll}{2,}$/u.test(w) && !/^(Corpo|Bombeiros)$/.test(w) ? w.toLowerCase() : w)).join(' ');
 // "o alvará sanitário", "a licença ambiental", "o AVCB"
 export const comArtigo = nome => {
@@ -445,6 +449,29 @@ function montarTrabalho({ per, hoje, porMes, dados, regime, avisos }) {
   return { de: meses[0], ate: meses[meses.length - 1], quando: noPeriodo(meses[0], meses[meses.length - 1]), linhas };
 }
 
+// ---------- o caminho do ano ----------
+// Os documentos que vencem no ano: os alvarás que o escritório renova, os dos Bombeiros e o certificado, que ele só avisa.
+function vencimentosDe(dados) {
+  const l = [];
+  for (const c of dados.certificados || []) {
+    const v = c && c.acompanhar !== false ? dia10(c.validade) : null;
+    if (v) l.push({ data: v, como: 'em', texto: 'Aviso do vencimento do certificado digital' });
+  }
+  for (const a of dados.alvaras || []) {
+    const v = a && !aConfirmar(a) && !encaminhado(a) && !emRenovacao(a) ? dia10(a.vencimento) : null, nome = v ? comArtigo(nomeCorrido(nomeDoAlvara(a))) : '';
+    if (v) l.push(ehDosBombeiros(a) ? { data: v, como: 'em', texto: 'Aviso do vencimento d' + nome } : { data: v, texto: 'Renovação d' + nome });
+  }
+  return l;
+}
+function montarCaminho({ hoje, uf, regime, porMes, dados, falhas, avisos }) {
+  if (falhas.includes('obrigacoes') || falhas.includes('carteira') || !Array.isArray(dados.obrigacoes)) return null;
+  // a anual do regime que não está ligada na empresa: a imagem sairia sem ela (ou nem sai: a do MEI quase sempre depende dela)
+  const nomes = dados.obrigacoes.map(o => texto(o && o.nome).toUpperCase()), falta = { simples: ['DEFIS', 'a DEFIS'], mei: ['DASN', 'a declaração anual do MEI (DASN)'] }[regime];
+  const cart = dados.carteira;
+  if (falta && cart && cart.entrada && !cart.saida && !nomes.some(n => n.startsWith(falta[0]))) avisos.push(`Falta ligar ${falta[1]} na empresa, em Obrigações fiscais: o caminho de ${anoDoCaminho(hoje)} conta com ela.`);
+  return caminhoDoAno({ hoje, uf, regime, porMes, obrigacoes: dados.obrigacoes, carteira: cart, contabil: dados.contabil, vencimentos: vencimentosDe(dados) });
+}
+
 // ---------- os próximos passos ----------
 /** "Até 12/01/2027: Renovar o certificado digital" → { quando, texto }; sem os dois-pontos perto do começo, só o texto. */
 export function lerPassos(txt) {
@@ -457,9 +484,9 @@ export const textoDosPassos = l => (l || []).map(p => (p.quando ? p.quando + ': 
 
 // ---------- o panorama ----------
 /** As fontes que a janela lê: o nome delas no aviso da leitura que falhou. */
-export const FONTES = { dominio: 'as vendas e a folha', pgdas: 'as declarações do Simples', guias: 'as guias pagas', das: 'o DAS em aberto', receita: 'a situação fiscal', certificados: 'os certificados', alvaras: 'os alvarás', carteira: 'a entrada na carteira', contabil: 'o controle da contabilidade', emitidas: 'as notas que o escritório emitiu' };
+export const FONTES = { dominio: 'as vendas e a folha', pgdas: 'as declarações do Simples', guias: 'as guias pagas', das: 'o DAS em aberto', receita: 'a situação fiscal', certificados: 'os certificados', alvaras: 'os alvarás', carteira: 'a entrada na carteira', contabil: 'o controle da contabilidade', emitidas: 'as notas que o escritório emitiu', obrigacoes: 'as obrigações da empresa' };
 
-/** Tudo o que as imagens dizem. `dados`: { mensal, pgdas, guias, das, receita, debitos, certificados, alvaras, carteira, contabil, emitidas, falhas }; `periodo`: um de
+/** Tudo o que as imagens dizem. `dados`: { mensal, pgdas, guias, das, receita, debitos, certificados, alvaras, carteira, contabil, emitidas, obrigacoes, falhas }; `periodo`: um de
  *  periodosDe; `incluir`: { <id da imagem>: false }; `linhas`: { <id da linha da situação>: false }; `passos`: o texto da
  *  caixa (null: os sugeridos). null quando não há nada pra mostrar no período. */
 export function panorama({ empresa = '', regime = null, hoje, dados = {}, periodo = null, incluir = {}, linhas = {}, passos = null } = {}) {
@@ -562,6 +589,7 @@ export function panorama({ empresa = '', regime = null, hoje, dados = {}, period
   const situacao = todas.filter(l => linhas[l.id] !== false);
   const trabalho = montarTrabalho({ per, hoje, porMes, dados, regime: reg, avisos });
   const proximos = passos == null ? sugeridos.slice(0, 6) : lerPassos(passos);
+  const caminho = montarCaminho({ hoje, uf, regime: reg, porMes, dados, falhas, avisos });
 
   const blocos = [
     { id: 'vendas', titulo: 'As vendas', bloco: blocoVendas },
@@ -569,7 +597,8 @@ export function panorama({ empresa = '', regime = null, hoje, dados = {}, period
     { id: 'impostos', titulo: 'Os impostos pagos', bloco: impostos || (limite ? {} : null) },
     { id: 'equipe', titulo: 'A equipe', bloco: equipe },
     { id: 'trabalho', titulo: 'O trabalho do escritório', bloco: trabalho },
-    { id: 'situacao', titulo: 'A situação e os próximos passos', bloco: situacao.length || proximos.length ? {} : null }
+    { id: 'situacao', titulo: 'A situação e os próximos passos', bloco: situacao.length || proximos.length ? {} : null },
+    { id: 'ano', titulo: caminho ? `O caminho de ${caminho.ano}` : '', bloco: caminho }
   ].filter(b => b.bloco);
   if (!blocos.length) return null;
   const imagens = blocos.filter(b => incluir[b.id] !== false).map(({ id, titulo }) => ({ id, titulo }));
@@ -578,7 +607,7 @@ export function panorama({ empresa = '', regime = null, hoje, dados = {}, period
     titulo: TITULO, empresa: texto(empresa), regime: reg, hoje, data: comMaiuscula(mesExtenso(String(hoje).slice(0, 7))),
     periodo: { id: per.id || null, de, ate, texto: noPeriodo(de, ate), titulo: comMaiuscula(faixaExtensa(de, ate)) },
     periodos: periodosDe(hoje, tem),
-    vendas: blocoVendas, cem, impostos, limite, equipe, trabalho, situacao, todasAsLinhas: todas, passos: proximos, sugeridos,
+    vendas: blocoVendas, cem, impostos, limite, equipe, trabalho, situacao, todasAsLinhas: todas, passos: proximos, sugeridos, caminho,
     disponiveis: blocos.map(({ id, titulo }) => ({ id, titulo })), imagens, avisos
   };
 }
@@ -591,7 +620,7 @@ export function mensagemDoPanorama(p, { cliente = '', quem = '' } = {}) {
   const nome = primeiroNome(cliente), eu = texto(quem), n = p.imagens.length;
   const ola = `Oi${nome ? ', ' + nome : ''}! Tudo bem? ` + (eu ? `Aqui é ${artigo(eu) ? artigo(eu) + ' ' : ''}${eu}, da Macedo & Reis Contabilidade.` : 'Aqui é da Macedo & Reis Contabilidade.');
   const v = p.vendas, vendas = v ? `: ${valorCurto(v.total)} em vendas${v.comparacao ? ', ' + v.comparacao.texto : ''}` : '';
-  const partes = p.imagens.map(i => NA_MENSAGEM[i.id]).filter(Boolean);
+  const partes = p.imagens.map(i => (i.id === 'ano' ? `o que o escritório vai fazer em ${p.caminho.ano}` : NA_MENSAGEM[i.id])).filter(Boolean);
   const l = [ola, '', `Separei o panorama ${p.empresa ? 'da ' + p.empresa : 'da empresa'} ${p.periodo.texto}${vendas}.`];
   if (n) l.push('', (n === 1 ? 'Na imagem: ' : `Nas ${n} imagens: `) + juntar(partes) + '.');
   l.push('', 'Qualquer dúvida, me chama por aqui!');

@@ -25,17 +25,19 @@ const LEITURAS = {
   receita: 'autorizacao, autorizacao_ate, pgdas_em, pendencias, situacao_fiscal_em, situacao_fiscal_pdf_em, pagamentos_desde, pagamentos_ate, pagamentos_em',
   certificados: 'id, titular, validade, acompanhar',
   alvaras: 'id, tipo, orgao, vencimento, status',
-  carteira: 'entrada',
+  carteira: 'entrada, saida',
   contabil: 'faz, inicio, fim',
   contabilMeses: 'competencia, situacao, feita_em',
-  emitidas: 'id, descricao, status, executado_em, criado_em'
+  emitidas: 'id, descricao, status, executado_em, criado_em',
+  vinculos: 'obrigacao_id, ativo',
+  obrigacoes: 'id, nome, meses_vencimento, ativo'
 };
 /** O que o sistema tem da empresa pro panorama: { mensal, pgdas, guias, das, receita, certificados, alvaras, carteira, contabil,
- *  emitidas, falhas }. A leitura que falha entra em `falhas` (os ids de FONTES): vira aviso e a parte dela fica de fora, nunca zero
+ *  emitidas, obrigacoes, falhas }. A leitura que falha entra em `falhas` (os ids de FONTES): vira aviso e a parte dela fica de fora, nunca zero
  *  (a regra 2f). */
 export async function lerPanorama(supabase, clienteId) {
   const da = (tabela, cols) => supabase.from(tabela).select(cols).eq('cliente_id', clienteId);
-  const [mensal, pgdas, guias, receita, certificados, alvaras, carteira, contabil, contabilMeses, emitidas, debitos, das] = await Promise.all([
+  const [mensal, pgdas, guias, receita, certificados, alvaras, carteira, contabil, contabilMeses, emitidas, debitos, vinculos, obrigacoes, das] = await Promise.all([
     semRejeitar(da('dominio_mensal', LEITURAS.dominio).order('competencia', { ascending: false }).order('codigo').limit(300)),
     semRejeitar(da('receita_pgdas', LEITURAS.pgdas).order('competencia', { ascending: false }).limit(60)),
     semRejeitar(supabase.todasLinhas(() => da('receita_pagamentos', LEITURAS.guias).order('arrecadado_em', { ascending: false }).order('numero_documento'))),
@@ -49,16 +51,22 @@ export async function lerPanorama(supabase, clienteId) {
     semRejeitar(supabase.todasLinhas(() => da('faturaveis', LEITURAS.emitidas).order('executado_em').order('id'))),
     // quanto está em aberto na Receita, da leitura do relatório de situação fiscal (22/12/2026)
     semRejeitar(da('receita_debitos', LEITURAS.debitos).eq('situacao', 'ok').order('relatorio_em', { ascending: false }).limit(1)),
+    // o que o escritório faz pela empresa (o caminho do ano): as obrigações ligadas nela, pelo catálogo
+    semRejeitar(da('cliente_obrigacoes', LEITURAS.vinculos).order('obrigacao_id').limit(200)),
+    semRejeitar(supabase.from('obrigacoes_fiscais').select(LEITURAS.obrigacoes).order('nome').limit(300)),
     carregarDasDe(supabase, clienteId).catch(() => null)
   ]);
   const falhas = [], linhas = (id, r) => { if (!r || r.error) { if (!falhas.includes(id)) falhas.push(id); return []; } return r.data || []; };
   const controle = linhas('contabil', contabil)[0] || null, meses = linhas('contabil', contabilMeses);
   if (!das) falhas.push('das');
+  const catalogo = new Map(linhas('obrigacoes', obrigacoes).filter(o => o.ativo !== false).map(o => [o.id, o]));
+  const ligadas = linhas('obrigacoes', vinculos).filter(v => v.ativo !== false && catalogo.has(v.obrigacao_id)).map(v => catalogo.get(v.obrigacao_id));
   return {
     mensal: linhas('dominio', mensal), pgdas: linhas('pgdas', pgdas), guias: linhas('guias', guias), receita: linhas('receita', receita)[0] || null,
     debitos: linhas('receita', debitos)[0] || null, das,
     certificados: linhas('certificados', certificados), alvaras: linhas('alvaras', alvaras),
-    carteira: linhas('carteira', carteira)[0] || null, contabil: controle && !falhas.includes('contabil') ? { ...controle, meses } : null, emitidas: linhas('emitidas', emitidas), falhas
+    carteira: linhas('carteira', carteira)[0] || null, contabil: controle && !falhas.includes('contabil') ? { ...controle, meses } : null, emitidas: linhas('emitidas', emitidas),
+    obrigacoes: falhas.includes('obrigacoes') ? null : ligadas.map(o => ({ nome: o.nome, meses: o.meses_vencimento || [] })), falhas
   };
 }
 
