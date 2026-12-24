@@ -15,7 +15,7 @@ const anos = t => Object.keys(t).map(Number).sort((a, b) => a - b);
 const ultimo = t => anos(t).pop();
 
 console.log('Os números, conferidos na fonte:');
-chk('o salário mínimo de 2025 e de 2026', SALARIO_MINIMO[2025] === 1518 && SALARIO_MINIMO[2026] === 1621);
+chk('o salário mínimo de 2025, de 2026 e de 2027 (Decreto 13.219/2026)', SALARIO_MINIMO[2025] === 1518 && SALARIO_MINIMO[2026] === 1621 && SALARIO_MINIMO[2027] === 1743);
 chk('o INSS de 2026 (Portaria MPS/MF 13/2026)', JSON.stringify(INSS_EMPREGADO[2026]) === '[[1621,7.5,0],[2902.84,9,24.32],[4354.27,12,111.4],[8475.55,14,198.49]]');
 chk('o teto é a última faixa da tabela', TETO_RGPS[2026] === 8475.55 && anos(TETO_RGPS).join() === anos(INSS_EMPREGADO).join());
 

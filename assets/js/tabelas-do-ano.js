@@ -11,8 +11,9 @@
 // Puro, sem banco e sem tela; só as telas usam (nenhuma função do Supabase importa). Teste: tests/tabelas-do-ano.test.mjs.
 // ============================================================
 
-// o salário mínimo nacional (2026: Decreto 12.797/2025, de 23/12/2025)
-export const SALARIO_MINIMO = { 2025: 1518, 2026: 1621 };
+// o salário mínimo nacional (2026: Decreto 12.797/2025, de 23/12/2025 · 2027: Decreto 13.219/2026, de 23/12/2026, DOU em
+// edição extra: R$ 58,10 por dia e, por hora, R$ 8,30, no divisor 210 — R$ 8,72 a partir de 16/12/2027, no 200)
+export const SALARIO_MINIMO = { 2025: 1518, 2026: 1621, 2027: 1743 };
 
 // o INSS do empregado, por faixa: até quanto, a alíquota e a parcela a deduzir. 2026: Portaria Interministerial MPS/MF
 // 13/2026 (de 09/01, no DOU de 12/01)
