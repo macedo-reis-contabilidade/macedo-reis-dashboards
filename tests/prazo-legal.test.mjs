@@ -4,7 +4,7 @@
 // 02/03/2026, no exemplo das perguntas e respostas; a EFD e a GIA de 01/2026 em 18/02/2026, no aviso do carnaval).
 // Rodar: node tests/prazo-legal.test.mjs
 import { readFileSync } from 'node:fs';
-import { prazoLegal, contraALei, avisoDoPrazoLegal, etiquetaDoLegal, grupoDoLegal, curtoDoLegal, corDoNivel } from '../assets/js/prazo-legal.js';
+import { prazoLegal, contraALei, avisoDoPrazoLegal, etiquetaDoLegal, grupoDoLegal, porqueDoGrupo, curtoDoLegal, corDoNivel } from '../assets/js/prazo-legal.js';
 import { OBRIGACOES } from '../assets/js/obrigacoes-regime.js';
 
 let falhas = 0;
@@ -90,6 +90,28 @@ chk('o grupo: todas no mesmo caso, a etiqueta; parte delas, quantas', JSON.strin
 chk('o aviso de baixo: só quando a data nova passa', curtoDoLegal([contrib], '2026-12-18', HOJE) === ' Passa do prazo legal, 14/12.' && curtoDoLegal([contrib, t('X', null)], '2026-12-18', HOJE) === ' Passa do prazo legal, 14/12 (1 de 2).'
   && curtoDoLegal([contrib], '2026-12-14', HOJE) === '' && curtoDoLegal([contrib], '2026-12-18', '2026-12-16') === '');
 chk('a concluída e a sem prazo da lei, nada', etiquetaDoLegal({ ...contrib, prazo: '2026-12-18', status: 'concluida' }, HOJE) === null && etiquetaDoLegal(t('Ligar pro cliente', null, '2020-01-01'), HOJE) === null);
+
+console.log('A parcela dos parcelamentos (24/12/2026): a tarefa do mês é a parcela do próprio mês, com a competência fiscal do anterior:');
+const SN = 'EMISSÃO DA GUIA DE PARCELAMENTO - SIMPLES NACIONAL', MEI = 'EMISSÃO DA GUIA DE PARCELAMENTO - MEI', ECAC = 'EMISSÃO DA GUIA DE PARCELAMENTOS - ECAC', PGFN = 'EMISSÃO DA GUIA DE PARCELAMENTOS PGFN - REGULARIZE';
+// o último dia útil de cada mês de 2026, com o de dezembro antes do dia 31, que o banco não abre
+const ULTIMO = ['30', '27', '31', '30', '29', '30', '31', '31', '30', '30', '30', '30'];
+[SN, MEI, ECAC, PGFN].forEach(x => confere(x, 1, ULTIMO));
+chk('a de janeiro de 2027, no dia 29; a do ICMS não foi conferida: nada', dia(SN, '12/2026') === '2027-01-29' && dia('EMISSÃO DA GUIA DE PARCELAMENTO ICMS', '11/2026') === null);
+const FICA = 'a parcela fica em atraso, e com três em atraso o parcelamento é cancelado';
+const parc = t(SN, '11/2026', '2026-12-10');
+a = avisoDoPrazoLegal([parc, t(SN, '11/2026')], '2026-12-30', '2026-12-28');
+chk('o mês é o da parcela, não o da competência fiscal', a.nivel === 'cabe' && a.texto === 'Prazo legal: parcela do Simples de 12/2026, 30/12/2026 (quarta).', a);
+a = avisoDoPrazoLegal([parc], '2027-01-04', '2026-12-28');
+chk('depois do dia: a parcela atrasa, não é multa', a.nivel === 'passa' && a.texto === `Passa do prazo legal: parcela do Simples de 12/2026, 30/12/2026 (quarta). Depois desse dia, ${FICA}.`, a);
+a = avisoDoPrazoLegal([parc, t('MIT', '11/2026'), t(PGFN, '10/2026')], '2027-01-04', '2026-12-28');
+chk('com uma declaração junto: os dois fins, a multa primeiro; e a que já passou', a.nivel === 'passa' && a.texto.endsWith(` Depois desse dia, tem multa; ${FICA}. E já passou o da parcela da PGFN de 11/2026.`), a);
+e = etiquetaDoLegal(parc, '2026-12-29');
+chk('a etiqueta na véspera, com o porquê', e && e.chip === 'Prazo legal amanhã' && e.titulo === `O prazo legal da parcela do Simples de 12/2026 é 30/12/2026 (quarta): último dia útil do mês. Depois desse dia, ${FICA}.`, e);
+e = etiquetaDoLegal(parc, '2026-12-30');
+chk('no dia', e && e.chip === 'Prazo legal hoje' && e.titulo.endsWith(` Depois de hoje, ${FICA}.`), e);
+chk('antes disso, nada; a vencida que segue aberta, no passado', etiquetaDoLegal(parc, '2026-12-24') === null && etiquetaDoLegal(parc, '2027-01-04').chip === 'Prazo legal foi 30/12');
+chk('o porquê do grupo: o fim de cada uma', porqueDoGrupo([parc, parc]) === `O dia em que ela vence pela lei: depois dele, ${FICA}. Se já foi feito, é só concluir.`
+  && porqueDoGrupo([contrib]) === 'O dia em que ela vence pela lei: depois dele, tem multa. Se já foi feito, é só concluir.' && porqueDoGrupo([]) === '' && porqueDoGrupo(null) === '');
 
 console.log('O mesmo que as Obrigações por regime dizem (assets/js/obrigacoes-regime.js):');
 const diz = (chave, re) => re.test(OBRIGACOES[chave].prazo);

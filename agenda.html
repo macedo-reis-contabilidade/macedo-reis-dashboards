@@ -942,7 +942,7 @@
     import { dataNoFim, comMaiuscula } from './assets/js/data-no-texto.js';   // a data escrita no fim do que se anota (20/12/2026)
     import { linkDaRotina, linkDeFora, linkParaGravar } from './assets/js/rotina-link.js';   // a tela da rotina (01/12/2026)
     import { carregarProvas, idsDoPgdas, textoDoChip, tituloDaProva, textoDaProva, textoDoDas } from './assets/js/receita-prova.js';   // o PGDAS segundo a Receita (09/12/2026)
-    import { avisoDoPrazoLegal, corDoNivel, curtoDoLegal, etiquetaDoLegal, grupoDoLegal } from './assets/js/prazo-legal.js';   // o dia da lei de cada declaração (22/12/2026)
+    import { avisoDoPrazoLegal, corDoNivel, curtoDoLegal, etiquetaDoLegal, grupoDoLegal, porqueDoGrupo } from './assets/js/prazo-legal.js';   // o dia da lei de cada declaração (22/12/2026)
     import { carregarProvasDominio, textoDoChip as chipDoDominio, textoDaProva as linhaDoDominio, tituloDaProva as tituloDoDominio,
       notaDaProva as notaDoDominio, textoDoGrupo as grupoDoDominio, doGrupo as doGrupoNoDominio, obsDoLote as obsDoDominio } from './assets/js/dominio-prova.js';   // o pró-labore (20/12/2026) e a folha (23/12/2026) segundo o Domínio
     import { carregarProvasSituacao, textoDoChip as chipDaSituacao, textoDaProva as linhaDaSituacao, tituloDaProva as tituloDaSituacao,
@@ -1107,7 +1107,7 @@
       if (!a.length) {
         // o dia da lei (22/12/2026), das que não têm a prova de fora
         const semProva = (u.abertas || []).filter(t => { const e = etiquetaDe(t); return !e || e.tipo === 'legal'; });
-        return grupoDoLegal(semProva, HOJE_STR, n).map(x => `<span class="${cls}" title="O dia em que ela vence pela lei: depois dele, tem multa. Se já foi feito, é só concluir.">${esc(x)}</span>`).join('')
+        return grupoDoLegal(semProva, HOJE_STR, n).map(x => `<span class="${cls}" title="${esc(porqueDoGrupo(semProva))}">${esc(x)}</span>`).join('')
           // as notas de serviço do mês (23/12/2026): quantas sem nenhuma, quantas com retenção
           + resumoDasNotas((u.abertas || []).map(t => notasNfse.get(String(t.id)))).map(x => `<span class="${cls.replace(/\b(st|t)-pend\b/, 't-cobrar')}" title="Pelas NFS-e do Ambiente Nacional: a conta de cada empresa está na linha dela.">${esc(x)}</span>`).join('')
           // a SEDIF/DeSTDA do mês (23/12/2026): quantas com DIFAL, com ICMS-ST, sem nada e, em amarelo, as que esperam uma nota

@@ -49,7 +49,7 @@ ACOES = {
     'Remarca as contribuições pra sexta': {'tipo': 'alterar_tarefas', 'ids': ['e1', 'e2'], 'mudar': {'prazo': '2026-12-18'}},
     'Remarca a sedif pra sexta': {'tipo': 'alterar_tarefas', 'ids': ['d1'], 'mudar': {'prazo': '2026-12-18'}},
 }
-SEMEAR = """
+SEMEAR_DE = """
 (() => {
   window.__mockEmail = 'fiscal@macedoereis.com.br';
   const TAREFAS = %s, OBRIGACOES = %s, ACOES = %s;
@@ -63,7 +63,18 @@ SEMEAR = """
     return { data: ev({ tipo: 'resposta', texto: 'Separei: confirme no cartão.', ...(acao ? { acao } : {}) }), error: null };
   };
 })();
-""" % tuple(json.dumps(x, ensure_ascii=False) for x in (TAREFAS, OBRIGACOES, ACOES))
+"""
+semear = lambda tarefas: SEMEAR_DE % tuple(json.dumps(x, ensure_ascii=False) for x in (tarefas, OBRIGACOES, ACOES))
+SEMEAR = semear(TAREFAS)
+# as parcelas dos parcelamentos (24/12/2026), na véspera do último dia útil do ano
+VESPERA = '2026-12-29'
+PARCELAS = [
+    tarefa('p1', 'EMISSÃO DA GUIA DE PARCELAMENTO - SIMPLES NACIONAL', '11/2026', 'COMÉRCIO MODELO ME', prazo=VESPERA, obrig='op'),
+    tarefa('p2', 'EMISSÃO DA GUIA DE PARCELAMENTO - SIMPLES NACIONAL', '11/2026', 'EMPRESA EXEMPLO LTDA', prazo=VESPERA, obrig='op'),
+    tarefa('p3', 'EMISSÃO DA GUIA DE PARCELAMENTOS PGFN - REGULARIZE', '11/2026', 'LOJA DE TESTE LTDA', prazo=VESPERA, obrig='oq'),
+    tarefa('p4', 'EMISSÃO DA GUIA DE PARCELAMENTO ICMS', '11/2026', 'PADARIA INVENTADA LTDA', prazo=VESPERA, obrig='oi'),
+]
+ATRASA = 'a parcela fica em atraso, e com três em atraso o parcelamento é cancelado.'
 
 falhas = 0
 def ok(cond, msg):
@@ -82,13 +93,13 @@ def main():
     erros = []
     with sync_playwright() as pw:
         b = pw.chromium.launch()
-        def pagina(tema, w=1400, h=950, **k):
+        def pagina(tema, w=1400, h=950, agora=AGORA, semente=SEMEAR, **k):
             p = b.new_page(viewport={'width': w, 'height': h}, **k)
-            p.clock.set_fixed_time(AGORA)
+            p.clock.set_fixed_time(agora)
             p.on('pageerror', lambda e, t=tema: erros.append(f'{t}: {e}'))
             p.on('dialog', lambda d: (erros.append(f'{tema}: diálogo {d.message}'), d.accept()))
             p.add_init_script(f"localStorage.setItem('mr_tema', '{tema}'); (() => {{ const g = Storage.prototype.getItem; Storage.prototype.getItem = function (k) {{ return String(k).startsWith('mr_tour_') ? 'ok' : g.call(this, k); }}; }})()")
-            p.add_init_script(SEMEAR)
+            p.add_init_script(semente)
             return p
         for tema in ('escuro', 'claro'):
             print(f'[{tema}]')
@@ -174,6 +185,24 @@ def main():
             ok(PASSA in perguntar('Remarca as contribuições pra sexta'), '6. o cartão que remarca pra depois do dia da lei avisa')
             ok('razo legal' not in perguntar('Remarca a sedif pra sexta'), '6. dentro do prazo, o cartão não diz nada')
             p.close()
+
+        # 7. a parcela dos parcelamentos, na véspera do dia 30/12
+        print('[parcelas]')
+        p = pagina('escuro', agora=VESPERA + 'T10:00:00-03:00', semente=semear(PARCELAS))
+        p.goto(base + 'agenda.html'); p.wait_for_selector('#agConteudo [data-taskid]', timeout=8000); p.wait_for_timeout(900)
+        cartao = p.inner_text('#agConteudo .ag-foco-card')
+        ok('SIMPLES NACIONAL' in cartao and cartao.count('Prazo legal amanhã') == 1, f'7. o grupo da guia do Simples: "Prazo legal amanhã", uma vez só, em cima ({cartao[:140]!r})')
+        porque = p.evaluate("""() => [...document.querySelectorAll('#agConteudo [title]')].filter(x => x.textContent.trim() === 'Prazo legal amanhã').map(x => x.title)""")
+        ok(any(x == 'O dia em que ela vence pela lei: depois dele, ' + ATRASA + ' Se já foi feito, é só concluir.' for x in porque), f'7. o porquê do grupo fala da parcela, não de multa ({porque})')
+        ok(any(x == 'O prazo legal da parcela da PGFN de 12/2026 é 30/12/2026 (quarta): último dia útil do mês. Depois desse dia, ' + ATRASA for x in porque), '7. a da PGFN, com o mês da parcela')
+        icms = p.evaluate("""() => { const e = document.querySelector('#agConteudo [data-taskid="p4"]'); return e ? /Prazo legal/.test(e.innerText) : null; }""")
+        ok(icms is False, f'7. a do ICMS, que não foi conferida: nada ({icms})')
+        if fotos: p.screenshot(path=str(FOTOS / 'prazo-legal-parcelas.png'))
+        p.goto(base + 'agenda.html?tarefa=p3'); p.wait_for_selector('#detOverlay.is-open', timeout=8000); p.wait_for_timeout(300)
+        p.fill('#dPrazo', '2027-01-04')
+        linha = p.inner_text('#dLegal')
+        ok(linha == 'Passa do prazo legal: parcela da PGFN de 12/2026, 30/12/2026 (quarta). Depois desse dia, ' + ATRASA, f'7. no editor, a data depois do dia avisa ({linha!r})')
+        p.close()
 
         # a 390 px: a linha do editor e a da janela do mês cabem
         print('[celular]')

@@ -36,6 +36,11 @@ function nUtil(am, n) {
 // ---- as regras ----
 // nome: o começo do nome da obrigação, sem acento · sigla: como sai na tela · data(am): o vencimento da competência
 // 'AAAA-MM' (a mensal e a trimestral) ou ano(a): o da anual, do ano-calendário a · regra: a frase
+// A parcela de um parcelamento (24/12/2026) não é declaração: a tarefa do mês é a parcela do próprio mês (a competência
+// fiscal é a do mês anterior), que vence no último dia útil dele. Não tem multa por entregar tarde: a parcela fica em
+// atraso, e com três em atraso o parcelamento é cancelado. A do ICMS fica de fora: o dia dela não foi conferido.
+const parcela = (nome, sigla) => ({ nome, sigla, de: 'da ', regra: 'último dia útil do mês', data: am => ultimoUtil(maisMeses(am, 1)), comp: am => maisMeses(am, 1),
+  fim: 'a parcela fica em atraso, e com três em atraso o parcelamento é cancelado' });
 const REGRAS = [
   { nome: /^PGDAS\b/, sigla: 'PGDAS', regra: 'dia 20 do mês seguinte, ou o primeiro dia útil depois',
     data: am => depois(maisMeses(am, 1) + '-20', { federal: true }) },                                   // LC 123, art. 21, III; Res. CGSN 140, art. 40
@@ -63,10 +68,17 @@ const REGRAS = [
   { nome: /^ECD\b/, sigla: 'ECD', regra: 'último dia útil de junho do ano seguinte', ano: a => ultimoUtil((a + 1) + '-06') },   // IN RFB 2.003/2021, art. 5º
   { nome: /^ECF\b/, sigla: 'ECF', regra: 'último dia útil de julho do ano seguinte', ano: a => ultimoUtil((a + 1) + '-07') },   // IN RFB 2.004/2021, art. 3º
   { nome: /^DASN\b/, sigla: 'DASN-SIMEI', regra: '31 de maio do ano seguinte', ano: a => (a + 1) + '-05-31' },                  // LC 123, art. 25; Res. CGSN 140, art. 109
+  parcela(/^EMISSAO DA GUIA DE PARCELAMENTOS? - SIMPLES NACIONAL\b/, 'parcela do Simples'),                                    // a agenda tributária da Receita (12/2026: dia 30)
+  parcela(/^EMISSAO DA GUIA DE PARCELAMENTOS? - MEI\b/, 'parcela do MEI'),                                                     // as perguntas da Receita sobre o parcelamento do MEI, a 6 e a 9
+  parcela(/^EMISSAO DA GUIA DE PARCELAMENTOS? - ECAC\b/, 'parcela do e-CAC'),                                                  // IN RFB 2.063/2022, arts. 11, § 1º, I, e 18
+  parcela(/^EMISSAO DA GUIA DE PARCELAMENTOS? PGFN\b/, 'parcela da PGFN'),                                                     // Portaria PGFN 448/2019, arts. 11 e 18, I
 ];
+// o que acontece depois do dia da lei: a declaração tem multa; a parcela, o fim dela
+const FIM = 'tem multa';
 
-// O prazo legal de uma tarefa: { data: 'AAAA-MM-DD', sigla, comp, regra }, ou null (a obrigação sem prazo da lei aqui, a
-// tarefa avulsa, a competência que falta). A competência é a fiscal da tarefa: 'MM/AAAA', ou 'AAAA' na anual.
+// O prazo legal de uma tarefa: { data: 'AAAA-MM-DD', sigla, comp, regra, de, fim }, ou null (a obrigação sem prazo da lei
+// aqui, a tarefa avulsa, a competência que falta). A competência é a fiscal da tarefa: 'MM/AAAA', ou 'AAAA' na anual; na
+// parcela, o comp é o mês dela.
 // A lista da Agenda pergunta por cada tarefa várias vezes a cada desenho: a conta de cada nome e competência fica guardada.
 const guardados = new Map();
 export function prazoLegal(tarefa) {
@@ -81,10 +93,14 @@ function contar(nome, comp) {
   if (!r) return null;
   const mes = /^(0[1-9]|1[0-2])\/(20\d{2})$/.exec(comp), ano = /^(20\d{2})$/.exec(comp);
   const data = r.data && mes ? r.data(mes[2] + '-' + mes[1]) : r.ano && ano ? r.ano(+ano[1]) : null;
-  return data ? { data, sigla: r.sigla, comp, regra: r.regra } : null;
+  if (!data) return null;
+  const am = r.comp && mes ? r.comp(mes[2] + '-' + mes[1]) : '';
+  return { data, sigla: r.sigla, comp: am ? am.slice(5) + '/' + am.slice(0, 4) : comp, regra: r.regra, de: r.de || 'de ', fim: r.fim || FIM };
 }
 
 const nome = l => l.sigla + ' de ' + l.comp;
+// o fim das que passam do dia, sem repetir: "tem multa", "a parcela fica em atraso…" ou os dois
+const fins = ls => [...new Set(ls.map(l => l.fim))].sort((a, b) => (a === FIM ? -1 : b === FIM ? 1 : 0)).join('; ');
 const diaTxt = iso => fmtData(iso) + ' (' + diaSemana(iso).replace('-feira', '') + ')';
 
 // A situação de uma tarefa contra o dia da lei, com o prazo que ela vai ter: 'passou' (o dia da lei ficou pra trás),
@@ -113,8 +129,8 @@ export function avisoDoPrazoLegal(tarefas, prazo, hoje) {
   const lista = gs => gs.slice(0, ATE).map(g => nome(g.l) + ', ' + diaTxt(g.l.data)).join(' · ') + (gs.length > ATE ? ' · e mais ' + (gs.length - ATE) : '');
   const passa = doJeito('passa'), passou = doJeito('passou'), cabe = doJeito('cabe');
   if (passa.length) {
-    return { nivel: 'passa', texto: 'Passa do prazo legal: ' + lista(passa) + '. Depois desse dia, tem multa.'
-      + (passou.length ? ' E já passou o de ' + passou.slice(0, ATE).map(g => nome(g.l)).join(', ') + (passou.length > ATE ? ' e mais ' + (passou.length - ATE) : '') + '.' : '') };
+    return { nivel: 'passa', texto: 'Passa do prazo legal: ' + lista(passa) + '. Depois desse dia, ' + fins(passa.map(g => g.l)) + '.'
+      + (passou.length ? ' E já passou o ' + passou[0].l.de + passou.slice(0, ATE).map(g => nome(g.l)).join(', ') + (passou.length > ATE ? ' e mais ' + (passou.length - ATE) : '') + '.' : '') };
   }
   if (passou.length) return { nivel: 'passou', texto: 'O prazo legal já passou: ' + lista(passou) + '. ' + JA_FEITO };
   return { nivel: 'cabe', texto: 'Prazo legal: ' + lista(cabe) + '.' };
@@ -138,16 +154,21 @@ export function etiquetaDoLegal(tarefa, hoje) {
   const l = prazoLegal(tarefa);
   if (!l || !isoValida(hoje)) return null;
   const como = contraALei(l, String(tarefa.prazo || '').slice(0, 10), hoje), dia = fmtData(l.data).slice(0, 5);
-  const inteiro = 'O prazo legal de ' + nome(l) + (como === 'passou' ? ' foi ' : ' é ') + diaTxt(l.data) + ': ' + l.regra + '.';
+  const inteiro = 'O prazo legal ' + l.de + nome(l) + (como === 'passou' ? ' foi ' : ' é ') + diaTxt(l.data) + ': ' + l.regra + '.';
   if (como === 'passou') return { nivel: como, chip: 'Prazo legal foi ' + dia, titulo: inteiro + ' ' + JA_FEITO };
-  if (l.data === hoje) return { nivel: 'perto', chip: 'Prazo legal hoje', titulo: inteiro + ' Depois de hoje, tem multa.' };
-  if (l.data === depois(somaDias(hoje, 1))) return { nivel: 'perto', chip: 'Prazo legal ' + (l.data === somaDias(hoje, 1) ? 'amanhã' : dia), titulo: inteiro + ' Depois desse dia, tem multa.' };
-  if (como === 'passa') return { nivel: como, chip: 'Prazo legal ' + dia, titulo: inteiro + ' O prazo desta tarefa é depois dele. Depois desse dia, tem multa.' };
+  if (l.data === hoje) return { nivel: 'perto', chip: 'Prazo legal hoje', titulo: inteiro + ' Depois de hoje, ' + l.fim + '.' };
+  if (l.data === depois(somaDias(hoje, 1))) return { nivel: 'perto', chip: 'Prazo legal ' + (l.data === somaDias(hoje, 1) ? 'amanhã' : dia), titulo: inteiro + ' Depois desse dia, ' + l.fim + '.' };
+  if (como === 'passa') return { nivel: como, chip: 'Prazo legal ' + dia, titulo: inteiro + ' O prazo desta tarefa é depois dele. Depois desse dia, ' + l.fim + '.' };
   return null;
 }
 
 // O grupo da lista (as que faltam, juntas): o dia da lei das que pedem atenção. Com todas no mesmo caso, a própria
-// etiqueta; senão, quantas ("2 com prazo legal em 16/11"). O total é o das que faltam no grupo.
+// etiqueta; senão, quantas ("2 com prazo legal em 16/11"). O total é o das que faltam no grupo. O porquê, no título
+// (porqueDoGrupo): o que acontece depois do dia, na declaração e na parcela.
+export function porqueDoGrupo(abertas) {
+  const ls = (abertas || []).map(prazoLegal).filter(Boolean);
+  return ls.length ? 'O dia em que ela vence pela lei: depois dele, ' + fins(ls) + '. ' + JA_FEITO : '';
+}
 export function grupoDoLegal(abertas, hoje, total = (abertas || []).length) {
   const conta = new Map();
   (abertas || []).forEach(t => {
