@@ -20,7 +20,7 @@ Confere:
 e nenhum erro de JavaScript.
 Termina com código 1 se alguma checagem falhar. Pré-requisito: pip install playwright e python -m playwright install chromium
 """
-import sys, pathlib, json
+import sys, pathlib, json, time
 sys.dont_write_bytecode = True
 try: sys.stdout.reconfigure(encoding='utf-8')
 except Exception: pass
@@ -100,6 +100,14 @@ def main():
         dialogo = 'dialog[open]'
         # com o relógio parado, o clique do mouse cai sempre dentro da guarda do clique duplo (dialogos.js): a resposta vai sem ele
         def responder(p, rotulo): p.locator(f'{dialogo} button', has_text=rotulo).evaluate('b => b.click()'); p.wait_for_selector(dialogo, state='detached', timeout=5000); p.wait_for_timeout(100)
+
+        # a resposta chega na tela um instante depois de a pergunta fechar (com a máquina cheia, mais de 0,1 s)
+        def quando(p, cond, s=5):
+            fim = time.time() + s
+            while not cond():
+                if time.time() > fim: return False
+                p.wait_for_timeout(50)
+            return True
 
         print('1. A lista de clientes')
         p = pagina(); abrir(p)
@@ -189,15 +197,15 @@ def main():
         t = junta(p.inner_text(dialogo))
         ok('COMÉRCIO MODELO ME' in t and 'não foram salvos' in t and 'Começar em branco' in t and 'Manter os números' in t, f'trocar de cliente pergunta o que fazer ({t[:150]})')
         responder(p, 'Voltar')
-        ok(p.input_value('#selCliente') == 'c1' and campo(p, 'ENERGIA').input_value() == '300,50', 'o Voltar fica como estava')
+        ok(quando(p, lambda: p.input_value('#selCliente') == 'c1' and campo(p, 'ENERGIA').input_value() == '300,50'), 'o Voltar fica como estava')
         p.select_option('#selCliente', 'c2'); p.wait_for_selector(dialogo, timeout=5000); responder(p, 'Começar em branco')
-        ok(p.input_value('#selCliente') == 'c2' and campo(p, 'ENERGIA').input_value() == '' and p.input_value('#inPeriodo') == '' and not p.evaluate(sai), 'começar em branco não leva os números de uma empresa pra outra')
+        ok(quando(p, lambda: p.input_value('#selCliente') == 'c2' and campo(p, 'ENERGIA').input_value() == '' and p.input_value('#inPeriodo') == '' and not p.evaluate(sai)), 'começar em branco não leva os números de uma empresa pra outra')
         p.select_option('#selCliente', 'c1'); p.wait_for_selector('#salvos button', timeout=5000)
         campo(p, 'ENERGIA').fill('80'); p.click('#salvos button'); p.wait_for_selector(dialogo, timeout=5000)
         ok('Os números da tela não foram salvos.' in junta(p.inner_text(dialogo)), 'abrir uma salva por cima do que se digitou também pergunta')
         responder(p, 'Voltar')
         p.click('#btnNovo'); p.wait_for_selector(dialogo, timeout=5000); responder(p, 'Começar em branco')
-        ok(campo(p, 'ENERGIA').input_value() == '', 'a Nova, também')
+        ok(quando(p, lambda: campo(p, 'ENERGIA').input_value() == ''), 'a Nova, também')
 
         print('8. O relatório')
         p.evaluate("d => { window.__mockDb.receita_pagamentos = d.g; window.__mockDb.cobrancas_mensais = d.b; }", {'g': DADOS['receita_pagamentos'], 'b': DADOS['cobrancas_mensais']})
