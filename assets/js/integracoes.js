@@ -16,7 +16,7 @@ import { diaEmBrasilia } from './receita-ficha.js';
 import { carregarDas, carregarDasDe, dasDoMes, mesesAbertos } from './das-aberto.js';   // o DAS em aberto, uma regra só no banco (22/12/2026)
 import { padraoDoGrupo } from './jornada-6x1.js';
 import { comprasDoAno, anoDasCompras, CAMPOS_DAS_COMPRAS } from './compras-do-ano.js';
-import { COLS_MES, COLS_NOTA, MESES_DAS_NOTAS, foraPorEmpresa, mesesDasNotas } from './notas-fora.js';   // o catálogo da Domínio e a escrita (28/12/2026)
+import { COLS_MES_NOTAS, COLS_NOTA_FORA, MESES_DAS_NOTAS, foraPorEmpresa, mesesDasNotas } from './notas-fora.js';   // o catálogo da Domínio e a escrita (28/12/2026)
 
 const RE_MES = /^\d{4}-\d{2}$/;
 const RE_DIA = /^\d{4}-\d{2}-\d{2}$/;
@@ -764,7 +764,7 @@ export async function carregarListaDominio(supabase, ids) {
     lerPorClientes(supabase, 'dominio_empresas', 'codigo, cliente_id, ativa', ids, ['codigo']),
     lerPorClientes(supabase, 'dominio_mensal', 'codigo, cliente_id, competencia, ' + CAMPOS_DA_LISTA.join(', '), ids, ['codigo', 'competencia']),
     lerPorClientes(supabase, 'vigia_achados', COLS_AVISO, ids, ['id'], q => q.eq('situacao', 'aberto')),
-    lerPorClientes(supabase, 'dominio_notas_fora', COLS_NOTA, ids, ['cliente_id', 'chave'], q => q.is('saiu_em', null)),
+    lerPorClientes(supabase, 'dominio_notas_fora', COLS_NOTA_FORA, ids, ['cliente_id', 'chave'], q => q.is('saiu_em', null)),
     supabase.from('dominio_catalogo_meses').select('lido_em').limit(1)
   ]);
   return { codigos, mensal, achados, notasFora, comparou: ou(lida).length > 0 };
@@ -804,8 +804,8 @@ export async function carregarPerfilDominio(supabase, clienteId, hoje) {
     supabase.from('dominio_mensal').select('codigo, competencia, ' + CAMPOS_DAS_COMPRAS.join(', ')).eq('cliente_id', clienteId)
       .gte('competencia', ano + '-01').lte('competencia', ano + '-12').order('competencia'),
     // as notas que ela emitiu: a conta dos últimos meses lidos e as que ficaram de fora da escrita
-    supabase.from('dominio_catalogo_meses').select(COLS_MES).eq('cliente_id', clienteId).order('competencia', { ascending: false }).limit(MESES_DAS_NOTAS),
-    supabase.todasLinhas(() => supabase.from('dominio_notas_fora').select(COLS_NOTA).eq('cliente_id', clienteId).is('saiu_em', null).order('emissao').order('chave'))
+    supabase.from('dominio_catalogo_meses').select(COLS_MES_NOTAS).eq('cliente_id', clienteId).order('competencia', { ascending: false }).limit(MESES_DAS_NOTAS),
+    supabase.todasLinhas(() => supabase.from('dominio_notas_fora').select(COLS_NOTA_FORA).eq('cliente_id', clienteId).is('saiu_em', null).order('emissao').order('chave'))
   ]);
   const linhas = ou(men).filter(l => String(l.competencia) >= desde);
   const porMes = dominioPorMes(linhas);
