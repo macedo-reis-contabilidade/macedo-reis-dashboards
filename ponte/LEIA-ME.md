@@ -356,6 +356,38 @@ respondeu (recebidas, novas na base, as que já estavam, os itens completados, a
 O sistema fora: a rodada para e o resto vai na seguinte (nada fica como mandado). O pacote de uma empresa recusado: ela
 espera a próxima rodada, as outras seguem.
 
+## As notas que ficaram de fora da escrita (28/12/2026, a 0.13.0)
+
+A Domínio Atendimento baixa as NF-e e as NFC-e que cada empresa emitiu, e a importação do mês às vezes deixa uma ou outra
+pra trás: falta receita na apuração, e nada mostra. O estudo é o da fila `docs/FILA-CODE-2026-12-23-NOTAS-FORA.md`; a
+instalação, a `docs/FILA-CODE-2026-12-28-CUPONS.md`. `ponte\catalogo.py` e as consultas `catalogo_*.sql`.
+
+**O que faz**: o sistema diz de quais empresas e de quais meses fechados (o último sempre; os dois antes dele, uma vez por
+semana; o que tem nota de fora, todo dia, até seis meses depois). De cada um, a ponte lê o catálogo (as notas com o CNPJ da
+empresa na chave, fora as canceladas) e a escrita (as saídas e as entradas próprias, de todos os códigos com a mesma raiz do
+CNPJ) e compara pela chave. Por modelo, 55 e 65:
+
+- o mês com 80% das notas na escrita já foi importado (20%, depois do dia 21 do mês seguinte): o que falta nele **ficou de
+  fora**;
+- o punhado de um modelo (até 5) num mês em que o resto entrou, também;
+- o resto é **a importar**: o mês que ainda não entrou, ou que entrou em resumo, sem as chaves. Só a quantidade.
+
+Antes de listar, cada nota é procurada de novo pela chave, em qualquer data (a lançada com a emissão errada, o cancelamento
+de outro mês), e o XML dela (até 200 por empresa e mês) é lido aqui, pra tirar a que não foi autorizada e dizer se é venda.
+
+**O que sai do PC**: a conta de cada mês e, de cada nota de fora, só a **chave**, a **emissão** e **se é venda**. O valor, quem
+comprou e o produto não saem, e o XML também não.
+
+**Quando**: no fim do `py -3 -m ponte rodar` (a tarefa das 7h), depois das notas da SEDIF/DeSTDA, no mesmo modo — um erro
+nela vai pro log e não muda a rodada dos totais —, ou sozinha:
+
+    py -3 -m ponte catalogo rodar [--sem-enviar] [--falso]
+
+Uns 3 segundos por código e mês: uns 4 minutos num dia comum e uns 12 no dia em que os meses de antes são lidos de novo. O
+`--sem-enviar` lê e compara tudo, e não manda. A ligação com o banco que cai no meio é aberta de novo, uma vez. O log sai por
+empresa e pelo código, só com números (nunca a chave, um CNPJ ou um nome): quantas notas, quantas na escrita, quantas a
+importar e quantas de fora. Não há estado no PC: quem lembra é o sistema.
+
 ## A leitura pedida na tela (30/11/2026)
 
 O pedido do Samuel: a contabilidade acerta lançamentos depois da leitura das 7h, e o estudo que usa esses números é

@@ -196,6 +196,10 @@ class Sistema:
                     with dono.trava:
                         dono.pedidos_entradas += 1
                     return self._responder(200, b'{"empresas":[],"desde":"2026-09-01","ate":"2026-11-26"}')
+                if isinstance(pedido, dict) and pedido.get('tipo') == 'catalogo' and pedido.get('pedir') == 'empresas':
+                    # a etapa da conferência do catálogo com a escrita (28/12/2026), no fim da rodada: aqui, nenhuma empresa
+                    # (o teste dela é o tests/ponte-catalogo.test.py) — e não conta nos envios desta suíte
+                    return self._responder(200, b'{"empresas":[]}')
                 if isinstance(pedido, dict) and pedido.get('tipo') == 'nfse' and pedido.get('pedir') == 'empresas':
                     # a etapa das NFS-e tomadas (08/12/2026), no fim da rodada: aqui, nenhuma empresa (o teste dela é o
                     # tests/ponte-nfse.test.py) — e não conta nos envios desta suíte
@@ -366,7 +370,7 @@ def caso_pacote():
     hora_com_fuso = r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d'
     ok(re.fullmatch(hora_com_fuso, r['inicio']) and re.fullmatch(hora_com_fuso, r['fim']) and r['inicio'] <= r['fim'],
        'inicio e fim com o fuso do PC, inicio <= fim')
-    ok(bool(r['maquina']) and r['ponte'] == '0.12.0', 'maquina preenchida, ponte 0.12.0')
+    ok(bool(r['maquina']) and r['ponte'] == '0.13.0', 'maquina preenchida, ponte 0.13.0')
 
     emp = {e['codigo']: e for e in p['empresas']}
     ok(sorted(emp) == [101, 102, 103, 104], 'as 4 empresas inventadas, pelo código')

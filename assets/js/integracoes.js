@@ -16,6 +16,7 @@ import { diaEmBrasilia } from './receita-ficha.js';
 import { carregarDas, carregarDasDe, dasDoMes, mesesAbertos } from './das-aberto.js';   // o DAS em aberto, uma regra só no banco (22/12/2026)
 import { padraoDoGrupo } from './jornada-6x1.js';
 import { comprasDoAno, anoDasCompras, CAMPOS_DAS_COMPRAS } from './compras-do-ano.js';
+import { COLS_MES, COLS_NOTA, MESES_DAS_NOTAS, foraPorEmpresa, mesesDasNotas } from './notas-fora.js';   // o catálogo da Domínio e a escrita (28/12/2026)
 
 const RE_MES = /^\d{4}-\d{2}$/;
 const RE_DIA = /^\d{4}-\d{2}-\d{2}$/;
@@ -266,7 +267,7 @@ export function proximasConsultas(hoje) {
 // O que a ponte do Domínio lê (todo dia às 7h, os últimos 14 meses de novo): só os totais por empresa e por mês.
 export const BLOCOS_DO_DOMINIO = [
   { nome: 'Folha', traz: 'Os empregados ativos, as admissões, os desligamentos, os afastados e os sócios com pró-labore. Em reais: salários, 13º, pró-labore, FGTS e INSS.' },
-  { nome: 'Notas e faturamento', traz: 'Quantas notas de saída e de entrada e o valor. O faturamento do mês, a apuração do Simples com o RBT12 e as compras.' },
+  { nome: 'Notas e faturamento', traz: 'Quantas notas de saída e de entrada e o valor. O faturamento do mês, a apuração do Simples com o RBT12 e as compras. E, nota a nota, se as que a empresa emitiu estão na escrita.' },
   { nome: 'Impostos das notas', traz: 'As vendas pelo CFOP, o ICMS, o PIS/Cofins e a presunção do Presumido: o que o Comparativo tributário usa.' },
   { nome: 'Contabilidade', traz: 'Os lançamentos por origem, o resultado do mês e até onde o banco, o caixa e o extrato estão lançados, com o zeramento de cada ano.' },
   { nome: 'Jornada', traz: 'A jornada dos funcionários somada por grupo, com a escala e as horas: o que a Escala 6x1 usa.' }
@@ -339,11 +340,11 @@ export const CAMPOS_DA_LISTA = ['funcionarios_ativos', 'pro_labore', 'notas_said
 
 /**
  * A linha de uma empresa no Domínio, num mês. dados: { codigos: [{ codigo, ativa }], porMes: Map(mês → números, de
- * dominioPorMes), avisos: [aviso do vigia], compras: as do ano contra o faturamento (comprasDoAno) }. O null segue null:
- * o Domínio não disse.
+ * dominioPorMes), avisos: [aviso do vigia], compras: as do ano contra o faturamento (comprasDoAno), fora: as notas de venda
+ * fora da escrita (foraPorEmpresa) }. O null segue null: o Domínio não disse.
  */
 export function linhaDominio(emp, dados, mes) {
-  const { codigos = [], porMes = new Map(), avisos = [], compras = null } = dados || {};
+  const { codigos = [], porMes = new Map(), avisos = [], compras = null, fora = null } = dados || {};
   const ligada = codigos.length > 0;
   const inativa = ligada && codigos.every(c => c.ativa === false);
   const d = porMes.get(mes) || null;
@@ -355,13 +356,13 @@ export function linhaDominio(emp, dados, mes) {
     ...emp, ligada, inativa, codigos: codigos.map(c => c.codigo).sort((a, b) => a - b), mes,
     funcionarios: n('funcionarios_ativos'), proLabore: n('pro_labore'), faturamento: n('receita_bruta'), noSimples: n('receita_simples'),
     notasSaida: n('notas_saida'), notasEntrada: n('notas_entrada'), lancamentos: n('lancamentos'),
-    contadorAte: comLanc.length ? comLanc[comLanc.length - 1] : null, leuOrigens, semMovimento, avisos, compras
+    contadorAte: comLanc.length ? comLanc[comLanc.length - 1] : null, leuOrigens, semMovimento, avisos, compras, fora
   };
 }
 
 export const FOCOS_DOMINIO = [
   ['todas', 'Todas'], ['funcionarios', 'Com funcionários'], ['sem_movimento', 'Sem movimento no mês'],
-  ['avisos', 'Com aviso do vigia'], ['compras', 'Compras acima de 80%'], ['sem_ligacao', 'Sem ligação ou inativa']
+  ['avisos', 'Com aviso do vigia'], ['compras', 'Compras acima de 80%'], ['fora', 'Com nota fora da escrita'], ['sem_ligacao', 'Sem ligação ou inativa']
 ];
 export function focosDominio(l) {
   const f = new Set(['todas']);
@@ -369,16 +370,17 @@ export function focosDominio(l) {
   if (l.semMovimento && !l.inativa) f.add('sem_movimento');
   if (l.avisos && l.avisos.length) f.add('avisos');
   if (l.compras && l.compras.acima) f.add('compras');
+  if (l.fora) f.add('fora');
   if (!l.ligada || l.inativa) f.add('sem_ligacao');
   return f;
 }
 
-/** As linhas do Domínio de todas as empresas, no mês. base: { codigos, mensal, achados } (as leituras cruas). hoje: o dia,
+/** As linhas do Domínio de todas as empresas, no mês. base: { codigos, mensal, achados, notasFora } (as leituras cruas). hoje: o dia,
  *  pras compras do ano contra o faturamento (sem ele, a linha fica sem elas). */
 export function linhasDoDominio(empresas, base, mes, hoje = null) {
-  const cods = agrupar(base.codigos), mens = agrupar(base.mensal), av = avisosPorCliente(base.achados, 'dominio');
+  const cods = agrupar(base.codigos), mens = agrupar(base.mensal), av = avisosPorCliente(base.achados, 'dominio'), fora = foraPorEmpresa(base.notasFora);
   return (empresas || []).map(e => linhaDominio(e, { codigos: cods.get(e.id) || [], porMes: dominioPorMes(mens.get(e.id) || []), avisos: av.get(e.id) || [],
-    compras: comprasDoAno({ linhas: mens.get(e.id) || [], regime: e.regime, abertura: e.abertura, hoje }) }, mes));
+    compras: comprasDoAno({ linhas: mens.get(e.id) || [], regime: e.regime, abertura: e.abertura, hoje }), fora: fora.get(e.id) || null }, mes));
 }
 /** Os meses que o Domínio tem (o mais novo primeiro). */
 export const mesesDoDominio = mensal => [...new Set((mensal || []).map(l => l && l.competencia).filter(c => RE_MES.test(String(c || ''))))].sort().reverse();
@@ -755,14 +757,17 @@ export async function carregarResumo(supabase, hoje) {
 }
 
 const COLS_AVISO = 'id, regra, titulo, detalhe, gravidade, cliente_id, link, responsavel, setor, prazo, situacao';
-/** O que a lista do Domínio precisa das empresas (ids): os códigos, os 14 meses e os avisos abertos do vigia. */
+/** O que a lista do Domínio precisa das empresas (ids): os códigos, os 14 meses, os avisos abertos do vigia e as notas fora da
+ * escrita (comparou: se a ponte já comparou alguma vez; sem isso, o zero diria que está tudo na escrita). */
 export async function carregarListaDominio(supabase, ids) {
-  const [codigos, mensal, achados] = await Promise.all([
+  const [codigos, mensal, achados, notasFora, lida] = await Promise.all([
     lerPorClientes(supabase, 'dominio_empresas', 'codigo, cliente_id, ativa', ids, ['codigo']),
     lerPorClientes(supabase, 'dominio_mensal', 'codigo, cliente_id, competencia, ' + CAMPOS_DA_LISTA.join(', '), ids, ['codigo', 'competencia']),
-    lerPorClientes(supabase, 'vigia_achados', COLS_AVISO, ids, ['id'], q => q.eq('situacao', 'aberto'))
+    lerPorClientes(supabase, 'vigia_achados', COLS_AVISO, ids, ['id'], q => q.eq('situacao', 'aberto')),
+    lerPorClientes(supabase, 'dominio_notas_fora', COLS_NOTA, ids, ['cliente_id', 'chave'], q => q.is('saiu_em', null)),
+    supabase.from('dominio_catalogo_meses').select('lido_em').limit(1)
   ]);
-  return { codigos, mensal, achados };
+  return { codigos, mensal, achados, notasFora, comparou: ou(lida).length > 0 };
 }
 
 /** O que a lista da Receita precisa das empresas (ids). */
@@ -785,7 +790,7 @@ export const MESES_NO_PERFIL = 6;
 export async function carregarPerfilDominio(supabase, clienteId, hoje) {
   const desde = mesAntes(hoje, MESES_NO_PERFIL - 1);
   const { ano } = anoDasCompras(hoje) || {};
-  const [emp, men, and, enc, jor, pg, ctl, ach, doAno] = await Promise.all([
+  const [emp, men, and, enc, jor, pg, ctl, ach, doAno, cat, fora] = await Promise.all([
     supabase.from('dominio_empresas').select('codigo, ativa').eq('cliente_id', clienteId).order('codigo'),
     supabase.from('dominio_mensal').select('codigo, competencia, ' + [...CAMPOS, ...CAMPOS_VALOR, ...CAMPOS_ORIGENS].join(', ') + ', atualizado_em')
       .eq('cliente_id', clienteId).gte('competencia', desde).order('competencia', { ascending: false }).limit(60),
@@ -797,7 +802,10 @@ export async function carregarPerfilDominio(supabase, clienteId, hoje) {
     supabase.from('vigia_achados').select(COLS_AVISO).eq('cliente_id', clienteId).eq('situacao', 'aberto'),
     // o ano inteiro, só o que a conta das compras contra o faturamento usa (o mês a mês mostra os últimos meses)
     supabase.from('dominio_mensal').select('codigo, competencia, ' + CAMPOS_DAS_COMPRAS.join(', ')).eq('cliente_id', clienteId)
-      .gte('competencia', ano + '-01').lte('competencia', ano + '-12').order('competencia')
+      .gte('competencia', ano + '-01').lte('competencia', ano + '-12').order('competencia'),
+    // as notas que ela emitiu: a conta dos últimos meses lidos e as que ficaram de fora da escrita
+    supabase.from('dominio_catalogo_meses').select(COLS_MES).eq('cliente_id', clienteId).order('competencia', { ascending: false }).limit(MESES_DAS_NOTAS),
+    supabase.todasLinhas(() => supabase.from('dominio_notas_fora').select(COLS_NOTA).eq('cliente_id', clienteId).is('saiu_em', null).order('emissao').order('chave'))
   ]);
   const linhas = ou(men).filter(l => String(l.competencia) >= desde);
   const porMes = dominioPorMes(linhas);
@@ -808,7 +816,8 @@ export async function carregarPerfilDominio(supabase, clienteId, hoje) {
     conferencia: conferenciaDoFaturamento(porMes, ou(pg)),
     noControle: ou(ctl).length > 0,
     avisos: avisosPorCliente(ou(ach), 'dominio').get(clienteId) || [],
-    doAno: ou(doAno)
+    doAno: ou(doAno),
+    notasEmitidas: mesesDasNotas(ou(cat), ou(fora))
   };
 }
 

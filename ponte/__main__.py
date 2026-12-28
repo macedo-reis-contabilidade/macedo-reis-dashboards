@@ -14,6 +14,9 @@
    py -3 -m ponte sedif rodar [--sem-enviar] [--falso] [--tudo]
                                             (as notas de entrada das empresas da SEDIF/DeSTDA, com os itens, lidas do
                                              XML que a Domínio guarda — ponte/sedif.py)
+   py -3 -m ponte catalogo rodar [--sem-enviar] [--falso]
+                                            (as notas de venda que o catálogo da Domínio tem e a escrita fiscal não, dos
+                                             meses fechados — ponte/catalogo.py, 28/12/2026)
    py -3 -m ponte nfse rodar [--sem-enviar] [--falso] [--tudo] [--empresa ID]
                                             (as NFS-e tomadas e prestadas das empresas da carteira, do Ambiente
                                              Nacional, com a competência e as retenções — ponte/nfse.py; no fim, os
@@ -146,6 +149,11 @@ def main(argv=None):
     sr.add_argument('--sem-enviar', action='store_true', help='lê e conta; não manda nem grava o estado')
     sr.add_argument('--falso', action='store_true', help='lê da Domínio de mentira (só manda pra endereço local)')
     sr.add_argument('--tudo', action='store_true', help='manda de novo as notas da janela, mesmo as que já foram')
+    ct = sub.add_parser('catalogo', help='as notas de venda do catálogo da Domínio que não estão na escrita fiscal (ponte/catalogo.py)')
+    csub = ct.add_subparsers(dest='acao', required=True)
+    cr = csub.add_parser('rodar', help='pede a lista ao sistema, compara o catálogo com a escrita, nota a nota, manda')
+    cr.add_argument('--sem-enviar', action='store_true', help='lê e conta; não manda')
+    cr.add_argument('--falso', action='store_true', help='lê da Domínio de mentira (só manda pra endereço local)')
     nf = sub.add_parser('nfse', help='as NFS-e tomadas e prestadas das empresas da carteira, do Ambiente Nacional (ponte/nfse.py)')
     nfsub = nf.add_subparsers(dest='acao', required=True)
     nfr = nfsub.add_parser('rodar', help='pede a lista ao sistema, pergunta ao ADN, lê as notas, manda as tomadas e as prestadas')
@@ -197,6 +205,10 @@ def main(argv=None):
     if args.comando == 'sedif':
         from .sedif import rodar as rodar_sedif
         return rodar_sedif(sem_enviar=args.sem_enviar, falso=args.falso, tudo=args.tudo)
+
+    if args.comando == 'catalogo':
+        from .catalogo import rodar as rodar_catalogo
+        return rodar_catalogo(sem_enviar=args.sem_enviar, falso=args.falso)
 
     if args.comando == 'nfse':
         if args.acao == 'xml':

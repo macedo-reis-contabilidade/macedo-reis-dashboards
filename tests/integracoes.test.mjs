@@ -186,7 +186,14 @@ chk('inativa lá: todos os códigos inativos', ld('k5').inativa && !ld('k2').ina
 chk('os avisos do vigia entram na linha', igual(ld('k1').avisos.map(a => a.id), [2, 1]) && ld('k2').avisos.length === 0);
 chk('os focos de cada linha', igual([...focosDominio(ld('k1'))], ['todas', 'funcionarios', 'avisos']) && igual([...focosDominio(ld('k2'))], ['todas', 'sem_movimento'])
   && igual([...focosDominio(ld('k5'))], ['todas', 'sem_ligacao']) && igual([...focosDominio(ld('k7'))], ['todas', 'sem_ligacao']), [...focosDominio(ld('k5'))]);
-chk('os números do alto', igual(contarFocos(LD, focosDominio, FOCOS_DOMINIO), { todas: 5, funcionarios: 1, sem_movimento: 1, avisos: 1, compras: 0, sem_ligacao: 3 }), contarFocos(LD, focosDominio, FOCOS_DOMINIO));
+chk('os números do alto', igual(contarFocos(LD, focosDominio, FOCOS_DOMINIO), { todas: 5, funcionarios: 1, sem_movimento: 1, avisos: 1, compras: 0, fora: 0, sem_ligacao: 3 }), contarFocos(LD, focosDominio, FOCOS_DOMINIO));
+{
+  // as notas de venda que a Domínio baixou e não estão na escrita (28/12/2026)
+  const n = (id, k, venda = true) => ({ cliente_id: id, chave: '432610112223330001816500100000000' + k + '1123456780', competencia: '2026-10', emissao: '2026-10-10', venda });
+  const L = linhasDoDominio(emps, { ...BASE_D, notasFora: [n('k1', 1), n('k1', 2), n('k2', 3, false)] }, '2026-09'), de = id => L.find(l => l.id === id);
+  chk('a empresa com nota fora da escrita: a etiqueta e o foco; a que só tem remessa de fora, não', de('k1').fora.texto === '2 cupons fora da escrita' && focosDominio(de('k1')).has('fora') && de('k2').fora === null && !focosDominio(de('k2')).has('fora')
+    && contarFocos(L, focosDominio, FOCOS_DOMINIO).fora === 1 && ld('k1').fora === null, de('k1').fora);
+}
 chk('a busca: pelo nome sem acento, pelo código do Domínio e por dois termos', igual(filtrar(LD, focosDominio, 'todas', 'aguia').map(l => l.id), ['k2']) && igual(filtrar(LD, focosDominio, 'todas', '408').map(l => l.id), ['k1'])
   && igual(filtrar(LD, focosDominio, 'todas', 'teste mei').map(l => l.id), ['k5']) && filtrar(LD, focosDominio, 'funcionarios', 'aguia').length === 0 && filtrar(LD, focosDominio, 'todas', '  ').length === 5);
 

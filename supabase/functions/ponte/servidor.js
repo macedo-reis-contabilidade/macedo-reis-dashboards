@@ -100,6 +100,15 @@
 //                                                              (a lista da tela Obrigações fiscais) e, no andamento da
 //                                                              tarefa do mês, o link e o que a Receita avisou; com teste:
 //                                                              true, só diz o que faria (19/12/2026)
+//   { versao: 1, tipo: 'catalogo', pedir: 'empresas' }      → as empresas da conferência do catálogo da Domínio com a
+//                                                              escrita, pelo código, e os meses fechados a ler de cada
+//                                                              uma (28/12/2026, catalogo.js)
+//   { versao: 1, tipo: 'catalogo', rodada, empresas: [{ codigo, meses: [{ competencia, notas, lancadas, a_importar, fora }] }] }
+//                                                            → a conta de cada empresa e mês e as notas de venda que o
+//                                                              catálogo tem e a escrita não, só com a chave, a emissão e
+//                                                              se é venda: gravadas pelo banco (dominio_gravar_catalogo),
+//                                                              que tira da lista a que entrou na escrita e deixa a
+//                                                              sugestão pra quem cuida do fiscal
 // Respostas que a ponte entende (ponte/envio.py): 2xx foi · 4xx recusado (não repete) · 5xx tenta de novo.
 // Puro: env, banco, relógio, o envio ao destino e o Google injetados (index.ts monta). Testes: tests/ponte-funcao.test.mjs.
 // ============================================================
@@ -119,6 +128,7 @@ import { ateDoPedido, contabilidadesDaPonte } from './contabil.js';
 import { honorariosDaPonte, janelaDosHonorarios, resumoDosHonorarios, ESPELHO_DESDE } from './honorarios.js';
 import { validarGuias, empresasDosParcelamentos, familiaDaObrigacao, nomeDaGuia, pastaParcelamentos, competenciaDaGuia,
   textoDaGuia, textoDoAviso, textoSemPasta, mesDe, PASTA_PARCELAMENTOS, AUTOR, SEM_OBRIGACAO, SEM_PASTA_GUIA } from './parcelas.js';
+import { validarPacoteCatalogo, catalogoParaGravar, mesesParaLer, LIMITES_CATALOGO } from './catalogo.js';
 
 const CABECALHOS = { 'Content-Type': 'application/json' };
 const resposta = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: CABECALHOS });
@@ -322,6 +332,42 @@ async function gravarNotasSedif(db, v, agora) {
   }
   return resposta({ ok: true, gravado: true, notas: g.notas.length, ...total,
     recusadas: recusadas.slice(0, LIMITES_SEDIF.recusadas), total_recusadas: recusadas.length });
+}
+
+// a conferência do catálogo com a escrita (28/12/2026): a carteira, o cadastro, os códigos do Domínio e, pra decidir o que
+// ler, os meses que já foram lidos
+async function baseDoCatalogo(db, { comLidos = false } = {}) {
+  const { data: carteira, error } = await db.from('carteira_info').select('cliente_id, entrada, saida').not('entrada', 'is', null);
+  if (error) throw error;
+  const ids = [...new Set((carteira || []).map(x => x.cliente_id).filter(Boolean))];
+  const base = { carteira: carteira || [], clientes: [], dominio: [], lidos: [] };
+  for (let i = 0; i < ids.length; i += 100) {
+    const parte = ids.slice(i, i + 100);
+    const lidas = await Promise.all([
+      db.from('clientes').select('id, documento, regime_tributario, tipo_pessoa').in('id', parte),
+      db.from('dominio_empresas').select('codigo, cliente_id').in('cliente_id', parte),
+      ...(comLidos ? [db.from('dominio_catalogo_meses').select('cliente_id, competencia, lido_em, fora').in('cliente_id', parte)
+        .order('competencia', { ascending: false }).limit(1000)] : [])
+    ]);
+    for (const r of lidas) if (r.error) throw r.error;
+    base.clientes.push(...(lidas[0].data || []));
+    base.dominio.push(...(lidas[1].data || []));
+    if (comLidos) base.lidos.push(...(lidas[2].data || []));
+  }
+  return base;
+}
+
+const NUMEROS_CATALOGO = ['empresas', 'meses', 'fora', 'novas', 'sairam'];
+async function gravarCatalogo(db, v) {
+  const g = catalogoParaGravar(v.pacote, await baseDoCatalogo(db));
+  const recusadas = [...v.recusadas, ...g.recusadas];
+  const total = Object.fromEntries(NUMEROS_CATALOGO.map(k => [k, 0]));
+  if (g.empresas.length) {
+    const { data, error } = await db.rpc('dominio_gravar_catalogo', { p: { visto: v.pacote.rodada.inicio, empresas: g.empresas } });
+    if (error) throw error;
+    for (const k of NUMEROS_CATALOGO) total[k] = Number((data || {})[k]) || 0;
+  }
+  return resposta({ ok: true, gravado: true, ...total, recusadas: recusadas.slice(0, LIMITES_CATALOGO.recusadas), total_recusadas: recusadas.length });
 }
 
 // as empresas da busca das NFS-e tomadas (08/12/2026): a carteira de hoje, o cadastro e a procuração da Receita de cada uma
@@ -923,6 +969,15 @@ export function criarServidor({ criarDb, agora = () => Date.now(), enviar = (url
         const v = validarPacoteNfse(corpo, hojeEmBrasilia(agora()));
         if (!v.ok) return resposta({ erro: 'Pacote das NFS-e tomadas recusado: ' + v.erro + ' (' + v.campo + ').' }, 422);
         return await gravarNfse(db, drive, v, agora);
+      }
+      if (corpo.tipo === 'catalogo' && corpo.pedir === 'empresas') {
+        const base = await baseDoCatalogo(db, { comLidos: true });
+        return resposta({ empresas: mesesParaLer({ ...base, hoje: hojeEmBrasilia(agora()), agora: agora() }) });
+      }
+      if (corpo.tipo === 'catalogo') {
+        const v = validarPacoteCatalogo(corpo, hojeEmBrasilia(agora()));
+        if (!v.ok) return resposta({ erro: 'Pacote da conferência do catálogo recusado: ' + v.erro + ' (' + v.campo + ').' }, 422);
+        return await gravarCatalogo(db, v);
       }
       if (corpo.tipo === 'contabil' && corpo.pedir === 'meses') {
         const hoje = hojeEmBrasilia(agora());

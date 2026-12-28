@@ -137,6 +137,8 @@ class Sistema:
                     return self._enviar(200, {'empresas': []})
                 if corpo.get('tipo') == 'entradas' and corpo.get('pedir') == 'empresas':
                     return self._enviar(200, {'empresas': [], 'desde': '2026-09-01', 'ate': '2026-11-30'})
+                if corpo.get('tipo') == 'catalogo' and corpo.get('pedir') == 'empresas':
+                    return self._enviar(200, {'empresas': []})
                 return self._enviar(422, {'erro': 'Nada pra fazer com este pacote.'})
 
             def _pedido(self, corpo):

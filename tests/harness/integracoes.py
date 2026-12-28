@@ -692,6 +692,68 @@ def main(fotos=False):
             ok(lado <= 0 and p.evaluate(SOBRA) <= 0, f'no celular, no {tema}, a lista e o perfil sem rolar de lado')
             foto(p, 'compras-celular-' + tema); p.close()
 
+        # ------------------------------------------------------------------ as notas emitidas e a escrita
+        print('12. As notas que a empresa emitiu e que não estão na escrita')
+        ch = lambda n, modelo='65', serie='001': '43261111222333000181' + modelo + serie + str(n).zfill(9) + '1' + '12345678' + '0'
+        nota = lambda cliente, n, mes, dia, **m: {'cliente_id': cliente, 'chave': ch(n, m.get('modelo', '65'), m.get('serie', '001')), 'competencia': mes, 'emissao': dia, 'venda': m.get('venda', True),
+                                                  'achada_em': '2026-11-19T10:20:00Z', 'visto_em': '2026-11-19T10:20:00Z', 'saiu_em': m.get('saiu')}
+        mes = lambda cliente, comp, notas, lancadas, importar, fora: {'cliente_id': cliente, 'competencia': comp, 'notas': notas, 'lancadas': lancadas, 'a_importar': importar, 'fora': fora, 'lido_em': '2026-11-19T10:20:00Z'}
+        FORA = [nota('k9', 1200 + i, '2026-10', f'2026-10-{1 + i:02d}') for i in range(15)] + [nota('k9', 77, '2026-09', '2026-09-30', modelo='55', serie='002', venda=None),
+                nota('k9', 78, '2026-09', '2026-09-30', modelo='55', serie='002', venda=False), nota('k9', 5, '2026-09', '2026-09-02', saiu='2026-11-18T10:20:00Z'), nota('k11', 9, '2026-10', '2026-10-05', venda=False)]
+        CATALOGO = [mes('k9', '2026-10', 1815, 1800, 0, 15), mes('k9', '2026-09', 902, 900, 0, 2), mes('k9', '2026-08', 700, 700, 0, 0), mes('k11', '2026-10', 41, 40, 0, 1), mes('k2', '2026-10', 320, 0, 320, 0), mes('k2', '2026-09', 300, 300, 0, 0)]
+        semente = semear_com(dominio_notas_fora=FORA, dominio_catalogo_meses=CATALOGO)
+        COPIAR = "window.__copiado = null; window.__semCopia = false; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async t => { if (window.__semCopia) throw new Error('não'); window.__copiado = t; } } });"
+        p = contexto()
+        p.goto(base + 'integracao-dominio.html?foco=fora'); lista_pronta(p)
+        ok('fora' not in p.evaluate(FOCOS) and p.evaluate(FOCOS)['todas'][2] == 'true' and len(p.evaluate(LISTA)) == 14, 'antes da primeira comparação, sem o filtro: o zero diria que está tudo na escrita')
+        p.close()
+        p = contexto(semear=semente); p.add_init_script(COPIAR)
+        p.goto(base + 'integracao-dominio.html?foco=fora'); lista_pronta(p)
+        ok([l['id'] for l in p.evaluate(LISTA)] == ['k9'] and p.evaluate(FOCOS)['fora'] == ['1', 'Com nota fora da escrita', 'true'], f'o link da sugestão abre a lista já nas que têm nota de fora ({p.evaluate(FOCOS)["fora"]})')
+        et = p.evaluate("() => [...document.querySelectorAll('#igCorpo [data-fora]')].map(e => [e.closest('tr').dataset.id, e.textContent, e.title])")
+        ok(et == [['k9', '16 notas fora da escrita', 'A Domínio baixou, e não está na escrita fiscal: 15 cupons de 10/2026, 1 nota de 09/2026.']], f'a etiqueta na linha dela, com os meses no título ({et})')
+        foto(p, 'notas-lista')
+        NOTAS = """() => { const s = [...document.querySelectorAll('#igPerfil .ig-sec')], i = s.findIndex(x => x.querySelector('h3').textContent.startsWith('As notas que ela emitiu'));
+          if (i < 0) return null; const x = s[i], limpo = e => e.innerText.replace(/\\s+/g, ' ').trim();
+          return { i, titulo: limpo(x.querySelector('h3')), frase: (x.querySelector(':scope > p') || { innerText: '' }).innerText, naPilha: !!x.closest('.ig-pilha'),
+            meses: [...x.querySelectorAll(':scope > .ig-rola tbody tr')].map(tr => [...tr.children].map(limpo).join(' ')),
+            blocos: [...x.querySelectorAll('details.ig-fora')].map(d => [limpo(d.querySelector('summary')), d.open, d.querySelectorAll('tbody tr').length]) }; }"""
+        p.click('#igCorpo tr[data-id="k9"] .ig-nome'); p.wait_for_selector('#igPerfil .ig-sec', timeout=10000)
+        c = p.evaluate(NOTAS)
+        ok(c and c['i'] == 0 and c['titulo'] == 'As notas que ela emitiu e a escrita fiscal leitura de 19/11/2026' and not c['naPilha'], f'no perfil, vem em cima, com o dia da leitura ({c and (c["i"], c["titulo"])})')
+        ok(c and c['frase'] == '16 notas de venda fora da escrita. A Domínio baixou e não entraram na importação do mês: sem essas notas, a receita sai menor. Importadas no Domínio, elas saem daqui na leitura do dia seguinte.', f'o que é e o que fazer ({c and c["frase"]})')
+        ok(c and c['meses'] == ['10/2026 1.815 1.800 0 15', '09/2026 902 900 0 2', '08/2026 700 700 0 0'], f'a conta de cada mês: emitidas, na escrita, a importar e de fora ({c and c["meses"]})')
+        ok(c and c['blocos'] == [['10/2026: 15 cupons de fora', False, 15], ['09/2026: 2 notas de fora', False, 2]], f'a lista de cada mês, recolhida, sem a que já entrou na escrita ({c and c["blocos"]})')
+        p.click('#igPerfil details.ig-fora:nth-of-type(1) > summary')
+        foto(p, 'notas-perfil')
+        p.click('#igPerfil [data-copiar-chaves="2026-10"]')
+        copiado = p.evaluate('() => window.__copiado') or ''
+        ok(copiado.split('\n') == [ch(1200 + i) for i in range(15)] and p.evaluate("() => document.querySelector('[data-copiar-chaves=\"2026-10\"]').nextElementSibling.textContent") == '✓ 15 chaves copiadas, uma por linha.', 'copia as chaves do mês, uma por linha, e diz')
+        p.evaluate('() => { window.__semCopia = true; }'); p.click('#igPerfil [data-copiar-chaves="2026-10"]'); p.wait_for_timeout(50)
+        ok('selecione as chaves na lista' in p.evaluate("() => document.querySelector('[data-copiar-chaves=\"2026-10\"]').nextElementSibling.textContent"), 'sem a área de transferência, diz onde copiar à mão')
+        p.click('#igPerfil details.ig-fora:nth-of-type(2) > summary')
+        linhas = p.evaluate("() => [...document.querySelectorAll('#igPerfil details.ig-fora:nth-of-type(2) tbody tr')].map(tr => [...tr.children].slice(0, 4).map(e => e.textContent))")
+        ok(linhas == [['30/09/2026', 'NF-e 77', '2', 'sem o XML'], ['30/09/2026', 'NF-e 78', '2', 'outra saída']], f'cada nota: o dia, o número, a série e o que é ({linhas})')
+        p.goto(base + 'integracao-dominio.html?empresa=k11'); p.wait_for_selector('#igPerfil .ig-sec', timeout=10000)
+        c = p.evaluate(NOTAS)
+        ok(c and c['frase'].startswith('As de fora não são venda') and c['blocos'] == [['10/2026: 1 cupom de fora', True, 1]] and p.evaluate("() => document.querySelector('[data-copiar-chaves]').textContent") == 'Copiar a chave', f'a que só tem outra saída de fora: a frase certa, e a lista curta já aberta ({c and (c["frase"], c["blocos"])})')
+        p.goto(base + 'integracao-dominio.html?empresa=k2'); p.wait_for_selector('#igPerfil .ig-sec', timeout=10000)
+        c = p.evaluate(NOTAS)
+        ok(c and c['i'] > 0 and c['frase'] == '' and c['meses'] == ['10/2026 320 0 320 0', '09/2026 300 300 0 0'] and not c['blocos'], f'o mês a importar não é aviso: só a conta, mais embaixo ({c and (c["i"], c["meses"])})')
+        p.goto(base + 'integracao-dominio.html?empresa=k10'); p.wait_for_selector('#igPerfil .ig-sec', timeout=10000)
+        ok(p.evaluate(NOTAS) is None, 'sem a leitura das notas, nada')
+        p.close()
+        for tema in ('claro', 'escuro'):
+            p = contexto(390, 844, tema=tema, semear=semente)
+            p.goto(base + 'integracao-dominio.html?foco=fora'); lista_pronta(p)
+            lado = p.evaluate(SOBRA); foto(p, 'notas-lista-celular-' + tema)
+            p.goto(base + 'integracao-dominio.html?empresa=k9'); p.wait_for_selector('#igPerfil details.ig-fora', timeout=10000)
+            p.click('#igPerfil details.ig-fora:nth-of-type(1) > summary')
+            ok(lado <= 0 and p.evaluate(SOBRA) <= 0, f'no celular, no {tema}, a lista e o perfil sem rolar de lado')
+            cabe = p.evaluate("() => { const t = document.querySelector('.ig-mes-notas'), r = t.closest('.ig-rola'); return [t.scrollWidth, r.clientWidth]; }")
+            ok(cabe[0] <= cabe[1], f'e a conta de cada mês inteira, com o "De fora" à vista ({cabe})')
+            foto(p, 'notas-celular-' + tema); p.close()
+
         ok(not erros, f'nenhum erro de JavaScript ({erros[:3]})')
         b.close()
     srv.shutdown()

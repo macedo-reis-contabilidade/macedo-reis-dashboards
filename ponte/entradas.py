@@ -222,16 +222,15 @@ class _SemRedirecionar(urllib.request.HTTPRedirectHandler):
 _ABRIR = urllib.request.build_opener(_SemRedirecionar())
 
 
-def pedir_empresas(cfg, reg, rotulo='entradas'):
-    """(([codigo], ini, fim), None) — ou (None, status HTTP ou None), com o porquê no log (rotulo: o começo das linhas;
-    a lista é a mesma pras notas de entrada da SEDIF/DeSTDA, ponte/sedif.py)."""
+def perguntar(cfg, reg, corpo, rotulo):
+    """(a resposta do sistema, um dict, None) — ou (None, status HTTP ou None), com o porquê no log (rotulo: o começo das
+    linhas). É o pedido da lista das empresas, desta etapa e da conferência do catálogo (ponte/catalogo.py)."""
     from .receita.sistema import erro_da_resposta
     chave = cfg.valor('sistema', 'chave_publica')
     cab = {'apikey': chave, 'Authorization': f'Bearer {chave}', 'x-chave': cfg.valor('sistema', 'chave_ponte'),
            'Content-Type': 'application/json'}
-    corpo = json.dumps({'versao': 1, 'tipo': 'entradas', 'pedir': 'empresas'}).encode('utf-8')
     try:
-        req = urllib.request.Request(cfg.valor('sistema', 'url'), data=corpo, method='POST', headers=cab)
+        req = urllib.request.Request(cfg.valor('sistema', 'url'), data=json.dumps(corpo).encode('utf-8'), method='POST', headers=cab)
         with _ABRIR.open(req, timeout=float(os.environ.get('PONTE_TIMEOUT') or 60)) as r:
             resposta = json.loads(r.read().decode('utf-8'))
     except urllib.error.HTTPError as e:
@@ -247,6 +246,15 @@ def pedir_empresas(cfg, reg, rotulo='entradas'):
     if not isinstance(resposta, dict):
         reg(f'{rotulo}: a lista das empresas veio fora do formato', 'erro')
         return None, None
+    return resposta, None
+
+
+def pedir_empresas(cfg, reg, rotulo='entradas'):
+    """(([codigo], ini, fim), None) — ou (None, status HTTP ou None), com o porquê no log (rotulo: o começo das linhas;
+    a lista é a mesma pras notas de entrada da SEDIF/DeSTDA, ponte/sedif.py)."""
+    resposta, status = perguntar(cfg, reg, {'versao': 1, 'tipo': 'entradas', 'pedir': 'empresas'}, rotulo)
+    if resposta is None:
+        return None, status
     ini, fim = _data(resposta.get('desde')), _data(resposta.get('ate'))
     if ini is None or fim is None or ini > fim:
         reg(f'{rotulo}: a janela da lista veio fora do formato', 'erro')

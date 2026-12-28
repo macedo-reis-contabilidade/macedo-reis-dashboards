@@ -29,6 +29,7 @@ import {
   estadoDoPedido, lerPedidos
 } from './integracoes.js';
 import { comprasDoAno, proporcaoDasCompras, LIMITE_DAS_COMPRAS } from './compras-do-ano.js';
+import { quantas, tituloDeFora } from './notas-fora.js';   // as notas emitidas que não estão na escrita (28/12/2026)
 import { resumoDoDas } from './das-aberto.js';   // o DAS em aberto, uma regra só no banco (22/12/2026)
 
 const ESTILO = `
@@ -164,6 +165,15 @@ const ESTILO = `
   .ig-aviso span { display:block; color:var(--text-2); }
   .ig-aviso small { color:var(--text-muted); }
   .ig-rola { overflow-x:auto; }
+  .ig-fora { border-top:1px solid var(--line); margin-top:12px; padding-top:10px; }
+  .ig-fora > summary { cursor:pointer; font-size:13.5px; color:var(--text-2); }
+  .ig-fora > summary b { color:var(--text); font-weight:600; }
+  .ig-fora > summary:focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:6px; }
+  .ig-fora-copiar { display:flex; align-items:center; gap:6px 12px; flex-wrap:wrap; margin:10px 0; font-size:13px; color:var(--text-2); }
+  .ig-fora-lista { max-height:320px; overflow:auto; border:1px solid var(--line); border-radius:10px; }
+  .ig-fora-lista:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .ig-perfil .ig-fora-lista td { white-space:nowrap; }
+  .ig-perfil .hist-tbl td.ig-chave { font-size:12px; color:var(--text-muted); font-variant-numeric:tabular-nums; }
   .ig-perfil .hist-tbl { width:100%; border-collapse:collapse; font-size:13px; }
   .ig-perfil .hist-tbl th { text-align:left; color:var(--text-muted); font-size:11px; text-transform:uppercase; letter-spacing:.04em; font-weight:600; padding:8px 10px; border-bottom:1px solid var(--fill-3); white-space:nowrap; }
   .ig-perfil .hist-tbl td { padding:9px 10px; border-bottom:1px solid var(--line); color:var(--text); vertical-align:top; }
@@ -210,6 +220,8 @@ const ESTILO = `
     .ig-tab tbody td { padding:6px 0; }
     .ig-tab tbody td.ig-c-nome { display:block; padding-bottom:8px; }
     .ig-perfil .ig-rola .hist-tbl td { white-space:nowrap; }
+    .ig-perfil .ig-mes-notas th, .ig-perfil .ig-mes-notas td { padding-left:5px; padding-right:5px; }
+    .ig-perfil .ig-mes-notas th, .ig-perfil .ig-mes-notas th.ig-num { white-space:normal; vertical-align:bottom; }
     .ig-perfil .ig-rola .hist-tbl td.ig-quebra { white-space:normal; min-width:190px; }
     .ig-tab tbody td.ig-c-nome::before { display:none; }
     .ig-tab .ig-num { text-align:right; }
@@ -316,7 +328,7 @@ export async function initIntegracao(cfg) {
     if (DOMINIO) {
       return '<div class="ig-cartoes">' + BLOCOS_DO_DOMINIO.map(b => '<div class="ig-cartao"><h4>' + esc(b.nome) + '</h4><p>' + esc(b.traz) + '</p></div>').join('') + '</div>'
         + '<p class="ig-nota">Roda todo dia às 7h, no PC do escritório, e lê de novo os últimos 14 meses, pra pegar o que entra atrasado no Domínio. '
-        + 'O mês de hoje e o passado ainda estão em fechamento lá. Saem só os totais por empresa: nenhum dado de funcionário sai do Domínio.</p>' + chips;
+        + 'O mês de hoje e o passado ainda estão em fechamento lá. Da folha saem só os totais por empresa: nenhum dado de funcionário sai do Domínio.</p>' + chips;
     }
     const prox = new Map(proximasConsultas(HOJE).map(c => [c.chave, c.quando]));
     return '<div class="ig-cartoes">' + CONSULTAS.map(c => '<div class="ig-cartao" data-consulta="' + esc(c.chave) + '"><h4>' + esc(c.nome) + '</h4><p>' + esc(c.traz) + '</p><p class="ig-quando">' + esc(c.quando) + '</p>'
@@ -441,9 +453,12 @@ export async function initIntegracao(cfg) {
 
   // ---------- a lista ----------
   function rotuloDoFoco(k, rot) { return DOMINIO && k === 'sem_movimento' && st.mes ? 'Sem movimento em ' + mesBR(st.mes) : rot; }
+  // o das notas fora da escrita só entra depois da primeira comparação da ponte: antes dela, o zero diria que está tudo lá
+  const focosDaTela = () => (DOMINIO && !(st.base && st.base.comparou) ? FOCOS.filter(([k]) => k !== 'fora') : FOCOS);
   function desenharFocos() {
-    const n = contarFocos(st.linhas, focosDe, FOCOS);
-    $('igFocos').innerHTML = FOCOS.map(([k, rot]) => '<button type="button" class="ig-foco" data-foco="' + k + '" aria-pressed="' + (st.foco === k) + '"' + (n[k] ? '' : ' data-zero') + '>'
+    const n = contarFocos(st.linhas, focosDe, FOCOS), focos = focosDaTela();
+    $('igFocos').style.setProperty('--n', focos.length);
+    $('igFocos').innerHTML = focos.map(([k, rot]) => '<button type="button" class="ig-foco" data-foco="' + k + '" aria-pressed="' + (st.foco === k) + '"' + (n[k] ? '' : ' data-zero') + '>'
       + '<span class="ig-foco-num">' + esc(inteiro(n[k])) + '</span><span class="ig-foco-lbl">' + esc(rotuloDoFoco(k, rot)) + '</span></button>').join('');
   }
   function avisosHtml(avisos) {
@@ -462,6 +477,7 @@ export async function initIntegracao(cfg) {
     if (!l.ligada) meta.push('<span class="ig-alerta">sem ligação com o Domínio</span>');
     else meta.push('cód. ' + l.codigos.map(esc).join(' e ') + (l.inativa ? ' <span class="ig-alerta">(inativa no Domínio)</span>' : ''));
     if (l.compras && l.compras.acima) meta.push(comprasHtml(l.compras));
+    if (l.fora) meta.push('<span class="ig-alerta" data-fora title="' + esc(tituloDeFora(l.fora)) + '">' + esc(l.fora.texto) + '</span>');
     const semDado = l.ligada ? 'O Domínio não disse' : 'Sem ligação com o Domínio';
     const outroSimples = l.noSimples != null && l.faturamento != null && Math.abs(l.noSimples - l.faturamento) >= 1;
     const notas = l.notasSaida == null && l.notasEntrada == null ? nd(semDado)
@@ -623,10 +639,13 @@ export async function initIntegracao(cfg) {
     }
     const compras = comprasDoAno({ linhas: p.doAno, regime: emp.regime, abertura: emp.abertura, hoje: HOJE });
     if (compras && compras.acima) s.push(secCompras(compras));
+    const comFora = p.notasEmitidas.some(m => m.lista.length);
+    if (comFora) s.push(secNotas(p.notasEmitidas));
     s.push(sec('Mês a mês <small>os últimos ' + MESES_NO_PERFIL + ' meses, como na ficha da empresa</small>', htmlDoDominio({ empresas: p.empresas, linhas: p.linhas }, HOJE)));
     const lado = [];
     if (emp.regime === 'Simples Nacional' || p.conferencia.length) lado.push(sec('Faturamento: o Domínio e o PGDAS', conferenciaHtml(p.conferencia)));
     if (compras && !compras.acima && compras.compras > 0) lado.push(secCompras(compras));
+    if (!comFora && p.notasEmitidas.length) lado.push(secNotas(p.notasEmitidas));
     if (p.jornadas.length) lado.push(sec('Jornada dos funcionários <small>' + (p.jornadaEm ? 'a foto de ' + esc(dataBR(p.jornadaEm)) : '') + '</small>', jornadaHtml(emp, p)));
     const contabil = sec('Contabilidade no Domínio', lado.length ? contabilHtml(emp, p) : '<div class="ig-estreita">' + contabilHtml(emp, p) + '</div>');
     s.push(lado.length ? '<div class="ig-duas">' + contabil + '<div class="ig-pilha">' + lado.join('') + '</div></div>' : contabil);
@@ -634,6 +653,38 @@ export async function initIntegracao(cfg) {
   }
   // As compras do ano contra o faturamento (assets/js/compras-do-ano.js): as duas barras na mesma escala, com o risco nos
   // 80% do faturamento, o que a lei diz e o que ainda dá pra fazer.
+  // as notas que ela emitiu: o catálogo da Domínio e a escrita fiscal, mês a mês, e as que ficaram de fora (28/12/2026)
+  function secNotas(meses) {
+    const comFora = meses.filter(m => m.lista.length), vendas = comFora.flatMap(m => m.vendas), um = vendas.length === 1;
+    const lido = diaEmBrasilia(meses.map(m => m.lidoEm).filter(Boolean).sort().pop());
+    const num = (v, cls) => '<td class="ig-num">' + (v ? '<span' + (cls ? ' class="' + cls + '"' : '') + '>' + esc(inteiro(v)) + '</span>' : '<span class="ig-apagado">0</span>') + '</td>';
+    const frase = !comFora.length ? '' : vendas.length
+      ? '<p><b class="ig-alerta">' + esc(quantas(vendas)) + ' de venda fora da escrita.</b> A Domínio baixou e ' + (um ? 'não entrou' : 'não entraram') + ' na importação do mês: sem ' + (um ? 'essa nota' : 'essas notas')
+        + ', a receita sai menor. ' + (um ? 'Importada no Domínio, ela sai' : 'Importadas no Domínio, elas saem') + ' daqui na leitura do dia seguinte.</p>'
+      : '<p>As de fora não são venda (remessa, devolução ou outra saída): confira se têm de entrar na escrita.</p>';
+    const oQue = n => (n.venda === false ? '<span class="ig-apagado">outra saída</span>' : n.venda == null ? '<span class="ig-apagado" title="O XML dela não está na Domínio">sem o XML</span>' : 'venda');
+    const bloco = m => '<details class="ig-fora"' + (comFora.length === 1 && m.lista.length <= 12 ? ' open' : '') + '><summary>' + esc(mesBR(m.competencia)) + ': <b>' + esc(quantas(m.lista)) + ' de fora</b></summary>'
+      + '<div class="ig-fora-copiar"><button type="button" class="btn btn-ghost btn-sm" data-copiar-chaves="' + esc(m.competencia) + '">' + (m.lista.length === 1 ? 'Copiar a chave' : 'Copiar as ' + esc(inteiro(m.lista.length)) + ' chaves') + '</button><span role="status"></span></div>'
+      + '<div class="ig-fora-lista" tabindex="0" role="region" aria-label="As notas de ' + esc(mesBR(m.competencia)) + ' fora da escrita"><table class="hist-tbl"><thead><tr><th>Emissão</th><th>Nota</th><th>Série</th><th>O que é</th><th>Chave de acesso</th></tr></thead><tbody>'
+      + m.lista.map(n => '<tr><td>' + esc(dataBR(n.emissao)) + '</td><td>' + esc(n.tipo + ' ' + inteiro(n.numero)) + '</td><td>' + esc(n.serie) + '</td><td>' + oQue(n) + '</td><td class="ig-chave">' + esc(n.chave) + '</td></tr>').join('')
+      + '</tbody></table></div></details>';
+    return sec('As notas que ela emitiu e a escrita fiscal <small>' + (lido ? 'leitura de ' + esc(dataBR(lido)) : 'mês a mês') + '</small>', frase
+      + '<div class="ig-rola"><table class="hist-tbl ig-mes-notas"><thead><tr><th>Mês</th><th class="ig-num">Emitidas</th><th class="ig-num">Na escrita</th><th class="ig-num">A importar</th><th class="ig-num">De fora</th></tr></thead><tbody>'
+      + meses.map(m => '<tr><td>' + esc(mesBR(m.competencia)) + '</td>' + num(m.notas) + num(m.lancadas, m.notas && m.lancadas === m.notas ? 'ig-ok' : '') + num(m.aImportar) + num(m.fora, 'ig-alerta') + '</tr>').join('')
+      + '</tbody></table></div>' + comFora.map(bloco).join('')
+      + '<div class="field-help" style="margin-top:12px;">São as NF-e e as NFC-e que a Domínio Atendimento baixou, comparadas pela chave com a escrita fiscal dos meses fechados. A nota de serviço e a que a Domínio não baixou não entram nesta conta. '
+      + '"A importar" é o mês que ainda não entrou na escrita, ou que entrou em resumo, sem as chaves.</div>');
+  }
+  async function copiarChaves(b) {
+    const m = ((st.dados && st.dados.notasEmitidas) || []).find(x => x.competencia === b.dataset.copiarChaves), diz = b.nextElementSibling;
+    if (!m || !m.lista.length || !diz) return;
+    try {
+      await navigator.clipboard.writeText(m.lista.map(n => n.chave).join('\n'));
+      diz.textContent = m.lista.length === 1 ? '✓ Chave copiada.' : '✓ ' + inteiro(m.lista.length) + ' chaves copiadas, uma por linha.';
+    } catch (err) {
+      diz.textContent = 'Não consegui copiar: selecione as chaves na lista.';
+    }
+  }
   function secCompras(c) {
     const maior = Math.max(c.compras, c.receita) || 1, pct = v => (Math.max(0, Math.min(100, v / maior * 100))).toFixed(2) + '%';
     const barra = (nome, valor, cls) => '<div class="ig-cf-linha"><span class="ig-cf-nome">' + esc(nome) + '</span><b>' + esc(dinheiro(valor)) + '</b>'
@@ -807,6 +858,8 @@ export async function initIntegracao(cfg) {
   $('igPerfil').addEventListener('click', e => {
     if (e.target.closest('#igVoltar')) { fecharPerfil(); return; }
     if (e.target.closest('#igDeNovo')) { mostrarPerfil(st.perfil); return; }
+    const cc = e.target.closest('[data-copiar-chaves]');
+    if (cc) { copiarChaves(cc); return; }
     const nav = e.target.closest('#igAnt, #igProx');
     if (nav && nav.dataset.id) { history.replaceState({ empresa: nav.dataset.id }, '', enderecoCom(nav.dataset.id)); mostrarPerfil(nav.dataset.id); return; }
     const f = e.target.closest('[data-guias]');
@@ -840,6 +893,7 @@ export async function initIntegracao(cfg) {
       const ids = empresas.map(e => e.id);
       const base = DOMINIO ? await carregarListaDominio(supabase, ids) : await carregarListaReceita(supabase, ids);
       st.empresas = empresas; st.base = base;
+      if (!focosDaTela().some(([k]) => k === st.foco)) st.foco = 'todas';
       if (DOMINIO) {
         st.meses = mesesDoDominio(st.base.mensal);
         const fechado = ultimoMesFechado(HOJE);
