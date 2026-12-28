@@ -33,8 +33,11 @@
 // Brasília, se repete; o da tarefa, quantos minutos antes da hora dela) com o "Criar lembrete" e o "Desfazer" — hora que
 // já passou não grava —, e o cartão dos lembretes que vão chegar, cada um com "Cancelar" (e "Desfazer"). Na hora, o banco
 // manda pela conversa Avisos do sistema do chat.
-// Testes de tela: tests/harness/assistente-acoes.py, tests/harness/assistente-vigia.py, tests/harness/assistente-mensagem.py e
-// tests/harness/assistente-cadastros.py.
+// As sugestões (28/12/2026, pedido do Samuel: "vamos trabalhar muito em sugerir o que deve ser feito ao invés de fazer"): o
+// cartão do que o assistente preparou pra cada um, com o porquê, a lista já marcada e o botão que resolve; também no alto do
+// cartão do vigia. As regras e a gravação em sugestoes.js.
+// Testes de tela: tests/harness/assistente-acoes.py, tests/harness/assistente-vigia.py, tests/harness/assistente-mensagem.py,
+// tests/harness/assistente-cadastros.py e tests/harness/assistente-sugestoes.py.
 // ============================================================
 
 import { supabase } from './supabase.js';
@@ -57,6 +60,8 @@ import { linkDoDrive, conversaDe, enviarMensagem, apagarMensagem, MAX_TEXTO } fr
 import { resumoDoContrato, mesesDeInicio } from './contrato-ca.js';
 import { totalDoBoleto, centavos } from './boletos-conta-azul.js';
 import { erroEmPortugues } from './erro-banco.js';
+import { lerSugestoes, valem, deAgora, limparAcao, lerItens, fazerSugestao, recusarSugestao, adiarSugestao, mostrarAgora, desfazerSugestao, quandoDe, depoisDe, rotuloDoLigar, proximaData,
+  marcarVistas } from './sugestoes.js';
 
 const RAIZ = new URL('../../', import.meta.url);   // a raiz do site (este arquivo mora em assets/js/)
 const PRAZO_DESFAZER = 10 * 60e3;   // o "Desfazer" vale por 10 minutos
@@ -178,7 +183,7 @@ export function cartaoDaAcao(acao, ajuda = {}) {
   const fazer = { concluir_tarefas: cartaoConcluir, alterar_tarefas: cartaoAlterar, registrar_historico: cartaoRegistrar, marcar_pago: cartaoPago, avancar_boletos: cartaoAvancar, criar_tarefa: cartaoCriar,
     revisar_atrasadas: cartaoRevisao, vigia: cartaoVigia, arquivos: cartaoArquivos, enviar_mensagem: cartaoMensagem,
     incluir_reforma: cartaoReforma, por_na_competencia: cartaoCompetencia, ajustar_obrigacoes: cartaoObrigacoes,
-    criar_lembrete: cartaoLembrete, lembretes: cartaoLembretes }[acao && acao.tipo];
+    criar_lembrete: cartaoLembrete, lembretes: cartaoLembretes, sugestoes: cartaoSugestoes }[acao && acao.tipo];
   if (!fazer) return null;
   const raiz = h('div', { class: 'as-cartao', role: 'group' });
   const estado = { ...acao };
@@ -1468,6 +1473,16 @@ function cartaoVigia({ raiz, estado, salvar, ajuda, anunciar }) {
   const socio = pessoa ? ehSocioPeloNome(pessoa) : SOCIOS.includes(email);
   const abertos = new Set();   // os grupos que a pessoa abriu (redesenhar não fecha)
   let primeira = true;         // ao abrir e ao trocar de aba: o primeiro grupo aberto (todos, com até 6 achados)
+  // as sugestões do assistente vêm em cima, nos de quem entrou (o recado da manhã aponta pra cá): o mesmo cartão, dentro deste
+  let sug = null;
+  const sugestoes = (m, onde) => {
+    if (m !== 'meus' || !minha || onde) return null;
+    if (!sug) {
+      sug = h('div', { class: 'as-cartao as-cartao-dentro', role: 'group', hidden: true });
+      cartaoSugestoes({ raiz: sug, estado: {}, salvar: () => {}, ajuda, anunciar }, { dentro: true });
+    }
+    return sug;
+  };
   const modo = () => (['meus', 'todos', 'ignorados'].includes(estado.ver) && !(estado.ver === 'meus' && !pessoa) ? estado.ver : pessoa ? 'meus' : 'todos');
   // os "Desfazer" que ainda valem (os de mais de 10 minutos saem): os ignorados e os resolvidos agora
   const feitos = () => Object.fromEntries(Object.entries(estado.feitos && typeof estado.feitos === 'object' ? estado.feitos : {}).filter(([id, em]) => ID.test(id) && podeDesfazer(em)));
@@ -1515,7 +1530,7 @@ function cartaoVigia({ raiz, estado, salvar, ajuda, anunciar }) {
       onde ? botao('Ver tudo', () => { salvar({ tela: null, cliente_id: null, setor: null }); primeira = true; desenhar(); }, 'link') : null);
     if (!itens.length) {
       const vazio = m === 'ignorados' ? sub('Nada ignorado' + (onde ? ' ' + onde : '') + '.') : h('div', { class: 'as-cartao-ok', text: '✓ Nada pra conferir' + (onde ? ' ' + onde : '') + '.' });
-      return trocar(raiz, topo, abas, vazio, quando);
+      return trocar(raiz, sugestoes(m, onde), topo, abas, vazio, quando);
     }
     const blocos = agruparAchados(itens).map((g, i) => {
       const det = h('details', { class: 'as-vigia-grupo' },
@@ -1528,7 +1543,7 @@ function cartaoVigia({ raiz, estado, salvar, ajuda, anunciar }) {
       return det;
     });
     primeira = false;
-    trocar(raiz, topo, abas, blocos, quando);
+    trocar(raiz, sugestoes(m, onde), topo, abas, blocos, quando);
   }
   // um achado: o que é, o porquê, de quem (fora dos meus) e o que fazer
   function itemAchado(a, m) {
@@ -1970,6 +1985,189 @@ function cartaoVigia({ raiz, estado, salvar, ajuda, anunciar }) {
     salvar({ feitos: f });
     anunciar('Voltou pra lista.');
     desenhar();
+  }
+  desenhar();
+}
+
+// ---------- as sugestões (28/12/2026, pedido do Samuel) ----------
+// O que o assistente preparou pra quem entrou (assets/js/sugestoes.js), uma embaixo da outra: o porquê, as empresas já
+// marcadas (a que alguém ligou por outro caminho aparece sem caixa), quem cuida, a data e o botão que resolve. "Depois" volta
+// no próximo dia útil; "Não é o caso" tira da lista, com o motivo opcional; o "Desfazer" vale por 10 minutos. Os sócios têm
+// também as da equipe. dentro = no alto do cartão do vigia (sem nenhuma, some)
+function cartaoSugestoes({ raiz, estado, salvar, ajuda, anunciar }, { dentro = false } = {}) {
+  raiz.setAttribute('aria-label', 'As sugestões do assistente');
+  raiz.classList.add('as-cartao-sug');
+  const email = String(ajuda.email || '').toLowerCase(), socio = SOCIOS.includes(email);
+  const nome = EQUIPE.find(n => normal(n) === normal(ajuda.nome)) || null;
+  const abertas = new Set(), rascunhos = new Map(), lidos = new Map(), adiadas = new Map(), avisos = new Map();
+  let primeira = true;
+  const daEquipe = () => socio && estado.ver === 'equipe';
+  const rascunho = s => { if (!rascunhos.has(s.id)) rascunhos.set(s.id, {}); return rascunhos.get(s.id); };
+
+  async function desenhar() {
+    if (!raiz.childNodes.length && !dentro) trocar(raiz, sub('Lendo as sugestões…'));
+    let lista;
+    try { lista = await lerSugestoes(supabase); }
+    catch (e) { if (dentro) return; return trocar(raiz, ...erroDeLeitura('Não consegui ler as sugestões agora.', desenhar)); }
+    const hoje = hojeISO(), todos = daEquipe(), minhas = valem(lista, { nome, hoje }), equipe = valem(lista, { hoje, todos: true });
+    const abertasAgora = todos ? equipe : minhas, feitas = deAgora(lista, { nome, todos });
+    marcarVistas(email, minhas.map(s => s.id));
+    const adiadasAgora = lista.filter(s => adiadas.has(s.id) && s.situacao === 'aberta' && !abertasAgora.some(x => x.id === s.id));
+    if (dentro) { raiz.hidden = !(abertasAgora.length || feitas.length || adiadasAgora.length); if (raiz.hidden) return; }
+    const topo = h('div', { class: 'as-cartao-tit' }, todos ? 'Sugestões da equipe: ' : 'Sugestões pra você: ', h('span', { class: 'as-cartao-cont', text: String(abertasAgora.length) }));
+    const aba = (v, rotulo) => { const atual = (v === 'equipe') === todos, b = botao(rotulo, () => { salvar({ ver: v }); primeira = true; desenhar(); }, 'link');
+      b.setAttribute('aria-pressed', String(atual)); if (atual) b.classList.add('as-vigia-aba-atual'); return b; };
+    const abas = socio && !dentro ? h('div', { class: 'as-cartao-botoes as-vigia-abas' }, aba('minhas', 'As minhas (' + minhas.length + ')'), aba('equipe', 'Da equipe (' + equipe.length + ')')) : null;
+    const blocos = abertasAgora.map((s, i) => bloco(s, hoje, todos, primeira && i === 0));
+    primeira = false;
+    trocar(raiz, topo, abas, blocos.length ? sub('Eu preparo e você decide: nada muda sem o seu clique.') : h('div', { class: 'as-cartao-ok', text: '✓ Nenhuma sugestão esperando' + (todos ? ' a equipe' : ' você') + '.' }),
+      blocos, adiadasAgora.map(linhaAdiada), feitas.map(linhaFeita));
+  }
+
+  // uma sugestão: abre e fecha pelo título; o que ela muda só é lido quando abre
+  function bloco(s, hoje, todos, abrir) {
+    const quando = quandoDe(s, hoje), corpo = h('div', { class: 'as-sug-corpo' });
+    const det = h('details', { class: 'as-vigia-grupo as-sug' }, h('summary', {}, s.titulo, s.urgente || quando ? h('span', { class: 'as-tag' + (s.urgente ? '' : ' as-tag-calma'), text: quando || 'urgente' }) : null,
+      todos ? h('span', { class: 'as-cartao-cont', text: ' · ' + s.para }) : null), corpo);
+    let cheio = false;
+    const encher = () => { if (cheio) return; cheio = true; preencher(s, corpo, hoje); };
+    det.open = abertas.has(s.id) || abrir;
+    if (det.open) { abertas.add(s.id); encher(); }
+    det.addEventListener('toggle', () => { if (det.open) { abertas.add(s.id); encher(); } else abertas.delete(s.id); });
+    return det;
+  }
+  async function preencher(s, corpo, hoje) {
+    const acao = limparAcao(s.acao), r = rascunho(s);
+    const porque = h('div', { class: 'as-cartao-sub as-sug-porque', text: s.porque });
+    const erro = h('div', { class: 'as-cartao-erro', role: 'alert', hidden: true }), campos = h('div', { class: 'as-cartao-campos' });
+    const dizer = t => { erro.textContent = t; erro.hidden = !t; };
+    const href = linkSeguro(s.link), abrirTela = rot => (href ? h('a', { class: 'as-botao as-botao-link', href: new URL(href, RAIZ).href, text: rot }) : null);
+    const ok = botao('', () => fazer(s, acao, r, ok, erro, dizer), 'pri');
+    const depois = depoisDe(s, hoje);
+    const outros = h('div', { class: 'as-cartao-botoes' }, depois ? botao('Depois', ev => adiar(s, depois, ev.currentTarget, dizer), 'link') : null,
+      botao('Não é o caso', () => recusar(s, corpo, hoje), 'link'), acao.tipo !== 'abrir' ? abrirTela('Abrir a tela') : null);
+    // quem cuida: a pessoa da sugestão já escolhida
+    const quem = () => {
+      const sel = h('select', {}, EQUIPE.map(n => h('option', { value: n, text: n })));
+      sel.value = r.responsavel || pessoaDaEquipe(s.para) || '';
+      r.responsavel = sel.value;
+      sel.addEventListener('change', () => { r.responsavel = sel.value; });
+      return h('label', { class: 'as-cartao-campo' }, 'Quem cuida', sel);
+    };
+    const data = (rotulo, chave, valor, min) => {
+      const c = h('input', { type: 'date' });
+      c.value = r[chave] || valor || '';
+      if (min) c.min = min;
+      r[chave] = c.value;
+      c.addEventListener('change', () => { r[chave] = c.value; });
+      return h('label', { class: 'as-cartao-campo' }, rotulo, c);
+    };
+    if (acao.tipo === 'abrir') {
+      ok.textContent = 'Já resolvi';
+      corpo.replaceChildren(...[porque, erro, h('div', { class: 'as-cartao-botoes' }, href ? h('a', { class: 'as-botao as-botao-pri', href: new URL(href, RAIZ).href, text: acao.rotulo }) : null, ok), outros].filter(Boolean));
+      if (href) ok.classList.remove('as-botao-pri');
+      return;
+    }
+    if (acao.tipo === 'criar_tarefa') {
+      ok.textContent = 'Criar a tarefa';
+      campos.append(quem(), data('Prazo', 'prazo', acao.tarefa.prazo, hoje));
+      corpo.replaceChildren(porque, h('div', { class: 'as-sug-tarefa' }, h('b', { text: acao.tarefa.titulo }),
+        acao.tarefa.descricao ? h('details', { class: 'as-vigia-outras' }, h('summary', { text: 'Ver o que vai escrito nela' }), h('div', { class: 'as-cartao-sub as-sug-porque', text: acao.tarefa.descricao })) : null),
+      campos, erro, h('div', { class: 'as-cartao-botoes' }, ok), outros);
+      return;
+    }
+    // ligar obrigações: as empresas como estão agora
+    corpo.replaceChildren(porque, sub('Lendo as empresas…'));
+    let itens = lidos.get(s.id);
+    if (!itens) {
+      try { itens = (await lerItens(supabase, acao)).itens; lidos.set(s.id, itens); }
+      catch (e) { corpo.replaceChildren(porque, ...erroDeLeitura('Não consegui ler as empresas agora.', () => preencher(s, corpo, hoje)), outros); return; }
+    }
+    const livres = itens.filter(i => !i.ligada), ja = itens.filter(i => i.ligada), varias = new Set(itens.map(i => i.obrigacao_id)).size > 1;
+    if (!livres.length) {
+      corpo.replaceChildren(porque, h('div', { class: 'as-cartao-ok', text: '✓ Já está tudo ligado em Obrigações fiscais.' }), erro, h('div', { class: 'as-cartao-botoes' }, botao('Tirar da lista', () => tirar(s, 'Já estava ligada.', dizer), 'pri'), abrirTela('Abrir a tela') || ''));
+      return;
+    }
+    const lista = listaComCaixas(livres.map(i => ({ id: i.chave, titulo: i.nome, sub: [varias ? i.obrigacao : null, i.detalhe].filter(Boolean).join(' · '), marcada: r.chaves ? r.chaves.includes(i.chave) : i.marcada })), { aoMudar: () => atualizar() });
+    const atualizar = () => { r.chaves = lista.marcadas(); const m = livres.filter(i => r.chaves.includes(i.chave)); ok.textContent = rotuloDoLigar(acao, m); ok.disabled = !m.length; };
+    campos.append(quem());
+    if (acao.tarefa) campos.append(data('Prazo das tarefas', 'prazo', acao.tarefa.prazo, hoje));
+    if (acao.vencimento) campos.append(data('A tarefa vence em', 'vence', proximaData(acao.vencimento.dia, acao.vencimento.mes, hoje)));
+    atualizar();
+    corpo.replaceChildren(...[porque, lista.el, ja.length ? sub(ja.map(i => i.nome).join(', ') + (ja.length === 1 ? ' já tem.' : ' já têm.')) : null,
+      campos, erro, h('div', { class: 'as-cartao-botoes' }, ok, alternarTodas(lista, livres.length)), outros].filter(Boolean));
+  }
+
+  const mudou = r => {
+    if (r.vinculos && r.vinculos.length) avisarTelas('mr:obrigacoes-mudaram', { ids: r.vinculos });
+    if (r.tarefas && r.tarefas.length) avisarTelas('mr:tarefas-mudaram', { ids: r.tarefas });
+    avisarTelas('mr:sugestoes-mudaram', {});
+  };
+  async function fazer(s, acao, r, ok, erro, dizer) {
+    const rotulo = ok.textContent, v = /^\d{4}-(\d{2})-(\d{2})$/.exec(String(r.vence || ''));
+    if (acao.vencimento && !v) return dizer('Escolha a data em que a tarefa vence.');
+    if ((acao.tipo === 'criar_tarefa' || acao.tarefa) && !r.prazo) return dizer('Escolha o prazo.');
+    dizer(''); ok.disabled = true; ok.textContent = 'Gravando…';
+    const res = await fazerSugestao(supabase, s, { chaves: r.chaves, responsavel: r.responsavel, prazo: r.prazo, vencimento: v ? { dia: Number(v[2]), mes: Number(v[1]) } : null }, { email });
+    if (res.erro) {
+      ok.disabled = false; ok.textContent = rotulo; lidos.delete(s.id);
+      if (res.jaFoi) { avisarTelas('mr:sugestoes-mudaram', {}); anunciar(res.erro); return desenhar(); }
+      return dizer('Não consegui: ' + pt(res.erro));
+    }
+    if (res.aviso) avisos.set(s.id, res.aviso);
+    mudou(res);
+    try { ajuda.reagir && ajuda.reagir(); } catch (e) { /* sem carinha */ }
+    anunciar(res.texto);
+    desenhar();
+  }
+  async function tirar(s, motivo, dizer) {
+    const r = await recusarSugestao(supabase, s.id, motivo);
+    if (r.erro && !r.jaFoi) return dizer('Não consegui tirar da lista: ' + pt(r.erro));
+    avisarTelas('mr:sugestoes-mudaram', {});
+    anunciar('Tirada da lista.');
+    desenhar();
+  }
+  // "Não é o caso": o motivo, se a pessoa quiser dizer (é por ele que a sugestão seguinte melhora)
+  function recusar(s, corpo, hoje) {
+    const caixa = h('input', { type: 'text', maxlength: '300', placeholder: 'Ex.: o cliente emite por conta' }), erro = h('div', { class: 'as-cartao-erro', role: 'alert', hidden: true });
+    const dizer = t => { erro.textContent = t; erro.hidden = !t; };
+    const sim = botao('Tirar da lista', () => { sim.disabled = true; tirar(s, caixa.value, t => { sim.disabled = false; dizer(t); }); }, 'pri');
+    caixa.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); sim.click(); } });
+    corpo.replaceChildren(h('div', { class: 'as-cartao-campos' }, h('label', { class: 'as-cartao-campo largo' }, 'Por que não é o caso? (opcional)', caixa)), erro,
+      h('div', { class: 'as-cartao-botoes' }, sim, botao('Voltar', () => preencher(s, corpo, hoje), 'link')));
+    caixa.focus({ preventScroll: true });
+  }
+  async function adiar(s, quando, b, dizer) {
+    b.disabled = true;
+    const r = await adiarSugestao(supabase, s.id, quando);
+    if (r.erro && !r.jaFoi) { b.disabled = false; return dizer('Não consegui adiar: ' + pt(r.erro)); }
+    adiadas.set(s.id, quando); abertas.delete(s.id);
+    avisarTelas('mr:sugestoes-mudaram', {});
+    anunciar('Volto a lembrar em ' + dataBR(quando) + '.');
+    desenhar();
+  }
+  const linhaAdiada = s => h('div', { class: 'as-cartao-feito' }, h('span', { text: s.titulo + ': volto a lembrar em ' + dataBR(adiadas.get(s.id)) + '.' }),
+    botao('Mostrar agora', async ev => { ev.currentTarget.disabled = true; const r = await mostrarAgora(supabase, s.id); if (!r.erro) { adiadas.delete(s.id); abertas.add(s.id); avisarTelas('mr:sugestoes-mudaram', {}); } desenhar(); }, 'link'));
+  function linhaFeita(s) {
+    const res = s.resultado && typeof s.resultado === 'object' ? s.resultado : {}, aviso = avisos.get(s.id) || res.aviso;
+    // a tarefa criada abre no editor da Agenda; o resto, na tela da sugestão
+    const nova = res.desfazer && res.desfazer.tipo === 'tarefa' ? idsDe(res.desfazer.ids)[0] : null, href = nova ? 'agenda.html?tarefa=' + nova : linkSeguro(s.link);
+    const erro = h('div', { class: 'as-cartao-erro', role: 'alert', hidden: true });
+    return h('div', { class: 'as-cartao-feito' }, h('span', { class: s.situacao === 'feita' ? 'as-cartao-ok' : '', text: s.situacao === 'feita' ? '✓ ' + s.titulo + ': ' + (res.texto || 'resolvida.') : s.titulo + ': tirada da lista.' }),
+      aviso ? h('span', { class: 'as-cartao-aviso', text: String(aviso) }) : null,
+      s.situacao === 'feita' && href ? h('a', { class: 'as-botao as-botao-link', href: new URL(href, RAIZ).href, text: nova ? 'Abrir a tarefa' : 'Abrir a tela' }) : null,
+      botao('Desfazer', async ev => {
+        const b = ev.currentTarget;
+        if (!podeDesfazer(s.respondida_em)) return desenhar();
+        b.disabled = true; b.textContent = 'Desfazendo…';
+        const r = await desfazerSugestao(supabase, s);
+        lidos.delete(s.id); abertas.add(s.id);
+        mudou(r);
+        if (r.erro) { b.disabled = false; b.textContent = 'Desfazer'; erro.textContent = 'Não consegui desfazer: ' + pt(r.erro); erro.hidden = false; return; }
+        avisos.delete(s.id);
+        anunciar('Desfeito.');
+        desenhar();
+      }, 'link'), erro);
   }
   desenhar();
 }

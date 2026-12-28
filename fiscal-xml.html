@@ -181,7 +181,7 @@ $('cliBusca').addEventListener('input', () => {
   const res = $('cliRes');
   if (t.length < 2 || !clientesList) { res.innerHTML = ''; return; }
   const hits = clientesList.filter(c => ((c.nome_principal || '') + ' ' + (c.nome_fantasia || '') + ' ' + (c.documento || '')).toLowerCase().includes(t)).slice(0, 10);
-  res.innerHTML = hits.map(c => `<button type="button" data-cli="${esc(c.id)}">${esc(c.nome_principal)}<small>${c.documento ? formatDocumento(c.documento) : 'sem documento'}${c.status && c.status !== 'ativo' ? ' · ' + esc(c.status) : ''}</small></button>`).join('')
+  res.innerHTML = hits.map(c => `<button type="button" data-cli="${esc(c.id)}">${esc(c.nome_principal)}<small>${c.documento ? formatDocumento(c.documento) : 'sem documento'}${c.status && c.status !== 'ativo' ? ' · ' + (c.status === 'em_transicao' ? 'em transição' : esc(c.status)) : ''}</small></button>`).join('')
     || '<button type="button" disabled style="color:var(--text-dim);cursor:default;">Nenhum cliente com esse termo.</button>';
 });
 $('cliRes').addEventListener('click', e => {

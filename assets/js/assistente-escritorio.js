@@ -36,6 +36,7 @@ import { nomePorEmail, SOCIOS } from './equipe.js';
 import { janelaDeCima } from './janelas.js';
 import { cartaoDaAcao } from './assistente-acoes.js';
 import { lerAchados, filtrarAchados, eDaTela, novosDesde, lerVisto, semResolvidosAgora, perguntaDeOutro } from './vigia.js';
+import { lerSugestoes, valem, lerVistas, marcarVistas, fraseDasSugestoes } from './sugestoes.js';
 import { montarChatEquipe } from './chat-equipe.js';
 import { montarNoticias } from './noticias.js';
 
@@ -321,6 +322,7 @@ export function iniciarAssistente({ email: e } = {}) {
   if (ctxPendente !== undefined) api.definirContexto(ctxPendente);
   else if (caminho === 'clientes/editar.html') contextoDaEmpresa();
   vigiaDoEndereco();
+  sugestoesDoEndereco();
   lembretesDoEndereco();
   chatDoEndereco();
   setTimeout(recadoDoDia, 1600);
@@ -338,6 +340,16 @@ function vigiaDoEndereco() {
   try { const u = new URL(location.href); u.searchParams.delete('vigia'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); } catch (e) { /* fica no endereço */ }
   const todos = v === 'todos' && socio;
   setTimeout(() => abrirVigia({ ver: todos ? 'todos' : 'meus' }, todos ? 'O que o vigia achou, de todos:' : 'As suas pendências no vigia:'), 300);
+}
+
+// o botão "Ver as sugestões" do aviso no chat (28/12/2026): ?sugestoes=1 abre o cartão do que o assistente preparou pra quem
+// entrou; lido, sai do endereço
+function sugestoesDoEndereco() {
+  let v = null;
+  try { v = new URLSearchParams(location.search).get('sugestoes'); } catch (e) { v = null; }
+  if (v !== '1') return;
+  try { const u = new URL(location.href); u.searchParams.delete('sugestoes'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); } catch (e) { /* fica no endereço */ }
+  setTimeout(abrirSugestoes, 300);
 }
 
 // o botão "Ver os lembretes" do lembrete que chega no chat (04/11/2026): ?lembretes=1 abre o cartão dos lembretes que vão
@@ -415,6 +427,8 @@ async function recadoDoDia() {
       guardado.gravar(base + 'saudacao', '1');
       if (r) { mostrarRecado({ texto: r.texto, exemplos: r.exemplos, botoes: r.botoes, ms: r.botoes ? 20000 : 15000 }); return; }
     }
+    // a sugestão que chegou depois da saudação do dia: uma vez por sugestão, na primeira tela que abrir
+    if (await sugestoesNovas()) return;
     // a semana que fecha (de sexta às 15h a domingo) ou que fechou (segunda): uma vez por semana, no lugar do recado da tela
     if (await semanaFechada()) return;
     // as novidades do sistema que entraram desde a última visita à Ajuda: uma vez por leva, conferidas uma vez por dia
@@ -493,7 +507,7 @@ async function saudacaoDoDia() {
   const oi = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
   if (!nomePessoa) return { texto: oi + '! Eu vejo tudo do sistema, em qualquer tela — é só perguntar.', exemplos: EXEMPLOS_GERAIS.slice(0, 2) };
   const hoje = hojeISO();
-  const [nHoje, nAtras, vig] = await Promise.all([contar(daPessoa(tarefasAbertas().eq('prazo', hoje))), contar(daPessoa(tarefasAbertas().lt('prazo', hoje))), vigiaDaPessoa()]);
+  const [nHoje, nAtras, vig, sug] = await Promise.all([contar(daPessoa(tarefasAbertas().eq('prazo', hoje))), contar(daPessoa(tarefasAbertas().lt('prazo', hoje))), vigiaDaPessoa(), minhasSugestoes()]);
   let t = oi + ', ' + nomePessoa + '! ';
   if (nHoje == null || nAtras == null) t += 'Eu vejo tudo do sistema, em qualquer tela — é só perguntar.';
   else if (!nHoje && !nAtras) t += 'Nenhuma tarefa sua pra hoje nem atrasada.';
@@ -505,7 +519,24 @@ async function saudacaoDoDia() {
   const botoes = [];
   if (nAtras) botoes.push({ rotulo: 'Revisar as atrasadas', acao: () => iniciarRevisao() });
   if (vig) { t += ' ' + vig.texto; botoes.push(vig.botao); }
+  // o que ele preparou pra pessoa vem com o botão na frente: é o que se resolve num clique
+  if (sug.length) { t += ' ' + fraseDasSugestoes(sug.length); botoes.unshift(botaoDasSugestoes(sug.length)); marcarVistas(email, sug.map(s => s.id)); }
   return { texto: t, exemplos: ['O que tenho pra hoje?'], ...(botoes.length ? { botoes } : {}) };
+}
+
+// ---------- as sugestões (o que o assistente preparou pra cada um: assets/js/sugestoes.js, 28/12/2026) ----------
+function abrirSugestoes() {
+  if (!api) return;
+  if (!api.mostrarAcao({ texto: 'O que eu preparei pra você:', acao: { tipo: 'sugestoes' } })) api.abrir();
+}
+const botaoDasSugestoes = n => ({ rotulo: n === 1 ? 'Ver a sugestão' : 'Ver as sugestões', acao: abrirSugestoes });
+const minhasSugestoes = () => (nomePessoa ? lerSugestoes(supabase, { soAbertas: true }).then(l => valem(l, { nome: nomePessoa, hoje: hojeISO() })).catch(() => []) : Promise.resolve([]));
+async function sugestoesNovas() {
+  const lista = await minhasSugestoes(), vistas = lerVistas(email), novas = lista.filter(s => !vistas.has(String(s.id)));
+  if (!novas.length || !api) return false;
+  marcarVistas(email, novas.map(s => s.id));
+  mostrarRecado({ texto: novas.length === 1 ? 'Preparei uma sugestão pra você: ' + String(novas[0].titulo).replace(/[.\s]+$/, '') + '.' : fraseDasSugestoes(novas.length), botoes: [botaoDasSugestoes(novas.length)], ms: 20000 });
+  return true;
 }
 
 // ---------- o vigia (o que ficou pra trás ou desencontrado no sistema: assets/js/vigia.js) ----------
@@ -602,6 +633,12 @@ function ligarVida() {
     const cid = ev && ev.detail && ev.detail.cliente_id;
     if (cid) abrirVigia({ ver: 'todos', cliente_id: String(cid) }, 'O que o vigia achou desta empresa:');
     else abrirVigia({ ver: 'meus' }, 'O que o vigia achou pra você conferir:');
+  });
+  // o Painel central pede o cartão das sugestões (28/12/2026, o "N sugestões pra você"). Marca "atendido"
+  window.addEventListener('mr:ver-sugestoes', ev => {
+    if (!api) return;
+    if (ev && ev.detail) ev.detail.atendido = true;
+    abrirSugestoes();
   });
   // com uma janela aberta, o balão fica discreto (menor e mais claro) pra não cobrir o canto dela, e a "?" do tour sai
   // (07/12/2026: no celular, a janela alta tem o Salvar bem no canto dela; o html.com-janela, no style.css)

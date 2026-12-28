@@ -29,6 +29,9 @@ Confere:
      comemora e o cartão diz por quem; reabrir apaga os dois e conta no histórico; a situação e o setor que mudam ganham a
      linha; salvar a concluída sem mexer na situação não muda quem concluiu; a gravação que falha avisa e deixa a janela
      aberta, com o Salvar ligado;
+  12. concluir a de quem chega (28/12/2026): a empresa que já está ativa e na carteira, uma pergunta só, dizendo que só a
+     transição fecha, sem pedir a data; a que ainda está "em transição" e sem a data de entrada, a pergunta diz as duas
+     coisas, a data é pedida e a mensagem do fim conta; reabrir segue sem pergunta; sem conseguir ler o cadastro, nada muda;
 e nenhum erro de JavaScript.
 Termina com código 1 se alguma checagem falhar. Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -113,7 +116,7 @@ def main():
         p.on('pageerror', lambda e: erros.append(str(e)))
         def ao_dialogo(d):
             dialogos.append(d.message)
-            d.accept() if resposta['aceitar'] else d.dismiss()
+            (d.accept(d.default_value) if d.type == 'prompt' else d.accept()) if resposta['aceitar'] else d.dismiss()
         p.on('dialog', ao_dialogo)
         p.add_init_script(TOUR); p.add_init_script(SEMEAR)
 
@@ -299,6 +302,28 @@ def main():
         p.evaluate("() => { window.__mockErroTabela = null; }")
         p.click('#edSalvar'); p.wait_for_timeout(500)
         ok(t6()['status'] == 'concluida' and p.locator('#ovTarefa.aberto').count() == 0, '11. e o Salvar de novo conclui')
+
+        print('12. Concluir a de quem chega: a pergunta só diz o que muda')
+        te1 = lambda: next(t for t in banco(p, 'transicoes') if t['id'] == 'te1')
+        por = lambda js: p.evaluate('() => { const c2 = window.__mockDb.clientes.find(c => c.id === "c2"), cart = window.__mockDb.carteira_info; ' + js + ' }')
+        dos = lambda: [(c['cliente_id'], c.get('entrada')) for c in banco(p, 'carteira_info') if c['cliente_id'] == 'c2']
+        por("c2.status = 'ativo'; c2.tipo_pessoa = 'PJ'; for (let i = cart.length - 1; i >= 0; i--) if (cart[i].cliente_id === 'c2') cart.splice(i, 1); cart.push({ cliente_id: 'c2', entrada: '2026-08-01', saida: null });")
+        dialogos.clear(); p.click('#btnConcluir'); p.wait_for_timeout(900)
+        ok(dialogos == ['Concluir esta transição?\n\nA empresa já está ativa e na carteira desde 01/08/2026: só a transição fecha.'], f'12. a empresa já ativa e na carteira: uma pergunta só, sem pedir a data ({dialogos})')
+        ok(te1()['status'] == 'concluida' and p.inner_text('#detMsg') == '🏁 Transição concluída.' and dos() == [('c2', '2026-08-01')], f'12. conclui, e a entrada de antes fica ({p.inner_text("#detMsg")!r}, {dos()})')
+        dialogos.clear(); p.click('#btnConcluir'); p.wait_for_timeout(700)
+        ok(te1()['status'] == 'em_andamento' and p.inner_text('#detMsg') == 'Transição reaberta.' and not dialogos, '12. reabrir segue sem pergunta')
+        por("c2.status = 'em_transicao'; for (let i = cart.length - 1; i >= 0; i--) if (cart[i].cliente_id === 'c2') cart.splice(i, 1);")
+        dialogos.clear(); p.click('#btnConcluir'); p.wait_for_timeout(900)
+        hoje = add(p, 0)
+        ok(len(dialogos) == 2 and dialogos[0] == 'Concluir esta transição?\n\nNo cadastro, a empresa passa de "em transição" pra "ativa". Falta a data de entrada na carteira: eu pergunto em seguida.'
+           and dialogos[1].startswith('Qual é a data de entrada na carteira de clientes?'), f'12. a que falta: diz o que muda e pergunta a data ({dialogos})')
+        ok(por('return c2.status;') == 'ativo' and dos() == [('c2', hoje)] and p.inner_text('#detMsg') == f'🏁 Transição concluída, com a entrada na carteira em {br(hoje)}.', f'12. fica ativa e na carteira ({p.inner_text("#detMsg")!r}, {dos()})')
+        p.click('#btnConcluir'); p.wait_for_timeout(600)
+        p.evaluate("() => { window.__mockErroTabela = { carteira_info: 'Failed to fetch' }; }")
+        dialogos.clear(); p.click('#btnConcluir'); p.wait_for_timeout(700)
+        ok(te1()['status'] == 'em_andamento' and not dialogos and p.inner_text('#detMsg').startswith('Não consegui ler o cadastro das empresas agora:') and p.is_enabled('#btnConcluir'), f'12. sem conseguir ler, nada muda ({p.inner_text("#detMsg")!r})')
+        p.evaluate("() => { window.__mockErroTabela = null; }")
         b.close()
     srv.shutdown()
     for e in erros: print('  ✗ erro de JavaScript:', e)

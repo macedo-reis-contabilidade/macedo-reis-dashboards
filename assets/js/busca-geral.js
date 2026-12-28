@@ -175,6 +175,7 @@ export function acharNaEmpresa(catalogo, lista, digitado, { naCarteira = null, s
 export const ACOES = [
   { id: 'nova-tarefa', nome: 'Nova tarefa', det: 'criar uma tarefa sem sair desta tela', palavras: 'criar adicionar incluir lembrete afazer pendencia', href: 'agenda.html' },
   { id: 'atrasadas', nome: 'Revisar as minhas atrasadas', det: 'com o assistente, uma por uma', palavras: 'atrasos vencidas pendentes', href: 'agenda.html' },
+  { id: 'sugestoes', nome: 'As minhas sugestões', det: 'o que o assistente preparou pra você, pronto pra confirmar', palavras: 'sugestao sugerido preparou', href: 'index.html?sugestoes=1' },
   { id: 'vigia', nome: 'Os meus avisos do vigia', det: 'o que o sistema achou pra você conferir', palavras: 'alertas achados pendencias', href: 'index.html?vigia=meus' },
   { id: 'chat', nome: 'Chat da equipe', det: 'as conversas do escritório', palavras: 'mensagens conversas recado beep', href: '' },
   { id: 'tema', nome: '', det: 'as cores do sistema, neste navegador', palavras: 'tema cores claro escuro modo noturno', href: '' },
@@ -603,6 +604,7 @@ async function fazer(id, ctx) {
   if (id === 'senha') { window.location.href = hrefDaAcao({ id }); return; }
   if (id === 'atrasadas') return pedir('mr:revisar-atrasadas', {}, 'agenda.html');
   if (id === 'vigia') return pedir('mr:ver-vigia', {}, 'index.html?vigia=meus');
+  if (id === 'sugestoes') return pedir('mr:ver-sugestoes', {}, 'index.html?sugestoes=1');
   if (id === 'chat') return pedir('mr:abrir-aba', { aba: 'equipe' }, null);
   if (id === 'teclado') { try { (await import('./atalhos-teclado.js')).abrirAtalhos(); } catch (e) { /* sem a lista */ } return; }
   if (id === 'aplicativo') {

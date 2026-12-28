@@ -2,7 +2,7 @@
 // cor por tipo): a contagem, as etapas da saída, o que ainda está ligado no escritório e a lista em seções. Dados
 // inventados. Rodar com: node tests/transicao-tipos.test.mjs
 import { TIPOS, DIAS_DO_AVISO, rotuloDoTipo, classeDoTipo, previsaoDoTipo, prazoDaTransicao, ETAPAS_SAIDA, etapaDaSaida, faseDaSaida,
-  fasesDoTipo, encerramentoDaSaida, secoesDaLista, diasEntre, somarDias, juntar } from '../assets/js/transicao-tipos.js';
+  fasesDoTipo, encerramentoDaSaida, secoesDaLista, diasEntre, somarDias, juntar, concluirAEntrada } from '../assets/js/transicao-tipos.js';
 
 let falhas = 0;
 const chk = (nome, cond, extra) => { if (!cond) falhas++; console.log((cond ? '  ✓ ' : '  ✗ ') + nome + (!cond && extra !== undefined ? ' → ' + JSON.stringify(extra) : '')); };
@@ -186,6 +186,35 @@ chk('saindo: só as saídas em andamento', sec[0].itens.map(x => x.id).join() ==
 chk('chegando: a entrada e o CNPJ novo, a mais urgente primeiro', sec[1].itens.map(x => x.id).join() === 'b,c,a', sec[1].itens.map(x => x.id));
 chk('concluídas: a mais recente primeiro, de qualquer tipo', sec[2].itens.map(x => x.id).join() === 'f,e');
 chk('seção vazia fica de fora', secoesDaLista(LISTA.filter(x => x.tipo !== 'saida'), '2026-11-12').map(x => x.chave).join() === 'chegando,concluidas' && secoesDaLista([], '2026-11-12').length === 0);
+
+console.log('\nConcluir a de quem chega: só o que ainda muda (28/12/2026):');
+const E = (id, o = {}) => ({ id, nome: 'EMPRESA ' + id.toUpperCase(), pj: true, status: 'ativo', entrada: '2026-08-01', saida: null, ...o });
+const cc = (empresas) => concluirAEntrada({ empresas, hoje: '2026-12-28' });
+const corpo = r => r.texto.replace('Concluir esta transição?\n\n', '');
+let r = cc([E('a')]);
+chk('já ativa e na carteira: só a transição fecha, sem pedir a data', corpo(r) === 'A empresa já está ativa e na carteira desde 01/08/2026: só a transição fecha.' && !r.ativar.length && !r.semEntrada.length, r);
+r = cc([E('a'), E('b')]);
+chk('duas, na mesma data', corpo(r) === 'As 2 empresas já estão ativas e na carteira desde 01/08/2026: só a transição fecha.', r);
+r = cc([E('a'), E('b', { entrada: '2026-09-01' })]);
+chk('duas, em datas diferentes: sem a data', corpo(r) === 'As 2 empresas já estão ativas e na carteira: só a transição fecha.', r);
+r = cc([E('a', { status: 'em_transicao' })]);
+chk('a que está em transição: diz que passa a ativa, e não pede a data de quem já tem', corpo(r) === 'No cadastro, a empresa passa de "em transição" pra "ativa".' && r.ativar.join() === 'a' && !r.semEntrada.length, r);
+r = cc([E('a', { status: 'em_transicao', entrada: null })]);
+chk('sem a data de entrada: avisa que vai perguntar', corpo(r) === 'No cadastro, a empresa passa de "em transição" pra "ativa". Falta a data de entrada na carteira: eu pergunto em seguida.' && r.semEntrada.join() === 'a', r);
+r = cc([E('a', { status: 'em_transicao' }), E('b', { status: 'em_transicao' })]);
+chk('as duas passam', corpo(r) === 'No cadastro, as 2 empresas passam de "em transição" pra "ativa".' && r.ativar.join() === 'a,b', r);
+r = cc([E('a', { status: 'em_transicao' }), E('b', { entrada: null })]);
+chk('uma de cada: diz qual', corpo(r) === 'No cadastro, EMPRESA A passa de "em transição" pra "ativa". Falta a data de entrada na carteira de EMPRESA B: eu pergunto em seguida.' && r.ativar.join() === 'a' && r.semEntrada.join() === 'b', r);
+r = cc([E('a', { pj: false, entrada: null })]);
+chk('a pessoa física não tem carteira: não pede a data', corpo(r) === 'A empresa já está ativa no cadastro: só a transição fecha.' && !r.semEntrada.length, r);
+r = cc([E('a', { status: 'inativo' })]);
+chk('a inativa: concluir não muda isso', corpo(r) === 'A empresa está inativa no cadastro, e concluir não muda isso.' && !r.ativar.length, r);
+r = cc([E('a', { saida: '2026-11-30' })]);
+chk('a que já saiu da carteira: diz', corpo(r) === 'A empresa já saiu da carteira, e concluir não muda isso.', r);
+r = cc([E('a', { saida: '2027-01-31' })]);
+chk('a saída marcada pra frente não conta como saída', corpo(r).startsWith('A empresa já está ativa e na carteira'), r);
+chk('sem empresa ligada', corpo(cc([])) === 'Nenhuma empresa está ligada a ela: só a transição fecha.' && corpo(concluirAEntrada(null)) === corpo(cc([])));
+chk('a pergunta começa sempre igual', [cc([]), cc([E('a')])].every(x => x.texto.startsWith('Concluir esta transição?\n\n')));
 
 console.log(falhas ? '\n' + falhas + ' falha(s).' : '\nTudo certo.');
 process.exit(falhas ? 1 : 0);

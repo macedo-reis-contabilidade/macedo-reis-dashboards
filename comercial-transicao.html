@@ -312,7 +312,7 @@
     import { erroEmPortugues } from './assets/js/erro-banco.js';   // o erro do banco em português (20/12/2026)
     import { datasPadrao, mensagemDoPedido, rotuloDoDia, avisoDaData } from './assets/js/transicao-pedido.js';
     // os tipos (12/11/2026): a cor de cada um, a contagem, as etapas da saída e o que ainda está ligado no escritório
-    import { TIPOS, rotuloDoTipo, classeDoTipo, previsaoDoTipo, prazoDaTransicao, ETAPAS_SAIDA, etapaDaSaida, faseDaSaida, encerramentoDaSaida, secoesDaLista } from './assets/js/transicao-tipos.js';
+    import { TIPOS, rotuloDoTipo, classeDoTipo, previsaoDoTipo, prazoDaTransicao, ETAPAS_SAIDA, etapaDaSaida, faseDaSaida, encerramentoDaSaida, secoesDaLista, concluirAEntrada, dataBR } from './assets/js/transicao-tipos.js';
     import { atalhosDaTarefa, htmlDosAtalhos } from './assets/js/atalhos-tarefa.js';   // as telas de que a tarefa fala, a um clique (21/12/2026)
     const escHtml = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));   // texto do banco nunca vira HTML (o nome que veio do formulário público, por exemplo)
 
@@ -693,15 +693,38 @@
       } finally { b.disabled = false; b.textContent = 'Criar as tarefas do kit'; }
     });
 
-    document.getElementById('btnConcluir').addEventListener('click', async () => {
+    // o que concluir a transição de quem chega ainda muda (28/12/2026): o cadastro e a Carteira das empresas dela, lidos na
+    // hora. Sem conseguir ler, null: a transição não fecha às cegas
+    async function lerOQueConcluirMuda() {
+      const ids = (empresasAtual || []).map(e => e.cliente_id).filter(Boolean);
+      if (!ids.length) return { ...concluirAEntrada({ empresas: [], hoje: hojeISO() }), cls: [], cart: [] };
+      const [cad, cart] = await Promise.all([
+        semRejeitar(supabase.from('clientes').select('id, nome_principal, nome_fantasia, tipo_pessoa, status, regime_tributario, cnae_principal').in('id', ids)),
+        semRejeitar(supabase.from('carteira_info').select('cliente_id, entrada, saida').in('cliente_id', ids))]);
+      if (cad.error || cart.error) return { erro: cad.error || cart.error };
+      const naCarteira = Object.fromEntries((cart.data || []).map(x => [x.cliente_id, x]));
+      const empresas = (cad.data || []).map(c => ({ id: c.id, nome: c.nome_principal || c.nome_fantasia, pj: c.tipo_pessoa === 'PJ', status: c.status,
+        entrada: (naCarteira[c.id] || {}).entrada || null, saida: (naCarteira[c.id] || {}).saida || null }));
+      return { ...concluirAEntrada({ empresas, hoje: hojeISO() }), cls: cad.data || [], cart: cart.data || [] };
+    }
+
+    document.getElementById('btnConcluir').addEventListener('click', async ev => {
+      const b = ev.currentTarget; if (b.disabled) return;
+      b.disabled = true;   // um clique por vez: a pergunta agora lê o cadastro antes
+      try { await concluirOuReabrir(); } finally { b.disabled = false; }
+    });
+    async function concluirOuReabrir() {
       const fechar = atual.status !== 'concluida';
       const saida = atual.tipo === 'saida';
+      const m = document.getElementById('detMsg');
+      const muda = fechar && !saida ? await lerOQueConcluirMuda() : null;
+      if (muda && muda.erro) { m.style.color = 'var(--err)'; m.textContent = 'Não consegui ler o cadastro das empresas agora: ' + erroEmPortugues(muda.erro) + '. Nada mudou: tente de novo.'; return; }
       if (fechar) {
         // concluir a saída não mexe no cadastro nem na Carteira: a data de saída se registra lá — pode ser à frente, o fim
         // do aviso: até o dia a empresa segue na carteira e o boleto sai até o mês da saída (30/11/2026) —, e o quadro
         // "Encerrar no escritório" leva a cada tela
         const ligados = (encItens || []).filter(i => i.ligado === true).map(i => i.rotulo.toLowerCase());
-        const msg = !saida ? 'Concluir esta transição? O cliente vira ativo no cadastro e entra na carteira de clientes.'
+        const msg = !saida ? muda.texto
           : 'Concluir esta saída?' + (ligados.length
             ? '\n\nAinda está ligado no escritório: ' + ligados.join(', ') + '. Concluir não desliga nada: isso se faz em cada tela (o quadro "Encerrar no escritório" leva até elas).'
             : '\n\nNada mais ligado no escritório pra estas empresas.');
@@ -711,51 +734,50 @@
         status: fechar ? 'concluida' : 'em_andamento',
         concluida_em: fechar ? new Date().toISOString() : null
       }).eq('id', atual.id);
-      const m = document.getElementById('detMsg');
       if (error) { m.style.color = 'var(--err)'; m.textContent = 'Não consegui gravar: ' + erroEmPortugues(error) + '.'; return; }
-      if (fechar) {
+      // a entrada: só o que ainda falta — a empresa "em transição" passa a ativa e a que está sem a data de entrada na
+      // carteira ganha a data (antes, a data era pedida sempre, também pra quem já estava lá)
+      const naoDeu = []; let entrou = '', semData = 0;
+      if (muda) {
+        if (muda.ativar.length) {
+          const { error: eAtivo } = await semRejeitar(supabase.from('clientes').update({ status: 'ativo' }).in('id', muda.ativar).eq('status', 'em_transicao'));
+          if (eAtivo) naoDeu.push('não consegui passar a empresa pra ativa no cadastro (' + erroEmPortugues(eAtivo) + ')');
+        }
+        // cliente do Simples entra na campanha da Reforma (a lista foi semeada em 01/09; quem chega depois
+        // precisa nascer aqui) — como caso triado, sem sinais, pra validar na ficha
         try {
-          const ids = (empresasAtual || []).map(e => e.cliente_id).filter(Boolean);
-          if (ids.length && !saida) {
-            await supabase.from('clientes').update({ status: 'ativo' }).in('id', ids).eq('status', 'em_transicao');
-            if (atual.tipo !== 'saida') {
-              const { data: cls } = await supabase.from('clientes').select('id, tipo_pessoa, regime_tributario, cnae_principal').in('id', ids);
-              const pjs = (cls || []).filter(c => c.tipo_pessoa === 'PJ').map(c => c.id);
-              // cliente do Simples entra na campanha da Reforma (a lista foi semeada em 01/09; quem chega depois
-              // precisa nascer aqui) — como caso triado, sem sinais, pra validar na ficha
-              try {
-                const simples = (cls || []).filter(c => c.tipo_pessoa === 'PJ' && /simples/i.test(c.regime_tributario || ''));
-                if (simples.length) {
-                  const { data: jaCaso } = await supabase.from('rt_casos').select('cliente_id').in('cliente_id', simples.map(c => c.id));
-                  const tem = new Set((jaCaso || []).map(x => x.cliente_id));
-                  const novos = simples.filter(c => !tem.has(c.id)).map(c => ({ cliente_id: c.id, cnae_base: (c.cnae_principal || '').slice(0, 9) || null, status: 'triado', decisao: 'pendente', obs: 'Entrou na campanha ao concluir a transição — validar o perfil na ficha.' }));
-                  if (novos.length) await supabase.from('rt_casos').insert(novos);
-                }
-              } catch (eRt) { console.warn('Reforma: não consegui incluir na campanha', eRt); }
-              if (pjs.length) {
-                let dEnt = await pedirTexto('Qual é a data de entrada na carteira de clientes?\nAjuste se o contrato começa em outra data.', { valor: hojeISO(), campo: 'date', sim: 'Registrar a entrada', nao: 'Deixar sem a data' });
-                if (dEnt) {
-                  dEnt = dEnt.trim();
-                  if (!/^\d{4}-\d{2}-\d{2}$/.test(dEnt)) { alert('Data inválida — a entrada na carteira não foi registrada; preencha depois na tela da Carteira.'); dEnt = null; }
-                }
-                if (dEnt) {
-                  const { data: jaTem } = await supabase.from('carteira_info').select('cliente_id, entrada').in('cliente_id', pjs);
-                  const mapa = Object.fromEntries((jaTem || []).map(x => [x.cliente_id, x]));
-                  for (const id of pjs) {
-                    if (!mapa[id]) await supabase.from('carteira_info').insert({ cliente_id: id, entrada: dEnt });
-                    else if (!mapa[id].entrada) await supabase.from('carteira_info').update({ entrada: dEnt }).eq('cliente_id', id);
-                  }
-                }
-              }
+          const simples = muda.cls.filter(c => c.tipo_pessoa === 'PJ' && /simples/i.test(c.regime_tributario || ''));
+          if (simples.length) {
+            const { data: jaCaso, error: eCaso } = await supabase.from('rt_casos').select('cliente_id').in('cliente_id', simples.map(c => c.id));
+            const tem = new Set((jaCaso || []).map(x => x.cliente_id));
+            const novos = eCaso ? [] : simples.filter(c => !tem.has(c.id)).map(c => ({ cliente_id: c.id, cnae_base: (c.cnae_principal || '').slice(0, 9) || null, status: 'triado', decisao: 'pendente', obs: 'Entrou na campanha ao concluir a transição — validar o perfil na ficha.' }));
+            if (novos.length) await supabase.from('rt_casos').insert(novos);
+          }
+        } catch (eRt) { console.warn('Reforma: não consegui incluir na campanha', eRt); }
+        if (muda.semEntrada.length) {
+          let dEnt = await pedirTexto('Qual é a data de entrada na carteira de clientes?\nAjuste se o contrato começa em outra data.', { valor: hojeISO(), campo: 'date', sim: 'Registrar a entrada', nao: 'Deixar sem a data' });
+          dEnt = (dEnt || '').trim();
+          if (dEnt && !/^\d{4}-\d{2}-\d{2}$/.test(dEnt)) dEnt = '';
+          if (!dEnt) semData = muda.semEntrada.length;
+          else {
+            const jaTem = new Set(muda.cart.map(x => x.cliente_id));
+            for (const id of muda.semEntrada) {
+              const { error: eEnt } = await semRejeitar(jaTem.has(id) ? supabase.from('carteira_info').update({ entrada: dEnt }).eq('cliente_id', id)
+                : supabase.from('carteira_info').insert({ cliente_id: id, entrada: dEnt }));
+              if (eEnt) { naoDeu.push('não consegui registrar a entrada na carteira (' + erroEmPortugues(eEnt) + '): registre na Carteira de clientes'); break; }
+              entrou = dEnt;
             }
           }
-        } catch (e) { console.warn('Ponte carteira falhou (conclusão mantida):', e); }
+        }
       }
-      m.style.color = 'var(--ok)'; m.textContent = !fechar ? 'Transição reaberta.' : saida ? '🏁 Saída concluída.' : '🏁 Transição concluída — cliente ativo e na carteira!';
+      m.style.color = naoDeu.length || semData ? 'var(--warn)' : 'var(--ok)';
+      m.textContent = !fechar ? 'Transição reaberta.' : saida ? '🏁 Saída concluída.' : '🏁 Transição concluída'
+        + (naoDeu.length ? ', mas ' + naoDeu.join('; ') + '.' : entrou ? ', com a entrada na carteira em ' + dataBR(entrou) + '.'
+          : semData ? '. Falta a data de entrada na carteira: ela se registra na Carteira de clientes.' : '.');
       atual.status = fechar ? 'concluida' : 'em_andamento';
       atual.concluida_em = fechar ? new Date().toISOString() : null;
       renderDetalhe();
-    });
+    }
 
 
     // ---------- pedir documentos ao cliente (21/10/2026): o card (PDF) e a mensagem padrão, com as datas de cada setor ----------

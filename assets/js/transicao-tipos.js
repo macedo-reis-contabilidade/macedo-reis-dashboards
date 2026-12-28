@@ -11,7 +11,8 @@
 //  • o que ainda está ligado no escritório pras empresas que saem (`encerramentoDaSaida`): a carteira e o cadastro, a
 //    cobrança, as obrigações fiscais, as tarefas recorrentes, as tarefas depois do fim do aviso, os alvarás e os
 //    certificados — só leitura, cada um com a tela onde se desliga;
-//  • a lista em seções (`secoesDaLista`): saindo, chegando e concluídas, a mais urgente primeiro.
+//  • a lista em seções (`secoesDaLista`): saindo, chegando e concluídas, a mais urgente primeiro;
+//  • o que concluir a de quem chega muda de verdade (`concluirAEntrada`, 28/12/2026): só o que ainda falta.
 // ============================================================
 
 const DIA = 864e5;
@@ -49,6 +50,34 @@ export const rotuloDoTipo = tipo => (TIPOS[tipo] && TIPOS[tipo].rotulo) || Strin
 export const classeDoTipo = tipo => 'tipo-' + (TIPOS[tipo] ? tipo : 'entrada');
 /** A previsão de quando a transição acaba: o início mais os dias do tipo. */
 export const previsaoDoTipo = (tipo, inicio) => somarDias(inicio, (TIPOS[tipo] || TIPOS.entrada).dias);
+
+/** O que concluir a transição de quem chega muda de verdade (28/12/2026, o Samuel, concluindo uma: a pergunta dizia que o
+ *  cliente "vira ativo no cadastro e entra na carteira", e a empresa em transição já trabalha como ativa e já está na
+ *  carteira). d = { empresas: [{ id, nome, pj, status, entrada, saida }], hoje }, o cadastro e a Carteira lidos na hora.
+ *  → { texto, ativar: [ids], semEntrada: [ids] }: a pergunta, quem passa de "em transição" pra ativa e a empresa que ainda
+ *  não tem a data de entrada na carteira (a carteira é de PJ), a única que faz a tela pedir a data. */
+export function concluirAEntrada(d) {
+  const L = ((d && d.empresas) || []).filter(e => e && e.id), n = L.length, hoje = (d && d.hoje) || '';
+  const nomes = l => juntar(l.map(e => e.nome || 'a empresa'));
+  const saiu = e => !!(e.saida && String(e.saida).slice(0, 10) <= hoje);
+  const ativar = L.filter(e => e.status === 'em_transicao');
+  const semEntrada = L.filter(e => e.pj && !e.entrada);
+  const fora = L.filter(e => e.status !== 'em_transicao' && e.status !== 'ativo');
+  const sairam = L.filter(e => e.pj && e.entrada && saiu(e));
+  const f = [];
+  if (!n) f.push('Nenhuma empresa está ligada a ela: só a transição fecha.');
+  if (ativar.length) f.push(n === 1 ? 'No cadastro, a empresa passa de "em transição" pra "ativa".'
+    : 'No cadastro, ' + (ativar.length === n ? 'as ' + n + ' empresas passam' : nomes(ativar) + (ativar.length === 1 ? ' passa' : ' passam')) + ' de "em transição" pra "ativa".');
+  if (semEntrada.length) f.push('Falta a data de entrada na carteira' + (n === 1 ? '' : ' de ' + nomes(semEntrada)) + ': eu pergunto em seguida.');
+  if (fora.length) f.push((n === 1 ? 'A empresa está inativa' : nomes(fora) + (fora.length === 1 ? ' está inativa' : ' estão inativas')) + ' no cadastro, e concluir não muda isso.');
+  if (sairam.length) f.push((n === 1 ? 'A empresa já saiu' : nomes(sairam) + (sairam.length === 1 ? ' já saiu' : ' já saíram')) + ' da carteira, e concluir não muda isso.');
+  if (n && !f.length) {
+    const datas = [...new Set(L.filter(e => e.pj).map(e => String(e.entrada).slice(0, 10)))], naCarteira = L.every(e => e.pj);
+    f.push((n === 1 ? 'A empresa já está ativa' : 'As ' + n + ' empresas já estão ativas')
+      + (naCarteira ? ' e na carteira' + (datas.length === 1 ? ' desde ' + dataBR(datas[0]) : '') : ' no cadastro') + ': só a transição fecha.');
+  }
+  return { texto: 'Concluir esta transição?\n\n' + f.join(' '), ativar: ativar.map(e => e.id), semEntrada: semEntrada.map(e => e.id) };
+}
 
 /** A contagem da transição pra lista e pro alto da ficha. hoje = AAAA-MM-DD (o dia no fuso local).
  *  → { tipo, saida, inicio, fim, dia, total, faltam, passou, alerta, concluida, cartao, grande, pequeno, linha }:

@@ -416,12 +416,12 @@
       if (devem.size && !document.querySelector('#ctBody .input-inline')) render();   // com um campo aberto na lista, ele se redesenha ao fechar
     }
 
-    // sentinela: PJ ativos no cadastro que não têm registro na carteira
-    // (em_transicao fica de fora — é cliente entrando; PF idem — a carteira mensal é PJ)
+    // sentinela: PJ ativos no cadastro que não têm registro na carteira (a PF não entra: a carteira mensal é PJ). A que está
+    // em transição também: ela já trabalha como ativa e já é da carteira (28/12/2026, o Samuel)
     async function carregarForaCarteira(){
       const { data, error } = await supabase.todosClientes(
         'id, nome_principal, nome_fantasia, documento, cidade, status',
-        q => q.eq('status', 'ativo').eq('tipo_pessoa', 'PJ'));
+        q => q.in('status', ['ativo', 'em_transicao']).eq('tipo_pessoa', 'PJ'));
       if (error) { console.warn('Sentinela "ativos sem carteira" indisponível: ' + error.message); foraCarteira = []; return; }
       const naCarteira = new Set(rows.map(r => r.cliente_id));
       foraCarteira = (data || []).filter(c => !naCarteira.has(c.id))
@@ -597,7 +597,7 @@
         const inativo = r.clientes.status && r.clientes.status !== 'ativo' && r.clientes.status !== 'em_transicao';
         toastDrive('Saída marcada pra ' + dBR(patch.saida) + ': até lá, ' + nomeVis(r.clientes) + ' segue na carteira.'
           + (inativo ? ' O cadastro está inativo: se ele ainda é atendido, reative na ficha do cliente.' : ''));
-      } else if (patch.saida && r.clientes.status === 'ativo' &&
+      } else if (patch.saida && (r.clientes.status === 'ativo' || r.clientes.status === 'em_transicao') &&
           // ponte inversa: saiu da carteira → oferecer a inativação no cadastro
           (await perguntar('Inativar ' + nomeVis(r.clientes) + ' também no cadastro? (deixa de aparecer em tarefas, alvarás e campanhas)', { sim: 'Inativar no cadastro', nao: 'Deixar ativo' }))) {
         const { error: eInat } = await supabase.from('clientes').update({ status: 'inativo' }).eq('id', r.cliente_id);
@@ -974,7 +974,7 @@
             <td class="ct-emp"><a href="clientes/editar.html?id=${c.id}" target="_blank" rel="noopener">${esc(c.nome_principal || '?')}</a>${c.nome_fantasia ? `<small>${esc(c.nome_fantasia)}</small>` : ''}</td>
             <td style="white-space:nowrap;">${esc(c.documento || '—')}</td>
             <td>${esc(c.cidade || '—')}</td>
-            <td><span class="chip">${esc(c.status)}</span></td>
+            <td><span class="chip">${c.status === 'em_transicao' ? 'em transição' : esc(c.status)}</span></td>
             <td style="white-space:nowrap;"><button class="btn-mini" data-fora-inativar="${c.id}">Inativar no cadastro</button>
               <button class="btn-mini" data-fora-add="${c.id}" style="margin-left:6px;">Adicionar à carteira</button></td>
           </tr>`).join('') + '</tbody></table>'

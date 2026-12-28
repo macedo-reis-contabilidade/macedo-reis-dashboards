@@ -230,7 +230,7 @@
     // "meus" do cartão do vigia; as mensagens, o número da aba Equipe do balão (evento "mr:aba-contador").
     const $ = id => document.getElementById(id);
     // pessoa: o nome de quem entrou como está nas tarefas (o da equipe); nome: o da saudação; dia: undefined = lendo, null = não leu
-    const abertura = { email: '', pessoa: null, nome: '', socio: false, dia: undefined, vigia: 0, equipe: 0, seq: null, placar: null, lidoEm: 0, vez: 0 };
+    const abertura = { email: '', pessoa: null, nome: '', socio: false, dia: undefined, vigia: 0, sugestoes: 0, equipe: 0, seq: null, placar: null, lidoEm: 0, vez: 0 };
     const VOLTA_DO_ANEL = 2 * Math.PI * 30;
 
     function saudar() {
@@ -265,6 +265,9 @@
       if (c && c.faltam) chips.push(chip({ id: 'pnHoje', n: c.faltam, um: 'pra hoje', varios: 'pra hoje', cor: 'var(--sol)', href: 'agenda.html' }));
       if (c && c.atrasadas) chips.push(chip({ id: 'pnAtrasadas', n: c.atrasadas, um: 'atrasada', varios: 'atrasadas', cor: 'var(--err)',
         aoClicar: () => pedir('mr:revisar-atrasadas', { pessoa: abertura.pessoa }, 'agenda.html') }));
+      // o que o assistente preparou pra quem entrou (28/12/2026, assets/js/sugestoes.js)
+      if (abertura.sugestoes) chips.push(chip({ id: 'pnSugestoes', n: abertura.sugestoes, um: 'sugestão pra você', varios: 'sugestões pra você', cor: 'var(--sol)',
+        aoClicar: () => pedir('mr:ver-sugestoes', {}, 'index.html?sugestoes=1') }));
       if (abertura.vigia) chips.push(chip({ id: 'pnVigia', n: abertura.vigia, um: 'aviso do vigia', varios: 'avisos do vigia', cor: 'var(--accent)',
         aoClicar: () => pedir('mr:ver-vigia', {}, 'index.html?vigia=meus') }));
       if (abertura.equipe) chips.push(chip({ id: 'pnEquipe', n: abertura.equipe, um: 'mensagem da equipe', varios: 'mensagens da equipe', cor: 'var(--brand-light)',
@@ -312,15 +315,21 @@
         return filtrarAchados(lista, { nome: abertura.pessoa, socio: abertura.socio }).length;
       } catch (e) { return 0; }
     }
+    async function contarSugestoes() {
+      try {
+        const { lerSugestoes, valem } = await import('./assets/js/sugestoes.js');
+        return valem(await lerSugestoes(supabase, { soAbertas: true }), { nome: abertura.pessoa, hoje: HOJE }).length;
+      } catch (e) { return 0; }
+    }
     async function lerAbertura() {
       const vez = ++abertura.vez;
       abertura.lidoEm = Date.now();
       // a sequência (lê os últimos 4 meses) e o placar da semana vêm por conta própria: a abertura não espera por eles
       const seqP = abertura.pessoa ? lerSequencia(supabase, { pessoa: abertura.pessoa, hoje: HOJE }) : Promise.resolve(null);
       const placarP = abertura.pessoa && abertura.email ? lerPlacar(supabase, { email: abertura.email, hoje: HOJE }) : Promise.resolve(null);
-      const [dia, vigia] = abertura.pessoa ? await Promise.all([lerDia(supabase, { pessoa: abertura.pessoa, socio: abertura.socio }), contarVigia()]) : [null, 0];
+      const [dia, vigia, sugestoes] = abertura.pessoa ? await Promise.all([lerDia(supabase, { pessoa: abertura.pessoa, socio: abertura.socio }), contarVigia(), contarSugestoes()]) : [null, 0, 0];
       if (vez !== abertura.vez) return;   // outra leitura saiu depois desta: vale a mais nova
-      abertura.dia = dia; abertura.vigia = vigia;
+      abertura.dia = dia; abertura.vigia = vigia; abertura.sugestoes = sugestoes;
       desenharAbertura();
       const [seq, placar] = await Promise.all([seqP, placarP]);
       if (vez !== abertura.vez) return;
@@ -341,6 +350,7 @@
     const reler = () => { clearTimeout(relerEm); relerEm = setTimeout(lerAbertura, 500); };
     window.addEventListener('mr:tarefas-mudaram', reler);
     window.addEventListener('mr:feito', reler);
+    window.addEventListener('mr:sugestoes-mudaram', reler);
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && abertura.lidoEm && Date.now() - abertura.lidoEm > 60000) { saudar(); lerAbertura(); }
     });

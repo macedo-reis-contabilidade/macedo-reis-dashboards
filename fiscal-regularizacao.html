@@ -842,10 +842,10 @@
     $('btnNovo').onclick = async () => {
       if ($('btnNovo').disabled) return;
       $('btnNovo').disabled = true; avisar('');
-      const { data: cls, error } = await semRejeitar(supabase.todosClientes('id, nome_principal', q => q.eq('status', 'ativo').eq('tipo_pessoa', 'PJ')));
+      const { data: cls, error } = await semRejeitar(supabase.todosClientes('id, nome_principal, status', q => q.in('status', ['ativo', 'em_transicao']).eq('tipo_pessoa', 'PJ')));
       $('btnNovo').disabled = false;
       if (error) { avisar('Não consegui ler o cadastro agora: ' + erroEmPortugues(error) + '. Tente de novo.'); return; }
-      mostrarNovo('<option value="">— selecionar —</option>' + (cls || []).sort((a, b) => a.nome_principal.localeCompare(b.nome_principal)).map(c => '<option value="' + c.id + '">' + escapeHtml(c.nome_principal) + '</option>').join(''), '', campanhaDeSempre());
+      mostrarNovo('<option value="">— selecionar —</option>' + (cls || []).sort((a, b) => a.nome_principal.localeCompare(b.nome_principal)).map(c => '<option value="' + c.id + '">' + escapeHtml(c.nome_principal) + (c.status === 'em_transicao' ? ' (em transição)' : '') + '</option>').join(''), '', campanhaDeSempre());
     };
     $('nvFechar').onclick = () => $('ovNovo').classList.remove('on');
     $('nvCriar').onclick = async () => {

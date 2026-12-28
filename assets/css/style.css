@@ -1360,6 +1360,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.65); backdrop-filter: blur(4px); 
 .as-cartao-aviso { color:var(--warn); font-size:12px; }
 .as-cartao-erro { color:var(--err); font-size:12px; }
 .as-cartao-erro[hidden] { display:none; }
+.as-cartao[hidden] { display:none; }
 .as-cartao-campos { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
 .as-cartao-campo { display:flex; flex-direction:column; gap:3px; font-size:11.5px; color:var(--text-muted); min-width:0; }
 .as-cartao-campo.largo { grid-column:1 / -1; }
@@ -1417,6 +1418,17 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.65); backdrop-filter: blur(4px); 
 .as-vigia-outras[open] .as-cartao-lista { max-height:220px; overflow-y:auto; overscroll-behavior:contain; }
 .as-vigia-resolver input.as-vigia-valor { width:8em; }
 .as-vigia-resolver input.as-vigia-dia { width:4.5em; }
+/* as sugestões do assistente (28/12/2026): uma por bloco, com o fio champanhe (a cor do que é pessoal e novo); no alto do cartão
+   do vigia, o mesmo cartão por dentro (.as-cartao-dentro) */
+.as-cartao-dentro { margin:0; background:var(--fill-1); border-color:var(--line); }
+.as-sug { border-left:3px solid var(--sol); }
+.as-sug-corpo { display:flex; flex-direction:column; gap:9px; padding:10px; }
+.as-sug-corpo .as-cartao-lista { padding:0; }
+.as-sug-porque { white-space:pre-wrap; font-size:12.5px; color:var(--text-2); overflow-wrap:anywhere; }
+.as-sug-tarefa { font-size:13px; overflow-wrap:anywhere; }
+.as-sug-corpo input[type="date"] { color-scheme:dark; }
+:root[data-theme="light"] .as-sug-corpo input[type="date"] { color-scheme:light; }
+.as-tag-calma { color:var(--text-muted); }
 /* os arquivos da empresa (16/10/2026): o nome é o link (abre no Drive, numa aba nova); embaixo, a pasta, a data e o tamanho */
 .as-arquivo { display:block; padding:7px 2px; color:var(--text); text-decoration:none; border-radius:6px; }
 .as-arquivo b { display:block; font-weight:600; color:var(--brand-light); text-decoration:underline; text-underline-offset:2px; overflow-wrap:anywhere; }

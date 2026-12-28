@@ -108,6 +108,7 @@ export const TABELAS = {
   servicos_vendas: 'id numero servico_id cliente_id comprador_nome comprador_documento comprador_email comprador_whatsapp comprador_cidade comprador_uf valor origem termos_versao termos_aceitos_em pagamento pago_em pago_por pix_id devolvido_em devolvido_por devolucao_motivo entregue_em entregue_por entrega_obs nfse_numero nfse_em nfse_por tarefa_id observacao criado_por criado_em atualizado_por atualizado_em',
   socios: 'id cliente_id nome cpf participacao_percentual qualificacao eh_administrador telefone email created_at updated_at rg endereco_residencial estado_civil nacionalidade profissao data_nascimento',
   sugestoes: 'id setor titulo autor melhoria como_atual como_melhorar cenario_ideal status created_at concluida_em concluida_por',
+  sugestoes_assistente: 'id chave para setor titulo porque acao link ate urgente ordem so_socios situacao adiada_ate motivo resultado respondida_em respondida_por criada_por criada_em atualizada_em',
   tarefa_historico: 'id tarefa_id descricao autor created_at',
   tarefas: 'id cliente_id setor titulo descricao responsavel prazo status prioridade origem regra_id competencia concluida_em concluida_por created_at tipo obrigacao_id proposta_id transicao_id fase situacao hora posicao alvara_id reuniao_pauta_id faturavel faturavel_de competencia_fiscal admissao_id rescisao_id',
   tarefas_recorrentes: 'id cliente_id setor titulo descricao periodicidade dia_vencimento mes_vencimento responsavel fundamento origem ativo created_at dia_util data_fim modelo_id observacao dia_util_n',
