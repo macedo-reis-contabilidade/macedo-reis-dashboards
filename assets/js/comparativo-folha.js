@@ -7,7 +7,7 @@
 // (O RAT das guias do Domínio já vem com o FAP e, acima de 3%, o motor o corta em 3: na carteira de 27/11/2026, nenhuma
 // empresa do Presumido ou do Real passa de 3%.)
 // Só a página importa este arquivo, o assistente do escritório não: mudou, não há commit a fixar.
-import { CPP, CPP_PRO_LABORE, CPRB_TRANSICAO, ANOS, TIPOS, ANEXOS } from './comparativo-motor.js';
+import { CPP, CPP_PRO_LABORE, CPRB_TRANSICAO, ANOS, TIPOS, ANEXOS, soDosRegimes } from './comparativo-motor.js';
 
 const num = (v, def) => {
   if (v == null || v === '') return def;
@@ -51,17 +51,19 @@ function temAnexoIV(e) {
 const parcelas = (fixo, c) => pct(fixo) + '% fixo + RAT ' + pct(c.rat) + '%' + (c.fap !== 1 ? ' × FAP ' + pct(c.fap, 4) : '') + ' + terceiros ' + pct(c.terceiros) + '%';
 
 // O texto da linha, em partes: 'texto' ou { b: 'negrito' } (a tela escapa). comSimples: o Simples faz parte do estudo
-// (simplesNoEstudo) — sem ele, nada do Simples no texto
-export function textoDoInss(entrada, { comSimples = false } = {}) {
+// (simplesNoEstudo) — sem ele, nada do Simples no texto · regimes: os do comparativo (com só um dos dois, o Presumido ou
+// o Real, o texto fala só dele)
+export function textoDoInss(entrada, { comSimples = false, regimes = null } = {}) {
   const c = contaDoInss(entrada);
+  const onde = soDosRegimes('No Presumido e no Real', regimes);
   const [a0, ...resto] = c.anos;
   const partes = [];
   if (!c.cprb) {
-    partes.push('No Presumido e no Real, o INSS da empresa é ', { b: parcelas(a0.fixo, c) + ' = ' + pct(a0.folha) + '% da folha' },
+    partes.push(onde + ', o INSS da empresa é ', { b: parcelas(a0.fixo, c) + ' = ' + pct(a0.folha) + '% da folha' },
       ', e ' + pct(a0.proLabore) + '% do pró-labore. Os 20% não têm campo: entram sempre (Lei 8.212, art. 22, I e III).');
   } else {
     const comCprb = c.anos.filter(x => x.cprb > 0), semCprb = c.anos.find(x => !(x.cprb > 0));
-    partes.push('No Presumido e no Real, com a desoneração da folha (a CPRB de ' + pct(c.cprb) + '% da receita, Lei 14.973/2024), o INSS da empresa é ',
+    partes.push(onde + ', com a desoneração da folha (a CPRB de ' + pct(c.cprb) + '% da receita, Lei 14.973/2024), o INSS da empresa é ',
       { b: parcelas(a0.fixo, c) + ' = ' + pct(a0.folha) + '% da folha em ' + a0.ano },
       (resto.length ? ', ' + lista(resto.map(x => pct(x.folha) + '% em ' + x.ano + ' (' + pct(x.fixo) + '% fixo)')) : '') +
       '; no pró-labore, ' + lista(c.anos.map(x => pct(x.proLabore) + '%')) + '. ' +

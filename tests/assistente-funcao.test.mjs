@@ -16,6 +16,7 @@ import { responder, erroDoChat, LIMITE_SAIDA } from '../supabase/functions/refor
 import { criarDrive, filtrarArquivos, palavrasDe, pastaDaUrl } from '../supabase/functions/assistente/drive.js';
 import { resumoDoResultado, textoDoComparativo, estudoDaPergunta, LIMITE_DO_TEXTO } from '../supabase/functions/assistente/comparativo.js';
 import { contaDoEstudo } from '../assets/js/comparativo-estudo.js';
+import { OBJETIVOS } from '../assets/js/comparativo-motor.js';
 import { textoDasJornadas, diasDaSemana, limiteDaSemana, acimaDoLimite } from '../supabase/functions/assistente/jornadas.js';
 
 const raiz = fileURLToPath(new URL('..', import.meta.url));
@@ -995,7 +996,7 @@ console.log('O comparativo tributário (a mesma conta da tela, com o "e se"):');
   chk('o resultado por ano e regime, a decisão e por tributo', /- Simples Nacional \(o regime de hoje\): últimos 12 meses R\$\s?[\d.]+,\d\d \([\d,]+% da receita\)/.test(t) && /A decisão \(2027\): Em 2027, o /.test(t)
     && /POR TRIBUTO \(R\$ no ano: últimos 12 meses · 2027 · 2028\)/.test(t) && /- Lucro Presumido: IRPJ [\d.]+,\d\d · /.test(t) && /lucro antes do IR estimado \(a receita menos as compras, a folha e as despesas\): últimos 12 meses R\$/.test(t));
   // 11/11/2026: qual comparativo (sem escolha na tela, o que o sistema sugere), os impedimentos do Simples e a precisão
-  chk('qual comparativo: sem escolha na tela, o sugerido pelo regime de hoje (no Simples, os três), e como pedir o outro', t.split('\n')[3] === 'Comparativo: Simples × Presumido × Real (ainda não escolhido na tela (ela abre perguntando "Qual comparativo você quer fazer?"): o sistema sugere este — A empresa está no Simples Nacional: ficar ou sair é a pergunta.). O outro é Presumido × Real: outra chamada, com objetivo "presumido_real".', t.split('\n')[3]);
+  chk('qual comparativo: sem escolha na tela, o sugerido pelo regime de hoje (no Simples, os três), e como pedir os outros', t.split('\n')[3] === 'Comparativo: Simples × Presumido × Real (ainda não escolhido na tela (ela abre perguntando "Qual comparativo você quer fazer?"): o sistema sugere este — A empresa está no Simples Nacional: ficar ou sair é a pergunta.). Os outros são outra chamada, com objetivo: Simples × Presumido ("simples_presumido"), Simples × Real ("simples_real") ou Presumido × Real ("presumido_real").', t.split('\n')[3]);
   chk('os impedimentos do Simples pelo cadastro: o que o sistema olhou, o que faltou e o que ele não confere', /IMPEDIMENTOS DO SIMPLES, PELO CADASTRO: nada veda — o sistema olhou o CNAE principal \(sem secundário no cadastro\) e os sócios\.\n- Faltou no cadastro pra conferir: a natureza jurídica\.\n- O sistema não confere: sócio domiciliado no exterior \(LC 123, art\. 17, II\); /.test(t),
     (t.match(/IMPEDIMENTOS DO SIMPLES[^\n]*\n[^\n]*/) || [''])[0]);
   chk('a precisão do estudo: o nível, o que falta com o efeito (o que decide primeiro) e o que já está na conta', /PRECISÃO DO ESTUDO: falta o que pode virar o resultado\nFalta, pra ficar mais preciso \(o que decide primeiro\):\n- [^\n]* \[decide o resultado\]: /.test(t)
@@ -1029,7 +1030,7 @@ console.log('O comparativo tributário (a mesma conta da tela, com o "e se"):');
   chk('o estudo aberto de empresa sem cadastro (o da tela)', /^COMPARATIVO TRIBUTÁRIO — PROSPECT DO DIEGO LTDA \(empresa sem cadastro no sistema\)/.test(sc) && /por Diego/.test(sc) && /Regime de hoje: Lucro Presumido\./.test(sc), sc.slice(0, 300));
   // a empresa do Presumido: só o Presumido contra o Real (o Simples não entra no estudo: sem a linha dele no resultado, o
   // limite, as empresas dos sócios e os impedimentos — 11/11/2026, o Samuel: "pra que aparecer isso?")
-  chk('no Presumido, o sugerido é só o Presumido contra o Real: sem a linha do Simples no resultado nem o bloco das empresas dos sócios', /\nComparativo: Presumido × Real \(ainda não escolhido na tela [^\n]*o sistema sugere este — A empresa está no Lucro Presumido: a escolha de todo ano é entre o Presumido e o Real\.\)\. O outro é Simples × Presumido × Real: outra chamada, com objetivo "todos"\./.test(sc)
+  chk('no Presumido, o sugerido é só o Presumido contra o Real: sem a linha do Simples no resultado nem o bloco das empresas dos sócios', /\nComparativo: Presumido × Real \(ainda não escolhido na tela [^\n]*o sistema sugere este — A empresa está no Lucro Presumido: a escolha de todo ano é entre o Presumido e o Real\.\)\. Os outros são outra chamada, com objetivo: Simples × Presumido \("simples_presumido"\), Simples × Real \("simples_real"\) ou Simples × Presumido × Real \("todos"\)\./.test(sc)
     && !/Fora desta comparação/.test(sc) && !/\n- Simples Nacional/.test(sc) && !/EMPRESAS DOS MESMOS SÓCIOS/.test(sc) && !/POR TRIBUTO[^\n]*\n- Simples Nacional/.test(sc), (sc.match(/Comparativo: [^\n]*/) || [''])[0]);
   // serviço de R$ 900 mil no Presumido: IRPJ 15% × 32% × 900.000 = 43.200, mais o adicional de 10% sobre o que passa de R$ 60 mil
   // por trimestre (72.000 − 60.000 = 12.000 × 4 × 10% = 4.800) = 48.000; CSLL 9% × 32% × 900.000 = 25.920
@@ -1041,9 +1042,26 @@ console.log('O comparativo tributário (a mesma conta da tela, com o "e se"):');
     && !/IMPEDIMENTOS DO SIMPLES/.test(sc) && /\n- Atividade 1: Serviços \[/.test(sc) && !/Serviços do (Anexo|fator)/.test(sc) && /presunção de 32% no IRPJ e 32% na CSLL/.test(sc), (sc.match(/- Atividade 1: [^\n]{0,80}/) || [''])[0]);
   const fsS = criarFerramentas({ banco, hoje: '2026-11-01', contexto: { comparativo_id: EST_SEM } });
   const scT = await fsS.comparativo({ objetivo: 'todos' });
-  chk('o outro comparativo, pedido na pergunta: com o Simples (os impedimentos não conferidos, e o serviço com o anexo)', /\nComparativo: Simples × Presumido × Real \(pedido nesta pergunta; na tela, a escolha ainda não foi feita\)\. O outro é Presumido × Real: outra chamada, com objetivo "presumido_real"\./.test(scT)
+  chk('o outro comparativo, pedido na pergunta: com o Simples (os impedimentos não conferidos, e o serviço com o anexo)', /\nComparativo: Simples × Presumido × Real \(pedido nesta pergunta; na tela, a escolha ainda não foi feita\)\. Os outros são outra chamada, com objetivo: [^\n]*Presumido × Real \("presumido_real"\)\./.test(scT)
     && /\n- Simples Nacional: últimos 12 meses R\$/.test(scT) && !/Fora desta comparação/.test(scT) && /Entrar no Simples/.test(scT) && !/O SIMPLES NÃO ENTRA NESTE ESTUDO/.test(scT)
     && /IMPEDIMENTOS DO SIMPLES: não conferidos \(empresa sem cadastro: o sistema não tem o CNAE, os sócios nem a natureza jurídica\)\./.test(scT) && /\n- Atividade 1: Serviços do /.test(scT), (scT.match(/- Atividade 1: [^\n]{0,80}/) || [''])[0]);
+  // 28/12/2026 (a Thalia, pelo Samuel: "simular do SN para o Lucro Presumido, ao invés de já aparecer direto todos os outros
+  // regimes"): o Simples contra um só. O regime de fora só aparece em três linhas: a dos outros comparativos, a do que ficou
+  // de fora e o recado de não falar dele (e, na empresa que é dele hoje, no regime de hoje)
+  const semAsLinhasDele = x => x.split('\n').filter(l => !/^(Comparativo: |- Fora desta comparação: |Na resposta: |Regime de hoje: )/.test(l)).join('\n');
+  const DO_REAL = /\bReal\b|LALUR|\bDRE\b|lucro da contabilidade/, DO_PRESUMIDO = /Presumido|presunç/;
+  for (const [quem, f] of [['o restaurante do Simples', fs], ['a empresa do Presumido', fsS]]) {
+    const sp = await f.comparativo({ objetivo: 'simples_presumido' }), sr = await f.comparativo({ objetivo: 'simples_real' });
+    chk('Simples × Presumido, ' + quem + ': os dois no resultado e por tributo, e nada do Real', /\nComparativo: Simples × Presumido \(pedido nesta pergunta/.test(sp) && /\n- Simples Nacional[^\n]*: últimos 12 meses /.test(sp) && /\n- Lucro Presumido[^\n]*: últimos 12 meses R\$/.test(sp)
+      && /\n- Fora desta comparação: Lucro Real \(o comparativo é Simples × Presumido; com objetivo "todos", a conta põe os três\)\./.test(sp) && /O comparativo é só Simples × Presumido: não fale do Lucro Real, a não ser que perguntem\./.test(sp)
+      && !DO_REAL.test(semAsLinhasDele(sp)), semAsLinhasDele(sp).split('\n').filter(l => DO_REAL.test(l)).slice(0, 4).join(' | ').slice(0, 500));
+    chk('Simples × Real, ' + quem + ': o lucro decide, e nada do Presumido', /\nComparativo: Simples × Real \(pedido nesta pergunta/.test(sr) && /\n- Lucro Real[^\n]*: últimos 12 meses R\$/.test(sr) && /- Lucro contábil antes do IRPJ e da CSLL \(a DRE\): não informado/.test(sr)
+      && /Entre o Simples e o Real, o que decide é o lucro da empresa \(no Simples, ele não entra na conta\): diga o lucro em que os dois empatam/.test(sr) && !DO_PRESUMIDO.test(semAsLinhasDele(sr)), semAsLinhasDele(sr).split('\n').filter(l => DO_PRESUMIDO.test(l)).slice(0, 4).join(' | ').slice(0, 500));
+  }
+  const spM = await fsS.comparativo({ objetivo: 'simples_presumido', e_se: { margem_lucro_real: 6 } });
+  chk('o "e se" com o lucro no Simples × Presumido: diz que o lucro só faz a conta do Real, e como refazer', /- Atenção: o lucro só entra na conta do Lucro Real, que está fora deste comparativo: pra ver o efeito, refaça com objetivo "simples_real", "presumido_real" ou "todos"\./.test(spM)
+    && !/o lucro só entra na conta do Lucro Real/.test(await fsS.comparativo({ objetivo: 'simples_real', e_se: { margem_lucro_real: 6 } })), spM.slice(0, 600));
+  chk('o aviso do limite no Simples × Presumido: quanto dá no que sobra', /Na resposta: o aviso do limite vem na primeira frase[^\n]*diga desde quando e quanto dá no Lucro Presumido\)/.test(await fs.comparativo({ objetivo: 'simples_presumido' })));
   chk('o comparativo que não existe é ignorado (vale o sugerido)', /\nComparativo: Presumido × Real \(ainda não escolhido na tela/.test(await fsS.comparativo({ objetivo: 'constructor' })) && /\nComparativo: Presumido × Real \(ainda não escolhido na tela/.test(await fsS.comparativo({ objetivo: 7 })));
   const scL = await fsS.comparativo({ e_se: { lucro_contabil_12_meses: 100000 } });
   // a DRE de R$ 100.000 no Presumido de serviço (ISS 3% e PIS/Cofins 3,65% já descontados): em 2027 saem o PIS/Cofins e
@@ -1257,7 +1275,7 @@ console.log('O comparativo tributário (a mesma conta da tela, com o "e se"):');
     && /Na resposta: o Simples está vedado hoje pelo cadastro e a linha dele é simulação: diga isso na primeira frase/.test(tt) && /\n1\. Ela pode entrar no Simples\? — /.test(tt) && /Antes, a empresa precisa tirar os impedimentos do cadastro\./.test(tt)
     && /EMPRESAS DOS MESMOS SÓCIOS/.test(tt), (tt.match(/ATENÇÃO, OS IMPEDIMENTOS[^\n]*/) || [''])[0]);
   const def = DEFINICOES.find(d => d.name === 'comparativo');
-  chk('a definição da ferramenta: o comparativo pedido (os dois nomes) e o "e se" do lucro da contabilidade', JSON.stringify(def.input_schema.properties.objetivo.enum) === '["presumido_real","todos"]' && def.input_schema.properties.e_se.properties.lucro_contabil_12_meses.type === 'number'
+  chk('a definição da ferramenta: o comparativo pedido (os quatro nomes, os mesmos da tela) e o "e se" do lucro da contabilidade', JSON.stringify(def.input_schema.properties.objetivo.enum) === JSON.stringify(Object.keys(OBJETIVOS)) && def.input_schema.properties.e_se.properties.lucro_contabil_12_meses.type === 'number'
     && /o que o cadastro veda no Simples/.test(def.description) && /a precisão do estudo/.test(def.description));
   // as vendas com alíquota zero de PIS/Cofins (a cesta básica): nos números, com a origem; na missão; e no "e se"
   // PIS/Cofins do Presumido de 2026 da indústria de teste: 3,65% × (600.000 − 17% × 600.000 = 498.000) = 18.177

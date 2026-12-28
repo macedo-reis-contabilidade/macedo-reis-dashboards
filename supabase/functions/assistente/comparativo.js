@@ -11,12 +11,14 @@
 // item). No Presumido contra o Real de uma empresa do regime geral, o Simples não entra no texto (simplesNoEstudo: nem os
 // impedimentos, nem o anexo) — só uma linha pra quando perguntarem. Com a versão 5 da ponte do Domínio (11/11/2026), o
 // lucro da contabilidade que ela traz (o resultado mês a mês, até onde o Controle dá a contabilidade como feita): de onde
-// veio o do estudo e o que o Domínio tem hoje. Testado em tests/assistente-funcao.test.mjs.
+// veio o do estudo e o que o Domínio tem hoje. Desde 28/12/2026, também o Simples contra um só dos outros dois
+// (simples_presumido, simples_real): o texto traz só o que é dos dois, e diz pra não falar do que ficou de fora. Testado em
+// tests/assistente-funcao.test.mjs.
 // ============================================================
 
-import { REGIMES, ROTULO_REGIME, TIPOS, OBJETIVOS, fraseDaDecisao, rotuloDoTipo } from '../../../assets/js/comparativo-motor.js';
-import { FONTES, rotuloComp, objetivoValido, porQueDoObjetivo, simplesNoEstudo } from '../../../assets/js/comparativo-dados.js';
-import { CAMPOS, carregarEstudo, estudoGravado, contaDoEstudo, aplicarESe } from '../../../assets/js/comparativo-estudo.js';
+import { REGIMES, ROTULO_REGIME, TIPOS, OBJETIVOS, fraseDaDecisao, rotuloDoTipo, soDosRegimes } from '../../../assets/js/comparativo-motor.js';
+import { FONTES, rotuloComp, objetivoValido, porQueDoObjetivo, simplesNoEstudo, textoDaOrigem } from '../../../assets/js/comparativo-dados.js';
+import { CAMPOS, rotuloDoCampo, carregarEstudo, estudoGravado, contaDoEstudo, aplicarESe } from '../../../assets/js/comparativo-estudo.js';
 import { NIVEL_DA_PRECISAO, PESO_DA_PRECISAO, lucroDoEstudo } from '../../../assets/js/comparativo-roteiro.js';
 import { NAO_CONFERE, oQueConferiu, resumoDasVedacoes } from '../../../assets/js/simples-vedacoes.js';
 import { nomePorEmail } from '../../../assets/js/equipe.js';
@@ -144,39 +146,10 @@ function blocoGrupo(estudo, conta) {
       : s.restantes > 0 ? '; faltam ' + brl(s.faltam) + ' pro limite (' + brl(s.porMesAteOLimite) + ' por mês até dezembro; o ritmo dos últimos 3 meses é ' + brl(s.ritmo) + ' por mês).' : '.'));
   return out;
 }
-// os números do estudo e de onde veio cada um
-function blocoNumeros(estudo, conta = null) {
-  const e = estudo.entrada, o = estudo.origens || {};
-  const comSimples = regimesDe(conta).includes('simples');
-  const v = (k, un) => (un === 'R$' ? brl(e[k]) : pct(e[k]) + (un ? (un.startsWith('%') ? un : ' ' + un) : ''));
-  const linha = (k, rot) => '- ' + (rot || CAMPOS[k].rotulo) + ': ' + v(k, CAMPOS[k].un) + ' [' + origemDe(o, k) + ']';
-  const out = ['OS NÚMEROS DO ESTUDO (R$ dos últimos 12 meses) E DE ONDE VEIO CADA UM'];
-  (e.atividades || []).forEach((a, i) => {
-    const t = TIPOS[a.tipo] || TIPOS.comercio, p = 'atividades.' + i + '.';
-    const partes = ['receita ' + brl(a.receita) + ' [' + origemDe(o, p + 'receita') + ']'];
-    if (tributoDe(a) === 'icms') {
-      partes.push('ICMS das vendas ' + pct(a.aliqIcms) + '% [' + origemDe(o, p + 'aliqIcms') + ']');
-      if (Number(a.pctST) > 0 || o[p + 'pctST']) partes.push('vendas com ICMS-ST ' + pct(a.pctST, 1) + '% [' + origemDe(o, p + 'pctST') + ']');
-      if (Number(a.pctMonofasico) > 0) partes.push('revenda monofásica ' + pct(a.pctMonofasico, 1) + '% [' + origemDe(o, p + 'pctMonofasico') + ']');
-      // a venda com alíquota zero de PIS/Cofins (a cesta básica): sai do PIS/Cofins do Presumido e do Real; no Simples, paga no DAS
-      // (da Cesta Básica Nacional, segue zero; fora dela, 10% da alíquota desde abril de 2026 — LC 224/2025)
-      if (Number(a.pctAliqZero) > 0 || o[p + 'pctAliqZero']) partes.push('vendas com alíquota zero de PIS/Cofins ' + pct(a.pctAliqZero, 1) + '% [' + origemDe(o, p + 'pctAliqZero') + ']'
-        + (Number(a.pctAliqZero) > 0 ? (a.aliqZeroCesta ? ' (da Cesta Básica Nacional, LC 214, Anexos I e XV: seguem com zero)' : ' (fora da Cesta Básica Nacional: pagam 10% da alíquota desde abril de 2026, LC 224/2025 — 0,365% no Presumido e 0,925% no Real)') : ''));
-      if (Number(a.redIcms) > 0 || o[p + 'redIcms']) partes.push('redução da base do ICMS no regime geral ' + pct(a.redIcms) + '% [' + origemDe(o, p + 'redIcms') + ']');
-      if (comSimples && (Number(a.redIcmsSimples) > 0 || o[p + 'redIcmsSimples'])) partes.push('redução do ICMS no DAS ' + pct(a.redIcmsSimples) + '% [' + origemDe(o, p + 'redIcmsSimples') + ']');
-    } else partes.push('ISS ' + pct(a.aliqIss) + '% [' + origemDe(o, p + 'aliqIss') + ']');
-    if (a.tipo === 'industria') partes.push('IPI de 2026 ' + pct(a.aliqIpi) + '% da receita [' + origemDe(o, p + 'aliqIpi') + ']' + (a.ipiMantido ? ', IPI mantido (Zona Franca)' : ''));
-    const anexo = a.anexo || t.anexo;
-    if (comSimples && anexo !== t.anexo) partes.push('Anexo ' + anexo + ' do Simples');
-    if (!comSimples) partes.push('presunção de ' + pct(a.presIrpj != null ? a.presIrpj : t.presIrpj) + '% no IRPJ e ' + pct(a.presCsll != null ? a.presCsll : t.presCsll) + '% na CSLL');
-    if (comSimples && a.presIrpj != null && Number(a.presIrpj) !== t.presIrpj) partes.push('presunção do IRPJ ' + pct(a.presIrpj) + '%');
-    if (comSimples && a.presCsll != null && Number(a.presCsll) !== t.presCsll) partes.push('presunção da CSLL ' + pct(a.presCsll) + '%');
-    if (comSimples && a.tipo === 'servico_r' && a.fatorR === false) partes.push('sem o fator r (fica no Anexo V)');
-    // a origem da atividade: com o Simples na comparação, vai junto a parte que é só dele (o anexo que as notas não dizem)
-    const oTipo = o[p + 'tipo'];
-    out.push('- Atividade ' + (i + 1) + ': ' + rotuloDoTipo(TIPOS[a.tipo] ? a.tipo : 'comercio', comSimples) + ' [' + (comSimples ? origemDe(o, p + 'tipo') + (oTipo && oTipo.simples ? ' · ' + oTipo.simples : '') : origemDe(o, p + 'tipo').replace(/ — confira o anexo$/, ' — confira')) + '] — ' + partes.join('; '));
-  });
-  ['compras', 'aliqCreditoIcms', 'pctComprasSimples', 'despesasCredito', 'outrasDespesas', 'folha', 'proLabore'].forEach(k => out.push(linha(k)));
+// o lucro do Real nos números do estudo: o da contabilidade ou a estimativa, o que a ponte do Domínio tem hoje e a
+// confirmação de quem cuida da contabilidade (só com o Real no comparativo)
+function doLucroDoReal(estudo, linha, veioDe) {
+  const e = estudo.entrada, o = estudo.origens || {}, out = [];
   // o lucro do Real: o da contabilidade (a DRE até onde ela está feita, levada aos 12 meses pela receita), com os ajustes;
   // sem ele, a conta estima. E a confirmação de quem cuida da contabilidade, com o que o Domínio mostra daqueles meses
   const L = lucroDoEstudo({ entrada: e, origens: o, serie: estudo.serie, contabil: estudo.contabil, resultadoPonte: estudo.resultadoPonte });
@@ -187,7 +160,7 @@ function blocoNumeros(estudo, conta = null) {
     out.push(linha('ajustesLalur'));
   } else {
     const s = L.sug;
-    out.push('- ' + CAMPOS.lucroContabil.rotulo + ': não informado — a conta estima o lucro do Real pela receita menos as compras, a folha e as despesas [' + origemDe(o, 'lucroContabil') + ']'
+    out.push('- ' + CAMPOS.lucroContabil.rotulo + ': não informado — a conta estima o lucro do Real pela receita menos as compras, a folha e as despesas [' + veioDe('lucroContabil') + ']'
       + (s && !s.antes && s.faltam.length ? '. A DRE a pedir: de ' + mm(s.de) + ' a ' + mm(s.ate) + ' (' + s.meses + ' dos ' + s.total + ' meses da receita, até onde a contabilidade está feita); os que faltam entram pela margem dos outros' : ''));
   }
   // o resultado da contabilidade que a ponte do Domínio tem hoje (a versão 5): o que a missão do lucro oferece na tela
@@ -220,17 +193,55 @@ function blocoNumeros(estudo, conta = null) {
           : '. ' + ela + ' respondeu' + (p.respondidaEm ? ' em ' + dBR(p.respondidaEm) : '') + ' à pergunta do vigia: "' + (p.resposta || p.texto || 'sem confirmar') + '"' + (p.resposta && p.texto ? ' — escreveu: "' + p.texto + '"' : ''));
     out.push('- A confirmação de ' + L.quem + ' de que o resultado até ' + mm(L.ate) + ' é confiável: ' + estado + '.');
   }
-  if (e.rda || o.rda) out.push('- ICMS do restaurante no Presumido e no Real: ' + (e.rda === 'sim' ? 'optante do RDA (3,5% de todas as vendas de mercadoria, sem crédito)' : e.rda === 'melhor' ? 'o mais barato entre o RDA (3,5% das vendas, sem crédito) e o débito e crédito — os avisos dizem qual a conta usou' : 'débito e crédito, sem o RDA') + ' [' + origemDe(o, 'rda') + ']');
+  return out;
+}
+// os números do estudo e de onde veio cada um
+function blocoNumeros(estudo, conta = null) {
+  const e = estudo.entrada, o = estudo.origens || {};
+  // só o que é dos regimes do comparativo: sem o Real, nada do lucro dele; sem o Presumido, nada da presunção
+  const regs = regimesDe(conta), comSimples = regs.includes('simples'), comPresumido = regs.includes('presumido'), comReal = regs.includes('real');
+  const veioDe = k => textoDaOrigem(origemDe(o, k), conta && conta.objetivo);
+  const v = (k, un) => (un === 'R$' ? brl(e[k]) : pct(e[k]) + (un ? (un.startsWith('%') ? un : ' ' + un) : ''));
+  const linha = (k, rot) => '- ' + (rot || rotuloDoCampo(k, regs)) + ': ' + v(k, CAMPOS[k].un) + ' [' + veioDe(k) + ']';
+  const out = ['OS NÚMEROS DO ESTUDO (R$ dos últimos 12 meses) E DE ONDE VEIO CADA UM'];
+  (e.atividades || []).forEach((a, i) => {
+    const t = TIPOS[a.tipo] || TIPOS.comercio, p = 'atividades.' + i + '.';
+    const partes = ['receita ' + brl(a.receita) + ' [' + veioDe(p + 'receita') + ']'];
+    if (tributoDe(a) === 'icms') {
+      partes.push('ICMS das vendas ' + pct(a.aliqIcms) + '% [' + veioDe(p + 'aliqIcms') + ']');
+      if (Number(a.pctST) > 0 || o[p + 'pctST']) partes.push('vendas com ICMS-ST ' + pct(a.pctST, 1) + '% [' + veioDe(p + 'pctST') + ']');
+      if (Number(a.pctMonofasico) > 0) partes.push('revenda monofásica ' + pct(a.pctMonofasico, 1) + '% [' + veioDe(p + 'pctMonofasico') + ']');
+      // a venda com alíquota zero de PIS/Cofins (a cesta básica): sai do PIS/Cofins do Presumido e do Real; no Simples, paga no DAS
+      // (da Cesta Básica Nacional, segue zero; fora dela, 10% da alíquota desde abril de 2026 — LC 224/2025)
+      if (Number(a.pctAliqZero) > 0 || o[p + 'pctAliqZero']) partes.push('vendas com alíquota zero de PIS/Cofins ' + pct(a.pctAliqZero, 1) + '% [' + veioDe(p + 'pctAliqZero') + ']'
+        + (Number(a.pctAliqZero) > 0 ? (a.aliqZeroCesta ? ' (da Cesta Básica Nacional, LC 214, Anexos I e XV: seguem com zero)' : ' (fora da Cesta Básica Nacional: pagam 10% da alíquota desde abril de 2026, LC 224/2025 — ' + [comPresumido ? '0,365% no Presumido' : null, comReal ? '0,925% no Real' : null].filter(Boolean).join(' e ') + ')') : ''));
+      if (Number(a.redIcms) > 0 || o[p + 'redIcms']) partes.push('redução da base do ICMS no regime geral ' + pct(a.redIcms) + '% [' + veioDe(p + 'redIcms') + ']');
+      if (comSimples && (Number(a.redIcmsSimples) > 0 || o[p + 'redIcmsSimples'])) partes.push('redução do ICMS no DAS ' + pct(a.redIcmsSimples) + '% [' + veioDe(p + 'redIcmsSimples') + ']');
+    } else partes.push('ISS ' + pct(a.aliqIss) + '% [' + veioDe(p + 'aliqIss') + ']');
+    if (a.tipo === 'industria') partes.push('IPI de 2026 ' + pct(a.aliqIpi) + '% da receita [' + veioDe(p + 'aliqIpi') + ']' + (a.ipiMantido ? ', IPI mantido (Zona Franca)' : ''));
+    const anexo = a.anexo || t.anexo;
+    if (comSimples && anexo !== t.anexo) partes.push('Anexo ' + anexo + ' do Simples');
+    if (!comSimples && comPresumido) partes.push('presunção de ' + pct(a.presIrpj != null ? a.presIrpj : t.presIrpj) + '% no IRPJ e ' + pct(a.presCsll != null ? a.presCsll : t.presCsll) + '% na CSLL');
+    if (comSimples && comPresumido && a.presIrpj != null && Number(a.presIrpj) !== t.presIrpj) partes.push('presunção do IRPJ ' + pct(a.presIrpj) + '%');
+    if (comSimples && comPresumido && a.presCsll != null && Number(a.presCsll) !== t.presCsll) partes.push('presunção da CSLL ' + pct(a.presCsll) + '%');
+    if (comSimples && a.tipo === 'servico_r' && a.fatorR === false) partes.push('sem o fator r (fica no Anexo V)');
+    // a origem da atividade: com o Simples na comparação, vai junto a parte que é só dele (o anexo que as notas não dizem)
+    const oTipo = o[p + 'tipo'];
+    out.push('- Atividade ' + (i + 1) + ': ' + rotuloDoTipo(TIPOS[a.tipo] ? a.tipo : 'comercio', comSimples) + ' [' + veioDe(p + 'tipo') + (comSimples && oTipo && oTipo.simples ? ' · ' + oTipo.simples : '') + '] — ' + partes.join('; '));
+  });
+  ['compras', 'aliqCreditoIcms', 'pctComprasSimples', 'despesasCredito', comReal ? 'outrasDespesas' : null, 'folha', 'proLabore'].filter(Boolean).forEach(k => out.push(linha(k)));
+  if (comReal) out.push(...doLucroDoReal(estudo, linha, veioDe));
+  if (e.rda || o.rda) out.push('- ' + soDosRegimes('ICMS do restaurante no Presumido e no Real', regs) + ': ' + (e.rda === 'sim' ? 'optante do RDA (3,5% de todas as vendas de mercadoria, sem crédito)' : e.rda === 'melhor' ? 'o mais barato entre o RDA (3,5% das vendas, sem crédito) e o débito e crédito — os avisos dizem qual a conta usou' : 'débito e crédito, sem o RDA') + ' [' + veioDe('rda') + ']');
   if (comSimples && Number(e.difalSimples) > 0) out.push(linha('difalSimples'));
-  out.push('- RAT ' + pct(e.rat) + '% · FAP ' + pct(e.fap) + ' · terceiros ' + pct(e.terceiros) + '% [' + origemDe(o, 'rat') + ']' + (Number(e.cprb) > 0 ? ' · CPRB ' + pct(e.cprb) + '% (desoneração da folha)' : ''));
-  out.push('- Crescimento: da receita ' + pct(e.crescimentoReceita) + '% ao ano [' + origemDe(o, 'crescimentoReceita') + '] · da folha ' + pct(e.crescimentoFolha) + '% ao ano');
+  out.push('- RAT ' + pct(e.rat) + '% · FAP ' + pct(e.fap) + ' · terceiros ' + pct(e.terceiros) + '% [' + veioDe('rat') + ']' + (Number(e.cprb) > 0 ? ' · CPRB ' + pct(e.cprb) + '% (desoneração da folha)' : ''));
+  out.push('- Crescimento: da receita ' + pct(e.crescimentoReceita) + '% ao ano [' + veioDe('crescimentoReceita') + '] · da folha ' + pct(e.crescimentoFolha) + '% ao ano');
   const m = e.mix || {};
-  if (Number(m.cheia) !== 100) out.push('- Vendas na Reforma (2027): cheia ' + pct(m.cheia, 1) + '% · −60% ' + pct(m.red60, 1) + '% · −40% ' + pct(m.red40, 1) + '% · −30% ' + pct(m.red30, 1) + '% · zero ' + pct(m.zero, 1) + '% [' + origemDe(o, 'mix') + ']');
-  if (e.pctImpostoEmbutido != null) out.push('- Imposto embutido nas compras: ' + pct(e.pctImpostoEmbutido, 1) + '% [' + origemDe(o, 'pctImpostoEmbutido') + ']');
-  if (e.pctComprasComCredito != null) out.push('- Compras com crédito cheio de CBS/IBS (pelo NCM): ' + pct(e.pctComprasComCredito, 1) + '% [' + origemDe(o, 'pctComprasComCredito') + ']');
+  if (Number(m.cheia) !== 100) out.push('- Vendas na Reforma (2027): cheia ' + pct(m.cheia, 1) + '% · −60% ' + pct(m.red60, 1) + '% · −40% ' + pct(m.red40, 1) + '% · −30% ' + pct(m.red30, 1) + '% · zero ' + pct(m.zero, 1) + '% [' + veioDe('mix') + ']');
+  if (e.pctImpostoEmbutido != null) out.push('- Imposto embutido nas compras: ' + pct(e.pctImpostoEmbutido, 1) + '% [' + veioDe('pctImpostoEmbutido') + ']');
+  if (e.pctComprasComCredito != null) out.push('- Compras com crédito cheio de CBS/IBS (pelo NCM): ' + pct(e.pctComprasComCredito, 1) + '% [' + veioDe('pctComprasComCredito') + ']');
   // a opção por fora do Simples (a Reforma): registrada no portal pelo caso da campanha, ou marcada na tela
-  if (comSimples && (e.porFora || o.porFora)) out.push('- CBS e IBS do Simples de 2027 em diante: ' + (e.porFora ? 'POR FORA do DAS, pelo regime regular (a opção vale por semestre; a conta supõe o ano inteiro)' : 'dentro do DAS') + ' [' + origemDe(o, 'porFora') + ']');
-  if (e.semLc224) out.push('- Com liminar contra o aumento do Presumido (LC 224/2025): fora da conta');
+  if (comSimples && (e.porFora || o.porFora)) out.push('- CBS e IBS do Simples de 2027 em diante: ' + (e.porFora ? 'POR FORA do DAS, pelo regime regular (a opção vale por semestre; a conta supõe o ano inteiro)' : 'dentro do DAS') + ' [' + veioDe('porFora') + ']');
+  if (comPresumido && e.semLc224) out.push('- Com liminar contra o aumento do Presumido (LC 224/2025): fora da conta');
   return out;
 }
 // o "Por onde começar" da tela: as fases e as missões (fontes: false tira as linhas do "O que usar nesta fase")
@@ -287,11 +298,11 @@ function linhaDoObjetivo(estudo, conta, pedido) {
   const obj = conta && conta.objetivo;
   if (!objetivoValido(obj)) return [];
   const naTela = objetivoValido(estudo.entrada && estudo.entrada.objetivo);
-  const outro = Object.keys(OBJETIVOS).find(k => k !== obj);
+  const outros = Object.keys(OBJETIVOS).filter(k => k !== obj).map(k => OBJETIVOS[k].rotulo + ' ("' + k + '")');
   const de = pedido && pedido === obj && pedido !== naTela ? 'pedido nesta pergunta' + (naTela ? '; o escolhido na tela é ' + OBJETIVOS[naTela].rotulo : '; na tela, a escolha ainda não foi feita')
     : naTela === obj ? 'o escolhido na tela'
     : 'ainda não escolhido na tela (ela abre perguntando "Qual comparativo você quer fazer?"): o sistema sugere este — ' + porQueDoObjetivo(estudo.entrada && estudo.entrada.regimeAtual, estudo.vedacoes);
-  return ['Comparativo: ' + OBJETIVOS[obj].rotulo + ' (' + de + '). O outro é ' + OBJETIVOS[outro].rotulo + ': outra chamada, com objetivo "' + outro + '".'];
+  return ['Comparativo: ' + OBJETIVOS[obj].rotulo + ' (' + de + '). Os outros são outra chamada, com objetivo: ' + outros.slice(0, -1).join(', ') + ' ou ' + outros[outros.length - 1] + '.'];
 }
 // o que o cadastro veda no Simples (o CNAE principal e os secundários, pessoa jurídica entre os sócios, a natureza jurídica).
 // Só com o Simples no estudo (está no comparativo, ou é o regime da empresa hoje): no Presumido contra o Real de uma
@@ -338,13 +349,24 @@ function cabecalho(estudo) {
   return ['COMPARATIVO TRIBUTÁRIO — ' + nome, de, 'Regime de hoje: ' + (ROTULO_REGIME[estudo.entrada.regimeAtual] || 'não informado no estudo') + '.'];
 }
 // com o aviso do limite, ele é a notícia: a conta põe o Simples, mas o ano de agora tira a empresa dele
-const LIMITE_PRIMEIRO = 'o aviso do limite vem na primeira frase, junto com o resultado (a conta dos 12 meses põe o Simples, mas pelo ano de agora a empresa sai dele: diga desde quando e qual fica mais barato entre o Presumido e o Real); depois, ';
+const doisDoGeral = conta => ['presumido', 'real'].filter(g => regimesDe(conta).includes(g));
+const limitePrimeiro = conta => 'o aviso do limite vem na primeira frase, junto com o resultado (a conta dos 12 meses põe o Simples, mas pelo ano de agora a empresa sai dele: diga desde quando e '
+  + (doisDoGeral(conta).length === 1 ? 'quanto dá no ' + ROTULO_REGIME[doisDoGeral(conta)[0]] : 'qual fica mais barato entre o Presumido e o Real') + '); depois, ';
 // com o Simples vedado pelo cadastro e na comparação, a linha dele é simulação: vem na frente, com o mais barato sem ele
 const VEDADO_PRIMEIRO = 'o Simples está vedado hoje pelo cadastro e a linha dele é simulação: diga isso na primeira frase, com os impedimentos e o mais barato sem ele; depois, ';
-// só o Presumido contra o Real: de 2027 em diante a diferença é o IRPJ e a CSLL — a presunção de um lado, o lucro do outro
-const GERAL = ' Entre o Presumido e o Real, de 2027 em diante a diferença é só o IRPJ e a CSLL (a presunção contra o lucro): diga o lucro em que os dois empatam e de onde veio o lucro da conta — o da contabilidade (trazido do Domínio pela ponte ou digitado da DRE: até que mês ele vai e se quem cuida da contabilidade já confirmou; se o Domínio mostra problema naqueles meses, diga quais) ou a estimativa, que não serve pra decidir quando as compras passam da receita. Diga também quanto o lucro teria de andar pra o resultado virar entre os dois, quando o estudo disser (está em O QUE MUDA O RESULTADO).';
-const fim = conta => 'Na resposta: ' + (conta.limite ? LIMITE_PRIMEIRO : conta.vedado ? VEDADO_PRIMEIRO : '') + 'o resultado em uma ou duas frases (o mais barato no ano da decisão e quanto), o porquê pelos tributos que mais pesam e, se ainda pode virar, o quê (as missões que decidem, as premissas no padrão — diga que são padrão a conferir).'
-  + (conta.regimes && !conta.regimes.includes('simples') ? GERAL : '') + ' Perguntaram o que falta pra o estudo ficar mais preciso: a precisão do estudo, com o efeito de cada item, o que decide primeiro. Use os números daqui, sem refazer conta: outro cenário é outra chamada, com e_se. Mudar o estudo é na tela Comparativo tributário.';
+// só o Presumido contra o Real: de 2027 em diante a diferença é o IRPJ e a CSLL — a presunção de um lado, o lucro do outro.
+// O lucro do Real decide contra o Presumido e contra o Simples
+const DO_LUCRO = 'diga o lucro em que os dois empatam e de onde veio o lucro da conta — o da contabilidade (trazido do Domínio pela ponte ou digitado da DRE: até que mês ele vai e se quem cuida da contabilidade já confirmou; se o Domínio mostra problema naqueles meses, diga quais) ou a estimativa, que não serve pra decidir quando as compras passam da receita. Diga também quanto o lucro teria de andar pra o resultado virar entre os dois, quando o estudo disser (está em O QUE MUDA O RESULTADO).';
+const GERAL = ' Entre o Presumido e o Real, de 2027 em diante a diferença é só o IRPJ e a CSLL (a presunção contra o lucro): ' + DO_LUCRO;
+// o Simples contra um só: a resposta fica nos dois. Contra o Real, quem decide é o lucro
+const doPar = conta => {
+  const fora = REGIMES.filter(g => !regimesDe(conta).includes(g));
+  if (!regimesDe(conta).includes('simples') || !fora.length) return '';
+  return ' O comparativo é só ' + OBJETIVOS[conta.objetivo].rotulo + ': não fale do ' + ROTULO_REGIME[fora[0]] + ', a não ser que perguntem.'
+    + (regimesDe(conta).includes('real') ? ' Entre o Simples e o Real, o que decide é o lucro da empresa (no Simples, ele não entra na conta): ' + DO_LUCRO : '');
+};
+const fim = conta => 'Na resposta: ' + (conta.limite ? limitePrimeiro(conta) : conta.vedado ? VEDADO_PRIMEIRO : '') + 'o resultado em uma ou duas frases (o mais barato no ano da decisão e quanto), o porquê pelos tributos que mais pesam e, se ainda pode virar, o quê (as missões que decidem, as premissas no padrão — diga que são padrão a conferir).'
+  + (conta.regimes && !conta.regimes.includes('simples') ? GERAL : '') + doPar(conta) + ' Perguntaram o que falta pra o estudo ficar mais preciso: a precisão do estudo, com o efeito de cada item, o que decide primeiro. Use os números daqui, sem refazer conta: outro cenário é outra chamada, com e_se. Mudar o estudo é na tela Comparativo tributário.';
 
 // a linha do "O que muda o resultado": a que está em alerta diz por quê (a premissa no padrão que vira, ou o rótulo dela)
 const linhaDoQueMuda = m => '- ' + (m.alerta ? '[' + (m.rotulo || 'premissa no padrão que vira o resultado') + '] ' : '') + m.txt;
@@ -394,6 +416,9 @@ export function textoDoESe({ estudo, conta, eSe, contaESe, pedido = null }) {
   const out = [cabecalho(estudo)[0] + ' — E SE', 'Só nesta conta: nada foi gravado. Pra valer, a pessoa muda o campo na tela Comparativo tributário.', ...linhaDoObjetivo(estudo, contaESe, pedido)];
   out.push('O que mudou:', ...(eSe.mudancas.length ? eSe.mudancas.map(m => '- ' + m.rotulo + ': ' + valorMud(m.antes, m.un) + ' → ' + valorMud(m.depois, m.un)) : ['- nada (nenhum número válido no e_se)']));
   if (eSe.avisos.length) out.push(...eSe.avisos.map(a => '- Atenção: ' + a));
+  // o lucro só faz a conta do Real: no Simples contra o Presumido, a mudança não mexe em nada
+  if (!regimesDe(contaESe).includes('real') && eSe.mudancas.some(m => /lucro do Real|^Lucro contábil|^Outras despesas/.test(m.rotulo)))
+    out.push('- Atenção: o lucro só entra na conta do Lucro Real, que está fora deste comparativo: pra ver o efeito, refaça com objetivo "simples_real", "presumido_real" ou "todos".');
   out.push(estudo.estudoId ? 'Os outros números são os do estudo gravado.' : 'Os outros números são os do sistema (não há estudo gravado).');
   if (!contaESe.comparacao) { out.push('', 'COM A MUDANÇA, A CONTA NÃO RODA: ' + contaESe.erro); return out.join('\n'); }
   const c = contaESe.comparacao;
@@ -409,12 +434,12 @@ export function textoDoESe({ estudo, conta, eSe, contaESe, pedido = null }) {
   const rot = conta.roteiro;
   out.push('O estudo em si (sem a mudança): ' + (rot.pronto ? 'pronto pra apresentar.' : rot.provisorio ? 'provisório — faltam ' + rot.passos.filter(p => p.estado !== 'feito' && p.peso === 'decide').map(p => p.curto || p.titulo).join('; ') + '.' : 'quase lá.'));
   if (contaESe.avisos.length) out.push('', 'AVISOS DA CONTA, COM A MUDANÇA', ...contaESe.avisos.map(a => '- ' + a));
-  out.push('', 'Na resposta: ' + (contaESe.limite ? LIMITE_PRIMEIRO : contaESe.vedado ? VEDADO_PRIMEIRO : '') + 'o que muda com o "e se" (o mais barato antes e depois, e a diferença), sem refazer conta, e que nada foi gravado.');
+  out.push('', 'Na resposta: ' + (contaESe.limite ? limitePrimeiro(contaESe) : contaESe.vedado ? VEDADO_PRIMEIRO : '') + 'o que muda com o "e se" (o mais barato antes e depois, e a diferença), sem refazer conta, e que nada foi gravado.');
   return out.join('\n');
 }
 
 // a ferramenta inteira: o estudo, a conta e o texto (com o "e se", os dois)
-// objetivo: o comparativo pedido na pergunta ('presumido_real' ou 'todos'); sem ele, o escolhido na tela e, sem escolha,
+// objetivo: o comparativo pedido na pergunta (um dos OBJETIVOS); sem ele, o escolhido na tela e, sem escolha,
 // o que o sistema sugere pelo regime de hoje e pelo que o cadastro veda no Simples
 export async function comparativoDaEmpresa({ banco, termo, eSe = null, objetivo = null, contexto = {}, acharEmpresa, hoje }) {
   const r = await estudoDaPergunta({ banco, termo, contexto, acharEmpresa });

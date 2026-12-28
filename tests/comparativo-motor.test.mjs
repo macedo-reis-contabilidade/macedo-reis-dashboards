@@ -372,7 +372,9 @@ verdade('mix que não soma 100: erro', /mix/.test(erro || ''));
 // ----------------------------------------------------------------------------------------------------------------
 {
 console.log('=== S · qual comparativo: só o Presumido contra o Real (11/11/2026) ===');
-verdade('os dois comparativos e os regimes de cada um', Object.keys(OBJETIVOS).join() === 'presumido_real,todos' && regimesDoObjetivo('presumido_real').join() === 'presumido,real'
+// desde 28/12/2026 (a Thalia, pelo Samuel), também o Simples contra um só dos outros dois
+verdade('os comparativos e os regimes de cada um', Object.keys(OBJETIVOS).join() === 'simples_presumido,simples_real,presumido_real,todos' && regimesDoObjetivo('presumido_real').join() === 'presumido,real'
+  && regimesDoObjetivo('simples_presumido').join() === 'simples,presumido' && regimesDoObjetivo('simples_real').join() === 'simples,real'
   && regimesDoObjetivo('todos').join() === REGIMES.join() && regimesDoObjetivo('qualquer').join() === REGIMES.join() && regimesDoObjetivo(null).join() === REGIMES.join());
 // o nome da atividade (11/11/2026): com o Simples na comparação, o serviço leva o anexo; só com o Presumido e o Real, é "Serviços"
 verdade('o nome da atividade com o Simples na comparação: o do tipo, com o anexo', Object.keys(TIPOS).every(k => rotuloDoTipo(k) === TIPOS[k].rotulo && rotuloDoTipo(k, true) === TIPOS[k].rotulo));

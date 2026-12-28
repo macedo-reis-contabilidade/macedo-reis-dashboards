@@ -10,7 +10,7 @@
 // tests/comparativo-dados.test.mjs.
 // ============================================================
 
-import { TIPOS, ROTULO_REGIME, ehObjetivo, rotuloDoTipo, PIS_CUM, COFINS_CUM, LC224_ALIQ_ZERO, LC224_MES_PISCOFINS } from './comparativo-motor.js';
+import { TIPOS, ROTULO_REGIME, ehObjetivo, noComparativo, regimesDoObjetivo, soDosRegimes, rotuloDoTipo, PIS_CUM, COFINS_CUM, LC224_ALIQ_ZERO, LC224_MES_PISCOFINS } from './comparativo-motor.js';
 import { digitosCnae } from './dominio-relatorios.js';
 import { diaUtil, somaDias, fmtData } from './rescisao-datas.js';
 import { janelaDaEntrada, ultimoDiaDaEntrada } from './rt-prazos.js';
@@ -64,7 +64,16 @@ export const doRegimeGeral = regimeAtual => regimeAtual === 'presumido' || regim
 // Simples aparece — nem os impedimentos, nem o PGDAS, nem o anexo (pedido do Samuel, 11/11/2026: "se não estou querendo
 // um comparativo que envolva o simples, não é de uma empresa do simples, pra que aparecer isso? precisamos ser
 // objetivos com a ferramenta"). Sem comparativo escolhido (a pergunta ainda aberta), vale o regime de hoje
-export const simplesNoEstudo = (objetivo, regimeAtual) => (objetivo === 'todos' ? true : !doRegimeGeral(regimeAtual));
+export const simplesNoEstudo = (objetivo, regimeAtual) => (ehObjetivo(objetivo) && noComparativo(objetivo, 'simples')) || !doRegimeGeral(regimeAtual);
+// O que a origem de um campo diz dos regimes, só com os do comparativo: o estudo gravado e os números do sistema guardam a
+// origem sem saber dele. Sem o Simples, saem o anexo a conferir e o que paga no DAS; com um só dos outros dois, o texto fala
+// só dele; sem o Presumido, sai a presunção (28/12/2026). A tela e o assistente leem daqui
+export function textoDaOrigem(t, objetivo) {
+  let x = soDosRegimes(String(t == null ? '' : t), regimesDoObjetivo(objetivo));
+  if (!noComparativo(objetivo, 'simples')) x = x.replace(/ — confira o anexo$/, ' — confira').replace(' No Simples, paga no DAS.', '');
+  if (!noComparativo(objetivo, 'presumido')) x = x.replace(' (no Presumido, presume 8% no IRPJ e 12% na CSLL) ou serviço (32% nos dois)', ' ou serviço');
+  return x;
+}
 // o porquê da sugestão, numa frase (a tela mostra na opção sugerida). Na empresa do regime geral, o motivo é o regime
 // dela: o que o cadastro veda no Simples não entra (fica na opção com o Simples, numa linha)
 export function porQueDoObjetivo(regimeAtual, vedacoes = null) {
@@ -802,7 +811,7 @@ export function entradaDoSistema({ cliente = null, caso = null, fatorR = [], pgd
   }
 
   e.regimeAtual = cliente ? ['simples', 'presumido', 'real'].includes(regimeDoCadastro(cliente.regime_tributario)) ? regimeDoCadastro(cliente.regime_tributario) : null : null;
-  if (cliente && regimeDoCadastro(cliente.regime_tributario) === 'mei') notas.push('A empresa é MEI hoje: o comparativo é pra quando ela passar do limite do MEI (Simples como ME × Presumido × Real).');
+  if (cliente && regimeDoCadastro(cliente.regime_tributario) === 'mei') notas.push('A empresa é MEI hoje: o comparativo é pra quando ela passar do limite do MEI, com o Simples como ME.');
   if ((tipoAnexo === 'servico' || doAnexo.servico === 'III') && (fr.length || fp)) {
     const n = 'Serviço no Anexo III no PGDAS: se a atividade é do fator r (vai pro Anexo V quando a folha não chega a 28% da receita), troque o tipo pra "Serviços do fator r".';
     notas.push(n); notasSimples.push(n);
@@ -1209,7 +1218,7 @@ export function aplicarFolha(entrada, origens, r) {
 export function premissasParaTestar(entrada, origens, regimes = null) {
   const e = entrada || {}, o = origens || {};
   // sem o Simples na comparação, o que só mexe no DAS não vale teste
-  const comSimples = !Array.isArray(regimes) || regimes.includes('simples');
+  const comSimples = !Array.isArray(regimes) || regimes.includes('simples'), comReal = !Array.isArray(regimes) || regimes.includes('real');
   const padrao = k => !o[k] || o[k].fonte === 'padrao';
   const geralHoje = e.regimeAtual === 'presumido' || e.regimeAtual === 'real';
   const out = [];
@@ -1231,13 +1240,14 @@ export function premissasParaTestar(entrada, origens, regimes = null) {
     if (comSimples && t.tributo === 'icms' && num(a.redIcmsSimples) > 0 && padrao('atividades.' + i + '.redIcmsSimples')) out.push({ campo: 'atividades.' + i + '.redIcmsSimples', valores: [0], rotulo: 'a redução do ICMS no DAS' + qual, unidade: '%' });
     // as vendas com alíquota zero de PIS/Cofins mudam o PIS/Cofins de 2026 do Presumido e do Real e o que a DRE descontou
     // (o lucro do Real, pela troca dos tributos): valem teste só no Presumido contra o Real e na empresa que hoje é do
-    // Presumido ou do Real (no Simples, a alíquota zero não sai do DAS). O teste é com toda a venda sem PIS/Cofins
-    if ((!comSimples || geralHoje) && t.tributo === 'icms' && padrao('atividades.' + i + '.pctAliqZero') && !(num(a.pctAliqZero) > 0) && num(a.pctMonofasico) < 100) out.push({ campo: 'atividades.' + i + '.pctAliqZero', valores: [100], rotulo: 'as vendas com alíquota zero de PIS/Cofins' + qual, unidade: '%',
+    // Presumido ou do Real (no Simples, a alíquota zero não sai do DAS), com o Real na conta: sem ele, só mexem em 2026,
+    // e não no ano da decisão. O teste é com toda a venda sem PIS/Cofins
+    if (comReal && (!comSimples || geralHoje) && t.tributo === 'icms' && padrao('atividades.' + i + '.pctAliqZero') && !(num(a.pctAliqZero) > 0) && num(a.pctMonofasico) < 100) out.push({ campo: 'atividades.' + i + '.pctAliqZero', valores: [100], rotulo: 'as vendas com alíquota zero de PIS/Cofins' + qual, unidade: '%',
       confira: 'A conta supõe que toda a venda paga PIS/Cofins — confira se o produto tem alíquota zero (a Lei 10.925/2004: óleos vegetais, arroz, carnes, leite, higiene…) ou é monofásico.' });
     if (t.tributo === 'iss' && padrao('atividades.' + i + '.aliqIss')) out.push({ campo: 'atividades.' + i + '.aliqIss', valores: [2, 5], rotulo: 'o ISS' + qual, unidade: '%' });
   });
   if (padrao('rat') && num(e.folha) > 0) out.push({ campo: 'rat', valores: [1, 3], rotulo: 'o RAT', unidade: '%' });
-  if (temIcms && e.rda === 'melhor' && padrao('rda')) out.push({ campo: 'rda', valores: [null], rotulo: 'o ICMS do restaurante no Presumido e no Real', nomes: { null: 'sem o RDA' }, confira: 'A conta supõe que a empresa pode optar pelo RDA (alimentação em 60% ou mais das vendas, sem dívida ativa) — confira.' });
+  if (temIcms && e.rda === 'melhor' && padrao('rda')) out.push({ campo: 'rda', valores: [null], rotulo: soDosRegimes('o ICMS do restaurante no Presumido e no Real', regimes), nomes: { null: 'sem o RDA' }, confira: 'A conta supõe que a empresa pode optar pelo RDA (alimentação em 60% ou mais das vendas, sem dívida ativa) — confira.' });
   if (num(e.compras) > 0 && padrao('pctComprasSimples')) out.push({ campo: 'pctComprasSimples', valores: [50], rotulo: 'as compras de fornecedor do Simples (crédito menor de CBS/IBS)', unidade: '% das compras' });
   return out;
 }
@@ -1287,13 +1297,14 @@ export function exclusaoObrigatoria(situacao) {
   }
   return null;
 }
-// opcoes: { objetivo ('presumido_real' tira os prazos do Simples de quem está no regime geral), vedado (o Simples vedado
-// pelo cadastro: a entrada nele depende de tirar os impedimentos) }
+// opcoes: { objetivo (só os prazos dos regimes do comparativo: o Presumido × Real tira os do Simples de quem está no
+// regime geral, e o Simples contra um dos outros dois, o do que ficou de fora), vedado (o Simples vedado pelo cadastro: a
+// entrada nele depende de tirar os impedimentos) }
 export function prazosDaEscolha(hoje, regimeAtual, ano = 2027, situacao = null, opcoes = {}) {
   const h = String(hoje || '').slice(0, 10);
   const antes = (d) => h <= d;
   const out = [];
-  const comSimples = opcoes.objetivo !== 'presumido_real';
+  const comSimples = noComparativo(opcoes.objetivo, 'simples'), comP = noComparativo(opcoes.objetivo, 'presumido'), comR = noComparativo(opcoes.objetivo, 'real');
   const impedida = opcoes.vedado ? ' Antes, a empresa precisa tirar os impedimentos do cadastro.' : '';
   if (regimeAtual === 'simples') {
     const obrig = exclusaoObrigatoria(situacao);
@@ -1307,7 +1318,10 @@ export function prazosDaEscolha(hoje, regimeAtual, ano = 2027, situacao = null, 
       ? { titulo: 'Entrar no Simples em ' + ano, texto: 'A opção vai de ' + janelaDaEntrada(ano) + ', no Portal do Simples (LC 123, art. 16, na redação da LC 214).' + impedida }
       : { titulo: 'Entrar no Simples', texto: 'A janela de ' + ano + ' fechou em ' + fmtData(ultimoDiaDaEntrada(ano)) + '. A próxima é de ' + janelaDaEntrada(ano + 1) + ', pra ' + (ano + 1) + '.' + impedida });
   }
-  if (regimeAtual !== 'mei') out.push({ titulo: 'Presumido ou Real em ' + ano, texto: 'A escolha se faz no primeiro pagamento do IRPJ de ' + ano + ': no Presumido e no Real trimestral, a quota do 1º trimestre, que vence no fim de abril (Lei 9.430, art. 26, §1º); no Real anual, a estimativa de janeiro, que vence no fim de fevereiro (Lei 9.430, art. 3º, parágrafo único).'
+  if (regimeAtual !== 'mei') out.push({ titulo: (comP && comR ? 'Presumido ou Real' : ROTULO_REGIME[comP ? 'presumido' : 'real']) + ' em ' + ano, texto: 'A escolha se faz no primeiro pagamento do IRPJ de ' + ano + ': '
+    + (comP && comR ? 'no Presumido e no Real trimestral, a quota do 1º trimestre, que vence no fim de abril (Lei 9.430, art. 26, §1º); no Real anual, a estimativa de janeiro, que vence no fim de fevereiro (Lei 9.430, art. 3º, parágrafo único).'
+      : comP ? 'a quota do 1º trimestre, que vence no fim de abril (Lei 9.430, art. 26, §1º).'
+      : 'no trimestral, a quota do 1º trimestre, que vence no fim de abril; no anual, a estimativa de janeiro, que vence no fim de fevereiro (Lei 9.430, art. 3º).')
     + (comSimples ? '' : ' A escolha vale pro ano inteiro: não dá pra trocar no meio de ' + ano + ' (Lei 9.718, art. 13, §1º; Lei 9.430, art. 3º).') });
   return out;
 }

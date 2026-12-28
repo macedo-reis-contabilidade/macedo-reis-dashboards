@@ -19,7 +19,7 @@
 // por tests/comparativo-estudo.test.mjs.
 // ============================================================
 
-import { comparar, testarPremissas, REGIMES, ROTULO_REGIME, TIPOS, OBJETIVOS, regimesDoObjetivo } from './comparativo-motor.js';
+import { comparar, testarPremissas, REGIMES, ROTULO_REGIME, TIPOS, OBJETIVOS, regimesDoObjetivo, noComparativo, soDosRegimes } from './comparativo-motor.js';
 import { entradaDoSistema, empresasDosSocios, receitaDaEmpresa, situacaoDoGrupo, premissasParaTestar, prazosDaEscolha, foraDaSoma, avisoDaSoma, mesclarSerie, CAMPOS_PONTE,
   objetivoSugerido, objetivoValido, porQueDoObjetivo, rotuloComp, periodoDaDre, CAMPOS_RESULTADO, listaDoResultado, lucroDaPonte, lucroBasta, aplicarLucroDaPonte, origemDoEmbutido } from './comparativo-dados.js';
 import { roteiroDoEstudo, ultimoMesFechado, precisaoDoEstudo } from './comparativo-roteiro.js';
@@ -39,7 +39,7 @@ export const PADRAO_ATIV = a => ({ aliqIcms: 17, aliqIss: 3, pctST: 0, pctMonofa
 export function comPadroes(e) {
   const out = { ...PADROES, ...e, mix: { ...PADROES.mix, ...(e && e.mix) } };
   out.atividades = ((e && e.atividades) || [{ tipo: 'comercio', receita: 0 }]).map(PADRAO_ATIV);
-  // o comparativo escolhido: só um dos dois nomes (o que veio do banco com outro valor volta à pergunta)
+  // o comparativo escolhido: só um dos nomes de OBJETIVOS (o que veio do banco com outro valor volta à pergunta)
   if (out.objetivo != null && !objetivoValido(out.objetivo)) delete out.objetivo;
   return out;
 }
@@ -81,6 +81,8 @@ export const CAMPOS = {
   'ativ.redIcms': { rotulo: 'Redução da base do ICMS no regime geral', un: '%' }, 'ativ.redIcmsSimples': { rotulo: 'Redução do ICMS no DAS', un: '%' },
   'grupo.receita': { rotulo: 'Receita dos 12 meses', un: 'R$' }
 };
+// o nome do campo, só com os regimes do comparativo: "IPI a recolher em 2026 (Presumido)"
+export const rotuloDoCampo = (k, regimes = null) => soDosRegimes(CAMPOS[k].rotulo, regimes);
 
 // a tabela dos estudos ainda não existe no banco (a tela segue sem gravar)
 export const erroSemTabela = e => !!e && (e.code === 'PGRST205' || e.code === '42P01' || /comparativos/.test(e.message || '') && /(exist|find|schema)/i.test(e.message || ''));
@@ -99,7 +101,7 @@ export function entradaDoMotor(entrada, aliq2027 = null, objetivo = null) {
 export function objetivoDoEstudo(entrada, vedacoes = null, objetivo = null) {
   return objetivoValido(objetivo) || objetivoValido(entrada && entrada.objetivo) || objetivoSugerido(entrada && entrada.regimeAtual, vedacoes);
 }
-// as duas opções, como a tela pergunta: [{ id, rotulo, texto, sugerido, porque, nota }] — porque: o motivo da sugerida ·
+// as opções, como a tela pergunta: [{ id, rotulo, texto, sugerido, porque, nota }] — porque: o motivo da sugerida ·
 // nota: só na opção com o Simples, o que o cadastro diz dos impedimentos dele, numa linha (linhaDasVedacoes): é ali que
 // isso ajuda a escolher; fora dela, o Simples não entra na conversa
 export function opcoesDeObjetivo(regimeAtual, vedacoes = null) {
@@ -456,25 +458,30 @@ export function situacaoComGrupo(serie, grupo, grupoSeries) {
 }
 // o que muda o resultado: o lucro em que o Real empata e as premissas no padrão — [{ txt, alerta }] (alerta: a premissa
 // que vira o resultado)
-// Quanto o lucro do Real teria de andar pra decisão virar entre o Presumido e o Real, no ano da decisão. Do lado em que o
-// Real ganha (o lucro abaixo do empate), é o que teria de deixar de ser custo: estoque que ficou no fim do período,
+// Quanto o lucro do Real teria de andar pra decisão virar entre o Presumido e o Real (no Simples × Real, entre o Simples e
+// o Real), no ano da decisão. Do lado em que o Real ganha (o lucro abaixo do empate), é o que teria de deixar de ser custo: estoque que ficou no fim do período,
 // investimento (vai pro ativo) ou lançamento de outro ano — comparado com as compras dos 12 meses, que são o teto do que
 // pode ter ficado em estoque. Até ESTOQUE_PLAUSIVEL das compras (um trimestre delas), a linha sai em alerta: é estoque
 // que uma empresa forma num ano. Do lado em que o Presumido ganha, é o custo ou a despesa que faltaria lançar.
-// Só quando a decisão é entre os dois (o mais barato e o segundo são o Presumido e o Real).
-// Volta { txt, alerta, rotulo } ou null (sem o empate, ou com o Simples entre os dois primeiros)
+// Só quando a decisão é entre os dois (o mais barato e o segundo). Com os três regimes, é o Presumido contra o Real.
+// Volta { txt, alerta, rotulo } ou null (sem o empate, ou com o Simples entre os dois primeiros dos três)
 export const ESTOQUE_PLAUSIVEL = 0.25;
+// o Presumido está na conta? (os regimes da comparação; sem a lista, os três)
+const comPresumido = c => !(c && c.entrada && Array.isArray(c.entrada.regimes)) || c.entrada.regimes.includes('presumido');
 export function viradaDoLucro(c) {
-  const d = c && c.decisao, ep = d && d.real && d.real.empate ? d.real.empate.presumido : null;
+  const d = c && c.decisao;
+  // contra quem o Real joga: o Presumido ou, no Simples × Real, o Simples
+  const outro = comPresumido(c) ? 'presumido' : 'simples', nome = outro === 'presumido' ? 'Presumido' : 'Simples';
+  const ep = d && d.real && d.real.empate ? d.real.empate[outro] : null;
   const rDec = d && c.anos ? c.anos.find(r => r.ano === d.ano) : null;
-  if (!ep || ep.nunca || !rDec || !rDec.presumido.disponivel || !rDec.real.disponivel) return null;
-  const entreOsDois = g => g === 'presumido' || g === 'real';
+  if (!ep || ep.nunca || !rDec || !rDec[outro].disponivel || !rDec.real.disponivel) return null;
+  const entreOsDois = g => g === outro || g === 'real';
   if (!entreOsDois(d.melhor) || !entreOsDois(d.segundo)) return null;
   const dist = ep.lucro - d.real.lucro, compras = Number(c.entrada && c.entrada.compras) || 0, receita = Number(rDec.receita) || 0;
   if (Math.abs(dist) < 0.005) return null;
   if (dist > 0) {
     // o Real ganha: quanto teria de sair do custo
-    const base = 'Pra o Presumido ficar mais barato que o Real em ' + d.ano + ', o lucro do Real teria de subir ' + brl(dist) + ': é o quanto '
+    const base = 'Pra o ' + nome + ' ficar mais barato que o Real em ' + d.ano + ', o lucro do Real teria de subir ' + brl(dist) + ': é o quanto '
       + (d.real.informado ? 'do custo e da despesa que a contabilidade lançou teria de ser estoque que ficou no fim do período, investimento (que vai pro ativo) ou lançamento de outro ano.'
         : 'das compras e das despesas com nota, que a estimativa conta inteiras como custo, teria de ser estoque que ficou no fim do período ou investimento (que vai pro ativo).');
     if (!(compras > 0)) return { txt: base, alerta: false };
@@ -484,8 +491,8 @@ export function viradaDoLucro(c) {
       + (perto ? ': se o estoque cresceu isso no período e as compras foram direto pro custo, o resultado vira — confirme como o custo das vendas é lançado.' : '.'),
       alerta: perto, rotulo: perto ? 'pode virar pelo estoque' : null };
   }
-  // o Presumido ganha: quanto de custo ou despesa faltaria lançar
-  return { txt: 'Pra o Real ficar mais barato que o Presumido em ' + d.ano + ', o lucro teria de cair ' + brl(-dist) + (receita > 0 ? ' (' + pct(-dist / receita * 100) + '% da receita)' : '')
+  // o outro ganha: quanto de custo ou despesa faltaria lançar
+  return { txt: 'Pra o Real ficar mais barato que o ' + nome + ' em ' + d.ano + ', o lucro teria de cair ' + brl(-dist) + (receita > 0 ? ' (' + pct(-dist / receita * 100) + '% da receita)' : '')
     + ': custo ou despesa do período que ainda falte ' + (d.real.informado ? 'lançar na contabilidade' : 'na conta') + ' (o custo das vendas, a depreciação, a folha, os juros).', alerta: false };
 }
 export function oQueMuda(c, testes) {
@@ -499,12 +506,15 @@ export function oQueMuda(c, testes) {
     const rDec = c.anos.find(r => r.ano === d.ano) || c.anos[0];
     const deOnde = d.real.informado ? ', pela contabilidade' : '';
     const lucroTxt = d.real.lucro < 0 ? 'a conta deu prejuízo de ' + brl(-d.real.lucro) + deOnde : 'a conta usou lucro de ' + brl(d.real.lucro) + (d.real.margem != null ? ' (' + pct(d.real.margem * 100) + '% da receita)' : '') + deOnde;
-    if (ep) muda.push({ txt: ep.nunca ? 'Nem com lucro zero o Real fica abaixo do Presumido em ' + d.ano + '.' : 'O Real empata com o Presumido em ' + d.ano + ' com lucro de ' + brl(ep.lucro) + ' antes do IR (' + pct(ep.margem * 100) + '% da receita) — abaixo disso, o Real é mais barato; ' + lucroTxt + '.', alerta: false });
+    const empateP = !ep ? null : { txt: ep.nunca ? 'Nem com lucro zero o Real fica abaixo do Presumido em ' + d.ano + '.' : 'O Real empata com o Presumido em ' + d.ano + ' com lucro de ' + brl(ep.lucro) + ' antes do IR (' + pct(ep.margem * 100) + '% da receita) — abaixo disso, o Real é mais barato; ' + lucroTxt + '.', alerta: false };
     // quanto o lucro teria de andar pra decisão virar entre os dois (12/11/2026, a primeira empresa do Comparativo: o Real
     // ganhava por um prejuízo grande, e a pergunta era quanto dele teria de ser estoque pra isso mudar)
     const vira = viradaDoLucro(c);
-    if (vira) muda.push(vira);
-    if (es && rDec && rDec.simples && rDec.simples.disponivel) muda.push({ txt: es.nunca ? 'Nem com lucro zero o Real fica abaixo do Simples em ' + d.ano + '.' : 'O Real empata com o Simples em ' + d.ano + ' com lucro de ' + brl(es.lucro) + ' (' + pct(es.margem * 100) + '% da receita).', alerta: false });
+    // no Simples × Real, o empate com o Simples é o que decide: vem primeiro, com o lucro que a conta usou
+    const soSimples = !comPresumido(c);
+    const empateS = !es || !rDec || !rDec.simples || !rDec.simples.disponivel ? null : { txt: es.nunca ? 'Nem com lucro zero o Real fica abaixo do Simples em ' + d.ano + '.' : 'O Real empata com o Simples em ' + d.ano + ' com lucro de ' + brl(es.lucro)
+      + (soSimples ? ' antes do IR (' + pct(es.margem * 100) + '% da receita) — abaixo disso, o Real é mais barato; ' + lucroTxt + '.' : ' (' + pct(es.margem * 100) + '% da receita).'), alerta: false };
+    muda.push(...(soSimples ? [empateS, vira] : [empateP, vira, empateS]).filter(Boolean));
   }
   const mudam = (testes || []).filter(t => t.muda), naoMudam = (testes || []).filter(t => !t.muda);
   // "7%", "50% das compras" — ou o nome do valor, quando ele não é número (o RDA: "sem o RDA")
@@ -526,7 +536,7 @@ export function avisosDoEstudo({ notas = [], entrada = {}, comparacao = null } =
   if (!c) return [];
   const temFolha = (Number(entrada.folha) || 0) + (Number(entrada.proLabore) || 0) > 0;
   const rDec = c.anos.find(r => r.ano === c.anoDecisao) || c.anos[0];
-  return [...new Set([...(notas || []).filter(n => !(temFolha && /^A folha e o pró-labore não estão no sistema/.test(n))), ...c.avisos, ...REGIMES.flatMap(g => rDec[g].avisos || [])])];
+  return [...new Set([...(notas || []).filter(n => !(temFolha && /^A folha e o pró-labore não estão no sistema/.test(n))).map(n => soDosRegimes(n, c.entrada && c.entrada.regimes)), ...c.avisos, ...REGIMES.flatMap(g => rDec[g].avisos || [])])];
 }
 // a conta repete os últimos 12 meses; o ano de agora, pelos números do sistema, pode já ter passado (ou passar, no ritmo
 // dos últimos 3 meses) do limite de R$ 4,8 milhões — aí o Simples fica fora no ano da decisão inteiro (com as empresas dos
@@ -536,12 +546,13 @@ export function avisosDoEstudo({ notas = [], entrada = {}, comparacao = null } =
 export function alertaDoLimite(c, situacao, grupo) {
   const s = situacao, rDec = c && c.anos ? c.anos.find(r => r.ano === c.anoDecisao) : null;
   if (!s || !s.passaEm || !rDec || !rDec.simples.disponivel || s.ano !== c.anoDecisao - 1) return null;
-  const alt = ['presumido', 'real'].filter(g => rDec[g].disponivel).sort((a, b) => rDec[a].total - rDec[b].total)[0];
+  // os que sobram pra ela, do mais barato pro mais caro: no Simples contra um só, é ele
+  const [alt, outra] = ['presumido', 'real'].filter(g => rDec[g].disponivel).sort((a, b) => rDec[a].total - rDec[b].total);
   if (!alt) return null;
   const quem = (grupo || []).some(g => g && Number(g.receita) > 0) ? 'a soma com as empresas dos sócios' : 'a receita';
   return 'A conta repete os últimos 12 meses, mas pelos números do sistema de ' + s.ano + ' ' + quem
     + (s.jaPassou ? ' passou do limite de R$ 4,8 milhões em ' + s.passaEm : ', no ritmo dos últimos 3 meses, passa do limite de R$ 4,8 milhões em ' + s.passaEm)
-    + ': a saída do Simples vale a partir de ' + s.saiEm + ' e cobre ' + c.anoDecisao + '. Se isso se confirmar, em ' + c.anoDecisao + ' a escolha é entre o Presumido e o Real — o mais barato deles é o '
+    + ': a saída do Simples vale a partir de ' + s.saiEm + ' e cobre ' + c.anoDecisao + '. Se isso se confirmar, em ' + c.anoDecisao + (outra ? ' a escolha é entre o Presumido e o Real — o mais barato deles é o ' : ' ela não fica no Simples: sobra o ')
     + ROTULO_REGIME[alt] + ', ' + brl(rDec[alt].total) + '.';
 }
 
@@ -550,9 +561,9 @@ export function alertaDoLimite(c, situacao, grupo) {
 export function alertaDasVedacoes(c, vedacoes, regimes = null) {
   if (!c || !c.anos || !vedacoes || !vedacoes.vedado || !(regimes || REGIMES).includes('simples')) return null;
   const rDec = c.anos.find(r => r.ano === c.anoDecisao) || c.anos[0];
-  const alt = ['presumido', 'real'].filter(g => rDec[g].disponivel).sort((a, b) => rDec[a].total - rDec[b].total)[0];
+  const [alt, outra] = ['presumido', 'real'].filter(g => rDec[g].disponivel).sort((a, b) => rDec[a].total - rDec[b].total);
   return 'O Simples está vedado hoje pelo cadastro (' + resumoDasVedacoes(vedacoes, { comBase: false }) + '): a linha dele vale como simulação, se a empresa tirar os impedimentos.'
-    + (alt ? ' Sem o Simples, o mais barato em ' + rDec.ano + ' é o ' + ROTULO_REGIME[alt] + ', ' + brl(rDec[alt].total) + '.' : '');
+    + (!alt ? '' : outra ? ' Sem o Simples, o mais barato em ' + rDec.ano + ' é o ' + ROTULO_REGIME[alt] + ', ' + brl(rDec[alt].total) + '.' : ' Sem o Simples, fica o ' + ROTULO_REGIME[alt] + ': ' + brl(rDec[alt].total) + ' em ' + rDec.ano + '.');
 }
 
 // a conta inteira do estudo, como a tela mostra: comparar, as premissas no padrão testadas, o ano-calendário com as
@@ -728,7 +739,8 @@ export function aplicarESe(entrada, origens, eSe, { aliq2027 = null, serie = nul
   const m = num(x.margem_lucro_real);
   if (m != null) {
     try {
-      const c = comparar(entradaDoMotor(e, aliq2027));
+      // (o lucro do Real não depende dos outros regimes: no Simples × Presumido, que não o tem, a conta é a dos três)
+      const c = comparar(entradaDoMotor(e, aliq2027, noComparativo(e.objetivo, 'real') ? null : 'todos'));
       const r = c.anos.find(a => a.ano === c.anoDecisao) || c.anos[0];
       const fr = c.entrada.receita > 0 ? r.receita / c.entrada.receita : 1;
       if (num(e.lucroContabil) != null) {

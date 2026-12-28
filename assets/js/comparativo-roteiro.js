@@ -22,10 +22,14 @@
 // Domínio"), e reabre quando o lucro do estudo veio da ponte e o Domínio já mostra outro no mesmo período.
 // Em 12/11/2026, a confirmação ganhou o terceiro sinal do resultado (alertasDoResultado): o custo ou a despesa que só a
 // contabilidade tem, além das notas e da folha, quando passa de um quarto da receita ou é o que põe o Real na frente.
+// Desde 28/12/2026 (a Thalia, pelo Samuel: simular do Simples pro Presumido sem aparecer os outros regimes), o Simples
+// também joga contra um só dos outros dois. As fases são as do caminho com o Simples; sai o que é do regime de fora: sem o
+// Real, o lucro da contabilidade, a confirmação e as outras despesas; sem o Presumido, a presunção e a LC 224. No Simples
+// contra o Real, o lucro e a confirmação decidem, como no Presumido contra o Real.
 // Testado por tests/comparativo-roteiro.test.mjs.
 // ============================================================
 
-import { LIMITE_SIMPLES, SUBLIMITE, ROTULO_REGIME, TIPOS, ehObjetivo, ehServico, fraseDaDecisao, rotuloDoTipo } from './comparativo-motor.js';
+import { LIMITE_SIMPLES, SUBLIMITE, ROTULO_REGIME, TIPOS, ehObjetivo, noComparativo, ehServico, fraseDaDecisao, rotuloDoTipo } from './comparativo-motor.js';
 import { DO_SISTEMA, periodoCurto, periodoDaDre, dreSugerida, janelaDaReceita, mesesDeAte, lucroDaPonte, lucroBasta } from './comparativo-dados.js';
 import { NAO_CONFERE, oQueConferiu } from './simples-vedacoes.js';
 
@@ -146,7 +150,7 @@ export const AUTOMATICO = {
   cst: 'A ponte do Domínio traz quando os itens das notas têm a situação tributária do PIS/Cofins (o CST) ou, sem ela, quando a apuração do PIS/Cofins do Domínio fecha sozinha (toda a venda na base, ou a alíquota zero que recolhe 10% desde abril de 2026); senão, pelo relatório.',
   // 09/12/2026: o ICMS destacado nas notas de venda e o creditado nas de compra (icmsDaPonte, em comparativo-dados.js)
   // 22/12/2026: na empresa que não destaca o ICMS na venda (a do Simples), o das notas de compra (icmsDasCompras)
-  icms: 'A ponte do Domínio traz o ICMS das notas da empresa do Presumido e do Real (o restaurante segue a regra da refeição); sem ele, vem das notas de compra, com 2 meses ou mais delas no sistema; senão, pelo relatório.',
+  icms: 'A ponte do Domínio traz o ICMS das notas da empresa do regime geral (o restaurante segue a regra da refeição); sem ele, vem das notas de compra, com 2 meses ou mais delas no sistema; senão, pelo relatório.',
   compras: 'Automático: das notas de compra dos últimos 12 meses que o sistema tem — as que a ponte do Domínio traz todo dia e as importadas.',
   contrato: 'As pontes não trazem: está no contrato.',
   conversa: 'Nenhum sistema tem: é conversa com o cliente.'
@@ -343,7 +347,9 @@ export function alertasDoResultado({ L = null, comparacao = null, entrada = {} }
   // o contrário: o resultado da contabilidade abaixo do que as notas e a folha explicam
   if (real && real.disponivel && real.lucroInformado && real.lucroEstimado != null) {
     const alem = real.lucroEstimado - real.lucro, receita = num(r0.receita);
-    const dec = comparacao.decisao, ep = dec && dec.real && dec.real.empate ? dec.real.empate.presumido : null;
+    // o empate com o Presumido; no Simples × Real, que não o tem, com o Simples
+    const dec = comparacao.decisao, empates = (dec && dec.real && dec.real.empate) || {};
+    const contra = empates.presumido || !empates.simples ? 'Presumido' : 'Simples', ep = empates.presumido || empates.simples || null;
     const rDec = comparacao.anos.find(r => r.ano === comparacao.anoDecisao) || r0;
     // é o custo sem nota que põe o Real na frente: pela contabilidade o lucro fica abaixo do empate, pelas notas não
     const poeNaFrente = !!(ep && !ep.nunca && rDec.real && rDec.real.lucroEstimado != null && rDec.real.lucro < ep.lucro && rDec.real.lucroEstimado >= ep.lucro);
@@ -353,7 +359,7 @@ export function alertasDoResultado({ L = null, comparacao = null, entrada = {} }
       out.push({ curto: 'a contabilidade tem ' + brl(alem) + ' de custo ou despesa além das notas e da folha do sistema' + (receita > 0 ? ' (' + pct0(alem / receita * 100) + '% da receita dos 12 meses)' : '') + ': o que é (' + oQue + ')?',
         texto: 'Pela contabilidade, o resultado no Real é ' + lucroOuPrejuizo(real.lucro) + ' nos 12 meses; pelas notas e pela folha do sistema (a receita menos as compras, as despesas com nota, a folha e os tributos), seria '
           + lucroOuPrejuizo(real.lucroEstimado) + '. A contabilidade tem ' + brl(alem) + ' de custo ou despesa além das notas e da folha' + parte + '.'
-          + (poeNaFrente ? ' É isso que põe o Real na frente: sem ele, o lucro chegaria ao empate (' + brl(ep.lucro) + ') e o Presumido ganharia.' : '')
+          + (poeNaFrente ? ' É isso que põe o Real na frente: sem ele, o lucro chegaria ao empate (' + brl(ep.lucro) + ') e o ' + contra + ' ganharia.' : '')
           + ' Pergunte o que é: ' + oQue + '.' });
     }
   }
@@ -362,8 +368,8 @@ export function alertasDoResultado({ L = null, comparacao = null, entrada = {} }
 // A missão da confirmação: aberta até alguém marcar "Confirmado com a contabilidade" (a tela grava quem e quando), ou até
 // quem cuida da contabilidade responder que sim à pergunta do vigia. Aberta, oferece a pergunta (perguntar: { ate, para,
 // sinais }): a tela manda pela função do banco, e a resposta volta por contabil.pergunta. alertas: os do resultado
-// (alertasDoResultado), que vão no texto e, pelo curto, na pergunta.
-function missaoDaConfirmacao(L, peso, alertas = []) {
+// (alertasDoResultado), que vão no texto e, pelo curto, na pergunta. contra: o regime que o Real enfrenta.
+function missaoDaConfirmacao(L, peso, alertas = [], contra = 'Presumido') {
   const { dre, de, ate, conf, perg, sinais, quem, responsavel, pelaPergunta } = L;
   const feita = !!L.confirmado;
   const per = de && ate ? 'de ' + rotuloComp(de) + ' a ' + rotuloComp(ate) : '';
@@ -388,7 +394,7 @@ function missaoDaConfirmacao(L, peso, alertas = []) {
     texto: pelaPergunta ? ela + ' respondeu' + quando(perg.respondidaEm) + ' que o resultado até ' + rotuloComp(perg.ate) + ' é confiável (a pergunta do vigia' + (perg.pedidaPor ? ', feita por ' + perg.pedidaPor : '') + ').' + doDominio + alertasTxt
       : feita ? (conf.nome || 'A equipe') + ' confirmou com ' + quem + ' que o resultado' + (conf.ate ? ' até ' + rotuloComp(conf.ate) : '') + ' é confiável' + (conf.em ? ', em ' + dataBR(conf.em) : '') + '.' + doDominio + alertasTxt
       : 'Antes de apresentar, confirme com ' + quem + ' se o resultado' + (ate ? ' até ' + rotuloComp(ate) : '') + ' é confiável: os meses conciliados e fechados, sem lançamento por fazer.' + doDominio + alertasTxt + naoFeitos + mudou + daPergunta,
-    efeito: 'o lucro errado troca o resultado entre o Presumido e o Real',
+    efeito: 'o lucro errado troca o resultado entre o ' + contra + ' e o Real',
     perguntar: podePerguntar ? { ate, para: responsavel, sinais: paraPergunta.length ? paraPergunta.join('; ') : null } : null,
     perguntarRotulo: 'Perguntar pra ' + (responsavel || 'quem cuida') + (perg ? ' de novo' : ''),
     confirmar: feita ? null : { ate: ate || null }, confirmarRotulo: 'Confirmado com a contabilidade', desfazer: feita && !pelaPergunta, desfazerRotulo: 'Desfazer a confirmação' };
@@ -397,14 +403,16 @@ function missaoDaConfirmacao(L, peso, alertas = []) {
 // Volta { simples, numeros, premissas, veredito }: as linhas de cada fase — { id, info, onde, auto, estado (tem | antigo |
 // falta | padrao | dispensa | conversa), rotuloEstado, situacao, relatorio (a tela lê o relatório), campo (onde digitar),
 // ficha (o contrato vai na ficha da empresa) }
-// objetivo: o comparativo escolhido — 'presumido_real' devolve { presuncao, lucro, premissas, veredito }
+// objetivo: o comparativo escolhido — 'presumido_real' devolve { presuncao, lucro, premissas, veredito }; o Simples contra
+// um só dos outros dois, as mesmas dos três, sem o que é do regime de fora
 // contabil: o Controle das contabilidades da empresa ({ faz, feitaAte 'AAAA-MM' } ou null), pro lucro da contabilidade
 // atividade: o que o sistema apurou da atividade ({ divisao, especial }: as notas e o CNAE — presuncaoDoEstudo)
 // resultadoPonte: o resultado da contabilidade mês a mês pela ponte do Domínio (a versão 5), pro lucro
 export function fontesDoEstudo({ entrada = {}, origens = {}, comparacao = null, situacao = null, serie = null, socios = null, conferencia = null, hoje = null, objetivo = null, contabil = null, atividade = null,
   resultadoPonte = null } = {}) {
   const e = entrada || {}, o = origens || {};
-  const geral = objetivoDe(objetivo, e) === 'presumido_real';
+  const obj = objetivoDe(objetivo, e), comPresumido = noComparativo(obj, 'presumido'), comReal = noComparativo(obj, 'real');
+  const geral = obj === 'presumido_real';
   const F1 = geral ? 'presuncao' : 'simples', F2 = geral ? 'lucro' : 'numeros';
   const fonte = k => (o[k] && o[k].fonte) || 'padrao';
   const padrao = k => fonte(k) === 'padrao';
@@ -601,15 +609,15 @@ export function fontesDoEstudo({ entrada = {}, origens = {}, comparacao = null, 
   // ===== fase 4: o veredito =====
   const escolhas = [restaurante ? 'a opção do ICMS do restaurante' : null, geral ? 'o Real trimestral ou anual' : 'o Simples por dentro ou por fora na Reforma',
     geral ? 'a distribuição de lucros aos sócios' : null,
-    receita * (1 + num(e.crescimentoReceita) / 100) > 5000000 ? 'a liminar contra o aumento do Presumido (LC 224)' : null].filter(Boolean);
+    comPresumido && receita * (1 + num(e.crescimentoReceita) / 100) > 5000000 ? 'a liminar contra o aumento do Presumido (LC 224)' : null].filter(Boolean);
   add('veredito', { id: 'conversa', info: 'As escolhas e os planos do cliente', estado: 'conversa', situacao: 'na reunião',
-    onde: 'A reunião: a projeção' + (geral ? ' do lucro' : ', as despesas sem nota') + ' e as escolhas — ' + juntar(escolhas) + '.',
+    onde: 'A reunião: a projeção' + (geral ? ' do lucro' : comReal ? ', as despesas sem nota' : '') + ' e as escolhas — ' + juntar(escolhas) + '.',
     auto: AUTOMATICO.conversa });
   return out;
 }
 
 // ---------- as fases ----------
-// com o Simples na comparação (o objetivo 'todos'); a empresa do regime geral lê "pode entrar" no lugar de "pode ficar"
+// com o Simples na comparação (os três, ou ele contra um só); a empresa do regime geral lê "pode entrar" no lugar de "pode ficar"
 export const FASES = [
   { id: 'simples', titulo: 'Ela pode ficar no Simples?', objetivo: 'A receita, o limite de R$ 4,8 milhões, as empresas dos sócios e os impedimentos do cadastro: o Simples é uma opção em 2027 e 2028?' },
   { id: 'numeros', titulo: 'Os números da empresa', objetivo: 'A conta com os números de verdade: a folha, as compras, o PGDAS e as despesas.' },
@@ -624,10 +632,13 @@ export const FASES_GERAL = [
   { id: 'premissas', titulo: 'O resto da conta', objetivo: 'O PIS/Cofins de 2026 (cumulativo no Presumido, com crédito no Real) e o que é igual nos dois regimes: ICMS, ISS, INSS e, de 2027 em diante, a CBS e o IBS.' },
   { id: 'veredito', titulo: 'O veredito', objetivo: 'Com as missões que decidem cumpridas, o regime mais barato e quanto.' }
 ];
+// o Simples contra um só dos outros dois: a fase dos números sem o que é do regime de fora
+const NUMEROS_DO_PAR = { simples_presumido: 'A conta com os números de verdade: a folha, as compras e o PGDAS.', simples_real: 'A conta com os números de verdade: a folha, as compras, o PGDAS e o lucro da contabilidade.' };
 export function fasesDoObjetivo(objetivo, regimeAtual = null) {
   if (objetivo === 'presumido_real') return FASES_GERAL;
   const entrar = regimeAtual === 'presumido' || regimeAtual === 'real';
-  return FASES.map((f, i) => (i === 0 && entrar ? { ...f, titulo: 'Ela pode entrar no Simples?' } : f));
+  const doPar = ehObjetivo(objetivo) ? NUMEROS_DO_PAR[objetivo] : null;
+  return FASES.map((f, i) => (i === 0 && entrar ? { ...f, titulo: 'Ela pode entrar no Simples?' } : f.id === 'numeros' && doPar ? { ...f, objetivo: doPar } : f));
 }
 
 // a missão "A atividade e a presunção", pelo que presuncaoDoEstudo achou: cumprida sozinha quando as notas dizem; aberta só
@@ -661,7 +672,7 @@ function missaoDaPresuncao(p, titulo) {
 // socios: quantos sócios o cadastro tem (null = sem cadastro ou não lido) · achadas: quantas empresas dos sócios o sistema
 // achou (a tela pode tirar da soma) · grupoFora: as que o sistema achou e a regra deixa fora da soma ([{ nome, motivo }])
 // · conferencia: o PGDAS lido ({ fonte, … } ou null) · hoje: 'AAAA-MM-DD' (o último mês fechado, pro "até quando" das fontes)
-// · objetivo: o comparativo escolhido ('todos' ou 'presumido_real'; sem ele, o da entrada, senão 'todos') · vedacoes: as do
+// · objetivo: o comparativo escolhido (um dos OBJETIVOS; sem ele, o da entrada, senão 'todos') · vedacoes: as do
 //   Simples pelo cadastro (vedacoesDoSimples; null = não conferido) · contabil: o Controle das contabilidades ({ faz, feitaAte })
 // Cada fase leva as fontes dela (fontesDoEstudo): o que usar, onde buscar e o que vai chegar sozinho.
 // Volta { fases, passos, provisorio, decidem, pendentes, proximo, faseAtual, pronto, feitas, total, extras, doSistema }.
@@ -675,6 +686,8 @@ export function roteiroDoEstudo({ entrada = {}, origens = {}, comparacao = null,
   const e = entrada || {}, o = origens || {};
   const obj = objetivoDe(objetivo, e);
   const geral = obj === 'presumido_real';
+  // o Simples contra um só: o que é do regime de fora não vira missão nem texto
+  const comPresumido = noComparativo(obj, 'presumido'), comReal = noComparativo(obj, 'real');
   const fonte = k => (o[k] && o[k].fonte) || 'padrao';
   const padrao = k => fonte(k) === 'padrao';
   const conferido = k => fonte(k) === 'confirmado';
@@ -788,7 +801,7 @@ export function roteiroDoEstudo({ entrada = {}, origens = {}, comparacao = null,
   const custos = num(e.compras) + num(e.despesasCredito) + num(e.folha) * 1.08 + num(e.proLabore) + num(e.outrasDespesas);
   // com o Simples na comparação, a presunção só vira missão quando a atividade tem presunção própria pelo CNAE (o
   // transporte, o hospital, a obra, o combustível): a coluna do Presumido depende dela, e a nota não diz
-  if (!geral && receita > 0 && atividade && atividade.especial) {
+  if (!geral && comPresumido && receita > 0 && atividade && atividade.especial) {
     const p = presuncaoDoEstudo({ entrada: e, origens: o, atividade });
     if (p.caso === 'especial' || p.feita) add({ fase: F2, ...missaoDaPresuncao(p, 'A presunção do Presumido'), peso: 'importa', conferir: ['presuncao'] });
   }
@@ -866,9 +879,9 @@ export function roteiroDoEstudo({ entrada = {}, origens = {}, comparacao = null,
       ? (zeroPelaPonte ? 'Pelo Domínio, a empresa não tem folha nem pró-labore calculados nos 12 meses.' : semFolha ? 'A empresa não tem folha nem pró-labore.' : 'Folha de ' + brl(e.folha) + ' e pró-labore de ' + brl(e.proLabore) + ' nos 12 meses.')
         + (geral && lucroInf ? ' O INSS é igual no Presumido e no Real, e a DRE já traz a folha: não muda a diferença entre os dois.' : '')
       : geral && lucroInf ? 'Faltam. O INSS patronal (cerca de 28% da folha e 20% do pró-labore) é igual no Presumido e no Real: sem eles, os dois totais saem menores, e a diferença entre eles fica.'
-      : 'Faltam. Sem eles, o INSS patronal (cerca de 28% da folha e 20% do pró-labore) sai zero: o Presumido parece mais barato do que é e, no Real, o lucro sai maior do que é.' +
+      : 'Faltam. Sem eles, o INSS patronal (cerca de 28% da folha e 20% do pró-labore) sai zero: ' + [comPresumido ? 'o Presumido parece mais barato do que é' : null, comReal ? 'no Real, o lucro sai maior do que é' : null].filter(Boolean).join(' e, ') + '.' +
         (!geral && ats.some(a => a.tipo === 'servico_r') ? ' No Simples, o serviço do fator r fica no Anexo V sem folha.' : '') + ' É o número que mais falta.',
-    efeito: geral && lucroInf ? 'o INSS é igual nos dois regimes: muda os totais, não a diferença' : 'sem ela o INSS patronal sai zero e o lucro estimado do Real, maior',
+    efeito: geral && lucroInf ? 'o INSS é igual nos dois regimes: muda os totais, não a diferença' : 'sem ela o INSS patronal sai zero e ' + (comReal ? 'o lucro estimado do Real, maior' : 'o Presumido parece mais barato'),
     campo: 'folha', irRotulo: 'Digitar a folha', relatorio: 'o resumo da folha', conferir: folhaOk ? null : ['folha', 'proLabore'], conferirRotulo: 'Não tem folha nem pró-labore' });
 
   if (receita > 0) {
@@ -877,8 +890,8 @@ export function roteiroDoEstudo({ entrada = {}, origens = {}, comparacao = null,
       estado: comprasOk ? 'feita' : 'aberta', falta: !comprasOk, como: comprasOk ? como('compras') : null,
       texto: comprasOk ? brl(e.compras) + ' em mercadorias e insumos nos 12 meses.'
         : geral ? 'Sem as compras, o crédito de ICMS, o de PIS/Cofins do Real (2026) e o de CBS/IBS (2027)' + (lucroInf ? '' : ' e o lucro estimado do Real') + ' saem errados. Solte o acompanhamento de entradas do Domínio ou digite.'
-        : 'Sem as compras, o lucro do Real e o crédito de ICMS e de CBS/IBS saem errados. Solte o acompanhamento de entradas do Domínio ou digite.',
-      efeito: 'fazem o crédito de ICMS, de PIS/Cofins e de CBS/IBS' + (lucroInf ? '' : ' e o lucro estimado do Real'),
+        : 'Sem as compras, ' + (comReal ? 'o lucro do Real e o crédito de ICMS e de CBS/IBS saem errados' : 'o crédito de ICMS e de CBS/IBS do Presumido sai errado') + '. Solte o acompanhamento de entradas do Domínio ou digite.',
+      efeito: !comReal ? 'fazem o crédito de ICMS e de CBS/IBS do Presumido' : 'fazem o crédito de ICMS, de PIS/Cofins e de CBS/IBS' + (lucroInf ? '' : ' e o lucro estimado do Real'),
       campo: 'compras', irRotulo: 'Digitar as compras', relatorio: 'as entradas', conferir: comprasOk ? null : ['compras'], conferirRotulo: 'Não tem compras' });
   }
   if (!geral && receita > 0 && e.regimeAtual === 'simples') {
@@ -897,13 +910,18 @@ export function roteiroDoEstudo({ entrada = {}, origens = {}, comparacao = null,
     const L = lucroDoEstudo({ entrada: e, origens: o, serie, contabil, resultadoPonte });
     // o que a ponte do Domínio tem hoje do resultado: a frase e o botão da missão (usar, atualizar)
     const dp = daPonteNaMissao(L.ponte, L.jan ? L.jan.meses.length : 0);
+    // no Simples × Real, o lucro da contabilidade é o que decide entre os dois, e a confirmação dele também — salvo quando
+    // nem com lucro zero o Real ganha
+    const pesoDoLucro = comPresumido || !emp ? 'importa' : emp.nunca ? 'detalhe' : 'decide';
+    const empTxt = comPresumido || !emp ? '' : emp.nunca ? ' Nem com lucro zero o Real fica abaixo do ' + ROT(alvo) + '.'
+      : ' O Real empata com o ' + ROT(alvo) + ' com lucro de ' + brl(emp.lucro) + ' antes do IR (' + pct(emp.margem * 100) + '% da receita): abaixo disso, o Real sai mais barato.';
     if (lucroInf) {
       const parcial = !!(L.dre && Math.abs(L.dre.fator - 1) > 0.0005);
       const per = L.dre ? 'de ' + rotuloComp(L.dre.de) + ' a ' + rotuloComp(L.dre.ate) + (parcial ? ', levada aos 12 meses pela receita' : '') : 'dos 12 meses';
-      add({ id: 'lucro', fase: F2, titulo: 'O lucro do Real', curto: 'o lucro do Real', peso: 'importa', estado: L.ponte.reabre ? 'aberta' : 'feita', como: como('lucroContabil'),
-        texto: (num(e.lucroContabil) < 0 ? 'Prejuízo de ' + brl(-num(e.lucroContabil)) : 'Lucro de ' + brl(e.lucroContabil)) + ' na DRE ' + per + ': no Real de ' + d.ano + ', ' + brl(d.real.lucro) + ' antes do IR, com os tributos de hoje trocados pelos do Real.' + dp.frase,
+      add({ id: 'lucro', fase: F2, titulo: 'O lucro do Real', curto: 'o lucro do Real', peso: pesoDoLucro, estado: L.ponte.reabre ? 'aberta' : 'feita', como: como('lucroContabil'),
+        texto: (num(e.lucroContabil) < 0 ? 'Prejuízo de ' + brl(-num(e.lucroContabil)) : 'Lucro de ' + brl(e.lucroContabil)) + ' na DRE ' + per + ': no Real de ' + d.ano + ', ' + brl(d.real.lucro) + ' antes do IR, com os tributos de hoje trocados pelos do Real.' + empTxt + dp.frase,
         efeito: 'o IRPJ e a CSLL do Real saem dele', ...dp.campos });
-      add({ fase: F2, ...missaoDaConfirmacao(L, 'importa', alertasDoResultado({ L, comparacao: c, entrada: e })) });
+      add({ fase: F2, ...missaoDaConfirmacao(L, pesoDoLucro, alertasDoResultado({ L, comparacao: c, entrada: e }), comPresumido ? 'Presumido' : 'Simples') });
     } else if (despOk) {
       add({ id: 'lucro', fase: F2, titulo: 'O lucro do Real', curto: 'o lucro do Real', peso: 'importa', estado: 'feita', como: como('outrasDespesas'),
         texto: 'Outras despesas de ' + brl(e.outrasDespesas) + ': a conta usou lucro de ' + brl(d.real.lucro) + ' antes do IR.' + dp.frase, efeito: 'o lucro abaixo do empate faz o Real ganhar', ...dp.campos });

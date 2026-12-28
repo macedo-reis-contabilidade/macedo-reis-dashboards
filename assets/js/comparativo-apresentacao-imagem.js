@@ -436,7 +436,8 @@ function pintarComposicao(ctx, o) {
 }
 
 // ---------- 4. o que decide ----------
-// a régua da margem de lucro: onde o Real custa menos (abaixo do empate) e onde o Presumido custa menos, e a empresa nela
+// a régua da margem de lucro: onde o Real custa menos (abaixo do empate) e onde o outro custa menos (o Presumido; no
+// Simples contra o Real, o Simples), e a empresa nela
 function pintarMargem(ctx, a, y, f) {
   const mg = a.margem;
   ctx.fillStyle = MARINHO; fonte(ctx, 600, 34, f.titulo); ctx.textAlign = 'left';
@@ -461,7 +462,7 @@ function pintarMargem(ctx, a, y, f) {
     ctx.fillRect(z.de, y, z.ate - z.de, H);
     // o nome de quem custa menos na faixa, quando cabe
     fonte(ctx, 600, 22, f.texto);
-    const opcoes = [ROTULO_REGIME[z.reg] + ' custa menos', ROTULO_REGIME[z.reg].replace('Lucro ', '') + ' custa menos'];
+    const opcoes = [ROTULO_REGIME[z.reg] + ' custa menos', ROTULO_REGIME[z.reg].replace(/^Lucro | Nacional$/, '') + ' custa menos'];
     const t = opcoes.find(s => ctx.measureText(s).width + 28 <= z.ate - z.de);
     if (t) { ctx.fillStyle = COR.tinta; ctx.textAlign = 'center'; ctx.fillText(t, (z.de + z.ate) / 2, y + H / 2 + 8); ctx.textAlign = 'left'; }
   });

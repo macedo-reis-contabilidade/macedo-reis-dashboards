@@ -179,6 +179,29 @@ DO_SIMPLES = r"""
   return out;
 }
 """
+# o regime que ficou fora do comparativo (o cenário 19): todo texto, dica e rótulo à vista que bate com o padrão, fora a lista do
+# regime de hoje, as etiquetas da empresa (o que o sistema tem dela) e a linha que diz que o regime de hoje ficou fora
+DO_REGIME = r"""
+([padrao]) => {
+  const re = new RegExp(padrao);
+  const visivel = el => { for (let n = el; n && n !== document.body; n = n.parentElement) { if (n.hidden) return false; const s = getComputedStyle(n); if (s.display === 'none' || s.visibility === 'hidden') return false; } return true; };
+  const fora = el => !!el.closest('#regimeAtual, #escolhida, #pergunta .ct-escolha');
+  const out = [];
+  const w = document.createTreeWalker(document.querySelector('main'), NodeFilter.SHOW_TEXT);
+  for (let t = w.nextNode(); t; t = w.nextNode()) {
+    const el = t.parentElement; if (!el || /^(SCRIPT|STYLE)$/.test(el.tagName) || fora(el)) continue;
+    const txt = t.nodeValue.replace(/\s+/g, ' ').trim();
+    if (txt && re.test(txt) && visivel(el)) out.push(txt.slice(0, 160));
+  }
+  for (const el of document.querySelectorAll('main [title], main [placeholder], main [aria-label]')) {
+    const txt = [el.getAttribute('title'), el.getAttribute('placeholder'), el.getAttribute('aria-label')].filter(Boolean).join(' · ');
+    if (txt && re.test(txt) && visivel(el) && !fora(el)) out.push('[dica] ' + txt.slice(0, 160));
+  }
+  return out;
+}
+"""
+DO_REAL = r'\bReal\b|LALUR|Lalur|\bDRE\b|lucro da contabilidade|lucro real'
+DO_PRESUMIDO = r'Presumido|[Pp]resunç'
 TOUR = "(() => { const g = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return String(k).startsWith('mr_tour_') ? 'ok' : g.call(this, k); }; })()"
 
 falhas = 0
@@ -233,7 +256,7 @@ def main():
         ok('<img src=x' in p.inner_text('#sugestoes') and p.evaluate('() => window.__pego') is None, 'o nome com <img onerror> aparece como texto')
         escolher(p, 'modelo', 'COMÉRCIO MODELO ME')
         ops = p.eval_on_selector_all('#pergunta .ct-opcao', 'bs => bs.map(b => [b.dataset.objetivo, !!b.querySelector(".ct-sugerido")])')
-        ok('Qual comparativo você quer fazer?' in p.inner_text('#pergunta') and ops == [['presumido_real', False], ['todos', True]],
+        ok('Qual comparativo você quer fazer?' in p.inner_text('#pergunta') and ops == [['simples_presumido', False], ['simples_real', False], ['presumido_real', False], ['todos', True]],
            f'escolhida a empresa, a tela pergunta qual comparativo; pra a do Simples, o sugerido são os três regimes ({ops})')
         ok(p.is_hidden('#grade') and p.is_hidden('#roteiro') and p.is_hidden('#caixaRelatorios') and 'nada veda o Simples' in p.inner_text('#pergunta'),
            'antes da escolha, sem o roteiro, os números e o resultado; pelo cadastro, nada veda o Simples')
@@ -1216,6 +1239,84 @@ def main():
         ok(q.is_checked('#f_porFora') and fonte18(q, 'porFora') == ('reforma', 'caso da Reforma: a opção por fora está registrada no portal do Simples') and 'CBS' in tributos(q, 'Simples Nacional'),
            'o caso da Reforma com a opção registrada no portal: a caixa já vem marcada, com a origem')
         q.close()
+
+        # 28/12/2026 (a Thalia, pelo Samuel): "que no comparativo tributário seja possível por exemplo simular do SN para o Lucro
+        # Presumido, ao invés de já aparecer direto todos os outros regimes"
+        print('19. O Simples contra um só: o regime que fica de fora não aparece')
+        def sem(q, padrao):
+            q.evaluate("() => document.querySelectorAll('main details').forEach(d => { d.dataset.era = d.open ? '1' : ''; d.open = true; })")
+            achados = []
+            for i in range(q.locator('#trilha button[data-fase]').count()):   # cada fase do "Por onde começar", com o "O que usar"
+                q.click(f'#trilha button[data-fase="{i}"]')
+                achados += [a for a in q.evaluate(DO_REGIME, [padrao]) if a not in achados]
+            q.evaluate("() => document.querySelectorAll('main details').forEach(d => { d.open = d.dataset.era === '1'; })")
+            return achados
+        def trocar(q, objetivo):
+            q.click('#trocarObjetivo'); q.wait_for_selector('#pergunta .ct-opcao', timeout=3000)
+            q.click(f'#pergunta .ct-opcao[data-objetivo="{objetivo}"]'); q.wait_for_selector('#trocarObjetivo', timeout=3000)
+        linhas = lambda q: q.eval_on_selector_all('#resultado table.ct:not(.ct-mini) tr:not(.ct-rec) td:first-child', 'ts => ts.map(t => t.textContent.replace("(hoje)", ""))')
+        q = nova('c1', 'COMÉRCIO MODELO ME')
+        ops = q.eval_on_selector_all('#pergunta .ct-opcao', 'bs => bs.map(b => b.dataset.objetivo + ": " + b.querySelector("b").textContent)')
+        ok(ops == ['simples_presumido: Simples × Presumido', 'simples_real: Simples × Real', 'presumido_real: Presumido × Real', 'todos: Simples × Presumido × Real'], f'a pergunta tem as quatro opções ({ops})')
+        q.click('#pergunta .ct-opcao[data-objetivo="simples_presumido"]')
+        q.wait_for_selector('#resultado table.ct', timeout=5000)
+        ok(q.inner_text('#objetivoAtual') == 'Simples × Presumido' and linhas(q) == ['Simples Nacional', 'Lucro Presumido'], f'escolhido o Simples × Presumido: a tabela só com os dois ({linhas(q)})')
+        ok(q.locator('#f_lucroContabil').count() == 0 and q.locator('#f_outrasDespesas').count() == 0 and q.locator('[data-campo="semLc224"]').count() == 1 and q.locator('#f_atividades_0_presIrpj').count() == 1
+           and q.locator('button[data-acao="mais-grupo"]').count() == 1, 'os campos: sem o lucro da contabilidade nem as outras despesas; a presunção, a liminar e as empresas dos sócios ficam')
+        achados = sem(q, DO_REAL)
+        ok(achados == [], f'nada do Lucro Real na tela, nem a DRE ({achados[:5]})')
+        ok(texto(q, '#folhaInss').startswith('No Presumido, o INSS da empresa é ') and 'No Simples, o INSS da empresa está no DAS' in texto(q, '#folhaInss'), 'a conta do INSS fala só do Presumido e do Simples')
+        q.wait_for_function("() => (window.__mockDb.comparativos || []).some(r => r.cliente_id === 'c1' && r.entrada.entrada.objetivo === 'simples_presumido' && r.resultado && r.resultado.regimes.join() === 'simples,presumido' && r.resultado.totais['2027'].real === null)", timeout=6000)
+        ok(True, 'o estudo grava o comparativo escolhido, com os dois regimes')
+        s27 = celula(q, 'Simples Nacional', 2); p27 = celula(q, 'Lucro Presumido', 2)
+        # um número digitado aqui segue nos outros comparativos
+        q.fill('#f_folha', '120000'); q.dispatch_event('#f_folha', 'change')
+        q.wait_for_function("v => { const tr = [...document.querySelectorAll('#resultado table.ct:not(.ct-mini) tr')].find(t => t.cells[0] && t.cells[0].textContent.startsWith('Lucro Presumido')); return tr && tr.cells[2].innerText.replace(/\u00a0/g, ' ') !== v; }", arg=p27, timeout=4000)
+        p27 = celula(q, 'Lucro Presumido', 2); s27 = celula(q, 'Simples Nacional', 2)
+        trocar(q, 'simples_real')
+        q.wait_for_selector('#f_lucroContabil', timeout=3000)
+        ok(linhas(q) == ['Simples Nacional', 'Lucro Real'] and q.input_value('#f_folha') == '120.000,00' and celula(q, 'Simples Nacional', 2).split('\n')[0] == s27.split('\n')[0], f'trocado pro Simples × Real: os dois na tabela, o que foi digitado fica e o Simples dá o mesmo ({linhas(q)})')
+        ok(q.locator('#f_outrasDespesas').count() == 1 and q.locator('[data-campo="semLc224"]').count() == 0 and q.locator('#f_atividades_0_presIrpj').count() == 0 and q.locator('#f_atividades_0_presCsll').count() == 0,
+           'os campos: o lucro da contabilidade e as outras despesas voltam; a presunção e a liminar saem')
+        ok(texto(q, '#form .ct-ajuste summary') == 'Anexo do Simples e redução do ICMS', f'o ajuste da atividade, sem a presunção ({texto(q, "#form .ct-ajuste summary")!r})')
+        achados = sem(q, DO_PRESUMIDO)
+        ok(achados == [], f'nada do Lucro Presumido na tela, nem a presunção ({achados[:5]})')
+        muda = texto(q, '#resultado')
+        ok('o Real fica abaixo do Simples em 2027' in muda or 'O Real empata com o Simples em 2027' in muda, '"O que muda o resultado" diz o empate do Real com o Simples')
+        trocar(q, 'todos')
+        ok(linhas(q) == ['Simples Nacional', 'Lucro Presumido', 'Lucro Real'] and celula(q, 'Lucro Presumido', 2).split('\n')[0] == p27.split('\n')[0] and q.locator('#f_atividades_0_presIrpj').count() == 1 and q.locator('#f_lucroContabil').count() == 1,
+           'e com os três, tudo volta, com os mesmos números')
+        q.close()
+        # a empresa do Presumido: o Simples contra o Real deixa de fora o regime dela, e a tela diz
+        q = nova('c2', 'EMPRESA EXEMPLO LTDA')
+        q.click('#pergunta .ct-opcao[data-objetivo="simples_real"]')
+        q.wait_for_selector('#f_atividades_0_receita', timeout=3000)
+        q.fill('#f_atividades_0_receita', '600000')
+        q.wait_for_selector('#resultado table.ct', timeout=5000)
+        ok('O Lucro Presumido, o regime de hoje, ficou fora desta comparação.' in linha_da_pergunta(q), f'a tela diz quando quem ficou de fora é o regime de hoje ({linha_da_pergunta(q)!r})')
+        achados = sem(q, DO_PRESUMIDO)
+        ok(achados == [], f'e nada mais do Presumido na tela ({achados[:5]})')
+        q.close()
+        # a do Presumido com o Simples vedado e os números pela ponte do Domínio, com a contabilidade feita: o Simples × Presumido
+        q = nova('c7', 'INDUSTRIA DE TESTE LTDA')
+        q.click('#pergunta .ct-opcao[data-objetivo="simples_presumido"]')
+        q.wait_for_selector('#resultado table.ct', timeout=5000)
+        ok('O Simples entra como simulação.' in linha_da_pergunta(q) and 'O Simples está vedado pra ela hoje.' in texto(q, '#vedado') and 'Sem o Simples, fica o Lucro Presumido' in texto(q, '#alertaVedado'),
+           'com o Simples vedado: a simulação, os impedimentos e, sem ele, o Presumido')
+        achados = sem(q, DO_REAL)
+        ok(achados == [], f'a contabilidade da empresa não vira assunto: nada do Real nem da DRE ({achados[:5]})')
+        if '--fotos' in sys.argv:
+            pathlib.Path('.harness/fotos').mkdir(parents=True, exist_ok=True)
+        q.close()
+        if '--fotos' in sys.argv:
+            for larg, alt, nome in [(1366, 900, 'pc'), (390, 800, 'cel')]:
+                q = nova('c1', 'COMÉRCIO MODELO ME'); q.set_viewport_size({'width': larg, 'height': alt}); q.wait_for_timeout(300)
+                q.screenshot(path=f'.harness/fotos/pares-pergunta-{nome}.png')
+                q.click('#pergunta .ct-opcao[data-objetivo="simples_presumido"]'); q.wait_for_selector('#resultado table.ct', timeout=5000); q.wait_for_timeout(400)
+                q.screenshot(path=f'.harness/fotos/pares-simples-presumido-{nome}.png', full_page=True)
+                trocar(q, 'simples_real'); q.wait_for_timeout(400)
+                q.screenshot(path=f'.harness/fotos/pares-simples-real-{nome}.png', full_page=True)
+                q.close()
 
         ok(not erros, 'nenhum erro de JavaScript' + ('' if not erros else ': ' + ' | '.join(erros[:3])))
         b.close()

@@ -308,11 +308,11 @@
     import { perguntar, pedirTexto } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
     import { hojeLocal, formatDocumento, normalizarDocumento } from './assets/js/utils.js';
     import { nomePorEmail } from './assets/js/equipe.js';
-    import { fraseDaDecisao, TIPOS, ANEXOS, ROTULO_REGIME, REGIMES, OBJETIVOS, ehObjetivo, ehServico, rotuloDoTipo } from './assets/js/comparativo-motor.js';
-    import { aplicarRelatorios, FONTES, rotuloComp, mesclarSerie, pareceFolha, cnpjsDoCabecalho, juntarFolha, folhaDoAno, aplicarFolha, doRegimeGeral, simplesNoEstudo,
+    import { fraseDaDecisao, TIPOS, ANEXOS, ROTULO_REGIME, REGIMES, OBJETIVOS, ehObjetivo, regimesDoObjetivo, noComparativo, soDosRegimes, ehServico, rotuloDoTipo } from './assets/js/comparativo-motor.js';
+    import { aplicarRelatorios, FONTES, rotuloComp, mesclarSerie, pareceFolha, cnpjsDoCabecalho, juntarFolha, folhaDoAno, aplicarFolha, doRegimeGeral, simplesNoEstudo, textoDaOrigem,
       periodoDaDre, dreSugerida, janelaDaReceita, mesesDeAte, lucroDaPonte, aplicarLucroDaPonte } from './assets/js/comparativo-dados.js';
     // o estudo (o gravado ou os números do sistema, as empresas dos sócios) e a conta: a mesma regra do assistente do escritório
-    import { PADRAO_ATIV, comPadroes, ORIGENS_PADRAO, CAMPOS, erroSemTabela, carregarEstudo, contaDoEstudo, situacaoComGrupo, resumoParaGravar, opcoesDeObjetivo,
+    import { PADRAO_ATIV, comPadroes, ORIGENS_PADRAO, CAMPOS, rotuloDoCampo, erroSemTabela, carregarEstudo, contaDoEstudo, situacaoComGrupo, resumoParaGravar, opcoesDeObjetivo,
       perguntaDaConfirmacao, pedirConfirmacao, METODO_DO_SISTEMA } from './assets/js/comparativo-estudo.js';
     import { oQueConferiu } from './assets/js/simples-vedacoes.js';
     import { PESO_DA_PRECISAO, NIVEL_DA_PRECISAO } from './assets/js/comparativo-roteiro.js';
@@ -511,9 +511,15 @@
     }
 
     // ---------- qual comparativo (pedido do Samuel, 11/11/2026) ----------
-    // Escolhida a empresa, a tela pergunta qual comparativo fazer — só o Presumido contra o Real, ou com o Simples — e o
-    // sistema sugere um, com o porquê. A escolha fica no estudo (entrada.objetivo) e dá o caminho: as fases, os campos, a
-    // tabela e os prazos.
+    // Escolhida a empresa, a tela pergunta qual comparativo fazer — o Simples contra um só dos outros dois (28/12/2026, a
+    // Thalia, pelo Samuel: "simular do SN para o Lucro Presumido, ao invés de já aparecer direto todos os outros regimes"),
+    // o Presumido contra o Real ou os três — e o sistema sugere um, com o porquê. A escolha fica no estudo
+    // (entrada.objetivo) e dá o caminho: as fases, os campos, a tabela e os prazos.
+    // O que é de um regime que ficou de fora não entra na tela: os do comparativo (regsDoEstudo), se um deles está nele
+    // (temRegime) e o texto que fala do Presumido e do Real juntos, só com o que está (doComparativo).
+    const regsDoEstudo = () => regimesDoObjetivo(st.entrada && st.entrada.objetivo);
+    const temRegime = g => regsDoEstudo().includes(g);
+    const doComparativo = t => soDosRegimes(t, regsDoEstudo());
     // O Simples só aparece quando faz parte do estudo (simplesNoEstudo: está no comparativo, ou é o regime da empresa
     // hoje). No Presumido contra o Real de uma empresa do regime geral, nada dele: nem os impedimentos, nem o PGDAS, nem o
     // anexo — "se não estou querendo um comparativo que envolva o simples, não é de uma empresa do simples, pra que
@@ -539,7 +545,9 @@
         const v = st.vedacoes;
         const nota = !comSimples ? ''
           : atual === 'presumido_real' ? (v && v.vedado ? '' : 'O Simples ficou fora desta comparação' + (v && oQueConferiu(v) ? ': pelo cadastro, nada o veda.' : '.'))
-          : v && v.vedado ? 'O Simples entra como simulação.' : '';
+          : [v && v.vedado ? 'O Simples entra como simulação.' : '',
+            // o Simples contra um só: a tela diz quando quem ficou de fora é o regime da empresa hoje
+            ROTULO_REGIME[st.entrada.regimeAtual] && !noComparativo(atual, st.entrada.regimeAtual) ? 'O ' + ROTULO_REGIME[st.entrada.regimeAtual] + ', o regime de hoje, ficou fora desta comparação.' : ''].filter(Boolean).join(' ');
         box.innerHTML = '<h2 id="tPergunta" class="ct-so-leitor">Qual comparativo</h2>' +
           '<p class="ct-escolha"><span>Comparativo: <b id="objetivoAtual">' + esc(OBJETIVOS[atual].rotulo) + '</b></span>' + (nota ? '<span>' + esc(nota) + '</span>' : '') +
           '<button type="button" class="btn btn-ghost btn-sm" id="trocarObjetivo">Trocar</button></p>' + (comSimples ? blocoVedacoes() : '');
@@ -568,6 +576,7 @@
       if (mudouDeCaminho) { st.faseVista = null; st.jornada = { inicial: true, feitas: new Set(), fases: new Set() }; }
       renderPergunta(); mostrarEstudo(); renderForm(); calcular();
       clearTimeout(tGravar); tGravar = setTimeout(gravar, 1500);
+      assistente.atualizar();   // as perguntas prontas seguem o comparativo
       const t = $('trocarObjetivo'); if (t) t.focus();
     });
 
@@ -576,9 +585,9 @@
     const pegar = (o, caminho) => caminho.split('.').reduce((x, k) => x == null ? x : x[k], o);
     function definir(o, caminho, v) { const p = caminho.split('.'); let x = o; for (let i = 0; i < p.length - 1; i++) x = x[p[i]] = x[p[i]] ?? {}; x[p[p.length - 1]] = v; }
     const formatar = (v, un) => v == null || v === '' ? '' : un === 'R$' ? moeda(v) : pct(v, 4);
-    // só o Presumido contra o Real: o que a origem de um campo diz do Simples (o anexo a conferir, o que paga no DAS) sai
-    // do texto — o estudo gravado e os números do sistema guardam a origem sem saber do comparativo
-    const semSimples = t => (st.entrada && st.entrada.objetivo === 'presumido_real' ? String(t || '').replace(/ — confira o anexo$/, ' — confira').replace(' No Simples, paga no DAS.', '') : t);
+    // o que a origem de um campo diz de um regime que ficou fora do comparativo sai do texto (textoDaOrigem, a mesma regra do
+    // assistente) — o estudo gravado e os números do sistema guardam a origem sem saber do comparativo
+    const daOrigem = t => textoDaOrigem(t, st.entrada && st.entrada.objetivo);
     function tag(campo) {
       // as cinco alíquotas da Reforma nas vendas têm uma origem só (mix), até alguém mudar uma delas: cada campo diz de onde
       // vieram, sem o detalhe
@@ -586,34 +595,37 @@
       const o = doMix ? { ...doMix, texto: String(doMix.texto || '').split(':')[0] } : st.origens[campo];
       const f = o ? o.fonte : 'padrao';
       // `simples`: a parte da origem que só interessa com o Simples no estudo (o anexo que as notas não dizem)
-      const doSimples = o && o.simples && !(st.entrada && st.entrada.objetivo === 'presumido_real') ? ' · ' + o.simples : '';
-      const visivel = semSimples(o && o.texto ? o.texto : FONTES[f] || '') + doSimples;
-      return '<small class="ct-orig" data-orig="' + esc(campo) + '" data-fonte="' + esc(f) + '" title="' + esc(o && o.dica ? visivel + ' — ' + semSimples(o.dica) : visivel) + '">' + esc(visivel) + '</small>';
+      const doSimples = o && o.simples && temRegime('simples') ? ' · ' + o.simples : '';
+      const visivel = daOrigem(o && o.texto ? o.texto : FONTES[f] || '') + doSimples;
+      return '<small class="ct-orig" data-orig="' + esc(campo) + '" data-fonte="' + esc(f) + '" title="' + esc(o && o.dica ? visivel + ' — ' + daOrigem(o.dica) : visivel) + '">' + esc(visivel) + '</small>';
     }
     function campo(caminho, def) {
       const d = CAMPOS[def || caminho];
       const id = 'f_' + caminho.replace(/\./g, '_');
       const v = pegar(st.entrada, caminho);
-      return '<label class="ct-campo" for="' + id + '">' + esc(d.rotulo) +
+      return '<label class="ct-campo" for="' + id + '">' + esc(rotuloDoCampo(def || caminho, regsDoEstudo())) +
         '<span class="ct-un" data-un="' + esc(d.un === 'R$' ? '' : d.un) + '"><input class="input" id="' + id + '" data-campo="' + esc(caminho) + '" data-un="' + esc(d.un) + '" inputmode="decimal" value="' + esc(formatar(v, d.un)) + '"></span>' +
         tag(caminho) + '</label>';
     }
     // a origem da opção por fora do Simples: sem ela, o padrão (tudo no DAS)
     const tagPorFora = () => (st.origens.porFora ? tag('porFora') : '<small class="ct-orig">a opção feita no portal do Simples; sem a marca, tudo no DAS</small>');
-    // o RDA dos bares e restaurantes do RS (Presumido e Real): o sistema marca "o mais barato" pro CNAE 56.1; a equipe troca
+    // o RDA dos bares e restaurantes do RS (no Presumido e no Real): o sistema marca "o mais barato" pro CNAE 56.1; a equipe troca
     function campoRda() {
       const v = st.entrada.rda || '';
       const op = [['', 'Fora do RDA (débito e crédito)'], ['melhor', 'O mais barato: o RDA ou o débito e crédito'], ['sim', 'Optante do RDA: 3,5% das vendas, sem crédito']];
-      return '<label class="ct-campo" for="f_rda">ICMS do restaurante no Presumido e no Real<select class="select" id="f_rda" data-campo="rda">' +
+      return '<label class="ct-campo" for="f_rda">' + esc(doComparativo('ICMS do restaurante no Presumido e no Real')) + '<select class="select" id="f_rda" data-campo="rda">' +
         op.map(([k, t]) => '<option value="' + k + '"' + (k === v ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>' + tag('rda') + '</label>';
     }
+    // "Anexo do Simples, presunção do Presumido e redução do ICMS": o que o ajuste da atividade tem neste comparativo
+    const tituloDoAjuste = l => { const x = l.filter(Boolean), t = x.length < 2 ? (x[0] || '') : x.slice(0, -1).join(', ') + ' e ' + x[x.length - 1]; return t.charAt(0).toUpperCase() + t.slice(1); };
     function blocoAtividade(a, i) {
       const t = TIPOS[a.tipo] || TIPOS.comercio;
       const tributo = a.tributo || t.tributo;
       const p = 'atividades.' + i;
       const anexo = a.anexo || t.anexo;
-      // só o Presumido contra o Real: o que é só do Simples (o anexo, o fator r, a redução do ICMS no DAS) sai da tela
-      const geral = st.entrada.objetivo === 'presumido_real';
+      // só o Presumido contra o Real: o que é só do Simples (o anexo, o fator r, a redução do ICMS no DAS) sai da tela. Sem
+      // o Presumido (o Simples contra o Real), sai a presunção
+      const geral = !temRegime('simples'), comPresumido = temRegime('presumido');
       // a lista das atividades: com o Simples, os três serviços (o anexo escolhe a tabela dele); sem ele, "Serviços" e só
       // — a presunção é a mesma, e o tipo de serviço que o estudo já tem fica guardado pra quando o Simples entrar
       const tipos = geral ? ['comercio', 'industria', ehServico(a.tipo) ? a.tipo : 'servico'] : Object.keys(TIPOS);
@@ -635,13 +647,12 @@
           (a.tipo === 'industria' ? campo(p + '.aliqIpi', 'ativ.aliqIpi') : '') +
           (comRed ? reducoes : '') +
         '</div>' +
-        '<details class="ct-ajuste"><summary>' + (geral ? (tributo === 'icms' && !comRed ? 'Presunção do Presumido e redução do ICMS' : 'Presunção do Presumido')
-          : tributo === 'icms' && !comRed ? 'Anexo do Simples, presunção do Presumido e redução do ICMS' : 'Anexo do Simples e presunção do Presumido') + '</summary><div class="ct-campos">' +
+        '<details class="ct-ajuste"><summary>' + tituloDoAjuste([geral ? null : 'anexo do Simples', comPresumido ? 'presunção do Presumido' : null, tributo === 'icms' && !comRed ? 'redução do ICMS' : null]) + '</summary><div class="ct-campos">' +
           (comRed ? '' : reducoes) +
           (geral ? '' : '<label class="ct-campo">Anexo do Simples<select class="select" data-campo="' + p + '.anexo">' + ANEXOS.map(x => '<option' + (x === anexo ? ' selected' : '') + '>' + x + '</option>').join('') + '</select></label>') +
           (a.tipo === 'servico_r' && !geral ? '<label class="ct-campo"><span><input type="checkbox" data-campo="' + p + '.fatorR"' + (a.fatorR === false ? '' : ' checked') + '> Anexo pelo fator r (III com folha ≥ 28%)</span></label>' : '') +
-          campo(p + '.presIrpj', 'ativ.presIrpj').replace('value=""', 'value="' + esc(pct(a.presIrpj ?? t.presIrpj)) + '"') +
-          campo(p + '.presCsll', 'ativ.presCsll').replace('value=""', 'value="' + esc(pct(a.presCsll ?? t.presCsll)) + '"') +
+          (comPresumido ? campo(p + '.presIrpj', 'ativ.presIrpj').replace('value=""', 'value="' + esc(pct(a.presIrpj ?? t.presIrpj)) + '"') +
+            campo(p + '.presCsll', 'ativ.presCsll').replace('value=""', 'value="' + esc(pct(a.presCsll ?? t.presCsll)) + '"') : '') +
           '<label class="ct-campo">Tributo da operação<select class="select" data-campo="' + p + '.tributo"><option value="icms"' + (tributo === 'icms' ? ' selected' : '') + '>ICMS</option><option value="iss"' + (tributo === 'iss' ? ' selected' : '') + '>ISS</option></select></label>' +
           (a.tipo === 'industria' && !geral ? '<label class="ct-campo"><span><input type="checkbox" data-campo="' + p + '.ipiMantido"' + (a.ipiMantido ? ' checked' : '') + '> IPI mantido (Zona Franca): segue no Anexo II em 2027</span></label>' : '') +
         '</div></details>' +
@@ -718,16 +729,18 @@
     }
     // a conta do INSS da empresa embaixo dos campos da folha (27/11/2026, a Thalia: "não está considerando na folha os 20%
     // do patronal? puxou só 8,8"): os campos são o RAT, o FAP, os terceiros e a CPRB, e os 20% entram sempre — a linha diz a
-    // conta inteira, com os números do motor (assets/js/comparativo-folha.js); o Simples, só quando faz parte do estudo
-    const htmlDoInss = () => textoDoInss(st.entrada, { comSimples: simplesNoEstudo(st.entrada.objetivo, st.entrada.regimeAtual) })
+    // conta inteira, com os números do motor (assets/js/comparativo-folha.js); o Simples, só quando faz parte do estudo, e o
+    // Presumido e o Real, só os do comparativo
+    const htmlDoInss = () => textoDoInss(st.entrada, { comSimples: simplesNoEstudo(st.entrada.objetivo, st.entrada.regimeAtual), regimes: regsDoEstudo() })
       .map(p => (typeof p === 'string' ? esc(p) : '<b>' + esc(p.b) + '</b>')).join('');
     function renderForm() {
       const e = st.entrada;
       const totalRec = e.atividades.reduce((s, a) => s + (Number(a.receita) || 0), 0);
       const temIcms = e.atividades.some(a => (a.tributo || (TIPOS[a.tipo] || {}).tributo) === 'icms');
       // só o Presumido contra o Real: sem as empresas dos sócios e o ICMS fora do DAS (são do Simples), e o lucro da
-      // contabilidade logo depois da receita — é o que decide
-      const geral = e.objetivo === 'presumido_real';
+      // contabilidade logo depois da receita — é o que decide. Sem o Real, saem o lucro e as outras despesas, que só fazem o
+      // lucro dele; sem o Presumido, a liminar contra o aumento da presunção
+      const geral = !temRegime('simples'), comReal = temRegime('real'), comPresumido = temRegime('presumido');
       $('form').innerHTML =
         '<fieldset class="ct-grupo"><legend>Receita</legend>' + e.atividades.map(blocoAtividade).join('') +
           '<div class="ct-total-rec" id="totalRec">Receita dos 12 meses: <b>' + esc(brl(totalRec)) + '</b></div>' +
@@ -736,15 +749,15 @@
         (geral ? blocoLucro() : blocoGrupo()) +
         '<fieldset class="ct-grupo"><legend>Compras e despesas</legend><div class="ct-campos">' +
           campo('compras') + (temIcms ? campo('aliqCreditoIcms') : '') + (temIcms && (e.rda || e.atividades.some(a => Number(a.redIcms) > 0)) ? campoRda() : '') +
-          campo('pctComprasSimples') + campo('despesasCredito') + campo('outrasDespesas') + (temIcms && !geral ? campo('difalSimples') : '') +
+          campo('pctComprasSimples') + campo('despesasCredito') + (comReal ? campo('outrasDespesas') : '') + (temIcms && !geral ? campo('difalSimples') : '') +
         '</div></fieldset>' +
-        (geral ? '' : blocoLucro()) +
+        (geral || !comReal ? '' : blocoLucro()) +
         '<fieldset class="ct-grupo"><legend>Folha</legend><div class="ct-campos">' +
           campo('folha') + campo('proLabore') + campo('rat') + campo('fap') + campo('terceiros') + campo('cprb') +
         '</div><p class="ct-inss" id="folhaInss">' + htmlDoInss() + '</p></fieldset>' +
         '<fieldset class="ct-grupo"><legend>Projeção</legend><div class="ct-campos">' +
           campo('crescimentoReceita') + campo('crescimentoFolha') +
-          '<label class="ct-campo"><span><input type="checkbox" data-campo="semLc224"' + (e.semLc224 ? ' checked' : '') + '> Empresa com liminar contra o aumento do Presumido (LC 224/2025)</span><small class="ct-orig">o aumento vale na parte da receita acima de R$ 5 milhões por ano</small></label>' +
+          (comPresumido ? '<label class="ct-campo"><span><input type="checkbox" data-campo="semLc224"' + (e.semLc224 ? ' checked' : '') + '> Empresa com liminar contra o aumento do Presumido (LC 224/2025)</span><small class="ct-orig">o aumento vale na parte da receita acima de R$ 5 milhões por ano</small></label>' : '') +
           // a opção da Reforma no Simples: a do caso da campanha já vem marcada, com a origem; a equipe marca ou desmarca
           (geral ? '' : '<label class="ct-campo"><span><input type="checkbox" id="f_porFora" data-campo="porFora"' + (e.porFora ? ' checked' : '') + '> No Simples, pagar a CBS e o IBS por fora do DAS, de 2027 em diante</span>' + tagPorFora() + '</label>') +
         '</div></fieldset>' +
@@ -947,10 +960,10 @@
         (prazos.length ? '<div class="ct-bloco ct-prazos"><h3>Prazos pra decidir</h3><ul>' + prazos.map(p => '<li><b>' + esc(p.titulo) + ':</b> ' + esc(p.texto) + '</li>').join('') + '</ul></div>' : '') +
         '<div class="ct-bloco"><h3>Premissas e avisos</h3><ul>' +
           (conta.regimes.includes('simples')
-            ? '<li>Todo tributo é calculado sobre a receita de hoje e conta como custo da empresa. Em 2027, a CBS/IBS do Presumido e do Real vai destacada na nota e o cliente empresa do regime regular credita tudo; no Simples por dentro, ele credita só a fatia de CBS/IBS do DAS — essa diferença pro cliente não entra na conta. A opção do Simples por fora está na <a href="fiscal-reforma.html">Reforma Tributária</a>.</li>'
+            ? doComparativo('<li>Todo tributo é calculado sobre a receita de hoje e conta como custo da empresa. Em 2027, a CBS/IBS do Presumido e do Real vai destacada na nota e o cliente empresa do regime regular credita tudo; no Simples por dentro, ele credita só a fatia de CBS/IBS do DAS — essa diferença pro cliente não entra na conta. A opção do Simples por fora está na <a href="fiscal-reforma.html">Reforma Tributária</a>.</li>')
             : '<li>Todo tributo é calculado sobre a receita de hoje e conta como custo da empresa. Em 2027, a CBS/IBS vai destacada na nota e o cliente empresa do regime regular credita tudo.</li>') +
           '<li>CBS de 2027: referência de ' + esc(pct((aliq2027 && aliq2027.cbs) || 10.5, 2)) + '%, a fixada pelo Senado (Resolução nº 61/2026), menos 0,1 ponto; IBS de 0,1%. Fora da conta: ' +
-            (c.entrada.lucroContabil != null ? 'a compensação de prejuízo fiscal, o Real trimestral' : 'receitas financeiras, ajustes do lucro do Real') + ', lucros e dividendos (Lei 15.270) e os anos de 2029 em diante.</li>' +
+            (!conta.regimes.includes('real') ? 'receitas financeiras' : c.entrada.lucroContabil != null ? 'a compensação de prejuízo fiscal, o Real trimestral' : 'receitas financeiras, ajustes do lucro do Real') + ', lucros e dividendos (Lei 15.270) e os anos de 2029 em diante.</li>' +
           avisos.map(a => '<li>' + esc(a) + '</li>').join('') + '</ul></div>';
     }
     // ---------- por onde começar: as fases e as missões ----------
@@ -1288,7 +1301,7 @@
       recadoContexto: c => ({ texto: 'Dúvida no estudo de ' + c.nome + '? Eu explico o resultado e faço o "e se" com outros números.', exemplos: ['Por que este regime sai mais barato?'] }),
       exemplos: c => (c ? ['Por que este regime sai mais barato?', 'O que falta pra fechar o estudo?', 'E se a folha for R$ 30 mil por mês?']
         : ['Quais empresas já têm estudo no comparativo?', 'O que o comparativo leva em conta?']),
-      seguintes: c => (c ? ['A partir de que lucro o Real compensa?', 'E se a receita crescer 15% ao ano?'] : []),
+      seguintes: c => (c ? [temRegime('real') ? 'A partir de que lucro o Real compensa?' : 'Até quando dá pra mudar de regime?', 'E se a receita crescer 15% ao ano?'] : []),
       contexto: c => (c ? { ...(c.clienteId ? { cliente_id: c.clienteId } : {}), ...(st.estudoId ? { comparativo_id: st.estudoId } : {}) } : {}),
       antes: () => gravarPendente()
     });

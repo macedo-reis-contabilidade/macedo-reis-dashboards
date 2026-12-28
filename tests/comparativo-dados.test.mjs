@@ -334,7 +334,7 @@ console.log('=== qual comparativo: a sugestão do sistema (11/11/2026) ===');
     && simplesNoEstudo('presumido_real', 'simples') && simplesNoEstudo('presumido_real', 'mei') && simplesNoEstudo('presumido_real', null));
   ok('com a pergunta ainda aberta, vale o regime de hoje', !simplesNoEstudo(null, 'presumido') && !simplesNoEstudo(undefined, 'real') && simplesNoEstudo(null, 'simples') && simplesNoEstudo(null, null));
   ok('o porquê sem o regime no cadastro', porQueDoObjetivo(null) === 'Sem o regime de hoje no cadastro, a conta mostra os três.');
-  ok('só os dois comparativos valem', objetivoValido('todos') === 'todos' && objetivoValido('presumido_real') === 'presumido_real' && objetivoValido('simples') === null && objetivoValido(null) === null && objetivoValido('__proto__') === null);
+  ok('só os comparativos da lista valem', objetivoValido('todos') === 'todos' && objetivoValido('presumido_real') === 'presumido_real' && objetivoValido('simples_presumido') === 'simples_presumido' && objetivoValido('simples_real') === 'simples_real' && objetivoValido('simples') === null && objetivoValido(null) === null && objetivoValido('__proto__') === null);
 
   // os prazos por comparativo
   const pG = prazosDaEscolha('2026-11-11', 'presumido', 2027, null, { objetivo: 'presumido_real' });

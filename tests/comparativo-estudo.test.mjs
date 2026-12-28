@@ -283,15 +283,17 @@ console.log('Qual comparativo, os impedimentos do Simples, a contabilidade e a p
   const ops = opcoesDeObjetivo(est.entrada.regimeAtual, v);
   // pedido do Samuel, 11/11/2026 (18h25): na empresa do regime geral, o motivo da sugestão é o regime dela; o que o
   // cadastro diz do Simples fica numa linha, só na opção com o Simples
-  chk('as duas opções, com a sugerida e o porquê (o regime dela, sem o Simples)', ops.map(o => o.id).join() === 'presumido_real,todos' && ops[0].sugerido && !ops[1].sugerido && ops[0].rotulo === 'Presumido × Real' && ops[1].rotulo === 'Simples × Presumido × Real'
-    && ops[0].porque === 'A empresa está no Lucro Presumido: a escolha de todo ano é entre o Presumido e o Real.' && ops[1].porque === '', JSON.stringify(ops));
-  chk('o que o cadastro diz do Simples: uma linha, só na opção com ele', ops[0].nota === '' && ops[1].nota === 'Hoje o cadastro veda o Simples pra ela (2 impedimentos): ele entra como simulação.'
-    && !/Simples|impediment|vedad/i.test(ops[0].texto + ops[0].porque + ops[0].nota), JSON.stringify(ops));
+  const op = (lista, id) => lista.find(o => o.id === id);
+  chk('as opções, com a sugerida e o porquê (o regime dela, sem o Simples)', ops.map(o => o.id).join() === 'simples_presumido,simples_real,presumido_real,todos' && ops.filter(o => o.sugerido).map(o => o.id).join() === 'presumido_real'
+    && ops.map(o => o.rotulo).join(' | ') === 'Simples × Presumido | Simples × Real | Presumido × Real | Simples × Presumido × Real'
+    && op(ops, 'presumido_real').porque === 'A empresa está no Lucro Presumido: a escolha de todo ano é entre o Presumido e o Real.' && ops.filter(o => o.porque).length === 1, JSON.stringify(ops));
+  chk('o que o cadastro diz do Simples: uma linha, só nas opções com ele', op(ops, 'presumido_real').nota === '' && ops.filter(o => o.id !== 'presumido_real').every(o => o.nota === 'Hoje o cadastro veda o Simples pra ela (2 impedimentos): ele entra como simulação.')
+    && !/Simples|impediment|vedad/i.test(op(ops, 'presumido_real').texto + op(ops, 'presumido_real').porque + op(ops, 'presumido_real').nota), JSON.stringify(ops));
   const opsS = opcoesDeObjetivo('simples', { vedado: false, impedimentos: [], conferir: [], semDado: [], secundarios: 1, comSocios: true });
-  chk('a do Simples sem impedimento: os três, sugerido, com a linha de que nada veda', opsS.find(o => o.sugerido).id === 'todos' && opsS[1].porque === 'A empresa está no Simples Nacional: ficar ou sair é a pergunta.'
-    && opsS[1].nota === 'Pelo cadastro, nada veda o Simples.' && opsS[0].nota === '', JSON.stringify(opsS));
-  chk('a do Simples vedada: o sugerido são os dois, com o Simples vedado como motivo', opcoesDeObjetivo('simples', v)[0].sugerido && opcoesDeObjetivo('simples', v)[0].porque === 'A empresa está no Simples Nacional e o Simples está vedado pra ela.');
-  chk('sem cadastro: a linha diz que os impedimentos não são conferidos', opcoesDeObjetivo(null, null)[1].nota === 'Sem cadastro, o sistema não confere os impedimentos do Simples.' && opcoesDeObjetivo(null, null)[1].sugerido);
+  chk('a do Simples sem impedimento: os três, sugerido, com a linha de que nada veda', opsS.find(o => o.sugerido).id === 'todos' && op(opsS, 'todos').porque === 'A empresa está no Simples Nacional: ficar ou sair é a pergunta.'
+    && op(opsS, 'todos').nota === 'Pelo cadastro, nada veda o Simples.' && op(opsS, 'presumido_real').nota === '', JSON.stringify(opsS));
+  chk('a do Simples vedada: o sugerido são os dois, com o Simples vedado como motivo', op(opcoesDeObjetivo('simples', v), 'presumido_real').sugerido && op(opcoesDeObjetivo('simples', v), 'presumido_real').porque === 'A empresa está no Simples Nacional e o Simples está vedado pra ela.');
+  chk('sem cadastro: a linha diz que os impedimentos não são conferidos', op(opcoesDeObjetivo(null, null), 'todos').nota === 'Sem cadastro, o sistema não confere os impedimentos do Simples.' && op(opcoesDeObjetivo(null, null), 'todos').sugerido);
   chk('o comparativo do estudo: o pedido, senão o escolhido, senão o sugerido', objetivoDoEstudo(est.entrada, v) === 'presumido_real' && objetivoDoEstudo({ ...est.entrada, objetivo: 'todos' }, v) === 'todos'
     && objetivoDoEstudo({ ...est.entrada, objetivo: 'todos' }, v, 'presumido_real') === 'presumido_real' && objetivoDoEstudo({ regimeAtual: 'simples' }, null) === 'todos' && objetivoDoEstudo({ objetivo: 'constructor', regimeAtual: 'simples' }, null) === 'todos');
   chk('comPadroes: o comparativo inválido que venha do banco volta à pergunta; o válido fica', !('objetivo' in comPadroes({ objetivo: 'constructor', atividades: [] })) && comPadroes({ objetivo: 'todos', atividades: [] }).objetivo === 'todos'

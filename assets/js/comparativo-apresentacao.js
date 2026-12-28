@@ -256,18 +256,20 @@ export function apresentacaoDoEstudo({ conta, empresa = '', hoje = null, serie =
     num(e.compras) > 0 ? { icone: 'caixa', rotulo: 'Compras', valor: num(e.compras) } : null,
     atual ? { icone: 'predio', rotulo: 'Regime atual', texto: R[atual] } : null
   ].filter(Boolean);
-  // a margem de lucro em que o Presumido e o Real empatam, quando a escolha é entre os dois
+  // a margem de lucro em que o Real empata com o Presumido, quando a escolha é entre os dois; no estudo do Simples contra o
+  // Real, em que ele empata com o Simples
   let margem = null;
-  const ep = d.real && d.real.empate ? d.real.empate.presumido : null;
-  const entreOsDois = (rec.id === 'presumido' || rec.id === 'real') && regs.includes('presumido') && regs.includes('real');
-  if (ep && !ep.nunca && entreOsDois && rDec.presumido.disponivel && rDec.real.disponivel && rDec.receita > 0) {
+  const outro = regs.includes('presumido') ? 'presumido' : 'simples';
+  const ep = d.real && d.real.empate ? d.real.empate[outro] : null;
+  const entreOsDois = (rec.id === outro || rec.id === 'real') && regs.includes(outro) && regs.includes('real');
+  if (ep && !ep.nunca && entreOsDois && rDec[outro].disponivel && rDec.real.disponivel && rDec.receita > 0) {
     const m = d.real.margem, lucro = d.real.lucro;
     const deOnde = d.real.informado ? ', pelo resultado da contabilidade' : ', estimado pelas compras, pela folha e pelas despesas';
     margem = {
       ano, empate: ep.margem, lucroEmpate: ep.lucro, empresa: m, lucro, informado: !!d.real.informado,
-      abaixo: 'real', acima: 'presumido', recomendado: rec.id,
-      titulo: 'O lucro decide entre o Presumido e o Real',
-      frase: 'Com o lucro abaixo de ' + porcento(ep.margem) + ' do faturamento (cerca de ' + reais(ep.lucro) + ' em ' + ano + '), o Lucro Real custa menos; acima disso, o Lucro Presumido.',
+      abaixo: 'real', acima: outro, recomendado: rec.id,
+      titulo: 'O lucro decide entre o ' + (outro === 'presumido' ? 'Presumido' : 'Simples') + ' e o Real',
+      frase: 'Com o lucro abaixo de ' + porcento(ep.margem) + ' do faturamento (cerca de ' + reais(ep.lucro) + ' em ' + ano + '), o Lucro Real custa menos; acima disso, o ' + R[outro] + '.',
       daEmpresa: lucro < 0
         ? 'Pela conta, a empresa tem prejuízo de ' + reais(-lucro) + ' em ' + ano + deOnde + '.'
         : 'Pela conta, o lucro da empresa em ' + ano + ', antes do Imposto de Renda, fica em ' + porcento(m) + ' do faturamento (' + reais(lucro) + ')' + deOnde + '.'

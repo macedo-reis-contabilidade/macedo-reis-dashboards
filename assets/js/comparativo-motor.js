@@ -52,13 +52,28 @@ export const ROTULO_REGIME = { simples: 'Simples Nacional', presumido: 'Lucro Pr
 // deveria começar 'perguntando' qual comparativo gostaríamos de fazer? a partir da escolha o sistema iria para determinado
 // caminho"): os regimes que entram na conta. A empresa do regime geral, ou a que não pode optar pelo Simples, compara só o
 // Presumido com o Real — o Simples fica fora da conta, da tabela, dos testes de premissa e da frase da decisão.
+// Desde 28/12/2026 (a Thalia, pelo Samuel: "que no comparativo tributário seja possível por exemplo simular do SN para o
+// Lucro Presumido, ao invés de já aparecer direto todos os outros regimes"), também o Simples contra um só dos outros
+// dois: o regime que fica de fora não entra na conta nem na tela.
 export const OBJETIVOS = {
+  simples_presumido: { rotulo: 'Simples × Presumido', regimes: ['simples', 'presumido'], texto: 'Só os dois: o DAS contra a presunção, sem o Lucro Real.' },
+  simples_real: { rotulo: 'Simples × Real', regimes: ['simples', 'real'], texto: 'Só os dois: o DAS contra o lucro da contabilidade, sem o Presumido.' },
   presumido_real: { rotulo: 'Presumido × Real', regimes: ['presumido', 'real'], texto: 'Empresa do regime geral: o IRPJ e a CSLL pela presunção ou pelo lucro da contabilidade.' },
   todos: { rotulo: 'Simples × Presumido × Real', regimes: ['simples', 'presumido', 'real'], texto: 'Ficar no Simples, entrar nele ou sair: os três regimes lado a lado.' }
 };
-// só os dois nomes valem (o estudo vem do banco: "constructor" ou "__proto__" não são comparativo)
+// só esses nomes valem (o estudo vem do banco: "constructor" ou "__proto__" não são comparativo)
 export const ehObjetivo = o => typeof o === 'string' && Object.prototype.hasOwnProperty.call(OBJETIVOS, o);
 export const regimesDoObjetivo = o => OBJETIVOS[ehObjetivo(o) ? o : 'todos'].regimes.slice();
+// o regime faz parte do comparativo? Sem o comparativo escolhido (a pergunta ainda aberta), todos fazem
+export const noComparativo = (o, regime) => regimesDoObjetivo(o).includes(regime);
+// O texto que fala do Presumido e do Real juntos, quando só um dos dois está no comparativo: "o INSS do Presumido e do
+// Real" vira "o INSS do Presumido". Com os dois na conta (ou nenhum), ou sem a lista dos regimes, o texto fica como está
+export function soDosRegimes(texto, regimes) {
+  const tem = r => !Array.isArray(regimes) || regimes.includes(r);
+  if (tem('presumido') === tem('real')) return texto;
+  const fica = tem('presumido') ? 'Presumido' : 'Real';
+  return String(texto == null ? '' : texto).replace(/\b((?:d?o|no|pelo) )?Presumido (?:e|ou) (?:(?:d?o|no|pelo) )?Real\b/gi, (_, prep) => (prep || '') + fica);
+}
 // os anos que o motor sabe calcular: 2026 (regras de hoje), 2027 e 2028 (CBS cheia, IBS de 0,1%, ICMS e ISS inteiros).
 // De 2029 a 2032 o ICMS e o ISS caem e o IBS sobe, mas a alíquota de referência do IBS ainda não existe.
 export const ANOS = [2026, 2027, 2028];
@@ -756,17 +771,20 @@ export function comparar(entrada, opcoes = {}) {
   const decisao = resumoDaDecisao(n, rd);
   const avisos = [];
   // folha zerada com serviço do fator r: o Anexo V é certo, e o "Anexo III" depende de folha
-  const comSimples = n.regimes.includes('simples'), comReal = n.regimes.includes('real');
+  const comSimples = n.regimes.includes('simples'), comReal = n.regimes.includes('real'), comPresumido = n.regimes.includes('presumido');
   if (comSimples && n.atividades.some(a => a.fatorR) && !(n.folha + n.proLabore > 0)) avisos.push('Sem folha nem pró-labore informados, o serviço do fator r fica no Anexo V. Informe a folha dos últimos 12 meses.');
-  if (n.atividades.some(a => a.tipo === 'industria')) avisos.push(comSimples
+  if (n.atividades.some(a => a.tipo === 'industria')) avisos.push(soDosRegimes(comSimples
     ? 'Indústria: em 2026 o IPI do Presumido e do Real é o informado na atividade (no Simples ele está no DAS); em 2027 vira zero, salvo produto com industrialização incentivada na Zona Franca de Manaus. Em 2027 a indústria do Simples passa ao Anexo I (LC 123, art. 18, §5º, na redação da LC 214).'
-    : 'Indústria: em 2026 o IPI do Presumido e do Real é o informado na atividade; em 2027 vira zero, salvo produto com industrialização incentivada na Zona Franca de Manaus.');
-  if (n.anoBase < 2027 && n.atividades.some(a => a.tributo === 'icms' && a.pctST > 0)) avisos.push('O ICMS-ST pago na compra pode sair da base do PIS/Cofins de quem revende (STJ, Tema 1125, aceito pela PGFN): fora da conta — o PIS/Cofins de 2026 do Presumido e do Real com ST fica um pouco maior.');
+    : 'Indústria: em 2026 o IPI do Presumido e do Real é o informado na atividade; em 2027 vira zero, salvo produto com industrialização incentivada na Zona Franca de Manaus.', n.regimes));
+  if (n.anoBase < 2027 && n.atividades.some(a => a.tributo === 'icms' && a.pctST > 0)) avisos.push(soDosRegimes('O ICMS-ST pago na compra pode sair da base do PIS/Cofins de quem revende (STJ, Tema 1125, aceito pela PGFN): fora da conta — o PIS/Cofins de 2026 do Presumido e do Real com ST fica um pouco maior.', n.regimes));
   // as vendas sem PIS/Cofins (só a conta de 2026): o que a conta supõe do crédito, e o que não vale no Simples
-  const comGeral = n.regimes.includes('presumido') || comReal;
+  const comGeral = comPresumido || comReal;
   const comZero = n.atividades.some(a => a.tributo === 'icms' && a.pctAliqZero > 0);
-  if (n.anoBase < 2027 && comGeral && n.atividades.some(a => a.pctSemPisCofins > 0)) avisos.push('Vendas sem PIS/Cofins (a revenda monofásica e a venda com alíquota zero): em 2026 a conta tira o débito dessas vendas e, na mesma proporção, o crédito das compras — o que vale pra revenda monofásica e pra compra que também veio sem PIS/Cofins. Na venda com alíquota zero de insumo comprado com PIS/Cofins, o crédito fica e pode ser compensado ou ressarcido (Lei 11.033/2004, art. 17; Lei 11.116/2005, art. 16; depois da LC 224, P&R da RFB, 34): fora da conta, o Real de 2026 pode sair menor.');
-  if (n.anoBase <= 2026 && comGeral && n.atividades.some(a => a.pctZeroLc224 > 0)) avisos.push('Alíquota zero de PIS/Cofins fora da Cesta Básica Nacional: desde 01/04/2026 essas vendas pagam 10% da alíquota padrão — 0,365% no Presumido e 0,925% no Real (LC 224/2025, art. 4º, §4º, I; IN RFB 2.305/2025, art. 7º). A conta de 2026 põe isso de abril a dezembro. Se os produtos são da Cesta Básica Nacional de Alimentos (LC 214, Anexos I e XV: arroz, feijão, leite, carnes, farinhas, hortifrúti, ovos…), marque na atividade: seguem com alíquota zero.');
+  if (n.anoBase < 2027 && comGeral && n.atividades.some(a => a.pctSemPisCofins > 0)) avisos.push(!comReal
+    // o Presumido é cumulativo: não há crédito das compras pra tirar
+    ? 'Vendas sem PIS/Cofins (a revenda monofásica e a venda com alíquota zero): em 2026 a conta tira o PIS/Cofins dessas vendas no Presumido.'
+    : 'Vendas sem PIS/Cofins (a revenda monofásica e a venda com alíquota zero): em 2026 a conta tira o débito dessas vendas e, na mesma proporção, o crédito das compras — o que vale pra revenda monofásica e pra compra que também veio sem PIS/Cofins. Na venda com alíquota zero de insumo comprado com PIS/Cofins, o crédito fica e pode ser compensado ou ressarcido (Lei 11.033/2004, art. 17; Lei 11.116/2005, art. 16; depois da LC 224, P&R da RFB, 34): fora da conta, o Real de 2026 pode sair menor.');
+  if (n.anoBase <= 2026 && comGeral && n.atividades.some(a => a.pctZeroLc224 > 0)) avisos.push('Alíquota zero de PIS/Cofins fora da Cesta Básica Nacional: desde 01/04/2026 essas vendas pagam 10% da alíquota padrão — ' + [comPresumido ? '0,365% no Presumido' : null, comReal ? '0,925% no Real' : null].filter(Boolean).join(' e ') + ' (LC 224/2025, art. 4º, §4º, I; IN RFB 2.305/2025, art. 7º). A conta de 2026 põe isso de abril a dezembro. Se os produtos são da Cesta Básica Nacional de Alimentos (LC 214, Anexos I e XV: arroz, feijão, leite, carnes, farinhas, hortifrúti, ovos…), marque na atividade: seguem com alíquota zero.');
   if (n.atividades.some(a => a.tributo === 'icms' && a.pctMonofasico + a.pctAliqZero > 100.005)) avisos.push('A revenda monofásica e a venda com alíquota zero somam mais de 100% das vendas de mercadoria: a conta usou 100% — confira os dois campos.');
   if (n.anoBase < 2027 && comSimples && comZero) avisos.push('No Simples, a alíquota zero de PIS/Cofins não vale (LC 123, art. 24, §1º): a venda com alíquota zero paga PIS/Cofins no DAS. Só a revenda monofásica sai dele.');
   if (n.cprb) avisos.push('Desoneração da folha: na transição, a CPP reduzida vale pro pró-labore também, e o 13º fica só na CPRB (Lei 12.546, art. 9º-A, na redação da Lei 14.973) — o 13º foi estimado em 1/13,33 da folha.');
@@ -849,9 +867,10 @@ export function fraseDaDecisao(c) {
   if (!d) return '';
   const r = c.anos.find(x => x.ano === d.ano);
   let f = 'Em ' + d.ano + ', o ' + ROTULO_REGIME[d.melhor] + ' sai mais barato: ' + brl(r[d.melhor].total) + ' de tributos (' + pct1(r[d.melhor].aliquota * 100) + '% da receita)';
-  if (d.segundo) f += ', ' + brl(d.diferenca) + ' a menos que o ' + ROTULO_REGIME[d.segundo] + ' (' + pct1(d.pctReceita * 100) + '% da receita)';
+  if (d.segundo) f += ', ' + brl(d.diferenca) + ' a menos que o ' + ROTULO_REGIME[d.segundo] + (d.segundo === d.regimeAtual ? ', o regime de hoje' : '') + ' (' + pct1(d.pctReceita * 100) + '% da receita)';
   f += '.';
-  if (d.regimeAtual && d.regimeAtual !== d.melhor && d.economiaVsAtual != null) f += ' Contra o regime de hoje (' + ROTULO_REGIME[d.regimeAtual] + '), a diferença é de ' + brl(d.economiaVsAtual) + ' no ano.';
+  // o regime de hoje que é o segundo já está dito: a segunda frase é só pra quando ele é o terceiro
+  if (d.regimeAtual && d.regimeAtual !== d.melhor && d.regimeAtual !== d.segundo && d.economiaVsAtual != null) f += ' Contra o regime de hoje (' + ROTULO_REGIME[d.regimeAtual] + '), a diferença é de ' + brl(d.economiaVsAtual) + ' no ano.';
   if (d.regimeAtual === d.melhor) f += ' É o regime de hoje.';
   return f;
 }
