@@ -9,7 +9,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { conferirPedido, respostasDoPedido, alertasDoPedido, cpfValido, formatarCnae, formatarCpf, formatarTelefone, lerValor,
+import { conferirPedido, respostasDoPedido, alertasDoPedido, limiteDoMei, LIMITES_MEI, cpfValido, formatarCnae, formatarCpf, formatarTelefone, lerValor,
   FORMAS, MAX_SECUNDARIAS, AVISO_GOV } from '../assets/js/mei-abertura.js';
 import { OCUPACOES, LIDA_EM, FONTE_OCUPACOES, ocupacaoDaLista, acharOcupacao, listaParaIA, limparSugestao } from '../assets/js/mei-ocupacoes.js';
 
@@ -51,9 +51,15 @@ console.log('A ficha e os avisos:');
   const valor = rot => (r.find(x => x.rotulo === rot) || {}).valor;
   chk('as respostas na ordem do formulário, como texto', r[0].rotulo === 'Nome completo' && valor('CPF') === '529.982.247-25' && valor('Forma de atuação') === 'Internet, Porta a porta, postos móveis ou por ambulantes'
     && valor('Endereço comercial') === 'O mesmo do residencial' && /Rua das Flores, 100 · Centro · Três Coroas\/RS · CEP 95660-000/.test(valor('Endereço residencial')) && /R\$\s?90\.000,00/.test(valor('Capital social')), JSON.stringify(r));
-  const a = alertasDoPedido(p);
+  const a = alertasDoPedido(p, 2026);
   chk('os avisos: a empresa aberta, o seguro-desemprego e o capital acima do limite do ano', a.length === 3 && /não pode ser MEI/.test(a[0]) && /Loja X/.test(a[0]) && /seguro-desemprego/.test(a[1]) && /limite/.test(a[2]), JSON.stringify(a));
   chk('sem nada disso, sem aviso', alertasDoPedido(conferirPedido(BOM).pedido).length === 0);
+  // LC 238/2026: R$ 110 mil em 2027 e R$ 140 mil de 2028 em diante
+  chk('o limite do MEI pelo ano: 81 mil em 2026, 110 mil em 2027, 140 mil de 2028 em diante; sem o ano, o de hoje', limiteDoMei(2026) === 81000 && limiteDoMei('2027') === 110000 && limiteDoMei(2028) === 140000
+    && limiteDoMei(2031) === 140000 && limiteDoMei(2020) === 81000 && Object.values(LIMITES_MEI).includes(limiteDoMei()) && limiteDoMei() === limiteDoMei(new Date().getFullYear()));
+  const c90 = alertasDoPedido({ capital: 90000 }, 2026), c120 = alertasDoPedido({ capital: 120000 }, 2027);
+  chk('e o aviso do capital acompanha: 90 mil passa do de 2026 e cabe no de 2027; o texto diz o limite daquele ano', c90.length === 1 && /R\$\s?81\.000,00/.test(c90[0]) && !alertasDoPedido({ capital: 90000 }, 2027).length
+    && c120.length === 1 && /R\$\s?110\.000,00/.test(c120[0]) && !alertasDoPedido({ capital: 120000 }, 2028).length, JSON.stringify([c90, c120]));
   chk('o aviso do gov.br: prata ou ouro, sem pedir a senha no pedido', /prata ou ouro/.test(AVISO_GOV) && !Object.keys(conferirPedido(BOM).pedido).some(k => /senha/i.test(k)));
 }
 
@@ -131,6 +137,7 @@ console.log('A Edge Function mei-link:');
   chk('a IA recebe a lista oficial inteira e responde pelo número e pelo nome da lista', /\$\{listaParaIA\(\)\}/.test(fn) && /required: \["numero", "ocupacao"\]/.test(fn)
     && /cache_control: \{ type: "ephemeral" \}/.test(fn) && /import \{ limparSugestao, listaParaIA, LIDA_EM, LIMITE_CAMINHONEIRO \} from "[^"]+\/mei-ocupacoes\.js"/.test(fn));
   chk('a sugestão não segura a resposta pra pessoa (segue depois, no waitUntil)', /waitUntil\(depois\)/.test(fn));
+  chk('o limite que a IA recebe é o do ano, com o do mês pra quem abre no meio dele', (fn.match(/reais\(limiteDoMei\(\)\)/g) || []).length === 2 && /reais\(Math\.floor\(limiteDoMei\(\) \/ 12\)\)\} por mês até dezembro/.test(fn) && !/LIMITE_ANO/.test(fn));
   chk('as formas de atuação têm o nome do Portal do Empreendedor', FORMAS.every(f => f.length === 3 && f[2]));
 }
 

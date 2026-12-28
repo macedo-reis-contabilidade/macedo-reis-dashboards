@@ -189,6 +189,7 @@ def main():
         t = junta(p.inner_text(dialogo))
         ok('COMÉRCIO MODELO ME' in t and 'não foram salvos' in t and 'Começar em branco' in t and 'Manter os números' in t, f'trocar de cliente pergunta o que fazer ({t[:150]})')
         responder(p, 'Voltar')
+        p.wait_for_function("() => document.getElementById('selCliente').value === 'c1'", timeout=5000)
         ok(p.input_value('#selCliente') == 'c1' and campo(p, 'ENERGIA').input_value() == '300,50', 'o Voltar fica como estava')
         p.select_option('#selCliente', 'c2'); p.wait_for_selector(dialogo, timeout=5000); responder(p, 'Começar em branco')
         ok(p.input_value('#selCliente') == 'c2' and campo(p, 'ENERGIA').input_value() == '' and p.input_value('#inPeriodo') == '' and not p.evaluate(sai), 'começar em branco não leva os números de uma empresa pra outra')

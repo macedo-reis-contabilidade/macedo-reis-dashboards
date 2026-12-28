@@ -11,7 +11,16 @@
 
 export const AVISO_GOV = 'Necessário ter acesso ao gov.br com a conta nível prata ou ouro para poder abrir o CNPJ.';
 export const AVISO_GOV_AJUDA = 'O nível aparece no app gov.br, em "Nível da conta". Não pedimos a sua senha.';
-export const LIMITE_ANO = 81000;   // a receita bruta do MEI por ano (o folder do escritório)
+// a receita bruta do MEI por ano. 2027 e 2028: LC 238/2026 (o art. 2º, e o § 1º do art. 18-A da LC 123, que muda em 2028),
+// enquanto a lei orçamentária de cada ano considerar a renúncia (art. 3º). No ano da abertura, é um doze avos por mês até
+// dezembro (§ 2º). O caminhoneiro tem o limite dele, que a LC 238 não mudou (./mei-ocupacoes.js)
+export const LIMITES_MEI = { 2026: 81000, 2027: 110000, 2028: 140000 };
+// o do ano dado (ou o de hoje, em Brasília); o ano que não está na lista usa o último antes dele
+export function limiteDoMei(ano) {
+  const a = Number(ano) || Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric' }).format(new Date()));
+  const anos = Object.keys(LIMITES_MEI).map(Number).sort((x, y) => x - y);
+  return LIMITES_MEI[anos.filter(x => x <= a).pop() || anos[0]];
+}
 export const MAX_SECUNDARIAS = 15; // além da principal: o MEI tem até 15 ocupações secundárias
 
 // as formas de atuação do MEI: [id, como a pessoa entende, como o Portal do Empreendedor chama]
@@ -135,13 +144,13 @@ export function respostasDoPedido(p = {}) {
   ].map(([rotulo, valor]) => ({ rotulo, valor: valor == null || valor === '' ? '—' : String(valor) }));
 }
 
-// os avisos pro escritório (na ficha e na tarefa), pelo que a pessoa respondeu
-export function alertasDoPedido(p = {}) {
-  const a = [];
+// os avisos pro escritório (na ficha e na tarefa), pelo que a pessoa respondeu; ano: o do limite (o de hoje)
+export function alertasDoPedido(p = {}, ano) {
+  const a = [], limite = limiteDoMei(ano);
   if (p.empresa === 'tem') a.push('Tem empresa aberta no nome' + (p.empresaQual ? ' (' + p.empresaQual + ')' : '') + ': quem é titular, sócio ou administrador de outra empresa não pode ser MEI. Confira antes de abrir.');
   if (p.empresa === 'teve') a.push('Já teve empresa' + (p.empresaQual ? ' (' + p.empresaQual + ')' : '') + ': confira se está baixada — com outra empresa ativa no CPF, não dá pra ser MEI.');
   if (p.seguro === 'sim') a.push('Recebe seguro-desemprego: com o CNPJ aberto, o benefício pode ser suspenso. Combine com a pessoa antes de abrir.');
-  if (p.capital != null && p.capital > LIMITE_ANO) a.push('O capital informado passa do limite de faturamento do MEI no ano (' + brl(LIMITE_ANO) + '): confira se o MEI é o enquadramento certo.');
+  if (p.capital != null && p.capital > limite) a.push('O capital informado passa do limite de faturamento do MEI no ano (' + brl(limite) + '): confira se o MEI é o enquadramento certo.');
   return a;
 }
 
