@@ -54,7 +54,7 @@ function mesDeTeste({ comparacao = null, hoje = '2026-12-03', pagouPro = 0, tomo
       saiu: 1800, saiu_op: 1800, saiu_pro: 0, saiu_atrasados: 800, saiu_adiantados: 0
     },
     emprestimos: {
-      pago: 50, estornado: 0, tomado: tomou, tomado_lista: tomou ? [{ desc: 'Giro Teste C', dia: '2026-12-02', v: tomou }] : [],
+      pago: 50, estornado: 0, aberto_ca: 32450, aberto_estornado: 2500, estornadas: 1, tomado: tomou, tomado_lista: tomou ? [{ desc: 'Giro Teste C', dia: '2026-12-02', v: tomou }] : [],
       grupos: [
         { grupo: 'giros', nome: 'Giros rápidos (cartões e aplicativos)', vence: 30000, pago: 0, aberto: 30000, n: 3 },
         { grupo: 'escritorio', nome: 'Do escritório com os bancos', vence: 5000, pago: 50, aberto: 4950, n: 2 }
@@ -62,7 +62,7 @@ function mesDeTeste({ comparacao = null, hoje = '2026-12-03', pagouPro = 0, tomo
       lista: [
         { grupo: 'giros', desc: 'Giro ' + ESTRANHO, venc: '2026-12-02', v: 10000, aberto: 10000, estornada: false },
         { grupo: 'escritorio', desc: 'Contrato Teste (3/24)', venc: '2026-12-10', v: 2500, aberto: 2450, estornada: false },
-        { grupo: 'escritorio', desc: 'Contrato Teste (4/24)', venc: '2026-12-20', v: 2500, aberto: 2500, estornada: true },
+        { grupo: 'escritorio', desc: 'Contrato Teste (4/24)', venc: '2026-12-20', v: 2500, aberto: 2500, estornada: true, tentativas: 9, ultima: '2026-12-31' },
         { grupo: 'giros', desc: 'Giro Teste B', venc: '2026-12-22', v: 20000, aberto: 20000, estornada: false }
       ],
       // o formato do rascunho de antes: o relatório não mostra mais o total que falta pagar
@@ -149,7 +149,12 @@ verdade('sem nada antes, só os reais', variacao(100, 0) === 'subiram ' + R$('10
   verdade('as consultorias como um tipo de receita', html.includes('<td>Consultorias</td>'));
   verdade('o grupo Outras das despesas: os 5 maiores e o resto', html.includes('Tipo Teste 5') && !html.includes('Tipo Teste 6 ') && html.includes('e mais 2 tipos menores'));
   verdade('as maiores que faltam pagar: só 8, com a vencida em vermelho', conta(html, 'Despesa Teste ') === 7 && !html.includes('Despesa Teste 9') && html.includes('<td class="num err">02/12</td>'));
-  verdade('os empréstimos: a parcela estornada pelo banco, a paga em parte e a vencida', html.includes('o banco estornou') && html.includes('faltam ' + R$('2.450,00')) && html.includes('<td class="num err">02/12</td><td>Giro &lt;img'));
+  verdade('os empréstimos: a parcela estornada pelo banco (quantas vezes ele tentou), a paga em parte e a vencida', html.includes('<td class="cinza">o banco estornou 9 vezes, até 31/12</td>') && html.includes('faltam ' + R$('2.450,00')) && html.includes('<td class="num err">02/12</td><td>Giro &lt;img'));
+  // 28/12/2026: a parcela atrasada que o banco debita e estorna todo dia está paga no Conta Azul, e ainda falta
+  verdade('o que falta dos empréstimos, separado: o que está no Conta Azul e o que o banco estornou', html.includes('<b>' + R$('30.000,00') + '</b> em giros, faltam <b>' + R$('32.450,00') + '</b> e <b>' + R$('2.500,00') + '</b> que o banco estornou') && html.includes('<b>' + R$('32.450,00') + '</b> em aberto no Conta Azul e <b>' + R$('2.500,00') + '</b> que o banco estornou'));
+  verdade('e o ponto de atenção dele', html.includes('Empréstimos que o banco debitou e estornou (1 parcela): no Conta Azul estão como pagos</span><span class="q err">' + R$('2.500,00')));
+  const antiga = mesDeTeste(); delete antiga.emprestimos.aberto_ca; delete antiga.emprestimos.aberto_estornado; delete antiga.emprestimos.estornadas;
+  verdade('a leitura de antes, sem os dois números: um só, como era', juntar(antiga).includes('em giros, faltam <b>' + R$('34.950,00') + '</b></') && !juntar(antiga).includes('que o banco estornou'));
   verdade('nada do banco entra cru: os nomes escapados', !html.includes(ESTRANHO) && html.includes('&lt;img src=x onerror=&quot;window.__xss=1&quot;&gt;'));
 }
 
@@ -180,10 +185,12 @@ verdade('sem nada antes, só os reais', variacao(100, 0) === 'subiram ' + R$('10
   const d = mesDeTeste();
   d.receitas.vencido = 0; d.receitas.vencido_n = 0; d.receitas.vencidas = [];
   d.despesas.vencido = 0; d.despesas.vencido_n = 0;
+  d.emprestimos.aberto_ca += d.emprestimos.aberto_estornado; d.emprestimos.aberto_estornado = 0; d.emprestimos.estornadas = 0;
   d.semanas = d.semanas.map(s => ({ ...s, sai_emp: 0, sai_op: 0 }));
   const html = juntar(d);
   verdade('sem a comparação, sem o quadro dela', !html.includes('O que mudou') && linhasDaComparacao(d).length === 0);
   verdade('sem pontos de atenção quando não há o que apontar', !html.includes('Pontos de atenção') && html.includes('nada vencido até agora') && !html.includes('Fora daqui'));
+  verdade('sem débito estornado, o que falta dos empréstimos é um número só', html.includes('faltam <b>' + R$('34.950,00') + '</b>') && !html.includes('que o banco estornou') && html.includes('nada tomado em dezembro até agora'));
 }
 
 // ---------------------------------------------------------------- desde quando é a comparação (o título e o resumo do banco)

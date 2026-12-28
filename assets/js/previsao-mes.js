@@ -98,6 +98,9 @@ export function contas(d) {
     pagasDoMes: num(D.pago_antes) + num(D.pago_mes),
     empVence: soma(grupos, 'vence'), empPago: soma(grupos, 'pago'), empAberto: soma(grupos, 'aberto'),
     empGiros: soma(grupos.filter(g => g.grupo === 'giros'), 'vence'),
+    // o que falta, separado: o que está em aberto no Conta Azul e o da parcela que o banco debitou e estornou (lá, ela está
+    // como paga). Sem os dois na leitura (a de antes de 28/12/2026), tudo é do Conta Azul
+    empEstornado: num(E.aberto_estornado), empNoCA: E.aberto_ca == null ? soma(grupos, 'aberto') : num(E.aberto_ca),
     semanas,
     saldoMes: semanas.reduce((s, w) => s + w.saldo, 0)
   };
@@ -174,6 +177,12 @@ function graficoSemanas(d, c) {
   </div>`;
 }
 
+// a parcela atrasada que o banco debita e estorna todo dia, até o débito ficar: uma linha só, com quantas vezes ele tentou
+function textoDoEstorno(l) {
+  const n = num(l.tentativas);
+  return n > 1 ? `o banco estornou ${n} vezes, até ${ddmm(l.ultima)}` : 'o banco estornou';
+}
+
 // ---------------------------------------------------------------- as seções (cada uma começa numa página nova)
 export function secoesDaPrevisao(d, { logo = 'assets/logo-mr.png' } = {}) {
   const R = d.receitas, D = d.despesas, E = d.emprestimos || {}, N = d.na_semana || {}, C = d.comparacao;
@@ -198,7 +207,7 @@ export function secoesDaPrevisao(d, { logo = 'assets/logo-mr.png' } = {}) {
       ${tile('Receitas previstas pra ' + MES, brl(R.previstas), `já entraram <b>${brl(R.entrou)}</b> e faltam <b>${brl(R.a_receber)}</b>`, 'azul')}
       ${tile('Despesas previstas: operação e pró-labore', brl(D.previstas), `faltam pagar <b>${brl(D.a_pagar)}</b>`, 'marinho')}
       ${tile(c.resultado >= 0 ? 'Lucro previsto da operação' : 'Prejuízo previsto da operação', brl(Math.abs(c.resultado)), `se o que vence em ${MES} entrar e for pago`, c.resultado >= 0 ? 'ok' : 'err')}
-      ${tile('Empréstimos que vencem em ' + MES, brl(c.empVence), c.empGiros > 0 ? `<b>${brl(c.empGiros)}</b> em giros, faltam <b>${brl(c.empAberto)}</b>` : `faltam <b>${brl(c.empAberto)}</b>`, 'champ')}
+      ${tile('Empréstimos que vencem em ' + MES, brl(c.empVence), (c.empGiros > 0 ? `<b>${brl(c.empGiros)}</b> em giros, ` : '') + `faltam <b>${brl(c.empNoCA)}</b>` + (c.empEstornado > 0 ? ` e <b>${brl(c.empEstornado)}</b> que o banco estornou` : ''), 'champ')}
     </div>
     <p class="nota">O lucro previsto é pelo caixa, como no fechamento: o que entra no mês (o que já entrou e o que falta receber do que vence) menos o que sai da operação e do pró-labore (o que já saiu e o que falta pagar).${num(D.pago_antes) > 0 ? ` ${brl(D.pago_antes)} das despesas de ${MES} foram pagos ainda em ${MES_ANT} e não entram.` : ''}</p>` }
   ];
@@ -233,6 +242,8 @@ export function secoesDaPrevisao(d, { logo = 'assets/logo-mr.png' } = {}) {
   if (pesada && pesada.saldo < 0) pontos.push(`<li><span>A semana mais pesada: ${esc(rotuloDaSemana(pesada))}, saem ${brl(pesada.sai)} e entram ${brl(pesada.entra)}</span><span class="q err">−${brl(-pesada.saldo)}</span></li>`);
   if (num(R.vencido) > 0) pontos.push(`<li><span>Receitas de ${MES} que venceram e não entraram (${plural(num(R.vencido_n), 'parcela', 'parcelas')})</span><span class="q err">${brl(R.vencido)}</span></li>`);
   if (num(D.vencido) > 0) pontos.push(`<li><span>Despesas de ${MES} que venceram e não foram pagas (${plural(num(D.vencido_n), 'parcela', 'parcelas')})</span><span class="q err">${brl(D.vencido)}</span></li>`);
+  // a parcela atrasada que o banco debita e estorna todo dia: no Conta Azul ela aparece como paga, e ainda falta
+  if (c.empEstornado > 0) pontos.push(`<li><span>Empréstimos que o banco debitou e estornou (${plural(num(E.estornadas), 'parcela', 'parcelas')}): no Conta Azul estão como pagos</span><span class="q err">${brl(c.empEstornado)}</span></li>`);
   if (pontos.length) resumo.push({ html: `<h3>Pontos de atenção</h3><ul class="destaques">${pontos.join('')}</ul>` });
 
   // 2. as receitas
@@ -347,7 +358,7 @@ export function secoesDaPrevisao(d, { logo = 'assets/logo-mr.png' } = {}) {
     <div class="tiles t3">
       ${tile('Vencem em ' + MES, brl(c.empVence), plural((E.lista || []).length, 'parcela', 'parcelas'), 'champ')}
       ${tile('Já pagos', brl(c.empPago), num(E.estornado) > 0 ? `sem os <b>${brl(E.estornado)}</b> que o banco estornou` : 'com os juros', 'azul')}
-      ${tile('Faltam pagar', brl(c.empAberto), num(E.tomado) > 0 ? `tomado em ${MES}: <b>${brl(E.tomado)}</b>` : `nada tomado em ${MES} até agora`, 'marinho')}
+      ${tile('Faltam pagar', brl(c.empAberto), c.empEstornado > 0 ? `<b>${brl(c.empNoCA)}</b> em aberto no Conta Azul e <b>${brl(c.empEstornado)}</b> que o banco estornou` : num(E.tomado) > 0 ? `tomado em ${MES}: <b>${brl(E.tomado)}</b>` : `nada tomado em ${MES} até agora`, 'marinho')}
     </div>` }
   ];
   if (grupos.length) {
@@ -365,7 +376,7 @@ export function secoesDaPrevisao(d, { logo = 'assets/logo-mr.png' } = {}) {
     emprestimos.push(tabela({
       antes: `<h3>As parcelas de ${MES}, pela data</h3>`, continua: `As parcelas de ${MES}, continuação`, cls: 'compacta',
       cab: [{ t: 'Vence', n: 1, w: '14mm' }, { t: 'Empréstimo' }, { t: 'Grupo', w: '22mm' }, { t: 'Valor', n: 1, w: '26mm' }, { t: 'Situação', w: '30mm' }],
-      linhas: E.lista.map(l => `<tr><td class="num${num(l.aberto) > 0 && l.venc < d.hoje ? ' err' : ''}">${ddmm(l.venc)}</td><td>${esc(l.desc)}</td><td class="cinza">${esc(NOMES[l.grupo] || l.grupo)}</td><td class="num">${brl(l.v)}</td><td class="cinza">${l.estornada ? 'o banco estornou' : num(l.aberto) <= 0 ? 'paga' : num(l.aberto) < num(l.v) - 0.005 ? 'faltam ' + brl(l.aberto) : (l.venc < d.hoje ? 'venceu' : 'a pagar')}</td></tr>`)
+      linhas: E.lista.map(l => `<tr><td class="num${num(l.aberto) > 0 && l.venc < d.hoje ? ' err' : ''}">${ddmm(l.venc)}</td><td>${esc(l.desc)}</td><td class="cinza">${esc(NOMES[l.grupo] || l.grupo)}</td><td class="num">${brl(l.v)}</td><td class="cinza">${l.estornada ? textoDoEstorno(l) : num(l.aberto) <= 0 ? 'paga' : num(l.aberto) < num(l.v) - 0.005 ? 'faltam ' + brl(l.aberto) : (l.venc < d.hoje ? 'venceu' : 'a pagar')}</td></tr>`)
     }));
   }
 
