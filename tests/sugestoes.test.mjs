@@ -2,8 +2,8 @@
 // valem hoje e pra quem, a ordem, o "Depois", o que a pessoa já viu, o texto do botão, e fazer, recusar, adiar e desfazer
 // pelas mesmas regras das telas. Dados inventados; sem rede: o cliente do Supabase é um dublê em memória.
 // Rodar com: node tests/sugestoes.test.mjs
-import { limparAcao, emJogo, ehPara, valem, deAgora, quandoDe, depoisDe, lerVistas, marcarVistas, fraseDasSugestoes, proximaData, rotuloDoLigar,
-  lerSugestoes, lerItens, recusarSugestao, adiarSugestao, mostrarAgora, fazerSugestao, desfazerSugestao, PRAZO_DESFAZER } from '../assets/js/sugestoes.js';
+import { limparAcao, emJogo, ehPara, valem, deAgora, quandoDe, depoisDe, lerVistas, marcarVistas, fraseDasSugestoes, proximaData, rotuloDoLigar, rotuloDoDia,
+  lerSugestoes, lerItens, lerDias, recusarSugestao, adiarSugestao, mostrarAgora, fazerSugestao, desfazerSugestao, PRAZO_DESFAZER } from '../assets/js/sugestoes.js';
 
 let falhas = 0;
 const chk = (nome, cond, extra) => { if (!cond) falhas++; console.log((cond ? '  ✓ ' : '  ✗ ') + nome + (!cond && extra !== undefined ? ' → ' + JSON.stringify(extra) : '')); };
@@ -23,6 +23,12 @@ chk('ligar: o vencimento só com o dia e o mês de verdade', limparAcao(LIGAR({ 
 a = limparAcao({ tipo: 'criar_tarefa', tarefa: { titulo: '  Conferir a folha ', setor: 'dp', prazo: '2027-01-29', prioridade: 'urgente', descricao: 'x', cliente_id: 'c1' } });
 chk('criar: o título sem as pontas, a prioridade que não existe vira média', a.tarefa.titulo === 'Conferir a folha' && a.tarefa.prioridade === 'media' && a.tarefa.setor === 'dp' && a.tarefa.prazo === '2027-01-29', a);
 chk('criar: sem o título, nada', limparAcao({ tipo: 'criar_tarefa', tarefa: { titulo: ' ' } }) === null);
+const DIAS = (itens = [{ obrigacao_id: 'o1', dia: 12, detalhe: 'Fica pronta perto do dia 18.' }, { obrigacao_id: 'o2', dia: 20, marcada: false }]) => ({ tipo: 'mudar_dia', itens });
+a = limparAcao(DIAS());
+chk('mudar o dia: as obrigações com o dia, marcadas por padrão', a.itens.map(i => i.chave + ' ' + i.dia + ' ' + i.marcada).join() === 'o1 12 true,o2 20 false' && a.itens[0].detalhe.startsWith('Fica pronta'), a);
+chk('mudar o dia: o dia fora de 1 a 31, a repetida e a sem obrigação ficam de fora; sem nenhuma, nada',
+  limparAcao(DIAS([{ obrigacao_id: 'o1', dia: 0 }, { obrigacao_id: 'o1', dia: 32 }, { obrigacao_id: 'o1', dia: 9 }, { obrigacao_id: 'o1', dia: 5 }, { dia: 3 }, { obrigacao_id: 'o2', dia: 'dez' }])).itens.map(i => i.dia).join() === '9'
+  && limparAcao(DIAS([])) === null && limparAcao(DIAS([{ obrigacao_id: 'o1', dia: 40 }])) === null);
 chk('abrir: o texto do botão', limparAcao({ tipo: 'abrir', rotulo: 'Abrir os Alvarás' }).rotulo === 'Abrir os Alvarás' && limparAcao({ tipo: 'abrir' }).rotulo === 'Abrir a tela');
 chk('o tipo que não existe, o texto solto e o nulo: nada', [{ tipo: 'apagar_tudo' }, 'abrir', null, [], undefined].every(x => limparAcao(x) === null));
 
@@ -47,6 +53,7 @@ chk('a próxima data do vencimento anual', proximaData(26, 2, HOJE) === '2027-02
 const it = n => limparAcao(LIGAR({ itens: Array.from({ length: n }, (_, i) => ({ cliente_id: 'c' + i, obrigacao_id: 'o1', tarefa: i !== 1 })) }));
 chk('o botão diz o que vai acontecer', rotuloDoLigar(it(3), it(3).itens) === 'Ligar nas 3 empresas e criar as 2 tarefas' && rotuloDoLigar(it(1), it(1).itens) === 'Ligar nessa empresa e criar a tarefa'
   && rotuloDoLigar(it(3), []) === 'Marque as empresas' && rotuloDoLigar(limparAcao(LIGAR({ tarefa: null })), limparAcao(LIGAR({ tarefa: null })).itens) === 'Ligar nas 2 empresas', rotuloDoLigar(it(3), it(3).itens));
+chk('o botão do dia', rotuloDoDia(0) === 'Marque as obrigações' && rotuloDoDia(1) === 'Mudar o dia' && rotuloDoDia(3) === 'Mudar os 3 dias');
 const guarda = (() => { const m = {}; return { getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = v; } }; })();
 marcarVistas('T@x', ['s1', 's2'], guarda); marcarVistas('t@x', ['s2', 's3'], guarda);
 chk('as vistas ficam neste navegador, por pessoa', [...lerVistas('t@X', guarda)].join() === 's1,s2,s3' && lerVistas('outra@x', guarda).size === 0);
@@ -126,6 +133,27 @@ r = await fazerSugestao(sb, db.sugestoes_assistente[0], { responsavel: 'Vitória
 chk('criar a tarefa: com quem cuida, no dia escolhido, com a lista', !r.erro && db.tarefas.length === 1 && db.tarefas[0].responsavel === 'Vitória' && db.tarefas[0].prazo === '2027-01-28' && db.tarefas[0].setor === 'dp' && db.tarefas[0].descricao.includes('☐ Dois') && r.texto === 'Tarefa criada, com Vitória, pra 28/01.', [r, db.tarefas]);
 r = await desfazerSugestao(sb, db.sugestoes_assistente[0]);
 chk('desfazer tira a tarefa', !r.erro && db.tarefas.length === 0 && db.sugestoes_assistente[0].situacao === 'aberta');
+
+console.log('\nO dia da obrigação:');
+db = banco(); sb = dubla(db);
+db.sugestoes_assistente[0].acao = DIAS();
+db.cliente_obrigacoes.push({ id: 'v1', cliente_id: 'c1', obrigacao_id: 'o1', ativo: true, dia_prazo_override: null }, { id: 'v2', cliente_id: 'c2', obrigacao_id: 'o1', ativo: true, dia_prazo_override: 5 }, { id: 'v3', cliente_id: 'c3', obrigacao_id: 'o1', ativo: false, dia_prazo_override: null });
+db.tarefas.push({ id: 't1', obrigacao_id: 'o1', cliente_id: 'c1', prazo: '2026-12-13', status: 'pendente' });
+const o1 = () => db.obrigacoes_fiscais.find(o => o.id === 'o1');
+const dias = await lerDias(sb, limparAcao(DIAS()));
+chk('como está agora: o nome, o dia de hoje, em quantas empresas e quantas têm o dia só delas', dias.length === 2 && dias[0].nome === 'PARCELAMENTO DE TESTE' && dias[0].hoje === 13 && dias[0].empresas === 2 && dias[0].comDiaProprio === 1 && dias[1].empresas === 0, dias);
+r = await fazerSugestao(sb, db.sugestoes_assistente[0], { chaves: ['o1'], dias: { o1: 14, o2: 20 } }, { email: EMAIL });
+chk('muda só a marcada, no dia que a pessoa deixou; a tarefa que já existe fica como está', !r.erro && o1().dia_prazo === 14 && o2().dia_prazo === 31 && db.tarefas[0].prazo === '2026-12-13' && db.cliente_obrigacoes[1].dia_prazo_override === 5
+  && r.texto === 'PARCELAMENTO DE TESTE no dia 14. Vale das próximas tarefas em diante.' && r.obrigacoes.join() === 'o1' && db.sugestoes_assistente[0].resultado.desmarcadas.join() === 'o2', r);
+r = await desfazerSugestao(sb, db.sugestoes_assistente[0]);
+chk('desfazer devolve o dia', !r.erro && o1().dia_prazo === 13 && r.obrigacoes.join() === 'o1' && db.sugestoes_assistente[0].situacao === 'aberta', r);
+await fazerSugestao(sb, db.sugestoes_assistente[0], { chaves: ['o1'] }, { email: EMAIL });
+chk('sem a pessoa mexer no dia, vale o sugerido', o1().dia_prazo === 12);
+o1().dia_prazo = 25;
+await desfazerSugestao(sb, db.sugestoes_assistente[0]);
+chk('o dia que alguém mudou depois não volta', o1().dia_prazo === 25);
+const semMarca = await fazerSugestao(sb, db.sugestoes_assistente[0], { chaves: [] }), diaRuim = await fazerSugestao(sb, db.sugestoes_assistente[0], { chaves: ['o1'], dias: { o1: 0 } }), mesmo = await fazerSugestao(sb, db.sugestoes_assistente[0], { chaves: ['o1'], dias: { o1: 25 } });
+chk('sem marcar, com o dia que não existe ou no mesmo dia: nada muda, e ela segue aberta', /pelo menos uma/.test(semMarca.erro) && /de 1 a 31/.test(diaRuim.erro) && /já estão/.test(mesmo.erro) && db.sugestoes_assistente[0].situacao === 'aberta', [semMarca, diaRuim, mesmo]);
 
 console.log('\nNão é o caso, depois, e a leitura:');
 db = banco(); sb = dubla(db);

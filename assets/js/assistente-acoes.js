@@ -60,7 +60,7 @@ import { linkDoDrive, conversaDe, enviarMensagem, apagarMensagem, MAX_TEXTO } fr
 import { resumoDoContrato, mesesDeInicio } from './contrato-ca.js';
 import { totalDoBoleto, centavos } from './boletos-conta-azul.js';
 import { erroEmPortugues } from './erro-banco.js';
-import { lerSugestoes, valem, deAgora, limparAcao, lerItens, fazerSugestao, recusarSugestao, adiarSugestao, mostrarAgora, desfazerSugestao, quandoDe, depoisDe, rotuloDoLigar, proximaData,
+import { lerSugestoes, valem, deAgora, limparAcao, lerItens, lerDias, fazerSugestao, recusarSugestao, adiarSugestao, mostrarAgora, desfazerSugestao, quandoDe, depoisDe, rotuloDoLigar, rotuloDoDia, proximaData,
   marcarVistas } from './sugestoes.js';
 
 const RAIZ = new URL('../../', import.meta.url);   // a raiz do site (este arquivo mora em assets/js/)
@@ -2076,6 +2076,28 @@ function cartaoSugestoes({ raiz, estado, salvar, ajuda, anunciar }, { dentro = f
       campos, erro, h('div', { class: 'as-cartao-botoes' }, ok), outros);
       return;
     }
+    // o dia de cada obrigação: marcar, o dia novo ao lado e o de hoje embaixo do nome
+    if (acao.tipo === 'mudar_dia') {
+      corpo.replaceChildren(porque, sub('Lendo as obrigações…'));
+      let itens = lidos.get(s.id);
+      if (!itens) {
+        try { itens = await lerDias(supabase, acao); lidos.set(s.id, itens); }
+        catch (e) { corpo.replaceChildren(porque, ...erroDeLeitura('Não consegui ler as obrigações agora.', () => preencher(s, corpo, hoje)), outros); return; }
+      }
+      r.dias = r.dias || Object.fromEntries(itens.map(i => [i.chave, i.dia]));
+      const linhas = itens.map(i => {
+        const cx = h('input', { type: 'checkbox', checked: r.chaves ? r.chaves.includes(i.chave) : i.marcada, onchange: () => atualizar() }), dia = h('input', { type: 'number', min: '1', max: '31', inputmode: 'numeric' });
+        dia.value = r.dias[i.chave]; dia.setAttribute('aria-label', 'O dia novo de ' + i.nome);
+        dia.addEventListener('input', () => { r.dias[i.chave] = Number(dia.value); if (dia.value) cx.checked = true; atualizar(); });
+        const onde = 'Hoje, dia ' + (i.hoje == null ? '—' : i.hoje) + ' · ' + i.empresas + (i.empresas === 1 ? ' empresa' : ' empresas') + (i.comDiaProprio ? ' (' + i.comDiaProprio + ' com o dia só dela)' : '');
+        return { cx, chave: i.chave, el: h('li', { class: 'as-sug-dia' }, h('label', { class: 'as-cartao-item' }, cx, h('span', {}, h('b', { text: i.nome }), h('small', { text: onde }), i.detalhe ? h('small', { text: i.detalhe }) : null)),
+          h('label', { class: 'as-sug-dia-novo' }, 'dia', dia)) };
+      });
+      const atualizar = () => { r.chaves = linhas.filter(l => l.cx.checked).map(l => l.chave); ok.textContent = rotuloDoDia(r.chaves.length); ok.disabled = !r.chaves.length; };
+      atualizar();
+      corpo.replaceChildren(porque, h('ul', { class: 'as-cartao-lista' }, linhas.map(l => l.el)), erro, h('div', { class: 'as-cartao-botoes' }, ok), outros);
+      return;
+    }
     // ligar obrigações: as empresas como estão agora
     corpo.replaceChildren(porque, sub('Lendo as empresas…'));
     let itens = lidos.get(s.id);
@@ -2099,7 +2121,7 @@ function cartaoSugestoes({ raiz, estado, salvar, ajuda, anunciar }, { dentro = f
   }
 
   const mudou = r => {
-    if (r.vinculos && r.vinculos.length) avisarTelas('mr:obrigacoes-mudaram', { ids: r.vinculos });
+    if ((r.vinculos && r.vinculos.length) || (r.obrigacoes && r.obrigacoes.length)) avisarTelas('mr:obrigacoes-mudaram', { ids: r.vinculos || [], obrigacoes: r.obrigacoes || [] });
     if (r.tarefas && r.tarefas.length) avisarTelas('mr:tarefas-mudaram', { ids: r.tarefas });
     avisarTelas('mr:sugestoes-mudaram', {});
   };
@@ -2108,7 +2130,7 @@ function cartaoSugestoes({ raiz, estado, salvar, ajuda, anunciar }, { dentro = f
     if (acao.vencimento && !v) return dizer('Escolha a data em que a tarefa vence.');
     if ((acao.tipo === 'criar_tarefa' || acao.tarefa) && !r.prazo) return dizer('Escolha o prazo.');
     dizer(''); ok.disabled = true; ok.textContent = 'Gravando…';
-    const res = await fazerSugestao(supabase, s, { chaves: r.chaves, responsavel: r.responsavel, prazo: r.prazo, vencimento: v ? { dia: Number(v[2]), mes: Number(v[1]) } : null }, { email });
+    const res = await fazerSugestao(supabase, s, { chaves: r.chaves, responsavel: r.responsavel, prazo: r.prazo, dias: r.dias, vencimento: v ? { dia: Number(v[2]), mes: Number(v[1]) } : null }, { email });
     if (res.erro) {
       ok.disabled = false; ok.textContent = rotulo; lidos.delete(s.id);
       if (res.jaFoi) { avisarTelas('mr:sugestoes-mudaram', {}); anunciar(res.erro); return desenhar(); }

@@ -18,6 +18,8 @@ Confere:
   7. no cartão do vigia, as sugestões em cima; o sócio vê também as da equipe; o ?sugestoes=1 abre e sai do endereço;
   8. a sugestão nova depois da saudação avisa uma vez só; a leitura que falha não vira "nenhuma"; a que outra pessoa já
      respondeu não faz de novo; o texto de fora entra como texto; no celular nada passa da borda;
+  9. o dia da obrigação: o de hoje embaixo do nome, o novo ao lado, o digitado marca a linha, o dia muda na obrigação, a tela
+     Obrigações fiscais fica sabendo e o "Desfazer" devolve;
   e sem erro de JavaScript.
 Termina com código 1 se alguma checagem falhar.
 """
@@ -256,6 +258,29 @@ def main():
             passa = c.evaluate("() => { const l = document.querySelector('.as-lista'), w = l.getBoundingClientRect(); return { rola: l.scrollWidth - l.clientWidth, fora: [...l.querySelectorAll('.as-cartao-sug *')].filter(x => x.getBoundingClientRect().right > w.right + 1).length, pagina: document.documentElement.scrollWidth - innerWidth }; }")
             ok(passa['rola'] <= 0 and passa['fora'] == 0 and passa['pagina'] <= 0, 'no celular, nada passa da borda (' + tema + ')', passa)
             foto(c, 'sugestoes-celular-' + tema); c.close()
+        print('9) o dia da obrigação')
+        DIAS = {'tipo': 'mudar_dia', 'itens': [{'obrigacao_id': O_GUIA, 'dia': 12, 'detalhe': 'Fica pronta perto do dia 18.'}, {'obrigacao_id': O_WHATS, 'dia': 16, 'marcada': False}]}
+        mudar = {'fora': ['sg-1', 'sg-2'], 'mudar': [['sg-6', {'titulo': 'O dia em que duas tarefas nascem', 'acao': DIAS, 'link': 'fiscal-obrigacoes.html'}]]}
+        d = pagina(T, mudar); abrir_cartao(d)
+        g = bloco('O dia em que duas tarefas'); d.wait_for_selector(g + ' .as-sug-dia', timeout=5000)
+        linhas = d.eval_on_selector_all(g + ' .as-sug-dia', "ls => ls.map(l => [l.querySelector('b').textContent, [...l.querySelectorAll('small')].map(x => x.textContent).join(' | '), l.querySelector('input[type=checkbox]').checked, l.querySelector('input[type=number]').value])")
+        ok(linhas == [['PARCELAMENTO DE TESTE', 'Hoje, dia 13 · 1 empresa | Fica pronta perto do dia 18.', True, '12'], ['GUIA PELO WHATS DE TESTE', 'Hoje, dia 13 · 0 empresas', False, '16']] and d.inner_text(g + ' .as-botao-pri') == 'Mudar o dia',
+           'cada obrigação com o dia de hoje, quantas empresas e o dia novo', linhas)
+        d.fill(g + ' .as-sug-dia:nth-child(2) input[type=number]', '17')
+        ok(d.is_checked(g + ' .as-sug-dia:nth-child(2) input[type=checkbox]') and d.inner_text(g + ' .as-botao-pri') == 'Mudar os 2 dias', 'digitar o dia marca a linha')
+        foto(d, 'sugestoes-dia')
+        d.click(g + ' .as-botao-pri'); d.wait_for_selector(CARD + ' .as-cartao-feito', timeout=8000)
+        dia = lambda o: d.evaluate("id => window.__mockDb.obrigacoes_fiscais.find(x => x.id === id).dia_prazo", o)
+        ok(dia(O_GUIA) == 12 and dia(O_WHATS) == 17 and dia(O_DASN) == 31 and 'PARCELAMENTO DE TESTE no dia 12 · GUIA PELO WHATS DE TESTE no dia 17. Vale das próximas tarefas em diante.' in d.inner_text(CARD + ' .as-cartao-feito'),
+           'as duas mudam, a outra não', d.inner_text(CARD + ' .as-cartao-feito'))
+        ok(['mr:obrigacoes-mudaram', {'ids': [], 'obrigacoes': [O_GUIA, O_WHATS]}] in d.evaluate('() => window.__eventos'), 'a tela Obrigações fiscais fica sabendo', d.evaluate('() => window.__eventos'))
+        d.click(CARD + ' .as-cartao-feito button:has-text("Desfazer")'); d.wait_for_selector(g + ' .as-sug-dia', timeout=5000)
+        ok(dia(O_GUIA) == 13 and dia(O_WHATS) == 13 and sug(d, 6)['situacao'] == 'aberta', 'desfazer: os dias voltam')
+        d.close()
+        c = pagina(T, mudar, largura=390, tema='claro'); abrir_cartao(c); c.wait_for_selector(CARD + ' .as-sug-dia', timeout=5000)
+        fora = c.evaluate("() => { const l = document.querySelector('.as-lista'), w = l.getBoundingClientRect(); return [l.scrollWidth - l.clientWidth, [...l.querySelectorAll('.as-sug-dia *')].filter(x => x.getBoundingClientRect().right > w.right + 1).length]; }")
+        ok(fora[0] <= 0 and fora[1] == 0, 'no celular, o dia cabe ao lado do nome', fora)
+        foto(c, 'sugestoes-dia-celular'); c.close()
         ok(not erros, 'sem erro de JavaScript', erros)
         b.close()
     srv.shutdown()

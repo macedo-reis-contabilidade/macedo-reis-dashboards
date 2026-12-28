@@ -1426,6 +1426,11 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.65); backdrop-filter: blur(4px); 
 .as-sug-corpo .as-cartao-lista { padding:0; }
 .as-sug-porque { white-space:pre-wrap; font-size:12.5px; color:var(--text-2); overflow-wrap:anywhere; }
 .as-sug-tarefa { font-size:13px; overflow-wrap:anywhere; }
+.as-sug-dia { display:flex; align-items:flex-start; gap:10px; }
+.as-sug-dia .as-cartao-item { flex:1; min-width:0; }
+.as-sug-dia-novo { display:flex; align-items:center; gap:6px; flex:none; padding-top:7px; font-size:11.5px; color:var(--text-muted); }
+.as-sug-dia-novo input { width:58px; min-width:0; box-sizing:border-box; padding:5px 7px; font:600 13px/1.35 var(--font-body); color:var(--text); background:var(--surface); border:1px solid var(--border); border-radius:7px; }
+.as-sug-dia-novo input:focus { outline:none; border-color:var(--brand-primary); box-shadow:0 0 0 3px var(--sel); }
 .as-sug-corpo input[type="date"] { color-scheme:dark; }
 :root[data-theme="light"] .as-sug-corpo input[type="date"] { color-scheme:light; }
 .as-tag-calma { color:var(--text-muted); }

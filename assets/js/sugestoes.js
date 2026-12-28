@@ -12,6 +12,8 @@
 //     com tarefa: false só liga); com o vencimento, a obrigação anual passa a vencer naquele dia
 //   criar_tarefa { tarefa: { titulo, setor, prazo, prioridade, descricao, cliente_id } } — a tarefa, com quem cuida e o prazo
 //     que a pessoa puser
+//   mudar_dia { itens: [{ obrigacao_id, dia, detalhe, marcada }] } — o dia do mês em que a tarefa de cada obrigação marcada
+//     vence, das próximas em diante (as já criadas ficam como estão, e a empresa com o dia só dela também)
 //   abrir { rotulo } — só leva à tela (o link da sugestão)
 // As regras puras em cima (tests/sugestoes.test.mjs); a leitura e a gravação embaixo, pelas mesmas regras das telas
 // (assets/js/tarefas-acoes.js). O cartão é o cartaoSugestoes de assets/js/assistente-acoes.js.
@@ -30,6 +32,7 @@ const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 const pad = n => String(n).padStart(2, '0');
 const ddmm = iso => String(iso || '').slice(5, 10).split('-').reverse().join('/');
 const qtd = (n, um, varios) => n + ' ' + (n === 1 ? um : varios);
+const diaValido = d => Number.isInteger(d) && d >= 1 && d <= 31;
 
 // ---------- as regras puras ----------
 // a ação como a tela pode usar: o que vem do banco é conferido campo a campo (só os tipos de cima, os ids no formato, as datas
@@ -42,6 +45,16 @@ export function limparAcao(acao) {
     if (!titulo) return null;
     return { tipo: 'criar_tarefa', tarefa: { titulo, setor: /^[a-z]{2,20}$/.test(String(t.setor || '')) ? String(t.setor) : 'geral', prazo: isoValida(t.prazo) ? t.prazo : null,
       prioridade: ['alta', 'media', 'baixa'].includes(t.prioridade) ? t.prioridade : 'media', descricao: texto(t.descricao, 4000) || null, cliente_id: idOuNada(t.cliente_id) } };
+  }
+  if (a.tipo === 'mudar_dia') {
+    const vistas = new Set(), dias = [];
+    (Array.isArray(a.itens) ? a.itens : []).slice(0, 30).forEach(x => {
+      const i = obj(x), o = idOuNada(i.obrigacao_id), dia = Number(i.dia);
+      if (!o || !diaValido(dia) || vistas.has(o)) return;
+      vistas.add(o);
+      dias.push({ chave: o, obrigacao_id: o, dia, detalhe: texto(i.detalhe, 240), marcada: i.marcada !== false });
+    });
+    return dias.length ? { tipo: 'mudar_dia', itens: dias } : null;
   }
   if (a.tipo !== 'ligar_obrigacoes') return null;
   const vistos = new Set(), itens = [];
@@ -106,6 +119,8 @@ export function rotuloDoLigar(acao, marcados) {
   return (n === 1 ? 'Ligar nessa empresa' : 'Ligar nas ' + n + ' empresas') + (t ? (t === 1 ? ' e criar a tarefa' : ' e criar as ' + t + ' tarefas') : '');
 }
 
+export const rotuloDoDia = n => (!n ? 'Marque as obrigações' : n === 1 ? 'Mudar o dia' : 'Mudar os ' + n + ' dias');
+
 // ---------- a leitura ----------
 // (soAbertas: sem as respondidas há pouco, que só o cartão usa)
 export async function lerSugestoes(sb, { agora = Date.now(), soAbertas = false } = {}) {
@@ -141,6 +156,21 @@ export async function lerItens(sb, acao) {
   return { itens, obrigacoes: obr };
 }
 
+// as obrigações da sugestão como estão agora: o nome, o dia de hoje e em quantas empresas está ligada (a ligada com o dia só
+// dela não muda)
+export async function lerDias(sb, acao) {
+  const ids = acao.itens.map(i => i.obrigacao_id);
+  const [obrigacoes, vinculos] = await Promise.all([
+    porIds(sb, 'obrigacoes_fiscais', 'id, nome, dia_prazo, ativo', 'id', ids),
+    porIds(sb, 'cliente_obrigacoes', 'id, obrigacao_id, dia_prazo_override, ativo', 'obrigacao_id', ids, q => q.eq('ativo', true))
+  ]);
+  const por = new Map(obrigacoes.filter(o => o.ativo !== false).map(o => [String(o.id), o]));
+  return acao.itens.filter(i => por.has(i.obrigacao_id)).map(i => {
+    const o = por.get(i.obrigacao_id), dela = vinculos.filter(v => String(v.obrigacao_id) === i.obrigacao_id);
+    return { ...i, nome: o.nome || 'obrigação', hoje: o.dia_prazo == null ? null : Number(o.dia_prazo), empresas: dela.length, comDiaProprio: dela.filter(v => v.dia_prazo_override != null).length };
+  });
+}
+
 // ---------- responder ----------
 // (só a aberta muda de situação; a que outra pessoa já respondeu não volta nenhuma linha)
 const JA_FOI = 'Outra pessoa já respondeu esta sugestão.';
@@ -154,7 +184,7 @@ export const adiarSugestao = (sb, id, ate) => (isoValida(ate) ? responder(sb, id
 export const mostrarAgora = (sb, id) => responder(sb, id, { adiada_ate: null });
 
 // fazer o que a sugestão propõe, com o que a pessoa deixou marcado → { texto, aviso, erro, vinculos, tarefas } (os ids que
-// mudaram, pras telas abertas). escolha: { chaves, responsavel, prazo, vencimento: { dia, mes } }
+// mudaram, pras telas abertas). escolha: { chaves, responsavel, prazo, vencimento: { dia, mes }, dias: { obrigação: dia } }
 export async function fazerSugestao(sb, s, escolha = {}, { email = null } = {}) {
   const acao = limparAcao(s && s.acao);
   if (!acao) return { erro: 'Esta sugestão veio incompleta.' };
@@ -164,6 +194,7 @@ export async function fazerSugestao(sb, s, escolha = {}, { email = null } = {}) 
   if (!(agora || []).length || agora[0].situacao !== 'aberta') return { erro: JA_FOI, jaFoi: true };
   const r = acao.tipo === 'ligar_obrigacoes' ? await ligar(sb, s, acao, escolha, email)
     : acao.tipo === 'criar_tarefa' ? await criar(sb, s, acao, escolha, email)
+    : acao.tipo === 'mudar_dia' ? await mudarDias(sb, acao, escolha)
     : { texto: 'Resolvida.', desfazer: null, vinculos: [], tarefas: [] };
   if (r.erro) return r;
   const g = await responder(sb, s.id, { situacao: 'feita', resultado: { texto: r.texto, ...(r.aviso ? { aviso: r.aviso } : {}), desfazer: r.desfazer, ...(r.desmarcadas && r.desmarcadas.length ? { desmarcadas: r.desmarcadas } : {}) } });
@@ -177,6 +208,26 @@ async function criar(sb, s, acao, { responsavel, prazo } = {}, email) {
   if (r.erro || !r.ids.length) return { erro: r.erro || 'A tarefa não foi criada.' };
   const quando = isoValida(prazo) ? prazo : t.prazo;
   return { texto: 'Tarefa criada, com ' + quem + (quando ? ', pra ' + ddmm(quando) : '') + '.', desfazer: { tipo: 'tarefa', ids: r.ids }, vinculos: [], tarefas: r.ids };
+}
+
+async function mudarDias(sb, acao, { chaves = [], dias = {} } = {}) {
+  let lido;
+  try { lido = await lerDias(sb, acao); } catch (e) { return { erro: e }; }
+  const marcadas = new Set((chaves || []).map(String)), escolhidos = obj(dias);
+  const quais = lido.filter(i => marcadas.has(i.chave)).map(i => ({ ...i, novo: Number(i.chave in escolhidos ? escolhidos[i.chave] : i.dia) }));
+  if (!quais.length) return { erro: 'Marque pelo menos uma obrigação.' };
+  if (quais.some(i => !diaValido(i.novo))) return { erro: 'O dia vai de 1 a 31.' };
+  // só muda a que segue no dia que a pessoa viu
+  const mudou = [];
+  let parou = null;
+  for (const i of quais.filter(x => x.novo !== x.hoje)) {
+    const { data, error } = await sb.from('obrigacoes_fiscais').update({ dia_prazo: i.novo }).eq('id', i.obrigacao_id).eq('dia_prazo', i.hoje).select('id');
+    if (error) { parou = error; break; }
+    if ((data || []).length) mudou.push({ id: i.obrigacao_id, nome: i.nome, antes: i.hoje, depois: i.novo });
+  }
+  if (!mudou.length) return { erro: parou || 'Essas obrigações já estão nesses dias.' };
+  return { texto: mudou.map(m => m.nome + ' no dia ' + m.depois).join(' · ') + '. Vale das próximas tarefas em diante.', aviso: parou ? 'Parei no meio: mude as que faltaram em Obrigações fiscais.' : null,
+    desfazer: { tipo: 'dias', dias: mudou }, desmarcadas: lido.filter(i => !marcadas.has(i.chave)).map(i => i.chave), vinculos: [], tarefas: [], obrigacoes: mudou.map(m => m.id) };
 }
 
 async function ligar(sb, s, acao, { chaves = [], responsavel, prazo, vencimento } = {}, email) {
@@ -241,7 +292,15 @@ const porEmpresaFeitas = itens => new Set(itens.map(i => i.cliente_id)).size;
 // desfazer: a tarefa criada sai (só a que continua pendente), o vínculo volta ao que era, o dia da obrigação também (se
 // ninguém mexeu depois), e a sugestão volta pra lista → { erro, vinculos, tarefas }
 export async function desfazerSugestao(sb, s) {
-  const d = obj(obj(s && s.resultado).desfazer), mudou = { vinculos: [], tarefas: [] };
+  const d = obj(obj(s && s.resultado).desfazer), mudou = { vinculos: [], tarefas: [], obrigacoes: [] };
+  if (d.tipo === 'dias') {
+    for (const m of Array.isArray(d.dias) ? d.dias : []) {
+      if (!m || !idOuNada(m.id) || !diaValido(Number(m.depois))) continue;
+      const { error } = await sb.from('obrigacoes_fiscais').update({ dia_prazo: m.antes }).eq('id', m.id).eq('dia_prazo', m.depois).select('id');
+      if (error) return { erro: error, ...mudou };
+      mudou.obrigacoes.push(String(m.id));
+    }
+  }
   const ids = d.tipo === 'ligar' ? d.tarefas : d.tipo === 'tarefa' ? d.ids : [];
   if ((ids || []).length) {
     const r = await excluirTarefasCriadas(sb, ids);
