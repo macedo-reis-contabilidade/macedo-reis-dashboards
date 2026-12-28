@@ -56,12 +56,12 @@ DADOS = {
         'saiu': 1800, 'saiu_op': 1800, 'saiu_pro': 0, 'saiu_atrasados': 800, 'saiu_adiantados': 0
     },
     'emprestimos': {
-        'pago': 50, 'estornado': 0, 'tomado': 0, 'tomado_lista': [],
+        'pago': 50, 'estornado': 0, 'aberto_ca': 32450, 'aberto_estornado': 2500, 'estornadas': 1, 'tomado': 0, 'tomado_lista': [],
         'grupos': [{'grupo': 'giros', 'nome': 'Giros rápidos (cartões e aplicativos)', 'vence': 30000, 'pago': 0, 'aberto': 30000, 'n': 2},
                    {'grupo': 'escritorio', 'nome': 'Do escritório com os bancos', 'vence': 5000, 'pago': 50, 'aberto': 4950, 'n': 2}],
         'lista': [{'grupo': 'giros', 'desc': 'Giro ' + ESTRANHO, 'venc': '2026-12-02', 'v': 10000, 'aberto': 10000, 'estornada': False},
                   {'grupo': 'escritorio', 'desc': 'Contrato Teste (3/24)', 'venc': '2026-12-10', 'v': 2500, 'aberto': 2450, 'estornada': False},
-                  {'grupo': 'escritorio', 'desc': 'Contrato Teste (4/24)', 'venc': '2026-12-20', 'v': 2500, 'aberto': 2500, 'estornada': True},
+                  {'grupo': 'escritorio', 'desc': 'Contrato Teste (4/24)', 'venc': '2026-12-20', 'v': 2500, 'aberto': 2500, 'estornada': True, 'tentativas': 9, 'ultima': '2026-12-31'},
                   {'grupo': 'giros', 'desc': 'Giro Teste B', 'venc': '2026-12-22', 'v': 20000, 'aberto': 20000, 'estornada': False}]
     },
     'semanas': [
@@ -168,6 +168,9 @@ def main():
         ok('O que mudou desde o começo do mês' in texto and 'remontada pelo Conta Azul' in texto, 'a comparação com o começo do mês, remontada, dita')
         ok('meses anteriores sem pagar' not in texto and 'Venceram antes de dezembro' not in texto, 'sem as despesas de meses anteriores (ficam com o fechamento)')
         ok(p.eval_on_selector_all('#feFolhas svg.semanas', 'x => x.length') == 1, 'o gráfico das semanas')
+        plano = texto.replace('\u00a0', ' ')
+        ok('faltam R$ 32.450,00 e R$ 2.500,00 que o banco estornou' in plano and 'o banco estornou 9 vezes, até 31/12' in plano,
+           'a parcela que o banco debita e estorna todo dia, uma linha só, separada do que está em aberto no Conta Azul')
 
         print('\n4. o Baixar o PDF')
         titulo_antes = p.title()
