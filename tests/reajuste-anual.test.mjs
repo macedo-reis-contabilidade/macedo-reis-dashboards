@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import {
   MARCA, INDICES, CAMINHOS, anoDaCampanha, vigenciaDe, mesMais, mesesEntre, indiceDoContrato, comIndice, arredondar, historicoPorPessoa, reajusteAnterior,
-  valorNaCompetencia, crescimento, ultimoMesFechado, separarPropostas, propostaAberta, linhaDoReajuste, porquesDaLinha, textoDoUltimo, placar, cenarios, contarCaminhos,
+  valorNaCompetencia, crescimento, ultimoMesFechado, separarPropostas, propostaAberta, linhaDoReajuste, porquesDaLinha, porqueDosParcelamentos, textoDoUltimo, placar, cenarios, contarCaminhos,
   ordenarReajuste, metaDoMotor, comRascunhos, fraseDoPlacar, escalaDaLinha, decisaoDaCampanha, lerValor, revisaoDaProposta, praTrocarNoContaAzul, comunicadoDoReajuste, conviteDaConversa,
 } from '../assets/js/reajuste-anual.js';
 import { emissoesDaEmpresa, vendasAvulsas } from '../assets/js/notas-emitidas.js';
@@ -133,6 +133,12 @@ const cheio = [mes('2026-12', { rbt12: 1300000, meses_rbt12: 12 }), mes('2025-12
 confere('os porquês curtos', porquesDaLinha(L(base('a', 550, { piso: 900 }), { mensal: cheio })).map(p => p.texto), ['Vendas +30%', 'Equipe de 3 pra 6', 'Notas de 105 pra 175 por mês']);
 verdade('com o detalhe em reais', /De R\$ 1,0 milhão pra R\$ 1,3 milhão em 12 meses, até 11\/2026/.test(porquesDaLinha(L(base('a', 550), { mensal: cheio }))[0].detalhe));
 confere('o que quase não mudou não é porquê', porquesDaLinha(L(base('a', 550), { mensal: [mes('2026-12', { rbt12: 103, meses_rbt12: 12 }), mes('2025-12', { rbt12: 100, meses_rbt12: 12 })] })), []);
+const guia = q => 'EMISSÃO DA GUIA DE PARCELAMENTO' + q;
+confere('as guias de parcelamento, pelas obrigações ligadas, com o que o motor conta', [porqueDosParcelamentos(['PGDAS', guia(' - SIMPLES NACIONAL')], { valor: 40 }), porqueDosParcelamentos([guia('S - ECAC'), guia('S PGFN - REGULARIZE'), guia(' ICMS')])].map(p => [p.texto, p.detalhe]),
+  [['Emitimos 1 guia de parcelamento por mês', 'Do Simples Nacional: são 12 guias por ano. O motor já conta cada parcelamento: R$ 40,00 por mês, antes dos ajustes.'],
+    ['Emitimos 3 guias de parcelamento por mês', 'Do ICMS, da Receita (e-CAC) e da dívida ativa (PGFN): são 36 guias por ano.']]);
+confere('sem parcelamento ligado, nada', [porqueDosParcelamentos(['PGDAS', 'DEFIS']), porqueDosParcelamentos(null)], [null, null]);
+confere('entra nos porquês da linha, antes do que cresceu', porquesDaLinha(L(base('a', 550, { piso: 900, obrigacoes: [guia(' - MEI')], valorDoParcelamento: 40 }), { mensal: cheio })).map(p => p.id), ['parcelamentos', 'vendas', 'pessoas', 'notas']);
 confere('a queda também aparece', porquesDaLinha(L(base('a', 550), { mensal: [mes('2026-12', { rbt12: 800000, meses_rbt12: 12 }), mes('2025-12', { rbt12: 1000000, meses_rbt12: 12 })] })).map(p => [p.texto, p.sobe]), [['Vendas −20%', false]]);
 confere('o último reajuste em palavras', [textoDoUltimo(L(base('a', 550))).curto, textoDoUltimo(L(base('b', 700), { meses: h.get('p2') })).curto, textoDoUltimo(L(base('c', 500, { entrada: '2024-06-01' }), { meses: null })).curto],
   ['01/2026: +10%', 'igual desde a entrada, 08/2026', 'entrou em 06/2024']);

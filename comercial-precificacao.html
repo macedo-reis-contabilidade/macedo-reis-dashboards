@@ -1933,6 +1933,7 @@
         const daFila = c => ({ itens: mFila ? mFila.get(c.id) || [] : [], vendas: mAvulsas && pessoaDe.get(c.id) ? mAvulsas.get(pessoaDe.get(c.id)) || [] : null });
         const saidasDe = c => (mDom.get(c.id) || []).reduce((o, l) => { o[l.competencia] = Math.max(o[l.competencia] || 0, Number(l.notas_saida) || 0); return o; }, {});
         const precoNota = mFila && mAvulsas ? precoDaNota(clis.map(daFila)) : null;
+        const valorDoParc = Number(((P.p11 || []).find(p => p.chave === 'Valor por parcelamento ativo') || {}).valor) || null;
         const ate = dia(5);
         carteira = ativos.map(k => {
           const c = cliMap.get(k.cliente_id);
@@ -1954,7 +1955,7 @@
           const ts = mTar.get(c.id) || [];
           return { cliente: c, pre, hoje: hojeH, mei, piso: mei ? null : calcularMotor(pre.respostas, P).honorario, boletos, temCobranca: cfgs.length > 0,
             tarefas: ts.length, avulsas: ts.filter(t => t.origem === 'avulsa').length, revisao: ultima.get(c.id) || null, proposta: abertas.get(c.id) || null, entrada: k.entrada,
-            emissoes, precoDaNota: precoNota };
+            emissoes, precoDaNota: precoNota, obrigacoes: dados.obrigacoes, valorDoParcelamento: valorDoParc };
         }).filter(Boolean);
         carteiraLida = true;
         desenharCarteira();

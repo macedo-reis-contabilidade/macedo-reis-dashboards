@@ -54,6 +54,7 @@ PARAMS = [['p01_x', '0', 80, 0, 1], ['p01_x', '200000', 160, 200000, 2], ['p02_x
     ['p03_x', 'Valor por sócio adicional (além do 1º)', 30, None, 1], ['p08_x', 'Valor por funcionário registrado', 12, None, 1],
     ['p14_nivel_de_servico_multiplicador', 'Essencial +', 1, None, 1], ['p14_nivel_de_servico_multiplicador', 'Gestão 2.0', 1.3, None, 2], ['p14_nivel_de_servico_multiplicador', 'Insight 360', 2.5, None, 3],
     ['p17_adicional_anual_por_plano', 'Essencial +', 100, None, 1], ['p17_adicional_anual_por_plano', 'Gestão 2.0', 70, None, 2], ['p17_adicional_anual_por_plano', 'Insight 360', 70, None, 3],
+    ['p11_x', 'Valor por parcelamento ativo', 40, None, 1],
     ['p16_x', 'Arredondar honorário final para múltiplo de (R$)', 10, None, 1]]
 PARAMS = [{'id': 'pp' + str(i), 'grupo': g, 'chave': k, 'valor': v, 'limite_inferior': li, 'ordem': o} for i, (g, k, v, li, o) in enumerate(PARAMS)]
 
@@ -120,8 +121,11 @@ EM_ABERTO = {'tarefas': [{'id': 'ab1', 'titulo': 'GUIA DE TESTE', 'cliente_id': 
     'receita_empresas': [{'cliente_id': PAD, 'autorizacao': 'ativa', 'autorizacao_ate': '2028-01-01', 'pendencias': [{'orgao': 'Receita', 'titulo': 'A'}, {'orgao': 'PGFN', 'titulo': 'B'}], 'situacao_fiscal_em': '2026-12-07'}],
     'receita_debitos': [{'cliente_id': PAD, 'relatorio_em': '2026-12-07', 'em_aberto': 4321.09, 'sem_valor': 0, 'situacao': 'ok'}],
     'contabil_empresas': [{'cliente_id': PAD, 'faz': True, 'inicio': '2026-01', 'fim': None}], 'contabil_meses': [{'cliente_id': PAD, 'competencia': f'2026-{m:02d}', 'situacao': 'feita'} for m in range(1, 7)], 'transicao_empresas': []}
+# os parcelamentos da transportadora: duas guias por mês (28/12/2026)
+OBRIGACOES = [{'id': 'ob-s', 'nome': 'EMISSÃO DA GUIA DE PARCELAMENTO - SIMPLES NACIONAL', 'ativo': True}, {'id': 'ob-p', 'nome': 'EMISSÃO DA GUIA DE PARCELAMENTOS PGFN - REGULARIZE', 'ativo': True}]
+VINCULOS = [{'id': 'vi-' + o['id'], 'cliente_id': TRA, 'obrigacao_id': o['id'], 'ativo': True} for o in OBRIGACOES]
 MEI_PLANOS = [{'id': 'mp1', 'nome': 'MEI ESSENCIAL (TESTE)', 'slogan': 'o básico', 'valor_mensal': 120, 'ativo': True, 'ordem': 1}]
-X = {'QUESTOES': QUESTOES, 'PARAMS': PARAMS, 'CLIENTES': CLIENTES, 'CARTEIRA': CARTEIRA, 'PARCELAS': PARCELAS, 'LIGACOES': LIGACOES, 'CONFIG': CONFIG, 'REVISOES': REVISOES, 'DOMINIO': DOMINIO, 'MEI_PLANOS': MEI_PLANOS, 'FATURAVEIS': FATURAVEIS}
+X = {'QUESTOES': QUESTOES, 'PARAMS': PARAMS, 'CLIENTES': CLIENTES, 'CARTEIRA': CARTEIRA, 'PARCELAS': PARCELAS, 'LIGACOES': LIGACOES, 'CONFIG': CONFIG, 'REVISOES': REVISOES, 'DOMINIO': DOMINIO, 'MEI_PLANOS': MEI_PLANOS, 'FATURAVEIS': FATURAVEIS, 'OBRIGACOES': OBRIGACOES, 'VINCULOS': VINCULOS}
 SEMEAR = """
 (() => {
   const X = %s;
@@ -130,7 +134,7 @@ SEMEAR = """
     db = v;
     v.precificacao_questoes = X.QUESTOES; v.precificacao_parametros = X.PARAMS; v.precificacao_obrigacoes = []; v.precificacoes = [];
     v.mei_planos = X.MEI_PLANOS; v.mei_servicos = []; v.mei_plano_servicos = [];
-    v.clientes = v.clientes || []; v.clientes.length = 0; v.clientes.push(...X.CLIENTES); v.carteira_info = X.CARTEIRA; v.obrigacoes_fiscais = []; v.cliente_obrigacoes = [];
+    v.clientes = v.clientes || []; v.clientes.length = 0; v.clientes.push(...X.CLIENTES); v.carteira_info = X.CARTEIRA; v.obrigacoes_fiscais = X.OBRIGACOES; v.cliente_obrigacoes = X.VINCULOS;
     v.cobrancas_mensais = []; v.cobrancas_config = X.CONFIG; v.ca_parcelas = X.PARCELAS; v.vw_ca_classificada = X.PARCELAS; v.ca_vendas_lancadas = X.LIGACOES;
     v.revisoes_honorario = X.REVISOES; v.dominio_mensal = X.DOMINIO; v.receita_pgdas = []; v.socios = []; v.fr_empresas = []; v.regularizacoes = []; v.rt_casos = []; v.tarefas = []; v.faturaveis = X.FATURAVEIS;
   } });
@@ -209,6 +213,8 @@ def main():
         ok(pqs and pqs[0] == ['Emitimos 12 notas em 2 meses', 'O escritório emitiu todas as 12 notas de saída da empresa de 10/2026 a 11/2026, sem cobrar à parte no Conta Azul. A R$ 40,00 cada, o que as outras pagam, seriam R$ 240,00 por mês.', 'ra-pq faz'],
            f'as notas que o escritório emite sem cobrar são o primeiro porquê, com quantas e quanto daria: {pqs}')
         ok('Emitimos' not in texto(p, lin(OFI)), 'a que paga cada nota à parte, não')
+        pqs = p.eval_on_selector_all(lin(TRA) + ' .ra-pq', "e => e.map(x => [x.textContent, x.title, x.className])")
+        ok(pqs == [['Emitimos 2 guias de parcelamento por mês', 'Do Simples Nacional e da dívida ativa (PGFN): são 24 guias por ano. O motor já conta cada parcelamento: R$ 40,00 por mês, antes dos ajustes.', 'ra-pq faz']], 'as guias de parcelamento que o escritório emite todo mês: ' + str(pqs))
         foto_linha(p, RES)
         p.click(lin(NOV) + ' [data-forcar]')
         ok(p.is_visible(lin(NOV) + ' input[type="range"]') and com_foco(p, lin(NOV) + ' input[type="range"]') and p.is_disabled(lin(NOV) + ' [data-propor]'), 'propor mesmo assim abre a régua da nova, no valor de hoje, com o foco nela')
