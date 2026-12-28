@@ -836,10 +836,11 @@ export function analisar({ notas = [], itens = [], tabela, aliq = ALIQ_PADRAO, e
   const avisos = [];
   const regime = String(empresa.regime || '').toLowerCase();
   // o Simples: sem a opção pelo regime regular (por fora), não há crédito e as reduções não diminuem o DAS (rt_regras
-  // CRED-ENTRADAS e RED-SO-POR-FORA); com a opção, o crédito vale a partir de janeiro de 2027
+  // CRED-ENTRADAS e RED-SO-POR-FORA); com a opção, o crédito vale a partir de 01/03/2027, quando a cobrança começa (a regra
+  // INICIO-COBRANCA-2027; até 28/02 a CBS e o IBS da nota são teste, sem recolher)
   if (/simples|mei/.test(regime)) {
     avisos.push(empresa.porFora
-      ? 'A empresa fez a opção pelo regime regular do IBS e da CBS (por fora) para 2027: o crédito das compras vale a partir de janeiro, e as reduções das vendas valem no imposto que ela paga por fora.'
+      ? 'A empresa fez a opção pelo regime regular do IBS e da CBS (por fora) para 2027: o crédito das compras vale a partir de 01/03/2027, quando a cobrança começa, e as reduções das vendas valem no imposto que ela paga por fora.'
       : 'No Simples Nacional sem a opção pelo regime regular, a empresa não aproveita créditos de IBS e CBS: o crédito mostrado é o que ela teria no regime regular. E as reduções das vendas não diminuem o imposto do DAS.');
   }
   if (perfil.bares) avisos.push('Empresa do ramo de alimentação (CNAE 56): o regime de bares e restaurantes vale para o alimento preparado no estabelecimento.');

@@ -7,7 +7,7 @@ const page = fs.readFileSync(new URL('../fiscal-reforma.html', import.meta.url),
 const i = page.indexOf('    function montarDadosAnalise('); const j = page.indexOf("\n    $('dGerar').onclick");
 const src = page.slice(i, j);
 import { perfilAtividade, cnaeMaisCompleto, ramoComReducao, ramoComZero, reducaoServicoPorCnae, conferirRbt12, CREDITO_FORNECEDOR_SIMPLES } from '../assets/js/dominio-relatorios.js';
-import { RT_PRAZO, RT_NOTAS, janelaAberta as janelaAbertaEm } from '../assets/js/rt-prazos.js';
+import { RT_PRAZO, RT_NOTAS, RT_COBRANCA, semOSemestre, janelaAberta as janelaAbertaEm } from '../assets/js/rt-prazos.js';
 import { avaliarConfianca, inferirProcedencia, decisaoDe, ROT_DECISAO } from '../assets/js/rt-confianca.js';
 // o escapeHtml da página (fiscal-reforma.html), o mesmo: o nome do maior cliente vem das notas e entra na análise como texto
 const escapeHtml = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -217,8 +217,12 @@ chk('crédito do cliente só da parte cheia', Math.abs(rest.sim.semestre.credito
 chk('pergunta de venda a PJ avisa da refeição por contrato (art. 273)', /fornecimento de refeições a empresas por contrato/.test(rest.txt) && /CNAE 5620-1\/01/.test(rest.txt) && /art\. 273, a conferir/.test(rest.txt));
 chk('fonte do mix de 40% traz a mesma ressalva', rest.d.fontes.some(f => /Mix de alíquotas/.test(f.o_que) && /art\. 273, a conferir/.test(f.ressalva || '')));
 console.log('Notas no padrão IBS/CBS em 2027:');
-chk('manter também avisa das notas: a NFS-e em 01/01/2027 e a NF-e em 01/03/2027 (Ato nº 7)', /Mantendo, não é preciso fazer nada quanto à opção/.test(rest.txt) && /as de serviço \(NFS-e\) a partir de 01\/01\/2027/.test(rest.txt) && /\(NF-e, NFC-e, CT-e e BP-e\) a partir de 01\/03\/2027/.test(rest.txt) && /Ato Conjunto RFB\/CGIBS nº 4\/2026, art\. 1º, § 1º, na redação do Ato Conjunto nº 7\/2026/.test(rest.txt));
-chk('a frase das notas é a do rt-prazos.js (uma fonte só)', RT_NOTAS.servico === '01/01/2027' && RT_NOTAS.mercadoria === '01/03/2027' && rest.txt.includes(RT_NOTAS.texto) && !/a partir de 01\/01\/2027 as notas fiscais/.test(rest.txt));
+chk('manter também avisa das notas: quem fica no DAS, em 01/03/2027, e quem está por fora, desde 01/01/2027, como teste (Ato nº 27)', /Mantendo, não é preciso fazer nada quanto à opção/.test(rest.txt) && /para quem paga tudo no DAS, a partir de 01\/03\/2027, em todos os documentos/.test(rest.txt) && /por fora, desde 01\/01\/2027, com o destaque só como teste até 28\/02\/2027/.test(rest.txt) && /Ato Conjunto RFB\/CGIBS nº 4\/2026, art\. 1º, § 1º, na redação do Ato Conjunto nº 27\/2026/.test(rest.txt));
+chk('a frase das notas é a do rt-prazos.js (uma fonte só)', RT_NOTAS.dentro === '01/03/2027' && RT_NOTAS.fora === '01/01/2027' && rest.txt.includes(RT_NOTAS.texto));
+// o adiamento (28/12/2026): a cobrança começa em 01/03/2027, e a conta é de seis meses cheios de cobrança
+chk('a análise diz quando a cobrança começa, com a ressalva do Plenário e os quatro meses do primeiro semestre de 2027', rest.txt.includes('A cobrança da CBS e do IBS começa em ' + RT_COBRANCA.inicio) && rest.txt.includes(RT_COBRANCA.ressalva) && rest.txt.includes(RT_COBRANCA.meses2027));
+chk('nada na análise diz que a conta é de janeiro a junho', !/1º semestre de 2027|jan–jun\/2027|janeiro a junho|barato no primeiro semestre/.test(rest.txt), (rest.txt.match(/.{30}(1º semestre de 2027|jan–jun\/2027|janeiro a junho|barato no primeiro semestre).{20}/) || [])[0]);
+chk('o fundamento gravado antes do adiamento é lido como seis meses de cobrança', semOSemestre('A simulação do primeiro semestre de 2027 indica') === 'A simulação de seis meses de cobrança indica' && semOSemestre('mais barato no primeiro semestre de 2027.') === 'mais barato em seis meses de cobrança.' && semOSemestre('Vende a consumidor final.') === 'Vende a consumidor final.' && semOSemestre(null) === '');
 
 // 9) Módulo Simuladores do curso (12/10/2026): indústria no Anexo I em 2027, "opte, se o comercial confirmar", margem da
 //    decisão, ICMS/ISS do DAS fora da base e crédito das despesas por tipo — casos sintéticos com os números dos exercícios

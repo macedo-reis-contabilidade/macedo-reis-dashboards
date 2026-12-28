@@ -535,7 +535,7 @@
           <div id="fiRecFaltaBox"><h4>O que falta para ter certeza</h4><ul class="rt-recf-lista" id="fiRecFalta"></ul></div>
         </div>
         <div id="fiRecCenBox">
-          <h4>O crédito das compras em três cenários <small>— 1º semestre de 2027</small></h4>
+          <h4>O crédito das compras em três cenários <small>— em seis meses de cobrança</small></h4>
           <div class="rt-recf-rola"><table class="rt-tm rt-recf-cen" id="fiRecCen"></table></div>
         </div>
         <div class="rg-acoes" id="fiRecAcoes" hidden>
@@ -564,7 +564,7 @@
       </details>
 
       <div class="rt-bloco">
-        <h3>B · Simulador <small>— dois regimes, semestre jan–jun/2027</small></h3>
+        <h3>B · Simulador <small>— dois regimes, em seis meses de cobrança</small></h3>
         <div class="rt-grid">
           <label>Anexo do Simples (PGDAS) <span class="hint" id="sAnexoHint">o de hoje — a alíquota, o % excluído e a partilha são medidos nele</span>
             <select id="sAnexo"><option>I</option><option>II</option><option>III</option><option>IV</option><option>V</option></select></label>
@@ -608,7 +608,7 @@
                assets/js/rt-explicado.js, que lê o resultado do mesmo motor; o detalhe técnico de sempre fica logo abaixo -->
           <section class="rx" id="rxPainel" data-chave="dentro" aria-labelledby="rxTexto">
             <div class="rx-verd">
-              <p class="rx-rot">Resultado para janeiro a junho de 2027</p>
+              <p class="rx-rot">Resultado em seis meses de cobrança, que começa em 01/03/2027</p>
               <h4 class="rx-titulo"><span class="rx-chave" aria-hidden="true"></span><span id="rxTexto"></span></h4>
               <div class="rx-tags" id="rxTags"></div>
               <p class="rx-porque" id="rxPorque"></p>
@@ -760,7 +760,7 @@
     import { gerarAnalise } from './assets/js/rt-analise.js';
     import { simular, anexo2027, aliquotas2027, entradaComAliquotas, comCbsAnterior, REFERENCIA_CBS_2027 } from './assets/js/rt-motor.js';
     import { avaliarConfianca, resumoConfianca, inferirProcedencia, contextoDoCaso, ROT_DECISAO, faltaParaCliente, textoReducaoServico } from './assets/js/rt-confianca.js';
-    import { RT_PRAZO, RT_NOTAS, janelaAberta as janelaAbertaEm, faseDaOpcao, textosDaFase } from './assets/js/rt-prazos.js';
+    import { RT_PRAZO, RT_NOTAS, RT_COBRANCA, semOSemestre, janelaAberta as janelaAbertaEm, faseDaOpcao, textosDaFase } from './assets/js/rt-prazos.js';
     import { TRIAGEM_CHAVE, APRESENTACOES_CHAVE, ACOES, ORDEM_ACOES, ACOES_DO_PRAZO, CONFIANCA, LADOS, lerTriagem, lerApresentacoes, recomendacao, contarAcoes, tituloDoChip, linhasDosCenarios, comOpcaoPorFora } from './assets/js/rt-triagem.js';
     import * as RX from './assets/js/rt-explicado.js';
     import { assistenteDaTela } from './assets/js/assistente-escritorio.js';
@@ -800,7 +800,7 @@
     const entradaAtual = e => entradaComAliquotas(e, params);
     const R27 = REFERENCIA_CBS_2027;
     const ehDaReferencia = cbsRef => Math.abs(+cbsRef - R27.valor) < 0.005;
-    $('bNotaAliq').textContent = 'Simulação com as alíquotas de 2027: a referência da CBS ' + R27.origem + (R27.fixada ? '' : ' (' + R27.pendente + ')') + '. Valores estimativos, calculados com os dados informados; a decisão é do cliente.';
+    $('bNotaAliq').textContent = 'Simulação com as alíquotas de 2027: a referência da CBS ' + R27.origem + (R27.fixada ? '' : ' (' + R27.pendente + ')') + '. A cobrança começa em ' + RT_COBRANCA.inicio + ' (' + RT_COBRANCA.ressalva + '): a conta é de seis meses cheios, e ' + RT_COBRANCA.meses2027 + '. Valores estimativos, calculados com os dados informados; a decisão é do cliente.';
     let filtroStatus = 'todos', busca = '', fTri = '', fSeg = '', fDec = '', fRec = '';
     let sel = new Set(), fichaId = null, simAtual = null, usuarioEmail = '', casoDoLink = null;
     // a recomendação do sistema (17/12/2026): a triagem gravada em rt_parametros (TRIAGEM_CHAVE), lida por rt-triagem.js;
@@ -2299,7 +2299,7 @@
         + htmlConfianca(conf) +
         semEstoque + semCreditoCompras + baseCheia + das2027 +
         (r.avisos.length ? '<br><span style="font-size:11.5px">⚠ ' + r.avisos.map(escapeHtml).join(' · ') + '</span>' : '');
-      const MESES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho'];
+      const MESES = ['1º mês','2º mês','3º mês','4º mês','5º mês','6º mês'];   // seis meses de cobrança (28/12/2026: ela começa em março, não em janeiro)
       $('bMeses').innerHTML = '<thead><tr><th>Mês</th><th>DAS por dentro</th><th>DAS sobra (fora)</th><th>IBS/CBS a recolher</th><th>Crédito estoque</th><th>Custo dentro</th><th>Custo fora</th></tr></thead><tbody>' +
         r.meses.map((m, i) => '<tr><td>' + MESES[i] + '</td><td>' + brl(m.caixaDentro) + '</td><td>' + brl(r.mes.dasSobra) + '</td><td>' + brl(m.aRecolher) + '</td><td>' + brl(m.estoque) + '</td><td>' + brl(m.custoDentro) + '</td><td>' + brl(m.custoFora) + '</td></tr>').join('') +
         '<tr class="tot"><td>Semestre</td><td>' + brl(s.caixaDentro) + '</td><td>' + brl(r.mes.dasSobra * 6) + '</td><td>' + brl(r.meses.reduce((a, m) => a + m.aRecolher, 0)) + '</td><td>' + brl(r.meses.reduce((a, m) => a + m.estoque, 0)) + '</td><td>' + brl(s.custoDentro) + '</td><td>' + brl(s.custoFora) + '</td></tr></tbody>';
@@ -2394,7 +2394,7 @@
 
     function comunicadoFolha(c) {
       const cli = clientesMap[c.cliente_id] || {};
-      const contexto = 'A partir de janeiro de 2027 começam a valer a CBS e o IBS, os novos tributos criados pela reforma tributária. Para empresas do Simples Nacional, eles passam a compor o DAS junto dos demais tributos — e existe a possibilidade de optar por apurá-los separadamente, no chamado regime regular.';
+      const contexto = 'A partir de ' + RT_COBRANCA.mes + ' começam a ser cobrados a CBS e o IBS, os novos tributos criados pela reforma tributária, no lugar do PIS e da Cofins. Para empresas do Simples Nacional, eles passam a compor o DAS junto dos demais tributos — e existe a possibilidade de optar por apurá-los separadamente, no chamado regime regular.';
       const perfilCli = PERFIL_CLI[+c.sinal_b2b || 0], perfilCompras = PERFIL_COMPRAS[+c.sinal_entradas || 0];
       let miolo;
       if (semConclusaoPendente(c)) {
@@ -2422,26 +2422,26 @@
           '<h1>Reforma Tributária — recomendação de opção pelo regime regular de IBS/CBS</h1>' +
           '<div class="dados"><b>' + escapeHtml(cli.nome_principal || '') + '</b>' + (cli.documento ? ' · CNPJ ' + escapeHtml(fmtCnpj(cli.documento)) : '') + '</div>' +
           '<p class="ctx">' + contexto + '</p>' +
-          '<p class="ctx">Simulamos os dois cenários com os números da sua empresa para o primeiro semestre de 2027:</p>' +
+          '<p class="ctx">Simulamos os dois cenários com os números da sua empresa, em seis meses de cobrança:</p>' +
           '<table><thead><tr><th>Indicador (semestre)</th><th class="num">Dentro do Simples</th><th class="num">Regime regular</th></tr></thead><tbody>' +
           '<tr><td>Custo tributário estimado</td><td class="num">' + brl(c.sim_custo_dentro) + '</td><td class="num">' + brl(c.sim_custo_fora) + '</td></tr>' +
           '<tr><td>Crédito que seus clientes aproveitam</td><td class="num">' + brl(c.sim_credito_cliente_dentro) + '</td><td class="num">' + brl(c.sim_credito_cliente_fora) + '</td></tr>' +
           '<tr><td><b>Diferença de custo (regular − Simples)</b></td><td class="num" colspan="2"><b>' + brl((c.sim_custo_fora || 0) - (c.sim_custo_dentro || 0)) + '</b></td></tr>' +
           '</tbody></table>' +
-          '<p class="ctx" style="margin-top:14px"><b>Nossa recomendação é optar pelo regime regular de IBS/CBS.</b> ' + escapeHtml(c.fundamento || FUND_PADRAO_FORA) + '</p>' +
-          '<p class="ctx">A opção deve ser formalizada até <b>' + fmtData(c.prazo_opcao || RT_PRAZO.opcaoFim) + '</b> e produz efeitos a partir de <b>01/01/2027</b>; depois, se mantém nos semestres seguintes até ser renunciada (em março ou setembro). <b>A decisão não é sem volta:</b> quem opta agora pode <b>cancelar a opção ' + RT_PRAZO.cancelamento + '</b>, sem nenhum efeito, caso a análise até lá mostre que não compensa (' + RT_PRAZO.norma + ') — o cancelamento, esse sim, é definitivo. A alíquota oficial da CBS de 2027 ainda depende de resolução do Senado, fixada no ano anterior com base em cálculo do TCU (Constituição, ADCT, art. 130), e pode sair depois do prazo da opção: se vier diferente da usada nesta simulação, refazemos a conta antes do fim do prazo de cancelamento. O caminho inverso não existe: quem deixa passar ' + RT_PRAZO.opcaoDM + ' sem optar só terá nova chance em março/2027, com efeito a partir de julho. Por isso, na dúvida, optar agora preserva as duas portas abertas. O que muda no dia a dia: apuração mensal do IBS/CBS separada do DAS, notas fiscais no novo padrão, com IBS e CBS destacados — obrigatório para toda empresa do Simples: ' + RT_NOTAS.texto + ' (' + RT_NOTAS.norma + ') — e recebimentos sujeitos ao split payment conforme a regulamentação. Ponto de atenção: quem receber ressarcimento de créditos não pode voltar a recolher no DAS no ano do ressarcimento nem no seguinte.</p>' +
+          '<p class="ctx" style="margin-top:14px"><b>Nossa recomendação é optar pelo regime regular de IBS/CBS.</b> ' + escapeHtml(semOSemestre(c.fundamento) || FUND_PADRAO_FORA) + '</p>' +
+          '<p class="ctx">A opção deve ser formalizada até <b>' + fmtData(c.prazo_opcao || RT_PRAZO.opcaoFim) + '</b> e produz efeitos a partir de <b>01/01/2027</b>; depois, se mantém nos semestres seguintes até ser renunciada (em março ou setembro). <b>A decisão não é sem volta:</b> quem opta agora pode <b>cancelar a opção ' + RT_PRAZO.cancelamento + '</b>, sem nenhum efeito, caso a análise até lá mostre que não compensa (' + RT_PRAZO.norma + ') — o cancelamento, esse sim, é definitivo. ' + (R27.fixada ? '' : 'A alíquota oficial da CBS de 2027 ainda depende de resolução do Senado, fixada no ano anterior com base em cálculo do TCU (Constituição, ADCT, art. 130), e pode sair depois do prazo da opção: se vier diferente da usada nesta simulação, refazemos a conta antes do fim do prazo de cancelamento. ') + 'O caminho inverso não existe: quem deixa passar ' + RT_PRAZO.opcaoDM + ' sem optar só terá nova chance em março/2027, com efeito a partir de julho. Por isso, na dúvida, optar agora preserva as duas portas abertas. O que muda no dia a dia: apuração mensal do IBS/CBS separada do DAS, notas fiscais no novo padrão, com IBS e CBS destacados — obrigatório para toda empresa do Simples: ' + RT_NOTAS.texto + ' (' + RT_NOTAS.norma + ') — e recebimentos sujeitos ao split payment conforme a regulamentação. Ponto de atenção: quem receber ressarcimento de créditos não pode voltar a recolher no DAS no ano do ressarcimento nem no seguinte.</p>' +
           '<h2>Próximos passos</h2><ol class="passos">' +
           '<li>Sua confirmação até ' + prazoConf + ';</li>' +
           '<li>O escritório registra a opção no Portal do Simples Nacional;</li>' +
           '<li>Ajustes na emissão de notas e nos cadastros;</li>' +
-          '<li>Apuração mensal a partir de janeiro.</li></ol>' +
+          '<li>Apuração mensal a partir de ' + RT_COBRANCA.mes + '.</li></ol>' +
           '<div class="assina"><b>Recomendação técnica do escritório: optar pelo regime regular.</b><br>Decisão do cliente: (&nbsp;&nbsp;) acompanho a recomendação &nbsp;&nbsp; (&nbsp;&nbsp;) prefiro manter no Simples<br><br>Data: ____/____/______ &nbsp;&nbsp;&nbsp; Assinatura: ___________________________________</div>';
       } else {
         miolo =
           '<h1>Reforma Tributária — o que muda para a sua empresa em 2027</h1>' +
           '<div class="dados"><b>' + escapeHtml(cli.nome_principal || '') + '</b>' + (cli.documento ? ' · CNPJ ' + escapeHtml(fmtCnpj(cli.documento)) : '') + '</div>' +
           '<p class="ctx">' + contexto + '</p>' +
-          '<p class="ctx">Analisamos o perfil da ' + escapeHtml(cli.nome_principal || 'empresa') + ': ' + atividadeDe(c) + ', com vendas voltadas para ' + perfilCli + ' e ' + perfilCompras + '. <b>Nossa recomendação é manter a apuração dentro do Simples Nacional.</b> ' + escapeHtml(c.fundamento || FUND_PADRAO_DENTRO) + '</p>' +
+          '<p class="ctx">Analisamos o perfil da ' + escapeHtml(cli.nome_principal || 'empresa') + ': ' + atividadeDe(c) + ', com vendas voltadas para ' + perfilCli + ' e ' + perfilCompras + '. <b>Nossa recomendação é manter a apuração dentro do Simples Nacional.</b> ' + escapeHtml(semOSemestre(c.fundamento) || FUND_PADRAO_DENTRO) + '</p>' +
           '<p class="ctx">Quanto à opção, não há providência a tomar: a permanência é automática. A opção pelo regime separado pode ser reavaliada a cada semestre — a próxima janela é março/2027, com efeito a partir de julho — e o escritório seguirá acompanhando o seu caso conforme a regulamentação avançar.</p>' +
           '<p class="ctx">Uma mudança vale para todas as empresas do Simples, mesmo mantendo o DAS: <b>as notas fiscais passam a sair no novo padrão, com os campos de IBS e CBS</b>: ' + RT_NOTAS.texto + ' (' + RT_NOTAS.norma + '). O escritório vai orientar o ajuste do sistema emissor de notas.</p>' +
           '<div class="assina"><b>Recomendação técnica do escritório: manter no Simples.</b><br>Manifestação do cliente: (&nbsp;&nbsp;) de acordo &nbsp;&nbsp; (&nbsp;&nbsp;) desejo avaliar a opção<br><br>Data: ____/____/______ &nbsp;&nbsp;&nbsp; Assinatura: ___________________________________</div>';
@@ -2908,7 +2908,7 @@
             corpo: '<p>A recomendação <b>não</b> é simplesmente manter o IBS/CBS dentro do DAS, apesar de a conta apontar ' + brl0(Math.abs(s.diferenca)) + ' de economia no semestre com preço inalterado. É <b>formalizar a opção até ' + RT_PRAZO.opcaoDM + ' e usar a janela de cancelamento (' + RT_PRAZO.cancelamento + ')</b>, pelos motivos abaixo:</p><ol>'
               + '<li><b>As portas não são simétricas.</b> Optar agora é reversível: o cancelamento ' + RT_PRAZO.cancelamento + ' anula a opção sem qualquer efeito. Não optar tranca a apuração dentro do DAS até março/2027, com efeito só em julho — sete meses sem poder mudar de ideia.</li>'
               + '<li><b>A variável que decide ainda não foi levantada.</b> ' + (viraEm != null && viraEm <= 100 ? 'A partir de ' + Math.round(viraEm) + '% de repasse da CBS o resultado inverte. ' : '') + 'Isso é conversa comercial com os maiores clientes — e daqui a dezembro é exatamente o tempo de tê-la.' + (fraseCarteira ? ' ' + fraseCarteira : '') + '</li>'
-              + '<li><b>O cliente vai perguntar antes.</b> A queda no crédito aparece na planilha de compras dele em janeiro de 2027. É melhor chegar com a proposta do que receber a cobrança.</li>'
+              + '<li><b>O cliente vai perguntar antes.</b> A queda no crédito aparece na planilha de compras dele em março de 2027. É melhor chegar com a proposta do que receber a cobrança.</li>'
               + '<li><b>A margem precisa comportar.</b> O cliente do regime regular credita o IBS/CBS destacado por cima do preço; o consumidor final e o cliente do Simples, não. Se esses não aceitarem o preço com o imposto, a empresa absorve essa parte — conferir a margem de contribuição antes de confirmar.</li></ol>'
               + '<p style="margin-bottom:0">Se até ' + RT_PRAZO.cancelaAte + ' ficar claro que os contratos não comportam o destaque da CBS, cancela-se a opção e tudo segue como está — com a economia preservada e nenhum custo pela tentativa.' + (R27.fixada ? '' : ' A referência da CBS de 2027 foi ' + R27.origem + ', e ' + R27.pendente + ': se o número do Senado vier diferente, refazer a simulação com ele antes de decidir.') + '</p>' };
 

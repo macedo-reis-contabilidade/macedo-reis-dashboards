@@ -12,12 +12,13 @@
 //   · com a simulação que tem conclusão (o motor rodado de novo na entrada gravada, com a confiança de quando foi gravada), as
 //     imagens trazem os números: o que a empresa paga por mês em cada caminho, o crédito dos clientes empresa e a régua de
 //     para quem a empresa vende; sem ela (ou sem conclusão), a imagem do meio explica como funciona a escolha, sem número;
-//   · a última imagem é a mesma pra todas: o que muda em 2027 (as notas fiscais pelas datas de RT_NOTAS) e as próximas
-//     janelas (janelasDoAno de rt-prazos.js).
+//   · a última imagem diz o que muda em 2027, pelo caminho da empresa: o começo da cobrança (RT_COBRANCA), as notas fiscais
+//     (RT_NOTAS: quem fica no DAS, em março; quem está por fora, já em janeiro, como teste) e as próximas janelas
+//     (janelasDoAno de rt-prazos.js).
 // O texto das imagens é formal (o teste confere: sem "pra", "pro" e "você"); a mensagem do WhatsApp segue o tom de conversa.
 // ============================================================================
 import { quadroDosCaminhos, zonasDaCarteira, vereditoEmPalavras, tipoDoResultado, brl, pct, semNbsp } from './rt-explicado.js';
-import { RT_NOTAS, janelasDoAno } from './rt-prazos.js';
+import { RT_NOTAS, RT_COBRANCA, janelasDoAno } from './rt-prazos.js';
 import { fmtData, isoValida } from './rescisao-datas.js';
 import { primeiroNome, artigo } from './mei-planos.js';
 
@@ -101,7 +102,7 @@ export function apresentacaoDoCaso({ empresa = '', caso = null, sim = null, hoje
     else if (reg === 'fora' && ganho > MEIO_CENTAVO) r.destaque = brl(ganho) + ' ' + porMes + ' a mais de crédito aos clientes empresa';
     a.barras = {
       titulo: 'O que a empresa paga ' + porMes,
-      sub: 'De janeiro a junho de 2027, com os números da empresa.',
+      sub: 'A partir de ' + RT_COBRANCA.mes + ', com os números da empresa.',
       linhas: [
         { id: 'dentro', rotulo: 'Tudo no DAS', valor: q.dentro.total * f, escolhido: reg === 'dentro' },
         { id: 'fora', rotulo: 'CBS e IBS por fora', valor: q.fora.total * f, escolhido: reg === 'fora' }
@@ -166,18 +167,20 @@ export function apresentacaoDoCaso({ empresa = '', caso = null, sim = null, hoje
   // ---------- 4. o que muda em 2027 e os próximos passos ----------
   const marco = janelasDoAno(2027).find(j => j.tipo === 'opcao' && j.mes === 'março');
   const setembro = janelasDoAno(2027).find(j => j.tipo === 'opcao' && j.mes === 'setembro');
+  const comeca = { quando: RT_COBRANCA.inicio, titulo: 'A CBS e o IBS começam',
+    texto: reg === 'dentro' ? 'No DAS, a CBS e o IBS ocupam o lugar do PIS e da Cofins. A empresa segue com uma guia só.'
+      : 'A empresa passa a apurar a CBS e o IBS todo mês, à parte do DAS, com o crédito das compras. O escritório faz a apuração.' };
+  const notas = reg === 'dentro'
+    ? { quando: RT_NOTAS.dentro, titulo: 'As notas fiscais mudam', texto: 'As notas de serviço (NFS-e) e de mercadoria (NF-e e NFC-e) passam a trazer os campos da CBS e do IBS. O emissor de notas precisa estar atualizado.' }
+    : { quando: RT_NOTAS.fora, titulo: 'As notas fiscais mudam, como teste', texto: 'As notas de serviço (NFS-e) e de mercadoria (NF-e e NFC-e) passam a trazer a CBS e o IBS. Até ' + RT_COBRANCA.testeAte + ' é apenas um teste, sem valor a pagar. O emissor de notas precisa estar atualizado.' };
   a.passos = [
-    { quando: RT_NOTAS.servico, titulo: 'A CBS e o IBS começam',
-      texto: reg === 'dentro' ? 'No DAS, a CBS e o IBS ocupam o lugar do PIS e da Cofins. A empresa segue com uma guia só.'
-        : 'A empresa passa a apurar a CBS e o IBS todo mês, à parte do DAS, com o crédito das compras. O escritório faz a apuração.' },
-    { quando: RT_NOTAS.servico, titulo: 'As notas de serviço mudam', texto: 'A nota fiscal de serviço (NFS-e) passa a trazer os campos da CBS e do IBS. O emissor de notas precisa estar atualizado.' },
-    { quando: RT_NOTAS.mercadoria, titulo: 'As notas de mercadoria mudam', texto: 'A nota fiscal de mercadoria (NF-e e NFC-e) também passa a trazer os campos da CBS e do IBS.' },
+    ...(reg === 'dentro' ? [comeca, notas] : [notas, comeca]),
     { quando: 'De ' + dm(marco.de) + ' a ' + fmtData(marco.ate), titulo: 'A próxima janela de escolha',
       texto: (reg === 'dentro' ? 'A empresa pode optar pela CBS e pelo IBS por fora' : 'A empresa pode renunciar e voltar com tudo para o DAS')
         + ', com efeito a partir de ' + fmtData(marco.efeito) + '. Em setembro há nova janela, com efeito em ' + fmtData(setembro.efeito) + '. O escritório revisa a conta antes de cada uma.' }
   ];
-  if (vale) a.notas.push((a.estimativa ? 'Valores estimados, com números ainda a confirmar' : 'Valores estimados') + ', para janeiro a junho de 2027, com os números da empresa e as alíquotas de 2027.');
-  a.notas.push('As datas são as das normas em vigor em ' + (mesDoAno(hoje) || 'dezembro de 2026') + '.');
+  if (vale) a.notas.push((a.estimativa ? 'Valores estimados, com números ainda a confirmar' : 'Valores estimados') + ', para os meses com a cobrança em vigor, com os números da empresa e as alíquotas de 2027.');
+  a.notas.push('As datas são as das normas em vigor em ' + (mesDoAno(hoje) || 'dezembro de 2026') + '. O início da cobrança em ' + RT_COBRANCA.inicio + ' decorre de decisão do Supremo Tribunal Federal, que o Plenário ainda vai confirmar.');
 
   a.imagens = vale ? ['A resposta', 'Os dois caminhos', 'Para quem a empresa vende', 'O que muda em 2027'] : ['A resposta', 'Como funciona a escolha', 'O que muda em 2027'];
   return a;

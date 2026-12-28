@@ -6,7 +6,7 @@
 // tela usa um dublê.
 // ============================================================
 import { brl, ncmComPontos, ROTULO_REGIME, periodoPorExtenso, textoDaCobertura } from './analisador-notas.js';
-import { RT_NOTAS } from './rt-prazos.js';
+import { RT_NOTAS, RT_COBRANCA } from './rt-prazos.js';
 
 export const PAGINA = { MX: 40, MR: 555, TOPO: 50, FUNDO: 788 };
 const LARGURA = PAGINA.MR - PAGINA.MX;
@@ -130,7 +130,7 @@ export function relatorioDoAnalisador({ jsPDF, empresa = {}, periodo = {}, anali
   }
   if (empresa.simples) {
     par(ctx, empresa.porFora
-      ? 'A empresa fez a opção pelo regime regular do IBS e da CBS para 2027: o crédito das compras vale a partir de janeiro, e as reduções das vendas valem no imposto que ela recolhe nesse regime.'
+      ? `A empresa fez a opção pelo regime regular do IBS e da CBS para 2027: o crédito das compras vale a partir de ${RT_COBRANCA.inicio}, quando começa a cobrança, e as reduções das vendas valem no imposto que ela recolhe nesse regime.`
       : 'No Simples Nacional, sem a opção pelo regime regular, a empresa não aproveita créditos de IBS e CBS e as reduções não diminuem o imposto do DAS: os créditos acima são os que ela teria no regime regular.');
   }
 
@@ -181,6 +181,7 @@ export function relatorioDoAnalisador({ jsPDF, empresa = {}, periodo = {}, anali
   secao(ctx, `${n++}. Observações`);
   const obs = [
     `As sugestões seguem a tabela oficial de classificação tributária (cClassTrib) da calculadora da Reforma Tributária publicada pela Receita Federal${base.data ? ` (base de ${String(base.data).split('-').reverse().join('/')})` : ''}, com as alíquotas de referência de 2027: CBS de ${String(aliq.cbs ?? 10.4).replace('.', ',')}% e IBS de ${String(aliq.ibs ?? 0.1).replace('.', ',')}%.`,
+    `A cobrança da CBS e do IBS começa em ${RT_COBRANCA.inicio} (${RT_COBRANCA.norma}, ainda sujeita à confirmação do Plenário do STF). Até ${RT_COBRANCA.testeAte}, o destaque nas notas é apenas um teste, sem recolhimento.`,
     `Os novos campos do IBS e da CBS passam a ser obrigatórios nos documentos fiscais das empresas do Simples Nacional: ${RT_NOTAS.texto} (${RT_NOTAS.norma}).`,
     'O crédito é uma estimativa feita sobre as compras do período, na base sem o ICMS. O fornecedor do Simples Nacional transfere apenas a parte do IBS e da CBS paga no DAS (estimada em 15% do crédito integral); se ele optar pelo regime regular, o crédito é integral. Compras de MEI e de pessoa física não geram crédito na nota, e o crédito depende do pagamento do imposto pelo fornecedor.',
     'Os itens marcados para conferir dependem da descrição do produto, do código NBS do serviço ou de requisitos que o código fiscal sozinho não comprova. Os itens sem NCM de 8 dígitos precisam do código corrigido no cadastro do produto.'

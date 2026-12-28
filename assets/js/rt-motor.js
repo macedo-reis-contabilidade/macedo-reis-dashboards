@@ -120,7 +120,8 @@ const num = (v, def) => {
   return Number.isFinite(n) ? n : def;
 };
 
-// simular(input) → resultado do semestre jan–jun/2027 nos dois regimes.
+// simular(input) → resultado de seis meses cheios de cobrança nos dois regimes (o "semestre"; a cobrança começa em 01/03/2027,
+// RT_COBRANCA em rt-prazos.js: no primeiro semestre de 2027 são quatro).
 // Percentuais entram como a equipe digita (20 = 20%). Campos:
 //   anexo 'I'..'V' (o do PGDAS: alíquota informada, % excluído e partilha são medidos nele) · rbt12 · receita (mensal)
 //   ipiMantido (opcional): produto com IPI mantido (Zona Franca de Manaus) — a indústria segue no Anexo II em 2027;
@@ -363,7 +364,7 @@ export function simular(input) {
     veredito = {
       ...base, tipo: 'MANTENHA', empate: true,
       pontoEquilibrioPJ: null,
-      frase: 'Empate técnico: pelo regime regular o custo do primeiro semestre de 2027 seria ' + brl(economiaFora) +
+      frase: 'Empate técnico: pelo regime regular o custo de seis meses de cobrança seria ' + brl(economiaFora) +
         ' menor (' + pct2(economiaFora / (receita * 6) * 100) + '% da receita), abaixo do limiar de ' + brl(limiarEmpate) +
         ' que justifica a mudança. Essa margem é menor que a incerteza das premissas — crédito cheio sobre todas as entradas, ' +
         'fornecedores do regime regular — e que o custo de apurar IBS/CBS fora do DAS; ' +
@@ -376,7 +377,7 @@ export function simular(input) {
     veredito = {
       ...base, tipo: 'OPTE', empate: false,
       pontoEquilibrioPJ: null,
-      frase: 'A simulação do primeiro semestre de 2027 indica custo tributário de ' + brl(semestre.custoFora) +
+      frase: 'A simulação de seis meses de cobrança indica custo tributário de ' + brl(semestre.custoFora) +
         ' pelo regime regular contra ' + brl(semestre.custoDentro) + ' dentro do Simples — economia estimada de ' +
         brl(-semestre.diferenca) + ' no semestre' + (ganhoCarteira > 0.005
           ? ', além de os clientes PJ passarem a aproveitar ' + brl(semestre.creditoClienteFora) + ' de crédito (contra ' + brl(semestre.creditoClienteDentro) + ' por dentro).'
@@ -391,7 +392,7 @@ export function simular(input) {
     veredito = {
       ...base, tipo: 'OPTE_SE', empate: false,
       pontoEquilibrioPJ: pe,
-      frase: 'A simulação do primeiro semestre de 2027 indica custo tributário de ' + brl(semestre.custoFora) +
+      frase: 'A simulação de seis meses de cobrança indica custo tributário de ' + brl(semestre.custoFora) +
         ' pelo regime regular contra ' + brl(semestre.custoDentro) + ' dentro do Simples — ' + brl(semestre.diferenca) +
         ' a mais por fora. Mas a carteira PJ aproveitaria ' + brl(ganhoAproveitado) + ' a mais de crédito (com os ' + pct(pctPJ) +
         '% de clientes PJ informados), mais que essa alta: a opção compensa se esse crédito virar preço, prazo ou fidelização com os clientes — o comercial confirma. ' +
@@ -422,7 +423,7 @@ export function simular(input) {
     veredito = {
       ...base, tipo: 'MANTENHA', empate,
       pontoEquilibrioPJ: pe != null && pe <= 100 ? pe : null,
-      frase: 'A simulação do primeiro semestre de 2027 indica custo tributário de ' + brl(semestre.custoDentro) +
+      frase: 'A simulação de seis meses de cobrança indica custo tributário de ' + brl(semestre.custoDentro) +
         ' dentro do Simples contra ' + brl(semestre.custoFora) + ' pelo regime regular — a permanência é ' +
         brl(semestre.diferenca) + ' mais econômica no semestre.' + complemento
     };

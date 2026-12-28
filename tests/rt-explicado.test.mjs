@@ -30,7 +30,7 @@ console.log('=== rt-explicado · o veredito e o ponto em que a conta muda ===');
 {
   const { r, z, v } = tudo(CASOS.loja);
   ok(v.chave === 'dentro' && v.titulo === 'Fique no DAS', 'loja que vende ao consumidor: "Fique no DAS"');
-  ok(sem(textoDe(v.porque)) === 'Pagar a CBS e o IBS por fora custaria ' + sem(brl(r.semestre.diferenca)) + ' a mais de janeiro a junho de 2027, perto de ' + sem(brl(r.semestre.diferenca / 6)) + ' por mês.',
+  ok(sem(textoDe(v.porque)) === 'Pagar a CBS e o IBS por fora custaria ' + sem(brl(r.semestre.diferenca)) + ' a mais em seis meses de cobrança, perto de ' + sem(brl(r.semestre.diferenca / 6)) + ' por mês.',
     'o porquê traz a diferença do motor no semestre e por mês (' + sem(textoDe(v.porque)) + ')');
   ok(v.porque.some(x => x.b && sem(x.b) === sem(brl(r.semestre.diferenca)) + ' a mais'), 'o valor da diferença é o trecho em negrito');
   ok(z.faixas.length === 2 && z.faixas[0].k === 'dentro' && z.faixas[1].k === 'se' && z.faixas[0].de === 0 && z.faixas[1].ate === 100, 'a régua tem duas faixas: fica no DAS e, depois, depende dos clientes');
@@ -42,7 +42,7 @@ console.log('=== rt-explicado · o veredito e o ponto em que a conta muda ===');
 {
   const { r, z, v } = tudo(CASOS.industria);
   ok(r.veredito.tipo === 'OPTE_SE' && v.chave === 'se' && v.titulo === 'Depende dos clientes', 'indústria do curso com 85% de clientes PJ: "Depende dos clientes"');
-  ok(sem(textoDe(v.porque)) === 'Por fora a empresa paga R$ 28.298,67 a mais de janeiro a junho de 2027, mas os clientes empresa descontam ' + sem(brl(r.veredito.ganhoAproveitado)) + ' a mais de crédito.',
+  ok(sem(textoDe(v.porque)) === 'Por fora a empresa paga R$ 28.298,67 a mais em seis meses de cobrança, mas os clientes empresa descontam ' + sem(brl(r.veredito.ganhoAproveitado)) + ' a mais de crédito.',
     'o custo a mais do curso (R$ 215.731,47 − R$ 187.432,80 = R$ 28.298,67) e o crédito a mais dos clientes');
   ok(/comercial que confirma/.test(v.nota), 'a nota diz que é o comercial que confirma');
   ok(perto(z.viradas[0].em, 32.2376, 0.001) && v.depois.startsWith('Com menos de 32,2% das vendas para empresas que usam o crédito, o melhor é ficar no DAS. Hoje: 85%.'), 'abaixo de 32,2% o melhor é ficar no DAS (a virada do curso)');
@@ -56,7 +56,7 @@ console.log('=== rt-explicado · o veredito e o ponto em que a conta muda ===');
   const { r, z, v } = tudo(CASOS.farmacia);
   ok(r.veredito.tipo === 'OPTE' && v.chave === 'fora' && v.titulo === 'Vale pagar por fora', 'farmácia do curso: "Vale pagar por fora"');
   ok(z.faixas.length === 1 && z.faixas[0].k === 'fora' && v.vira === null && v.depois === 'Vale por fora com qualquer parte das vendas para empresas.', 'vale por fora de 0 a 100%: uma faixa só, sem ponto de virada');
-  ok(/cai R\$ 4\.142,1\d de janeiro a junho de 2027/.test(sem(textoDe(v.porque))), 'a economia do caso do curso (R$ 4.142,17)');
+  ok(/cai R\$ 4\.142,1\d em seis meses de cobrança/.test(sem(textoDe(v.porque))), 'a economia do caso do curso (R$ 4.142,17)');
   ok(sem(v.nota) === 'E os clientes empresa passam a descontar mais crédito: R$ 669,60 por mês, contra R$ 219,71 por dentro.', 'e a nota do crédito a mais dos clientes: o das notas (R$ 6.696,00 e R$ 2.197,13) vezes os 10% vendidos a empresas (' + sem(v.nota) + ')');
 }
 {
@@ -98,12 +98,12 @@ console.log('=== rt-explicado · o veredito e o ponto em que a conta muda ===');
   const { r, v, q } = tudo(ent);
   ok(r.veredito.tipo === 'OPTE_SE' && q.fora.sobra > 100 && r.semestre.diferenca > 0 && perto(q.fora.total - q.dentro.total, r.semestre.diferenca + q.fora.sobra),
     'depende dos clientes com crédito sobrando: a empresa paga ' + sem(brl(q.fora.total - q.dentro.total)) + ' a mais, sobram ' + sem(brl(q.fora.sobra)) + ' e o custo a mais é ' + sem(brl(r.semestre.diferenca)));
-  ok(sem(textoDe(v.porque)) === 'Por fora o custo da empresa fica ' + sem(brl(r.semestre.diferenca)) + ' maior de janeiro a junho de 2027, já contando o crédito que sobra, mas os clientes empresa descontam ' + sem(brl(r.veredito.ganhoAproveitado)) + ' a mais de crédito.',
+  ok(sem(textoDe(v.porque)) === 'Por fora o custo da empresa fica ' + sem(brl(r.semestre.diferenca)) + ' maior em seis meses de cobrança, já contando o crédito que sobra, mas os clientes empresa descontam ' + sem(brl(r.veredito.ganhoAproveitado)) + ' a mais de crédito.',
     'o veredito fala do custo, já com o crédito que sobra (' + sem(textoDe(v.porque)) + ')');
   ok(sem(linhasDosCaminhos(q, 'semestre').diferenca) === 'Por fora a empresa paga ' + sem(brl(q.fora.total - q.dentro.total)) + ' a mais no semestre e fica com ' + sem(brl(q.fora.sobra)) + ' de crédito para abater depois. Contando esse crédito, o caminho por fora sai ' + sem(brl(r.semestre.diferenca)) + ' mais caro.',
     'e a frase dos dois caminhos liga o que se paga ao custo do veredito');
   const semSobra = { ...ent, creditoEstoqueMes: 9000 }, t2 = tudo(semSobra);
-  ok(t2.r.veredito.tipo === 'OPTE_SE' && t2.q.fora.sobra < 0.005 && sem(textoDe(t2.v.porque)).startsWith('Por fora a empresa paga ' + sem(brl(t2.r.semestre.diferenca)) + ' a mais de janeiro a junho de 2027, mas os clientes empresa descontam '),
+  ok(t2.r.veredito.tipo === 'OPTE_SE' && t2.q.fora.sobra < 0.005 && sem(textoDe(t2.v.porque)).startsWith('Por fora a empresa paga ' + sem(brl(t2.r.semestre.diferenca)) + ' a mais em seis meses de cobrança, mas os clientes empresa descontam '),
     'sem crédito sobrando, o que a empresa paga a mais é o custo a mais: a frase segue com "paga"');
 }
 {
@@ -197,7 +197,7 @@ console.log('=== rt-explicado · o resumo e as premissas ===');
   const linhas = t.split('\n');
   ok(!/\u00a0/.test(t) && !/NaN|undefined|<b>/.test(t), 'o resumo é texto puro, com espaço comum');
   ok(linhas[0] === 'Simples em 2027: CBS e IBS por dentro ou por fora do DAS' && linhas[1] === 'LOJA DE TESTE LTDA' && linhas[2] === 'Macedo & Reis Contabilidade · simulação de 17/11/2026', 'abre com o assunto, a empresa e a data');
-  ok(t.includes('Tudo no DAS (por dentro): R$ 3.595,00 por mês · R$ 21.570,00 no semestre') && t.includes('Resultado para janeiro a junho de 2027: Fique no DAS.') && t.includes(v.depois), 'traz os dois caminhos em reais, o resultado e a frase da régua');
+  ok(t.includes('Tudo no DAS (por dentro): R$ 3.595,00 por mês · R$ 21.570,00 no semestre') && t.includes('Resultado em seis meses de cobrança: Fique no DAS.') && t.includes('A cobrança da CBS e do IBS começa em 01/03/2027 (a decisão já vale, e o Plenário do STF ainda vai confirmar).') && t.includes(v.depois), 'traz os dois caminhos em reais, o resultado e a frase da régua');
   ok(!t.includes('Crédito que os clientes empresa descontam'), 'sem vendas para empresas, o resumo não fala do crédito dos clientes');
   const e35 = { ...ent, pctPJ: 35 }, t35 = tudo(e35);
   ok(resumoParaCopiar({ r: t35.r, ent: e35, veredito: t35.v, quadro: t35.q }).includes('Crédito que os clientes empresa descontam (35% das vendas): R$ 195,03 por mês por dentro · R$ 1.929,87 por fora'), 'com 35% para empresas, traz o que elas descontam em cada caminho');
@@ -208,7 +208,7 @@ console.log('=== rt-explicado · o resumo e as premissas ===');
   ok(tRef.includes('Premissas: CBS de 10,40% e IBS de 0,10% (referência de 10,5%, fixada pela Resolução do Senado nº 61/2026)') && !t.includes('(referência de') && t.trim().endsWith('A decisão é da empresa.'),
     'e fecha com a premissa da CBS (a da resolução do Senado, quando é ela) e o aviso de que a decisão é da empresa');
   const p = premissasDaConta(r, ent), pRef = premissasDaConta(t104.r, e104);
-  ok(pRef.length === 6 && pRef[0] === 'CBS de 10,40% e IBS de 0,10% em 2027. A alíquota de referência de 10,5% foi fixada pelo Senado na Resolução nº 61/2026.' && sem(pRef[5]).includes('R$ 1.000,00'), 'as seis premissas, com a referência do Senado e o limiar do empate');
+  ok(pRef.length === 7 && pRef[0] === 'CBS de 10,40% e IBS de 0,10% em 2027. A alíquota de referência de 10,5% foi fixada pelo Senado na Resolução nº 61/2026.' && pRef[5] === 'A cobrança começa em 01/03/2027 (a decisão já vale, e o Plenário do STF ainda vai confirmar): no primeiro semestre de 2027 são quatro meses, de março a junho.' && sem(pRef[6]).includes('R$ 1.000,00'), 'as sete premissas, com a referência do Senado, o começo da cobrança e o limiar do empate');
   ok(p[0] === 'CBS de 11,20% e IBS de 0,10%, como está na ficha. A referência fixada pelo Senado na Resolução nº 61/2026 é de 10,5%.', 'a CBS de antes (a do TCU, 11,2%) sai como a da ficha, com a referência do Senado ao lado');
   const outra = premissasDaConta(simular({ ...ent, cbs: 9.2 }), { ...ent, cbs: 9.2 });
   ok(outra[0].startsWith('CBS de 9,20% e IBS de 0,10%, como está na ficha.'), 'a CBS digitada na ficha sai como digitada, sem dizer que é a da resolução');

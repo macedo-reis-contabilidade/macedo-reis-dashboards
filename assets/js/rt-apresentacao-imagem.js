@@ -220,7 +220,7 @@ function pintarCaminhos(ctx, o) {
   const ex = folga(o, 2);
   fundo(ctx, o);
   let y = topo(ctx, o);
-  y = tituloDaPagina(ctx, 'Os dois caminhos', 'O que a empresa paga ' + c.porMes + ' em cada um, de janeiro a junho de 2027.', y, f) + 34;
+  y = tituloDaPagina(ctx, 'Os dois caminhos', 'O que a empresa paga ' + c.porMes + ' em cada um, com a cobrança em vigor.', y, f) + 34;
   y = cartaoCaminho(ctx, c.dentro, y, f, c.rotuloCliente, c.porMes) + 28 + ex;
   y = cartaoCaminho(ctx, c.fora, y, f, c.rotuloCliente, c.porMes) + 34 + ex;
   ctx.fillStyle = COR.tinta; fonte(ctx, 600, 27, f.texto);

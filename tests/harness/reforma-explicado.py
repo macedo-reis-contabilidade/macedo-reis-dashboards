@@ -146,7 +146,7 @@ def main():
         ok(not p.is_visible('#bSaida'), 'a ficha abre sem resultado na tela')
         preencher(p, 'I', LOJA); calcular(p)
         ok(p.is_visible('#rxPainel') and p.get_attribute('#rxPainel', 'data-chave') == 'dentro' and txt(p, '#rxTexto') == 'Fique no DAS', f'loja com 35% de clientes PJ: "Fique no DAS" ({txt(p, "#rxTexto")})')
-        ok(txt(p, '#rxPorque') == 'Pagar a CBS e o IBS por fora custaria R$ 12.790,12 a mais de janeiro a junho de 2027, perto de R$ 2.131,69 por mês.' and txt(p, '#rxPorque b') == 'R$ 12.790,12 a mais',
+        ok(txt(p, '#rxPorque') == 'Pagar a CBS e o IBS por fora custaria R$ 12.790,12 a mais em seis meses de cobrança, perto de R$ 2.131,69 por mês.' and txt(p, '#rxPorque b') == 'R$ 12.790,12 a mais',
            f'o porquê em reais, com a diferença em negrito ({txt(p, "#rxPorque")})')
         ok(p.eval_on_selector_all('#rxTags .rx-tag', 'ts => ts.map(t => t.textContent)') == ['A confirmar'], 'os números foram digitados, sem relatório: a etiqueta "A confirmar"')
         at = txt(p, '#rxAtencao')
@@ -194,7 +194,7 @@ def main():
         ok(p.eval_on_selector_all('#rxPassos .rx-tab tbody tr', 'trs => trs.length') == 6 and txt(p, '#rxPassos .rx-tab tr.aqui td:first-child') == '3ª', 'a tabela do Anexo I, com a 3ª faixa marcada')
         fecho = txt(p, '#rxFecho')
         ok('R$ 38.520,00 por dentro e R$ 51.310,12 por fora no semestre' in fecho, 'o fecho liga a conta ao custo tributário do detalhe técnico')
-        ok(p.eval_on_selector_all('#rxPremissas li', 'ls => ls.length') == 6 and txt(p, '#rxPremissas li:first-child') == 'CBS de 11,20% e IBS de 0,10%, como está na ficha. A referência fixada pelo Senado na Resolução nº 61/2026 é de 10,5%.',
+        ok(p.eval_on_selector_all('#rxPremissas li', 'ls => ls.length') == 7 and txt(p, '#rxPremissas li:first-child') == 'CBS de 11,20% e IBS de 0,10%, como está na ficha. A referência fixada pelo Senado na Resolução nº 61/2026 é de 10,5%.',
            'e o que a conta supõe, com a referência da CBS')
 
         print('5. O detalhe técnico')
@@ -209,7 +209,7 @@ def main():
         linhas = copiado.split('\n')
         ok(txt(p, '#rxCopiado') == '✓ Resumo copiado' and linhas[:3] == ['Simples em 2027: CBS e IBS por dentro ou por fora do DAS', 'LOJA DE TESTE LTDA', 'Macedo & Reis Contabilidade · simulação de 17/11/2026'],
            f'copiou: o assunto, a empresa e a data ({linhas[:3]})')
-        ok('Tudo no DAS (por dentro): R$ 3.595,00 por mês · R$ 21.570,00 no semestre' in copiado and 'Resultado para janeiro a junho de 2027: Fique no DAS.' in copiado
+        ok('Tudo no DAS (por dentro): R$ 3.595,00 por mês · R$ 21.570,00 no semestre' in copiado and 'Resultado em seis meses de cobrança: Fique no DAS.' in copiado
            and 'A conta muda se 43% ou mais das vendas forem para empresas que usam o crédito. Hoje: 35%.' in copiado and '\xa0' not in copiado and '<' not in copiado
            and 'Crédito que os clientes empresa descontam (35% das vendas): R$ 195,03 por mês por dentro · R$ 1.929,87 por fora' in copiado,
            'com os dois caminhos em reais, o crédito dos clientes, o resultado e a frase da régua, em texto puro')

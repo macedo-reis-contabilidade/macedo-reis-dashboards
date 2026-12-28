@@ -214,7 +214,7 @@ def main():
         ok(obs3.get('veredito') == 'OPTE_SE' and obs3.get('anexo2027') == 'I' and abs(float(rc3.get('sim_custo_dentro') or 0) - 187432.80) < 0.01,
            f'gravado no Anexo I de 2027 (custo por dentro {rc3.get("sim_custo_dentro")})')
         fund3 = br(str(rc3.get('fundamento', '')))
-        ok(fund3.startswith('A simulação do primeiro semestre de 2027 indica custo tributário de R$ 215.731,47 pelo regime regular'), 'o fundamento automático foi trocado pela frase nova (' + fund3[:90] + '…)')
+        ok(fund3.startswith('A simulação de seis meses de cobrança indica custo tributário de R$ 215.731,47 pelo regime regular'), 'o fundamento automático foi trocado pela frase nova (' + fund3[:90] + '…)')
         ok('FÁBRICA DECIDIDA DE TESTE LTDA: decidido por dentro, resultado novo opte, se o comercial confirmar' in resumo, 'decisão gravada diferente do resultado novo aparece no resumo pra revisar')
         rc5 = p.evaluate("window.__mockDb.rt_casos.find(c => c.id === 'rsc5')")
         ok(rc5.get('fundamento') == FRASE_ANTIGA and json.loads(rc5['sim_obs']).get('veredito') == 'OPTE_SE', 'o fundamento de quem decidiu por dentro fica como estava; o resultado é regravado')

@@ -5,7 +5,7 @@
 import { simular } from '../assets/js/rt-motor.js';
 import { quadroDosCaminhos, brl } from '../assets/js/rt-explicado.js';
 import { apresentacaoDoCaso, avisosDoCaso, regimeEm2027, simulacaoQueVale, mensagemDaApresentacao, nomeDoArquivo, nomeDoPdf, TITULO } from '../assets/js/rt-apresentacao.js';
-import { RT_NOTAS } from '../assets/js/rt-prazos.js';
+import { RT_NOTAS, RT_COBRANCA } from '../assets/js/rt-prazos.js';
 
 let falhas = 0;
 const ok = (cond, nome, extra) => { if (!cond) falhas++; console.log((cond ? '  ✓ ' : '  ✗ ') + nome + (!cond && extra !== undefined ? ' → ' + extra : '')); };
@@ -54,9 +54,12 @@ ok(!semConc.comNumeros && semConc.escolha, 'a simulação sem conclusão sai sem
 ok(apresentacaoDoCaso({ caso: null }) === null, 'sem o caso, nada');
 
 console.log('O que muda em 2027:');
-ok(loja.passos.length === 4 && loja.passos[1].quando === RT_NOTAS.servico && loja.passos[2].quando === RT_NOTAS.mercadoria, 'as notas pelas datas de RT_NOTAS');
-ok(loja.passos[3].quando === 'De 01/03 a 31/03/2027' && loja.passos[3].texto.includes('01/07/2027') && loja.passos[3].texto.includes('01/01/2028'), 'a janela de março, com efeito em julho, e a de setembro', loja.passos[3].texto);
-ok(loja.passos[3].texto.startsWith('A empresa pode optar') && cons.passos[3].texto.startsWith('A empresa pode renunciar'), 'a janela diz o que cada regime pode fazer');
+ok(loja.passos.length === 3 && loja.passos[0].quando === RT_COBRANCA.inicio && loja.passos[0].titulo === 'A CBS e o IBS começam' && loja.passos[1].quando === RT_NOTAS.dentro && loja.passos[1].titulo === 'As notas fiscais mudam', 'quem fica no DAS: a cobrança e as notas em março');
+ok(cons.passos.length === 3 && cons.passos[0].quando === RT_NOTAS.fora && cons.passos[0].texto.includes('apenas um teste') && cons.passos[1].quando === RT_COBRANCA.inicio && cons.passos[1].texto.includes('apurar a CBS e o IBS todo mês'), 'quem está por fora: as notas desde janeiro, como teste, e a cobrança em março');
+ok(loja.notas.at(-1).includes('O início da cobrança em 01/03/2027') && loja.notas.at(-1).includes('que o Plenário ainda vai confirmar'), 'a nota do início: a decisão do STF, que o Plenário ainda vai confirmar', loja.notas.at(-1));
+ok(loja.barras.sub === 'A partir de março de 2027, com os números da empresa.', 'as barras são de quando a cobrança está em vigor', loja.barras.sub);
+ok(loja.passos[2].quando === 'De 01/03 a 31/03/2027' && loja.passos[2].texto.includes('01/07/2027') && loja.passos[2].texto.includes('01/01/2028'), 'a janela de março, com efeito em julho, e a de setembro', loja.passos[2].texto);
+ok(loja.passos[2].texto.startsWith('A empresa pode optar') && cons.passos[2].texto.startsWith('A empresa pode renunciar'), 'a janela diz o que cada regime pode fazer');
 ok(loja.notas[0].startsWith('Valores estimados') && !sem.notas.some(n => n.startsWith('Valores')), 'a nota dos valores estimados, só com os números');
 
 console.log('O tom formal das imagens:');

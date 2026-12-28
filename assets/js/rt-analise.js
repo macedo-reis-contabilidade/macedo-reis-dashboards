@@ -14,7 +14,7 @@
 // seguem no DAS. Nada aqui é sobre trocar de regime tributário.
 // ============================================================
 
-import { RT_PRAZO, RT_NOTAS, janelaAberta as janelaAbertaEm } from './rt-prazos.js';
+import { RT_PRAZO, RT_NOTAS, RT_COBRANCA, janelaAberta as janelaAbertaEm } from './rt-prazos.js';
 import { REFERENCIA_CBS_2027 } from './rt-motor.js';
 import { formatDocumento } from './utils.js';
 import { plural } from './plural.js';
@@ -30,9 +30,9 @@ const dataBR = iso => { try { return new Date(iso + 'T12:00:00').toLocaleDateStr
 const MES_ABREV = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 const fmtCnpj = d => d ? formatDocumento(d) : '—';   // CNPJ numérico ou alfanumérico (IN RFB 2.229/2024)
 
-// Notas fiscais no padrão do IBS/CBS para o optante do Simples, por dentro ou por fora: a NFS-e de serviço a partir de
-// 01/01/2027 e a NF-e, a NFC-e e o resto a partir de 01/03/2027 (Ato Conjunto RFB/CGIBS nº 4/2026, art. 1º, § 1º, na
-// redação do nº 7/2026 — RT_NOTAS em rt-prazos.js) — "manter" não dispensa a adequação do emissor
+// Notas fiscais no padrão do IBS/CBS para o optante do Simples (Ato Conjunto RFB/CGIBS nº 4/2026, art. 1º, § 1º, na redação
+// do nº 27/2026 — RT_NOTAS em rt-prazos.js): quem paga tudo no DAS, a partir de 01/03/2027; quem optou por fora, pelo
+// calendário geral — "manter" não dispensa a adequação do emissor
 const NOTA_DFE = ' Em qualquer caso, as notas fiscais passam a sair no novo padrão, com IBS e CBS: ' + RT_NOTAS.texto + ' (' + RT_NOTAS.norma + ').';
 
 const SELO = { alta: 's-forte', media: 's-media', baixa: 's-fraca', nao_medido: 's-fraca' };
@@ -191,13 +191,13 @@ export function gerarAnalise(d, opts = {}) {
         : (foraMaisBarato ? 'por fora sai ' : 'por dentro sai ') + brl0(dif) + ' mais barato no semestre') + '), mas '
       + (conf && conf.decisivos.length > 1 ? 'estes números têm pouca base e, dentro do que é plausível para eles, mudam o resultado:' : 'este número tem pouca base e, dentro do que é plausível para ele, muda o resultado:');
     else if (empate) porque = 'Os dois caminhos custam praticamente o mesmo: a diferença é de ' + brl0(dif) + ' no semestre (' + pct2(pctRec) + '% do faturamento). Quando dá empate, mudar só traz trabalho e risco.';
-    else if (optar) porque = 'Pagar por fora sai ' + brl0(dif) + ' mais barato no primeiro semestre de 2027 (' + pct2(pctRec) + '% do faturamento)' + (d.consumidor ? ', porque a empresa desconta o imposto das compras e paga só sobre a margem.'
+    else if (optar) porque = 'Pagar por fora sai ' + brl0(dif) + ' mais barato em seis meses de cobrança (' + pct2(pctRec) + '% do faturamento)' + (d.consumidor ? ', porque a empresa desconta o imposto das compras e paga só sobre a margem.'
         : s.aproveitadoFora < s.aproveitadoDentro - 0.005 ? '. Mas os clientes empresa perdem crédito: ' + perdaCli(s.aproveitadoFora, s.aproveitadoDentro)
         : ', e os clientes empresa passam a aproveitar ' + brl0(s.aproveitadoFora) + ' de crédito do imposto.');
     else {
       const ganhoCli = s.aproveitadoFora - s.aproveitadoDentro;
       const apertadaTxt = ver.apertada && ver.carteiraVirada != null;
-      porque = 'Continuar no DAS sai ' + brl0(dif) + ' mais barato no primeiro semestre de 2027 (' + pct2(pctRec) + '% do faturamento).'
+      porque = 'Continuar no DAS sai ' + brl0(dif) + ' mais barato em seis meses de cobrança (' + pct2(pctRec) + '% do faturamento).'
         + (condicional ? ' Mas os seus clientes empresa aproveitariam ' + brl0(ganhoCli) + ' a mais de crédito se você recolhesse por fora — mais do que o seu custo a mais' + (d.sobre && d.sobre.clientes ? '' : ' (contando todos os clientes empresa; os do Simples não aproveitam, então o ganho real deles é menor)') + '. Só vale a pena se eles pagarem parte desse imposto no preço — ' + (janelaAberta ? 'e há tempo pra ver isso: registrando a opção até ' + RT_PRAZO.opcaoDM + ', dá pra cancelar ' + RT_PRAZO.cancelamento + ' sem efeito nenhum se não fizer sentido.' : 'há tempo até a janela de março/2027 pra ver isso com eles.')
             + (apertadaTxt ? ' A margem é apertada: se as vendas a clientes que aproveitam o crédito caírem abaixo de ' + pct1(ver.carteiraVirada) + '%, deixa de compensar.' : '')
           : d.consumidor ? ' A maioria das vendas é para pessoa física, que não aproveita o imposto destacado — então não há ganho para o cliente.'
@@ -223,7 +223,7 @@ export function gerarAnalise(d, opts = {}) {
     P('<div class="resumo' + (semConc ? ' sem' : aConf || condicional ? ' conf' : '') + '"><div class="rs-selo">' + selo + '</div>'
       + '<div class="rs-dec">' + decisao + '</div>'
       + '<p class="rs-oq">' + oQue + '</p>'
-      + '<div class="rs-barras"><div class="rs-cap">Custo com impostos no 1º semestre de 2027' + (semConc ? ' — conta provisória' : '') + '</div>'
+      + '<div class="rs-barras"><div class="rs-cap">Custo com impostos em seis meses de cobrança' + (semConc ? ' — conta provisória' : '') + '</div>'
       + (semConc
           ? barra('Por dentro do DAS', s.custoDentro, false) + barra('Por fora do DAS', s.custoFora, false) + '<div class="rs-cap" style="margin-top:4px;text-transform:none;letter-spacing:0">Conta provisória, não é recomendação: os números abaixo não sustentam nenhum dos lados.</div></div>'
         : dec === 'formalizar' || dec === 'manter_reavaliar'
@@ -344,7 +344,7 @@ export function gerarAnalise(d, opts = {}) {
     // 1,65% de PIS + 7,6% de COFINS no regime não cumulativo
     const creditoHojePct = 9.25, creditoDentroPct = m.debitoFora > 0 ? m.parcelaCbsIbs / receita * 100 : 0;
     P('<div class="cx chave"><h4>O ponto central</h4>'
-      + '<p>O cliente que apura PIS/COFINS pelo <b>regime não cumulativo</b> (lucro real) credita hoje <b>' + pct2(creditoHojePct) + '%</b> (1,65% de PIS + 7,6% de COFINS) sobre o que compra desta empresa, ainda que ela seja do Simples — é o que declara o Ato Declaratório Interpretativo RFB nº 15/2007. Em 2027, se a apuração ficar <b>por dentro</b>, o crédito cai para <b>' + pct1(creditoDentroPct) + '%</b>: só a parcela de CBS embutida no DAS.</p>'
+      + '<p>O cliente que apura PIS/COFINS pelo <b>regime não cumulativo</b> (lucro real) credita hoje <b>' + pct2(creditoHojePct) + '%</b> (1,65% de PIS + 7,6% de COFINS) sobre o que compra desta empresa, ainda que ela seja do Simples — é o que declara o Ato Declaratório Interpretativo RFB nº 15/2007. A partir de ' + RT_COBRANCA.mes + ', se a apuração ficar <b>por dentro</b>, o crédito cai para <b>' + pct1(creditoDentroPct) + '%</b>: só a parcela de CBS embutida no DAS.</p>'
       + '<p style="margin-bottom:0">Para esses clientes é uma perda de cerca de <b>' + Math.round(creditoHojePct - creditoDentroPct) + ' pontos de crédito</b>, sem que a empresa mude nada e sem que ela ganhe nada com isso. <span class="fonte">Cliente no lucro presumido apura PIS/COFINS pelo regime cumulativo e não credita nem hoje — para ele a mudança é indiferente. Quantos clientes estão em cada situação é o levantamento nº 2 do item 10.</span></p></div>');
   }
 
@@ -373,7 +373,8 @@ export function gerarAnalise(d, opts = {}) {
   }
 
   // ---------- 4. simulação ----------
-  P('<h2>4. A simulação: os dois caminhos no primeiro semestre de 2027</h2>');
+  P('<h2>4. A simulação: os dois caminhos em seis meses de cobrança</h2>');
+  P('<p><b>A cobrança da CBS e do IBS começa em ' + RT_COBRANCA.inicio + '</b> (' + RT_COBRANCA.norma + '; ' + RT_COBRANCA.ressalva + '). Até ' + RT_COBRANCA.testeAte + ' seguem o PIS e a Cofins. A conta abaixo é de seis meses cheios de cobrança: ' + RT_COBRANCA.meses2027 + ', e a diferença fica perto de dois terços da mostrada.</p>');
   const cbsDaReferencia = Math.abs(e.cbs - (REFERENCIA_CBS_2027.valor - 0.1)) < 0.005;
   P('<p>Alíquotas de 2027: <b>CBS ' + pct1(e.cbs) + '%</b> (' + (cbsDaReferencia ? 'a referência ' + REFERENCIA_CBS_2027.origem + (REFERENCIA_CBS_2027.fixada ? '' : ' — ' + REFERENCIA_CBS_2027.pendente) : 'a referência informada na ficha') + ', menos 0,1 ponto, como manda o ADCT, art. 127, parágrafo único) e <b>IBS ' + pct1(e.ibs) + '%</b> (0,05% estadual + 0,05% municipal). Cenário: o IBS/CBS por fora é calculado sobre a receita de hoje e a empresa o <b>absorve</b>, sem repassar ao cliente — se o preço final ficar igual ao de hoje, com o imposto dentro dele, veja a seção 6.</p>');
   if (fat0.mudouAnexo) P('<p class="fonte">Em 2027 a indústria é tributada no Anexo ' + esc(fat0.anexo2027) + ' (LC 123, art. 18, §5º, na redação do art. 517 da LC 214): o DAS por dentro de 2027 sai da tabela do Anexo ' + esc(fat0.anexo2027) + ' — alíquota de ' + pct2(fat0.aliqEfetiva2027 * 100) + '% e partilha CBS/IBS de ' + pct2(fat0.partilha2027) + '% —, contra o Anexo ' + esc(fat0.anexo) + ' do PGDAS de hoje (DAS de ' + brl(m.dasHoje) + '/mês). Só a venda de produto com IPI mantido (Zona Franca de Manaus) segue no Anexo II.</p>');
@@ -448,7 +449,7 @@ export function gerarAnalise(d, opts = {}) {
   P('<h2>5. A variável que inverte a conclusão</h2>');
   P('<p>Tudo acima supõe que a empresa absorve o imposto. Mas a CBS é tributo <b>por fora</b>: a prática do mercado é destacá-la na nota, como faz qualquer empresa do regime regular. Se a empresa repassar a CBS ao cliente — que a credita integralmente e fica neutro —, o resultado se desloca:</p>');
   P(graficoRepasse(pontos, viraEm));
-  P('<p class="fonte">Resultado no semestre jan–jun/2027 conforme a parcela da CBS cobrada por fora do preço atual. Cálculo sobre a simulação do item 4.</p>');
+  P('<p class="fonte">Resultado em seis meses de cobrança, conforme a parcela da CBS cobrada por fora do preço atual. Cálculo sobre a simulação do item 4.</p>');
   if (viraEm != null && viraEm > 0 && viraEm < 100) {
     P('<div class="cx chave"><h4>Em uma frase</h4><p style="margin:0">A pergunta da reunião <b>não é</b> "por dentro ou por fora custa menos". É: <b>a empresa consegue faturar com a CBS destacada, como faz o regime regular?</b> Se conseguir repassar ao menos <b>' + Math.round(viraEm) + '%</b>, apurar por fora passa a ser mais barato <i>e</i> devolve ao cliente o crédito que ele vai perder. Se não conseguir, manter no DAS economiza ' + brl0(Math.abs(s.diferenca)) + ' no semestre.</p></div>');
   }

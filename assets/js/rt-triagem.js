@@ -226,7 +226,7 @@ export function recomendacao(caso, d) {
     } else if (real.dif <= -lim) {
       lado = 'fora';
       conf = pior.dif <= 0 ? 'alta' : 'media';
-      motivo = 'Por fora sai ' + mil(-real.dif) + ' mais barato no 1º semestre de 2027, com os fornecedores como estão nas notas.';
+      motivo = 'Por fora sai ' + mil(-real.dif) + ' mais barato em seis meses de cobrança, com os fornecedores como estão nas notas.';
       if (pior.dif > 0) fat.push('Se todos os fornecedores fossem do Simples por dentro, por fora passaria a custar ' + mil(pior.dif) + ' a mais: o resultado depende de seguir comprando do regime regular.');
     } else if (real.dif < lim) {
       lado = 'dentro'; conf = 'baixa';

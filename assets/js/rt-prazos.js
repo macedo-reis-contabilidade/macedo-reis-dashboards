@@ -25,19 +25,38 @@ export const RT_PRAZO = {
   proximaEfeito: 'julho/2027'
 };
 
-// Notas fiscais no padrão do IBS e da CBS para o optante do Simples, por dentro ou por fora — "manter" não dispensa a
-// adequação do emissor. Ato Conjunto RFB/CGIBS nº 4/2026, art. 1º, § 1º, na redação do Ato Conjunto nº 7/2026 (DOU de
-// 13/11/2026, em vigor na publicação): a NFS-e das alíneas "d" a "h" do inciso III (os serviços em geral, os bens
-// imateriais e a locação) a partir de 01/01/2027 · as demais hipóteses do caput (NF-e, NFC-e, CT-e, MDF-e, BP-e e a
-// NFS-e das alíneas "a" a "c": plataformas digitais e os subitens 1.03, 1.05, 1.09 e 16.01 da LC 116) a partir de
-// 01/03/2027. Até 12/11/2026, no texto original do Ato nº 4, era 01/01/2027 para tudo. A análise técnica e o
-// comunicado leem daqui.
-export const RT_NOTAS = {
-  servico: '01/01/2027',
-  mercadoria: '01/03/2027',
-  norma: 'Ato Conjunto RFB/CGIBS nº 4/2026, art. 1º, § 1º, na redação do Ato Conjunto nº 7/2026',
-  texto: 'as de serviço (NFS-e) a partir de 01/01/2027, e as de mercadoria e de transporte (NF-e, NFC-e, CT-e e BP-e) a partir de 01/03/2027, data que vale também para a NFS-e de licenciamento de software, processamento e hospedagem de dados, conteúdo pela internet, plataformas digitais e transporte coletivo municipal'
+// ============================================================
+// O INÍCIO DA COBRANÇA E AS NOTAS (28/12/2026). A CBS, o IBS novo e o Imposto Seletivo são cobrados a partir de 01/03/2027:
+// o acordo da União com o Comitê Gestor e as confederações, que o ministro relator homologou no STF em 21/12/2026 (ADI 8.053
+// e 8.071; já vale, e o Plenário ainda vai confirmar, sem data), e o comunicado conjunto da Receita e do Comitê Gestor de
+// 23/12/2026. Até 28/02/2027 seguem o PIS, a Cofins e o IPI, e o destaque da CBS e do IBS na nota é teste, sem recolher. O
+// efeito da opção por dentro ou por fora e as tabelas novas do DAS seguem em 01/01/2027.
+// As notas do optante do Simples: o Ato Conjunto RFB/CGIBS nº 4/2026, art. 1º, § 1º, na redação do Ato Conjunto nº 27/2026
+// (DOU de 23/12/2026) — quem NÃO optou pelo regime regular, a partir de 01/03/2027, em todos os documentos; quem optou por
+// fora não está nessa dispensa e segue o calendário geral das empresas, que já começou (leitura do escritório): com a opção
+// valendo desde 01/01/2027, destaca desde então. Pelo Ato nº 7 (de 13/11 a 22/12/2026), a NFS-e de serviço era em 01/01/2027
+// e o resto em 01/03/2027, pros dois. "Manter" não dispensa a adequação do emissor.
+// A análise técnica, o comunicado, a apresentação, o relatório do Analisador de notas e a tela leem daqui; as regras
+// INICIO-COBRANCA-2027 e OPC-JANELA da Base legal dizem o mesmo. Mudou a data (o Plenário, um ato novo), mude aqui e lá.
+// ============================================================
+export const RT_COBRANCA = {
+  inicio: '01/03/2027',
+  mes: 'março de 2027',
+  testeAte: '28/02/2027',
+  norma: 'decisão do STF de 21/12/2026 nas ADI 8.053 e 8.071 e comunicado conjunto da Receita Federal e do Comitê Gestor do IBS de 23/12/2026',
+  ressalva: 'a decisão já vale, e o Plenário do STF ainda vai confirmar',
+  // o simulador mostra seis meses cheios de cobrança; em 2027, o primeiro semestre tem quatro
+  meses2027: 'no primeiro semestre de 2027 são quatro meses, de março a junho'
 };
+export const RT_NOTAS = {
+  dentro: '01/03/2027',
+  fora: '01/01/2027',
+  norma: 'Ato Conjunto RFB/CGIBS nº 4/2026, art. 1º, § 1º, na redação do Ato Conjunto nº 27/2026',
+  texto: 'para quem paga tudo no DAS, a partir de 01/03/2027, em todos os documentos (NFS-e, NF-e, NFC-e, CT-e e os demais); para quem optou por pagar a CBS e o IBS por fora, desde 01/01/2027, com o destaque só como teste até 28/02/2027'
+};
+// o texto gravado antes do adiamento (o fundamento de um caso) dizia "do primeiro semestre de 2027": a conta é a mesma, de
+// seis meses cheios de cobrança
+export const semOSemestre = t => String(t == null ? '' : t).replace(/\b(do|no) primeiro semestre de 2027/g, (_, p) => (p === 'do' ? 'de' : 'em') + ' seis meses de cobrança');
 
 // a janela de 2026 está aberta? (hojeISO = 'AAAA-MM-DD' no fuso local)
 export const janelaAberta = hojeISO => String(hojeISO || '') <= RT_PRAZO.opcaoFim;

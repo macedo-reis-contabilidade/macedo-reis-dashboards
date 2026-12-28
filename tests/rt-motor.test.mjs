@@ -42,7 +42,7 @@ linha('DASsobra', 7229.25, r.mes.dasSobra);
 linha('debitoFora', 6696.00, r.mes.debitoFora);
 linha('creditoEntradas', 3904.51, r.mes.creditoEntradas);
 linha('aRecolher (jan)', 2791.49, r.meses[0].aRecolher);
-console.log('--- semestre (jan–jun/2027) ---');
+console.log('--- seis meses de cobrança ---');
 linha('custoDentro', 79985.32, r.semestre.custoDentro);
 linha('custoFora', 75843.17, r.semestre.custoFora);
 linha('creditoClienteDentro', 13182.75, r.semestre.creditoClienteDentro);

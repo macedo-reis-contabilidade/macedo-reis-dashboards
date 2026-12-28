@@ -9,6 +9,7 @@
 // 'texto' ou { b: 'texto em negrito' } — textoDe() junta tudo em texto corrido.
 // ============================================================
 import { simular, faixaDe, TAB_SIMPLES, REFERENCIA_CBS_2027, LIMIAR_EMPATE_PCT, LIMIAR_EMPATE_MIN } from './rt-motor.js';
+import { RT_COBRANCA } from './rt-prazos.js';
 
 // ---------- números ----------
 const fBRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -97,7 +98,7 @@ export function vereditoEmPalavras(r, ent, zonas, opcoes = {}) {
     : 'venda com alíquota zero não dá crédito a quem compra';
   if (v.tipo === 'OPTE') {
     o.titulo = 'Vale pagar por fora';
-    o.porque = ['Com a CBS e o IBS por fora, o custo da empresa cai ', { b: brl(abs) }, ' de janeiro a junho de 2027, perto de ' + brl(abs / 6) + ' por mês.'];
+    o.porque = ['Com a CBS e o IBS por fora, o custo da empresa cai ', { b: brl(abs) }, ' em seis meses de cobrança, perto de ' + brl(abs / 6) + ' por mês.'];
     // economia abaixo do limiar do empate: só não é empate porque o crédito a mais dos clientes passa dele — é ele que decide
     if (abs < v.limiarEmpate) o.nota = 'A economia da empresa é pequena, abaixo dos ' + brl(v.limiarEmpate) + ' que o escritório considera para mudar de regime. O que pesa é o crédito dos clientes empresa: eles descontam ' + brl(v.ganhoAproveitado) + ' a mais no semestre.';
     // o crédito dos clientes é o que eles descontam de verdade: o das notas vezes a parte vendida a empresas que usam o crédito
@@ -110,10 +111,10 @@ export function vereditoEmPalavras(r, ent, zonas, opcoes = {}) {
     o.titulo = 'Depende dos clientes';
     const clientes = [' os clientes empresa descontam ', { b: brl(v.ganhoAproveitado) + ' a mais' }, ' de crédito.'];
     o.porque = (sobra
-      ? (abs < MEIO_CENTAVO ? ['Por fora o custo da empresa fica ', { b: 'o mesmo' }, ' de janeiro a junho de 2027, já contando o crédito que sobra, e']
-        : ['Por fora o custo da empresa fica ', { b: brl(dif) + ' maior' }, ' de janeiro a junho de 2027, já contando o crédito que sobra, mas'])
-      : (abs < MEIO_CENTAVO ? ['Por fora a empresa paga ', { b: 'o mesmo' }, ' de janeiro a junho de 2027, e']
-        : ['Por fora a empresa paga ', { b: brl(dif) + ' a mais' }, ' de janeiro a junho de 2027, mas'])).concat(clientes);
+      ? (abs < MEIO_CENTAVO ? ['Por fora o custo da empresa fica ', { b: 'o mesmo' }, ' em seis meses de cobrança, já contando o crédito que sobra, e']
+        : ['Por fora o custo da empresa fica ', { b: brl(dif) + ' maior' }, ' em seis meses de cobrança, já contando o crédito que sobra, mas'])
+      : (abs < MEIO_CENTAVO ? ['Por fora a empresa paga ', { b: 'o mesmo' }, ' em seis meses de cobrança, e']
+        : ['Por fora a empresa paga ', { b: brl(dif) + ' a mais' }, ' em seis meses de cobrança, mas'])).concat(clientes);
     o.nota = 'Vale a pena se esse crédito voltar para a empresa em preço, prazo ou fidelidade do cliente: é o comercial que confirma.';
     o.depois = vira && vira.de === 'dentro' ? 'Com menos de ' + txtVira + ' das vendas para empresas que usam o crédito, o melhor é ficar no DAS. Hoje: ' + txtHoje + '.'
       : 'Depende dos clientes com qualquer parte das vendas para empresas.';
@@ -121,7 +122,7 @@ export function vereditoEmPalavras(r, ent, zonas, opcoes = {}) {
   } else {
     if (abs < MEIO_CENTAVO) {
       o.titulo = 'Empate: fique no DAS';
-      o.porque = ['Os dois caminhos saem pelo ', { b: 'mesmo custo' }, ' de janeiro a junho de 2027. Sem ganho, a empresa fica como está.'];
+      o.porque = ['Os dois caminhos saem pelo ', { b: 'mesmo custo' }, ' em seis meses de cobrança. Sem ganho, a empresa fica como está.'];
       o.curto = 'os dois caminhos custam o mesmo';
     } else if (v.empate && dif < 0) {
       o.titulo = 'Empate: fique no DAS';
@@ -129,7 +130,7 @@ export function vereditoEmPalavras(r, ent, zonas, opcoes = {}) {
       o.curto = 'por fora daria só ' + brl(abs) + ' a menos no semestre';
     } else {
       o.titulo = 'Fique no DAS';
-      o.porque = ['Pagar a CBS e o IBS por fora custaria ', { b: brl(dif) + ' a mais' }, ' de janeiro a junho de 2027, perto de ' + brl(dif / 6) + ' por mês.'
+      o.porque = ['Pagar a CBS e o IBS por fora custaria ', { b: brl(dif) + ' a mais' }, ' em seis meses de cobrança, perto de ' + brl(dif / 6) + ' por mês.'
         + (v.empate ? ' A diferença é pequena: fica abaixo de ' + brl(v.limiarEmpate) + ' no semestre.' : '')];
       o.curto = 'por fora custa ' + brl(dif) + ' a mais no semestre';
     }
@@ -315,7 +316,7 @@ export function passosDaConta(r, ent) {
   const txtDif = Math.abs(s.diferenca) < MEIO_CENTAVO ? 'nenhuma' : brl(Math.abs(s.diferenca)) + (s.diferenca > 0 ? ' a mais por fora' : ' a menos por fora');
   passo('Os seis meses lado a lado',
     ['Por dentro: ' + brl(q.dentro.total) + ' · Por fora: ' + brl(q.fora.total) + (q.fora.sobra > MEIO_CENTAVO ? ' · Crédito que sobra: ' + brl(q.fora.sobra) : '') + ' · Diferença: ', { b: txtDif }],
-    (q.mesesIguais ? 'Seis meses iguais ao mês da ficha.' : 'Seis meses com o faturamento do mês da ficha; o crédito de estoque entra de fevereiro a junho.')
+    (q.mesesIguais ? 'Seis meses iguais ao mês da ficha.' : 'Seis meses com o faturamento do mês da ficha; o crédito de estoque entra do segundo mês em diante.')
       + (q.fora.sobra > MEIO_CENTAVO ? ' O crédito que sobra conta a favor do caminho por fora.' : '')
       + ' Diferença menor que ' + brl(r.veredito.limiarEmpate) + ' no semestre é empate, a não ser que os clientes empresa ganhem mais do que isso em crédito.'
       + (Math.abs(s.diferenca) < r.veredito.limiarEmpate && !r.veredito.empate && Math.abs(s.diferenca) >= MEIO_CENTAVO
@@ -357,8 +358,9 @@ export function premissasDaConta(r, ent) {
     ? 'Por fora, o ICMS ou o ISS que continua no DAS sai da base da CBS e do IBS (LC 214, art. 12, § 2º, V). Para o optante do Simples ainda não há norma específica que diga como medir o ICMS.'
     : 'Por fora, a CBS e o IBS foram calculados sobre o faturamento cheio, sem tirar o ICMS ou o ISS do DAS.');
   itens.push('As compras dão crédito pelos percentuais da ficha. Nota de fornecedor do Simples que ficou por dentro dá bem menos crédito.');
-  itens.push((+ent.creditoEstoqueMes || 0) > 0 ? 'Conta os seis primeiros meses de 2027 com o faturamento do mês da ficha, e o crédito de estoque de fevereiro em diante (provável, não garantido).'
-    : 'Conta os seis primeiros meses de 2027, todos iguais ao mês da ficha.');
+  itens.push((+ent.creditoEstoqueMes || 0) > 0 ? 'Conta seis meses de cobrança com o faturamento do mês da ficha, e o crédito de estoque do segundo mês em diante (provável, não garantido).'
+    : 'Conta seis meses de cobrança, todos iguais ao mês da ficha.');
+  itens.push('A cobrança começa em ' + RT_COBRANCA.inicio + ' (' + RT_COBRANCA.ressalva + '): ' + RT_COBRANCA.meses2027 + '.');
   itens.push('Diferença abaixo de ' + pct(LIMIAR_EMPATE_PCT) + ' do faturamento do semestre, com mínimo de ' + brl(LIMIAR_EMPATE_MIN) + ', é empate e a empresa fica no DAS, a não ser que os clientes empresa ganhem mais do que isso em crédito.');
   return itens;
 }
@@ -386,7 +388,7 @@ export function resumoParaCopiar({ r, ent, veredito, quadro, empresa, hoje, falt
   if (q.fora.sobra > MEIO_CENTAVO) L.push('Por fora ainda sobram ' + brl(q.fora.sobra) + ' de crédito no semestre, para abater depois.');
   if (q.pctPJ > 0) L.push('Crédito que os clientes empresa descontam (' + (veredito.hoje || pct(q.pctPJ)) + ' das vendas): ' + brl(q.dentro.aproveitado / 6) + ' por mês por dentro · ' + brl(q.fora.aproveitado / 6) + ' por fora');
   L.push('');
-  L.push('Resultado para janeiro a junho de 2027: ' + veredito.titulo + '.');
+  L.push('Resultado em seis meses de cobrança: ' + veredito.titulo + '.');
   L.push(textoDe(veredito.porque));
   if (veredito.nota) L.push(veredito.nota);
   if (veredito.depois) L.push(veredito.depois);
@@ -395,6 +397,7 @@ export function resumoParaCopiar({ r, ent, veredito, quadro, empresa, hoje, falt
   L.push('Premissas: CBS de ' + pct2(+ent.cbs) + ' e IBS de ' + pct2(+ent.ibs) + (cbsDaReferencia(ent) ? ' (referência de ' + pct(R.valor) + ', ' + R.rodape + ')' : '')
     + (F.precoFinalMantido ? '; preço final igual ao de hoje, com o imposto saindo de dentro dele' : '; imposto calculado sobre o faturamento de hoje')
     + '; seis meses com o faturamento do mês simulado.');
+  L.push('A cobrança da CBS e do IBS começa em ' + RT_COBRANCA.inicio + ' (' + RT_COBRANCA.ressalva + ').');
   L.push('Valores estimados, calculados com os dados informados. A decisão é da empresa.');
   return semNbsp(L.join('\n'));
 }

@@ -50,7 +50,7 @@ export const DEFINICOES = [
     input_schema: { type: 'object', properties: { filtro: { type: 'string', enum: FILTROS, description: 'padrão: todos' }, busca: { type: 'string', description: 'parte do nome ou do CNAE' },
       pagina: { type: 'integer', minimum: 1, description: 'a página (padrão 1)' }, limite: { type: 'integer', minimum: 5, maximum: 80, description: 'casos por página (padrão 40)' } } } },
   { name: 'ver_caso',
-    description: 'Mostra um caso da campanha: empresa, CNAE, decisão, status e fundamento gravados, a simulação gravada (os números usados, custo por dentro e por fora no 1º semestre de 2027, crédito que os clientes PJ aproveitam, resultado, margem da decisão, carteira de virada) e a confiança dos números (de onde veio cada um, o nível, se muda o resultado, a partir de quanto vira e o que falta medir). Com números calculados e não gravados na tela, mostra os dois.',
+    description: 'Mostra um caso da campanha: empresa, CNAE, decisão, status e fundamento gravados, a simulação gravada (os números usados, custo por dentro e por fora em seis meses de cobrança, crédito que os clientes PJ aproveitam, resultado, margem da decisão, carteira de virada) e a confiança dos números (de onde veio cada um, o nível, se muda o resultado, a partir de quanto vira e o que falta medir). Com números calculados e não gravados na tela, mostra os dois.',
     input_schema: { type: 'object', properties: { caso } } },
   { name: 'simular',
     description: 'Roda o simulador do sistema (a mesma conta e a mesma confiança da ficha) num caso, com números trocados — o "e se" —, sem gravar nada. Devolve o resultado de antes e o novo, lado a lado. Os percentuais vão como a equipe digita (20 = 20%). Se trocar uma faixa do mix sem informar mixCheia, a cheia fica com o resto até 100%.',
@@ -133,7 +133,7 @@ function descreverEntrada(e) {
 
 function descreverResultado(r) {
   const s = r.semestre, v = r.veredito;
-  return 'Semestre jan–jun/2027: custo por dentro ' + brl(s.custoDentro) + ' · por fora ' + brl(s.custoFora) + ' (por fora ' + (s.diferenca >= 0 ? brl(s.diferenca) + ' mais caro' : brl(-s.diferenca) + ' mais barato') + ')'
+  return 'Seis meses cheios de cobrança (ela começa em 01/03/2027: no 1º semestre de 2027 são quatro, de março a junho): custo por dentro ' + brl(s.custoDentro) + ' · por fora ' + brl(s.custoFora) + ' (por fora ' + (s.diferenca >= 0 ? brl(s.diferenca) + ' mais caro' : brl(-s.diferenca) + ' mais barato') + ')'
     + '\n  crédito que vai aos clientes: por dentro ' + brl(s.creditoClienteDentro) + ', por fora ' + brl(s.creditoClienteFora) + ' · aproveitado pela carteira PJ: ' + brl(s.aproveitadoDentro) + ' → ' + brl(s.aproveitadoFora)
     + '\n  anexo em 2027: ' + (r.fatores && r.fatores.anexo2027 || '—')
     + '\nResultado do simulador: ' + (ROT_TIPO_VEREDITO[v.tipo] || v.tipo) + (v.empate ? ' (empate técnico)' : '')
