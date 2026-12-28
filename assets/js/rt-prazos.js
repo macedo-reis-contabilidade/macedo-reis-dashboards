@@ -27,7 +27,7 @@ export const RT_PRAZO = {
 
 // ============================================================
 // O INÍCIO DA COBRANÇA E AS NOTAS (28/12/2026). A CBS, o IBS novo e o Imposto Seletivo são cobrados a partir de 01/03/2027:
-// o acordo da União com o Comitê Gestor e as confederações, que o ministro relator homologou no STF em 21/12/2026 (ADI 8.053
+// o acordo do governo federal com o Comitê Gestor e as confederações, que o ministro relator homologou no STF em 21/12/2026 (ADI 8.053
 // e 8.071; já vale, e o Plenário ainda vai confirmar, sem data), e o comunicado conjunto da Receita e do Comitê Gestor de
 // 23/12/2026. Até 28/02/2027 seguem o PIS, a Cofins e o IPI, e o destaque da CBS e do IBS na nota é teste, sem recolher. O
 // efeito da opção por dentro ou por fora e as tabelas novas do DAS seguem em 01/01/2027.
