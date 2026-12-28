@@ -50,6 +50,13 @@
 //   Conta Azul derrubaria uma rodada por dia), o 429 tem limite de tentativas, o pedido sem resposta tem prazo e
 //   todos saem com INTERVALO_MS entre um e outro (o limite deles é de 10 por segundo).
 //   Teste: tests/ca-sync.test.mjs (este arquivo, com um Conta Azul de mentira que recusa o intervalo largo).
+//
+// v9 — 28/12/2026 (Claude, a pedido do Samuel): o que é apagado no Conta Azul sai do espelho na rodada de 10 em 10 minutos.
+//   A apagada não aparece na busca pela alteração: ficava no espelho até a limpeza da madrugada. Naquele dia ele apagou um
+//   empréstimo e o lançou de novo, e a previsão do mês mostrou os dois ("muito diferente do que realmente está no Conta
+//   Azul"). Agora o incremental também lista o que vence do mês passado ao mês que vem (uns 3 pedidos) e confere, uma a uma,
+//   as do espelho que não estão na lista: só sai a que o Conta Azul responder 404. Detalhes em limparRecentes(). As de
+//   outros meses seguem com a limpeza da madrugada.
 // ============================================================
 // Este arquivo é o código da função; o index.ts, que o importa do GitHub num commit fixado, cria o cliente do banco (o
 // pacote do npm fica lá). Mudou aqui: publique, troque o commit no index.ts, publique de novo e reimplante com ele.
@@ -269,15 +276,8 @@ async function caStatus(token: string, path: string): Promise<number> {
   return 429;
 }
 
-async function limparSumidas(token: string, deIso: string, ateIso: string, inicioPassada: string, simular: boolean) {
-  const { data: cand, error } = await sb.from('ca_parcelas').select('id')
-    .gte('data_vencimento', deIso).lte('data_vencimento', ateIso)
-    .lt('sincronizado_em', inicioPassada)
-    .order('data_vencimento', { ascending: true })
-    .limit(LIMPEZA_MAX + 1);
-  if (error) throw new Error('leitura das candidatas falhou: ' + error.message);
-  const ids: string[] = (cand ?? []).map((r: { id: string }) => r.id);
-  const conferir = ids.slice(0, LIMPEZA_MAX);
+// Confere as candidatas na API, uma a uma, e tira do espelho a que o Conta Azul não tem mais (só a que respondeu 404).
+async function conferirEApagar(token: string, conferir: string[], inicioPassada: string, simular: boolean) {
   const sumidas: string[] = [], vivas: string[] = [], falhas: string[] = [];
   for (let i = 0; i < conferir.length; i += 4) {
     const lote = conferir.slice(i, i + 4);
@@ -293,9 +293,75 @@ async function limparSumidas(token: string, deIso: string, ateIso: string, inici
       apagadas += del?.length ?? 0;
     }
   }
+  return { sumidas: sumidas.length, apagadas, vivas: vivas.length, falhas: falhas.length };
+}
+
+async function limparSumidas(token: string, deIso: string, ateIso: string, inicioPassada: string, simular: boolean) {
+  const { data: cand, error } = await sb.from('ca_parcelas').select('id')
+    .gte('data_vencimento', deIso).lte('data_vencimento', ateIso)
+    .lt('sincronizado_em', inicioPassada)
+    .order('data_vencimento', { ascending: true })
+    .limit(LIMPEZA_MAX + 1);
+  if (error) throw new Error('leitura das candidatas falhou: ' + error.message);
+  const ids: string[] = (cand ?? []).map((r: { id: string }) => r.id);
+  const conferir = ids.slice(0, LIMPEZA_MAX);
   return {
     simular, candidatas: conferir.length, sobrou_pra_proxima: ids.length > LIMPEZA_MAX,
-    sumidas: sumidas.length, apagadas, vivas: vivas.length, falhas: falhas.length,
+    ...(await conferirEApagar(token, conferir, inicioPassada, simular)),
+  };
+}
+
+// As apagadas, já na rodada de 10 em 10 minutos (v9). O incremental lê pela alteração, e a parcela apagada não aparece
+// nela. Então ele lista os ids do que vence do mês passado ao mês que vem — a janela dos relatórios do mês, uns 3 pedidos —
+// e confere uma a uma, como na madrugada, as do espelho que não estão na lista. Só sai a que responder 404: a lista que
+// viesse pela metade não apaga nada, só faz conferir mais. No máximo LIMPEZA_RECENTE_MAX por rodada, as de leitura mais
+// antiga primeiro; o resto fica pra seguinte (e a madrugada confere todas).
+const LIMPEZA_RECENTE_MAX = 40;
+const PRAZO_LIMPEZA_RECENTE = 110_000; // ms desde o começo da rodada: perto dos 150 s, fica pra seguinte
+
+function janelaRecente(hojeSp: string): Janela {
+  const a = Number(hojeSp.slice(0, 4)), m = Number(hojeSp.slice(5, 7)) - 1;
+  return {
+    de: new Date(Date.UTC(a, m - 1, 1)).toISOString().slice(0, 10),
+    ate: new Date(Date.UTC(a, m + 2, 0)).toISOString().slice(0, 10)
+  };
+}
+
+async function idsQueVencem(token: string, natureza: 'receita' | 'despesa', j: Janela): Promise<string[]> {
+  const ids: string[] = [];
+  let pagina = 1;
+  while (true) {
+    const res = await caGet(token, PATHS[natureza], {
+      pagina: String(pagina), tamanho_pagina: String(PAGE), data_vencimento_de: j.de, data_vencimento_ate: j.ate
+    });
+    const itens = res.itens ?? [];
+    itens.forEach((it: any) => { if (it?.id) ids.push(it.id); });
+    if (itens.length < PAGE) break;
+    pagina++;
+    if (pagina > 40) throw new Error('a lista do que vence estourou 40 páginas');
+  }
+  return ids;
+}
+
+async function limparRecentes(token: string, hojeSp: string, inicioPassada: string) {
+  const j = janelaRecente(hojeSp);
+  const naturezas: ('receita' | 'despesa')[] = ['receita', 'despesa'];
+  const listas = await emParalelo(naturezas, (n) => idsQueVencem(token, n, j));
+  const naLista = new Set(listas.flat());
+  const cand: string[] = [];
+  for (let de = 0; ; de += 1000) {
+    const { data, error } = await sb.from('ca_parcelas').select('id')
+      .gte('data_vencimento', j.de).lte('data_vencimento', j.ate)
+      .lt('sincronizado_em', inicioPassada)
+      .order('sincronizado_em', { ascending: true }).order('id').range(de, de + 999);
+    if (error) throw new Error('leitura das recentes falhou: ' + error.message);
+    for (const r of data ?? []) if (!naLista.has(r.id)) cand.push(r.id);
+    if (!data || data.length < 1000) break;
+  }
+  const conferir = cand.slice(0, LIMPEZA_RECENTE_MAX);
+  return {
+    de: j.de, ate: j.ate, na_lista: naLista.size, candidatas: conferir.length, sobrou_pra_proxima: cand.length > LIMPEZA_RECENTE_MAX,
+    ...(await conferirEApagar(token, conferir, inicioPassada, false)),
   };
 }
 
@@ -795,8 +861,8 @@ async function atender(req: Request): Promise<Response> {
 
     const categorias = modo === 'backfill' || Math.random() < 0.1 ? await sincronizarCategorias(token) : 0;
 
-    // Limpeza das parcelas sumidas (v6): só nas passadas completas. Falha aqui não derruba a
-    // passada (o espelho já foi atualizado) — fica anotada no log e no retorno.
+    // Limpeza das parcelas sumidas (v6): a janela inteira nas passadas completas e, no incremental, a dos relatórios do
+    // mês (v9). Falha aqui não derruba a passada (o espelho já foi atualizado) — fica anotada no log e no retorno.
     let limpeza: Record<string, unknown> | null = null;
     if (modo === 'backfill' && janelaDe && janelaAte) {
       try {
@@ -805,6 +871,13 @@ async function atender(req: Request): Promise<Response> {
         limpeza = { erro: eL instanceof Error ? eL.message : String(eL) };
       }
       console.info('ca-sync limpeza', janelaDe, janelaAte, JSON.stringify(limpeza));
+    } else if (modo === 'incremental' && Date.now() - t0 < PRAZO_LIMPEZA_RECENTE) {
+      try {
+        limpeza = await limparRecentes(token, spIso(new Date()).slice(0, 10), inicioPassada);
+      } catch (eL) {
+        limpeza = { erro: eL instanceof Error ? eL.message : String(eL) };
+      }
+      if (limpeza.erro || Number(limpeza.candidatas ?? 0) > 0) console.info('ca-sync limpeza recente', JSON.stringify(limpeza));
     }
 
     await sb.from('ca_sync_log').update({

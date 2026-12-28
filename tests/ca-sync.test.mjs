@@ -1,13 +1,15 @@
-// A função ca-sync (o espelho do Conta Azul) — o index.ts de verdade, rodado no node com um banco, um relógio e um Conta
+// A função ca-sync (o espelho do Conta Azul) — o servidor.ts de verdade, rodado no node com um banco, um relógio e um Conta
 // Azul de mentira. O Conta Azul de mentira recusa, como o de verdade desde 12/11/2026, a busca de contas a receber e a
 // pagar com mais de 365 dias entre as datas de vencimento, de pagamento ou de alteração (a v7 pedia de 2024 a 2036 de
 // uma vez, e o espelho parou naquele dia). Confere: nenhum pedido largo nos três modos; as marcas do mês e do dia do
 // pagamento contra uma conta independente, feita aqui pelas baixas de cada parcela (inclusive a paga de uma janela de
 // vencimento distante, a atrasada de 2024 e a marca velha que tem de sair); o que entra no espelho pela varredura; os
 // pedidos, no máximo 4 juntos; o 5xx, a queda da rede e o 429 tentados de novo; e o erro que fica no registro.
+// Desde 28/12/2026 (a v9), também o que é apagado no Conta Azul: na rodada de 10 em 10 minutos, sai do espelho a parcela
+// que vence do mês passado ao mês que vem e que o Conta Azul responde 404 — e só ela.
 // O node precisa ler TypeScript (22.18 em diante); sem isso, o teste avisa e não roda.
 // Os nomes e os ids são de mentira (o repositório é público). Rodar com: node tests/ca-sync.test.mjs
-import { register } from 'node:module';
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -227,19 +229,11 @@ function criarMundo({ parcelas, espelho, baixasNoEspelho = [], log = [], limite3
 }
 
 // ---------- a função de verdade, carregada no node ----------
-const pegos = [];
 function prepararAmbiente() {
   instalarRelogio();
-  globalThis.Deno = { env: { get: k => ({ SUPABASE_URL: 'https://projeto.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'chave-servidor', CA_CLIENT_ID: 'id', CA_CLIENT_SECRET: 'segredo' })[k] }, serve: fn => { pegos.push(fn); } };
-  globalThis.__sbFalso = sbFalso;
+  globalThis.Deno = { env: { get: k => ({ CA_CLIENT_ID: 'id', CA_CLIENT_SECRET: 'segredo' })[k] } };
   globalThis.fetch = (url, opc) => atual.ca.fetch(url, opc);
-  register('data:text/javascript,' + encodeURIComponent(`
-    export async function resolve(especificador, contexto, proximo) {
-      if (especificador === 'npm:@supabase/supabase-js@2') return { url: 'data:text/javascript,' + encodeURIComponent('export const createClient = () => globalThis.__sbFalso;'), shortCircuit: true };
-      return proximo(especificador, contexto);
-    }`));
 }
-async function carregar(url) { const antes = pegos.length; await import(url); if (pegos.length !== antes + 1) throw new Error('a função não chamou Deno.serve'); return pegos[pegos.length - 1]; }
 async function chamar(funcao, corpo, chave = CHAVE) {
   const r = await funcao(new Request('https://projeto.supabase.co/functions/v1/ca-sync', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-sync-key': chave }, body: JSON.stringify(corpo ?? {}) }));
   // a rodada que falha responde na hora, e os pedidos que já tinham saído ainda voltam: espera por eles antes do próximo cenário
@@ -364,8 +358,10 @@ prepararAmbiente();
 encurtarEsperas();
 let sorte = 0.5;
 Math.random = () => sorte; // as categorias entram por sorteio (1 em 10): aqui, só quando o cenário pede
-const funcao = await carregar(new URL('../supabase/functions/ca-sync/index.ts', import.meta.url).href);
-const fonte = readFileSync(raiz + 'supabase/functions/ca-sync/index.ts', 'utf8');
+const { criarServidor } = await import(new URL('../supabase/functions/ca-sync/servidor.ts', import.meta.url).href);
+const funcao = criarServidor(sbFalso);
+const fonte = readFileSync(raiz + 'supabase/functions/ca-sync/servidor.ts', 'utf8');
+const indice = readFileSync(raiz + 'supabase/functions/ca-sync/index.ts', 'utf8');
 
 console.log('O Conta Azul de mentira recusa o intervalo largo, como o de verdade desde 12/11/2026:');
 {
@@ -480,6 +476,71 @@ console.log('\nO Conta Azul instável:');
   chk('o 400 não é tentado de novo: falha com a frase do Conta Azul no registro', r.status === 500 && /limite máximo permitido de 90 dias/.test(m.db.ca_sync_log[m.db.ca_sync_log.length - 1].erro) && m.ca.chamadas.length <= 4, m.ca.chamadas.length);
 }
 
+console.log('\nO que foi apagado no Conta Azul, na rodada de 10 em 10 minutos:');
+{
+  const AGORA = '2026-11-12T18:25:00.000Z';
+  // uma parcela do espelho que o Conta Azul não tem (ou tem com outra data): só a linha do espelho, com o vencimento dado
+  const soNoEspelho = (n, venc, natureza = 'despesa') => ({
+    id: U('pa', n), natureza, descricao: 'Só no espelho ' + n, data_vencimento: venc, data_competencia: mesDe(venc), status: 'PENDING', status_traduzido: 'EM_ABERTO',
+    total: 100, pago: 0, nao_pago: 100, fornecedor_cliente_id: null, fornecedor_cliente_nome: null, categorias: [], centros_custo: null, data_criacao: '2024-01-02T09:00:00',
+    data_alteracao: '2024-01-02T09:00:00', dados: {}, sincronizado_em: ANTES, mes_pagamento: null, data_pagamento: null
+  });
+  const porId = m => m.ca.chamadas.filter(c => /\/parcelas\/[0-9a-z-]{36}$/.test(c.caminho)).map(c => c.caminho.slice(-36));
+  const daLista = m => buscas(m).filter(c => c.params.data_vencimento_de === '2026-10-01' && !c.params.data_pagamento_de && !c.params.data_alteracao_de);
+
+  let m = montar({ agora: AGORA, semente: 51 });
+  const foiApagada = [soNoEspelho(810001, '2026-10-01'), soNoEspelho(810002, '2026-11-20', 'receita'), soNoEspelho(810003, '2026-12-31')];
+  const deFora = [soNoEspelho(810004, '2026-09-30'), soNoEspelho(810005, '2027-01-01', 'receita')];
+  // a que mudou de vencimento sem o espelho saber: no Conta Azul vence em 2028; por id, ela existe
+  const mudou = m.parcelas.find(p => p.data_vencimento.startsWith('2028') && !m.novas.has(p.id) && !m.mexidas.has(p.id));
+  linha(m, mudou.id).data_vencimento = '2026-11-25';
+  m.db.ca_parcelas.push(...foiApagada, ...deFora);
+  const antes = m.db.ca_parcelas.length;
+  let r = await chamar(funcao, { modo: 'incremental' });
+  chk('a rodada termina bem e o espelho perde as três apagadas: a do primeiro dia do mês passado, a deste mês e a do último dia do mês que vem', r.status === 200 && foiApagada.every(l => !linha(m, l.id))
+    && r.corpo.limpeza.apagadas === 3 && r.corpo.limpeza.sumidas === 3 && r.corpo.limpeza.falhas === 0, J(r.corpo.limpeza));
+  chk('as apagadas de outros meses ficam pra limpeza da madrugada', deFora.every(l => linha(m, l.id)) && m.apagadas.every(id => linha(m, id)) && r.corpo.limpeza.de === '2026-10-01' && r.corpo.limpeza.ate === '2026-12-31', J(r.corpo.limpeza));
+  chk('a que só mudou de vencimento existe por id: fica', !!linha(m, mudou.id) && r.corpo.limpeza.vivas === 1 && r.corpo.limpeza.candidatas === 4, J(r.corpo.limpeza));
+  chk('nada mais sai do espelho, e nenhuma parcela da lista é conferida à toa', m.db.ca_parcelas.length === antes - 3 + [...m.novas].length
+    && porId(m).filter(id => [...foiApagada.map(l => l.id), mudou.id].includes(id)).length === 4, (antes - m.db.ca_parcelas.length) + ' · novas ' + m.novas.size);
+  chk('a lista do que vence custa um pedido por natureza e por página de 500, sem intervalo largo', daLista(m).length >= 2 && daLista(m).length <= 4 && daLista(m).every(c => c.params.data_vencimento_ate === '2026-12-31' && c.params.tamanho_pagina === '500') && largas(m).length === 0, daLista(m).length);
+  const reg = m.db.ca_sync_log[m.db.ca_sync_log.length - 1];
+  chk('o registro da rodada segue sem erro', reg.sucesso === true && !reg.erro);
+  acertarRelogio('2026-11-12T18:35:00.000Z');
+  r = await chamar(funcao, { modo: 'incremental' });
+  chk('na rodada seguinte, só a que mudou de vencimento é conferida de novo', r.status === 200 && r.corpo.limpeza.candidatas === 1 && r.corpo.limpeza.apagadas === 0, J(r.corpo.limpeza));
+
+  // o Conta Azul que não responde por id: ninguém sai
+  m = montar({ agora: AGORA, semente: 52, n: 400 });
+  m.db.ca_parcelas.push(soNoEspelho(810001, '2026-11-20'));
+  m.ca.falhar.push({ casa: c => c.caminho.endsWith(U('pa', 810001)), status: 500, vezes: 99 });
+  r = await chamar(funcao, { modo: 'incremental' });
+  chk('o erro na conferência por id não apaga nada', r.status === 200 && !!linha(m, U('pa', 810001)) && r.corpo.limpeza.falhas === 1 && r.corpo.limpeza.apagadas === 0, J(r.corpo.limpeza));
+
+  // a lista que não vem: a rodada vale, nada é apagado, e o erro fica anotado
+  m = montar({ agora: AGORA, semente: 53, n: 400 });
+  m.db.ca_parcelas.push(soNoEspelho(810001, '2026-11-20'));
+  m.ca.falhar.push({ casa: c => c.caminho.includes('pagar') && c.params.data_vencimento_de === '2026-10-01' && !c.params.data_pagamento_de && !c.params.data_alteracao_de, status: 500, vezes: 99 });
+  r = await chamar(funcao, { modo: 'incremental' });
+  const comErro = m.db.ca_sync_log[m.db.ca_sync_log.length - 1];
+  chk('a lista que falha não derruba a rodada nem apaga: o erro fica no registro', r.status === 200 && r.corpo.ok === true && !!linha(m, U('pa', 810001)) && comErro.sucesso === true && /^limpeza: .*respondeu 500/.test(comErro.erro), J(comErro));
+
+  // a lista que vem vazia (o Conta Azul fora do ar respondendo 200): confere até o limite, e ninguém sai
+  m = montar({ agora: AGORA, semente: 54 });
+  const naJanela = m.db.ca_parcelas.filter(l => l.data_vencimento >= '2026-10-01' && l.data_vencimento <= '2026-12-31').length;
+  m.ca.falhar.push({ casa: c => /buscar$/.test(c.caminho) && c.params.data_vencimento_de === '2026-10-01' && !c.params.data_pagamento_de && !c.params.data_alteracao_de, status: 200, corpo: { itens: [], itens_totais: 0 }, vezes: 99 });
+  const tinha = m.db.ca_parcelas.length;
+  r = await chamar(funcao, { modo: 'incremental' });
+  chk('a lista vazia só faz conferir (no máximo 40 por rodada), e nenhuma parcela viva sai', r.status === 200 && naJanela > 60 && r.corpo.limpeza.candidatas === 40 && r.corpo.limpeza.vivas === 40 && r.corpo.limpeza.apagadas === 0
+    && r.corpo.limpeza.sobrou_pra_proxima === true && m.db.ca_parcelas.length === tinha + m.novas.size, naJanela + ' · ' + J(r.corpo.limpeza));
+
+  // em janeiro, a janela passa pelo ano (dezembro a fevereiro)
+  m = montar({ agora: '2027-01-05T15:25:00.000Z', semente: 55, n: 600 });
+  m.db.ca_parcelas.push(soNoEspelho(810001, '2026-12-02'), soNoEspelho(810002, '2027-02-28', 'receita'), soNoEspelho(810003, '2027-03-01'));
+  r = await chamar(funcao, { modo: 'incremental' });
+  chk('em janeiro, de 01/12 a 28/02: sai a de dezembro e a de fevereiro, a de março fica', r.status === 200 && r.corpo.limpeza.de === '2026-12-01' && r.corpo.limpeza.ate === '2027-02-28' && !linha(m, U('pa', 810001)) && !linha(m, U('pa', 810002)) && !!linha(m, U('pa', 810003)), J(r.corpo.limpeza));
+}
+
 console.log('\nAs passadas completas de domingo (backfill):');
 {
   let m = montar({ agora: '2026-11-15T07:45:00.000Z', semente: 31, n: 3200 });
@@ -540,6 +601,17 @@ for (const [nome, agora, de, ate, semente] of [
 console.log('\nO código:');
 chk('nenhum pedido de busca leva a janela larga inteira (só as janelas de um ano)', !/data_vencimento_de:\s*VENC_LARGA_DE|data_vencimento_ate:\s*VENC_LARGA_ATE/.test(fonte.replace(/^\s*\/\/.*$/gm, '')));
 chk('segue trancada pela chave do sincronismo e não escreve no Conta Azul', /x-sync-key/.test(fonte) && !/method:\s*'(PUT|PATCH|DELETE)'/.test(fonte) && (fonte.match(/method: 'POST'/g) || []).length === 1 && /TOKEN_URL, \{\s*method: 'POST'/.test(fonte));
+
+
+console.log('\nCommit fixado na função (o código cru do GitHub):');
+const m = /raw\.githubusercontent\.com\/macedo-reis-contabilidade\/macedo-reis-dashboards\/([0-9a-f]{40})\/supabase\/functions\/ca-sync\/servidor\.ts/.exec(indice);
+chk('o index.ts importa o servidor do repositório num commit fixado, com o cliente do banco criado ali', !!m && /Deno\.serve\(criarServidor\(createClient\(/.test(indice) && !/^import /m.test(fonte));
+if (m) {
+  let noCommit = null;
+  try { noCommit = execFileSync('git', ['show', m[1] + ':supabase/functions/ca-sync/servidor.ts'], { cwd: raiz, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 24 }); } catch (e) { noCommit = null; }
+  chk('o código que a função roda é o daqui (mudou o servidor.ts: publique, troque o commit no index.ts, publique e reimplante)', noCommit !== null && noCommit.replace(/\r\n/g, '\n') === fonte.replace(/\r\n/g, '\n'),
+    'commit ' + m[1].slice(0, 7));
+}
 
 console.log(falhas ? '\n' + falhas + ' falha(s).' : '\nTudo certo.');
 process.exit(falhas ? 1 : 0);
