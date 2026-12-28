@@ -324,6 +324,7 @@
     let empSelecionadas = [];
     let tarefaEd = null;
     let encItens = null;   // o que ainda está ligado no escritório (saída): null = conferindo
+    let encSaidas = [];    // as empresas dela com a data de saída na Carteira: [{ id, saida, ativa }] (ativa = segue ativa no cadastro)
     let usuarioEmail = null;
     let pedirAoAbrir = null;   // a transição do &pedir=1: abre já com a janela "Pedir documentos"
     let fat12AoAbrir = null;   // a transição do &faturamento=1: abre já com a janela "Faturamento dos 12 meses" (na saída)
@@ -555,6 +556,7 @@
     async function carregarEncerramento(){
       const t = atual;
       const ids = empresasAtual.map(e => e.cliente_id).filter(Boolean);
+      encSaidas = [];
       if (!t || t.tipo !== 'saida') { encItens = []; return; }
       if (!ids.length) { encItens = []; renderDetalhe(); return; }
       const ler = async q => { try { const { data, error } = await q; return error ? null : (data || []); } catch (e) { return null; } };
@@ -574,6 +576,7 @@
         obrigacoes = vinculos.map(v => ({ ...v, nome: ((nomes || []).find(o => o.id === v.obrigacao_id) || {}).nome || null }));
       }
       if (atual !== t) return;   // abriu outra transição no meio
+      encSaidas = (carteira || []).filter(c => c.saida).map(c => ({ id: c.cliente_id, saida: String(c.saida).slice(0, 10), ativa: (cadastro || []).some(k => k.id === c.cliente_id && k.status !== 'inativo') }));
       encItens = encerramentoDaSaida({
         empresas: empresasAtual.filter(e => e.cliente_id).map(e => ({ id: e.cliente_id, nome: e.clientes?.nome_principal || 'empresa' })),
         carteira, clientes: cadastro, cobrancas, obrigacoes, recorrentes, tarefas, alvaras, certificados,
@@ -595,8 +598,30 @@
           <span class="enc-marca" aria-hidden="true">✓</span>
           <div class="enc-txt"><b>${abertos.length ? 'Já desligado' : 'Tudo desligado no escritório'}.</b> ${desligados.map(i => `<span title="${escHtml(i.texto)}">${escHtml(i.rotulo)}</span>`).reduce((a, x, k, l) => a + (k === 0 ? '' : k === l.length - 1 ? ' e ' : ', ') + x, '')}.</div>
         </div>` : '';
-      return '<div class="enc">' + abertos.map(linha).join('') + ok + '</div>';
+      return '<div class="enc">' + htmlDoDesligar(abertos) + abertos.map(linha).join('') + ok + '</div>';
     }
+    // desligar num clique (28/12/2026): a partir do dia seguinte à saída, o assistente mostra o que segue ligado, empresa por
+    // empresa, e a pessoa confirma (o "mr:encerrar", assets/js/saida-da-empresa.js). A cobrança e os alvarás seguem na tela deles
+    const queSairam = () => encSaidas.filter(e => e.saida < hojeISO());
+    const daPraDesligar = itens => (itens || []).some(i => i.ligado === true && ['obrigacoes', 'recorrentes', 'certificados'].includes(i.chave)) || queSairam().some(e => e.ativa);   // (as tarefas que sobram podem ser as nossas)
+    function htmlDoDesligar(abertos){
+      if (!daPraDesligar(abertos) || !encSaidas.length) return '';
+      if (queSairam().length) return `<div class="enc-item" data-enc="desligar">
+          <span class="enc-marca" aria-hidden="true">✓</span>
+          <div class="enc-txt"><b>Desligar num clique.</b> O assistente mostra o que segue ligado, cria a tarefa que ainda é nossa, desliga o resto e passa a empresa pra inativa no cadastro. Você confere antes, e dá pra desfazer.</div>
+          <button type="button" class="btn btn-primary btn-sm" id="encDesligar">Ver e desligar</button>
+        </div>`;
+      const primeira = encSaidas.map(e => e.saida).sort()[0], d = new Date(primeira + 'T12:00:00');
+      d.setDate(d.getDate() + 1);
+      return `<div class="aviso" data-enc="depois">A saída é em ${dataBR(primeira)}: a partir de ${d.toLocaleDateString('pt-BR')}, dá pra desligar tudo num clique, por aqui.</div>`;
+    }
+    document.getElementById('raias').addEventListener('click', ev => {
+      if (!ev.target.closest('#encDesligar')) return;
+      const detail = { setores: ['fiscal', 'dp', 'contabil', 'societario', 'financeiro', 'comercial'], clientes: queSairam() };
+      window.dispatchEvent(new CustomEvent('mr:encerrar', { detail }));
+      if (!detail.atendido) alert('O assistente ainda não abriu nesta tela. Espere um instante e tente de novo.');
+    });
+    window.addEventListener('mr:encerrado', () => { if (atual && atual.tipo === 'saida') carregarEncerramento(); });
 
     function renderDetalhe(){
       const t = atual;
@@ -726,7 +751,7 @@
         const ligados = (encItens || []).filter(i => i.ligado === true).map(i => i.rotulo.toLowerCase());
         const msg = !saida ? muda.texto
           : 'Concluir esta saída?' + (ligados.length
-            ? '\n\nAinda está ligado no escritório: ' + ligados.join(', ') + '. Concluir não desliga nada: isso se faz em cada tela (o quadro "Encerrar no escritório" leva até elas).'
+            ? '\n\nAinda está ligado no escritório: ' + ligados.join(', ') + '. Concluir não desliga nada: ' + (daPraDesligar(encItens) && queSairam().length ? 'pra isso, use o "Ver e desligar" do quadro "Encerrar no escritório".' : 'isso se faz em cada tela (o quadro "Encerrar no escritório" leva até elas).')
             : '\n\nNada mais ligado no escritório pra estas empresas.');
         if (!(await perguntar(msg, { sim: 'Concluir' }))) return;
       }

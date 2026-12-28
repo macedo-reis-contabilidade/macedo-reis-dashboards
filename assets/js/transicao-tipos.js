@@ -242,7 +242,7 @@ export function encerramentoDaSaida(d) {
     const titulos = depois.slice(0, 3).map(t => (t.titulo || 'sem título') + ' (' + dataBR(t.prazo) + ')');
     itens.push({ chave: 'tarefas', rotulo: 'Tarefas depois do fim do aviso', ligado: depois.length > 0,
       texto: !fim ? 'Sem a data do fim do aviso: ponha no ✎ Editar.'
-        : depois.length ? plural(depois.length, 'tarefa aberta', 'tarefas abertas') + ' com prazo depois de ' + dataBR(fim) + ': ' + juntar(titulos) + (depois.length > 3 ? ' e mais ' + (depois.length - 3) : '') + '. Se o escritório não vai fazer, conclua ou exclua.'
+        : depois.length ? plural(depois.length, 'tarefa aberta', 'tarefas abertas') + ' com prazo depois de ' + dataBR(fim) + ': ' + juntar(titulos) + (depois.length > 3 ? ' e mais ' + (depois.length - 3) : '') + '. As do mês da saída ainda são do escritório; a que não for, conclua ou exclua.'
         : 'Nenhuma tarefa aberta com prazo depois de ' + dataBR(fim) + '.',
       link: 'agenda.html', rotuloLink: 'Abrir a Agenda' });
   }
