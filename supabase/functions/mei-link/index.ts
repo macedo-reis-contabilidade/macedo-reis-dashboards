@@ -6,6 +6,6 @@
 // verify_jwt = true: a página chama com a chave anônima; o servidor.ts tem a trava de envios e grava com a chave de servidor.
 // ============================================================
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { atender } from "https://raw.githubusercontent.com/macedo-reis-contabilidade/macedo-reis-dashboards/0000000000000000000000000000000000000000/supabase/functions/mei-link/servidor.ts";
+import { atender } from "https://raw.githubusercontent.com/macedo-reis-contabilidade/macedo-reis-dashboards/6a73ca74f0990c3f45369d47840cf783e08f0aa4/supabase/functions/mei-link/servidor.ts";
 
 Deno.serve(atender);
