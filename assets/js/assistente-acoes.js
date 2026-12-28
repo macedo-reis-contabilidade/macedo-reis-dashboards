@@ -2098,6 +2098,34 @@ function cartaoSugestoes({ raiz, estado, salvar, ajuda, anunciar }, { dentro = f
       corpo.replaceChildren(porque, h('ul', { class: 'as-cartao-lista' }, linhas.map(l => l.el)), erro, h('div', { class: 'as-cartao-botoes' }, ok), outros);
       return;
     }
+    // quem foi pra outro escritório: o que segue ligado, como está agora, uma empresa por linha (os itens dela, ao abrir)
+    if (acao.tipo === 'encerrar') {
+      corpo.replaceChildren(porque, sub('Lendo o que segue ligado…'));
+      let empresas = lidos.get(s.id), m;
+      try { m = await import('./saida-da-empresa.js'); if (!empresas) { empresas = await m.lerEncerrar(supabase, acao, hoje); lidos.set(s.id, empresas); } }
+      catch (e) { corpo.replaceChildren(porque, ...erroDeLeitura('Não consegui ler o que segue ligado agora.', () => preencher(s, corpo, hoje)), outros); return; }
+      const itens = empresas.flatMap(e => e.itens), alvaras = empresas.filter(e => e.alvaras);
+      const naMao = alvaras.length ? h('div', { class: 'as-cartao-sub' }, 'À mão, só ' + (alvaras.length > 1 ? 'os alvarás de ' + alvaras.map(e => e.nome).join(', ') : (alvaras[0].alvaras === 1 ? 'o alvará de ' : 'os ' + alvaras[0].alvaras + ' alvarás de ') + alvaras[0].nome) + ': exclua, se o escritório deixa de acompanhar. ',
+        h('a', { class: 'as-botao as-botao-link', href: new URL('societario-alvaras.html' + (alvaras.length === 1 ? '?empresa=' + alvaras[0].id : ''), RAIZ).href, text: 'Abrir os Alvarás' })) : null;
+      if (!itens.length) {
+        corpo.replaceChildren(...[porque, h('div', { class: 'as-cartao-ok', text: '✓ Já está tudo desligado.' }), naMao, erro, h('div', { class: 'as-cartao-botoes' }, botao('Tirar da lista', () => tirar(s, 'Já estava desligado.', dizer), 'pri'))].filter(Boolean));
+        return;
+      }
+      const listas = empresas.filter(e => e.itens.length).map(e => {
+        const lista = listaComCaixas(e.itens.map(i => ({ id: i.chave, titulo: i.titulo, sub: i.sub, marcada: r.chaves ? r.chaves.includes(i.chave) : i.marcada })), { aoMudar: () => atualizar() });
+        const conta = h('small', {}), el = h('details', { class: 'as-vigia-outras as-sug-empresa' }, h('summary', {}, h('b', { text: e.nome }), conta), lista.el);
+        el.open = empresas.length === 1;
+        return { e, lista, el, conta };
+      });
+      const atualizar = () => {
+        r.chaves = listas.flatMap(l => l.lista.marcadas());
+        listas.forEach(l => { const n = l.lista.marcadas().length; l.conta.textContent = 'Saiu em ' + dataBR(l.e.saida) + ' · ' + m.resumoDosItens(l.e.itens) + (n === l.e.itens.length ? '' : n ? ' · ' + n + ' de ' + l.e.itens.length + ' marcados' : ' · nada marcado'); });
+        ok.textContent = m.rotuloDoEncerrar(itens.filter(i => r.chaves.includes(i.chave))); ok.disabled = !r.chaves.length;
+      };
+      atualizar();
+      corpo.replaceChildren(...[porque, h('div', { class: 'as-sug-empresas' }, listas.map(l => l.el)), naMao, erro, h('div', { class: 'as-cartao-botoes' }, ok), outros].filter(Boolean));
+      return;
+    }
     // ligar obrigações: as empresas como estão agora
     corpo.replaceChildren(porque, sub('Lendo as empresas…'));
     let itens = lidos.get(s.id);
@@ -2130,7 +2158,7 @@ function cartaoSugestoes({ raiz, estado, salvar, ajuda, anunciar }, { dentro = f
     if (acao.vencimento && !v) return dizer('Escolha a data em que a tarefa vence.');
     if ((acao.tipo === 'criar_tarefa' || acao.tarefa) && !r.prazo) return dizer('Escolha o prazo.');
     dizer(''); ok.disabled = true; ok.textContent = 'Gravando…';
-    const res = await fazerSugestao(supabase, s, { chaves: r.chaves, responsavel: r.responsavel, prazo: r.prazo, dias: r.dias, vencimento: v ? { dia: Number(v[2]), mes: Number(v[1]) } : null }, { email });
+    const res = await fazerSugestao(supabase, s, { chaves: r.chaves, responsavel: r.responsavel, prazo: r.prazo, dias: r.dias, vencimento: v ? { dia: Number(v[2]), mes: Number(v[1]) } : null }, { email, hoje: hojeISO() });
     if (res.erro) {
       ok.disabled = false; ok.textContent = rotulo; lidos.delete(s.id);
       if (res.jaFoi) { avisarTelas('mr:sugestoes-mudaram', {}); anunciar(res.erro); return desenhar(); }
@@ -2182,7 +2210,7 @@ function cartaoSugestoes({ raiz, estado, salvar, ajuda, anunciar }, { dentro = f
         const b = ev.currentTarget;
         if (!podeDesfazer(s.respondida_em)) return desenhar();
         b.disabled = true; b.textContent = 'Desfazendo…';
-        const r = await desfazerSugestao(supabase, s);
+        const r = await desfazerSugestao(supabase, s, { email });
         lidos.delete(s.id); abertas.add(s.id);
         mudou(r);
         if (r.erro) { b.disabled = false; b.textContent = 'Desfazer'; erro.textContent = 'Não consegui desfazer: ' + pt(r.erro); erro.hidden = false; return; }

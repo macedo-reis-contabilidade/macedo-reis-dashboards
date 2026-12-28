@@ -367,6 +367,7 @@
     import { plural } from './assets/js/plural.js';
     import { perguntar } from './assets/js/dialogos.js';   // as perguntas e os avisos com a cara do sistema (23/12/2026)
     import { vincularObrigacoes, desfazerVinculoObrigacoes, excluirTarefasCriadas, pessoaDaEquipe, alterarTarefas, desfazerAlteracao, tarefaDaObrigacao } from './assets/js/tarefas-acoes.js';
+    import { aindaNossa, lerSaidas, mesDaObrigacao } from './assets/js/saida-da-empresa.js';
     import { avisoDoPrazoLegal, corDoNivel } from './assets/js/prazo-legal.js';   // o dia da lei da declaração (22/12/2026)
     import { quemFalta, sinaisDasEmpresas, regraDaObrigacao, quemMaisCuida, nomeCurto, quantasEmpresas, textoDaLista, menosMeses, MESES_DO_DOMINIO, MESES_DAS_NOTAS } from './assets/js/obrigacoes-faltam.js';   // quem falta em cada obrigação (23/12/2026)
     import { saiuDaEquipe } from './assets/js/equipe.js';
@@ -1806,6 +1807,14 @@
     // deste mês" e o vincular (20/10/2026) — desde a quarta leva do vigia, em assets/js/tarefas-acoes.js
     // (tarefaDaObrigacao), a mesma do cartão do vigia
 
+    // as que ficam de fora porque o mês já é do novo escritório, por empresa, com a data da saída
+    function quemSaiu(fora, saidas){
+      if (!fora.size) return '';
+      const nome = id => vinculos.find(v => String(v.cliente_id) === id)?.clientes?.nome_principal || 'empresa';
+      const total = [...fora.values()].reduce((a, n) => a + n, 0);
+      return '<div class="gen-skip" id="genSaiu" style="margin-top:8px;">De fora, ' + plural(total, 'tarefa de empresa que saiu', 'tarefas de empresas que saíram') + ', porque o mês já é do novo escritório: '
+        + [...fora].map(([id, n]) => escR(nome(id)) + ' (saiu em ' + saidas.get(id).split('-').reverse().join('/') + '): ' + n).join(' · ') + '. Pra criar uma mesmo assim, use o "Gerar a deste mês" na linha dela.</div>';
+    }
     async function montarPlano(){
       const mv = document.getElementById('mesRef').value;
       if (!mv) { alert('Escolha o mês.'); document.getElementById('mesRef').focus(); return; }
@@ -1823,26 +1832,31 @@
 
       const chaves = [...new Set(occ.map(o => o.anoOcc + '-' + pad(o.M)))];
       // todas as que já existem: o banco entrega mil por leitura, e a que ficasse de fora nasceria de novo, repetida (a regra 2g)
-      const { data: exist, error } = await supabase.todasLinhas(() => supabase.from('tarefas')
+      // e quem foi pra outro escritório: a tarefa do mês que já não é nosso não nasce (28/12/2026)
+      const [{ data: exist, error: eTarefas }, foram] = await Promise.all([supabase.todasLinhas(() => supabase.from('tarefas')
         .select('id, obrigacao_id, cliente_id, competencia')
-        .in('competencia', chaves).not('obrigacao_id', 'is', null).order('id'));
+        .in('competencia', chaves).not('obrigacao_id', 'is', null).order('id')), lerSaidas(supabase)]);
+      if (foram.error) { elPlano.textContent = 'Não consegui ler quem saiu da carteira: ' + erroEmPortugues(foram.error) + '. Nada foi gerado: feche e tente de novo.'; return; }
+      const error = eTarefas;
       if (error) { elPlano.textContent = 'Não consegui ler as tarefas que já existem: ' + erroEmPortugues(error) + '. Nada foi gerado: feche e tente de novo.'; return; }
       const jaTem = new Set((exist || []).map(t => t.obrigacao_id + '|' + t.cliente_id + '|' + t.competencia));
 
       const porRegra = {};
       vinculos.filter(v => v.ativo).forEach(v => { (porRegra[v.obrigacao_id] = porRegra[v.obrigacao_id] || []).push(v); });
 
-      const novas = []; const resumo = [];
+      const novas = []; const resumo = []; const fora = new Map();
       for (const { r, anoOcc, M } of occ) {
         const vs = porRegra[r.id] || [];
         const chaveComp = anoOcc + '-' + pad(M);
         let criar = 0, pular = 0;
         for (const v of vs) {
           if (jaTem.has(r.id + '|' + v.cliente_id + '|' + chaveComp)) { pular++; continue; }
+          const saiu = foram.saidas.get(String(v.cliente_id));
+          if (saiu && !aindaNossa(mesDaObrigacao(r, chaveComp), saiu)) { fora.set(String(v.cliente_id), (fora.get(String(v.cliente_id)) || 0) + 1); continue; }
           novas.push(tarefaDaObrigacao(r, v, anoOcc, M));
           criar++;
         }
-        if (vs.length) resumo.push({ nome: r.nome, criar, pular });
+        if (criar || pular) resumo.push({ nome: r.nome, criar, pular });
       }
 
       planoAtual = novas;
@@ -1852,7 +1866,7 @@
         ' <b>' + escR(x.nome) + '</b>' + (x.pular ? ' <span class="gen-skip">(' + x.pular + ' já existiam)</span>' : '') + '</div>'
       ).join('') + '</div>' +
       '<div class="gp-total"><b>' + novas.length + '</b> ' + plural.so(novas.length, 'tarefa nova', 'tarefas novas') + ' a criar' +
-      (jaExistiam ? ' <span class="gen-skip">· ' + jaExistiam + ' já existiam (puladas)</span>' : '') + '</div>';
+      (jaExistiam ? ' <span class="gen-skip">· ' + jaExistiam + ' já existiam (puladas)</span>' : '') + '</div>' + quemSaiu(fora, foram.saidas);
       document.getElementById('genConfirmar').disabled = novas.length === 0;
     }
 

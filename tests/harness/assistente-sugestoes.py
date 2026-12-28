@@ -20,6 +20,9 @@ Confere:
      respondeu não faz de novo; o texto de fora entra como texto; no celular nada passa da borda;
   9. o dia da obrigação: o de hoje embaixo do nome, o novo ao lado, o digitado marca a linha, o dia muda na obrigação, a tela
      Obrigações fiscais fica sabendo e o "Desfazer" devolve;
+ 10. quem foi pra outro escritório: o que segue ligado, empresa por empresa; um clique cria a tarefa que ainda é nossa, desliga
+     o resto e tira da agenda a que já não é, e o "Desfazer" devolve; a empresa que voltou não aparece, e o que já está
+     desligado diz isso;
   e sem erro de JavaScript.
 Termina com código 1 se alguma checagem falhar.
 """
@@ -67,6 +70,7 @@ SEMEAR = """
     db = v; v.clientes.push(...D.clientes); v.obrigacoes_fiscais.push(...D.obrig); v.cliente_obrigacoes.push(...D.vinc); v.assistente_chat = []; v.vigia_achados = X.achados || [];
     v.sugestoes_assistente = JSON.parse(JSON.stringify(D.sugestoes)).filter(s => !(X.fora || []).includes(s.id));
     (X.mudar || []).forEach(([id, m]) => Object.assign(v.sugestoes_assistente.find(s => s.id === id), m));
+    Object.entries(X.mais || {}).forEach(([t, l]) => { v[t] = (v[t] || []).concat(l); });
   } });
   // o gatilho sugestoes_assistente_antes do banco: quem respondeu e quando; de volta à lista, limpa a resposta
   window.__mockAntesDeMudar = (tabela, r, era) => {
@@ -281,6 +285,59 @@ def main():
         fora = c.evaluate("() => { const l = document.querySelector('.as-lista'), w = l.getBoundingClientRect(); return [l.scrollWidth - l.clientWidth, [...l.querySelectorAll('.as-sug-dia *')].filter(x => x.getBoundingClientRect().right > w.right + 1).length]; }")
         ok(fora[0] <= 0 and fora[1] == 0, 'no celular, o dia cabe ao lado do nome', fora)
         foto(c, 'sugestoes-dia-celular'); c.close()
+
+        print('10) quem foi pra outro escritório')
+        def tarefa(i, cliente, obr, comp, prazo, status='pendente'):
+            return {'id': 'ts-%d' % i, 'cliente_id': cliente, 'setor': 'fiscal', 'titulo': next(o['nome'] for o in OBRIG if o['id'] == obr), 'status': status, 'prazo': prazo, 'competencia': comp, 'obrigacao_id': obr,
+                    'regra_id': None, 'faturavel': False, 'responsavel': 'Thalia', 'prioridade': 'media', 'concluida_em': None, 'concluida_por': None}
+        lig = lambda i, c, o: {'id': 'vs-%d' % i, 'cliente_id': c, 'obrigacao_id': o, 'responsavel': 'Thalia', 'dia_prazo_override': None, 'ativo': True}
+        SAIU = {'tipo': 'encerrar', 'setores': ['fiscal', 'societario'], 'clientes': [{'id': C[0], 'saida': '2026-11-30'}, {'id': C[1], 'saida': '2026-12-21'}, {'id': C[2], 'saida': '2026-12-20'}]}
+        saida = {'fora': ['sg-1', 'sg-2'], 'mudar': [['sg-6', {'titulo': 'Desligar o que ficou de 2 empresas que saíram', 'acao': SAIU, 'link': 'fiscal-obrigacoes.html'}]], 'mais': {
+            'carteira_info': [{'cliente_id': C[0], 'entrada': '2025-01-01', 'saida': '2026-11-30'}, {'cliente_id': C[1], 'entrada': '2025-01-01', 'saida': '2026-12-21'}, {'cliente_id': C[2], 'entrada': '2025-01-01', 'saida': None}],
+            'cliente_obrigacoes': [lig(1, C[0], O_GUIA), lig(2, C[0], O_WHATS), lig(3, C[1], O_WHATS)],
+            'tarefas': [tarefa(1, C[0], O_GUIA, '2026-12', '2026-12-30'), tarefa(2, C[0], O_WHATS, '2026-12', '2026-12-29'), tarefa(3, C[1], O_WHATS, '2026-12', '2026-12-14', 'concluida')],
+            'certificados_digitais': [{'id': 'ce-1', 'cliente_id': C[1], 'titular': 'OFICINA DE TESTE', 'validade': '2027-05-10', 'acompanhar': True}], 'alvaras': [{'id': 'al-1', 'cliente_id': C[0], 'tipo': 'Sanitário', 'numero': '1', 'vencimento': '2027-03-01', 'status': 'vigente'}]}}
+        d = pagina(T, saida); abrir_cartao(d)
+        g = bloco('Desligar o que ficou'); d.wait_for_selector(g + ' .as-sug-empresa', timeout=8000)
+        emp = lambda n: g + ' .as-sug-empresa:has(summary:has-text("' + n + '"))'
+        resumos = d.eval_on_selector_all(g + ' .as-sug-empresa > summary', 'ss => ss.map(s => [s.querySelector("b").textContent, ...[...s.querySelectorAll("small")].map(x => x.textContent)])')
+        ok(resumos == [['PADARIA DO TESTE LTDA', 'Saiu em 30/11/2026 · 2 obrigações e 1 tarefa pra tirar da agenda'], ['OFICINA DE TESTE LTDA', 'Saiu em 21/12/2026 · 1 obrigação e 1 certificado']],
+           'uma linha por empresa, a que saiu antes primeiro; a que voltou não aparece', resumos)
+        ok(d.inner_text(g + ' .as-botao-pri') == 'Desligar os 4 itens, criar 1 tarefa e tirar 1 da agenda', 'o botão diz o que vai acontecer', d.inner_text(g + ' .as-botao-pri'))
+        ok('À mão, só o alvará de PADARIA DO TESTE LTDA' in d.inner_text(g) and d.get_attribute(g + ' a:has-text("Abrir os Alvarás")', 'href') == base + 'societario-alvaras.html?empresa=' + C[0], 'o alvará fica pra resolver à mão, com o caminho')
+        foto(d, 'sugestoes-saida-fechada')
+        d.click(emp('PADARIA') + ' > summary'); d.click(emp('OFICINA') + ' > summary')
+        itens = d.eval_on_selector_all(g + ' .as-cartao-item', 'ls => ls.map(l => [l.querySelector("b").textContent, (l.querySelector("small") || {}).textContent || ""])')
+        ok(itens == [['PARCELAMENTO DE TESTE', ''], ['GUIA PELO WHATS DE TESTE', 'A de 29/12/2026, que já está na agenda, fica'], ['Tirar da agenda: PARCELAMENTO DE TESTE', 'Prazo 30/12/2026 · é de dezembro de 2026, depois da saída'],
+                     ['GUIA PELO WHATS DE TESTE', 'Antes, crio a de dezembro de 2026, que ainda é nossa'], ['Certificado digital de OFICINA DE TESTE', 'Vence em 10/05/2027. Os avisos de vencimento param']], 'o que acontece com cada item', itens)
+        foto(d, 'sugestoes-saida')
+        d.uncheck(emp('PADARIA') + ' .as-cartao-item:has-text("GUIA PELO WHATS") input')
+        ok('2 de 3 marcados' in d.inner_text(emp('PADARIA') + ' > summary') and d.inner_text(g + ' .as-botao-pri') == 'Desligar os 3 itens, criar 1 tarefa e tirar 1 da agenda', 'desmarcar muda a linha da empresa e o botão', d.inner_text(g + ' .as-botao-pri'))
+        d.click(g + ' .as-botao-pri'); d.wait_for_selector(CARD + ' .as-cartao-feito', timeout=8000)
+        ver = lambda: d.evaluate("() => { const D = window.__mockDb, v = id => D.cliente_obrigacoes.find(x => x.id === id).ativo; return { v: ['vs-1', 'vs-2', 'vs-3'].map(v), ce: D.certificados_digitais.find(x => x.id === 'ce-1').acompanhar, t: D.tarefas.find(x => x.id === 'ts-1').status, t2: D.tarefas.find(x => x.id === 'ts-2').status, novas: D.tarefas.filter(x => x.cliente_id && x.obrigacao_id && x.competencia === '2027-01').map(x => [x.cliente_id, x.titulo, x.competencia_fiscal, x.responsavel]) }; }")
+        e10 = ver()
+        ok(e10 == {'v': [False, True, False], 'ce': False, 't': 'concluida', 't2': 'pendente', 'novas': [[C[1], 'GUIA PELO WHATS DE TESTE', '12/2026', 'Thalia']]}, 'o marcado desliga, a tarefa que ainda é nossa nasce e a outra sai da agenda; o desmarcado fica', e10)
+        ok('2 obrigações desligadas, 1 certificado sem aviso, 1 tarefa criada e 1 tirada da agenda.' in d.inner_text(CARD + ' .as-cartao-feito'), 'diz o que foi feito', d.inner_text(CARD + ' .as-cartao-feito'))
+        ok(d.evaluate("() => window.__mockDb.tarefa_historico.some(h => h.tarefa_id === 'ts-1' && h.descricao.includes('saiu da carteira em 30/11/2026'))"), 'o porquê fica no histórico da tarefa')
+        d.click(CARD + ' .as-cartao-feito button:has-text("Desfazer")'); d.wait_for_selector(g + ' .as-sug-empresa', timeout=8000)
+        e10 = ver()
+        ok(e10 == {'v': [True, True, True], 'ce': True, 't': 'pendente', 't2': 'pendente', 'novas': []} and sug(d, 6)['situacao'] == 'aberta', 'desfazer: volta tudo', e10)
+        d.evaluate("() => { const D = window.__mockDb; D.cliente_obrigacoes.forEach(v => { if (v.id.startsWith('vs-')) v.ativo = false; }); D.certificados_digitais.forEach(c => { c.acompanhar = false; }); D.tarefas.find(x => x.id === 'ts-1').status = 'concluida'; }")
+        d.close()
+        parado = json.loads(json.dumps(saida)); parado['mais']['cliente_obrigacoes'] = []; parado['mais']['certificados_digitais'] = []; parado['mais']['tarefas'] = []
+        d = pagina(T, parado); abrir_cartao(d); d.wait_for_selector(g + ' .as-cartao-ok', timeout=8000)
+        ok('Já está tudo desligado.' in d.inner_text(g) and 'o alvará de' in d.inner_text(g), 'com tudo desligado por outro caminho, diz e oferece tirar da lista', d.inner_text(g))
+        d.click(g + ' button:has-text("Tirar da lista")'); d.wait_for_selector(CARD + ' .as-cartao-feito', timeout=5000)
+        ok(sug(d, 6)['situacao'] == 'recusada' and sug(d, 6)['motivo'] == 'Já estava desligado.', 'e sai da lista', sug(d, 6)); d.close()
+        d = pagina(T, saida); d.add_init_script("window.__mockErroTabela = { carteira_info: 'fora do ar' }"); abrir_cartao(d)
+        d.wait_for_selector(g + ' .as-cartao-erro:not([hidden])', timeout=8000)
+        ok('Não consegui ler o que segue ligado agora.' in d.inner_text(g) and 'tudo desligado' not in d.inner_text(g), 'a leitura que falha é dita', d.inner_text(g))
+        d.evaluate('() => { window.__mockErroTabela = {}; }'); d.click(g + ' button:has-text("Tentar de novo")'); d.wait_for_selector(g + ' .as-sug-empresa', timeout=5000); d.close()
+        c = pagina(T, saida, largura=390, tema='claro'); abrir_cartao(c); c.wait_for_selector(CARD + ' .as-sug-empresa', timeout=8000)
+        for n in ('PADARIA', 'OFICINA'): c.click(emp(n) + ' > summary')
+        fora = c.evaluate("() => { const l = document.querySelector('.as-lista'), w = l.getBoundingClientRect(); return [l.scrollWidth - l.clientWidth, [...l.querySelectorAll('.as-sug-empresa, .as-sug-empresa *')].filter(x => x.getBoundingClientRect().right > w.right + 1).length]; }")
+        ok(fora[0] <= 0 and fora[1] == 0, 'no celular, nada passa da borda', fora)
+        foto(c, 'sugestoes-saida-celular'); c.close()
         ok(not erros, 'sem erro de JavaScript', erros)
         b.close()
     srv.shutdown()

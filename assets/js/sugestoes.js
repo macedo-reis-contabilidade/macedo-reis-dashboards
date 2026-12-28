@@ -14,6 +14,9 @@
 //     que a pessoa puser
 //   mudar_dia { itens: [{ obrigacao_id, dia, detalhe, marcada }] } — o dia do mês em que a tarefa de cada obrigação marcada
 //     vence, das próximas em diante (as já criadas ficam como estão, e a empresa com o dia só dela também)
+//   encerrar { setores, clientes: [{ id }] } — o que segue ligado nas empresas que foram pra outro escritório: cria as tarefas
+//     do último mês que ainda é nosso, desliga o resto e tira da agenda as que já não são (assets/js/saida-da-empresa.js, lido
+//     só quando a sugestão abre)
 //   abrir { rotulo } — só leva à tela (o link da sugestão)
 // As regras puras em cima (tests/sugestoes.test.mjs); a leitura e a gravação embaixo, pelas mesmas regras das telas
 // (assets/js/tarefas-acoes.js). O cartão é o cartaoSugestoes de assets/js/assistente-acoes.js.
@@ -33,6 +36,8 @@ const pad = n => String(n).padStart(2, '0');
 const ddmm = iso => String(iso || '').slice(5, 10).split('-').reverse().join('/');
 const qtd = (n, um, varios) => n + ' ' + (n === 1 ? um : varios);
 const diaValido = d => Number.isInteger(d) && d >= 1 && d <= 31;
+const SETORES = ['fiscal', 'dp', 'contabil', 'societario', 'financeiro', 'comercial'];
+const daSaida = () => import('./saida-da-empresa.js');
 
 // ---------- as regras puras ----------
 // a ação como a tela pode usar: o que vem do banco é conferido campo a campo (só os tipos de cima, os ids no formato, as datas
@@ -55,6 +60,11 @@ export function limparAcao(acao) {
       dias.push({ chave: o, obrigacao_id: o, dia, detalhe: texto(i.detalhe, 240), marcada: i.marcada !== false });
     });
     return dias.length ? { tipo: 'mudar_dia', itens: dias } : null;
+  }
+  if (a.tipo === 'encerrar') {
+    const setores = unicos((Array.isArray(a.setores) ? a.setores : []).map(String)).filter(x => SETORES.includes(x));
+    const clientes = unicos((Array.isArray(a.clientes) ? a.clientes : []).slice(0, 60).map(x => idOuNada(obj(x).id)).filter(Boolean)).map(id => ({ id }));
+    return setores.length && clientes.length ? { tipo: 'encerrar', setores, clientes } : null;
   }
   if (a.tipo !== 'ligar_obrigacoes') return null;
   const vistos = new Set(), itens = [];
@@ -185,7 +195,7 @@ export const mostrarAgora = (sb, id) => responder(sb, id, { adiada_ate: null });
 
 // fazer o que a sugestão propõe, com o que a pessoa deixou marcado → { texto, aviso, erro, vinculos, tarefas } (os ids que
 // mudaram, pras telas abertas). escolha: { chaves, responsavel, prazo, vencimento: { dia, mes }, dias: { obrigação: dia } }
-export async function fazerSugestao(sb, s, escolha = {}, { email = null } = {}) {
+export async function fazerSugestao(sb, s, escolha = {}, { email = null, hoje = null } = {}) {
   const acao = limparAcao(s && s.acao);
   if (!acao) return { erro: 'Esta sugestão veio incompleta.' };
   // a que outra pessoa já respondeu (ou que saiu da lista) não faz de novo
@@ -195,6 +205,7 @@ export async function fazerSugestao(sb, s, escolha = {}, { email = null } = {}) 
   const r = acao.tipo === 'ligar_obrigacoes' ? await ligar(sb, s, acao, escolha, email)
     : acao.tipo === 'criar_tarefa' ? await criar(sb, s, acao, escolha, email)
     : acao.tipo === 'mudar_dia' ? await mudarDias(sb, acao, escolha)
+    : acao.tipo === 'encerrar' ? await (await daSaida()).encerrar(sb, acao, escolha, { email, hoje })
     : { texto: 'Resolvida.', desfazer: null, vinculos: [], tarefas: [] };
   if (r.erro) return r;
   const g = await responder(sb, s.id, { situacao: 'feita', resultado: { texto: r.texto, ...(r.aviso ? { aviso: r.aviso } : {}), desfazer: r.desfazer, ...(r.desmarcadas && r.desmarcadas.length ? { desmarcadas: r.desmarcadas } : {}) } });
@@ -291,7 +302,7 @@ const porEmpresaFeitas = itens => new Set(itens.map(i => i.cliente_id)).size;
 
 // desfazer: a tarefa criada sai (só a que continua pendente), o vínculo volta ao que era, o dia da obrigação também (se
 // ninguém mexeu depois), e a sugestão volta pra lista → { erro, vinculos, tarefas }
-export async function desfazerSugestao(sb, s) {
+export async function desfazerSugestao(sb, s, { email = null } = {}) {
   const d = obj(obj(s && s.resultado).desfazer), mudou = { vinculos: [], tarefas: [], obrigacoes: [] };
   if (d.tipo === 'dias') {
     for (const m of Array.isArray(d.dias) ? d.dias : []) {
@@ -300,6 +311,11 @@ export async function desfazerSugestao(sb, s) {
       if (error) return { erro: error, ...mudou };
       mudou.obrigacoes.push(String(m.id));
     }
+  }
+  if (d.tipo === 'encerrar') {
+    const r = await (await daSaida()).desfazerEncerrar(sb, d, { email });
+    mudou.vinculos = r.vinculos; mudou.tarefas = r.tarefas;
+    if (r.erro) return { erro: r.erro, ...mudou };
   }
   const ids = d.tipo === 'ligar' ? d.tarefas : d.tipo === 'tarefa' ? d.ids : [];
   if ((ids || []).length) {
