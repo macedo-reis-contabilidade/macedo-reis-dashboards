@@ -194,7 +194,9 @@ def main():
         do_dia = next((t for t in ts if t['dia'] == HOJE.isoformat()), None)
         ok(do_dia and do_dia['aperta'] == 'true' and do_dia['hoje'] == 'date' and 'hoje' in do_dia['cls'] and sum(t['aperta'] == 'true' for t in ts) == 1,
            '2. hoje marcado (e é o dia aberto)')
-        ok(all(t['rot'] and t['rot'].endswith(': ' + (t['num'] + ' ' + t['pal'] if t['num'] else ('nada marcado' if t['pal'] == '–' else t['pal']))) for t in ts),
+        # o feriado sem nada marcado já vem dito com o nome dele ("…, feriado (Confraternização Universal)"), sem repetir a palavra
+        ok(all(t['rot'] and (re.search(r', feriado \([^)]+\)$', t['rot']) if t['pal'] == 'feriado' else
+                             t['rot'].endswith(': ' + (t['num'] + ' ' + t['pal'] if t['num'] else ('nada marcado' if t['pal'] == '–' else t['pal'])))) for t in ts),
            '2. cada dia diz o que tem pro leitor de tela')
         if ONTEM in SEMANA_DIAS:
             ontem = next(t for t in ts if t['dia'] == ONTEM.isoformat())
