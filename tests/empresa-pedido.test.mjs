@@ -265,17 +265,21 @@ chk('a abertura do formulário diz os dados de hoje e os 10 minutos', /dados de 
 
 console.log('A Edge Function empresa-link');
 {
-  const fn = readFileSync(raiz + 'supabase/functions/empresa-link/index.ts', 'utf8');
-  const fixados = [...fn.matchAll(/from "https:\/\/raw\.githubusercontent\.com\/macedo-reis-contabilidade\/macedo-reis-dashboards\/([0-9a-f]{40})\/(assets\/js\/[a-z-]+\.js)"/g)];
-  chk('importa empresa-pedido.js do repositório, num commit fixado', fixados.length === 1 && fixados[0][2] === 'assets/js/empresa-pedido.js', fixados.map(m => m[2]));
-  // o que ele importa também vem do commit fixado (o mesmo endereço): o mei-abertura.js e o utils.js
-  const atrasados = fixados.flatMap(([, sha]) => ['assets/js/empresa-pedido.js', 'assets/js/mei-abertura.js', 'assets/js/utils.js'].filter(arq => {
+  const fn = readFileSync(raiz + 'supabase/functions/empresa-link/servidor.ts', 'utf8');
+  const indice = readFileSync(raiz + 'supabase/functions/empresa-link/index.ts', 'utf8');
+  // o index.ts, o que se implanta, importa o servidor.ts do repositório num commit fixado (como a função assistente), e o
+  // servidor.ts, as regras da página, do mesmo commit — mudou um dos arquivos, publique, fixe o commit novo e reimplante
+  const m = /from "https:\/\/raw\.githubusercontent\.com\/macedo-reis-contabilidade\/macedo-reis-dashboards\/([0-9a-f]{40})\/supabase\/functions\/empresa-link\/servidor\.ts"/.exec(indice);
+  chk('o index.ts importa o servidor.ts do repositório, num commit fixado, e o põe no ar', !!m && /^Deno\.serve\(atender\);$/m.test(indice) && !/Deno\.serve/.test(fn) && /^export async function atender\(req: Request\)/m.test(fn));
+  chk('e o servidor.ts importa empresa-pedido.js do mesmo commit, sem endereço de fora além do cliente do banco', [...fn.matchAll(/^import .* from "([^"]+)";$/gm)].map(x => x[1]).join()
+    === 'https://esm.sh/@supabase/supabase-js@2.39.0,../../../assets/js/empresa-pedido.js');
+  const atrasados = !m ? ['sem commit'] : ['supabase/functions/empresa-link/servidor.ts', 'assets/js/empresa-pedido.js', 'assets/js/mei-abertura.js', 'assets/js/utils.js'].filter(arq => {
     let noCommit = null;
-    try { noCommit = execFileSync('git', ['show', sha + ':' + arq], { cwd: raiz, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 24 }); } catch (e) { noCommit = null; }
+    try { noCommit = execFileSync('git', ['show', m[1] + ':' + arq], { cwd: raiz, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 24 }); } catch (e) { noCommit = null; }
     return noCommit === null || noCommit.replace(/\r\n/g, '\n') !== readFileSync(raiz + arq, 'utf8').replace(/\r\n/g, '\n');
-  }));
+  });
   chk('o código que a função roda é o daqui', atrasados.length === 0, 'mudaram depois do commit fixado: ' + atrasados.join(', ') + ' — publique, fixe o commit novo no index.ts da empresa-link e reimplante');
-  const mei = readFileSync(raiz + 'supabase/functions/mei-link/index.ts', 'utf8');
+  const mei = readFileSync(raiz + 'supabase/functions/mei-link/servidor.ts', 'utf8');
   const bloco = (s, ini, fim) => { const i = s.indexOf(ini); const j = s.indexOf(fim, i); return i >= 0 && j > i ? s.slice(i, j) : null; };
   const drive = bloco(mei, '// ---------- anexos no Drive (cópia do admissao-link) ----------', '// ---------- fim da cópia ----------');
   chk('o envio dos documentos pro Drive é o mesmo do mei-link (que é o das admissões)', drive && fn.includes(drive));

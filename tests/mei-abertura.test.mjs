@@ -2,8 +2,8 @@
 // CPF, o telefone, o e-mail, as respostas, a descrição, as formas de atuação e os endereços), o que a ficha mostra e os
 // avisos pro escritório. A lista oficial das ocupações do MEI (assets/js/mei-ocupacoes.js, o Portal do Empreendedor lido
 // em 04/11/2026) e a conferência da sugestão de CNAE da IA contra ela (o número e o nome da lista, a principal, até 15
-// secundárias, sem repetir, o que não está na lista fora). E a Edge Function mei-link: importa os dois arquivos do
-// repositório num commit fixado (e o commit tem os de agora), manda a lista inteira pra IA, o envio dos documentos é o
+// secundárias, sem repetir, o que não está na lista fora). E a Edge Function mei-link: o index.ts importa o servidor.ts do
+// repositório num commit fixado (e o commit tem o código de agora), manda a lista inteira pra IA, o envio dos documentos é o
 // mesmo das rescisões (que é o das admissões), a trava de envios por hora e a sugestão de novo só com o login do escritório.
 // Rodar com: node tests/mei-abertura.test.mjs
 import { readFileSync } from 'node:fs';
@@ -111,17 +111,19 @@ console.log('A sugestão de CNAE (o que a IA devolve, conferido contra a lista):
 
 console.log('A Edge Function mei-link:');
 {
-  const fn = readFileSync(raiz + 'supabase/functions/mei-link/index.ts', 'utf8');
-  // as regras do pedido e a lista oficial vêm do repositório num commit fixado (como a função assistente): o que a função
-  // roda é o que estava nesse commit — mudou um dos arquivos, publique, fixe o commit novo e reimplante
-  const fixados = [...fn.matchAll(/from "https:\/\/raw\.githubusercontent\.com\/macedo-reis-contabilidade\/macedo-reis-dashboards\/([0-9a-f]{40})\/(assets\/js\/[a-z-]+\.js)"/g)];
-  chk('importa mei-abertura.js e mei-ocupacoes.js do repositório, no mesmo commit fixado', fixados.length === 2 && fixados[0][1] === fixados[1][1]
-    && fixados.map(m => m[2]).sort().join() === 'assets/js/mei-abertura.js,assets/js/mei-ocupacoes.js' && !/from "\.\/mei-/.test(fn), fixados.map(m => m[2]).join());
-  const atrasados = fixados.filter(([, sha, arq]) => {
+  const fn = readFileSync(raiz + 'supabase/functions/mei-link/servidor.ts', 'utf8');
+  const indice = readFileSync(raiz + 'supabase/functions/mei-link/index.ts', 'utf8');
+  // o index.ts, o que se implanta, importa o servidor.ts do repositório num commit fixado (como a função assistente), e o
+  // servidor.ts, as regras da página, do mesmo commit — mudou um dos arquivos, publique, fixe o commit novo e reimplante
+  const m = /from "https:\/\/raw\.githubusercontent\.com\/macedo-reis-contabilidade\/macedo-reis-dashboards\/([0-9a-f]{40})\/supabase\/functions\/mei-link\/servidor\.ts"/.exec(indice);
+  chk('o index.ts importa o servidor.ts do repositório, num commit fixado, e o põe no ar', !!m && /^Deno\.serve\(atender\);$/m.test(indice) && !/Deno\.serve/.test(fn) && /^export async function atender\(req: Request\)/m.test(fn));
+  chk('e o servidor.ts importa mei-abertura.js e mei-ocupacoes.js do mesmo commit, sem endereço de fora além do cliente do banco', [...fn.matchAll(/^import .* from "([^"]+)";$/gm)].map(x => x[1]).join()
+    === 'https://esm.sh/@supabase/supabase-js@2.39.0,../../../assets/js/mei-abertura.js,../../../assets/js/mei-ocupacoes.js');
+  const atrasados = !m ? ['sem commit'] : ['supabase/functions/mei-link/servidor.ts', 'assets/js/mei-abertura.js', 'assets/js/mei-ocupacoes.js'].filter(arq => {
     let noCommit = null;
-    try { noCommit = execFileSync('git', ['show', sha + ':' + arq], { cwd: raiz, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 24 }); } catch (e) { noCommit = null; }
+    try { noCommit = execFileSync('git', ['show', m[1] + ':' + arq], { cwd: raiz, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 24 }); } catch (e) { noCommit = null; }
     return noCommit === null || noCommit.replace(/\r\n/g, '\n') !== readFileSync(raiz + arq, 'utf8').replace(/\r\n/g, '\n');
-  }).map(m => m[2]);
+  });
   chk('o código que a função roda é o daqui', atrasados.length === 0, 'mudaram depois do commit fixado: ' + atrasados.join(', ') + ' — publique, fixe o commit novo no index.ts da mei-link e reimplante');
   chk('o link público não carrega a lista (mei-abertura.js não importa nada)', !/^\s*import\b/m.test(readFileSync(raiz + 'assets/js/mei-abertura.js', 'utf8')));
   const res = readFileSync(raiz + 'supabase/functions/rescisao-link/index.ts', 'utf8');
