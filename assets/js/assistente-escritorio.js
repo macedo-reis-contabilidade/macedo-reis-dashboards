@@ -640,6 +640,14 @@ function ligarVida() {
     if (ev && ev.detail) ev.detail.atendido = true;
     abrirSugestoes();
   });
+  // uma tela pede pra desligar o que ficou de quem foi pra outro escritório (28/12/2026: o "Encerrar no escritório" da Transição e
+  // o plano do "Gerar rotinas do mês"): { setores, clientes: [{ id }] }. Marca "atendido"
+  window.addEventListener('mr:encerrar', ev => {
+    const d = ev && ev.detail;
+    if (!api || !d || !Array.isArray(d.clientes) || !d.clientes.length) return;
+    d.atendido = true;
+    if (!api.mostrarAcao({ texto: 'O que segue ligado em quem foi pra outro escritório:', acao: { tipo: 'encerrar', setores: d.setores, clientes: d.clientes } })) api.abrir();
+  });
   // com uma janela aberta, o balão fica discreto (menor e mais claro) pra não cobrir o canto dela, e a "?" do tour sai
   // (07/12/2026: no celular, a janela alta tem o Salvar bem no canto dela; o html.com-janela, no style.css)
   let t1 = null, t2 = null;

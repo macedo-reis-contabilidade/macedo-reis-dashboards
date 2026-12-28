@@ -1813,8 +1813,18 @@
       const nome = id => vinculos.find(v => String(v.cliente_id) === id)?.clientes?.nome_principal || 'empresa';
       const total = [...fora.values()].reduce((a, n) => a + n, 0);
       return '<div class="gen-skip" id="genSaiu" style="margin-top:8px;">De fora, ' + plural(total, 'tarefa de empresa que saiu', 'tarefas de empresas que saíram') + ', porque o mês já é do novo escritório: '
-        + [...fora].map(([id, n]) => escR(nome(id)) + ' (saiu em ' + saidas.get(id).split('-').reverse().join('/') + '): ' + n).join(' · ') + '. Pra criar uma mesmo assim, use o "Gerar a deste mês" na linha dela.</div>';
+        + [...fora].map(([id, n]) => escR(nome(id)) + ' (saiu em ' + saidas.get(id).split('-').reverse().join('/') + '): ' + n).join(' · ') + '. Pra criar uma mesmo assim, use o "Gerar a deste mês" na linha dela.'
+        + '<div style="margin-top:10px;"><button type="button" class="btn btn-ghost btn-sm" id="genDesligar" data-ids="' + [...fora.keys()].map(escR).join(' ') + '">Desligar o que ficou ' + (fora.size === 1 ? 'dela' : 'delas') + '</button></div></div>';
     }
+    // o assistente mostra o que segue ligado nelas e desliga num clique; o plano se refaz com o que ficou (28/12/2026)
+    document.getElementById('genPlano').addEventListener('click', ev => {
+      const b = ev.target.closest('#genDesligar');
+      if (!b) return;
+      const detail = { setores: ['fiscal'], clientes: b.dataset.ids.split(' ').map(id => ({ id })) };
+      window.dispatchEvent(new CustomEvent('mr:encerrar', { detail }));
+      if (!detail.atendido) alert('O assistente ainda não abriu nesta tela. Espere um instante e tente de novo.');
+    });
+    window.addEventListener('mr:encerrado', async () => { if (gerando || !genOverlay.classList.contains('is-open') || !document.getElementById('genLog').hidden) return; await carregar(); montarPlano(); });
     async function montarPlano(){
       const mv = document.getElementById('mesRef').value;
       if (!mv) { alert('Escolha o mês.'); document.getElementById('mesRef').focus(); return; }

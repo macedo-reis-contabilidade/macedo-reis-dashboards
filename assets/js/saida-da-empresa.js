@@ -4,12 +4,13 @@
 // continuava nascendo na agenda de quem cuida, e desligar era item a item, em três telas. A conta é a do distrato (cláusulas
 // 2.1 e 2.2, assets/js/distrato.js): até a competência do mês da saída, inclusive o que vence depois, é do escritório; da
 // seguinte em diante, e as declarações que pegam meses depois da saída, do novo.
-// Usam: o "Gerar rotinas do mês" de Obrigações fiscais (a tarefa do mês que já não é nosso não nasce) e a sugestão
-// "encerrar" do assistente (assets/js/sugestoes.js), que cria as do último mês e desliga o resto num clique.
+// Usam: o "Gerar rotinas do mês" de Obrigações fiscais (a tarefa do mês que já não é nosso não nasce) e o cartão "encerrar" do
+// assistente (assets/js/assistente-acoes.js), que cria as do último mês e desliga o resto num clique: o da Transição de saída,
+// o do plano do mês e o da sugestão (assets/js/sugestoes.js).
 // Só vale pra quem tem a transição de saída: a empresa que está fechando sai da carteira e segue com as tarefas até a baixa.
 // As regras em cima, puras; a leitura e a gravação embaixo. Teste: tests/saida-da-empresa.test.mjs.
 // ============================================================
-import { tarefaDaObrigacao, concluirTarefas, desfazerConclusao, excluirTarefasCriadas } from './tarefas-acoes.js';
+import { tarefaDaObrigacao, concluirTarefas, desfazerConclusao, excluirTarefasCriadas, acertarCadastro, desfazerCadastro } from './tarefas-acoes.js';
 
 const pad = n => String(n).padStart(2, '0');
 const semAcento = s => String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
@@ -54,9 +55,10 @@ const venceEm = (r, mes) => (Array.isArray(r.meses_vencimento) ? r.meses_vencime
 const caiEm = (r, mes) => r.periodicidade === 'mensal' || Number(r.mes_vencimento) === Number(mes.slice(5)) || (r.periodicidade === 'semestral' && (Number(r.mes_vencimento) + 5) % 12 + 1 === Number(mes.slice(5)));
 
 /** O que segue ligado numa empresa que saiu → os itens, cada um com a chave, o título, o porquê, se vem marcado e o que o
- *  clique faz: { chave, tipo: 'obrigacao'|'recorrente'|'tarefa'|'certificado', id, titulo, sub, marcada, criar: [mes] }.
+ *  clique faz: { chave, tipo: 'obrigacao'|'recorrente'|'tarefa'|'certificado'|'cadastro', id, titulo, sub, marcada, criar: [mes] }.
+ *  cadastro: o id da empresa, quando ela segue ativa lá.
  *  tarefas: as da empresa do mês da saída em diante (as concluídas também: dizem o que já nasceu). */
-export function oQueFicouLigado({ saida, hoje, vinculos = [], obrigacoes = new Map(), recorrentes = [], tarefas = [], certificados = [] }) {
+export function oQueFicouLigado({ saida, hoje, vinculos = [], obrigacoes = new Map(), recorrentes = [], tarefas = [], certificados = [], cadastro = null }) {
   const ultimo = ultimoMesNosso(saida), agora = String(hoje).slice(0, 7), itens = [];
   if (!ultimo) return itens;
   const nasceu = new Set(tarefas.filter(t => t.competencia).map(t => (t.obrigacao_id ? 'o' + t.obrigacao_id : 'r' + t.regra_id) + '|' + t.competencia));
@@ -76,7 +78,8 @@ export function oQueFicouLigado({ saida, hoje, vinculos = [], obrigacoes = new M
     itens.push({ chave: 'o:' + v.id, tipo: 'obrigacao', id: String(v.id), titulo: r.nome || 'Obrigação', sub: [fica(ficam('obrigacao_id', r.id)), crio].filter(Boolean).join('. '), marcada: true, criar,
       regra: r, vinculo: v });
   });
-  recorrentes.filter(r => r.ativo !== false).forEach(r => {
+  // (a que já tem a data de fim passada não cria mais nada)
+  recorrentes.filter(r => r.ativo !== false && !(r.data_fim && String(r.data_fim).slice(0, 10) < String(hoje).slice(0, 10))).forEach(r => {
     // a última que é nossa e ainda não nasceu (o banco cria 31 dias antes): desligar agora a deixaria de fora
     const falta = adiante.find(m => caiEm(r, m) && mesDaRecorrente(r, m) <= ultimo && !nasceu.has('r' + r.id + '|' + m));
     itens.push({ chave: 'r:' + r.id, tipo: 'recorrente', id: String(r.id), titulo: r.titulo || 'Tarefa recorrente', marcada: !falta, criar: [],
@@ -89,21 +92,23 @@ export function oQueFicouLigado({ saida, hoje, vinculos = [], obrigacoes = new M
   certificados.filter(c => c.acompanhar !== false).forEach(c => {
     itens.push({ chave: 'c:' + c.id, tipo: 'certificado', id: String(c.id), titulo: 'Certificado digital de ' + (c.titular || 'titular sem nome'), sub: (c.validade ? 'Vence em ' + br(c.validade) + '. ' : '') + 'Os avisos de vencimento param', marcada: true, criar: [] });
   });
+  if (cadastro) itens.push({ chave: 'k:' + cadastro, tipo: 'cadastro', id: String(cadastro), titulo: 'Passar pra inativa no cadastro', sub: 'Ativa, ela segue nas listas e nas campanhas', marcada: true, criar: [] });
   return itens;
 }
 
 const qtd = (n, um, varios) => n + ' ' + (n === 1 ? um : varios);
-const NOME = { obrigacao: ['obrigação', 'obrigações'], recorrente: ['tarefa recorrente', 'tarefas recorrentes'], certificado: ['certificado', 'certificados'], tarefa: ['tarefa', 'tarefas'] };
+const NOME = { obrigacao: ['obrigação', 'obrigações'], recorrente: ['tarefa recorrente', 'tarefas recorrentes'], certificado: ['certificado', 'certificados'], cadastro: ['cadastro ativo', 'cadastros ativos'], tarefa: ['tarefa', 'tarefas'] };
 const contar = itens => Object.fromEntries(Object.keys(NOME).map(t => [t, itens.filter(i => i.tipo === t).length]));
 /** "9 obrigações, 2 tarefas pra tirar da agenda": o que há numa empresa. */
 export function resumoDosItens(itens) {
   const c = contar(itens);
-  return juntar([...['obrigacao', 'recorrente', 'certificado'].filter(t => c[t]).map(t => qtd(c[t], ...NOME[t])), ...(c.tarefa ? [qtd(c.tarefa, 'tarefa', 'tarefas') + ' pra tirar da agenda'] : [])]);
+  return juntar([...['obrigacao', 'recorrente', 'certificado', 'cadastro'].filter(t => c[t]).map(t => qtd(c[t], ...NOME[t])), ...(c.tarefa ? [qtd(c.tarefa, 'tarefa', 'tarefas') + ' pra tirar da agenda'] : [])]);
 }
 /** O que o botão diz, pelo que está marcado. */
 export function rotuloDoEncerrar(itens) {
   if (!itens.length) return 'Marque o que desligar';
-  const c = contar(itens), n = c.obrigacao + c.recorrente + c.certificado, novas = itens.reduce((s, i) => s + i.criar.length, 0);
+  const c = contar(itens), n = c.obrigacao + c.recorrente + c.certificado + c.cadastro, novas = itens.reduce((s, i) => s + i.criar.length, 0);
+  if (c.cadastro === itens.length) return n === 1 ? 'Passar pra inativa no cadastro' : 'Passar as ' + n + ' pra inativas no cadastro';
   const quais = c.obrigacao === n ? 'as ' + n + ' obrigações' : c.recorrente === n ? 'as ' + n + ' recorrentes' : c.certificado === n ? 'os ' + n + ' avisos' : 'os ' + n + ' itens';
   const partes = [...(n ? [n === 1 ? 'Desligar' : 'Desligar ' + quais] : []), ...(novas ? ['criar ' + qtd(novas, 'tarefa', 'tarefas')] : []), ...(c.tarefa ? ['tirar ' + c.tarefa + ' da agenda'] : [])];
   const t = juntar(partes);
@@ -131,14 +136,14 @@ export async function lerSaidas(sb) {
  *  A empresa que voltou (sem a data de saída, ou com ela à frente) fica de fora. */
 export async function lerEncerrar(sb, acao, hoje) {
   const ids = acao.clientes.map(c => c.id), setores = acao.setores, tem = s => setores.includes(s);
-  const [clientes, carteira] = await Promise.all([lerDe(sb, 'clientes', 'id, nome_principal, nome_fantasia', 'id', ids), lerDe(sb, 'carteira_info', 'cliente_id, saida', 'cliente_id', ids)]);
+  const [clientes, carteira] = await Promise.all([lerDe(sb, 'clientes', 'id, nome_principal, nome_fantasia, status', 'id', ids), lerDe(sb, 'carteira_info', 'cliente_id, saida', 'cliente_id', ids)]);
   const saida = new Map(carteira.filter(c => RX_DIA.test(String(c.saida || '').slice(0, 10)) && String(c.saida).slice(0, 10) < hoje).map(c => [String(c.cliente_id), String(c.saida).slice(0, 10)]));
   const quais = clientes.filter(c => saida.has(String(c.id))), idsQ = quais.map(c => String(c.id));
   if (!idsQ.length) return [];
   const desde = [...saida.values()].sort()[0].slice(0, 7);
   const [vinculos, recorrentes, tarefas, certificados, alvaras] = await Promise.all([
     tem('fiscal') ? lerDe(sb, 'cliente_obrigacoes', 'id, cliente_id, obrigacao_id, responsavel, dia_prazo_override, ativo', 'cliente_id', idsQ, q => q.eq('ativo', true)) : [],
-    lerDe(sb, 'tarefas_recorrentes', 'id, cliente_id, setor, titulo, periodicidade, mes_vencimento, ativo', 'cliente_id', idsQ, q => q.in('setor', setores)),
+    lerDe(sb, 'tarefas_recorrentes', 'id, cliente_id, setor, titulo, periodicidade, mes_vencimento, data_fim, ativo', 'cliente_id', idsQ, q => q.in('setor', setores)),
     lerDe(sb, 'tarefas', 'id, cliente_id, titulo, status, prazo, competencia, obrigacao_id, regra_id, faturavel', 'cliente_id', idsQ, q => q.in('setor', setores).gte('competencia', desde)),
     tem('societario') ? lerDe(sb, 'certificados_digitais', 'id, cliente_id, titular, validade, acompanhar', 'cliente_id', idsQ, q => q.eq('acompanhar', true)) : [],
     tem('societario') ? lerDe(sb, 'alvaras', 'id, cliente_id', 'cliente_id', idsQ) : []
@@ -148,7 +153,8 @@ export async function lerEncerrar(sb, acao, hoje) {
   const dela = (l, id) => l.filter(x => String(x.cliente_id) === id);
   return quais.map(c => {
     const id = String(c.id);
-    const itens = oQueFicouLigado({ saida: saida.get(id), hoje, vinculos: dela(vinculos, id), obrigacoes, recorrentes: dela(recorrentes, id), tarefas: dela(tarefas, id), certificados: dela(certificados, id) });
+    const itens = oQueFicouLigado({ saida: saida.get(id), hoje, vinculos: dela(vinculos, id), obrigacoes, recorrentes: dela(recorrentes, id), tarefas: dela(tarefas, id), certificados: dela(certificados, id),
+      cadastro: tem('comercial') && c.status !== 'inativo' ? id : null });
     return { id, nome: c.nome_principal || c.nome_fantasia || 'empresa', saida: saida.get(id), itens, alvaras: dela(alvaras, id).length };
   }).filter(e => e.itens.length || e.alvaras).sort((a, b) => a.saida.localeCompare(b.saida) || a.nome.localeCompare(b.nome, 'pt-BR'));
 }
@@ -164,16 +170,16 @@ export async function encerrar(sb, acao, { chaves = [] } = {}, { email = null, h
   let empresas;
   try { empresas = await lerEncerrar(sb, acao, hoje); } catch (e) { return { erro: e }; }
   const marcadas = new Set((chaves || []).map(String)), todos = empresas.flatMap(e => e.itens.map(i => ({ ...i, empresa: e }))), quais = todos.filter(i => marcadas.has(i.chave));
-  if (!quais.length) return { erro: 'Marque pelo menos um item.' };
+  if (!quais.length) return { erro: 'marque pelo menos um item.' };
   const de = tipo => quais.filter(i => i.tipo === tipo), ids = tipo => de(tipo).map(i => i.id);
-  const desfazer = { tipo: 'encerrar', criadas: [], vinculos: [], recorrentes: [], certificados: [], concluidas: [] };
+  const desfazer = { tipo: 'encerrar', criadas: [], vinculos: [], recorrentes: [], certificados: [], cadastros: [], concluidas: [] };
   // 1. a tarefa que ainda é nossa nasce antes: sem ela, a obrigação não desliga
   const novas = de('obrigacao').flatMap(i => i.criar.map(m => tarefaDaObrigacao(i.regra, { ...i.vinculo, cliente_id: i.empresa.id }, Number(m.slice(0, 4)), Number(m.slice(5)))));
   if (novas.length) {
     const { data, error } = await sb.from('tarefas').insert(novas).select('id');
     if (error) return { erro: error };
     desfazer.criadas = (data || []).map(t => String(t.id));
-    await sb.from('tarefa_historico').insert(desfazer.criadas.map(id => ({ tarefa_id: id, descricao: 'Tarefa criada pela sugestão do assistente: é do último mês da empresa no escritório.', autor: email })));
+    await sb.from('tarefa_historico').insert(desfazer.criadas.map(id => ({ tarefa_id: id, descricao: 'Tarefa criada pelo assistente ao desligar o que ficou da empresa, que saiu da carteira: esta ainda é do escritório.', autor: email })));
   }
   // 2. o que segue ligado
   const o = await trocar(sb, 'cliente_obrigacoes', 'ativo', ids('obrigacao'), false);
@@ -184,6 +190,10 @@ export async function encerrar(sb, acao, { chaves = [] } = {}, { email = null, h
   desfazer.recorrentes = r.ids; parou = parou || !!r.erro;
   const c = await trocar(sb, 'certificados_digitais', 'acompanhar', ids('certificado'), false);
   desfazer.certificados = c.ids; parou = parou || !!c.erro;
+  for (const id of ids('cadastro')) {
+    const k = await acertarCadastro(sb, id, { hoje });
+    if (k.cliente) desfazer.cadastros.push(k.cliente); else if (k.erro) parou = true;
+  }
   // 3. as que já são do novo escritório saem da agenda, cada empresa com a data dela
   for (const e of empresas) {
     const dela = de('tarefa').filter(i => i.empresa.id === e.id).map(i => i.id);
@@ -192,10 +202,11 @@ export async function encerrar(sb, acao, { chaves = [] } = {}, { email = null, h
     desfazer.concluidas.push(...t.concluidas.map(x => ({ id: x.id, status_antes: x.status_antes, faturavel: x.faturavel })));
     parou = parou || !!t.erro;
   }
-  const n = desfazer.vinculos.length + desfazer.recorrentes.length + desfazer.certificados.length;
-  if (!n && !desfazer.concluidas.length) { if (desfazer.criadas.length) await excluirTarefasCriadas(sb, desfazer.criadas); return { erro: 'Isso já estava desligado: abra a sugestão de novo.' }; }
+  const n = desfazer.vinculos.length + desfazer.recorrentes.length + desfazer.certificados.length + desfazer.cadastros.length;
+  if (!n && !desfazer.concluidas.length) { if (desfazer.criadas.length) await excluirTarefasCriadas(sb, desfazer.criadas); return { erro: 'isso já estava desligado. Abra de novo pra ver como está agora.' }; }
   const feito = juntar([...(desfazer.vinculos.length ? [qtd(desfazer.vinculos.length, 'obrigação desligada', 'obrigações desligadas')] : []), ...(desfazer.recorrentes.length ? [qtd(desfazer.recorrentes.length, 'recorrente desligada', 'recorrentes desligadas')] : []),
-    ...(desfazer.certificados.length ? [qtd(desfazer.certificados.length, 'certificado sem aviso', 'certificados sem aviso')] : []), ...(desfazer.criadas.length ? [qtd(desfazer.criadas.length, 'tarefa criada', 'tarefas criadas')] : []),
+    ...(desfazer.certificados.length ? [qtd(desfazer.certificados.length, 'certificado sem aviso', 'certificados sem aviso')] : []),
+    ...(desfazer.cadastros.length ? [qtd(desfazer.cadastros.length, 'empresa inativa no cadastro', 'empresas inativas no cadastro')] : []), ...(desfazer.criadas.length ? [qtd(desfazer.criadas.length, 'tarefa criada', 'tarefas criadas')] : []),
     ...(desfazer.concluidas.length ? [qtd(desfazer.concluidas.length, 'tirada da agenda', 'tiradas da agenda')] : [])]);
   return { texto: feito + '.', aviso: parou ? 'Parei no meio: o que faltou segue ligado, desligue na tela.' : null, desfazer, desmarcadas: todos.filter(i => !marcadas.has(i.chave)).map(i => i.chave),
     vinculos: desfazer.vinculos, tarefas: [...desfazer.criadas, ...desfazer.concluidas.map(x => x.id)] };
@@ -211,7 +222,8 @@ export async function desfazerEncerrar(sb, d, { email = null } = {}) {
     if (tabela === 'cliente_obrigacoes') mudou.vinculos = r.ids;
     if (r.erro) return { erro: r.erro, ...mudou };
   }
-  const t = await desfazerConclusao(sb, d.concluidas, { autor: email, historico: 'Voltou pra agenda: a sugestão do assistente foi desfeita.' });
+  for (const c of Array.isArray(d.cadastros) ? d.cadastros : []) { const r = await desfazerCadastro(sb, c); if (r.erro) return { erro: r.erro, ...mudou }; }
+  const t = await desfazerConclusao(sb, d.concluidas, { autor: email, historico: 'Voltou pra agenda: o desligar da empresa foi desfeito no assistente.' });
   mudou.tarefas = [...mudou.tarefas, ...t.desfeitas];
   return { erro: t.erro, ...mudou };
 }

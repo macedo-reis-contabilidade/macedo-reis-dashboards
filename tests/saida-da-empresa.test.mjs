@@ -1,7 +1,7 @@
 // O que ainda é nosso quando a empresa vai pra outro escritório (assets/js/saida-da-empresa.js, 28/12/2026): o último mês, de
 // que mês é cada tarefa, o que segue ligado com o que o clique faz, e desligar e desfazer pelas mesmas regras das telas. Dados
 // inventados; sem rede: o cliente do Supabase é um dublê em memória. Rodar com: node tests/saida-da-empresa.test.mjs
-import { ultimoMesNosso, somaMeses, mesDaObrigacao, mesDaRecorrente, aindaNossa, saidasDe, oQueFicouLigado, resumoDosItens, rotuloDoEncerrar, lerSaidas, lerEncerrar } from '../assets/js/saida-da-empresa.js';
+import { ultimoMesNosso, somaMeses, mesDaObrigacao, mesDaRecorrente, aindaNossa, saidasDe, oQueFicouLigado, resumoDosItens, rotuloDoEncerrar, lerSaidas, lerEncerrar, encerrar, desfazerEncerrar } from '../assets/js/saida-da-empresa.js';
 import { limparAcao, fazerSugestao, desfazerSugestao } from '../assets/js/sugestoes.js';
 
 let falhas = 0;
@@ -57,14 +57,19 @@ chk('a recorrente cuja última ainda não nasceu vem desmarcada, com o porquê',
 chk('a tarefa da recorrente já desligada também sai; a avulsa e a cobrável, nunca', !!it('t:p1') && !it('r:velha') && !it('t:x1') && !it('t:c1'));
 i = oQueFicouLigado({ ...base, certificados: [{ id: 'k1', titular: 'EMPRESA DE TESTE', validade: '2027-05-10', acompanhar: true }, { id: 'k2', acompanhar: false }] });
 chk('o certificado acompanhado', i.length === 1 && it('c:k1').sub === 'Vence em 10/05/2027. Os avisos de vencimento param', i);
+i = oQueFicouLigado({ ...base, recorrentes: [R('FOLHA DE PAGAMENTO', { id: 'fim', setor: 'dp', ativo: true, data_fim: '2026-12-31' }), R('FOLHA DE PAGAMENTO', { id: 'adiante', setor: 'dp', ativo: true, data_fim: '2027-06-30' })], tarefas: [{ id: 'f9', titulo: 'FOLHA', status: 'pendente', prazo: '2027-01-07', competencia: '2027-01', regra_id: 'adiante' }] });
+chk('a recorrente que já tem a data de fim passada não entra; a com ela à frente, sim', i.map(x => x.chave).join() === 'r:adiante', i.map(x => x.chave));
+i = oQueFicouLigado({ ...base, cadastro: 'a' });
+chk('a empresa que segue ativa no cadastro', i.length === 1 && it('k:a').titulo === 'Passar pra inativa no cadastro' && it('k:a').marcada, i);
 chk('sem a data da saída, nada', oQueFicouLigado({ saida: null, hoje: '2027-01-04', vinculos: [V('pgdas')], obrigacoes: MAPA }).length === 0);
 
 console.log('\nOs textos:');
 const X = (tipo, criar = []) => ({ tipo, criar });
-chk('o resumo da empresa', resumoDosItens([X('obrigacao'), X('obrigacao'), X('recorrente'), X('tarefa')]) === '2 obrigações, 1 tarefa recorrente e 1 tarefa pra tirar da agenda' && resumoDosItens([X('certificado')]) === '1 certificado');
+chk('o resumo da empresa', resumoDosItens([X('obrigacao'), X('obrigacao'), X('recorrente'), X('tarefa')]) === '2 obrigações, 1 tarefa recorrente e 1 tarefa pra tirar da agenda' && resumoDosItens([X('certificado')]) === '1 certificado' && resumoDosItens([X('obrigacao'), X('cadastro')]) === '1 obrigação e 1 cadastro ativo');
 chk('o botão diz o que vai acontecer', rotuloDoEncerrar([X('obrigacao', ['2027-01']), X('obrigacao', ['2027-01', '2027-02']), X('tarefa')]) === 'Desligar as 2 obrigações, criar 3 tarefas e tirar 1 da agenda' && rotuloDoEncerrar([X('recorrente')]) === 'Desligar'
   && rotuloDoEncerrar([X('recorrente'), X('recorrente')]) === 'Desligar as 2 recorrentes' && rotuloDoEncerrar([X('certificado'), X('certificado')]) === 'Desligar os 2 avisos' && rotuloDoEncerrar([X('certificado'), X('recorrente')]) === 'Desligar os 2 itens'
   && rotuloDoEncerrar([X('tarefa'), X('tarefa')]) === 'Tirar 2 da agenda' && rotuloDoEncerrar([]) === 'Marque o que desligar', rotuloDoEncerrar([X('obrigacao', ['2027-01']), X('obrigacao', ['2027-01', '2027-02']), X('tarefa')]));
+chk('só o cadastro: o botão diz isso', rotuloDoEncerrar([X('cadastro')]) === 'Passar pra inativa no cadastro' && rotuloDoEncerrar([X('cadastro'), X('cadastro')]) === 'Passar as 2 pra inativas no cadastro' && rotuloDoEncerrar([X('cadastro'), X('obrigacao')]) === 'Desligar os 2 itens');
 
 // ---------- o banco de mentira ----------
 function banco(t) {
@@ -139,7 +144,16 @@ chk('só o marcado muda; o que ficou é lembrado', !r.erro && sb.t.cliente_obrig
 sb = banco(semente()); sb.falha['cliente_obrigacoes:update'] = true;
 r = await fazerSugestao(sb, SUG, { chaves: ['o:v-pgdas'] }, { hoje: '2027-01-04' });
 chk('a obrigação que não desliga não deixa a tarefa nova pra trás', !!r.erro && !sb.t.tarefas.some(t => /^n/.test(t.id)) && sb.t.sugestoes_assistente[0].situacao === 'aberta', r);
-chk('nada marcado: diz, e nada muda', (await fazerSugestao(banco(semente()), SUG, { chaves: [] }, { hoje: '2027-01-04' })).erro === 'Marque pelo menos um item.');
+// o cadastro (o setor comercial): passa pra inativa com a data da saída, pela regra do vigia, e o Desfazer devolve
+sb = banco(semente()); sb.t.clientes.forEach(c => Object.assign(c, { status: 'ativo', data_fim_cliente: null })); sb.t.carteira_info.forEach(c => { c.entrada = '2025-01-01'; });
+e = await lerEncerrar(sb, limparAcao({ ...ACAO, setores: ['comercial'] }), '2027-01-04');
+r = await encerrar(sb, limparAcao({ ...ACAO, setores: ['comercial'] }), { chaves: e.flatMap(x => x.itens.map(y => y.chave)) }, { email: 'x@macedoereis.com.br', hoje: '2027-01-04' });
+const cad = id => sb.t.clientes.find(c => c.id === id);
+chk('as duas que saíram passam pra inativas, com a data da saída; a que voltou segue ativa', !r.erro && r.texto === '2 empresas inativas no cadastro.' && cad('a').status === 'inativo' && cad('a').data_fim_cliente === '2026-12-31' && cad('b').data_fim_cliente === '2026-11-30' && cad('v').status === 'ativo', { r, c: sb.t.clientes });
+chk('de novo, já não há o que fazer', (await lerEncerrar(sb, limparAcao({ ...ACAO, setores: ['comercial'] }), '2027-01-04')).length === 0);
+r = await desfazerEncerrar(sb, r.desfazer, { email: 'x@macedoereis.com.br' });
+chk('desfeito, voltam a ativas, sem a data', !r.erro && ['a', 'b'].every(id => cad(id).status === 'ativo' && cad(id).data_fim_cliente === null), sb.t.clientes);
+chk('nada marcado: diz, e nada muda', (await fazerSugestao(banco(semente()), SUG, { chaves: [] }, { hoje: '2027-01-04' })).erro === 'marque pelo menos um item.');
 
 console.log('\n' + (falhas ? falhas + ' FALHA(S)' : 'Tudo certo.'));
 process.exit(falhas ? 1 : 0);

@@ -183,7 +183,7 @@ export function cartaoDaAcao(acao, ajuda = {}) {
   const fazer = { concluir_tarefas: cartaoConcluir, alterar_tarefas: cartaoAlterar, registrar_historico: cartaoRegistrar, marcar_pago: cartaoPago, avancar_boletos: cartaoAvancar, criar_tarefa: cartaoCriar,
     revisar_atrasadas: cartaoRevisao, vigia: cartaoVigia, arquivos: cartaoArquivos, enviar_mensagem: cartaoMensagem,
     incluir_reforma: cartaoReforma, por_na_competencia: cartaoCompetencia, ajustar_obrigacoes: cartaoObrigacoes,
-    criar_lembrete: cartaoLembrete, lembretes: cartaoLembretes, sugestoes: cartaoSugestoes }[acao && acao.tipo];
+    criar_lembrete: cartaoLembrete, lembretes: cartaoLembretes, sugestoes: cartaoSugestoes, encerrar: cartaoEncerrar }[acao && acao.tipo];
   if (!fazer) return null;
   const raiz = h('div', { class: 'as-cartao', role: 'group' });
   const estado = { ...acao };
@@ -1464,6 +1464,8 @@ async function desfazerResolucao(d, ajuda) {
   return { erro: 'Não há o que desfazer.' };
 }
 
+// o que o vigia acha de quem saiu da carteira: quem foi pra outro escritório se desliga de uma vez (o cartão "encerrar")
+const DE_QUEM_SAIU = ['obrigacao_ex_cliente', 'recorrente_ex_cliente', 'tarefa_ex_cliente'];
 function cartaoVigia({ raiz, estado, salvar, ajuda, anunciar }) {
   raiz.setAttribute('aria-label', 'O que o vigia achou');
   raiz.classList.add('as-cartao-vigia');
@@ -1536,7 +1538,7 @@ function cartaoVigia({ raiz, estado, salvar, ajuda, anunciar }) {
       const det = h('details', { class: 'as-vigia-grupo' },
         h('summary', {}, g.rotulo, ' ', h('span', { class: 'as-cartao-cont', text: '· ' + g.itens.length }),
           g.urgentes && m !== 'ignorados' ? h('span', { class: 'as-tag', text: g.urgentes === 1 ? 'urgente' : g.urgentes + ' urgentes' }) : null),
-        h('ul', { class: 'as-cartao-lista' }, g.itens.map(a => itemAchado(a, m))));
+        m !== 'ignorados' && DE_QUEM_SAIU.includes(g.regra) ? linhaDeQuemSaiu(g) : null, h('ul', { class: 'as-cartao-lista' }, g.itens.map(a => itemAchado(a, m))));
       det.open = abertos.has(g.regra) || (primeira && (itens.length <= 6 || i === 0));
       if (det.open) abertos.add(g.regra);
       det.addEventListener('toggle', () => { if (det.open) abertos.add(g.regra); else abertos.delete(g.regra); });
@@ -1544,6 +1546,21 @@ function cartaoVigia({ raiz, estado, salvar, ajuda, anunciar }) {
     });
     primeira = false;
     trocar(raiz, sugestoes(m, onde), topo, abas, blocos, quando);
+  }
+  // quem foi pra outro escritório, no alto do grupo: um clique leva ao cartão com tudo o que segue ligado delas naquele setor. A
+  // que está fechando (sem a transição de saída) fica nos botões de cada uma; sem conseguir ler quem saiu, a linha não aparece
+  let foram = null;
+  function linhaDeQuemSaiu(g) {
+    const linha = h('div', { class: 'as-vigia-resolver as-vigia-saiu', hidden: true });
+    foram = foram || import('./saida-da-empresa.js').then(m => m.lerSaidas(supabase));
+    foram.then(({ saidas, error }) => {
+      if (error) { foram = null; return; }
+      const itens = g.itens.filter(a => !a._agora && !a._resolvido), ids = [...new Set(itens.map(a => String(a.cliente_id || '')))].filter(id => saidas.has(id) && saidas.get(id) < hojeISO());
+      if (!ids.length) return;
+      linha.append(botao(ids.length === 1 ? 'Ver e desligar tudo dela' : 'Ver e desligar tudo das ' + ids.length + ' empresas', () => avisarTelas('mr:encerrar', { setores: [...new Set(itens.map(a => a.setor))], clientes: ids.map(id => ({ id })) }), 'pri'));
+      linha.hidden = false;
+    }, () => { foram = null; });
+    return linha;
   }
   // um achado: o que é, o porquê, de quem (fora dos meus) e o que fazer
   function itemAchado(a, m) {
@@ -1989,6 +2006,88 @@ function cartaoVigia({ raiz, estado, salvar, ajuda, anunciar }) {
   desenhar();
 }
 
+// ---------- quem foi pra outro escritório (28/12/2026) ----------
+// O que segue ligado, como está agora: uma empresa por linha, os itens dela ao abrir (assets/js/saida-da-empresa.js). Serve a
+// sugestão "encerrar" e o cartão que uma tela pede. r = o que a pessoa marcou (r.chaves); ok = o botão, que diz o que vai
+// acontecer; lidas = a leitura de antes. A leitura que falha rejeita
+async function blocoEncerrar({ acao, hoje, r, ok, lidas = null }) {
+  const m = await import('./saida-da-empresa.js'), empresas = lidas || await m.lerEncerrar(supabase, acao, hoje);
+  const itens = empresas.flatMap(e => e.itens), alvaras = empresas.filter(e => e.alvaras);
+  const naMao = alvaras.length ? h('div', { class: 'as-cartao-sub' }, 'À mão, só ' + (alvaras.length > 1 ? 'os alvarás de ' + alvaras.map(e => e.nome).join(', ') : (alvaras[0].alvaras === 1 ? 'o alvará de ' : 'os ' + alvaras[0].alvaras + ' alvarás de ') + alvaras[0].nome) + ': exclua, se o escritório deixa de acompanhar. ',
+    h('a', { class: 'as-botao as-botao-link', href: new URL('societario-alvaras.html' + (alvaras.length === 1 ? '?empresa=' + alvaras[0].id : ''), RAIZ).href, text: 'Abrir os Alvarás' })) : null;
+  const listas = empresas.filter(e => e.itens.length).map(e => {
+    const lista = listaComCaixas(e.itens.map(i => ({ id: i.chave, titulo: i.titulo, sub: i.sub, marcada: r.chaves ? r.chaves.includes(i.chave) : i.marcada })), { aoMudar: () => atualizar() });
+    const conta = h('small', {}), el = h('details', { class: 'as-vigia-outras as-sug-empresa' }, h('summary', {}, h('b', { text: e.nome }), conta), lista.el);
+    el.open = empresas.length === 1;
+    return { e, lista, el, conta };
+  });
+  const atualizar = () => {
+    r.chaves = listas.flatMap(l => l.lista.marcadas());
+    listas.forEach(l => { const n = l.lista.marcadas().length; l.conta.textContent = 'Saiu em ' + dataBR(l.e.saida) + ' · ' + m.resumoDosItens(l.e.itens) + (n === l.e.itens.length ? '' : n ? ' · ' + n + ' de ' + l.e.itens.length + ' marcados' : ' · nada marcado'); });
+    ok.textContent = m.rotuloDoEncerrar(itens.filter(i => r.chaves.includes(i.chave))); ok.disabled = !r.chaves.length;
+  };
+  if (itens.length) atualizar();
+  return { empresas, itens, naMao, el: h('div', { class: 'as-sug-empresas' }, listas.map(l => l.el)) };
+}
+// O cartão que uma tela pede (o evento "mr:encerrar", em assistente-escritorio.js: a Transição e o plano do "Gerar rotinas do
+// mês"): { setores, clientes: [{ id }] }. Depois de desligar ou desfazer, a tela fica sabendo pelo "mr:encerrado"
+function cartaoEncerrar({ raiz, estado, salvar, ajuda, anunciar }) {
+  raiz.setAttribute('aria-label', 'Desligar o que ficou de quem saiu');
+  raiz.classList.add('as-cartao-sug');
+  const email = String(ajuda.email || '').toLowerCase() || null, acao = limparAcao({ tipo: 'encerrar', setores: estado.setores, clientes: estado.clientes }), r = {};
+  const mudou = x => {
+    if (x.vinculos && x.vinculos.length) avisarTelas('mr:obrigacoes-mudaram', { ids: x.vinculos });
+    if (x.tarefas && x.tarefas.length) avisarTelas('mr:tarefas-mudaram', { ids: x.tarefas });
+    avisarTelas('mr:encerrado', {});
+  };
+  async function desenhar() {
+    if (!acao) return trocar(raiz, sub('Não veio de qual empresa é: peça de novo pela tela.'));
+    if (estado.estado === 'feita') return desenharFeita();
+    if (estado.estado === 'cancelada') return trocar(raiz, sub('Deixei como estava.'));
+    if (estado.estado === 'desfeita') return trocar(raiz, h('div', { class: 'as-cartao-feito' }, h('span', { text: '↺ Desfeito: voltou tudo como estava.' })));
+    trocar(raiz, sub('Lendo o que segue ligado…'));
+    const erro = h('div', { class: 'as-cartao-erro', role: 'alert', hidden: true });
+    const ok = botao('', () => confirmar(ok, nao, erro), 'pri'), nao = botao('Agora não', () => { salvar({ estado: 'cancelada' }); desenhar(); });
+    let b;
+    try { b = await blocoEncerrar({ acao, hoje: hojeISO(), r, ok }); }
+    catch (e) { return trocar(raiz, ...erroDeLeitura('Não consegui ler o que segue ligado agora.', desenhar)); }
+    if (!b.itens.length) return trocar(raiz, h('div', { class: 'as-cartao-ok', text: '✓ Já está tudo desligado.' }), b.naMao);
+    const com = b.empresas.filter(e => e.itens.length);
+    trocar(raiz, h('div', { class: 'as-cartao-tit', text: 'Desligar o que ficou de ' + (com.length === 1 ? com[0].nome : com.length + ' empresas') + '?' }),
+      sub('O que é do mês da saída e vence depois, e a declaração do ano que fechou, ainda são nossos: essas tarefas ficam na agenda. O resto já é do novo escritório.'),
+      b.el, b.naMao, h('div', { class: 'as-cartao-botoes' }, ok, nao), erro);
+  }
+  async function confirmar(ok, nao, erro) {
+    const rotulo = ok.textContent;
+    ok.disabled = true; nao.disabled = true; ok.textContent = 'Gravando…'; erro.hidden = true;
+    let x;
+    try { x = await (await import('./saida-da-empresa.js')).encerrar(supabase, acao, { chaves: r.chaves }, { email, hoje: hojeISO() }); } catch (e) { x = { erro: e }; }
+    if (x.erro) { erro.textContent = 'Não consegui: ' + pt(x.erro); erro.hidden = false; ok.disabled = false; nao.disabled = false; ok.textContent = rotulo; return; }
+    salvar({ estado: 'feita', resultado: { texto: x.texto, ...(x.aviso ? { aviso: x.aviso } : {}), desfazer: x.desfazer, em: new Date().toISOString() } });
+    mudou(x);
+    try { ajuda.reagir && ajuda.reagir(); } catch (e) { /* sem carinha */ }
+    anunciar(x.texto);
+    desenhar();
+  }
+  function desenharFeita() {
+    const f = estado.resultado || {}, erro = h('div', { class: 'as-cartao-erro', role: 'alert', hidden: true });
+    trocar(raiz, h('div', { class: 'as-cartao-feito' }, h('span', { class: 'as-cartao-ok', text: '✓ ' + (f.texto || 'Desligado.') }), f.aviso ? h('span', { class: 'as-cartao-aviso', text: String(f.aviso) }) : null,
+      podeDesfazer(f.em) ? botao('Desfazer', async ev => {
+        const b = ev.currentTarget;
+        if (!podeDesfazer(f.em)) return desenhar();
+        b.disabled = true; b.textContent = 'Desfazendo…';
+        let x;
+        try { x = await (await import('./saida-da-empresa.js')).desfazerEncerrar(supabase, f.desfazer || {}, { email }); } catch (e) { x = { erro: e }; }
+        mudou(x);
+        if (x.erro) { b.disabled = false; b.textContent = 'Desfazer'; erro.textContent = 'Não consegui desfazer: ' + pt(x.erro); erro.hidden = false; return; }
+        salvar({ estado: 'desfeita', resultado: null });
+        anunciar('Desfeito.');
+        desenhar();
+      }, 'link') : null, erro));
+  }
+  desenhar();
+}
+
 // ---------- as sugestões (28/12/2026, pedido do Samuel) ----------
 // O que o assistente preparou pra quem entrou (assets/js/sugestoes.js), uma embaixo da outra: o porquê, as empresas já
 // marcadas (a que alguém ligou por outro caminho aparece sem caixa), quem cuida, a data e o botão que resolve. "Depois" volta
@@ -2098,32 +2197,14 @@ function cartaoSugestoes({ raiz, estado, salvar, ajuda, anunciar }, { dentro = f
       corpo.replaceChildren(porque, h('ul', { class: 'as-cartao-lista' }, linhas.map(l => l.el)), erro, h('div', { class: 'as-cartao-botoes' }, ok), outros);
       return;
     }
-    // quem foi pra outro escritório: o que segue ligado, como está agora, uma empresa por linha (os itens dela, ao abrir)
+    // quem foi pra outro escritório: o que segue ligado, como está agora
     if (acao.tipo === 'encerrar') {
       corpo.replaceChildren(porque, sub('Lendo o que segue ligado…'));
-      let empresas = lidos.get(s.id), m;
-      try { m = await import('./saida-da-empresa.js'); if (!empresas) { empresas = await m.lerEncerrar(supabase, acao, hoje); lidos.set(s.id, empresas); } }
+      let b;
+      try { b = await blocoEncerrar({ acao, hoje, r, ok, lidas: lidos.get(s.id) }); lidos.set(s.id, b.empresas); }
       catch (e) { corpo.replaceChildren(porque, ...erroDeLeitura('Não consegui ler o que segue ligado agora.', () => preencher(s, corpo, hoje)), outros); return; }
-      const itens = empresas.flatMap(e => e.itens), alvaras = empresas.filter(e => e.alvaras);
-      const naMao = alvaras.length ? h('div', { class: 'as-cartao-sub' }, 'À mão, só ' + (alvaras.length > 1 ? 'os alvarás de ' + alvaras.map(e => e.nome).join(', ') : (alvaras[0].alvaras === 1 ? 'o alvará de ' : 'os ' + alvaras[0].alvaras + ' alvarás de ') + alvaras[0].nome) + ': exclua, se o escritório deixa de acompanhar. ',
-        h('a', { class: 'as-botao as-botao-link', href: new URL('societario-alvaras.html' + (alvaras.length === 1 ? '?empresa=' + alvaras[0].id : ''), RAIZ).href, text: 'Abrir os Alvarás' })) : null;
-      if (!itens.length) {
-        corpo.replaceChildren(...[porque, h('div', { class: 'as-cartao-ok', text: '✓ Já está tudo desligado.' }), naMao, erro, h('div', { class: 'as-cartao-botoes' }, botao('Tirar da lista', () => tirar(s, 'Já estava desligado.', dizer), 'pri'))].filter(Boolean));
-        return;
-      }
-      const listas = empresas.filter(e => e.itens.length).map(e => {
-        const lista = listaComCaixas(e.itens.map(i => ({ id: i.chave, titulo: i.titulo, sub: i.sub, marcada: r.chaves ? r.chaves.includes(i.chave) : i.marcada })), { aoMudar: () => atualizar() });
-        const conta = h('small', {}), el = h('details', { class: 'as-vigia-outras as-sug-empresa' }, h('summary', {}, h('b', { text: e.nome }), conta), lista.el);
-        el.open = empresas.length === 1;
-        return { e, lista, el, conta };
-      });
-      const atualizar = () => {
-        r.chaves = listas.flatMap(l => l.lista.marcadas());
-        listas.forEach(l => { const n = l.lista.marcadas().length; l.conta.textContent = 'Saiu em ' + dataBR(l.e.saida) + ' · ' + m.resumoDosItens(l.e.itens) + (n === l.e.itens.length ? '' : n ? ' · ' + n + ' de ' + l.e.itens.length + ' marcados' : ' · nada marcado'); });
-        ok.textContent = m.rotuloDoEncerrar(itens.filter(i => r.chaves.includes(i.chave))); ok.disabled = !r.chaves.length;
-      };
-      atualizar();
-      corpo.replaceChildren(...[porque, h('div', { class: 'as-sug-empresas' }, listas.map(l => l.el)), naMao, erro, h('div', { class: 'as-cartao-botoes' }, ok), outros].filter(Boolean));
+      corpo.replaceChildren(...(b.itens.length ? [porque, b.el, b.naMao, erro, h('div', { class: 'as-cartao-botoes' }, ok), outros]
+        : [porque, h('div', { class: 'as-cartao-ok', text: '✓ Já está tudo desligado.' }), b.naMao, erro, h('div', { class: 'as-cartao-botoes' }, botao('Tirar da lista', () => tirar(s, 'Já estava desligado.', dizer), 'pri'))]).filter(Boolean));
       return;
     }
     // ligar obrigações: as empresas como estão agora
