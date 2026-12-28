@@ -301,7 +301,9 @@ export function secoesDoFechamento(d, { logo = 'assets/logo-mr.png' } = {}) {
     { html: `<h3>A operação, por tipo: ${brl(P.operacao)}</h3>
     ${barras((P.operacao_por_tipo || []).map(t => ({ nome: t.nome, v: t.v, cor: t.nome === 'Outras' ? 'neutro' : 'azul' })), { total: num(P.operacao), nota: notaOp })}` }
   ];
-  const linhasNaoPagas = (N.lista || []).map(l => `<tr><td>${esc(l.desc)}</td><td class="num">${ddmm(l.venc)}</td><td class="num">${brl(l.v)}</td></tr>`);
+  // a parcela de empréstimo que o banco debitou e estornou segue devida: no Conta Azul ela não aparece em aberto
+  const estornou = l => l.estornada ? '<span class="nota-cel">o banco debitou e estornou</span>' : '';
+  const linhasNaoPagas = (N.lista || []).map(l => `<tr><td>${esc(l.desc)}${estornou(l)}</td><td class="num">${ddmm(l.venc)}</td><td class="num">${brl(l.v)}</td></tr>`);
   const nDepois = num(N.pagas_depois_n);
   const depoisNaoPagas = nDepois > 0 ? `<p class="nota">${nDepois === 1 ? 'Outra foi paga' : `Outras ${nDepois} foram pagas`} só em ${MES_PROX}: ${brl(N.pagas_depois_v)}.</p>` : '';
   despesas.push(num(N.abertas) === 0

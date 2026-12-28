@@ -99,6 +99,8 @@ console.log('\n— as seções');
     conta(html, '<td class="pos">') === 17 + 2 && html.includes('33 parcelas, de 17 clientes') && html.includes('De novembro: '));
   verdade('a parcela paga só no mês seguinte vai na nota, no singular', html.includes('Outra foi paga só em dezembro: R$ 300,00.'));
   const d2 = mesDeTeste(); d2.nao_pagas.pagas_depois_n = 4;
+  const d3 = mesDeTeste(); d3.nao_pagas.lista[0].estornada = true; const h3 = secoesDoFechamento(d3)[3].blocos.map(htmlDoBloco).join('');
+  verdade('a parcela de empréstimo que o banco estornou: a linha diz, e só ela', conta(h3, 'o banco debitou e estornou</span>') === 1 && h3.includes('Despesa Teste (3/12)<span class="nota-cel">o banco debitou e estornou</span></td>') && !html.includes('o banco debitou e estornou</span>'));
   verdade('e no plural', secoesDoFechamento(d2)[3].blocos.map(htmlDoBloco).join('').includes('Outras 4 foram pagas só em dezembro'));
   verdade('a sequência das parcelas (antes do registro das trocas) vai dita', html.includes('O Conta Azul não guarda a data antiga.'));
   verdade('o débito que o banco estornou vai na linha do escritório', html.includes('sem os R$ 1.200,00 que o banco debitou e estornou no mesmo dia'));
