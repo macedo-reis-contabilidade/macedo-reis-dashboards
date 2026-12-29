@@ -1,15 +1,16 @@
-"""Arrastar a tarefa pra outro dia na Agenda (20/12/2026): na visão Dia, a linha do resto do dia solta num dos dias da
-semana lá em cima; na visão Semana, a tarefa aberta solta noutra coluna. O prazo muda na hora, com o "Desfazer", pela
+"""Arrastar a tarefa pra outro dia na Agenda (20/12/2026): na visão Dia, a linha do resto do dia solta num dia do
+calendário, ao lado (29/12/2026: eram os cinco dias da semana); na visão Semana, a tarefa aberta solta noutra coluna. O prazo muda na hora, com o "Desfazer", pela
 regra do "Passar pra amanhã". Sem login e sem banco: o mock do conferir.py, com o relógio parado numa terça-feira
 (22/12/2026, a semana do Natal) e as tarefas inventadas.
 
     python tests/harness/agenda-arrastar.py
 
 Confere:
-  1. a visão Dia: ao pegar a linha, os dias que recebem ficam marcados (quarta, quinta e sexta; nem a segunda, que
-     passou, nem a terça, que é o dia dela); a segunda não aceita; solta na quinta, ela sai do dia na hora, o prazo
-     muda, o aviso diz "Foi pra quinta-feira, 24 de dezembro." com o "Desfazer", a linha no histórico diz "pelo atalho
-     da Agenda" e a ordem da lista não muda (a linha passou por cima de outra antes de ir pro dia); "Desfazer" devolve;
+  1. a visão Dia: ao pegar a linha, os dias que recebem ficam marcados (de quarta em diante, também os de janeiro que o
+     calendário mostra; nem a segunda, que passou, nem a terça, que é o dia dela); a segunda não aceita; solta na quinta,
+     ela sai do dia na hora, o prazo muda, o aviso diz "Foi pra quinta-feira, 24 de dezembro." com o "Desfazer", ela
+     aparece na quinta em "Pela frente", a linha no histórico diz "pelo atalho da Agenda" e a ordem da lista não muda (a
+     linha passou por cima de outra antes de ir pro dia); "Desfazer" devolve; solta em 04/01, o mesmo;
   2. a sexta, 25/12, é feriado: o aviso diz;
   3. a tarefa de uma admissão: o prazo vem da ficha, o aviso diz onde mudar e ela volta pro dia;
   4. a visão Semana: a aberta se arrasta (a feita e a rotina não), com o título inteiro no title; as colunas de hoje em
@@ -50,6 +51,7 @@ SEMEAR = """
 """ % json.dumps(TAREFAS, ensure_ascii=False)
 
 # pega a origem, passa (se pedir) por cima de outra linha, chega no alvo e solta (ou não): os eventos do navegador, na ordem
+RECEBEM = [f'2026-12-{d}' for d in range(23, 32)] + [f'2027-01-{d:02d}' for d in range(1, 11)]   # o calendário de dezembro vai até 10/01
 ARRASTA = """([src, alvo, soltar, passar]) => {
   const s = document.querySelector(src), a = document.querySelector(alvo);
   if (!s || !a) return { erro: !s ? 'sem a origem' : 'sem o alvo' };
@@ -94,36 +96,42 @@ def main():
         def esperar_toast(comeco):
             p.wait_for_function("c => { const e = document.querySelector('#agToast.on span'); return e && e.textContent.startsWith(c); }", arg=comeco, timeout=6000)
             return toast()
-        rotulo = lambda dia: p.get_attribute(f'#agSemana .ag-wk[data-sddia="{dia}"]', 'aria-label') or ''
+        # as tarefas de um dia em "Pela frente"
+        vem = lambda dia: p.evaluate("""d => { const c = [...document.querySelectorAll('#sdProximos .sd-prox > div')].find(x => x.querySelector('.sd-dia-t').dataset.sddia === d);
+          return c ? [...c.querySelectorAll('.sd-tf')].map(x => x.dataset.abrir || x.querySelector('.sd-tf-t').textContent) : []; }""", dia)
 
         p.goto(base + 'agenda.html')
         p.wait_for_selector('#agResto .ag-linha[data-taskid="ar1"]', timeout=10000)
 
-        print('1. Na visão Dia, solta num dos dias da semana')
-        antes24 = rotulo('2026-12-24')
-        r = p.evaluate(ARRASTA, ['#agResto .ag-linha[data-taskid="ar1"]', '#agSemana .ag-wk[data-sddia="2026-12-21"]', False, None])
-        ok(r.get('recebe') and r.get('marcados') == ['2026-12-23', '2026-12-24', '2026-12-25'],
-           f'1. ao pegar a linha, quarta, quinta e sexta recebem; a segunda (passou) e a terça (o dia dela), não ({r.get("marcados")})')
+        print('1. Na visão Dia, solta num dia do calendário')
+        r = p.evaluate(ARRASTA, ['#agResto .ag-linha[data-taskid="ar1"]', '#agCalDias .ag-cal-d[data-sddia="2026-12-21"]', False, None])
+        ok(r.get('recebe') and r.get('marcados') == RECEBEM, f'1. ao pegar a linha, os dias de quarta em diante recebem; a segunda (passou) e a terça (o dia dela), não ({r.get("marcados")[:2]} a {r.get("marcados")[-1:]})')
         ok(r.get('aceita') is False and not r.get('alvoMarcado') and not r.get('sobrou'), '1. a segunda não aceita, e ao largar nada fica marcado')
         ok(tarefa('ar1')['prazo'] == '2026-12-22', '1. largada fora de um dia, nada muda')
-        r = p.evaluate(ARRASTA, ['#agResto .ag-linha[data-taskid="ar1"]', '#agSemana .ag-wk[data-sddia="2026-12-24"]', True, '#agResto .ag-linha[data-taskid="ar2"]'])
+        r = p.evaluate(ARRASTA, ['#agResto .ag-linha[data-taskid="ar1"]', '#agCalDias .ag-cal-d[data-sddia="2026-12-24"]', True, '#agResto .ag-linha[data-taskid="ar2"]'])
         ok(r.get('aceita') and r.get('alvoMarcado') and r.get('solta'), '1. a quinta aceita, fica marcada e recebe')
         ok(r.get('ordemNaTela', [])[:2] == ['ar1', 'ar2'], f'1. no caminho, a linha passou por cima de outra ({r.get("ordemNaTela")})')
         t = esperar_toast('Foi pra')
         ok(t == 'Foi pra quinta-feira, 24 de dezembro.' and p.is_visible('#agToastDesf'), f'1. o aviso, com o "Desfazer" ("{t}")')
         ok(tarefa('ar1')['prazo'] == '2026-12-24', '1. o prazo mudou pra quinta')
         ok(not p.query_selector('#agResto [data-taskid="ar1"]'), '1. e ela saiu do dia')
-        ok(rotulo('2026-12-24') != antes24 and not r.get('sobrou'), f'1. a quinta conta mais uma ({antes24} → {rotulo("2026-12-24")})')
+        ok('ar1' in vem('2026-12-24') and not r.get('sobrou'), f'1. e está na quinta, em "Pela frente" ({vem("2026-12-24")})')
         ok(tarefa('ar2')['posicao'] == 20 and tarefa('ar1')['posicao'] == 10, '1. a ordem da lista não mudou (o arrasto foi pro dia)')
         hist = p.evaluate("() => window.__mockDb.tarefa_historico.filter(h => h.tarefa_id === 'ar1').map(h => h.descricao)")
         ok(any('pelo atalho da Agenda' in h for h in hist), f'1. a linha no histórico ({hist})')
         p.click('#agToastDesf')
         p.wait_for_selector('#agResto [data-taskid="ar1"]', timeout=6000)
-        ok(tarefa('ar1')['prazo'] == '2026-12-22', '1. "Desfazer": voltou pra terça')
+        ok(tarefa('ar1')['prazo'] == '2026-12-22' and 'ar1' not in vem('2026-12-24'), '1. "Desfazer": voltou pra terça')
+        p.wait_for_function("() => !document.querySelector('#agToast.on') || !document.querySelector('#agToastDesf')", timeout=6000)
+        p.evaluate(ARRASTA, ['#agResto .ag-linha[data-taskid="ar1"]', '#agCalDias .ag-cal-d[data-sddia="2027-01-04"]', True, None])
+        t = esperar_toast('Foi pra segunda')
+        ok(t == 'Foi pra segunda-feira, 4 de janeiro.' and tarefa('ar1')['prazo'] == '2027-01-04', f'1. um dia do mês que vem também recebe ("{t}")')
+        p.click('#agToastDesf')
+        p.wait_for_selector('#agResto [data-taskid="ar1"]', timeout=6000)
 
         print('2. A sexta é feriado')
         p.wait_for_function("() => !document.querySelector('#agToast.on') || !document.querySelector('#agToastDesf')", timeout=6000)
-        p.evaluate(ARRASTA, ['#agResto .ag-linha[data-taskid="ar2"]', '#agSemana .ag-wk[data-sddia="2026-12-25"]', True, None])
+        p.evaluate(ARRASTA, ['#agResto .ag-linha[data-taskid="ar2"]', '#agCalDias .ag-cal-d[data-sddia="2026-12-25"]', True, None])
         t = esperar_toast('Foi pra sexta')
         ok(t == 'Foi pra sexta-feira, 25 de dezembro, que é feriado.' and tarefa('ar2')['prazo'] == '2026-12-25', f'2. o aviso diz que é feriado ("{t}")')
         p.click('#agToastDesf')
@@ -131,7 +139,7 @@ def main():
         ok(tarefa('ar2')['prazo'] == '2026-12-22', '2. "Desfazer": voltou')
 
         print('3. A tarefa de uma admissão')
-        p.evaluate(ARRASTA, ['#agResto .ag-linha[data-taskid="ar3"]', '#agSemana .ag-wk[data-sddia="2026-12-23"]', True, None])
+        p.evaluate(ARRASTA, ['#agResto .ag-linha[data-taskid="ar3"]', '#agCalDias .ag-cal-d[data-sddia="2026-12-23"]', True, None])
         t = esperar_toast('O prazo')
         ok(t == 'O prazo da admissão vem da ficha: mude em Admissões.', f'3. o aviso diz onde mudar ("{t}")')
         p.wait_for_selector('#agResto [data-taskid="ar3"]', timeout=6000)

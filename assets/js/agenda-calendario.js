@@ -8,10 +8,10 @@
 // ============================================================
 
 const dois = n => String(n).padStart(2, '0');
-export const paraIso = d => d.getFullYear() + '-' + dois(d.getMonth() + 1) + '-' + dois(d.getDate());
+export const isoDe = d => d.getFullYear() + '-' + dois(d.getMonth() + 1) + '-' + dois(d.getDate());
 export const deIso = s => { const [a, m, d] = String(s).slice(0, 10).split('-').map(Number); return new Date(a, m - 1, d); };
 export const mesDe = s => String(s).slice(0, 7);
-export const somarDias = (s, n) => { const d = deIso(s); d.setDate(d.getDate() + n); return paraIso(d); };
+export const somarDias = (s, n) => { const d = deIso(s); d.setDate(d.getDate() + n); return isoDe(d); };
 export const somarMeses = (mes, n) => { const [a, m] = String(mes).split('-').map(Number), d = new Date(a, m - 1 + n, 1); return d.getFullYear() + '-' + dois(d.getMonth() + 1); };
 const daSemana = s => (deIso(s).getDay() + 6) % 7;   // 0 = segunda
 

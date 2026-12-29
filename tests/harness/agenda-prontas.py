@@ -186,7 +186,7 @@ def main():
         ok(p.evaluate(SECAO) is None, 'recarregada no mesmo dia, segue escondida')
         p.clock.set_fixed_time(QUARTA); p.reload(); p.wait_for_selector('#agProntas', timeout=10000)
         ok(p.evaluate(SECAO)['n'] == '6', 'no dia seguinte, volta')
-        p.click('#agSemana [data-sddia="2026-12-24"]'); p.wait_for_timeout(300)
+        p.click('#agCalDias [data-sddia="2026-12-24"]'); p.wait_for_timeout(300)
         ok(p.evaluate(SECAO) is None, '6. noutro dia da semana, sem a seção')
         p.close()
 
@@ -201,7 +201,7 @@ def main():
         p.close()
 
         print('7. As listas de todas as datas')
-        p = nova(); abrir(p); p.click('.fa-focus-card[data-foco="atrasadas"]'); p.wait_for_selector('.ag-lote-ck[data-lote="p3"]', timeout=5000)
+        p = nova(); abrir(p); p.click('.ag-view-btn[data-view="lista"]'); p.click('#agFoco [data-foco="atrasadas"]'); p.wait_for_selector('.ag-lote-ck[data-lote="p3"]', timeout=5000)
         p.check('.ag-lote-ck[data-lote="p3"]'); p.click('#agLoteConcluir'); janela(p); p.wait_for_timeout(100)
         j = p.evaluate(JANELA)
         ok(j['t'] == 'Concluir 1 tarefa' and j['lista'] is None and j['que'] == PL + ' · GAMA (teste) LTDA' and not j['nota'] and j['foco'] == 'loObs', f'uma só: diz qual é, sem a lista ({j["que"]!r}, {j["foco"]!r})')
@@ -212,7 +212,7 @@ def main():
            and j['lista'] == [[True, 'DELTA (teste) LTDA', '11/12/2026'], [True, 'GAMA (teste) LTDA', '11/12/2026']], f'o andamento: a lista com o prazo ({j["lista"]})')
         p.uncheck('#loLista input[data-id="p4"]'); p.fill('#loObs', 'Esperando o sócio.'); p.click('#loConfirmar'); fechou(p); aviso(p, 'Andamento registrado.')
         ok(p.evaluate(HIST, ['p3', 'p4']) == ['Esperando o sócio. (registrado pela Agenda)'], 'a linha só na marcada')
-        p.click('.fa-focus-card[data-foco="hoje"]'); p.wait_for_selector('.ag-lote-ck[data-lote="s1"]', timeout=5000)
+        p.click('#agFoco [data-foco="hoje"]'); p.wait_for_selector('.ag-lote-ck[data-lote="s1"]', timeout=5000)
         p.check('.ag-lote-ck[data-lote="s1"]'); p.check('.ag-lote-ck[data-lote="h1"]'); p.click('#agLoteConcluir'); janela(p); p.wait_for_timeout(100)
         j = p.evaluate(JANELA)
         ok(j['que'] == 'Conferir a folha (teste) (1), PGDAS (teste) (1)' and [x[1] for x in j['lista']] == ['ALFA (teste) LTDA · Conferir a folha (teste)', 'COMÉRCIO MODELO ME · PGDAS (teste)'],

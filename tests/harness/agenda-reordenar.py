@@ -10,7 +10,7 @@ Confere:
      igual quando a lista é desenhada de novo (a Semana e de volta o Dia);
   2. o grupo se arrasta pelo cabeçalho e vai pra antes de uma linha;
   3. o grupo solto noutra prioridade: as três mudam de prioridade, com o aviso e o "Desfazer";
-  4. o grupo solto num dos dias lá em cima: os dias que recebem ficam marcados e abre a janela de mudar o prazo das três,
+  4. o grupo solto num dia do calendário, ao lado: os dias que recebem ficam marcados e abre a janela de mudar o prazo das três,
      já no dia; "Cancelar" não muda nada e a lista volta pra ordem de antes;
   5. o grupo das que ficaram pra trás não entra no resto do dia (só vai pra um dia);
   6. o "Comece por aqui" não sai do primeiro lugar quando a ordem da mesma prioridade muda;
@@ -63,6 +63,7 @@ ORDEM = """p => [...document.querySelectorAll(`#agResto .ag-lista[data-prio="${p
 FOCO = """() => { const c = document.querySelector('.ag-sec-foco .ag-foco-card'); if (!c) return null;
   return c.dataset.taskid || 'grupo:' + c.querySelector(':scope > .ag-foco-corpo > .ag-card-titulo').textContent; }"""
 # pega a alça, passa por cima do alvo (na metade de cima ou na de baixo), solta (ou não) e larga: os eventos, na ordem
+RECEBEM = [f'2026-12-{d}' for d in range(23, 32)] + [f'2027-01-{d:02d}' for d in range(1, 11)]   # o calendário de dezembro vai até 10/01
 ARRASTA = """([alca, alvo, metade, soltar]) => {
   const s = document.querySelector(alca), a = document.querySelector(alvo);
   if (!s || !a) return { erro: !s ? 'sem a alça' : 'sem o alvo' };
@@ -162,22 +163,22 @@ def main():
         ok([campo(i, 'prioridade') for i in GRUPO] == ['media'] * 3, '3. "Desfazer": as três voltaram pra Média')
         p.wait_for_function("() => !document.querySelector('#agToast.on') || !document.querySelector('#agToastDesf') || document.querySelector('#agToast span').textContent.startsWith('A prioridade voltou')", timeout=6000)
 
-        print('4. O grupo solto num dia lá em cima')
+        print('4. O grupo solto num dia do calendário')
         antes = ordem('media')
         r = p.evaluate("""([alca, dia]) => {
           const s = document.querySelector(alca), dt = new DataTransfer();
           s.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
-          const marcados = [...document.querySelectorAll('#agSemana [data-pode]')].map(e => e.dataset.sddia).sort();
+          const marcados = [...document.querySelectorAll('#agCalDias [data-pode]')].map(e => e.dataset.sddia).sort();
           // no caminho até o dia, o grupo passa por cima da última linha
           const l = document.querySelector('#agResto .ag-lista[data-prio="media"] > :last-child'), rl = l.getBoundingClientRect();
           l.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt, clientY: rl.bottom - 2 }));
-          const a = document.querySelector(`#agSemana .ag-wk[data-sddia="${dia}"]`);
+          const a = document.querySelector(`#agCalDias .ag-cal-d[data-sddia="${dia}"]`);
           const ov = new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }); a.dispatchEvent(ov);
           const d = new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }); a.dispatchEvent(d);
           s.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt }));
           return { marcados, aceita: ov.defaultPrevented, solta: d.defaultPrevented };
         }""", [GRUPO_CAB, '2026-12-24'])
-        ok(r.get('marcados') == ['2026-12-23', '2026-12-24', '2026-12-25'], f'4. quarta, quinta e sexta recebem o grupo ({r.get("marcados")})')
+        ok(r.get('marcados') == RECEBEM, f'4. os dias de quarta em diante recebem o grupo ({r.get("marcados")[:2]} a {r.get("marcados")[-1:]})')
         ok(r.get('aceita') and r.get('solta'), '4. a quinta aceita e recebe')
         p.wait_for_function("() => document.getElementById('lpOverlay').classList.contains('is-open') || getComputedStyle(document.getElementById('lpOverlay')).display !== 'none'", timeout=6000)
         ok(p.text_content('#lpTitulo') == 'Mudar o prazo de 3 tarefas' and p.input_value('#lpData') == '2026-12-24',
@@ -192,7 +193,7 @@ def main():
         p.wait_for_selector('#agAtras .ag-lote > .ag-lote-cab', timeout=6000)
         r = p.evaluate(ARRASTA, ['#agAtras .ag-lote > .ag-lote-cab', LINHA('m1'), 'cima', False])
         ok(r.get('aceita') is False, f'5. o resto do dia não aceita o grupo das atrasadas ({r})')
-        ok(r.get('marcados') == ['2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25'], f'5. ele só vai pra um dia, de hoje em diante ({r.get("marcados")})')
+        ok(r.get('marcados') == ['2026-12-22'] + RECEBEM, f'5. ele só vai pra um dia, de hoje em diante ({r.get("marcados")[:2]} a {r.get("marcados")[-1:]})')
         ok(campo('d1', 'posicao') is None and campo('d1', 'prazo') == '2026-12-18', '5. e nada mudou nelas')
 
         print('6. O "Comece por aqui" fica no primeiro lugar')

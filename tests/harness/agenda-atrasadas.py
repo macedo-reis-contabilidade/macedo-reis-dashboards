@@ -8,12 +8,12 @@ Confere:
   1. o dia de hoje tem a seção "Ficaram pra trás", recolhida, depois do resto do dia: quantas são (as da Thalia: a da
      Vitória e a concluída, não), quando venceram, o "Trazer pra hoje" e o "Mostrar";
   2. "Mostrar": a prioridade primeiro, depois a que venceu antes; as de mesmo título num grupo, com quando venceram
-     (sem o "0 de 3" do progresso), a data em cada linha quando elas variam; a escolha fica no navegador; o título com
+     (sem conta de feitas), a data em cada linha quando elas variam; a escolha fica no navegador; o título com
      HTML sai como texto;
   3. o círculo conclui na hora, com o "Desfazer" (que devolve);
-  4. "Passar pra amanhã" leva pro próximo dia útil (os dias lá em cima contam com ela), com o "Desfazer";
+  4. "Passar pra amanhã" leva pro próximo dia útil (e ela aparece nele em "Pela frente"), com o "Desfazer";
   5. o grupo pede a confirmação (a janela de concluir), sem concluir na hora;
-  6. arrastar: passando por cima de uma linha do dia, ela não troca de lugar; solta em hoje, lá em cima, vem pra hoje;
+  6. arrastar: passando por cima de uma linha do dia, ela não troca de lugar; solta em hoje, no calendário, vem pra hoje;
   7. "Trazer pra hoje": a janela de mudar o prazo já em hoje, com todas marcadas; desmarcada uma, as outras vêm pro dia
      e a seção fica só com ela; o "Desfazer" da janela devolve;
   8. o filtro de setor vale; noutro dia e na Semana, a seção não aparece;
@@ -92,7 +92,7 @@ SECAO = """() => {
   const l = document.getElementById('agAtrasLista'), b = document.getElementById('agAtrasBtn');
   const itens = [...l.children].map(x => x.classList.contains('ag-lote')
     ? { lote: x.querySelector('.ag-lote-cab .ag-card-titulo').textContent, tag: x.querySelector('.ag-lote-cab .ag-tag').textContent,
-        quando: (x.querySelector('.ag-lote-cab .st-atras') || {}).textContent || '', prog: !!x.querySelector('.ag-lote-prog'),
+        quando: (x.querySelector('.ag-lote-cab .st-atras') || {}).textContent || '', prog: /\\d+ de \\d+|feita/.test(x.querySelector('.ag-lote-cab').textContent),
         itens: [...x.querySelectorAll('.ag-item')].map(i => i.dataset.taskid), chips: [...x.querySelectorAll('.ag-item .st-atras')].map(c => c.textContent) }
     : { id: x.dataset.taskid, t: x.querySelector('.ag-card-titulo').firstChild.textContent, quando: (x.querySelector('.st-atras') || {}).textContent || '' });
   const secs = [...document.querySelectorAll('.ag-dia-col > section, .ag-dia-col > .vazio-caixa')].map(x => x.id || x.className.split(' ')[0]);
@@ -153,7 +153,7 @@ def main():
         ordem = [x.get('lote') or x.get('id') for x in it]
         ok(ordem == ['x4', 'ICMS ST (teste)', 'x7', 'PGDAS (teste)', 'xs'], f'2. depois, pela que venceu antes ({ordem})')
         pg = next(x for x in it if x.get('lote') == 'PGDAS (teste)')
-        ok(pg['tag'] == '3 empresas' and pg['quando'] == 'venceram 18/12' and not pg['prog'] and pg['chips'] == [], f'2. o grupo: "3 empresas", "venceram 18/12", sem o "0 de 3" e sem a data em cada uma ({pg})')
+        ok(pg['tag'] == '3 empresas' and pg['quando'] == 'venceram 18/12' and not pg['prog'] and pg['chips'] == [], f'2. o grupo: "3 empresas", "venceram 18/12", sem conta de feitas e sem a data em cada uma ({pg})')
         ic = next(x for x in it if x.get('lote') == 'ICMS ST (teste)')
         ok(ic['quando'] == 'venceram de 10/12 a 18/12' and ic['chips'] == ['venceu 10/12', 'venceu 18/12'], f'2. com as datas variando, a data em cada linha ({ic})')
         ok(p.evaluate("() => localStorage.getItem('mr_agenda_atras')") == '1', '2. a escolha fica no navegador')
@@ -173,14 +173,14 @@ def main():
 
         print('4. Passar pra amanhã')
         p.wait_for_function("() => !document.querySelector('#agToastDesf') || !document.querySelector('#agToast.on')", timeout=8000)
-        rot = lambda dia: p.get_attribute(f'#agSemana .ag-wk[data-sddia="{dia}"]', 'aria-label') or ''
-        antes = rot(QUARTA)
+        vem = lambda dia: p.evaluate("""d => { const c = [...document.querySelectorAll('#sdProximos .sd-prox > div')].find(x => x.querySelector('.sd-dia-t').dataset.sddia === d);
+          return c ? [...c.querySelectorAll('.sd-tf')].map(x => x.dataset.abrir || x.querySelector('.sd-tf-t').textContent) : []; }""", dia)
         p.click('#agAtras [data-adiar="x7"]')
         t = esperar_toast('Passou')
         ok(t == 'Passou pra amanhã.' and tarefa('x7')['prazo'] == QUARTA, f'4. foi pra quarta ("{t}")')
         ok(not p.query_selector('#agAtras [data-taskid="x7"]'), '4. saiu da seção')
-        p.wait_for_function("([d, a]) => (document.querySelector(`#agSemana .ag-wk[data-sddia=\"${d}\"]`) || {}).getAttribute?.('aria-label') !== a", arg=[QUARTA, antes], timeout=6000)
-        ok(rot(QUARTA) != antes, f'4. a quarta, lá em cima, conta com ela ({antes} → {rot(QUARTA)})')
+        p.wait_for_function("() => document.querySelector('#sdProximos [data-abrir=\"x7\"]')", timeout=6000)
+        ok('x7' in vem(QUARTA), f'4. e está na quarta, em "Pela frente" ({vem(QUARTA)})')
         p.click('#agToastDesf')
         p.wait_for_selector('#agAtras [data-taskid="x7"]', timeout=6000)
         ok(tarefa('x7')['prazo'] == '2026-12-15', '4. "Desfazer": voltou pro prazo de antes')
@@ -193,9 +193,9 @@ def main():
         p.click('#loCancelar'); p.wait_for_timeout(200)
 
         print('6. Arrastar')
-        r = p.evaluate(ARRASTA, ['#agAtras .ag-linha[data-taskid="x7"]', f'#agSemana .ag-wk[data-sddia="{HOJE}"]', '#agResto .ag-linha[data-taskid="h2"]'])
+        r = p.evaluate(ARRASTA, ['#agAtras .ag-linha[data-taskid="x7"]', f'#agCalDias .ag-cal-d[data-sddia="{HOJE}"]', '#agResto .ag-linha[data-taskid="h2"]'])
         ok(r.get('ficou') is True, f'6. passando por cima de uma linha do dia, ela não troca de lugar ({r})')
-        ok(r.get('aceita') and r.get('solta'), '6. hoje, lá em cima, recebe')
+        ok(r.get('aceita') and r.get('solta'), '6. hoje, no calendário, recebe')
         t = esperar_toast('Foi pra')
         ok(t == 'Foi pra hoje.' and tarefa('x7')['prazo'] == HOJE, f'6. veio pra hoje ("{t}")')
         p.wait_for_selector('#agResto [data-taskid="x7"]', timeout=6000)

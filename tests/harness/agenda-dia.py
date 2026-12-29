@@ -6,18 +6,18 @@ conferir.py; as tarefas inventadas entram por uma armadilha em window.__mockDb, 
 
 Confere:
   1. "Comece por aqui": a primeira pela prioridade (e pela ordem arrastada), com a etiqueta da prioridade, a lista da
-     descrição (☐/☑) com o progresso, e marcar um item grava na descrição;
-  2. "O resto do dia": os grupos Alta, Média e Baixa, nessa ordem, com quantas abertas cada um tem; as de mesmo título
-     num grupo que abre e fecha ("3 empresas", "1 de 3"; os "Faturar:" juntos, com o serviço no lugar do título); o grupo
-     grande abre recolhido e mostra 8, com o "Mostrar as outras";
+     descrição (☐/☑), e marcar um item grava na descrição;
+  2. "O resto do dia": os grupos Alta, Média e Baixa, nessa ordem, só com as abertas e sem contagem (29/12/2026); as de mesmo
+     título num grupo que abre e fecha, com quantas empresas faltam (os "Faturar:" juntos, com o serviço no lugar do título);
+     o grupo grande abre recolhido e mostra 8, com o "Mostrar as outras";
   3. concluir pelo círculo: na hora, com o aviso e o "Desfazer" (que devolve a tarefa); a de um grupo também;
   4. "Passar pra amanhã": o prazo vai pro próximo dia útil, com a linha no histórico e o "Desfazer";
   5. a 💰 faturável e o grupo pedem a confirmação (a janela de concluir), sem concluir na hora;
   6. arrastar pra outra prioridade muda a prioridade, com o "Desfazer";
   7. "Feito hoje" abre recolhido, e a escolha fica no navegador; "Sem prazo definido" também;
   8. clicar na linha abre a tarefa; o título com HTML sai como texto;
-  9. o dia zerado: a última do dia concluída aqui mostra o "Dia zerado", a carinha do assistente comemora uma vez só,
-     e os botões levam ao dia seguinte e ao que foi feito;
+  9. tudo o que era de hoje feito: o aviso sem festa (nem recado da carinha), com a primeira do próximo dia útil e o
+     caminho até ele, e o "Feito hoje" embaixo; só com as rotinas por fazer, o mesmo aviso diz das tarefas;
 e nenhum erro de JavaScript, nem o código dos títulos inventados rodando. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -58,7 +58,7 @@ SEMEAR = """
       ...EMP.map((e, i) => T('rc' + i, 'Recadastramento (teste)', 'fiscal', 'Samuel', d(0), 'media', { cli: e }))
     );
     if (ZERAR) {
-      // o dia quase zerado: tudo do Samuel feito, menos a t32, e as rotinas dele feitas hoje
+      // o dia quase todo feito: tudo do Samuel, menos a t32, e as rotinas dele feitas hoje
       v.tarefas.forEach(t => { if (t.prazo === d(0) && ['samuel', 'ambos'].includes(String(t.responsavel).toLowerCase()) && t.id !== 't32' && t.status !== 'concluida') {
         t.status = 'concluida'; t.concluida_em = new Date().toISOString(); t.concluida_por = 'financeiro@macedoereis.com.br'; } });
       v.rotinas.forEach(r => { if (r.responsavel === 'Samuel') r.ultima_execucao = d(0); });
@@ -103,7 +103,7 @@ def lote(p, titulo):
     return p.evaluate("""t => { const l = [...document.querySelectorAll('#agResto .ag-lote')].find(x => x.querySelector('.ag-lote-cab .ag-card-titulo').textContent === t);
       if (!l) return null; const itens = l.querySelector('.ag-lote-itens');
       return { id: l.dataset.lote, aberto: l.classList.contains('aberto'), tag: l.querySelector('.ag-lote-cab .ag-tag').textContent,
-               prog: (l.querySelector('.ag-lote-prog') || {}).textContent, expandido: l.querySelector('.ag-lote-t').getAttribute('aria-expanded'), escondidos: itens.hidden,
+               expandido: l.querySelector('.ag-lote-t').getAttribute('aria-expanded'), escondidos: itens.hidden,
                itens: [...itens.querySelectorAll(':scope > .ag-item')].map(x => ({ id: x.dataset.taskid, t: x.querySelector('.ag-card-titulo').textContent, s: (x.querySelector('.ag-emp') || {}).textContent || '' })),
                mais: (itens.querySelector('.ag-mais') || {}).textContent || '' }; }""", titulo)
 
@@ -122,23 +122,22 @@ def main():
         subs = p.eval_on_selector_all('.ag-sec-foco .ag-sub', 'xs => xs.map(x => ({ t: x.textContent, on: x.classList.contains("on"), p: x.getAttribute("aria-pressed") }))')
         ok([s['t'] for s in subs] == ['Cadastro', 'Confirmar o e-mail', 'Documentos da empresa', 'Conta bancária'] and [s['on'] for s in subs] == [True, True, False, False]
            and [s['p'] for s in subs] == ['true', 'true', 'false', 'false'], f'1. a lista da descrição, com o que está feito ({subs})')
-        ok(p.text_content('.ag-sec-foco .ag-ck-n') == '☑ 2/4', f'1. o progresso: "{p.text_content(".ag-sec-foco .ag-ck-n")}"')
         botoes = [' '.join(x.split()) for x in p.eval_on_selector_all('.ag-sec-foco .ag-foco-acoes .btn', 'xs => xs.map(x => x.textContent)')]
         ok(botoes[0] == 'Concluir' and botoes[1].startswith('Passar pra ') and botoes[2] == 'Abrir', f'1. os botões: {botoes}')
         p.click('.ag-sec-foco .ag-sub:has-text("Documentos da empresa")')
         p.wait_for_function("() => (window.__mockDb.tarefas.find(x => x.id === 'l1').descricao || '').includes('☑ Documentos da empresa')", timeout=5000)
-        p.wait_for_function("() => document.querySelector('.ag-sec-foco .ag-ck-n').textContent === '☑ 3/4'", timeout=5000)
-        ok('☐ Conta bancária' in tarefa(p, 'l1')['descricao'], '1. marcar um item grava na descrição (☑ Documentos da empresa, 3/4), e o resto fica')
+        p.wait_for_function("() => document.querySelectorAll('.ag-sec-foco .ag-sub.on').length === 3", timeout=5000)
+        ok('☐ Conta bancária' in tarefa(p, 'l1')['descricao'], '1. marcar um item grava na descrição (☑ Documentos da empresa), e o resto fica')
 
         print('2. O resto do dia')
-        grupos = p.eval_on_selector_all('#agResto .ag-grupo', 'xs => xs.map(x => [x.dataset.grupo, x.querySelector(".ag-grupo-n").textContent])')
+        grupos = p.eval_on_selector_all('#agResto .ag-grupo', "xs => xs.map(x => [x.dataset.grupo, x.textContent.trim()])")
         esperado = p.evaluate("""() => { const h = new Date(), hs = h.getFullYear() + '-' + String(h.getMonth() + 1).padStart(2, '0') + '-' + String(h.getDate()).padStart(2, '0');
           const ab = window.__mockDb.tarefas.filter(t => t.prazo === hs && t.status !== 'concluida' && ['samuel', 'ambos'].includes(String(t.responsavel).toLowerCase()) && t.id !== 'l1');
-          return ['alta', 'media', 'baixa'].map(pr => [pr, String(ab.filter(t => t.prioridade === pr).length)]).filter(x => x[1] !== '0'); }""")
-        ok(grupos == esperado, f'2. os grupos por prioridade, nessa ordem, com quantas abertas ({grupos}; esperado {esperado})')
-        ok(p.text_content('#agResto .ag-cont') == str(sum(int(n) for _, n in esperado)), f'2. e o total do resto do dia ({p.text_content("#agResto .ag-cont")})')
+          return ['alta', 'media', 'baixa'].filter(pr => ab.some(t => t.prioridade === pr)); }""")
+        ok([g for g, _ in grupos] == esperado and [n for _, n in grupos] == [{'alta': 'Alta', 'media': 'Média', 'baixa': 'Baixa'}[g] for g in esperado], f'2. os grupos por prioridade, nessa ordem, sem número ({grupos}; esperado {esperado})')
+        ok(' '.join(p.text_content('#agResto .ag-sec-cab').split()) == 'O resto do dia', f'2. e o título da seção também ("{" ".join(p.text_content("#agResto .ag-sec-cab").split())}")')
         s = lote(p, 'SEDIF/DESTDA (teste)')
-        ok(s and s['tag'] == '3 empresas' and s['prog'] == '1 de 3' and s['aberto'] and s['expandido'] == 'true' and not s['escondidos']
+        ok(s and s['tag'] == '2 empresas' and s['aberto'] and s['expandido'] == 'true' and not s['escondidos']
            and [i['t'] for i in s['itens']] == ['COMÉRCIO MODELO ME', 'EMPRESA EXEMPLO LTDA'], f'2. as de mesmo título num grupo, aberto, só as que faltam, pela empresa ({s})')
         f = lote(p, 'Faturar')
         ok(f and f['tag'] == '2 empresas' and [(i['t'], i['s']) for i in f['itens']] == [('1 emissão de nota fiscal', 'AGRO FICTÍCIA LTDA'), ('1 recálculo de INSS', 'COMÉRCIO MODELO ME')],
@@ -157,14 +156,11 @@ def main():
         p.click(f'[data-lote-alternar="{s["id"]}"]')
 
         print('3. Concluir, com o "Desfazer"')
-        antes = ' '.join(p.text_content('#agFrase').split())
         p.click('[data-concluir="t32"]')
         t = toast(p)
         ok(t == 'Concluída: Conferir boletos do dia' and p.is_visible('#agToastDesf'), f'3. o aviso: "{t}", com o "Desfazer"')
         ok(tarefa(p, 't32')['status'] == 'concluida' and tarefa(p, 't32')['concluida_por'] == 'financeiro@macedoereis.com.br', '3. concluída no banco, por quem entrou')
         ok(not p.query_selector('#agResto [data-taskid="t32"]') and p.query_selector('#agFeitoLista [data-taskid="t32"]'), '3. saiu do resto do dia e foi pro "Feito hoje"')
-        depois = ' '.join(p.text_content('#agFrase').split())
-        ok(depois != antes, f'3. a frase do alto acompanha ("{antes}" → "{depois}")')
         ok(any(e['n'] == 'mr:feito' and e['detail'] == {'n': 1} for e in p.evaluate('() => window.__eventos')), '3. o assistente fica sabendo (mr:feito)')
         desfazer(p)
         p.wait_for_function("() => document.querySelector('#agToast span') && document.querySelector('#agToast span').textContent === 'Voltou pra lista.'", timeout=5000)
@@ -239,30 +235,30 @@ def main():
         ok(XSS_T in p.inner_text('#agResto') and not p.query_selector('#agConteudo img') and p.evaluate('() => window.__xss') is None, '8. o título com HTML como texto, sem rodar nada')
         p.close()
 
-        print('9. O dia zerado')
+        print('9. Tudo feito')
         p = nova_pagina(b, zerar=True)
         abrir_agenda(p, base)
         p.wait_for_selector('.ag-sec-foco [data-concluir="t32"]', timeout=6000)
         p.click('.ag-sec-foco .ag-foco-acoes [data-concluir="t32"]')
-        p.wait_for_selector('#agConteudo .ag-zerado', timeout=6000)
-        ok(p.text_content('.ag-zerado h2') == 'Dia zerado.' and p.text_content('.ag-zerado p').startswith('Tudo o que era de hoje está feito.'), f'9. "Dia zerado." ("{p.text_content(".ag-zerado p")}")')
-        com = [e for e in p.evaluate('() => window.__eventos') if e['n'] == 'mr:comemorar']
-        ok(len(com) == 1 and com[0]['detail'].get('recado') is True, f'9. a carinha do assistente comemora ({com})')
-        ok(' '.join(p.text_content('#agFrase').split()).split('. ', 1)[1].startswith('Dia zerado.'), f'9. e a frase do alto ("{" ".join(p.text_content("#agFrase").split())}")')
-        ok('zerado' in (p.get_attribute(f'#agSemana .ag-wk[data-sddia="{HOJE.isoformat()}"]', 'class') or ''), '9. e o dia de hoje "zerado" na tira')
+        p.wait_for_selector('#agConteudo .ag-aviso-dia', timeout=6000)
+        px = p.evaluate("""async () => { const { feriado } = await import(new URL('assets/js/rescisao-datas.js', location.href).href);
+          const d = new Date(), iso = x => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+          do d.setDate(d.getDate() + 1); while ([0, 6].includes(d.getDay()) || feriado(iso(d)));
+          const t = window.__mockDb.tarefas.filter(t => t.prazo === iso(d) && t.status !== 'concluida' && ['samuel', 'ambos'].includes(String(t.responsavel).toLowerCase()));
+          return { dia: iso(d), tem: t.length > 0 }; }""")
+        frase = p.text_content('.ag-aviso-dia p')
+        ok(p.text_content('.ag-aviso-dia h2') == 'O que era de hoje está feito.' and (', a primeira é: ' in frase if px['tem'] else frase.endswith(' não tem nada marcado.')), f'9. o aviso, com a primeira do próximo dia útil ("{frase}")')
+        ok(not [e for e in p.evaluate('() => window.__eventos') if e['n'] == 'mr:comemorar'], '9. sem festa da carinha')
+        ok(p.query_selector('#agFeito [data-taskid="t32"]') is not None, '9. e a que foi feita fica no "Feito hoje", embaixo')
         desfazer(p)
         p.wait_for_selector('.ag-sec-foco [data-concluir="t32"]', timeout=6000)
+        ok(not p.query_selector('.ag-aviso-dia'), '9. desfeito, a tarefa volta e o aviso sai')
         p.click('.ag-sec-foco .ag-foco-acoes [data-concluir="t32"]')
-        p.wait_for_selector('#agConteudo .ag-zerado', timeout=6000)
-        ok(len([e for e in p.evaluate('() => window.__eventos') if e['n'] == 'mr:comemorar']) == 1, '9. desfeito e zerado de novo: a comemoração é uma vez só por tela')
-        p.wait_for_selector('.ag-zerado [data-sddia]', timeout=6000)
-        p.click('#agVerFeito')
-        ok(p.is_visible('#agFeitoLista [data-taskid="t32"]'), '9. "Ver o que foi feito" abre o "Feito hoje"')
-        dia = p.get_attribute('.ag-zerado [data-sddia]', 'data-sddia')
-        rot = ' '.join(p.text_content('.ag-zerado [data-sddia]').split())
-        p.click('.ag-zerado [data-sddia]')
-        p.wait_for_function('d => document.querySelector(`#agSemana .ag-wk[data-sddia="${d}"]`) && document.querySelector(`#agSemana .ag-wk[data-sddia="${d}"]`).getAttribute("aria-pressed") === "true"', arg=dia, timeout=6000)
-        ok(dia > HOJE.isoformat() and datetime.date.fromisoformat(dia).weekday() < 5, f'9. "{rot}" abre o próximo dia útil ({dia})')
+        p.wait_for_selector('.ag-aviso-dia [data-sddia]', timeout=6000)
+        rot = ' '.join(p.text_content('.ag-aviso-dia [data-sddia]').split())
+        p.click('.ag-aviso-dia [data-sddia]')
+        p.wait_for_selector(f'#agCalDias .ag-cal-d.sel[data-sddia="{px["dia"]}"]', timeout=6000)
+        ok(True, f'9. "{rot}" abre o próximo dia útil ({px["dia"]})')
         p.close()
 
         b.close()

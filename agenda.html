@@ -2220,11 +2220,10 @@
     }
     function painelDoDia(e, tarefas, rotinas){
       const aviso = (titulo, texto, botoes = '') => `<section class="ag-aviso-dia"><span class="ag-ck ag-ck-g on" aria-hidden="true">${IC.check}</span><div><h2>${esc(titulo)}</h2>${texto ? `<p>${esc(texto)}</p>` : ''}</div>${botoes}</section>`;
-      const faltam = e.rotinas.map(rotuloRotina);
-      if (e.ehHoje && faltam.length) return aviso(tarefas.length ? 'As tarefas de hoje estão feitas.' : 'Nenhuma tarefa pra hoje.', (faltam.length === 1 ? 'Falta a rotina: ' : 'Faltam as rotinas: ') + emLista(faltam) + '.');
       if (e.ehHoje && (tarefas.length || rotinas.length)) {
+        // a rotina que falta está à vista, ao lado (no celular, logo abaixo)
         const px = proximoDiaUtil(estado.cursor);
-        return aviso('O que era de hoje está feito.', textoDoProximo(px), `<button type="button" class="btn btn-ghost" data-sddia="${ymd(px)}">Ver ${esc(nomeDoDia(px))}</button>`);
+        return aviso(!e.rotinas.length ? 'O que era de hoje está feito.' : tarefas.length ? 'As tarefas de hoje estão feitas.' : 'Nenhuma tarefa pra hoje.', textoDoProximo(px), `<button type="button" class="btn btn-ghost" data-sddia="${ymd(px)}">Ver ${esc(nomeDoDia(px))}</button>`);
       }
       if (tarefas.length) return aviso('Tudo feito neste dia.', e.passado ? 'Nenhuma tarefa ficou aberta.' : 'As tarefas deste dia já estão concluídas.');
       return htmlDoVazio(vazioDoDia({ ehHoje: e.ehHoje, rotinas: rotinas.length, setor: estado.setor ? nomeDoSetor(estado.setor) : '',
