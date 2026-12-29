@@ -229,8 +229,9 @@ def main():
         print('7. O Painel central e a tela Setores')
         p = nova_pagina(b, erro="{ tarefas: 'sem rede (teste)' }")
         p.goto(base + 'index.html')
-        p.wait_for_function("() => { const s = document.querySelector('a.dashboard-card[href=\"setores.html\"] .card-status'); return s && s.textContent.trim() === '—'; }", timeout=8000)
-        # os cards que contam tarefas (a Agenda, o Cadastro de clientes e Setores); os outros leem outras tabelas
+        # os cards que contam tarefas (a Agenda, o Cadastro de clientes e Setores); os outros leem outras tabelas. Cada um pinta no
+        # seu tempo: espera os três saírem do ponto de "carregando"
+        p.wait_for_function('''() => ['agenda.html', 'clientes/index.html', 'setores.html'].every(h => { const s = document.querySelector('a.dashboard-card[href="' + h + '"] .card-status'); return s && s.textContent.trim() !== '·'; })''', timeout=8000)
         cards = p.evaluate('''() => ['agenda.html', 'clientes/index.html', 'setores.html'].map(h => (document.querySelector('a.dashboard-card[href="' + h + '"] .card-status') || {}).textContent)''')
         ok(cards == ['—', '—', '—'], f'7. os cards do Painel que contam tarefas ficam com o traço, nunca com o "Em dia" ({cards})')
         ok(p.get_attribute('a.dashboard-card[href="setores.html"] .card-status', 'title') == 'Não consegui ler as tarefas agora.', '7. o card de Setores diz por quê, no título')

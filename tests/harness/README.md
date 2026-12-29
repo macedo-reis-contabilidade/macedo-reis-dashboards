@@ -34,6 +34,15 @@ depois de abrir (o `setTimeout` do foco): espere o foco chegar antes de preenche
 máquina carregada, o foco chega no meio do `fill` e o texto cai no campo errado (o `janela()` do
 `servicos-digitais.py`, 10/12/2026: o "Como foi entregue" saía vazio uma vez ou outra no `rodar-tudo.py`).
 
+**Como se hoje fosse outro dia** (29/12/2026): a virada do ano, o começo de uma regra nova, um feriado. O dia muda dentro do
+teste e da página que ele abre; o navegador e os arquivos seguem no relógio de verdade (mexer no relógio do navegador inteiro
+deixava cada teste dez vezes mais lento). Os que param o próprio relógio ficam de fora: dão o mesmo em qualquer dia.
+
+```
+python tests/na-data.py 2027-01-04                    # todos os que dependem da data de hoje (~10 minutos)
+python tests/na-data.py 2027-01-04 vazio.py plural    # só esses (o nome, ou o começo dele)
+```
+
 **Antes do push, os nomes** (22/12/2026): o repositório e o site são públicos, e nome, CNPJ ou caso de cliente não entram
 em arquivo nenhum, nem no texto dos commits. `tests/nomes-de-cliente.py` confere (não entra no `rodar-tudo.py`: precisa da
 lista do cadastro, tirada do banco na hora, num arquivo fora do repositório — a consulta está no alto dele):

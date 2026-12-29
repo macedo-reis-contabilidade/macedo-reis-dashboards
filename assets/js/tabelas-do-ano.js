@@ -24,8 +24,9 @@ export const INSS_EMPREGADO = {
 // o teto do RGPS: a última faixa da tabela do ano
 export const TETO_RGPS = Object.fromEntries(Object.entries(INSS_EMPREGADO).map(([ano, faixas]) => [ano, faixas[faixas.length - 1][0]]));
 
-// a UPF-RS (2026: IN RE 111/2025)
-export const UPF_RS = { 2025: 27.13, 2026: 28.3264 };
+// a UPF-RS (2026: IN RE 111/2025 · 2027: a tabela da Receita Estadual, atendimento.receita.rs.gov.br/upf-rs, lida em 29/12/2026; o ato,
+// a IN RE 106/2026, por fonte secundária: a tabela ainda não o trazia)
+export const UPF_RS = { 2025: 27.13, 2026: 28.3264, 2027: 29.7654 };
 
 // o número daquele ano: { valor, ano, pedido, certo }. `ano` pode vir como 2027, '2027' ou '2027-01'. O ano que não está na tabela
 // usa o último antes dele (antes do primeiro, o primeiro), com `certo` false; sem um ano que se leia, o mais recente
