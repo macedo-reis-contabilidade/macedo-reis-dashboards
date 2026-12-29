@@ -171,31 +171,6 @@ export function leituraCobre(cob, comp = null) {
   return !nl || (!!nl.ate && mesValido(comp) && nl.ate < comp + '-01');
 }
 
-/** O portal nacional mudou a chave das notas na noite de 08/12/2026, e a ponte de antes não trazia as emitidas no site dele. Nas
- *  competências de dezembro e de janeiro, a leitura de uma empresa só diz tudo se foi feita depois que a primeira nota dessas chegou
- *  (`chegou`, o instante, de chegadaDoPortal; null = nenhuma ainda). Nos outros meses, a regra não existe. */
-const CHAVE_NOVA = { desde: '2026-12-09', meses: ['2026-12', '2027-01'] };
-const MESMO_ENVIO = 2 * 60 * 1000;   // num envio da ponte, a leitura é gravada um instante antes das notas
-export const mesDaChaveNova = comp => CHAVE_NOVA.meses.includes(comp);
-export function semOPortal(cob, comp, chegou) {
-  if (!mesDaChaveNova(comp) || !cob || cob.situacao !== 'ok') return false;
-  return !(Date.parse(cob.lido_em || cob.consultado_em || '') >= Date.parse(chegou || '') - MESMO_ENVIO);
-}
-/** Quando chegou a primeira nota do site do portal (a série de 70000 a 79999) emitida desde 09/12/2026; null = nenhuma ainda. */
-export async function chegadaDoPortal(supabase) {
-  const { data, error } = await supabase.from('nf_documentos').select('serie, criado_em').eq('modelo', 'nfse').gte('data_emissao', CHAVE_NOVA.desde)
-    .like('serie', '7____').order('criado_em').limit(1);
-  if (error) throw error;
-  return (data || []).filter(d => /^7\d{4}$/.test(String(d.serie || '')) && d.criado_em).map(d => d.criado_em).sort()[0] || null;
-}
-/** O aviso no alto da tela enquanto faltam essas notas: nenhuma chegou ainda, ou a leitura nova não passou por todas as empresas. */
-export function avisoDoPortal(leituras, comp, chegou) {
-  const n = (leituras || []).filter(l => semOPortal(l, comp, chegou)).length;
-  if (!n) return '';
-  return chegou ? `De ${n === 1 ? '1 empresa' : n + ' empresas'}, ainda faltam as notas emitidas no site do portal desde 08/12: elas entram na próxima leitura.`
-    : 'Faltam as notas emitidas no site do portal desde 08/12: elas entram na leitura de 04/01. Até lá, confira as de dezembro no Emissor Nacional.';
-}
-
 /** A leitura da empresa no Ambiente Nacional (a linha de nfse_empresas), em palavras; com o mês da tela, o documento sem leitura
  *  que não pode ser dele não conta.
  *  → { chave: 'ok' | 'sem_procuracao' | 'erro' | 'nunca', texto } */

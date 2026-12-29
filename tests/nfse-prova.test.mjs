@@ -58,10 +58,6 @@ igual('sem a linha, sem a procuração, com erro ou nunca lida', [null, { situac
   .map(l => provaDaTarefa(deiss, notas, l)), [null, null, null, null]);
 igual('com um documento que o sistema não soube ler: nada no mês que ele pode ser, e a etiqueta de sempre no seguinte', ['não lidos: 1 até 2026-11-30 (chave da NFS-e inválida)', 'não lidos: 1', 'não lidos: 1 até 2026-10-31 (x)']
   .map(erro => !!provaDaTarefa(deiss, notas, { ...LIDA, erro })), [false, false, true]);
-// em dezembro de 2026, a leitura só diz tudo se foi feita depois que as notas do site do portal com a chave nova começaram a chegar
-const dez = ['DEISS - TRES COROAS', 'NFS-E FULANO', 'EFD REINF - MENSAL'].map((n, i) => T('dz' + i, n, { competencia_fiscal: '12/2026' }));
-igual('a de dezembro, só depois da primeira nota com a chave nova (a de emitir a nota também); a de novembro, como sempre', [null, '2026-12-23T10:00:00Z', LIDA.lido_em].map(chegou => [...dez, deiss]
-  .map(t => !!provaDaTarefa(t, [N('saida', '2026-12-02', '2026-12-02')], LIDA, { chegou }))), [[false, false, false, true], [false, false, false, true], [true, true, true, true]]);
 
 console.log('A EFD-Reinf e as retenções:');
 const reinf = T('r1', 'EFD REINF - MENSAL');
@@ -83,16 +79,15 @@ igual('o caminho das tomadas', linksDaProva(pg, 'c1').map(l => l.href), ['fiscal
 igual('só a do cliente que reteve dela', textoDoChip(provaDaTarefa(reinf, [N('saida', '2026-11-30', '2026-11-30', { ret_inss: 220 })], LIDA)), 'INSS retido dela: R$ 220,00');
 
 console.log('A NFS-e que o escritório emite:');
-const CHEGOU = { chegou: '2026-12-22T10:20:00Z' };   // as notas do site do portal com a chave nova chegaram na mesma leitura
 const emissao = T('e1', 'NFS-E FULANO (TESTE)', { competencia_fiscal: '12/2026' });
-const pe = provaDaTarefa(emissao, [N('saida', '2026-10-16', '2026-09-30'), N('saida', '2026-11-16', '2026-10-30', { valor_total: 1234.5 }), N('entrada', '2026-12-10', '2026-12-10'), N('saida', '2026-12-15', '2026-12-15', { status: 'cancelada' })], LIDA, CHEGOU);
+const pe = provaDaTarefa(emissao, [N('saida', '2026-10-16', '2026-09-30'), N('saida', '2026-11-16', '2026-10-30', { valor_total: 1234.5 }), N('entrada', '2026-12-10', '2026-12-10'), N('saida', '2026-12-15', '2026-12-15', { status: 'cancelada' })], LIDA);
 igual('a última emitida, com a competência dela, sem a cancelada e sem a tomada', [textoDoChip(pe), pe.ultima], ['Última nota: 16/11 (comp. 10/2026)', '2026-11-16']);
 igual('a linha', textoDaProva(pe), 'A última NFS-e que a empresa emitiu saiu em 16/11/2026, com a competência de outubro de 2026 (R$ 1.234,50), pela leitura do Ambiente Nacional de 22/12/2026.');
 igual('o caminho é o do mês da nota', linksDaProva(pe, 'c1').map(l => l.href), ['fiscal-nfse-prestadas.html?competencia=2026-10&empresa=c1']);
-const varias = provaDaTarefa(emissao, [N('saida', '2026-12-02', '2026-11-30'), N('saida', '2026-12-02', '2026-12-02'), N('saida', '2026-11-03', '2026-10-30')], LIDA, CHEGOU);
+const varias = provaDaTarefa(emissao, [N('saida', '2026-12-02', '2026-11-30'), N('saida', '2026-12-02', '2026-12-02'), N('saida', '2026-11-03', '2026-10-30')], LIDA);
 igual('as várias do mesmo dia', [textoDoChip(varias), textoDaProva(varias)], ['Última nota: 02/12 (comp. 11/2026 e 12/2026)',
   'As últimas 2 NFS-e que a empresa emitiu saíram em 02/12/2026, com a competência de novembro de 2026 e dezembro de 2026 (R$ 200,00), pela leitura do Ambiente Nacional de 22/12/2026.']);
-const semNota = provaDaTarefa(emissao, [], LIDA, CHEGOU);
+const semNota = provaDaTarefa(emissao, [], LIDA);
 igual('sem nenhuma nos meses lidos', [textoDoChip(semNota), textoDaProva(semNota), linksDaProva(semNota, 'c1')], ['Nenhuma nota desde 09/2026', 'Nenhuma NFS-e emitida pela empresa desde setembro de 2026, pela leitura do Ambiente Nacional de 22/12/2026.', []]);
 chk('nunca diz que a do mês já saiu (o mês da tarefa e o da nota não andam iguais em todo cliente)', [pe, varias, semNota].every(p => !/já|✓|emitida em/i.test(textoDoChip(p))));
 
@@ -110,7 +105,7 @@ function banco(tabelas, { erro = null } = {}) {
     pedidos.push(p);
     const r = () => (erro === tabela ? { data: null, error: { message: 'permission denied' } } : { data: (tabelas[tabela] || []).filter(l => !p.in || p.in[1].includes(l[p.in[0]])), error: null });
     const x = { select: c => { p.cols = c; return x; }, eq: (c, v) => { p.eq[c] = v; return x; }, in: (c, v) => { p.in = [c, v]; return x; }, or: s => { p.or = s; return x; }, gte: (c, v) => { p.gte = [c, v]; return x; },
-      like: (c, v) => { p.like = [c, v]; return x; }, limit: () => x, order: () => x, then: (ok, ko) => Promise.resolve(r()).then(ok, ko) };
+      order: () => x, then: (ok, ko) => Promise.resolve(r()).then(ok, ko) };
     return x;
   };
   return { pedidos, from: q, todasLinhas: async f => await f() };
@@ -125,22 +120,11 @@ console.log('A leitura:');
   igual('as da competência e as emitidas no período', b.pedidos[0].or, 'and(data_competencia.gte.2026-11-01,data_competencia.lte.2026-11-30),and(data_emissao.gte.2026-11-01,data_emissao.lte.2026-11-30)');
 }
 {
-  const b = banco({ nf_documentos: [N('saida', '2026-10-30', '2026-10-30'), N('entrada', '2026-11-30', '2026-11-30', { ret_pcc: 48.05 }),
-    N('entrada', '2026-12-10', '2026-12-10', { cliente_id: 'outra', serie: '70000', criado_em: '2026-12-22T10:20:00Z' })], nfse_empresas: [LIDA], clientes: [{ id: 'c1', regime_tributario: 'Simples Nacional' }] });
+  const b = banco({ nf_documentos: [N('saida', '2026-10-30', '2026-10-30'), N('entrada', '2026-11-30', '2026-11-30', { ret_pcc: 48.05 })], nfse_empresas: [LIDA], clientes: [{ id: 'c1', regime_tributario: 'Simples Nacional' }] });
   const m = await carregarProvasNfse(b, [T('r', 'EFD REINF - MENSAL'), T('e', 'NFS-E FULANO', { competencia_fiscal: '12/2026' }), T('x', 'PGDAS')]);
   igual('o regime lido vale na conta', textoDoChip(m.get('r')), 'Sem retenção nas notas');
   igual('a última emitida, dos meses de antes', [textoDoChip(m.get('e')), b.pedidos.find(p => p.gte).gte, MESES_DA_ULTIMA], ['Última nota: 30/10 (comp. 10/2026)', ['data_emissao', '2026-09-01'], 3]);
   igual('a que não pede as notas fica de fora', m.has('x'), false);
-  igual('em dezembro, pergunta uma vez se as do site do portal já chegaram', b.pedidos.filter(p => p.like).length, 1);
-}
-{
-  // nenhuma chegou ainda: a de dezembro fica sem a etiqueta, e a de novembro, com a dela
-  const b = banco({ nf_documentos: [N('saida', '2026-11-16', '2026-11-16')], nfse_empresas: [LIDA], clientes: [] });
-  const m = await carregarProvasNfse(b, [T('n', 'DEISS - TRES COROAS'), T('e', 'NFS-E FULANO', { competencia_fiscal: '12/2026' })]);
-  igual('sem nenhuma do site do portal, a de emitir a nota de dezembro não diz qual foi a última', [m.has('e'), textoDoChip(m.get('n'))], [false, 'NFS-e: 1 emitida']);
-  const so = banco({ nf_documentos: [N('saida', '2026-11-16', '2026-11-16')], nfse_empresas: [LIDA] });
-  await carregarProvasNfse(so, [T('n', 'DEISS - TRES COROAS')]);
-  igual('só com novembro, a pergunta nem é feita', so.pedidos.filter(p => p.like).length, 0);
 }
 {
   const b = banco({});

@@ -14,7 +14,7 @@ import { hojeLocal, formatDocumento } from './utils.js';
 import { avisoDaLeitura, ouvirTentar, semRejeitar } from './leitura-falha.js';
 import { focosDe, mesValido, competenciaPadrao, limitesDoMes, mesVizinho, mesPorExtenso, porEmpresa, contarFocos, filtrar,
   retencoes, textoDoIss, textoDoPcc, emitidaDepois, competenciaDa, conta, temRetencao, nomeDaEmpresa, contraparte,
-  dataHora, dia, brl, xmlDaNota, textoDoDrive, caminhoDoXml, telaDe, leituraCobre, mesDaChaveNova, chegadaDoPortal, avisoDoPortal } from './nfse-tomadas.js';
+  dataHora, dia, brl, xmlDaNota, textoDoDrive, caminhoDoXml, telaDe, leituraCobre } from './nfse-tomadas.js';
 import { servicosNoDominio, contraODominio, difereDoDominio, prazoDoPgdas, conferirRetencoes, inicioDasRetencoes, TRIBUTOS, DESDE } from './nfse-conferencia.js';
 import { plural } from './plural.js';
 
@@ -181,15 +181,13 @@ export async function initNfse({ tipo = 'tomadas' } = {}) {
     const alvo = comp, lim = limitesDoMes(alvo);
     $('lista').innerHTML = '<div class="nt-vazio"><span class="spinner spinner-sm"></span> Carregando as notas de ' + esc(mesPorExtenso(alvo)) + '…</div>';
     const notasDoTipo = cols => supabase.from('nf_documentos').select(cols).eq('modelo', 'nfse').eq('tipo', tela.tipo);
-    const [comC, semC, lei, emi, portal] = await Promise.all([
+    const [comC, semC, lei, emi] = await Promise.all([
       // as do mês pela competência; e a nota importada antes, sem ela, pela emissão
       semRejeitar(supabase.todasLinhas(() => notasDoTipo(COLS_NOTA).gte('data_competencia', lim.de).lte('data_competencia', lim.ate).order('id'))),
       semRejeitar(supabase.todasLinhas(() => notasDoTipo(COLS_NOTA).is('data_competencia', null).gte('data_emissao', lim.de).lte('data_emissao', lim.ate).order('id'))),
       semRejeitar(supabase.todasLinhas(() => supabase.from('nfse_empresas').select('cliente_id, situacao, via, erro, consultado_em, lido_em').order('cliente_id'))),
       // as emitidas no mês, de qualquer competência: o XML no Drive fica na pasta do mês da emissão
-      semRejeitar(supabase.todasLinhas(() => notasDoTipo('id, cliente_id, status, xml_drive').gte('data_emissao', lim.de).lte('data_emissao', lim.ate).order('id'))),
-      // em dezembro de 2026 e janeiro de 2027: as notas do site do portal com a chave nova já chegaram? (a que falha não avisa nada)
-      mesDaChaveNova(alvo) ? chegadaDoPortal(supabase).then(chegou => ({ chegou }), () => null) : null
+      semRejeitar(supabase.todasLinhas(() => notasDoTipo('id, cliente_id, status, xml_drive').gte('data_emissao', lim.de).lte('data_emissao', lim.ate).order('id')))
     ]);
     if (alvo !== comp) return;
     if (comC.error || semC.error) return falha(alvo);
@@ -219,7 +217,7 @@ export async function initNfse({ tipo = 'tomadas' } = {}) {
     grupos = novos;
     falhou = false;
     semConferencia = !conferiu;
-    mostrarLeitura(leituras, lei.error, emi.error, alvo, portal ? avisoDoPortal(leituras, alvo, portal.chegou) : '');
+    mostrarLeitura(leituras, lei.error, emi.error, alvo);
     desenhar();
   }
 
@@ -284,7 +282,7 @@ export async function initNfse({ tipo = 'tomadas' } = {}) {
     $('lista').innerHTML = avisoDaLeitura('as notas de ' + mesPorExtenso(alvo), true);
   }
 
-  function mostrarLeitura(leituras, erro, erroXml, mes, doPortal){
+  function mostrarLeitura(leituras, erro, erroXml, mes){
     const el = $('leitura');
     el.classList.remove('nt-warn');
     const xml = (erroXml ? ' Não consegui ler onde estão os XML no Drive: as notas aparecem sem o caminho.' : '')
@@ -297,8 +295,7 @@ export async function initNfse({ tipo = 'tomadas' } = {}) {
     }
     const ultima = leituras.map(l => l.consultado_em).filter(Boolean).sort().pop();
     const ok = leituras.filter(l => leituraCobre(l, mes)).length;
-    if (doPortal) el.classList.add('nt-warn');
-    el.textContent = `Última leitura do Ambiente Nacional: ${dataHora(ultima)}. ${ok} de ${leituras.length} empresas lidas; as outras estão em "Sem a leitura".` + (doPortal ? ' ' + doPortal : '') + xml;
+    el.textContent = `Última leitura do Ambiente Nacional: ${dataHora(ultima)}. ${ok} de ${leituras.length} empresas lidas; as outras estão em "Sem a leitura".` + xml;
   }
 
   // ---------- o desenho ----------

@@ -18,7 +18,7 @@
 // Testes: tests/nfse-prova.test.mjs e tests/harness/agenda-prova-nfse.py.
 // ============================================================
 import { competenciaDaReceita, diaBr } from './receita-prova.js';
-import { brl, chegadaDoPortal, competenciaDa, conta, leituraCobre, limitesDoMes, mesDaChaveNova, mesPorExtenso, mesVizinho, semOPortal } from './nfse-tomadas.js';
+import { brl, competenciaDa, conta, leituraCobre, limitesDoMes, mesPorExtenso, mesVizinho } from './nfse-tomadas.js';
 import { doSimples } from './nfse-conferencia.js';
 
 const semAcento = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
@@ -57,12 +57,11 @@ export function tarefasDaNfse(tarefas) {
 
 /**
  * O que a tarefa mostra, pelas notas da empresa (de qualquer mês: a conta escolhe) e a leitura dela. null = nada a mostrar.
- * A DEISS conta pela competência da nota; a retenção, pelo mês da emissão (o vencimento e a Reinf são dele). Em dezembro de 2026 e
- * janeiro de 2027, só com a leitura feita depois que as notas do site do portal com a chave nova começaram a chegar (`chegou`).
+ * A DEISS conta pela competência da nota; a retenção, pelo mês da emissão (o vencimento e a Reinf são dele).
  */
-export function provaDaTarefa(t, notas, leitura, { regime = '', chegou = null } = {}) {
+export function provaDaTarefa(t, notas, leitura, { regime = '' } = {}) {
   const tipo = tipoDaTarefa(t), mes = competenciaDaReceita(t && t.competencia_fiscal);
-  if (!tipo || !mes || !leituraCobre(leitura, mes) || semOPortal(leitura, mes, chegou) || !leitura.lido_em) return null;
+  if (!tipo || !mes || !leituraCobre(leitura, mes) || !leitura.lido_em) return null;
   const validas = (notas || []).filter(conta), base = { tipo, mes, lidoEm: leitura.lido_em };
   if (tipo === 'emissao') {
     const emitidas = validas.filter(n => n.tipo === 'saida' && mesDe(n.data_emissao)).sort((a, b) => String(b.data_emissao).localeCompare(String(a.data_emissao)));
@@ -169,11 +168,9 @@ export async function carregarProvasNfse(supabase, tarefas) {
     const daRetencao = clientesDe(doTipo(['retencao']));
     if (daRetencao.length) pedidos.push(Promise.resolve(supabase.from('clientes').select('id, regime_tributario').in('id', daRetencao))
       .then(r => { if (r.error) throw r.error; (r.data || []).forEach(c => regimes.set(c.id, c.regime_tributario)); }));
-    let chegou = null;   // sem essa resposta, as de dezembro e de janeiro ficam sem a etiqueta, e as outras seguem
-    if (mesesDe(alvo).some(mesDaChaveNova)) pedidos.push(chegadaDoPortal(supabase).then(c => { chegou = c; }, () => {}));
     await Promise.all(pedidos);
     alvo.forEach(t => {
-      const p = provaDaTarefa(t, [...(notas.get(t.cliente_id) || new Map()).values()], leituras.get(t.cliente_id), { regime: regimes.get(t.cliente_id) || '', chegou });
+      const p = provaDaTarefa(t, [...(notas.get(t.cliente_id) || new Map()).values()], leituras.get(t.cliente_id), { regime: regimes.get(t.cliente_id) || '' });
       if (p) mapa.set(String(t.id), p);
     });
     return mapa;

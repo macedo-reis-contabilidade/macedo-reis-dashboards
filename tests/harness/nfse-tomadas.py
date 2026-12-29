@@ -20,8 +20,7 @@ Confere:
   7. no celular (390 px), a página não rola de lado: a tabela das notas rola dentro dela;
   8. sem nenhuma leitura do Ambiente Nacional, o aviso de que a ponte ainda não leu; e o documento que o sistema não soube
      ler (29/12/2026): a empresa diz quantos e até quando, não conta como lida e entra no foco "Sem a leitura", só nos
-     meses de que ele pode ser; e as notas do site do portal com a chave nova (de 08/12 a 04/01): enquanto nenhuma chega, ou
-     enquanto a leitura de uma empresa é de antes da primeira, o aviso no alto em dezembro;
+     meses de que ele pode ser;
   9. o card no Fiscal: "3 notas" (sem a cancelada) nas tomadas e "3 notas" nas prestadas;
  10. o XML no Drive (09/12/2026): a linha de cada empresa com as notas emitidas no mês e o link da pasta do mês (as
      canceladas na CANCELADAS, a que falta, a empresa sem a pasta do Drive no cadastro); o link de cada XML na tabela; o
@@ -57,8 +56,8 @@ SEMEAR = """
     db = v;
     if (window.__semLeitura) { v.nfse_empresas = []; } else {
     v.nfse_empresas = [
-      { cliente_id: 'c1', situacao: 'ok', via: 'escritorio', erro: window.__naoLidos || null, consultado_em: window.__lidaEm || '2026-12-08T10:05:00Z', lido_em: window.__lidaEm || '2026-12-08T10:05:00Z' },
-      { cliente_id: 'c2', situacao: 'ok', via: 'procurador', erro: null, consultado_em: window.__lidaC2 || window.__lidaEm || '2026-12-08T10:06:00Z', lido_em: window.__lidaC2 || window.__lidaEm || '2026-12-08T10:06:00Z' },
+      { cliente_id: 'c1', situacao: 'ok', via: 'escritorio', erro: window.__naoLidos || null, consultado_em: '2026-12-08T10:05:00Z', lido_em: '2026-12-08T10:05:00Z' },
+      { cliente_id: 'c2', situacao: 'ok', via: 'procurador', erro: null, consultado_em: '2026-12-08T10:06:00Z', lido_em: '2026-12-08T10:06:00Z' },
       { cliente_id: 'c3', situacao: 'sem_procuracao', via: null, erro: null, consultado_em: '2026-12-08T10:07:00Z', lido_em: null },
       { cliente_id: 'c4', situacao: 'erro', via: null, erro: 'E9999 a API respondeu com erro', consultado_em: '2026-12-08T10:08:00Z', lido_em: '2026-12-01T10:00:00Z' },
     ]; }
@@ -97,9 +96,6 @@ SEMEAR = """
       N({ id: 'd10', cliente_id: 'c1', tipo: 'saida', chave: '%(c10)s', numero: '56', data_emissao: '2026-11-20', data_competencia: '2026-11-20',
           emit_doc: '22333444000100', emit_nome: 'A PRÓPRIA', valor_total: 900, dest_doc: null, dest_tipo: 'EX', dest_nome: null, dest_uf: 'EX' }),
     ];
-    // a primeira nota do site do portal com a chave nova (o 8c): quando ela chegou
-    if (window.__doPortal) v.nf_documentos.push(N({ id: 'dp', cliente_id: 'c4', chave: '%(c11)s', serie: '70000', numero: '1', data_emissao: '2026-12-10', data_competencia: '2026-12-10',
-      emit_doc: '88000222000100', emit_nome: 'LIMPEZA ALFA', valor_total: 90, criado_em: window.__doPortal }));
     v.nf_itens = [
       { documento_id: 'd1', codigo: '010101', descricao: 'CONSULTORIA EM GESTÃO' },
       { documento_id: 'd2', codigo: '010101', descricao: 'CONSULTORIA EM GESTÃO' },
@@ -107,7 +103,7 @@ SEMEAR = """
     ];
   } });
 })();
-""" % {f'c{i}': CH(i) for i in range(1, 12)}
+""" % {f'c{i}': CH(i) for i in range(1, 11)}
 # 23/12/2026: a conferência com o Domínio (prestadas) e com a Receita e a EFD-Reinf (tomadas). A c5 tem a leitura, serviço no
 # Domínio e nenhuma prestada; e reteve INSS de julho a novembro, com só o de agosto pago. A c6 entrou na carteira em
 # dezembro (o novembro dela é do escritório anterior). A EFD-Reinf está ligada na c1 e na c2, e desligada na c5.
@@ -274,31 +270,6 @@ def main():
            f'em dezembro, o documento de novembro não conta ({empresas(p2)}, {p2.inner_text("#leitura")!r})')
         p2.close()
 
-        print('8c. As notas do site do portal com a chave nova (de 08/12 a 04/01)')
-        def alto(url, extra=''):
-            p2 = cx.new_page()
-            p2.on('pageerror', lambda e: erros.append(str(e)))
-            p2.add_init_script(TOUR); p2.add_init_script("window.__lidaEm = '2026-12-29T10:05:00Z'; " + extra); p2.add_init_script(SEMEAR)
-            p2.clock.set_fixed_time('2026-12-29T18:00:00')
-            p2.goto(base + url)
-            p2.wait_for_function("() => document.getElementById('leitura').textContent.includes('Última leitura')", timeout=8000)
-            r = p2.inner_text('#leitura'), 'nt-warn' in (p2.get_attribute('#leitura', 'class') or '')
-            p2.close()
-            return r
-        for tela in ('fiscal-nfse-tomadas.html', 'fiscal-nfse-prestadas.html'):
-            texto, aviso = alto(tela + '?competencia=2026-12')
-            ok('Faltam as notas emitidas no site do portal desde 08/12: elas entram na leitura de 04/01.' in texto and 'confira as de dezembro no Emissor Nacional' in texto and aviso,
-               f'{tela}, em dezembro, sem nenhuma ainda, o aviso no alto ({texto!r})')
-        texto, aviso = alto('fiscal-nfse-tomadas.html?competencia=2026-11')
-        ok('site do portal' not in texto and not aviso, f'em novembro, não ({texto!r})')
-        NOVA = "window.__doPortal = '%s';"
-        texto, aviso = alto('fiscal-nfse-tomadas.html?competencia=2026-12', NOVA % '2026-12-29T10:04:00Z')
-        ok('site do portal' not in texto and not aviso, f'chegaram, e a leitura das empresas é de depois: sem o aviso ({texto!r})')
-        texto, aviso = alto('fiscal-nfse-tomadas.html?competencia=2026-12', NOVA % '2026-12-29T10:30:00Z')
-        ok('De 2 empresas, ainda faltam as notas emitidas no site do portal desde 08/12: elas entram na próxima leitura.' in texto and aviso,
-           f'chegaram, mas a leitura das empresas é de antes: diz de quantas ainda faltam ({texto!r})')
-        texto, aviso = alto('fiscal-nfse-tomadas.html?competencia=2026-12', NOVA % '2026-12-29T10:30:00Z' + "window.__lidaC2 = '2026-12-29T10:31:00Z';")
-        ok('De 1 empresa, ainda faltam' in texto and aviso, f'e, com uma já lida de novo, só a outra ({texto!r})')
         print('9. O card no Fiscal')
         p.goto(base + 'fiscal.html')
         p.wait_for_function("() => ['tomadas', 'prestadas'].every(t => { const s = document.querySelector('.card-status[data-mod=\"fiscal-nfse-' + t + '.html\"]'); return s && !s.classList.contains('st-load'); })", timeout=8000)
