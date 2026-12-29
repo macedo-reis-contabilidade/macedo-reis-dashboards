@@ -4,7 +4,8 @@
 import { TIPOS_PCC, QUEM_RETEVE_ISS, FOCOS, mesValido, competenciaPadrao, limitesDoMes, mesVizinho, mesPorExtenso, competenciaDa,
   emitidaDepois, retencoes, retidoDaNota, temRetencao, textoDoIss, textoDoPcc, conta, resumoDaEmpresa, situacaoDaLeitura, dataHora,
   dia, brl, nomeDaEmpresa, prestador, porEmpresa, noFoco, contarFocos, filtrar, idDoDrive, linkDoArquivo, linkDaPasta, xmlDaNota,
-  temPastaNoCadastro, driveDaEmpresa, textoDoDrive, CAMINHO_DO_XML, TELAS, telaDe, caminhoDoXml, contraparte } from '../assets/js/nfse-tomadas.js';
+  temPastaNoCadastro, driveDaEmpresa, textoDoDrive, CAMINHO_DO_XML, TELAS, telaDe, caminhoDoXml, contraparte, naoLidos,
+  leituraCobre } from '../assets/js/nfse-tomadas.js';
 
 let falhas = 0;
 const chk = (nome, cond, extra) => { if (!cond) falhas++; console.log((cond ? '  ✓ ' : '  ✗ ') + nome + (!cond && extra !== undefined ? ' → ' + JSON.stringify(extra) : '')); };
@@ -61,6 +62,18 @@ chk('sem a procuração, com a última leitura completa', sp.chave === 'sem_proc
 const er = situacaoDaLeitura({ situacao: 'erro', erro: 'E9999 a API respondeu com erro', consultado_em: '2026-12-08T10:05:00Z' });
 chk('o erro, com o porquê', er.chave === 'erro' && er.texto.includes('(E9999 a API respondeu com erro)'), er);
 chk('nunca consultada', situacaoDaLeitura(null).chave === 'nunca');
+const inc = { situacao: 'ok', via: 'escritorio', consultado_em: '2026-12-29T10:05:00Z', erro: 'não lidos: 2 até 2026-12-10 (chave da NFS-e inválida)' };
+chk('o que a ponte não soube ler: quantos, até quando e por quê', JSON.stringify(naoLidos(inc)) === '{"quantos":2,"ate":"2026-12-10","porque":"chave da NFS-e inválida"}'
+  && JSON.stringify(naoLidos({ situacao: 'ok', erro: 'não lidos: 1' })) === '{"quantos":1,"ate":null,"porque":""}'
+  && naoLidos({ situacao: 'ok', erro: null }) === null && naoLidos({ situacao: 'erro', erro: 'não lidos: 2' }) === null && naoLidos(null) === null, naoLidos(inc));
+chk('a leitura vale pro mês que começa depois do último documento sem leitura; pros de antes, não', leituraCobre(inc, '2027-01') && !leituraCobre(inc, '2026-12')
+  && !leituraCobre(inc, '2026-10') && !leituraCobre(inc) && !leituraCobre({ ...inc, erro: 'não lidos: 2' }, '2027-01')
+  && leituraCobre({ situacao: 'ok' }) && !leituraCobre({ situacao: 'erro' }, '2027-01') && !leituraCobre(null, '2027-01'));
+const im = situacaoDaLeitura(inc, '2026-12'), i1 = situacaoDaLeitura({ ...inc, erro: 'não lidos: 1 até 2026-12-10' }, '2026-12');
+chk('em palavras: o que falta e onde conferir', im.chave === 'incompleta' && im.texto === 'lida pelo certificado do escritório em 29/12/2026, 07:05, menos 2 documentos que o sistema não soube ler (o último, de 10/12/2026): confira no Emissor Nacional'
+  && i1.texto === 'lida pelo certificado do escritório em 29/12/2026, 07:05, menos um documento que o sistema não soube ler (de 10/12/2026): confira no Emissor Nacional'
+  && situacaoDaLeitura({ ...inc, erro: 'não lidos: 1' }).texto.endsWith('menos um documento que o sistema não soube ler: confira no Emissor Nacional'), [im, i1]);
+chk('no mês que ele não alcança, a leitura é a de sempre', situacaoDaLeitura(inc, '2027-01').chave === 'ok' && !situacaoDaLeitura(inc, '2027-01').texto.includes('menos'));
 
 console.log('O resumo da empresa:');
 const notas = [
@@ -91,6 +104,9 @@ chk('os focos: com nota, com retenção, emitidas depois, sem a leitura', n.toda
 chk('o foco "sem a leitura": a sem procuração e a nunca lida', filtrar(gs, 'sem_leitura', '').map(g => g.id).join(',') === 'c9,c3');
 chk('a busca sem acento e pelo prestador', filtrar(gs, 'todas', 'acao alfa').map(g => g.id).join(',') === 'c2' && filtrar(gs, 'todas', 'zeta').map(g => g.id).join(',') === 'c2');
 chk('a busca pelo CNPJ, com ou sem pontuação', filtrar(gs, 'todas', '22.333.444').map(g => g.id).join(',') === 'c1' && filtrar(gs, 'todas', '22333444').map(g => g.id).join(',') === 'c1');
+const gi = porEmpresa([nota({ cliente_id: 'c1' })], clientes, [{ cliente_id: 'c1', ...inc }], { comp: '2026-12' });
+chk('a empresa com documento do mês sem leitura entra no foco "sem a leitura" (e na lista, com as notas que vieram)', noFoco(gi[0], 'sem_leitura') && noFoco(gi[0], 'todas')
+  && !noFoco(porEmpresa([nota({ cliente_id: 'c1' })], clientes, [{ cliente_id: 'c1', ...inc }], { comp: '2027-01' })[0], 'sem_leitura'));
 chk('no foco, só quem entra nele', !noFoco(gs.find(g => g.id === 'c3'), 'todas') && noFoco(gs.find(g => g.id === 'c1'), 'retencao'));
 
 console.log('O XML no Drive (09/12/2026):');

@@ -56,6 +56,8 @@ igual('sem nenhuma', [textoDoChip(nada), textoDaProva(nada), linksDaProva(nada, 
 console.log('Sem a leitura do Ambiente Nacional em ordem, nada:');
 igual('sem a linha, sem a procuração, com erro ou nunca lida', [null, { situacao: 'sem_procuracao', lido_em: '2026-12-22T10:20:00Z' }, { situacao: 'erro', lido_em: '2026-12-20T10:20:00Z' }, { situacao: 'ok', lido_em: null }]
   .map(l => provaDaTarefa(deiss, notas, l)), [null, null, null, null]);
+igual('com um documento que o sistema não soube ler: nada no mês que ele pode ser, e a etiqueta de sempre no seguinte', ['não lidos: 1 até 2026-11-30 (chave da NFS-e inválida)', 'não lidos: 1', 'não lidos: 1 até 2026-10-31 (x)']
+  .map(erro => !!provaDaTarefa(deiss, notas, { ...LIDA, erro })), [false, false, true]);
 
 console.log('A EFD-Reinf e as retenções:');
 const reinf = T('r1', 'EFD REINF - MENSAL');

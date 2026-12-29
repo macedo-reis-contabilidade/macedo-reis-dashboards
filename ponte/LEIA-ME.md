@@ -449,8 +449,8 @@ cada uma diz o porquê, sem dado da empresa: o HTTP do ADN (`fora: HTTP 502`) ou
 conexão (`fora: sem resposta: TimeoutError`).
 
 **O que já foi**: `C:\ponte-dominio\nfse\estado.json` — de cada empresa, o último NSU, o certificado que deu certo, o fim
-da leitura, as chaves das tomadas mandadas, com o mês (pro cancelamento delas), e a hora do último "fora" (a ordem
-da fila). Nada mais. O NSU só anda depois que o
+da leitura, as chaves das tomadas mandadas, com o mês (pro cancelamento delas), a hora do último "fora" (a ordem
+da fila) e, desde a 0.13.1, quantos documentos a ponte não soube ler. Nada mais. O NSU só anda depois que o
 sistema recebeu a última parte da empresa; o leitor novo (`nfse_xml.LEITOR`) lê tudo de novo.
 
 **Quando**: no fim do `py -3 -m ponte rodar` (a tarefa das 7h), depois das notas da SEDIF/DeSTDA, no mesmo modo — um
@@ -498,6 +498,27 @@ fim) não rodam juntas — duas ao mesmo tempo mandariam o mesmo XML duas vezes 
 da outra. A trava é o arquivo `C:\ponte-dominio\nfse\rodando.trava`; a rodada que chega com outra viva não roda (o log
 diz "outra rodada das NFS-e está rodando neste PC"), e a trava sem sinal de vida há mais de 2 horas é de uma rodada que
 caiu (o PC desligou no meio) e vale de novo. Teste: `tests/ponte-nfse.test.py` (os casos 9, 10 e 11).
+
+### A chave com letras e o documento que a ponte não lê (0.13.1, 29/12/2026)
+
+Na noite de 08/12/2026 o portal da NFS-e pôs no ar o leiaute 1.02 (a NT 009): a chave da nota passou a ter letras (o
+código, as 4 posições antes do dígito) e a série da DPS. A ponte só aceitava números, contava a nota nova como ilegível e
+seguia: as notas emitidas no site do portal desde então (a série da DPS de 70000 a 79999) não entraram, sem erro nenhum,
+e quem percebeu foi a Thalia, três semanas depois. O endereço da busca não mudou, e o resto da nota segue no mesmo lugar.
+
+- **A chave nova** (`nfse_xml.RX_CHAVE_NFSE`, a mesma do sistema e do importador): 9 números, a inscrição de 14, mais 22
+  números, o código de 4 com letras e o dígito.
+- **A releitura, uma vez** (`nfse_xml.CHAVES`, a marca `chaves` do `estado.json`): as notas puladas ficaram atrás do último
+  NSU, então cada empresa é lida de novo desde o começo, sem esperar a hora, e **vão só as notas que faltavam** (a que já
+  foi não vai de novo: "que já tinha(m) ido"); os cancelamentos vão de novo, e o sistema não os repete. **A função
+  `ponte` e o banco têm de aceitar a chave nova antes** de esta versão rodar: a nota que o sistema recusa conta como mandada.
+- **O que a ponte não sabe ler avisa**: o log termina com "ATENÇÃO: N documento(s) desta rodada que a ponte não soube ler",
+  com o porquê e quantos, e a cobertura da empresa leva `nao_lidos` (quantos, o porquê e o dia do último), que a tela
+  mostra ("menos N documentos que o sistema não soube ler: confira no Emissor Nacional"). Fora disso, o que não é nota nem
+  cancelamento (a DPS, o pedido de evento, o cadastro) e o que o portal recebeu antes da janela. **Mudou o formato de novo**:
+  acerte o leitor, a função e o banco, e some 1 no `CHAVES`.
+
+Teste: `tests/ponte-nfse.test.py` (o caso 12).
 
 ---
 

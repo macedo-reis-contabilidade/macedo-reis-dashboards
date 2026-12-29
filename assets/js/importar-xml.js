@@ -14,7 +14,9 @@ export const dig = s => String(s == null ? '' : s).replace(/\D/g, '');
 const docXml = s => normalizarDocumento(s);
 const chaveXml = s => String(s == null ? '' : s).toUpperCase().replace(/[^0-9A-Z]/g, '');
 const RX_CHAVE_NFE = /^\d{6}[0-9A-Z]{12}\d{26}$/;    // cUF + AAMM · CNPJ do emitente · modelo, série, número, tpEmis, cNF e DV
-const RX_CHAVE_NFSE = /^\d{9}[0-9A-Z]{12}\d{29}$/;   // município, ambiente e tipo · inscrição federal · número, AAMM, código e DV
+// a da NFS-e Nacional: município, ambiente e tipo · inscrição federal · número, AAMM e série da DPS · código (com letras desde o
+// leiaute 1.02, a NT 009, em produção desde a noite de 08/12/2026: no lugar dos 9 dígitos do código, a série e 4 posições) · DV
+const RX_CHAVE_NFSE = /^\d{9}[0-9A-Z]{14}\d{22}[0-9A-Z]{4}\d$/;
 const num = v => { const n = Number(String(v == null ? '' : v).trim()); return isFinite(n) ? n : 0; };
 // o que o XML pode não trazer (a alíquota do fornecedor do Simples, a base da ST): ausente fica nulo, não zero
 const numOuNulo = v => { const t = String(v == null ? '' : v).trim(); if (!t) return null; const n = Number(t); return isFinite(n) ? n : null; };

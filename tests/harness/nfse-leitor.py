@@ -10,7 +10,7 @@ e o PIS, a Cofins e a CSLL somados no vRetCSLL, com o tipo) e o total; o ISS ret
 contribuição previdenciária retida; o tomador com CPF, no exterior (com e sem o NIF) e sem tomador; o CNPJ com letras; a
 emissão pela competência e pelo processamento; os códigos fora da lista; os números e os textos com espaço nas pontas;
 duas notas no mesmo XML; o MEI e o Simples; e os eventos (os quatro que cancelam, o indeferido que não cancela, o sem
-processamento e a chave inválida). E o que o importador não grava como NFS-e Nacional (o pedido de evento, a DPS, a NF-e,
+processamento e a chave inválida); e o leiaute 1.02 (29/12/2026), com letras no código da chave. E o que o importador não grava como NFS-e Nacional (o pedido de evento, a DPS, a NF-e,
 a NFS-e municipal, a chave inválida, a nota sem data, o evento de NF-e e o XML quebrado), que o leitor do PC também não lê.
 Termina com código 1 se alguma checagem falhar. Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -30,7 +30,7 @@ from conferir import montar_site, servir, SITE  # noqa: E402
 from ponte import nfse_xml  # noqa: E402
 from ponte.notas.xml import Ilegivel  # noqa: E402
 
-RX_CHAVE_NFSE = re.compile(r'^\d{9}[0-9A-Z]{12}\d{29}$')
+RX_CHAVE_NFSE = re.compile(r'^\d{9}[0-9A-Z]{14}\d{22}[0-9A-Z]{4}\d$')
 PREST = '99000111000100'
 TOMA = '22333444000100'
 CNPJ_ALFA = '12ABC34501DE35'
@@ -38,6 +38,11 @@ CNPJ_ALFA = '12ABC34501DE35'
 
 def chave(n, emit=PREST):
     return '432150122' + emit + str(n).rjust(27, '0')
+
+
+def chave_102(n, emit=PREST, codigo='A1B2'):
+    """A do leiaute 1.02 (a NT 009, desde a noite de 08/12/2026): o número, o mês, a série da DPS e o código com letras."""
+    return '432150122' + emit + str(n).rjust(13, '0') + '2612' + '70000' + codigo + '7'
 
 
 def nfse(ch, toma=f'<toma><CNPJ>{TOMA}</CNPJ><xNome>TOMADORA TESTE LTDA</xNome><end><endNac><cMun>4321501</cMun></endNac>'
@@ -50,7 +55,7 @@ def nfse(ch, toma=f'<toma><CNPJ>{TOMA}</CNPJ><xNome>TOMADORA TESTE LTDA</xNome><
          ns=True):
     xmlns = ' xmlns="http://www.sped.fazenda.gov.br/nfse"' if ns else ''
     return (f'<NFSe{xmlns} versao="1.01"><infNFSe Id="NFS{ch}"><xLocEmi>PAROBE</xLocEmi><xTribNac>Consultoria</xTribNac>'
-            f'<nNFSe>{int(ch[-27:]) % 100000}</nNFSe>{proc}{emit}<valores>{valores_nfse}</valores><DPS versao="1.01">'
+            f'<nNFSe>{int(re.sub("[^0-9]", "", ch[-27:])) % 100000}</nNFSe>{proc}{emit}<valores>{valores_nfse}</valores><DPS versao="1.01">'
             f'<infDPS Id="DPS1">{dh}<serie>900</serie><nDPS>1</nDPS>{comp}<prest><CNPJ>{PREST}</CNPJ><regTrib>'
             f'<opSimpNac>{op}</opSimpNac></regTrib></prest>{toma}<serv><cServ><cTribNac>010101</cTribNac>'
             f'<xDescServ>SERVICO DE TESTE</xDescServ></cServ></serv><valores>{serv_val}<trib><tribMun><tribISSQN>1</tribISSQN>'
@@ -101,6 +106,12 @@ CASOS = {
     'código com espaço': nfse(chave(11), trib_mun='<tpRetISSQN> 2 </tpRetISSQN>',
                               trib_fed='<tribFed><piscofins><tpRetPisCofins> 0 </tpRetPisCofins></piscofins></tribFed>',
                               valores_nfse='<vISSQN> 7.25 </vISSQN><vTotalRet>abc</vTotalRet>'),
+    # o leiaute 1.02: a chave com letras no código, a DPS da série do Emissor Web e os campos que mudaram de lugar (o
+    # ajuste da base no lugar da dedução, o destinatário fora do IBSCBS), que o importador não lê
+    'leiaute 1.02': nfse(chave_102(16), trib_mun='<tpRetISSQN>2</tpRetISSQN>', trib_fed=FED,
+                         valores_nfse='<vAjusteBC>0.00</vAjusteBC><vBC>1000.00</vBC><vISSQN>30.00</vISSQN>'
+                                      '<vTotalRet>91.50</vTotalRet><vLiq>908.50</vLiq>').replace('versao="1.01"', 'versao="1.02"'),
+    'leiaute 1.02, CNPJ com letras': nfse(chave_102(17, CNPJ_ALFA, 'ZZZZ')),
     # os números com espaço, os descontos e o texto com espaço nas pontas
     'descontos e espaços': nfse(chave(12),
                                 serv_val='<vServPrest><vServ> 1000.50 </vServ></vServPrest><vDescCondIncond><vDescIncond>'
@@ -117,6 +128,8 @@ EVENTOS = {
     'indeferido (não cancela)': evento(chave(1), '105105'),
     'sem processamento': evento(chave(1), '101101', proc=''),
     'evento com a chave inválida': evento('123', '101101'),
+    'cancelamento da nota do leiaute 1.02': evento(chave_102(16), '101101'),
+    'evento com letra na série da chave': evento(chave_102(16)[:44] + 'X' + chave_102(16)[45:], '101101'),
 }
 FORA = {
     'pedido de evento': f'<pedRegEvento xmlns="http://www.sped.fazenda.gov.br/nfse"><infPedReg><chNFSe>{chave(1)}</chNFSe>'
@@ -129,6 +142,7 @@ FORA = {
                                 f'<PrestadorServico><IdentificacaoPrestador><Cnpj>{PREST}</Cnpj></IdentificacaoPrestador>'
                                 '</PrestadorServico></InfNfse></Nfse></CompNfse>',
     'chave inválida': nfse('4321501' + '9' * 30),
+    'chave com letra na série': nfse(chave_102(18)[:44] + 'X' + chave_102(18)[45:]),
     'sem data': nfse(chave(15), dh='', comp='', proc=''),
     'evento de NF-e': '<procEventoNFe xmlns="http://www.portalfiscal.inf.br/nfe"><evento><infEvento><chNFe>'
                       + '4' * 44 + '</chNFe><tpEvento>110111</tpEvento></infEvento></evento></procEventoNFe>',

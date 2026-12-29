@@ -12,12 +12,13 @@
 //     dele), então um "já emitida" sairia errado.
 // Só mostra, com o caminho pras telas NFS-e prestadas e NFS-e tomadas no mês e na empresa. Quem conclui é a pessoa.
 //
-// Só com a leitura do Ambiente Nacional em ordem (situacao ok): sem ela, a tarefa fica sem a etiqueta, porque "nenhuma" seria
-// falta de leitura. Puro, fora o carregarProvasNfse, que recebe o cliente do Supabase de quem chama (a Agenda).
+// Só com a leitura do Ambiente Nacional em ordem (situacao ok, e sem documento do mês que o sistema não soube ler, leituraCobre):
+// sem ela, a tarefa fica sem a etiqueta, porque "nenhuma" seria falta de leitura. Puro, fora o carregarProvasNfse, que recebe o
+// cliente do Supabase de quem chama (a Agenda).
 // Testes: tests/nfse-prova.test.mjs e tests/harness/agenda-prova-nfse.py.
 // ============================================================
 import { competenciaDaReceita, diaBr } from './receita-prova.js';
-import { brl, competenciaDa, conta, limitesDoMes, mesPorExtenso, mesVizinho } from './nfse-tomadas.js';
+import { brl, competenciaDa, conta, leituraCobre, limitesDoMes, mesPorExtenso, mesVizinho } from './nfse-tomadas.js';
 import { doSimples } from './nfse-conferencia.js';
 
 const semAcento = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
@@ -60,7 +61,7 @@ export function tarefasDaNfse(tarefas) {
  */
 export function provaDaTarefa(t, notas, leitura, { regime = '' } = {}) {
   const tipo = tipoDaTarefa(t), mes = competenciaDaReceita(t && t.competencia_fiscal);
-  if (!tipo || !mes || !leitura || leitura.situacao !== 'ok' || !leitura.lido_em) return null;
+  if (!tipo || !mes || !leituraCobre(leitura, mes) || !leitura.lido_em) return null;
   const validas = (notas || []).filter(conta), base = { tipo, mes, lidoEm: leitura.lido_em };
   if (tipo === 'emissao') {
     const emitidas = validas.filter(n => n.tipo === 'saida' && mesDe(n.data_emissao)).sort((a, b) => String(b.data_emissao).localeCompare(String(a.data_emissao)));
@@ -162,7 +163,7 @@ export async function carregarProvasNfse(supabase, tarefas) {
       const desde = mesVizinho(mesesDe(daEmissao)[0], -MESES_DA_ULTIMA) + '-01';
       blocos(clientesDe(daEmissao)).forEach(b => pedidos.push(lerNotas(b, q => q.eq('tipo', 'saida').gte('data_emissao', desde)).then(r => { if (r.error) throw r.error; guardar(r.data || []); })));
     }
-    blocos(clientesDe(alvo)).forEach(b => pedidos.push(Promise.resolve(supabase.from('nfse_empresas').select('cliente_id, situacao, lido_em').in('cliente_id', b))
+    blocos(clientesDe(alvo)).forEach(b => pedidos.push(Promise.resolve(supabase.from('nfse_empresas').select('cliente_id, situacao, erro, lido_em').in('cliente_id', b))
       .then(r => { if (r.error) throw r.error; (r.data || []).forEach(l => leituras.set(l.cliente_id, l)); })));
     const daRetencao = clientesDe(doTipo(['retencao']));
     if (daRetencao.length) pedidos.push(Promise.resolve(supabase.from('clientes').select('id, regime_tributario').in('id', daRetencao))

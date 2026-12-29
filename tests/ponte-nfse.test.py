@@ -108,6 +108,14 @@ def chave(n, emit=PREST):
     return ch
 
 
+def chave_nova(n, emit=PREST, codigo='A1B2'):
+    """A chave do leiaute 1.02 (a NT 009, em produção desde a noite de 08/12/2026): o número (13), o mês (4), a série da DPS
+    (5; a 70000 é a do Emissor Web), o código (4, com letras) e o dígito."""
+    ch = '432150122' + emit + str(n).rjust(13, '0') + '2612' + '70000' + codigo + '7'
+    SEGREDOS.add(ch)
+    return ch
+
+
 def nfse_doc(ch, toma, prest=PREST, comp='2026-10-01', emissao='2026-10-20', tp_iss='1', iss='', irrf='', pcc='', tp_pcc='',
              total='', valor=VALORES[0], toma_tipo='CNPJ'):
     """toma None: sem o tomador (o não identificado); toma_tipo 'CPF' ou 'NIF' (o do exterior, com o endereço de fora)."""
@@ -122,7 +130,8 @@ def nfse_doc(ch, toma, prest=PREST, comp='2026-10-01', emissao='2026-10-20', tp_
                 + (f'<tpRetPisCofins>{tp_pcc}</tpRetPisCofins>' if tp_pcc != '' else '') + '</piscofins>'
                 + (f'<vRetIRRF>{irrf}</vRetIRRF>' if irrf else '') + (f'<vRetCSLL>{pcc}</vRetCSLL>' if pcc else '') + '</tribFed>')
     return (f'<?xml version="1.0" encoding="UTF-8"?><NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01">'
-            f'<infNFSe Id="NFS{ch}"><xLocEmi>PAROBE</xLocEmi><xTribNac>Consultoria</xTribNac><nNFSe>{int(ch[-27:])}</nNFSe>'
+            f'<infNFSe Id="NFS{ch}"><xLocEmi>PAROBE</xLocEmi><xTribNac>Consultoria</xTribNac><nNFSe>'
+            f'{int(ch[-27:]) if ch[-27:].isdigit() else int(ch[24:36])}</nNFSe>'
             f'<dhProc>{emissao}T10:00:00-03:00</dhProc><emit><CNPJ>{prest}</CNPJ><xNome>{NOMES[0]}</xNome><enderNac>'
             f'<cMun>4314050</cMun><UF>RS</UF></enderNac></emit><valores><vBC>{valor}</vBC>'
             + (f'<vISSQN>{iss}</vISSQN>' if iss else '') + (f'<vTotalRet>{total}</vTotalRet>' if total else '')
@@ -276,12 +285,13 @@ class Sistema:
 # ---------------------------------------------------------------- o cenário e a ponte
 
 def cenario(pasta, empresas):
-    """empresas: {letra: {'aceita': [...], 'docs': [(nsu, xml, tipo)], 'fora': bool, 'erro': bool}}."""
+    """empresas: {letra: {'aceita': [...], 'docs': [(nsu, xml, tipo)], 'fora': bool, 'erro': bool}}; o documento pode ter um
+    quarto campo, quando o ADN o recebeu."""
     arq = pasta / 'cenario.json'
     dados = {}
     for k, e in empresas.items():
         dados[EMP[k]] = {kk: vv for kk, vv in e.items() if kk != 'docs'}
-        dados[EMP[k]]['docs'] = [{'nsu': n, 'xml': x, 'tipo': t} for n, x, t in e.get('docs', [])]
+        dados[EMP[k]]['docs'] = [dict(zip(('nsu', 'xml', 'tipo', 'gerada'), d)) for d in e.get('docs', [])]
     arq.write_text(json.dumps({'empresas': dados}, ensure_ascii=False), encoding='utf-8')
     return arq
 
@@ -387,12 +397,13 @@ def caso_primeira(sis):
        and d.get('ret_inss') is None and d.get('dest_doc') == EMP['A'] and d.get('emit_doc') == PREST and d.get('modelo') == 'nfse'
        and len(n1['itens']) == 1 and n1['itens'][0].get('codigo') == '010101',
        'a nota com a competência e as retenções (o ausente, nulo) e o item do serviço, como a importação grava')
-    ok(a['cobertura'] == {'situacao': 'ok', 'via': 'procurador'}
+    ok(a['cobertura'] == {'situacao': 'ok', 'via': 'procurador', 'nao_lidos': {'quantos': 1, 'ate': '2026-11-10', 'porque': 'não é XML'}}
        and (b.get(CLI['B']) or {}).get('cobertura') == {'situacao': 'ok', 'via': 'escritorio'}
        and (b.get(CLI['C']) or {}).get('cobertura', {}).get('situacao') == 'sem_procuracao'
        and (b.get(CLI['D']) or {}).get('cobertura', {}).get('situacao') == 'erro'
        and '12345678' not in json.dumps((b.get(CLI['D']) or {}).get('cobertura')),
-       'a cobertura: A pelo procurador, B pelo escritório (o outro recusou), C sem a procuração, D com erro (sem os números)')
+       'a cobertura: A pelo procurador, com o documento que não abriu; B pelo escritório (o outro recusou), C sem a procuração, D '
+       'com erro (sem os números)')
     ok(len((b.get(CLI['E']) or {}).get('notas', [])) == 55, 'as 55 tomadas da empresa E, em dois lotes')
     por = {}
     for doc, nsu, via in feitas:
@@ -413,7 +424,7 @@ def caso_primeira(sis):
        and '58 tomada(s) mandada(s) (1 com retenção, 1 emitida(s) depois do mês da competência), 1 cancelamento(s)' in log
        and '1 prestada(s) mandada(s), 1 cancelamento(s) delas' in log
        and '1 nota(s) de competência antes da janela' in log and '1 prestada(s) que vão' in log
-       and '1 nota(s) em que a empresa não é a tomadora nem a prestadora' in log and '1 ilegível(is)' in log and '1 repetida(s)' in log
+       and '1 nota(s) em que a empresa não é a tomadora nem a prestadora' in log and '1 que a ponte não leu' in log and '1 repetida(s)' in log
        and '1 outro(s) evento(s)' in log, 'o log conta o que foi e o que ficou de fora, por motivo')
     ok('o sistema recebeu 58 tomada(s): 58 nova(s) na base' in log and 'e 1 prestada(s): 1 nova(s) na base' in log,
        'e o que o sistema respondeu, das tomadas e das prestadas')
@@ -784,6 +795,89 @@ def caso_trava(sis):
     ok(nfse_drive.TRAVA_VELHA == 2 * 3600, 'a trava velha é a de mais de 2 horas sem sinal de vida')
 
 
+def caso_chave_nova(sis):
+    titulo('12. a chave com letras (o leiaute 1.02): a nota nova vai, as que ficaram pra trás também, e o que a ponte não lê avisa')
+    pasta = pasta_nova()
+    config_ini(pasta, sis)
+    t, p = chave_nova(1), chave_nova(2, EMP['A'], 'ZZ9Z')
+    dez = {'comp': '2026-12-10', 'emissao': '2026-12-10'}
+    arq = cenario(pasta, {'A': {'docs': [(1, nfse_doc(t, EMP['A'], **dez), 'NFSE'), (2, nfse_doc(p, OUTRO, prest=EMP['A'], **dez), 'NFSE'),
+                                         (3, evento_doc(p, '101101'), 'EVENTO')]}})
+    sis.zerar(empresas=[('A', None)])
+    cod, out, feitas = rodar_nfse(pasta, arq=arq)
+    a = next(iter(sis.blocos()), {'notas': [], 'prestadas': [], 'eventos_prestadas': [], 'cobertura': {}})
+    val = sis.validacoes[0] if sis.validacoes else {'v': {'ok': False}, 'g': {}}
+    ok(cod == 0 and [n['chave'] for n in a['notas']] == [t] and [n['chave'] for n in a['prestadas']] == [p]
+       and a['eventos_prestadas'] == [{'chave': p, 'tipo': '101101'}] and a['cobertura'] == {'situacao': 'ok', 'via': 'escritorio'}
+       and val['v']['ok'] and not val['v'].get('recusadas') and not val['g'].get('recusadas')
+       and sorted(sis.chaves_xml()) == sorted([t, p]) and all(not v['v'].get('recusadas') for v in sis.validacoes_xml),
+       'a tomada, a prestada e o cancelamento dela vão, e a função aceita; o XML das duas vai pro Drive')
+
+    # o estado que a 0.13.0 deixou: o NSU passou pelas notas que ela não lia, e a leitura do dia já tinha terminado
+    pasta = pasta_nova()
+    config_ini(pasta, sis)
+    t1, nova = chave(700), chave_nova(3)
+    arq = cenario(pasta, {'A': {'docs': [(1, nfse_doc(t1, EMP['A']), 'NFSE')]}})
+    sis.zerar(empresas=[('A', None)])
+    rodar_nfse(pasta, arq=arq)
+    velho = estado(pasta)
+    velho.pop('chaves', None)
+    velho['empresas'][EMP['A']]['nsu'] = 3
+    (pasta / 'nfse' / 'estado.json').write_text(json.dumps(velho), encoding='utf-8')
+    dados = json.loads(arq.read_text(encoding='utf-8'))
+    dados['empresas'][EMP['A']]['docs'] += [{'nsu': 2, 'xml': nfse_doc(nova, EMP['A'], **dez), 'tipo': 'NFSE'},
+                                            {'nsu': 3, 'xml': evento_doc(t1, '101101'), 'tipo': 'EVENTO'}]
+    arq.write_text(json.dumps(dados), encoding='utf-8')
+    sis.zerar(empresas=[('A', None)])
+    cod, out, feitas = rodar_nfse(pasta, arq=arq)
+    a = next(iter(sis.blocos()), {'notas': [], 'eventos': []})
+    est = (estado(pasta) or {}).get('empresas', {}).get(EMP['A'], {})
+    log = logs(pasta)
+    ok(cod == 0 and feitas == [[EMP['A'], 0, 'escritorio']] and [n['chave'] for n in a['notas']] == [nova]
+       and a['eventos'] == [{'chave': t1, 'tipo': '101101'}] and sis.chaves_xml() == [nova]
+       and est.get('nsu') == 3 and est.get('tomadas') == {t1: '2026-10', nova: '2026-12'}
+       and 'novo desde o começo, uma vez, e manda só as notas que faltavam' in log and '1 que já tinha(m) ido' in log,
+       f'o estado da ponte de antes: lê de novo desde o NSU 0, sem esperar a hora, e manda só a nota que faltava ({feitas})')
+    envelhecer(pasta)
+    sis.zerar(empresas=[('A', None)])
+    cod, out, feitas = rodar_nfse(pasta, arq=arq)
+    ok(cod == 0 and feitas == [[EMP['A'], 3, 'escritorio']] and not any(b['notas'] or b['eventos'] for b in sis.blocos()),
+       'uma vez só: a rodada seguinte segue do NSU onde parou')
+
+    # o que a ponte não sabe ler: a tela e o log dizem, em vez de a nota sumir
+    pasta = pasta_nova()
+    config_ini(pasta, sis)
+    ruim = '432150122' + PREST + 'X' + '9' * 26
+    SEGREDOS.add(ruim)
+    arq = cenario(pasta, {'A': {'docs': [
+        (1, nfse_doc(chave(701), EMP['A']), 'NFSE'),
+        (2, nfse_doc(ruim, EMP['A'], **dez), 'NFSE', '2026-12-10T09:00:00'),
+        (3, evento_doc(ruim, '101101'), 'EVENTO', '2026-12-12T09:00:00'),
+        (4, nfse_doc(ruim, EMP['A'], **dez), 'NFSE', '2025-12-30T09:00:00'),        # de antes da janela: não faz falta
+        (5, '<CNC><x/></CNC>', 'CNC', '2026-12-14T09:00:00'),                       # não é nota
+        (6, evento_doc(ruim, '105105'), 'EVENTO', '2026-12-15T09:00:00'),           # o indeferido não cancela nada
+    ]}})
+    sis.zerar(empresas=[('A', None)])
+    cod, out, feitas = rodar_nfse(pasta, arq=arq)
+    a = next(iter(sis.blocos()), {'notas': [], 'cobertura': {}})
+    nl = a['cobertura'].get('nao_lidos') or {}
+    val = sis.validacoes[0] if sis.validacoes else {'v': {'ok': False}, 'g': {'empresas': [{}]}}
+    gravada = (val['g'].get('empresas') or [{}])[0].get('cobertura') or {}
+    ok(cod == 0 and len(a['notas']) == 1 and nl.get('quantos') == 2 and nl.get('ate') == '2026-12-12'
+       and gravada.get('situacao') == 'ok' and str(gravada.get('erro')).startswith('não lidos: 2 até 2026-12-12 ('),
+       f'a cobertura diz quantos e até quando: a nota e o cancelamento, fora o de antes da janela e o que não é nota ({nl})')
+    log = logs(pasta)
+    ok('ATENÇÃO: 2 documento(s) desta rodada que a ponte não soube ler' in log and 'chave da NFS-e inválida: 1' in log
+       and 'cancelamento com a chave da NFS-e inválida: 1' in log, 'e o log avisa, com o porquê')
+    for args, rotulo in ((), 'a rodada seguinte, sem documento novo, segue avisando'), (('--tudo',), 'o --tudo conta de novo, sem somar'):
+        envelhecer(pasta)
+        sis.zerar(empresas=[('A', None)])
+        cod, out, feitas = rodar_nfse(pasta, *args, arq=arq)
+        a = next(iter(sis.blocos()), {'cobertura': {}})
+        ok(cod == 0 and (a['cobertura'].get('nao_lidos') or {}).get('quantos') == 2
+           and (estado(pasta) or {})['empresas'][EMP['A']].get('nao_lidos', {}).get('ate') == '2026-12-12', rotulo)
+
+
 def caso_segredos():
     titulo('8. nada de CNPJ, chave, nome ou valor no log e na tela')
     tudo = '\n'.join(logs(p) for p in PASTAS) + '\n'.join(SAIDAS)
@@ -792,9 +886,11 @@ def caso_segredos():
     estados = [json.loads((p / 'nfse' / 'estado.json').read_text(encoding='utf-8')) for p in PASTAS
                if (p / 'nfse' / 'estado.json').exists()]
     campos = {k for e in estados for v in e['empresas'].values() for k in v}
-    ok(estados and campos <= {'nsu', 'via', 'fim', 'tomadas', 'prestadas', 'fora'} and not any(n in json.dumps(estados) for n in NOMES + VALORES)
+    ok(estados and campos <= {'nsu', 'via', 'fim', 'tomadas', 'prestadas', 'fora', 'nao_lidos'}
+       and not any(n in json.dumps(estados) for n in NOMES + VALORES)
        and not any(x in json.dumps(estados) for x in (CPF, NIF)),
-       'o estado: só o NSU, o certificado, o fim, as chaves das tomadas e das prestadas e a hora do último "fora", sem nome, valor ou documento do tomador')
+       'o estado: só o NSU, o certificado, o fim, as chaves das tomadas e das prestadas, a hora do último "fora" e quantos a ponte não '
+       'leu, sem nome, valor ou documento do tomador')
 
 
 def caso_leitor():
@@ -813,6 +909,10 @@ def caso_leitor():
     ok(e == {'tipo': 'evento', 'chave': t, 'evento': '305101', 'cancela': True, 'homologado': True}, 'o cancelamento de ofício cancela')
     e = nfse_xml.ler(evento_doc(t, '105105'))
     ok(e['cancela'] is False, 'o cancelamento indeferido por análise fiscal não cancela')
+    n = chave_nova(9, codigo='0Z9A')
+    ok(nfse_xml.ler(nfse_doc(n, EMP['A']))['notas'][0]['chave'] == n and nfse_xml.ler(evento_doc(n))['chave'] == n
+       and nfse_xml.ler(evento_doc(n[:44] + 'X' + n[45:]))['chave'] is None,
+       'a chave do leiaute 1.02: com letras só no código (na série, não vale)')
     for ruim in ('<x', '<!DOCTYPE x [<!ENTITY a "b">]><x/>', '<nfeProc><NFe><infNFe Id="NFe1"/></NFe></nfeProc>'):
         try:
             nfse_xml.ler(ruim)
@@ -853,6 +953,7 @@ def main():
         caso_xml(sis)
         caso_prestadas(sis)
         caso_trava(sis)
+        caso_chave_nova(sis)
         caso_segredos()
     finally:
         sis.fechar()

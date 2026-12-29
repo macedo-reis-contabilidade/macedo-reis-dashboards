@@ -14,7 +14,7 @@ import { hojeLocal, formatDocumento } from './utils.js';
 import { avisoDaLeitura, ouvirTentar, semRejeitar } from './leitura-falha.js';
 import { focosDe, mesValido, competenciaPadrao, limitesDoMes, mesVizinho, mesPorExtenso, porEmpresa, contarFocos, filtrar,
   retencoes, textoDoIss, textoDoPcc, emitidaDepois, competenciaDa, conta, temRetencao, nomeDaEmpresa, contraparte,
-  dataHora, dia, brl, xmlDaNota, textoDoDrive, caminhoDoXml, telaDe } from './nfse-tomadas.js';
+  dataHora, dia, brl, xmlDaNota, textoDoDrive, caminhoDoXml, telaDe, leituraCobre } from './nfse-tomadas.js';
 import { servicosNoDominio, contraODominio, difereDoDominio, prazoDoPgdas, conferirRetencoes, inicioDasRetencoes, TRIBUTOS, DESDE } from './nfse-conferencia.js';
 import { plural } from './plural.js';
 
@@ -217,7 +217,7 @@ export async function initNfse({ tipo = 'tomadas' } = {}) {
     grupos = novos;
     falhou = false;
     semConferencia = !conferiu;
-    mostrarLeitura(leituras, lei.error, emi.error);
+    mostrarLeitura(leituras, lei.error, emi.error, alvo);
     desenhar();
   }
 
@@ -282,7 +282,7 @@ export async function initNfse({ tipo = 'tomadas' } = {}) {
     $('lista').innerHTML = avisoDaLeitura('as notas de ' + mesPorExtenso(alvo), true);
   }
 
-  function mostrarLeitura(leituras, erro, erroXml){
+  function mostrarLeitura(leituras, erro, erroXml, mes){
     const el = $('leitura');
     el.classList.remove('nt-warn');
     const xml = (erroXml ? ' Não consegui ler onde estão os XML no Drive: as notas aparecem sem o caminho.' : '')
@@ -294,7 +294,7 @@ export async function initNfse({ tipo = 'tomadas' } = {}) {
       el.classList.add('nt-warn'); return;
     }
     const ultima = leituras.map(l => l.consultado_em).filter(Boolean).sort().pop();
-    const ok = leituras.filter(l => l.situacao === 'ok').length;
+    const ok = leituras.filter(l => leituraCobre(l, mes)).length;
     el.textContent = `Última leitura do Ambiente Nacional: ${dataHora(ultima)}. ${ok} de ${leituras.length} empresas lidas; as outras estão em "Sem a leitura".` + xml;
   }
 

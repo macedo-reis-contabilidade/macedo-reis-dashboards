@@ -18,7 +18,9 @@ Confere:
      a nota sem a competência (importada antes) entra pela emissão, marcada;
   6. texto de fora entra como texto (o prestador e a empresa com <img onerror>);
   7. no celular (390 px), a página não rola de lado: a tabela das notas rola dentro dela;
-  8. sem nenhuma leitura do Ambiente Nacional, o aviso de que a ponte ainda não leu;
+  8. sem nenhuma leitura do Ambiente Nacional, o aviso de que a ponte ainda não leu; e o documento que o sistema não soube
+     ler (29/12/2026): a empresa diz quantos e até quando, não conta como lida e entra no foco "Sem a leitura", só nos
+     meses de que ele pode ser;
   9. o card no Fiscal: "3 notas" (sem a cancelada) nas tomadas e "3 notas" nas prestadas;
  10. o XML no Drive (09/12/2026): a linha de cada empresa com as notas emitidas no mês e o link da pasta do mês (as
      canceladas na CANCELADAS, a que falta, a empresa sem a pasta do Drive no cadastro); o link de cada XML na tabela; o
@@ -54,7 +56,7 @@ SEMEAR = """
     db = v;
     if (window.__semLeitura) { v.nfse_empresas = []; } else {
     v.nfse_empresas = [
-      { cliente_id: 'c1', situacao: 'ok', via: 'escritorio', erro: null, consultado_em: '2026-12-08T10:05:00Z', lido_em: '2026-12-08T10:05:00Z' },
+      { cliente_id: 'c1', situacao: 'ok', via: 'escritorio', erro: window.__naoLidos || null, consultado_em: '2026-12-08T10:05:00Z', lido_em: '2026-12-08T10:05:00Z' },
       { cliente_id: 'c2', situacao: 'ok', via: 'procurador', erro: null, consultado_em: '2026-12-08T10:06:00Z', lido_em: '2026-12-08T10:06:00Z' },
       { cliente_id: 'c3', situacao: 'sem_procuracao', via: null, erro: null, consultado_em: '2026-12-08T10:07:00Z', lido_em: null },
       { cliente_id: 'c4', situacao: 'erro', via: null, erro: 'E9999 a API respondeu com erro', consultado_em: '2026-12-08T10:08:00Z', lido_em: '2026-12-01T10:00:00Z' },
@@ -247,6 +249,25 @@ def main():
         p2.goto(base + 'fiscal-nfse-tomadas.html')
         p2.wait_for_selector('#lista .nt-emp', timeout=8000)
         ok('A ponte ainda não leu o Ambiente Nacional' in p2.inner_text('#leitura'), 'o aviso de que a ponte ainda não leu')
+        p2.close()
+
+        print('8b. O documento que o sistema não soube ler')
+        p2 = cx.new_page()
+        p2.on('pageerror', lambda e: erros.append(str(e)))
+        p2.add_init_script(TOUR); p2.add_init_script("window.__naoLidos = 'não lidos: 2 até 2026-11-20 (chave da NFS-e inválida)'"); p2.add_init_script(SEMEAR)
+        p2.clock.set_fixed_time('2026-12-08T12:00:00')
+        p2.goto(base + 'fiscal-nfse-tomadas.html')
+        p2.wait_for_selector('#lista .nt-emp', timeout=8000)
+        t1 = p2.inner_text('.nt-emp[data-id="c1"] .nt-emp-linha')
+        ok('menos 2 documentos que o sistema não soube ler (o último, de 20/11/2026): confira no Emissor Nacional' in t1
+           and p2.locator('.nt-emp[data-id="c1"] small.nt-warn').count() >= 1 and '1 de 4 empresas lidas' in p2.inner_text('#leitura'),
+           f'a empresa diz quantos faltam e onde conferir, e não conta como lida ({t1!r})')
+        p2.click('#focos [data-foco="sem_leitura"]')
+        ok(sorted(empresas(p2)) == ['c1', 'c3', 'c4'], f'entra no foco "Sem a leitura" ({empresas(p2)})')
+        p2.click('#mesDepois')
+        p2.wait_for_function("() => document.getElementById('mes').value === '2026-12' && !document.querySelector('#lista .spinner')", timeout=5000)
+        ok(sorted(empresas(p2)) == ['c3', 'c4'] and '2 de 4 empresas lidas' in p2.inner_text('#leitura'),
+           f'em dezembro, o documento de novembro não conta ({empresas(p2)}, {p2.inner_text("#leitura")!r})')
         p2.close()
 
         print('9. O card no Fiscal')

@@ -155,14 +155,35 @@ export function resumoDaEmpresa(notas) {
   return r;
 }
 
-/** A leitura da empresa no Ambiente Nacional (a linha de nfse_empresas), em palavras.
+const RX_NAO_LIDOS = /^não lidos: (\d+)(?: até (\d{4}-\d{2}-\d{2}))?(?: \((.*)\))?$/;
+/** Os documentos que a ponte achou no Ambiente Nacional e não soube ler (29/12/2026: na noite de 08/12 o portal mudou a chave das
+ *  notas, e as emitidas no site dele ficaram três semanas de fora sem ninguém saber). A função `ponte` escreve na coluna `erro` da
+ *  leitura que deu certo: "não lidos: 2 até 2026-12-10 (chave da NFS-e inválida)". → { quantos, ate, porque } ou null. */
+export function naoLidos(cob) {
+  const m = cob && cob.situacao === 'ok' ? RX_NAO_LIDOS.exec(String(cob.erro || '')) : null;
+  return m ? { quantos: Number(m[1]), ate: m[2] || null, porque: m[3] || '' } : null;
+}
+/** A leitura da empresa vale pro mês ('AAAA-MM'): deu certo, e nenhum documento sem leitura pode ser dele (o que o Ambiente
+ *  Nacional recebeu antes de o mês começar não é). Sem o mês, só a que leu tudo. */
+export function leituraCobre(cob, comp = null) {
+  if (!cob || cob.situacao !== 'ok') return false;
+  const nl = naoLidos(cob);
+  return !nl || (!!nl.ate && mesValido(comp) && nl.ate < comp + '-01');
+}
+
+/** A leitura da empresa no Ambiente Nacional (a linha de nfse_empresas), em palavras; com o mês da tela, o documento sem leitura
+ *  que não pode ser dele não conta.
  *  → { chave: 'ok' | 'sem_procuracao' | 'erro' | 'nunca', texto } */
-export function situacaoDaLeitura(cob) {
+export function situacaoDaLeitura(cob, comp = null) {
   if (!cob) return { chave: 'nunca', texto: 'ainda não consultada no Ambiente Nacional' };
   const quando = dataHora(cob.consultado_em);
   if (cob.situacao === 'ok') {
     const quem = cob.via === 'procurador' ? 'pelo certificado do procurador' : 'pelo certificado do escritório';
-    return { chave: 'ok', texto: `lida ${quem}${quando ? ' em ' + quando : ''}` };
+    const lida = `lida ${quem}${quando ? ' em ' + quando : ''}`;
+    if (leituraCobre(cob, comp)) return { chave: 'ok', texto: lida };
+    const nl = naoLidos(cob), um = nl.quantos === 1;
+    return { chave: 'incompleta', texto: `${lida}, menos ${um ? 'um documento' : nl.quantos + ' documentos'} que o sistema não soube ler`
+      + `${nl.ate ? (um ? ' (de ' : ' (o último, de ') + dia(nl.ate) + ')' : ''}: confira no Emissor Nacional` };
   }
   const ultima = cob.lido_em ? `; a última leitura completa foi em ${dataHora(cob.lido_em)}` : '';
   if (cob.situacao === 'sem_procuracao') {
@@ -283,7 +304,7 @@ export function porEmpresa(notas, clientes, leituras, { emitidas = null, comp = 
     g.notas.sort((a, b) => String(a.data_emissao).localeCompare(String(b.data_emissao))
       || String(a.numero || '').localeCompare(String(b.numero || ''), 'pt-BR', { numeric: true }) || String(a.chave).localeCompare(String(b.chave)));
     const drive = emitidas == null ? null : driveDaEmpresa(emit.get(g.id) || [], g.cliente, comp);
-    return { ...g, resumo: resumoDaEmpresa(g.notas), leitura: situacaoDaLeitura(cob.get(g.id)), drive };
+    return { ...g, resumo: resumoDaEmpresa(g.notas), leitura: situacaoDaLeitura(cob.get(g.id), comp), drive };
   });
   return out.sort((a, b) => nomeDaEmpresa(a.cliente).localeCompare(nomeDaEmpresa(b.cliente), 'pt-BR'));
 }

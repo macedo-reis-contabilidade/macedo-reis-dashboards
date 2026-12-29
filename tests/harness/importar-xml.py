@@ -8,7 +8,8 @@ que o `conferir.py` usa, com os mesmos XMLs inventados (repositório público �
 
 Confere: NF-e autorizada (chave, emitente/destinatário, status, CFOP, valor, item), a base e a alíquota do ICMS e a base da
 ST de cada item (27/10/2026, a Conferência SEDIF/DeSTDA), NF-e rejeitada,
-evento de cancelamento (homologado e não homologado), NFS-e do padrão nacional, CNPJ alfanumérico na chave e
+evento de cancelamento (homologado e não homologado), NFS-e do padrão nacional (e a do leiaute 1.02, com letras no código da
+chave, desde 08/12/2026), CNPJ alfanumérico na chave e
 nos documentos (IN RFB 2.229/2024), DPS solta, CT-e e MDF-e (inclusive os que citam a NF-e transportada) e XML mal
 formado. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
@@ -74,6 +75,11 @@ CHAVE_NFSE_ALFA = '4321501' + '2' + '1' + CNPJ_ALFA + '2' * 27
 NFE_ALFA = NFE.replace(CHAVE, CHAVE_ALFA).replace('<emit><CNPJ>11111111000111</CNPJ>', '<emit><CNPJ>' + CNPJ_ALFA + '</CNPJ>')
 NFSE_ALFA = NFSE.replace(CHAVE_NFSE, CHAVE_NFSE_ALFA).replace('<emit><CNPJ>11111111000111</CNPJ>', '<emit><CNPJ>' + CNPJ_ALFA + '</CNPJ>').replace('<toma><CNPJ>22222222000122</CNPJ>', '<toma><CNPJ>' + CNPJ_ALFA + '</CNPJ>')
 assert len(CHAVE_ALFA) == 44 and len(CHAVE_NFSE_ALFA) == 50
+# a chave do leiaute 1.02 da NFS-e Nacional (a NT 009, em produção desde a noite de 08/12/2026): o número, o mês, a série da
+# DPS (a 70000 é a do Emissor Web) e o código com letras
+CHAVE_NFSE_102 = '432150122' + '11111111000111' + '0000000000500' + '2612' + '70000' + 'A1B2' + '7'
+assert len(CHAVE_NFSE_102) == 50
+NFSE_102 = NFSE.replace(CHAVE_NFSE, CHAVE_NFSE_102).replace('versao="1.00"', 'versao="1.02"')
 
 # CT-e de carga e MDF-e como saem de verdade: os dois listam a NF-e transportada num grupo infNFe (só com a chave,
 # sem o atributo Id). O parser achava esse grupo antes de ver que era CT-e e dava "chave de acesso inválida".
@@ -159,6 +165,10 @@ async (x) => {
   ok(ra.kind === 'nfe' && ra.doc.emit_doc === x.cnpjAlfa, 'emitente com CNPJ alfanumérico mantém as letras');
   const rb = parseXml(x.nfseAlfa, 'nfse-alfa.xml');
   ok(rb.kind === 'nfse' && rb.lista[0].doc.emit_doc === x.cnpjAlfa && rb.lista[0].doc.dest_doc === x.cnpjAlfa, 'NFS-e nacional: prestador e tomador com CNPJ alfanumérico');
+  const rn2 = parseXml(x.nfse102, 'nfse-102.xml');
+  ok(rn2.kind === 'nfse' && rn2.lista[0].doc.chave === x.chaveNfse102, 'NFS-e nacional do leiaute 1.02, com letras no código da chave, é aceita');
+  let foraDoLugar = null; try { foraDoLugar = parseXml(x.nfse102.split(x.chaveNfse102).join(x.chaveNfse102.slice(0, 44) + 'X' + x.chaveNfse102.slice(45)), 'nfse-ruim.xml'); } catch (e) { foraDoLugar = { kind: 'erro', motivo: e.message }; }
+  ok(foraDoLugar.kind === 'erro' && /chave da NFS-e inválida/.test(foraDoLugar.motivo), 'letra na série da DPS continua sendo chave inválida');
   let ruim = null; try { ruim = parseXml(x.nfeAlfa.split(x.chaveAlfa).join(x.chaveAlfa.slice(0, 40) + 'ABCD'), 'nfe-ruim.xml'); } catch (e) { ruim = { kind: 'erro', motivo: e.message }; }
   ok(ruim.kind === 'erro' && /chave de acesso inválida/.test(ruim.motivo), 'letra fora da posição do CNPJ continua sendo chave inválida');
 
@@ -198,6 +208,7 @@ def main():
         p.goto(base + '_parser.html')
         linhas = p.evaluate(CHECAGENS, { 'nfe': NFE, 'nfeIcms': NFE_ICMS, 'evento': EVENTO, 'nfse': NFSE, 'nfseDesc': NFSE_DESC, 'chave': CHAVE,
                                          'nfeAlfa': NFE_ALFA, 'nfseAlfa': NFSE_ALFA, 'chaveAlfa': CHAVE_ALFA, 'cnpjAlfa': CNPJ_ALFA,
+                                         'nfse102': NFSE_102, 'chaveNfse102': CHAVE_NFSE_102,
                                          'cte': CTE, 'mdfe': MDFE, 'eventoCte': EVENTO_CTE })
         b.close()
     srv.shutdown()

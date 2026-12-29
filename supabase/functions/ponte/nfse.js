@@ -13,7 +13,8 @@
 //       de hoje na carteira, pessoa jurídica, do Simples, do Presumido ou do Real (o MEI não escritura as tomadas), e de
 //       quem é a procuração da Receita (a ponte tenta esse certificado primeiro)
 //   { versao: 1, tipo: 'nfse', rodada: { id, inicio, maquina?, ponte? },
-//     empresas: [{ cliente_id, cobertura: { situacao, via?, erro? }, notas: [{ chave, doc, itens }], eventos: [{ chave, tipo }],
+//     empresas: [{ cliente_id, cobertura: { situacao, via?, erro?, nao_lidos?: { quantos, ate?, porque? } },
+//                  notas: [{ chave, doc, itens }], eventos: [{ chave, tipo }],
 //                  prestadas?: [{ chave, doc, itens }], eventos_prestadas?: [{ chave, tipo }] }] }
 // Recusa o pacote inteiro (422) só o que é do pacote (a rodada, a lista, os limites); a empresa e a nota fora do contrato
 // ficam de fora sozinhas e voltam em `recusadas` ({ cliente_id, chave, campo, erro }), pra ponte anotar no log.
@@ -31,6 +32,11 @@
 // CANCELADAS dentro do mês; o da prestada, em FISCAL › NFS-E PRESTADAS › o mês da emissão (o tipo da nota no banco
 // decide). O banco fica só com onde o arquivo está (nf_documentos.xml_drive), que a tela mostra.
 //   { versao: 1, tipo: 'nfse', xml: 'arquivar', cliente_id, arquivos: [{ chave, xml }] }   (o xml em base64, até 25)
+//
+// A leitura que não leu tudo (29/12/2026: na noite de 08/12 o portal mudou a chave das notas, que passou a ter letras, e a
+// ponte pulou as do Emissor Web por três semanas sem ninguém saber): a ponte conta os documentos que não soube ler e manda em
+// `cobertura.nao_lidos`; a função escreve isso na coluna `erro` da leitura que deu certo ("não lidos: 2 até 2026-12-10
+// (chave da NFS-e inválida)"), e as telas dizem (naoLidos, em assets/js/nfse-tomadas.js).
 // Puro: testes no node em tests/ponte-funcao.test.mjs.
 // ============================================================
 import { escolherPasta, nomeNormal } from './relatorio.js';
@@ -58,8 +64,10 @@ const UFS = new Set(['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA',
   'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // a chave de acesso da NFS-e Nacional: o município, o ambiente e o tipo da inscrição (9), a inscrição federal (14, o CNPJ
-// com letras desde o alfanumérico), o número, o mês, o código e o dígito (27) — a mesma do importador (RX_CHAVE_NFSE)
-export const RX_CHAVE_NFSE = /^\d{9}[0-9A-Z]{12}\d{29}$/;
+// com letras desde o alfanumérico), o número, o mês e a série da DPS (22), o código (4) e o dígito — a mesma do importador
+// (RX_CHAVE_NFSE). O código aceita letras desde o leiaute 1.02 (a NT 009, em produção desde a noite de 08/12/2026; o XSD
+// oficial, TSChaveNFSe): até 29/12/2026 daqui só passava dígito, e as notas do Emissor Web desde 08/12 ficaram de fora
+export const RX_CHAVE_NFSE = /^\d{9}[0-9A-Z]{14}\d{22}[0-9A-Z]{4}\d$/;
 const RX_CNPJ = /^[0-9A-Z]{12}\d{2}$/;
 const DOC_TEXTO = { serie: 10, numero: 20, natureza_operacao: 300, emit_nome: 300, emit_municipio: 120, dest_nome: 300 };
 const DOC_VALORES = ['valor_total', 'valor_produtos', 'valor_desconto', 'pis', 'cofins'];
@@ -141,7 +149,16 @@ function cobertura(c, onde) {
   const via = c.via == null ? null : String(c.via);
   if (via != null && !VIAS_NFSE.includes(via)) recusar(onde + '.via', 'escritorio ou procurador');
   if (c.situacao === 'ok' && !via) recusar(onde + '.via', 'a busca que deu certo diz por qual certificado');
-  return { situacao: c.situacao, via: c.situacao === 'ok' ? via : null, erro: c.situacao === 'ok' ? null : semNumeros(c.erro) };
+  if (c.situacao !== 'ok') return { situacao: c.situacao, via: null, erro: semNumeros(c.erro) };
+  return { situacao: 'ok', via, erro: naoLidos(c.nao_lidos) };
+}
+
+// os documentos que a ponte achou e não soube ler, no texto que a tela lê: "não lidos: 2 até 2026-12-10 (o porquê)". Sem eles, ou
+// fora do formato, nulo: o aviso que veio errado não deixa as notas da empresa de fora
+function naoLidos(v) {
+  if (v == null || typeof v !== 'object' || !Number.isInteger(v.quantos) || v.quantos < 1) return null;
+  const porque = (semNumeros(v.porque) || '').replace(/[()]/g, '').slice(0, 200).trim();
+  return 'não lidos: ' + v.quantos + (diaValido(v.ate) ? ' até ' + v.ate : '') + (porque ? ' (' + porque + ')' : '');
 }
 
 // a nota conferida; o lado diz quem é a empresa: 'tomada' (a empresa é a tomadora, que tem de ter o CNPJ) ou 'prestada'

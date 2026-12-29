@@ -19,6 +19,7 @@ import { nomeParaComparar, tipoDaParcela, situacaoDaParcela, pagamentosDaParcela
   resumoDosHonorarios, documentosDoNome, ESPELHO_DESDE } from '../supabase/functions/ponte/honorarios.js';
 import { validarPacoteNfse, empresasDaNfse, tomadasDasEmpresas, notasDasEmpresas, docNfse, DESDE_NFSE, LIMITES_NFSE, SEM_NFSE, NAO_E_TOMADA,
   NAO_E_PRESTADA } from '../supabase/functions/ponte/nfse.js';
+import { naoLidos } from '../assets/js/nfse-tomadas.js';
 
 let falhas = 0;
 const chk = (nome, cond, extra) => { if (!cond) falhas++; console.log((cond ? '  ✓ ' : '  ✗ ') + nome + (!cond && extra !== undefined ? ' → ' + JSON.stringify(extra) : '')); };
@@ -2137,6 +2138,21 @@ console.log('As NFS-e tomadas, do Ambiente Nacional (08/12/2026):');
       && emps[1].cobertura.situacao === 'erro' && emps[1].cobertura.via === null && emps[1].cobertura.erro === 'HTTP 500: a empresa … deu erro no NSU …'
       && emps[2].cobertura.via === null && emps[2].eventos.length === 0 && v.recusadas.some(x => /eventos\[0\]\.tipo/.test(x.campo))
       && v.recusadas.some(x => x.erro === 'empresa repetida no pacote') && v.recusadas.some(x => /\.via$/.test(x.campo) && x.cliente_id === B), v);
+  // a chave do leiaute 1.02 (a NT 009, em produção desde a noite de 08/12/2026): a série da DPS e 4 posições com letras no código
+  const CHN = (n, meio = '70000A1B2') => '432150122' + PREST + String(n).padStart(13, '0') + '2612' + meio + '7';
+  v = validarPacoteNfse(PAC(p => { p.empresas[0].notas = [NOTA(1, null, CHN(1)), NOTA(2, null, CHN(2, '7000AA1B2')), NOTA(3, null, CHN(3, '70000A1-2'))];
+    p.empresas[0].eventos = [{ chave: CHN(1), tipo: '101101' }, { chave: CHN(1, '7000AA1B2'), tipo: '101101' }]; }), HOJE);
+  chk('a chave do leiaute 1.02 vale na nota e no evento; a com letra na série, ou com o que não é letra nem número, não',
+    v.ok && v.pacote.empresas[0].notas.map(n => n.chave).join() === CHN(1) && v.pacote.empresas[0].eventos.map(e => e.chave).join() === CHN(1)
+      && v.recusadas.length === 3 && v.recusadas.every(x => /\.chave$/.test(x.campo)), v);
+  const cobDe = nao_lidos => { const r = validarPacoteNfse(PAC(p => { p.empresas[0].cobertura.nao_lidos = nao_lidos; }), HOJE);
+    return r.ok && !r.recusadas.length && r.pacote.empresas[0].notas.length === 2 ? r.pacote.empresas[0].cobertura.erro : 'deixou de fora'; };
+  chk('o que a ponte não soube ler fica escrito na leitura que deu certo; fora do formato, não fica, e as notas entram do mesmo jeito',
+    cobDe(undefined) === null && cobDe({ quantos: 2, ate: '2026-12-10', porque: 'chave da NFS-e inválida' }) === 'não lidos: 2 até 2026-12-10 (chave da NFS-e inválida)'
+      && cobDe({ quantos: 1 }) === 'não lidos: 1' && cobDe({ quantos: 1, ate: '2026-13-40', porque: 'a nota (22333444000100)' }) === 'não lidos: 1 (a nota …)'
+      && cobDe({ quantos: 0 }) === null && cobDe('x') === null && cobDe({ quantos: '2' }) === null, cobDe({ quantos: 1, porque: 'a nota (22333444000100)' }));
+  const daTela = naoLidos({ situacao: 'ok', erro: cobDe({ quantos: 2, ate: '2026-12-10', porque: 'chave da NFS-e inválida' }) });
+  chk('e a tela entende o que a função escreveu', JSON.stringify(daTela) === '{"quantos":2,"ate":"2026-12-10","porque":"chave da NFS-e inválida"}', daTela);
   const doPac = (mexer, campo) => { const r = validarPacoteNfse(PAC(mexer), HOJE); return !r.ok && r.campo === campo; };
   chk('o que é do pacote recusa o pacote inteiro: a versão, o tipo, a rodada, a lista, as notas e os eventos acima do limite',
     doPac(p => { p.versao = 2; }, 'versao') && doPac(p => { p.tipo = 'sedif'; }, 'tipo') && doPac(p => { p.rodada.id = 'x'; }, 'rodada.id')

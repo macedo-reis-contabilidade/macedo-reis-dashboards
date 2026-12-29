@@ -34,6 +34,7 @@ import re
 import time
 
 from . import config, envio
+from .nfse_xml import RX_CHAVE_NFSE
 
 PASTA = 'xml'
 POR_PEDIDO = 25                     # o da função (LIMITES_XML.arquivos)
@@ -43,7 +44,7 @@ DIAS = 60
 TEMPO = 120                         # o prazo de cada pedido: a função sobe cada XML no Drive antes de responder
 MAX_PEDIDOS = 600                   # por rodada (até 15 mil XML)
 RX_CLI = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}')
-RX_CHAVE = re.compile(r'\d{9}[0-9A-Z]{12}\d{29}')
+RX_CHAVE = RX_CHAVE_NFSE            # a do leitor (ponte/nfse_xml.py): com letras no código desde 08/12/2026
 
 OK, TENTAR_DE_NOVO, NAO_ADIANTA = 0, 1, 2
 TRAVA = 'rodando.trava'

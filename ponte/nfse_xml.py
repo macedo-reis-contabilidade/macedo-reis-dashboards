@@ -19,7 +19,12 @@ from .notas.xml import Ilegivel, abrir
 
 LEITOR = '1'            # muda quando o que sai daqui muda: a ponte manda de novo as notas que já mandou
 
-RX_CHAVE_NFSE = re.compile(r'\d{9}[0-9A-Z]{12}\d{29}')
+# a chave: o município, o ambiente e o tipo da inscrição (9), a inscrição federal (14, o CNPJ com letras), o número, o mês e a
+# série da DPS (22), o código (4) e o dígito. O código aceita letras desde o leiaute 1.02 (a NT 009, em produção desde a noite de
+# 08/12/2026; o XSD oficial, TSChaveNFSe); a chave de antes, só com dígitos nele, segue valendo
+RX_CHAVE_NFSE = re.compile(r'\d{9}[0-9A-Z]{14}\d{22}[0-9A-Z]{4}\d')
+CHAVES = 2              # muda quando o leitor passa a aceitar uma chave que recusava: a ponte lê de novo desde o NSU 0, uma vez,
+                        # e manda só as notas que faltavam (ponte/nfse.py, o Estado)
 UF_IBGE = {'11': 'RO', '12': 'AC', '13': 'AM', '14': 'RR', '15': 'PA', '16': 'AP', '17': 'TO', '21': 'MA', '22': 'PI',
            '23': 'CE', '24': 'RN', '25': 'PB', '26': 'PE', '27': 'AL', '28': 'SE', '29': 'BA', '31': 'MG', '32': 'ES',
            '33': 'RJ', '35': 'SP', '41': 'PR', '42': 'SC', '43': 'RS', '50': 'MS', '51': 'MT', '52': 'GO', '53': 'DF'}
