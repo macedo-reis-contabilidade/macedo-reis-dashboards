@@ -5,7 +5,7 @@ import { TIPOS_PCC, QUEM_RETEVE_ISS, FOCOS, mesValido, competenciaPadrao, limite
   emitidaDepois, retencoes, retidoDaNota, temRetencao, textoDoIss, textoDoPcc, conta, resumoDaEmpresa, situacaoDaLeitura, dataHora,
   dia, brl, nomeDaEmpresa, prestador, porEmpresa, noFoco, contarFocos, filtrar, idDoDrive, linkDoArquivo, linkDaPasta, xmlDaNota,
   temPastaNoCadastro, driveDaEmpresa, textoDoDrive, CAMINHO_DO_XML, TELAS, telaDe, caminhoDoXml, contraparte, naoLidos,
-  leituraCobre, semOPortal } from '../assets/js/nfse-tomadas.js';
+  leituraCobre, semOPortal, mesDaChaveNova, chegadaDoPortal, avisoDoPortal } from '../assets/js/nfse-tomadas.js';
 
 let falhas = 0;
 const chk = (nome, cond, extra) => { if (!cond) falhas++; console.log((cond ? '  ✓ ' : '  ✗ ') + nome + (!cond && extra !== undefined ? ' → ' + JSON.stringify(extra) : '')); };
@@ -69,11 +69,28 @@ chk('o que a ponte não soube ler: quantos, até quando e por quê', JSON.string
 chk('a leitura vale pro mês que começa depois do último documento sem leitura; pros de antes, não', leituraCobre(inc, '2027-01') && !leituraCobre(inc, '2026-12')
   && !leituraCobre(inc, '2026-10') && !leituraCobre(inc) && !leituraCobre({ ...inc, erro: 'não lidos: 2' }, '2027-01')
   && leituraCobre({ situacao: 'ok' }) && !leituraCobre({ situacao: 'erro' }, '2027-01') && !leituraCobre(null, '2027-01'));
-const em = d => ({ situacao: 'ok', lido_em: d });
-chk('a leitura sem as notas do site do portal: de 08/12 à noite até a ponte nova, de dezembro em diante', semOPortal(em('2026-12-29T10:18:26.170436+00:00'), '2026-12')
-  && semOPortal(em('2026-12-29T10:18:26Z'), '2027-01') && semOPortal({ situacao: 'ok', consultado_em: '2026-12-09T10:00:00Z' }, '2026-12')
-  && !semOPortal(em('2026-12-29T10:18:26Z'), '2026-11') && !semOPortal(em('2026-12-29T10:18:26Z')) && !semOPortal(em('2026-12-08T10:05:00Z'), '2026-12')
-  && !semOPortal(em('2027-01-04T13:00:00Z'), '2026-12') && !semOPortal({ situacao: 'erro', lido_em: '2026-12-29T10:18:26Z' }, '2026-12') && !semOPortal(null, '2026-12') && !semOPortal(em(null), '2026-12'));
+const em = d => ({ situacao: 'ok', lido_em: d }), CHEGOU = '2027-01-04T13:20:15.123456+00:00';
+chk('as notas do site do portal (a chave nova, de 08/12/2026): em dezembro e janeiro, sem nenhuma chegada, a leitura não diz tudo', ['2026-12', '2027-01'].every(c => mesDaChaveNova(c)
+  && semOPortal(em('2026-12-29T10:18:26.170436+00:00'), c, null) && semOPortal(em('2027-01-04T10:00:00Z'), c, null) && semOPortal({ situacao: 'ok', consultado_em: '2026-12-29T10:00:00Z' }, c)));
+chk('depois da primeira, só a leitura feita dela em diante (a da mesma gravação também)', semOPortal(em('2027-01-04T10:00:00Z'), '2026-12', CHEGOU) && semOPortal(em(null), '2026-12', CHEGOU)
+  && !semOPortal(em(CHEGOU), '2026-12', CHEGOU) && !semOPortal(em('2027-01-04T13:20:10Z'), '2026-12', CHEGOU) && semOPortal(em('2027-01-04T13:15:00Z'), '2026-12', CHEGOU)
+  && !semOPortal(em('2027-01-05T10:18:00Z'), '2026-12', CHEGOU));
+chk('nos outros meses, na empresa sem a leitura e na que deu erro, a regra não existe', ['2026-11', '2027-02', '', null, undefined].every(c => !mesDaChaveNova(c) && !semOPortal(em('2026-12-29T10:18:26Z'), c, null))
+  && !semOPortal(null, '2026-12', null) && !semOPortal({ situacao: 'erro', lido_em: '2026-12-29T10:18:26Z' }, '2026-12', null) && !semOPortal({ situacao: 'sem_procuracao' }, '2026-12', null));
+const tres = [em('2027-01-04T10:00:00Z'), em(CHEGOU), em('2027-01-04T10:00:00Z'), { situacao: 'sem_procuracao' }];
+chk('o aviso do alto: nenhuma chegou, as empresas que a leitura nova ainda não alcançou, e nada quando não falta', avisoDoPortal(tres, '2026-12', null).startsWith('Faltam as notas emitidas no site do portal desde 08/12: elas entram na leitura de 04/01.')
+  && avisoDoPortal(tres, '2026-12', CHEGOU) === 'De 2 empresas, ainda faltam as notas emitidas no site do portal desde 08/12: elas entram na próxima leitura.'
+  && avisoDoPortal(tres.slice(0, 2), '2026-12', CHEGOU).startsWith('De 1 empresa, ainda faltam') && avisoDoPortal(tres.slice(1, 2), '2026-12', CHEGOU) === ''
+  && avisoDoPortal(tres, '2026-11', null) === '' && avisoDoPortal([], '2026-12', null) === '' && avisoDoPortal(null, '2026-12', null) === '');
+{
+  const pedidos = [], banco = r => ({ from: tb => { const x = { then: (ok, ko) => Promise.resolve(r).then(ok, ko) }; ['select', 'eq', 'gte', 'like', 'order', 'limit'].forEach(k => { x[k] = (...a) => { pedidos.push([k, ...a].join(' ')); return x; }; }); pedidos.push(tb); return x; } });
+  const linha = (serie, criado_em) => ({ serie, criado_em });
+  chk('quando a primeira chegou: só as da série do portal, a mais antiga', await chegadaDoPortal(banco({ data: [linha('74', '2027-01-01T00:00:00Z'), linha('70000', '2027-01-04T13:21:00Z'), linha('70002', CHEGOU), linha('7000', '2026-12-30T00:00:00Z'), linha(null, null)] })) === CHEGOU
+    && await chegadaDoPortal(banco({ data: [] })) === null && await chegadaDoPortal(banco({ data: null })) === null);
+  chk('a consulta: uma linha, das emitidas desde 09/12', pedidos.slice(0, 7).join(' | ') === 'nf_documentos | select serie, criado_em | eq modelo nfse | gte data_emissao 2026-12-09 | like serie 7____ | order criado_em | limit 1', pedidos.slice(0, 7).join(' | '));
+  let caiu = null; try { await chegadaDoPortal(banco({ data: null, error: { message: 'x' } })); } catch (e) { caiu = e; }
+  chk('a leitura que falha não vira "nenhuma"', !!caiu);
+}
 const im = situacaoDaLeitura(inc, '2026-12'), i1 = situacaoDaLeitura({ ...inc, erro: 'não lidos: 1 até 2026-12-10' }, '2026-12');
 chk('em palavras: o que falta e onde conferir', im.chave === 'incompleta' && im.texto === 'lida pelo certificado do escritório em 29/12/2026, 07:05, menos 2 documentos que o sistema não soube ler (o último, de 10/12/2026): confira no Emissor Nacional'
   && i1.texto === 'lida pelo certificado do escritório em 29/12/2026, 07:05, menos um documento que o sistema não soube ler (de 10/12/2026): confira no Emissor Nacional'

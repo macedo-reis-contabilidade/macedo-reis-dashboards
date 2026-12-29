@@ -8,7 +8,8 @@ Confere:
      tarefa diz quantas a empresa emitiu e tomou na competência (sem a cancelada e sem a de outro mês), e a sem a leitura do
      Ambiente Nacional, nada;
   2. a EFD-Reinf que passou do dia da lei mostra o dia da lei, em amarelo, e a retenção federal que ainda não venceu, o que foi
-     retido nas notas; a NFS-e de um cliente, no dia, a última nota que ele emitiu, sem o ✓;
+     retido nas notas; a NFS-e de um cliente, no dia, a última nota que ele emitiu, sem o ✓; e, enquanto nenhuma nota do site do
+     portal com a chave nova chega, as de dezembro ficam sem a etiqueta, e as de novembro seguem com a delas;
   3. o editor: a linha, a nota e os caminhos pras telas das NFS-e, no mês e na empresa; na Reinf, a linha das notas e a do dia
      da lei, as duas;
   4. nenhum botão de concluir em lote por causa das notas (elas não provam que a tarefa foi feita);
@@ -60,12 +61,11 @@ NOTAS = [
     N('r1', 'entrada', '2026-11-08', '2026-11-08', 180, ret_inss=19.8),
     N('f1', 'entrada', '2026-12-04', '2026-11-30', 1000, ret_irrf=15, ret_pcc=46.5),
     N('n1', 'saida', '2026-11-16', '2026-10-30', 1234.5), N('n1', 'saida', '2026-10-16', '2026-09-30', 900),
+    # a primeira do site do portal com a chave nova (de outra empresa): sem ela, as de dezembro ficam sem a etiqueta (o 2b)
+    N('x9', 'entrada', '2026-12-10', '2026-12-10', 50, serie='70000', criado_em='2026-12-22T10:20:00Z'),
 ]
 # a DELTA não tem a procuração da NFS-e: sem leitura
-# as de dezembro (f1 e n1) com a leitura de antes de o portal mudar a chave das notas, na noite de 08/12: a de depois não vale
-# pra dezembro até a ponte nova (semOPortal, tests/nfse-prova.test.mjs)
-LEITURAS = [{'cliente_id': 'c-' + c, 'situacao': 'ok', 'via': 'escritorio', 'lido_em': d + 'T10:20:00Z'}
-            for c, d in (('d1', '2026-12-22'), ('d2', '2026-12-22'), ('d3', '2026-12-22'), ('r1', '2026-12-22'), ('f1', '2026-12-08'), ('n1', '2026-12-08'))] + \
+LEITURAS = [{'cliente_id': 'c-' + c, 'situacao': 'ok', 'via': 'escritorio', 'lido_em': '2026-12-22T10:20:00Z'} for c in ('d1', 'd2', 'd3', 'r1', 'f1', 'n1')] + \
            [{'cliente_id': 'c-d4', 'situacao': 'sem_procuracao', 'via': None, 'lido_em': None}]
 CLIENTES = [{'id': 'c-r1', 'nome_principal': 'ÉPSILON (teste) LTDA', 'regime_tributario': 'Simples Nacional'}, {'id': 'c-f1', 'nome_principal': 'ZETA (teste) LTDA', 'regime_tributario': 'Lucro Presumido'}]
 SEMEAR = """
@@ -78,7 +78,7 @@ SEMEAR = """
     db = v;
     // só as daqui contam como da Thalia
     v.tarefas = v.tarefas.filter(t => t.responsavel !== 'Thalia').concat(EXTRA.map(t => ({ ...t })));
-    v.nf_documentos = NOTAS.map(l => ({ ...l }));
+    v.nf_documentos = NOTAS.filter(l => !(window.__semPortal && l.serie === '70000')).map(l => ({ ...l }));
     v.nfse_empresas = LEI.map(l => ({ ...l }));
     v.clientes = (v.clientes || []).concat(CLI.map(l => ({ ...l })));
   } });
@@ -152,6 +152,15 @@ def main():
         ok(f1 is not None and f1['neutra'] and f1['t'] == 'Retido nas notas: IR R$ 15,00 · PIS, Cofins e CSLL R$ 46,50', f'a retenção de dezembro, o que foi retido nas notas emitidas no mês ({f1})')
         ok(n1 is not None and n1['neutra'] and n1['t'] == 'Última nota: 16/11 (comp. 10/2026)', f'a NFS-e do cliente, a última que ele emitiu, sem o ✓ ({n1})')
         if fotos: p.screenshot(path=str(fotos / 'agenda-notas-dia.png'), full_page=True)
+
+        print('2b. Sem nenhuma nota do site do portal com a chave nova (de 08/12/2026 a 04/01/2027)')
+        q = nova(antes="window.__semPortal = 1;")
+        q.goto(base + 'agenda.html')
+        q.wait_for_function("() => document.querySelector('#agAtrasLista .ag-lote-cab .t-cobrar')", timeout=10000)
+        d1q, f1q, n1q = (q.evaluate(ETIQUETA, x) for x in ('d1', 'f1', 'n1'))
+        ok(f1q == {'t': ''} and n1q == {'t': ''}, f'as de dezembro ficam sem a etiqueta: a de emitir a nota não diz qual foi a última ({f1q}, {n1q})')
+        ok(d1q['t'] == 'NFS-e: 2 emitidas · 1 tomada', f'e a de novembro segue com a dela ({d1q["t"]!r})')
+        q.close()
 
         print('3. O editor')
         e = abrir(p, 'd1')
