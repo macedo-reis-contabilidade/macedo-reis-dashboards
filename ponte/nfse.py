@@ -34,7 +34,8 @@ ler, nada mais. O NSU só anda depois que o sistema recebeu as notas lidas até 
 O documento que a ponte não sabe ler não some em silêncio (29/12/2026: na noite de 08/12 o portal pôs no ar o leiaute 1.02,
 com letras na chave da nota, e a ponte pulou as emitidas no site dele por três semanas; quem percebeu foi a Thalia): o log diz
 quantos e por quê, e a cobertura da empresa os leva (nao_lidos), que a tela mostra. Quando o leitor passa a ler o que recusava
-(nfse_xml.CHAVES), cada empresa é lida de novo desde o NSU 0, uma vez, e vão só as notas que faltavam.
+(nfse_xml.CHAVES), cada empresa é lida de novo desde o NSU 0, uma vez, e vão só as notas que faltavam. A nota que o sistema
+recusa entra na mesma conta, e não fica como mandada.
 
     --sem-enviar   pede a lista, pergunta ao ADN, lê e conta; não manda nem grava o estado
     --falso        o ADN de mentira (o cenário do PONTE_NFSE_FALSO, um JSON); manda só pra um sistema local
@@ -736,6 +737,34 @@ def _anotar(reg, rotulo, resp, soma):
         reg(f'{rotulo}: recusada — {campo}: {erro}', 'aviso')
 
 
+def _recusadas(resp, pacote):
+    """As notas que a função deixou de fora: {cliente_id: {chave: (o porquê, o dia da emissão)}}. Só as que têm a chave."""
+    dias = {n['chave']: (n.get('doc') or {}).get('data_emissao') for e in pacote['empresas'] for n in e['notas'] + e['prestadas']}
+    out = {}
+    for x in (resp.get('recusadas') if isinstance(resp, dict) else None) or []:
+        if isinstance(x, dict) and x.get('cliente_id') and x.get('chave') in dias:
+            porque = sem_numeros(re.sub(r'\s+', ' ', str(x.get('erro') or '')).strip(), 80) or 'fora do formato'
+            out.setdefault(str(x['cliente_id']), {})[x['chave']] = (porque, dias[x['chave']])
+    return out
+
+
+def _sem_as_recusadas(novo, fora):
+    """O que o estado ganha, sem as notas que o sistema recusou: elas não contam como mandadas (a próxima leitura do começo
+    tenta de novo) e entram no que a ponte não conseguiu entregar, que a tela mostra a partir da leitura seguinte."""
+    if not fora:
+        return novo
+    nl = novo.get('nao_lidos') or {}
+    porques, ate = dict(nl.get('porques') or {}), nl.get('ate')
+    for porque, dia in fora.values():
+        p = 'o sistema recusou: ' + porque
+        porques[p] = porques.get(p, 0) + 1
+        if _data(dia) and (ate is None or dia > ate):
+            ate = dia
+    return {**novo, 'tomadas': {k: v for k, v in novo['tomadas'].items() if k not in fora},
+            'prestadas': {k: v for k, v in novo['prestadas'].items() if k not in fora},
+            'nao_lidos': {'porques': porques, 'ate': ate}}
+
+
 def _texto_contas(c):
     return ', '.join(f'{c[k]} {rot}' for k, rot in CONTAS.items() if c.get(k))
 
@@ -878,6 +907,7 @@ def _rodada(cfg, reg, base, falso, pode_mandar, tudo, etapa, trava, empresa=None
         if pulos:
             reg(f'nfse: {pulos} empresa(s) lida(s) até o fim há menos de 1 hora: não perguntei de novo (a regra da API)')
         soma = collections.Counter()
+        fora_de = {}
         if pode_mandar and blocos:
             lote = pacotes(blocos, rodada)
             for k, (pac, fechadas) in enumerate(lote, 1):
@@ -886,8 +916,11 @@ def _rodada(cfg, reg, base, falso, pode_mandar, tudo, etapa, trava, empresa=None
                          f'{sum(len(e["notas"]) + len(e["prestadas"]) for e in pac["empresas"])} nota(s))'
                 r = env.mandar(_corpo(pac), rotulo)
                 if r == envio.FOI:
+                    for cli, fora in _recusadas(env.ultima_resposta, pac).items():
+                        fora_de.setdefault(cli, {}).update(fora)
                     for cli in fechadas:
                         doc, novo = novos[cli]
+                        novo = _sem_as_recusadas(novo, fora_de.pop(cli, None))
                         est.marcar(doc, novo['nsu'], novo['via'], novo['fim'], novo['tomadas'], novo['prestadas'], novo['nao_lidos'])
                         _guardar_xmls(base, cli, xmls_de.pop(cli, None), reg)
                     est.gravar()

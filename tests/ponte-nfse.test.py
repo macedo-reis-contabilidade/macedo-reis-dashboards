@@ -869,6 +869,24 @@ def caso_chave_nova(sis):
     log = logs(pasta)
     ok('ATENÇÃO: 2 documento(s) desta rodada que a ponte não soube ler' in log and 'chave da NFS-e inválida: 1' in log
        and 'cancelamento com a chave da NFS-e inválida: 1' in log, 'e o log avisa, com o porquê')
+    # a nota que o sistema recusa (um valor que não cabe): não fica como mandada, e a leitura seguinte avisa também
+    pasta2 = pasta_nova()
+    config_ini(pasta2, sis)
+    boa, recusada = chave(702), chave(703)
+    arq2 = cenario(pasta2, {'A': {'docs': [(1, nfse_doc(boa, EMP['A']), 'NFSE'), (2, nfse_doc(recusada, EMP['A'], valor='99999999999999.00'), 'NFSE')]}})
+    sis.zerar(empresas=[('A', None)])
+    cod, out, feitas = rodar_nfse(pasta2, arq=arq2)
+    est = (estado(pasta2) or {})['empresas'][EMP['A']]
+    ok(cod == 0 and est['tomadas'] == {boa: '2026-10'} and est['nsu'] == 2 and 'o sistema deixou de fora 1' in logs(pasta2)
+       and est.get('nao_lidos') == {'porques': {'o sistema recusou: tem que ser um número': 1}, 'ate': '2026-10-20'},
+       f'a recusada pelo sistema sai das mandadas e entra na conta ({est.get("nao_lidos")})')
+    envelhecer(pasta2)
+    sis.zerar(empresas=[('A', None)])
+    rodar_nfse(pasta2, arq=arq2)
+    a = next(iter(sis.blocos()), {'cobertura': {}})
+    ok(a['cobertura'].get('nao_lidos') == {'quantos': 1, 'ate': '2026-10-20', 'porque': 'o sistema recusou: tem que ser um número'},
+       'e a cobertura da leitura seguinte a leva pra tela')
+
     for args, rotulo in ((), 'a rodada seguinte, sem documento novo, segue avisando'), (('--tudo',), 'o --tudo conta de novo, sem somar'):
         envelhecer(pasta)
         sis.zerar(empresas=[('A', None)])

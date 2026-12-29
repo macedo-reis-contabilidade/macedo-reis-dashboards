@@ -510,13 +510,15 @@ e quem percebeu foi a Thalia, três semanas depois. O endereço da busca não mu
   números, o código de 4 com letras e o dígito.
 - **A releitura, uma vez** (`nfse_xml.CHAVES`, a marca `chaves` do `estado.json`): as notas puladas ficaram atrás do último
   NSU, então cada empresa é lida de novo desde o começo, sem esperar a hora, e **vão só as notas que faltavam** (a que já
-  foi não vai de novo: "que já tinha(m) ido"); os cancelamentos vão de novo, e o sistema não os repete. **A função
-  `ponte` e o banco têm de aceitar a chave nova antes** de esta versão rodar: a nota que o sistema recusa conta como mandada.
+  foi não vai de novo: "que já tinha(m) ido"); os cancelamentos vão de novo, e o sistema não os repete. A função `ponte`
+  e o banco aceitam a chave nova desde 29/12/2026.
 - **O que a ponte não sabe ler avisa**: o log termina com "ATENÇÃO: N documento(s) desta rodada que a ponte não soube ler",
   com o porquê e quantos, e a cobertura da empresa leva `nao_lidos` (quantos, o porquê e o dia do último), que a tela
   mostra ("menos N documentos que o sistema não soube ler: confira no Emissor Nacional"). Fora disso, o que não é nota nem
-  cancelamento (a DPS, o pedido de evento, o cadastro) e o que o portal recebeu antes da janela. **Mudou o formato de novo**:
-  acerte o leitor, a função e o banco, e some 1 no `CHAVES`.
+  cancelamento (a DPS, o pedido de evento, o cadastro) e o que o portal recebeu antes da janela.
+- **A nota que o sistema recusa** entra na mesma conta (a tela avisa a partir da leitura seguinte) e não fica como mandada: a
+  próxima leitura do começo tenta de novo. **Mudou o formato outra vez**: acerte o leitor, a função, o banco e o importador, e
+  some 1 no `CHAVES`.
 
 Teste: `tests/ponte-nfse.test.py` (o caso 12).
 
