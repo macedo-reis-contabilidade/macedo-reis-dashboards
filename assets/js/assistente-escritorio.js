@@ -6,17 +6,16 @@
 // da Reforma. Trocou de tela no meio da resposta: a tela nova retoma pelo id da pergunta (assistente_chat).
 // Por tela: o nome e o setor (a função sabe onde a pessoa está), as perguntas prontas e o recado do dia — uma vez por dia
 // em cada tela, o que ela tem de novo, contado direto do banco, sem IA (na primeira tela do dia, a saudação com a agenda
-// de quem entrou; de sexta às 15h até segunda, uma vez por semana, a semana fechada no lugar do recado de uma tela:
-// semana-fechada.js). A carinha comemora quando alguém conclui tarefa ou rotina (evento "mr:feito", da agenda e das telas de
-// tarefas) e quando uma tela comemora uma conquista (evento "mr:comemorar", o Comparativo tributário: a fase do estudo que
-// fechou; com `recado`, diz o texto) e fica discreta quando uma janela está aberta. Na ficha da empresa (clientes/editar.html?id=…), "esta empresa"
-// é ela. Uma tela com coisa própria (a Reforma: a ficha, o cálculo, a Base legal; o Comparativo tributário: o estudo aberto,
+// de quem entrou). A carinha sorri quando alguém conclui tarefa ou rotina (evento "mr:feito", da agenda e das telas de
+// tarefas), sem dizer nada — o "já são 10 concluídas hoje" e a semana contra a passada saíram em 29/12/2026 (o Samuel: "é
+// muito mais poluição do que informação") —, comemora quando uma tela avisa uma conquista (evento "mr:comemorar", o
+// Comparativo tributário: a fase do estudo que fechou; com `recado`, diz o texto) e fica discreta quando uma janela está
+// aberta. Na ficha da empresa (clientes/editar.html?id=…), "esta empresa" é ela. Uma tela com coisa própria (a Reforma: a ficha, o cálculo, a Base legal; o Comparativo tributário: o estudo aberto,
 // 01/11/2026) chama assistenteDaTela({ saudacaoExtra, recadoContexto, exemplos, seguintes, contexto, aoClicar, antes }) —
 // antes: o preparo que vai antes de cada pergunta (o Comparativo grava o estudo que estava pra gravar).
 // Ações (concluir, remarcar ou passar tarefas, marcar boleto pago, criar tarefa): a resposta traz a proposta e o cartão dela
 // (assets/js/assistente-acoes.js) pede a confirmação; a saudação do dia e o recado da Agenda perguntam pelas atrasadas
-// ("Revisar as atrasadas": o assistente pergunta, grupo por grupo, o que já foi feito) — e a coluna "Seu dia" da Agenda
-// pede a mesma revisão pelo evento "mr:revisar-atrasadas" ({ pessoa }; quem atende marca detail.atendido).
+// ("Revisar as atrasadas": o assistente pergunta, grupo por grupo, o que já foi feito) — e a Agenda pede a mesma revisão pelo evento "mr:revisar-atrasadas" ({ pessoa }; quem atende marca detail.atendido).
 // O vigia do sistema (15/10/2026, assets/js/vigia.js): a saudação do dia diz quanto ele achou pra pessoa conferir e o
 // recado de cada tela, o que ele achou ali (na ficha da empresa, o que é dela) — "Ver" abre o cartão do vigia. O que a
 // pessoa resolveu no cartão (16/10/2026) não conta nesta máquina até a conferência seguinte, que tira do banco.
@@ -326,7 +325,6 @@ export function iniciarAssistente({ email: e } = {}) {
   lembretesDoEndereco();
   chatDoEndereco();
   setTimeout(recadoDoDia, 1600);
-  semanaAsQuinze();
   ligarVida();
   return api;
 }
@@ -429,8 +427,6 @@ async function recadoDoDia() {
     }
     // a sugestão que chegou depois da saudação do dia: uma vez por sugestão, na primeira tela que abrir
     if (await sugestoesNovas()) return;
-    // a semana que fecha (de sexta às 15h a domingo) ou que fechou (segunda): uma vez por semana, no lugar do recado da tela
-    if (await semanaFechada()) return;
     // as novidades do sistema que entraram desde a última visita à Ajuda: uma vez por leva, conferidas uma vez por dia
     if (!guardado.ler(base + 'novidades')) {
       guardado.gravar(base + 'novidades', '1');
@@ -443,27 +439,6 @@ async function recadoDoDia() {
     const botoes = [...((r && r.botoes) || []), ...((v && v.botoes) || [])];
     if (texto) mostrarRecado({ texto, exemplos: r && r.exemplos, botoes, ms: botoes.length ? 18000 : 14000 });
   } catch (e) { /* o recado é enfeite: erro aqui não atrapalha a tela */ }
-}
-// a semana fechada (assets/js/semana-fechada.js, 20/12/2026): como foi a semana de quem entrou — o que concluiu, contra a
-// semana de antes, os dias zerados e o total do escritório —, uma vez por semana neste navegador. O módulo só carrega de
-// sexta a segunda. A leitura que falha não grava nada (a tela seguinte tenta de novo); a semana sem nada concluído grava e
-// fica sem recado. Devolve true quando mostrou
-async function semanaFechada() {
-  if (!nomePessoa || !api) return false;
-  if (![5, 6, 0, 1].includes(new Date(Date.now() - 3 * 3600 * 1000).getUTCDay())) return false;
-  const m = await import('./semana-fechada.js').catch(() => null);
-  const momento = m && m.momentoDaSemana(new Date());
-  if (!momento) return false;
-  const chave = m.chaveDaSemana(email, momento.segunda);
-  if (guardado.ler(chave)) return false;
-  const dados = await m.lerSemanaFechada(supabase, { email, pessoa: nomePessoa, momento });
-  if (!dados || guardado.ler(chave)) return false;   // a leitura que falhou, ou outra aba que já mostrou
-  guardado.gravar(chave, '1');
-  const r = m.textoDaSemanaFechada(dados);
-  if (!r) return false;
-  if (r.melhor) api.reagir();
-  mostrarRecado({ texto: r.texto, ms: 16000 });
-  return true;
 }
 // as novidades do sistema (20/12/2026, assets/js/novidades.js): a Ajuda e o card dela no Painel marcam o que entrou desde a
 // última visita de cada um, mas quem não abre a Ajuda não fica sabendo. A carinha diz quantas entraram e a mais recente,
@@ -479,21 +454,6 @@ async function novidadesDoSistema() {
   nv.gravarVisto(email, r.avisado, null, nv.CHAVE_AVISADO);
   mostrarRecado({ texto: r.texto, botoes: [{ rotulo: r.k === 1 ? 'Ver na Ajuda' : 'Ver as novidades', acao: () => location.assign(new URL('ajuda.html', RAIZ).href) }], ms: 18000 });
   return true;
-}
-// na sexta, com a tela aberta desde antes das 15h, a semana fechada chega às 15h (cada aba num instante um pouco diferente,
-// até 2 minutos depois, pra só a primeira mostrar; com a aba escondida, quando ela voltar; com o painel aberto ou uma
-// pergunta no ar, um minuto depois). window.__semanaEsperaMs (os testes) troca a espera
-function semanaAsQuinze() {
-  const br = new Date(Date.now() - 3 * 3600 * 1000);
-  const teste = typeof window !== 'undefined' && Number.isFinite(window.__semanaEsperaMs) ? window.__semanaEsperaMs : null;
-  if (teste == null && (br.getUTCDay() !== 5 || br.getUTCHours() >= 15)) return;
-  const ms = teste != null ? teste : Date.UTC(br.getUTCFullYear(), br.getUTCMonth(), br.getUTCDate(), 15) - br.getTime() + Math.floor(Math.random() * 120000);
-  const tentar = () => {
-    if (document.visibilityState === 'hidden') { document.addEventListener('visibilitychange', tentar, { once: true }); return; }
-    if (!api || api.aberto || api.ocupado) { setTimeout(tentar, 60000); return; }
-    semanaFechada().catch(() => null);
-  };
-  setTimeout(tentar, Math.max(0, ms));
 }
 // mostra o recado; com outro recado na tela (o da empresa aberta, por exemplo) ou uma pergunta no ar, tenta de novo daqui
 // a pouco — com o painel aberto, desiste (a pessoa já está conversando)
@@ -583,16 +543,8 @@ function iniciarRevisao(pessoa = nomePessoa) {
 }
 
 function ligarVida() {
-  // comemora quem conclui (agenda, telas de tarefas, rotinas): a carinha sorri e pula; a cada 5 no dia, um recadinho
-  window.addEventListener('mr:feito', ev => {
-    if (!api) return;
-    api.reagir();
-    const n = Math.max(1, Math.min(50, +((ev && ev.detail && ev.detail.n) || 1)));
-    const k = 'mr_assistente_feitas:' + email + ':' + hojeISO();
-    const antes = +(guardado.ler(k) || 0), depois = antes + n;
-    guardado.gravar(k, String(depois));
-    if (Math.floor(depois / 5) > Math.floor(antes / 5)) api.avisar({ texto: 'Já são ' + Math.floor(depois / 5) * 5 + ' concluídas hoje. Bom ritmo!', ms: 6000 });
-  });
+  // alguém concluiu uma tarefa ou uma rotina (a Agenda, as telas de tarefas): a carinha sorri e pula, sem recado
+  window.addEventListener('mr:feito', () => { if (api) api.reagir(); });
   // uma tela comemora uma conquista (o Comparativo tributário: a fase do estudo que fechou) — a carinha pula, sem contar como
   // tarefa concluída; com recado, diz o texto (o estudo pronto pra apresentar)
   window.addEventListener('mr:comemorar', ev => {
