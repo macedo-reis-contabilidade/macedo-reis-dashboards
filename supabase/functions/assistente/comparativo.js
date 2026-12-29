@@ -433,7 +433,11 @@ const fimDaExcluida = (conta, naTela) => {
     + (naTela ? '' : ' Diga também que na tela é ' + CAIXA + ' que troca a conta e a apresentação pro cliente: ela ainda está desmarcada.')
     + ' Perguntaram o que falta pra o estudo ficar mais preciso: a precisão do estudo, com o efeito de cada item, o que decide primeiro. Use os números daqui, sem refazer conta: outro cenário é outra chamada, com e_se. Mudar o estudo é na tela Comparativo tributário.';
 };
-const fim = conta => 'Na resposta: ' + (conta.limite ? limitePrimeiro(conta) : conta.vedado ? VEDADO_PRIMEIRO : '') + 'o resultado em uma ou duas frases (o mais barato no ano da decisão e quanto), o porquê pelos tributos que mais pesam e, se ainda pode virar, o quê (as missões que decidem, as premissas no padrão — diga que são padrão a conferir).'
+// a Receita mostra o Simples dela só até o fim deste ano (exclusao: a do estudo, sem a marca): a dúvida abre a resposta, porque
+// a conta com o Simples só vale se a opção do ano que vem foi aceita
+const fimDoSimplesPrimeiro = (conta, x) => (!x || !x.fim || !regimesDe(conta).includes('simples') ? '' : 'a primeira frase é a dúvida: a Receita mostra o Simples dela só até ' + String(x.fim.ate).split('-').reverse().join('/')
+  + ', e ele só é opção em ' + x.ano + ' se o pedido foi aceito (quem confere é a pessoa); logo depois, os dois casos, quanto dá no Simples se foi aceito e ' + (doisDoGeral(conta).length === 1 ? 'quanto dá no ' + ROTULO_REGIME[doisDoGeral(conta)[0]] : 'quanto dá no mais barato dos outros dois') + ' se não foi, sem dizer antes disso que o Simples é o mais barato; depois, ');
+const fim = (conta, exclusao = null) => 'Na resposta: ' + (conta.limite ? limitePrimeiro(conta) : conta.vedado ? VEDADO_PRIMEIRO : fimDoSimplesPrimeiro(conta, exclusao)) + 'o resultado em uma ou duas frases (o mais barato no ano da decisão e quanto), o porquê pelos tributos que mais pesam e, se ainda pode virar, o quê (as missões que decidem, as premissas no padrão — diga que são padrão a conferir).'
   + (conta.regimes && !conta.regimes.includes('simples') ? GERAL : '') + doPar(conta) + ' Perguntaram o que falta pra o estudo ficar mais preciso: a precisão do estudo, com o efeito de cada item, o que decide primeiro. Use os números daqui, sem refazer conta: outro cenário é outra chamada, com e_se. Mudar o estudo é na tela Comparativo tributário.';
 
 // a linha do "O que muda o resultado": a que está em alerta diz por quê (a premissa no padrão que vira, ou o rótulo dela)
@@ -474,7 +478,7 @@ function montarTexto({ estudo, conta, pedido = null, fontes = true }) {
   if (conta.avisos.length) out.push('', 'AVISOS DA CONTA', ...conta.avisos.map(a => '- ' + a));
   const hoje = blocoSistemaHoje(estudo);
   if (hoje.length) out.push('', ...hoje);
-  out.push('', sem ? fimDaExcluida(conta, !estudo.exclusao || estudo.exclusao.naTela) : fim(conta));
+  out.push('', sem ? fimDaExcluida(conta, !estudo.exclusao || estudo.exclusao.naTela) : fim(conta, estudo.exclusao));
   return out.join('\n');
 }
 
