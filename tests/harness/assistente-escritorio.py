@@ -14,7 +14,7 @@ Confere:
   3. a conversa acompanha de tela em tela, com o painel aberto; a pergunta vai com a tela de onde saiu;
   4. trocou de tela no meio da resposta: a tela nova retoma pelo id da pergunta; pergunta que não chegou volta pra caixa;
   5. na ficha da empresa (clientes/editar.html?id=…): a faixa "Sobre a empresa aberta", o recado e a empresa na pergunta;
-  6. olhos seguem o mouse; concluir tarefa faz a carinha comemorar (e a cada 5, um recadinho); com janela aberta, discreta;
+  6. olhos seguem o mouse; concluir tarefa faz a carinha sorrir e pular, sem dizer nada (a contagem saiu em 29/12/2026); com janela aberta, discreta;
   7. nas telas públicas (admissão, rescisão), nada de assistente.
 Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
@@ -168,8 +168,7 @@ def main():
         cls = p.get_attribute('.as-raiz', 'class')
         ok('as-pulo' in cls and 'as-sorrindo' in cls, 'concluiu uma tarefa: a carinha sorri e pula')
         p.evaluate("() => window.dispatchEvent(new CustomEvent('mr:feito', { detail: { n: 4 } }))"); p.wait_for_timeout(200)
-        ok(p.is_visible('.as-recado') and 'Já são 5 concluídas hoje' in p.inner_text('.as-recado'), 'a cada 5 no dia, um recadinho')
-        p.click('.as-recado-x')
+        ok(not p.is_visible('.as-recado'), 'e não conta quantas já foram: nenhum recado com 5')
         p.evaluate("() => document.body.insertAdjacentHTML('beforeend', '<div id=\"janelaTeste\" style=\"position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:60\"><button>Fechar</button></div>')")
         p.mouse.click(300, 300); p.wait_for_timeout(1100)
         ok('as-sob-janela' in p.get_attribute('.as-raiz', 'class'), 'com uma janela aberta, o balão fica discreto')

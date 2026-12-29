@@ -87,7 +87,7 @@ UM, DOIS, TRES, QUATRO = 'EMPRESA FICTÍCIA UM LTDA', 'EMPRESA FICTÍCIA DOIS LT
 GUIA, COBRAR, EXTRATO = 'Enviar a guia do mês (teste)', 'Cobrar o documento (teste)', 'Conferir o extrato (teste)'
 EM_GRUPO = [
     D('ga0', 'Urgente da quinta (teste)', '2026-12-24', prio='alta'),
-    D('ga1', GUIA, '2026-12-24', UM), D('ga2', GUIA, '2026-12-24', DOIS), D('ga3', GUIA, '2026-12-24', TRES), D('ga4', GUIA, '2026-12-24', QUATRO, feita=True),
+    D('ga1', GUIA, '2026-12-24', UM), D('ga2', GUIA, '2026-12-24', DOIS), D('ga3', GUIA, '2026-12-24', TRES), D('ga4', GUIA, '2026-12-24', QUATRO, feita=True), D('gs1', 'Já feita da segunda (teste)', '2026-12-21', feita=True),
     D('gb1', COBRAR, '2026-12-21', UM), D('gb2', COBRAR, '2026-12-21', DOIS),
     D('gc1', EXTRATO, '2026-12-22', UM, feita=True), D('gc2', EXTRATO, '2026-12-22', DOIS, feita=True),
     *[D(f'gf{i}', f'Feita número {i} (teste)', '2026-12-22', feita=True) for i in range(1, 7)],
@@ -248,8 +248,9 @@ def main():
         print('5. As de mesmo título num item só')
         abrir_semana()
         qui, quiCol = p.evaluate(GRUPO, [col('2026-12-24'), GUIA]), caixa(col('2026-12-24'))
-        ok(qui and qui['titulo'] == GUIA and qui['quantas'] == '3 empresas' and [i['id'] for i in quiCol['itens'] if i['id']] == ['ga0'],
-           f'5. a quinta: as guias num item só, com quantas empresas faltam ({qui})')
+        ok(qui and qui['titulo'] == GUIA and qui['quantas'] == '3 empresas' and qui['title'] == GUIA + ' · 3 empresas'
+           and [(i['id'], i['feita']) for i in quiCol['itens'] if i['id']] == [('ga0', False), ('ga4', True)],
+           f'5. a quinta: as guias num item só, com quantas empresas faltam ({qui}, {[(i["id"], i["feita"]) for i in quiCol["itens"] if i["id"]]})')
         ok(qui['rotulo'] == f'Abrir o dia neste grupo: {GUIA}, 3 abertas' and qui['arrasta'] == 'true' and not qui['atrasada'], f'5. o rótulo diz o que o clique faz, e ele se arrasta ({qui["rotulo"]!r})')
         ok(not any(x in p.inner_text('#agConteudo .ag-semana') for x in ('abertas', 'atrasadas', 'zerado', 'feitas')), '5. e nenhum dia com contagem no canto')
         seg = p.evaluate(GRUPO, [col('2026-12-21'), 'Cobrar'])
@@ -259,7 +260,8 @@ def main():
         feitas = p.evaluate("""s => [...document.querySelectorAll(s + ' .ag-wk-feitas > *')].map(e => e.textContent.trim())""", col('2026-12-22'))
         ok(len(feitas) == 6 and any(x.startswith(EXTRATO) and x.endswith('2') for x in feitas[:5]) and feitas[5] in ('+2 mais', '+3 mais'),
            f'5. as feitas de hoje, uma linha cada, e o resto contado ({feitas})')
-        ok(not p.query_selector(f'{col("2026-12-24")} .ag-wk-feitas'), '5. as do grupo que ainda tem aberta já vêm contadas nele')
+        doGrupo = p.evaluate("s => [...document.querySelectorAll(s + ' .ag-wk-feitas > *')].map(e => e.textContent.trim())", col('2026-12-24'))
+        ok(doGrupo == [GUIA + ', ' + QUATRO], f'5. a já feita do grupo que ainda tem aberta, pelo nome e com a empresa, com as feitas do dia ({doGrupo})')
 
         NO_DIA = '''() => { const b = document.activeElement, l = b && b.closest('.ag-lote');
           return { dia: document.querySelector('#agNum').textContent, titulo: l ? l.querySelector('.ag-card-titulo').textContent : null, aberto: b ? b.getAttribute('aria-expanded') : null,
@@ -286,7 +288,7 @@ def main():
         mes = p.evaluate("""sels => sels.map(s => { const c = document.querySelector(s); const nome = e => e.querySelector('.t').textContent + (e.querySelector('.n') ? ' ' + e.querySelector('.n').textContent : '');
           return { chips: [...c.querySelectorAll('.ag-mo-chip:not(.feita)')].map(nome), feitas: [...c.querySelectorAll('.ag-mo-chip.feita')].map(nome), mais: c.querySelector('.ag-mo-mais')?.textContent || null }; })""", [cel('2026-12-24'), cel('2026-12-21'), cel('2026-12-22')])
         ok(mes[0]['chips'][:2] == ['Urgente da quinta (teste)', GUIA + ' 3'] and mes[1]['chips'] == [COBRAR + ' 2'], f'5. no Mês, o grupo com quantas são ({mes[0]}, {mes[1]})')
-        ok(len(mes[2]['chips']) + len(mes[2]['feitas']) == 3 and mes[2]['feitas'] and not any(x[-1:].isdigit() and 'número' not in x for x in mes[2]['feitas']), f'5. e as feitas pelo nome, só no lugar que sobra ({mes[2]})')
+        ok(mes[1]['feitas'] == ['Já feita da segunda (teste)'] and len(mes[2]['chips']) == 3 and mes[2]['feitas'] == [], f'5. e as feitas pelo nome, só no lugar que sobra ({mes[1]}, {mes[2]})')
 
         print('6. O feriado, os dois anos e o singular')
         natal = p.evaluate("s => [document.querySelector(s + ' .ag-fer')?.textContent, document.querySelector(s).classList.contains('parado')]", cel('2026-12-25'))
@@ -311,7 +313,8 @@ def main():
         ok(nomes(caixa(col('2026-12-24'))) == ['rv2', 'rv4'] and nomes(caixa(col('2026-12-25'))) == [] and nomes(seg28) == ['rv3'],
            f'7. a do dia 25 e a da sexta vêm na quinta, e a do sábado no dia útil, na segunda ({nomes(caixa(col("2026-12-24")))}, {nomes(seg28)})')
         hj = [i for i in caixa(col('2026-12-22'))['itens'] if i['rotina']]
-        ok([(i['rotina'], i['title'], i['texto']) for i in hj] == [('rv1', 'Rotina mensal, de 18/12: Boletos do mês (teste)', '↻ Boletos do mês (teste)desde 18/12')], f'7. a do dia 18, que ninguém marcou, está em hoje ({hj})')
+        ok([(i['rotina'], i['title'], i['texto']) for i in hj] == [('rv1', 'Rotina mensal, de 18/12: Boletos do mês (teste)', '↻ Boletos do mês (teste)desde 18/12'), ('rv5', 'Rotina diária: Conferir o caixa (teste)', '↻ Conferir o caixa (teste)')],
+           f'7. a do dia 18, que ninguém marcou, está em hoje, com a diária ({hj})')
         p.click('.ag-view-btn[data-view="dia"]'); p.click('#agHoje'); p.wait_for_selector('.sd-rot [data-rotcard="rv1"]', timeout=6000)
         nota = lambda: p.evaluate("() => { const e = document.querySelector('.sd-rot [data-rotcard=\"rv1\"]'); return [e.querySelector('small.parou')?.textContent || null, e.closest('.sd-rot').classList.contains('on')]; }")
         ok(nota() == ['desde 18/12', False], f'7. com o dia dela embaixo do nome ({nota()})')

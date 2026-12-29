@@ -17,8 +17,7 @@ def ok(cond, msg):
     if not cond: falhas += 1
 
 TOUR = """try { localStorage.setItem('mr_tour_agenda_v2::financeiro@macedoereis.com.br', 'ok');
-  localStorage.setItem('mr_tour_agenda_novidades_2012::financeiro@macedoereis.com.br', 'ok');
-  localStorage.setItem('mr_tour_agenda_painel_2112::financeiro@macedoereis.com.br', 'ok'); } catch (e) {}"""
+  localStorage.setItem('mr_tour_agenda_lista_2912::financeiro@macedoereis.com.br', 'ok'); } catch (e) {}"""
 SEMEAR = semear(LISTA[:4])
 CHIP = '.topbar .user-chip'
 def item(m): return f'.tb-menu [data-m="{m}"]'

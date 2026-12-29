@@ -95,7 +95,7 @@ def main():
         p.click('#detClose'); p.wait_for_timeout(300)
 
         # 4. lote da Agenda
-        p.click('.fa-focus-card[data-foco="hoje"]'); p.wait_for_selector('#agLoteConcluir', timeout=5000)
+        p.click('.ag-view-btn[data-view="lista"]'); p.click('#agFoco [data-foco="hoje"]'); p.wait_for_selector('#agLoteConcluir', timeout=5000)
         p.check('.ag-lote-ck[data-lote="fat1"]'); p.check('.ag-lote-ck[data-lote="com1"]')
         p.click('#agLoteConcluir'); p.wait_for_selector('#loConfirmar', state='visible', timeout=5000)
         dialogos.clear(); p.click('#loConfirmar'); p.wait_for_timeout(600)

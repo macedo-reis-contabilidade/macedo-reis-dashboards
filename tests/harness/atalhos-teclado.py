@@ -68,9 +68,9 @@ def main():
         p.wait_for_selector('.tk-ov:not([hidden])', timeout=3000)
         g = grupos()
         tela = dict(g[1][1]) if len(g) > 1 else {}
-        ok(len(g) == 2 and g[1][0] == 'Nesta tela' and list(tela) == ['H', '←', '→', 'D', 'S', 'M', '/', 'N'],
+        ok(len(g) == 2 and g[1][0] == 'Nesta tela' and list(tela) == ['H', '←', '→', 'D', 'S', 'M', 'L', '/', 'N'],
            f'2. os desta tela, na ordem da página ({list(tela)})')
-        ok(tela.get('H') == 'Voltar pra hoje' and tela.get('←') == 'O dia, a semana ou o mês anterior' and tela.get('S') == 'A visão Semana'
+        ok(tela.get('H') == 'Voltar pra hoje' and tela.get('←') == 'O dia, a semana ou o mês anterior' and tela.get('S') == 'A visão Semana' and 'Lista' in tela.get('L', '')
            and tela.get('N', '').startswith('Anotar uma tarefa') and tela.get('/', '').startswith('Buscar uma tarefa'), f'2. cada um com o que faz ({tela})')
         ok('Ctrl+K' not in tela, '2. o Ctrl K fica só nos de qualquer tela (não repete em "Nesta tela")')
         p.mouse.click(5, 5)

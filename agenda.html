@@ -1258,7 +1258,7 @@
         attrs: ` data-grade-tarefa="${escA(t.id)}" tabindex="0" role="button" aria-label="${escA('Abrir a tarefa: ' + inteiro + (atrasada ? ' (atrasada)' : aberta ? '' : ' (concluída)'))}" title="${escA((atrasada ? 'Atrasada · ' : '') + inteiro)}"` };
     }
     // as de mesmo título num item só, como no Dia (23/12/2026: num dia cheio eram dezenas de itens, quase todos com o
-    // mesmo nome). O grupo com uma só aberta é ela mesma: as feitas dele vão com as feitas do dia
+    // mesmo nome). O grupo com uma só aberta é ela mesma; as feitas de um grupo vão com as feitas do dia, pelo nome
     function unidadesNaGrade(d){
       const u = unidadesDoDia(tarefasDoDia(d));
       return { abertas: u.abertas.map(x => (x.lote && x.abertas.length === 1 ? { lote: false, t: x.abertas[0], rep: x.abertas[0] } : x)), feitas: u.feitas };
@@ -1270,7 +1270,7 @@
       const id = 'agG' + (gruposDaGrade.size + 1), quantas = quantasDoLote(u, n), estado1 = u.feito ? 'feitas' : atrasada ? 'atrasadas' : 'abertas';
       gruposDaGrade.set(id, { u, dia: ymd(d) });
       return { atrasada, tit, n, quantas: `<b>${n}</b>${esc(quantas.slice(String(n).length))}`,
-        attrs: ` data-grade-grupo="${id}" tabindex="0" role="button" aria-label="${escA('Abrir o dia neste grupo: ' + tit + ', ' + n + ' ' + estado1)}" title="${escA(tit + ' · ' + quantas + (u.feito ? ' (feitas)' : atrasada ? ' (atrasadas)' : '') + (!u.feito && u.feitas.length ? ' · ' + u.feitas.length + (u.feitas.length === 1 ? ' já feita' : ' já feitas') : ''))}"` };
+        attrs: ` data-grade-grupo="${id}" tabindex="0" role="button" aria-label="${escA('Abrir o dia neste grupo: ' + tit + ', ' + n + ' ' + estado1)}" title="${escA(tit + ' · ' + quantas + (u.feito ? ' (feitas)' : atrasada ? ' (atrasadas)' : ''))}"` };
     }
     // embaixo do número do dia, o feriado
     const feriadoNaGrade = d => { const f = feriado(ymd(d)); return f ? `<div class="ag-fer" title="${escA('Feriado: ' + f)}">${esc(f)}</div>` : ''; };
