@@ -69,7 +69,8 @@ function impostosUmPorUm(rDec, regime) {
 // INSS está mesmo dentro da guia (o Anexo IV já o paga à parte)
 function rotina({ e, base, ano, regime }) {
   const ats = (e.atividades || []).filter(a => num(a.receita) > 0);
-  const deMercadoria = ats.some(a => (TIPOS[a.tipo] || {}).tributo === 'icms' || a.tributo === 'icms');
+  // (a mercadoria que sai toda com ICMS-ST, ou sem ICMS, não o destaca)
+  const deMercadoria = ats.some(a => ((TIPOS[a.tipo] || {}).tributo === 'icms' || a.tributo === 'icms') && num(a.pctST) < 95 && (a.aliqIcms == null || num(a.aliqIcms) > 0));
   const jaPagaInss = (base.simples.itens || []).some(it => /^CPP fora do DAS/.test(it.tributo) && num(it.valor) > 0.5);
   const destaque = juntar([deMercadoria ? 'o ICMS' : null, 'a CBS', 'o IBS'].filter(Boolean));
   return [

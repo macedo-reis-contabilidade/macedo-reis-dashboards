@@ -39,7 +39,7 @@ ESTUDO = { 'objetivo': 'simples_presumido', 'regimeAtual': 'simples', 'atividade
 EMPRESAS = [
   { 'id': 'x1', 'nome_principal': 'OFICINA INVENTADA LTDA', 'nome_fantasia': 'OFICINA INVENTADA', 'documento': '11111111000111', 'status': 'ativo', 'regime_tributario': 'Simples Nacional', 'cnae_principal': '4789-0/99', 'cidade': 'Igrejinha', 'uf': 'RS' },
   { 'id': 'x2', 'nome_principal': 'PAPELARIA INVENTADA LTDA', 'nome_fantasia': 'PAPELARIA INVENTADA', 'documento': '22222222000122', 'status': 'ativo', 'regime_tributario': 'Simples Nacional', 'cnae_principal': '4761-0/03', 'cidade': 'Igrejinha', 'uf': 'RS' },
-  { 'id': 'x3', 'nome_principal': 'DISTRIBUIDORA INVENTADA LTDA', 'nome_fantasia': None, 'documento': '33333333000133', 'status': 'ativo', 'regime_tributario': 'Lucro Presumido', 'cnae_principal': '4639-7/01', 'cidade': 'Igrejinha', 'uf': 'RS' },
+  { 'id': 'x3', 'nome_principal': 'ATACADO INVENTADO LTDA', 'nome_fantasia': None, 'documento': '33333333000133', 'status': 'ativo', 'regime_tributario': 'Lucro Presumido', 'cnae_principal': '4639-7/01', 'cidade': 'Igrejinha', 'uf': 'RS' },
   { 'id': 'x4', 'nome_principal': 'LOJA INVENTADA LTDA', 'nome_fantasia': 'LOJA INVENTADA', 'documento': '44444444000144', 'status': 'ativo', 'regime_tributario': 'Simples Nacional', 'cnae_principal': '4789-0/99', 'cidade': 'Igrejinha', 'uf': 'RS' }]
 def estudo(i, cli, entrada, digitados=('crescimentoReceita',), conferencia=None): return { 'id': i, 'cliente_id': cli, 'nome': None, 'atualizado_em': '2026-12-28T12:00:00Z', 'atualizado_por': 'fiscal@macedoereis.com.br', 'resultado': {},
   'entrada': { 'v': 1, 'metodo': 2, 'origens': { k: { 'fonte': 'digitado', 'texto': 'digitado aqui' } for k in digitados }, 'conferencia': conferencia, 'entrada': entrada } }
@@ -230,7 +230,7 @@ def main():
         cx.close(); cx, p = pagina()
         abrir(p, 'x2', 'PAPELARIA INVENTADA LTDA'); p.wait_for_timeout(500)
         ok(txt('#semSimplesTxt').startswith('Marque nesse caso:') and 'ct-alerta' not in (p.get_attribute('#semSimplesTxt', 'class') or ''), 'a que segue no Simples, pela Receita: a caixa sem aviso → ' + txt('#semSimplesTxt'))
-        abrir(p, 'x3', 'DISTRIBUIDORA INVENTADA LTDA'); p.wait_for_timeout(300)
+        abrir(p, 'x3', 'ATACADO INVENTADO LTDA'); p.wait_for_timeout(300)
         ok(p.locator('#foraDoSimples').count() == 0, 'a do Presumido não tem a caixa')
         p.click('#btnApresentacao')
         ok(espera(p, ABERTA) and espera(p, PRONTAS, 20000) and not p.is_visible('#aprForaW'), 'nem na janela')
