@@ -1,6 +1,6 @@
 """A Semana e o Mês da Agenda (20/12/2026): as rotinas diárias deixam de encher todo dia útil (o dia que passou não tem
-rotina nenhuma; hoje, as diárias numa linha só, com quantas estão feitas; nos dias de depois, só a que não é diária, ou
-a adiada pra aquele dia, pelo nome), a tarefa abre na janela dela com o clique ou o teclado (o resto da caixa do dia
+rotina nenhuma; as diárias, só hoje, pelo nome — desde 29/12/2026, que eram uma contagem, "1 de 2 rotinas" —; nos dias de
+depois, só a que não é diária, ou a adiada pra aquele dia), a tarefa abre na janela dela com o clique ou o teclado (o resto da caixa do dia
 abre o dia, e o número do dia é um botão), as abertas vêm antes das concluídas e a aberta de um dia que passou vem
 como atrasada. Sem login e sem banco: o mock do conferir.py, com o relógio parado numa terça-feira (22/12/2026) e as
 tarefas e as rotinas inventadas.
@@ -8,22 +8,22 @@ tarefas e as rotinas inventadas.
     python tests/harness/agenda-grade.py
 
 Confere:
-  1. a Semana: a segunda (passou) sem rotina e com a aberta dela atrasada (a classe, o title e o rótulo); hoje, a
-     linha "↻ 1 de 2 rotinas" com os nomes no title e nenhuma diária pelo nome, as abertas antes da concluída (a alta
-     primeiro); a quarta com a mensal pelo nome e sem a linha das diárias; a quinta com a diária adiada pra ela;
+  1. a Semana: a segunda (passou) sem rotina e com a aberta dela atrasada (a classe, o title e o rótulo); hoje, as diárias
+     pelo nome, a feita marcada, e as abertas antes da concluída (a alta primeiro); a quarta com a mensal pelo nome e sem as
+     diárias; a quinta com a diária adiada pra ela;
   2. o clique na tarefa abre a janela dela e não sai da Semana; o clique no resto da coluna abre o dia; o Enter na
      tarefa abre a janela, e o Enter no número do dia abre o dia;
-  3. o Mês: os dias que passaram sem rotina nenhuma (antes, as duas diárias em todo dia útil), hoje com a linha das
-     diárias, a segunda seguinte com a semanal pelo nome; a aberta de um dia que passou em vermelho; o "+N mais"
+  3. o Mês: os dias que passaram sem rotina nenhuma (antes, as duas diárias em todo dia útil), nenhuma contagem de rotinas
+     em hoje, a segunda seguinte com a semanal pelo nome; a aberta de um dia que passou em vermelho; o "+N mais"
      contando o resto; o clique na tarefa abre a janela;
   4. no celular (390 px), o Mês não rola de lado;
   5. as de mesmo título num item só (23/12/2026: num dia cheio eram dezenas de itens, quase todos com o mesmo nome): quantas
-     faltam e quantas já foram feitas, e no canto do dia, quantas tem abertas; a tarefa com a empresa embaixo; o grupo do
-     dia que passou, atrasado; as feitas, uma linha cada, as 5 primeiras e o "+N feitas"; o clique (e o Enter) no grupo abre
+     empresas faltam, sem a conta das feitas nem a do dia no canto (29/12/2026); a tarefa com a empresa embaixo; o grupo do
+     dia que passou, atrasado; as feitas, uma linha cada, as 5 primeiras e o "+N mais"; o clique (e o Enter) no grupo abre
      o dia com ele aberto, e no grupo das feitas, com elas à vista; o grupo arrastado pra outra coluna abre a janela de
-     mudar o prazo de várias, já no dia; no Mês, o grupo com o número e as feitas numa linha;
-  6. o feriado pelo nome (na Semana, no Mês, nos dias da semana e na frase do dia), a semana que vira o ano com os dois
-     anos, o fim de semana vazio mais estreito e o "1 vence hoje" no singular;
+     mudar o prazo de várias, já no dia; no Mês, o grupo com o número, e as feitas pelo nome, apagadas, no lugar que sobra;
+  6. o feriado pelo nome (na Semana, no Mês, no calendário do painel e na data do dia aberto), a semana que vira o ano com os
+     dois anos e o fim de semana vazio mais estreito;
   7. a rotina que ficou pra trás segue na lista de hoje, com o dia dela, até alguém marcar; a que caiu em feriado ou no fim
      de semana muda pro dia útil; adiar abre no próximo dia útil e avisa quando a data não tem expediente;
 e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar.
@@ -87,7 +87,7 @@ UM, DOIS, TRES, QUATRO = 'EMPRESA FICTÍCIA UM LTDA', 'EMPRESA FICTÍCIA DOIS LT
 GUIA, COBRAR, EXTRATO = 'Enviar a guia do mês (teste)', 'Cobrar o documento (teste)', 'Conferir o extrato (teste)'
 EM_GRUPO = [
     D('ga0', 'Urgente da quinta (teste)', '2026-12-24', prio='alta'),
-    D('ga1', GUIA, '2026-12-24', UM), D('ga2', GUIA, '2026-12-24', DOIS), D('ga3', GUIA, '2026-12-24', TRES), D('ga4', GUIA, '2026-12-24', QUATRO, feita=True),
+    D('ga1', GUIA, '2026-12-24', UM), D('ga2', GUIA, '2026-12-24', DOIS), D('ga3', GUIA, '2026-12-24', TRES), D('ga4', GUIA, '2026-12-24', QUATRO, feita=True), D('gs1', 'Já feita da segunda (teste)', '2026-12-21', feita=True),
     D('gb1', COBRAR, '2026-12-21', UM), D('gb2', COBRAR, '2026-12-21', DOIS),
     D('gc1', EXTRATO, '2026-12-22', UM, feita=True), D('gc2', EXTRATO, '2026-12-22', DOIS, feita=True),
     *[D(f'gf{i}', f'Feita número {i} (teste)', '2026-12-22', feita=True) for i in range(1, 7)],
@@ -118,9 +118,8 @@ CAIXA = """([sel]) => {
     id: e.dataset.gradeTarefa || null, rotina: e.dataset.rotina || null, texto: e.textContent.trim(), title: e.title,
     rotulo: e.getAttribute('aria-label'), atrasada: e.classList.contains('atrasada'), feita: e.classList.contains('feita'),
     cor: getComputedStyle(e.querySelector('.t') || e).color }));
-  const rot = c.querySelector('.ag-wk-rot, .ag-mo-rot');
   const mais = c.querySelector('.ag-mo-mais');
-  return { itens, rot: rot ? { texto: rot.textContent.trim(), title: rot.title } : null, mais: mais ? mais.textContent.trim() : null,
+  return { itens, texto: c.textContent, mais: mais ? mais.textContent.trim() : null,
            err: getComputedStyle(document.documentElement).getPropertyValue('--err').trim() };
 }"""
 
@@ -154,7 +153,7 @@ def main():
         p.wait_for_selector('#agConteudo .ag-semana [data-grade-tarefa="gr1"]', timeout=6000)
         seg = caixa(col('2026-12-21'))
         g1 = next((i for i in seg['itens'] if i['id'] == 'gr1'), {})
-        ok(not any(i['rotina'] for i in seg['itens']) and seg['rot'] is None and '↻' not in ''.join(i['texto'] for i in seg['itens']),
+        ok(not any(i['rotina'] for i in seg['itens']) and '↻' not in ''.join(i['texto'] for i in seg['itens']),
            f'1. a segunda (passou) não tem rotina nenhuma ({[i["texto"] for i in seg["itens"]]})')
         ok(g1.get('atrasada') and g1.get('title') == 'Atrasada · Ficou pra trás (teste)' and g1.get('rotulo') == 'Abrir a tarefa: Ficou pra trás (teste) (atrasada)',
            f'1. a aberta da segunda vem como atrasada ({g1.get("title")!r}, {g1.get("rotulo")!r})')
@@ -162,16 +161,17 @@ def main():
            f'1. em vermelho ({g1.get("cor")})')
         ter = caixa(col('2026-12-22'))
         ids = [i['id'] for i in ter['itens'] if i['id']]
-        ok(ter['rot'] and ter['rot']['texto'] == '↻ 1 de 2 rotinas' and ter['rot']['title'] == 'Rotinas de hoje: Conferir e-mail (feita), Financeiro escritório: diário',
-           f'1. hoje, a linha das diárias ({ter["rot"]})')
-        ok(not any(i['rotina'] for i in ter['itens']), '1. e nenhuma diária pelo nome')
+        diarias = [(i['texto'], i['title'], i['feita']) for i in ter['itens'] if i['rotina']]
+        ok(sorted(diarias) == [('↻ Conferir e-mail', 'Rotina diária: Conferir e-mail', True), ('↻ Financeiro escritório: diário', 'Rotina diária: Financeiro escritório: diário', False)],
+           f'1. hoje, as diárias pelo nome, a feita marcada ({diarias})')
+        ok('rotinas' not in ter['texto'], '1. e nenhuma contagem de rotinas')
         feitas = [i['feita'] for i in ter['itens'] if i['id']]
         ok(ids.index('gr4') < ids.index('gr5') < ids.index('gr3') and feitas == sorted(feitas),
            f'1. as abertas antes das concluídas, a alta antes da baixa ({ids}, {feitas})')
         ok(next(i for i in ter['itens'] if i['id'] == 'gr3')['rotulo'].endswith('(concluída)'), '1. a concluída diz que está concluída')
         qua = caixa(col('2026-12-23'))
         mensal = [i for i in qua['itens'] if i['rotina'] == 'rg1']
-        ok(len(mensal) == 1 and mensal[0]['title'] == 'Rotina mensal: Faturamento do mês (teste)' and qua['rot'] is None
+        ok(len(mensal) == 1 and mensal[0]['title'] == 'Rotina mensal: Faturamento do mês (teste)'
            and not any(i['rotina'] in ('r1', 'r3') for i in qua['itens']),
            f'1. a quarta: a mensal pelo nome, e sem as diárias ({[i["texto"] for i in qua["itens"]]})')
         qui = caixa(col('2026-12-24'))
@@ -208,9 +208,9 @@ def main():
           .map(c => ({ d: c.dataset.goto, rot: c.querySelectorAll('[data-rotina], .ag-mo-rot').length, seta: c.textContent.includes('↻') }))""")
         ok(passados and all(x['rot'] == 0 and not x['seta'] for x in passados), f'3. os dias que passaram sem rotina nenhuma ({len(passados)} dias)')
         hoje = caixa(cel('2026-12-22'))
-        ok(hoje['rot'] and hoje['rot']['texto'] == '↻ 1 de 2 rotinas', f'3. hoje, a linha das diárias ({hoje["rot"]})')
+        ok('rotinas' not in hoje['texto'] and len(hoje['itens']) >= 3 and (hoje['mais'] or '').startswith('+'), f'3. hoje, as 3 primeiras e o resto no "+N mais", sem contar rotinas ({hoje["mais"]})')
         seg28 = caixa(cel('2026-12-28'))
-        ok(any(i['rotina'] == 'rg2' and i['title'] == 'Rotina semanal: Reunião da semana (teste)' for i in seg28['itens']) and seg28['rot'] is None
+        ok(any(i['rotina'] == 'rg2' and i['title'] == 'Rotina semanal: Reunião da semana (teste)' for i in seg28['itens'])
            and not any(i['rotina'] in ('r1', 'r3') for i in seg28['itens']),
            f'3. a segunda seguinte: a semanal pelo nome, sem as diárias ({[i["texto"] for i in seg28["itens"]]})')
         g1m = next((i for i in caixa(cel('2026-12-21'))['itens'] if i['id'] == 'gr1'), {})
@@ -244,23 +244,24 @@ def main():
           const g = [...document.querySelectorAll(sel + ' [data-grade-grupo]')].find(e => e.title.startsWith(titulo));
           return g ? { titulo: g.querySelector('.tt').textContent, quantas: g.querySelector('small')?.textContent || null, n: g.querySelector('.n')?.textContent || null,
             title: g.title, rotulo: g.getAttribute('aria-label'), atrasada: g.classList.contains('atrasada'), feita: g.classList.contains('feita'), arrasta: g.getAttribute('draggable') } : null; }'''
-        total = lambda sel: p.evaluate("s => { const e = document.querySelector(s + ' .ag-gr-tot'); return e ? [e.textContent.trim(), e.classList.contains('atrasou')] : null; }", sel)
 
         print('5. As de mesmo título num item só')
         abrir_semana()
         qui, quiCol = p.evaluate(GRUPO, [col('2026-12-24'), GUIA]), caixa(col('2026-12-24'))
-        ok(qui and qui['titulo'] == GUIA and qui['quantas'] == '3 empresas · 1 feita' and [i['id'] for i in quiCol['itens'] if i['id']] == ['ga0'],
-           f'5. a quinta: as 4 guias num item só, com quantas faltam e quantas já foram ({qui})')
+        ok(qui and qui['titulo'] == GUIA and qui['quantas'] == '3 empresas' and qui['title'] == GUIA + ' · 3 empresas'
+           and [(i['id'], i['feita']) for i in quiCol['itens'] if i['id']] == [('ga0', False), ('ga4', True)],
+           f'5. a quinta: as guias num item só, com quantas empresas faltam ({qui}, {[(i["id"], i["feita"]) for i in quiCol["itens"] if i["id"]]})')
         ok(qui['rotulo'] == f'Abrir o dia neste grupo: {GUIA}, 3 abertas' and qui['arrasta'] == 'true' and not qui['atrasada'], f'5. o rótulo diz o que o clique faz, e ele se arrasta ({qui["rotulo"]!r})')
-        ok(total(col('2026-12-24')) == ['4abertas', False], f'5. no canto do dia, quantas tem abertas ({total(col("2026-12-24"))})')
+        ok(not any(x in p.inner_text('#agConteudo .ag-semana') for x in ('abertas', 'atrasadas', 'zerado', 'feitas')), '5. e nenhum dia com contagem no canto')
         seg = p.evaluate(GRUPO, [col('2026-12-21'), 'Cobrar'])
-        ok(seg and seg['atrasada'] and seg['quantas'] == '2 empresas' and total(col('2026-12-21')) == ['2atrasadas', True], f'5. o do dia que passou, atrasado ({seg}, {total(col("2026-12-21"))})')
+        ok(seg and seg['atrasada'] and seg['quantas'] == '2 empresas', f'5. o do dia que passou, atrasado ({seg})')
         qua = p.evaluate("""() => { const e = document.querySelector('[data-grade-tarefa="gd1"]'); return [e.querySelector('.tt').textContent, e.querySelector('small').textContent, e.title]; }""")
         ok(qua == ['Assinar o contrato (teste)', UM, 'Assinar o contrato (teste) — ' + UM], f'5. a tarefa sozinha, com a empresa embaixo ({qua})')
         feitas = p.evaluate("""s => [...document.querySelectorAll(s + ' .ag-wk-feitas > *')].map(e => e.textContent.trim())""", col('2026-12-22'))
-        ok(len(feitas) == 6 and any(x.startswith(EXTRATO) and x.endswith('2') for x in feitas[:5]) and feitas[5] in ('+2 feitas', '+3 feitas'),
+        ok(len(feitas) == 6 and any(x.startswith(EXTRATO) and x.endswith('2') for x in feitas[:5]) and feitas[5] in ('+2 mais', '+3 mais'),
            f'5. as feitas de hoje, uma linha cada, e o resto contado ({feitas})')
-        ok(not p.query_selector(f'{col("2026-12-24")} .ag-wk-feitas'), '5. as do grupo que ainda tem aberta já vêm contadas nele')
+        doGrupo = p.evaluate("s => [...document.querySelectorAll(s + ' .ag-wk-feitas > *')].map(e => e.textContent.trim())", col('2026-12-24'))
+        ok(doGrupo == [GUIA + ', ' + QUATRO], f'5. a já feita do grupo que ainda tem aberta, pelo nome e com a empresa, com as feitas do dia ({doGrupo})')
 
         NO_DIA = '''() => { const b = document.activeElement, l = b && b.closest('.ag-lote');
           return { dia: document.querySelector('#agNum').textContent, titulo: l ? l.querySelector('.ag-card-titulo').textContent : null, aberto: b ? b.getAttribute('aria-expanded') : null,
@@ -284,10 +285,10 @@ def main():
         p.click('#lpCancelar'); p.wait_for_function("() => !document.querySelector('#lpOverlay.is-open')", timeout=4000)
         ok(p.evaluate("() => window.__mockDb.tarefas.filter(t => t.id.startsWith('ga')).every(t => t.prazo === '2026-12-24')"), '5. e nada muda sem confirmar')
         p.click('.ag-view-btn[data-view="mes"]'); p.wait_for_selector('#agConteudo .ag-mes [data-grade-grupo]', timeout=6000)
-        mes = p.evaluate("""sels => sels.map(s => { const c = document.querySelector(s); return { tot: c.querySelector('.ag-gr-tot')?.textContent.trim() || null, feitas: c.querySelector('.ag-mo-feitas')?.textContent || null,
-          chips: [...c.querySelectorAll('.ag-mo-chip')].map(e => e.querySelector('.t').textContent + (e.querySelector('.n') ? ' ' + e.querySelector('.n').textContent : '')) }; })""", [cel('2026-12-24'), cel('2026-12-21'), cel('2026-12-22')])
-        ok(mes[0]['chips'][:2] == ['Urgente da quinta (teste)', GUIA + ' 3'] and mes[0]['tot'] == '4abertas' and mes[0]['feitas'] == '1 feita', f'5. no Mês, o grupo com quantas são ({mes[0]})')
-        ok(mes[1]['tot'] == '2atrasadas' and mes[2]['feitas'] == '8 feitas', f'5. e as feitas numa linha só ({mes[1]["tot"]}, {mes[2]["feitas"]})')
+        mes = p.evaluate("""sels => sels.map(s => { const c = document.querySelector(s); const nome = e => e.querySelector('.t').textContent + (e.querySelector('.n') ? ' ' + e.querySelector('.n').textContent : '');
+          return { chips: [...c.querySelectorAll('.ag-mo-chip:not(.feita)')].map(nome), feitas: [...c.querySelectorAll('.ag-mo-chip.feita')].map(nome), mais: c.querySelector('.ag-mo-mais')?.textContent || null }; })""", [cel('2026-12-24'), cel('2026-12-21'), cel('2026-12-22')])
+        ok(mes[0]['chips'][:2] == ['Urgente da quinta (teste)', GUIA + ' 3'] and mes[1]['chips'] == [COBRAR + ' 2'], f'5. no Mês, o grupo com quantas são ({mes[0]}, {mes[1]})')
+        ok(mes[1]['feitas'] == ['Já feita da segunda (teste)'] and len(mes[2]['chips']) == 3 and mes[2]['feitas'] == [], f'5. e as feitas pelo nome, só no lugar que sobra ({mes[1]}, {mes[2]})')
 
         print('6. O feriado, os dois anos e o singular')
         natal = p.evaluate("s => [document.querySelector(s + ' .ag-fer')?.textContent, document.querySelector(s).classList.contains('parado')]", cel('2026-12-25'))
@@ -296,17 +297,15 @@ def main():
         ok(natal == ['Natal', True] and natalS == ['Natal', True], f'6. o Natal pelo nome, no Mês e na Semana ({natal}, {natalS})')
         lg = p.evaluate("() => ['2026-12-25', '2026-12-26', '2026-12-27'].map(d => Math.round(document.querySelector('.ag-wk-col[data-goto=\"' + d + '\"]').getBoundingClientRect().width))")
         ok(lg[1] < lg[0] * .6 and lg[2] == lg[1], f'6. o fim de semana sem nada fica estreito ({lg})')
-        foco = p.locator('#agFoco [data-foco="hoje"]').inner_text().split()
-        ok(foco == ['1', 'vence', 'hoje'], f'6. uma só, no singular ({foco})')
         p.click('#agNext')
         p.wait_for_function("() => (document.querySelector('#agDow').textContent || '').startsWith('28')", timeout=6000)
         ok([p.text_content('#agDow'), p.text_content('#agMesAno')] == ['28 de Dezembro a 3 de Janeiro', '2026 e 2027'], f'6. a semana que vira o ano ({p.text_content("#agDow")!r}, {p.text_content("#agMesAno")!r})')
         seg28 = caixa(col('2026-12-28'))
-        p.click('#agHoje'); p.click('.ag-view-btn[data-view="dia"]'); p.wait_for_selector('#agSemana .ag-wk[data-sddia="2026-12-25"]', timeout=6000)
-        rot = p.get_attribute('#agSemana .ag-wk[data-sddia="2026-12-25"]', 'aria-label')
-        p.click('#agSemana .ag-wk[data-sddia="2026-12-25"]'); p.wait_for_function("() => document.querySelector('#agNum').textContent === '25'", timeout=6000)
-        frase = ' '.join((p.text_content('#agFrase') or '').split())
-        ok(rot == 'sexta-feira, 25 de dezembro, feriado (Natal)' and 'Feriado: Natal. Nada marcado neste dia.' in frase, f'6. nos dias da semana e na frase do dia ({rot!r}, {frase!r})')
+        p.click('#agHoje'); p.click('.ag-view-btn[data-view="dia"]'); p.wait_for_selector('#agCalDias [data-sddia="2026-12-25"]', timeout=6000)
+        rot = p.get_attribute('#agCalDias [data-sddia="2026-12-25"]', 'aria-label')
+        p.click('#agCalDias [data-sddia="2026-12-25"]'); p.wait_for_function("() => document.querySelector('#agNum').textContent === '25'", timeout=6000)
+        em = ' '.join((p.text_content('#agMesAno') or '').split())
+        ok(rot == '25 de dezembro, sexta-feira, feriado (Natal)' and em == 'Natal', f'6. no calendário e na data do dia aberto ({rot!r}, {em!r})')
 
         print('7. As rotinas que não somem')
         abrir_semana()
@@ -314,7 +313,8 @@ def main():
         ok(nomes(caixa(col('2026-12-24'))) == ['rv2', 'rv4'] and nomes(caixa(col('2026-12-25'))) == [] and nomes(seg28) == ['rv3'],
            f'7. a do dia 25 e a da sexta vêm na quinta, e a do sábado no dia útil, na segunda ({nomes(caixa(col("2026-12-24")))}, {nomes(seg28)})')
         hj = [i for i in caixa(col('2026-12-22'))['itens'] if i['rotina']]
-        ok([(i['rotina'], i['title'], i['texto']) for i in hj] == [('rv1', 'Rotina mensal, de 18/12: Boletos do mês (teste)', '↻ Boletos do mês (teste)desde 18/12')], f'7. a do dia 18, que ninguém marcou, está em hoje ({hj})')
+        ok([(i['rotina'], i['title'], i['texto']) for i in hj] == [('rv1', 'Rotina mensal, de 18/12: Boletos do mês (teste)', '↻ Boletos do mês (teste)desde 18/12'), ('rv5', 'Rotina diária: Conferir o caixa (teste)', '↻ Conferir o caixa (teste)')],
+           f'7. a do dia 18, que ninguém marcou, está em hoje, com a diária ({hj})')
         p.click('.ag-view-btn[data-view="dia"]'); p.click('#agHoje'); p.wait_for_selector('.sd-rot [data-rotcard="rv1"]', timeout=6000)
         nota = lambda: p.evaluate("() => { const e = document.querySelector('.sd-rot [data-rotcard=\"rv1\"]'); return [e.querySelector('small.parou')?.textContent || null, e.closest('.sd-rot').classList.contains('on')]; }")
         ok(nota() == ['desde 18/12', False], f'7. com o dia dela embaixo do nome ({nota()})')

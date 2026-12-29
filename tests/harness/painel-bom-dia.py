@@ -1,6 +1,8 @@
 """Teste da abertura do Painel central e do "mais alegria" (13/11/2026, pedido do Samuel): o Painel abre com "Bom dia,
-<nome>", a data por extenso, a frase do dia, os números do dia (cada um com o seu caminho) e o anel do dia; os cards dos
-painéis levam a cor do módulo e o número na frente; e cada pessoa tem a sua cor (a Agenda e o chat).
+<nome>", a data por extenso e os caminhos do dia (cada um com quantos são); os cards dos painéis levam a cor do módulo e o
+número na frente; e cada pessoa tem a sua cor (a Agenda e o chat). O anel do dia, a semana contra a passada, os dias
+zerados e a frase ("faltam 5 tarefas pra fechar o dia") saíram em 29/12/2026 (o Samuel: "é muito mais poluição do que
+informação").
 As contas do dia têm teste próprio (tests/painel-dia.test.mjs), os cards (tests/cards-painel.test.mjs), as cores das
 pessoas (tests/cores-pessoas.test.mjs) e o contraste do tema (tests/tema-contraste.test.mjs); aqui, a tela.
 Sem login e sem banco: o mock do conferir.py (quem está na tela é o Samuel, financeiro@, sócio), com o relógio parado
@@ -9,16 +11,16 @@ numa sexta-feira (13/11/2026) — as tarefas do banco falso são "de hoje" pelo 
     python tests/harness/painel-bom-dia.py
 
 Confere:
-  1. a abertura do Samuel numa sexta à tarde: a data, a saudação com o nome, a frase, os números (pra hoje, atrasadas,
-     avisos do vigia, mensagens da equipe), o anel (40%, 2 de 5 feitas, rotinas 1 de 2) e o card da Agenda;
+  1. a abertura do Samuel numa sexta à tarde: a data, a saudação com o nome, os números (pra hoje, atrasadas, avisos do
+     vigia, mensagens da equipe) e o card da Agenda; sem frase, sem anel e sem contagem de feitas;
   2. cada número leva ao seu lugar: "atrasadas" abre a revisão do assistente, "avisos do vigia" o cartão do vigia,
      "mensagens da equipe" a aba Equipe e "pra hoje" a Agenda;
   3. o que muda nas tarefas refaz a conta (o evento mr:tarefas-mudaram);
-  4. a saudação pela hora (bom dia, boa noite) e o sábado sem rotina; em 23/12, a frase com o Feliz Natal e a carinha do
-     assistente de gorro (assets/js/festas.js), que sai com o painel aberto;
-  5. cada um vê o seu: a Thalia (sem as de "Ambos"), o Diego (nada marcado: sem números, o anel com o traço);
+  4. a saudação pela hora (bom dia, boa noite) e o sábado sem rotina; em 23/12, o Feliz Natal e a carinha do assistente de
+     gorro (assets/js/festas.js), que sai com o painel aberto;
+  5. cada um vê o seu: a Thalia (sem as de "Ambos"), o Diego (nada marcado: sem números);
   6. o login de fora da equipe: o primeiro nome da conta como texto (HTML não vira HTML), sem números; a leitura que
-     falha: a frase de sempre, sem o anel;
+     falha: sem número nenhum;
   7. os cards: a cor do ícone no card (--cor), o número em <b> com o texto igual, o zero apagado, nos painéis dos setores
      também; o tema claro com o bronze e o contraste da data;
   8. cada pessoa com a sua cor: o responsável na Agenda (a bolinha com a inicial, o texto continua só o nome) e o avatar
@@ -74,12 +76,10 @@ def ok(cond, msg):
 ABERTURA = """() => {
   const t = id => { const e = document.getElementById(id); return e ? e.textContent.trim() : null; };
   const chips = [...document.querySelectorAll('#pnChips .pn-chip')].map(c => ({ id: c.id, texto: c.textContent.replace(/\\s+/g, ' ').trim(), n: c.querySelector('b').textContent, tag: c.tagName, href: c.getAttribute('href') }));
-  const anel = document.getElementById('pnAnel'), arco = document.getElementById('pnAnelArco');
   const st = document.querySelector('a.dashboard-card[href="agenda.html"] .card-status');
-  return { data: t('pnData'), ola: t('pnOla'), nome: (document.querySelector('#pnOla em') || {}).textContent || null, frase: t('pnFrase'), chips,
+  return { data: t('pnData'), ola: t('pnOla'), nome: (document.querySelector('#pnOla em') || {}).textContent || null, frase: document.getElementById('pnFrase').hidden ? null : t('pnFrase'), chips,
     lendo: document.getElementById('pnChips').classList.contains('is-lendo'), chipsVisiveis: getComputedStyle(document.getElementById('pnChips')).display !== 'none',
-    anel: anel.hidden ? null : { pct: t('pnAnelPct'), n: t('pnAnelN'), s: t('pnAnelS'), rotulo: anel.getAttribute('aria-label'), href: anel.getAttribute('href'),
-      arco: getComputedStyle(arco).strokeDasharray.split(/[ ,]+/).map(parseFloat), arcoVisivel: getComputedStyle(arco).visibility === 'visible' },
+    abertura: document.querySelector('.pn-hero').textContent.replace(/\\s+/g, ' ').trim(), antigos: document.querySelectorAll('#pnAnel, #pnSeq, #pnAnelW, .pn-anel').length,
     agenda: st ? { texto: st.textContent.trim(), classe: st.className, b: (st.querySelector('b') || {}).textContent || null } : null };
 }"""
 # as cores que a tela desenhou, com o contraste de verdade: a cor pode vir como rgb(…) ou color(srgb …), e o fundo com
@@ -92,12 +92,12 @@ CORES_DA_ABERTURA = """() => {
   const cs = (el, prop) => ler(getComputedStyle(el)[prop]);
   const fundo = cs(document.body, 'backgroundColor'), q = s => document.querySelector(s);
   return { tema: document.documentElement.dataset.theme || 'dark', sol: getComputedStyle(document.documentElement).getPropertyValue('--sol').trim(), nome: getComputedStyle(q('#pnOla em')).color,
-    data: ct(cs(q('#pnData'), 'color'), fundo), frase: ct(cs(q('#pnFrase'), 'color'), fundo),
+    data: ct(cs(q('#pnData'), 'color'), fundo),
     chips: [...document.querySelectorAll('#pnChips .pn-chip')].map(c => { const b = c.querySelector('b'), atras = sobre(cs(c, 'backgroundColor'), fundo); return ct(cs(b, 'color'), sobre(cs(b, 'backgroundColor'), atras)); }) };
 }"""
 def pronta(p):
     p.wait_for_function("() => !document.getElementById('pnChips').classList.contains('is-lendo')", timeout=8000)
-    p.wait_for_timeout(1300)   # o anel enche em 0,9 s
+    p.wait_for_timeout(300)
     return p.evaluate(ABERTURA)
 
 def fechar_painel(p):
@@ -132,21 +132,13 @@ def main():
         ok(a['data'] == 'Sexta-feira, 13 de Novembro', f'a data por extenso, do jeito da casa ("{a["data"]}")')
         ok(a['ola'] == 'Boa tarde, Samuel.' and a['nome'] == 'Samuel', f'a saudação com o nome ("{a["ola"]}")')
         # o banco falso: 3 tarefas do Samuel pra hoje (1 concluída) e 2 rotinas (1 feita); 2 atrasadas, a mais antiga de 10 dias atrás
-        ok(a['frase'] == 'Faltam 3 tarefas pra fechar o dia. Tem 2 atrasadas, a mais antiga de 03/11: que tal começar por elas?', f'a frase do dia ("{a["frase"]}")')
+        ok(a['frase'] is None and a['antigos'] == 0 and not re.search(r'(?i)faltam|feitas|zerado|seguidos|semana', a['abertura']), f'sem a frase, o anel, os dias zerados e a semana ("{a["abertura"]}")')
         ch = {c['id']: c for c in a['chips']}
         ok([c['id'] for c in a['chips']] == ['pnHoje', 'pnAtrasadas', 'pnVigia', 'pnEquipe'], f'os quatro números, nesta ordem ({[c["id"] for c in a["chips"]]})')
         ok(ch.get('pnHoje', {}).get('texto') == '3 pra hoje' and ch['pnHoje']['tag'] == 'A' and ch['pnHoje']['href'] == 'agenda.html', '"3 pra hoje" é um link pra Agenda')
         ok(ch.get('pnAtrasadas', {}).get('texto') == '2 atrasadas' and ch['pnAtrasadas']['tag'] == 'BUTTON', '"2 atrasadas"')
         ok(ch.get('pnVigia', {}).get('texto') == '2 avisos do vigia', f'"2 avisos do vigia": o dele e o de "Ambos", sem o da Thalia e o ignorado ({ch.get("pnVigia", {}).get("texto")})')
         ok(ch.get('pnEquipe', {}).get('texto') == '2 mensagens da equipe', f'"2 mensagens da equipe": sem as do grupo silenciado ({ch.get("pnEquipe", {}).get("texto")})')
-        an = a['anel']
-        ok(an is not None and an['pct'] == '40%' and an['n'] == '2 de 5 feitas' and an['s'] == 'rotinas 1 de 2', f'o anel: {an and (an["pct"], an["n"], an["s"])}')
-        ok(an is not None and an['arcoVisivel'] and abs(an['arco'][0] - 75.4) < 0.2 and abs(an['arco'][1] - 188.5) < 0.2, f'o arco do anel em 40% da volta ({an and an["arco"]})')
-        # o placar da semana (20/12/2026, assets/js/placar.js) chega por conta própria, embaixo do anel e no rótulo dele
-        p.wait_for_function("() => !document.getElementById('pnAnelW').hidden", timeout=6000)
-        rot = p.get_attribute('#pnAnel', 'aria-label')
-        ok(an is not None and an['href'] == 'agenda.html' and rot == 'Seu dia: 2 de 5 feitas (40%), rotinas 1 de 2. 1 concluída nesta semana. Abrir a Agenda', f'o anel leva à Agenda e diz o que mostra, com o placar da semana ("{rot}")')
-        ok(p.text_content('#pnAnelW') == '1 concluída nesta semana', f'o placar embaixo do anel ("{p.text_content("#pnAnelW")}")')
         ok(a['agenda'] == {'texto': '3 pra hoje', 'classe': 'badge card-status st-open', 'b': '3'}, f'o card da Agenda: {a["agenda"]}')
         ok(p.evaluate("() => document.querySelector('.pn-hero').getBoundingClientRect().bottom < document.querySelector('.dashboard-grid').getBoundingClientRect().top") , 'a abertura fica acima dos cards')
         ok(p.evaluate("() => getComputedStyle(document.querySelector('.dashboard-grid')).gridTemplateColumns.split(' ').length") == 3, 'os cards em três colunas')
@@ -172,10 +164,9 @@ def main():
 
         print('3. O que muda nas tarefas refaz a conta')
         p.evaluate("() => { const t = window.__mockDb.tarefas.find(x => x.id === 't32'); t.status = 'concluida'; window.dispatchEvent(new CustomEvent('mr:tarefas-mudaram', { detail: { ids: ['t32'] } })); }")
-        p.wait_for_function("() => document.getElementById('pnAnelN').textContent === '3 de 5 feitas'", timeout=6000)
+        p.wait_for_function("() => document.querySelector('#pnHoje b').textContent === '2'", timeout=6000)
         a = pronta(p)
-        ok(a['anel']['pct'] == '60%' and a['frase'].startswith('Faltam 2 tarefas pra fechar o dia.') and a['chips'][0]['texto'] == '2 pra hoje' and a['agenda']['texto'] == '2 pra hoje',
-           f'concluída uma: 60%, faltam 2, no número e no card da Agenda ({a["anel"]["pct"]}, "{a["chips"][0]["texto"]}", "{a["agenda"]["texto"]}")')
+        ok(a['chips'][0]['texto'] == '2 pra hoje' and a['agenda']['texto'] == '2 pra hoje', f'concluída uma: 2, no número e no card da Agenda ("{a["chips"][0]["texto"]}", "{a["agenda"]["texto"]}")')
         ok(any(c['id'] == 'pnEquipe' and c['texto'] == '2 mensagens da equipe' for c in a['chips']), 'e o número das mensagens continua lá')
         with p.expect_navigation():
             p.click('#pnHoje')
@@ -196,25 +187,21 @@ def main():
         ok(a['ola'] == 'Boa noite, Samuel.', f'à noite ("{a["ola"]}")')
         p.close()
         p = pagina(SABADO); p.goto(base + 'index.html'); a = pronta(p)
-        ok(a['data'] == 'Sábado, 14 de Novembro' and a['anel']['n'] == '1 de 3 feitas' and a['anel']['s'] == 'faltam 2' and a['anel']['pct'] == '33%',
-           f'no sábado não tem rotina: só as 3 tarefas do dia ({a["data"]}, {a["anel"]["n"]}, {a["anel"]["s"]})')
-        ok(p.locator('.as-lancador .as-gorro').is_visible() is False and 'Feliz' not in p.inner_text('#pnFrase'), 'num dia comum, sem o gorro e sem o voto')
+        ok(a['data'] == 'Sábado, 14 de Novembro' and a['chips'][0]['texto'] == '2 pra hoje', f'no sábado não tem rotina: só as 2 tarefas do dia que faltam ({a["data"]}, {a["chips"][0]["texto"]})')
+        ok(p.locator('.as-lancador .as-gorro').is_visible() is False and a['frase'] is None, 'num dia comum, sem o gorro e sem o voto')
         p.close()
         p = pagina('2026-12-23T09:00:00'); p.goto(base + 'index.html'); pronta(p); p.wait_for_selector('.as-lancador')
-        ok(p.inner_text('#pnFrase').endswith(' Feliz Natal!') and p.locator('.as-lancador .as-gorro').is_visible(), 'em 23/12, a frase termina com o Feliz Natal e a carinha usa o gorro')
+        ok(p.inner_text('#pnFrase') == 'Feliz Natal!' and p.locator('.as-lancador .as-gorro').is_visible(), 'em 23/12, o Feliz Natal embaixo da saudação e a carinha de gorro')
         p.click('.as-lancador'); p.wait_for_selector('.as-painel:not([hidden])')
         ok(p.locator('.as-lancador .as-gorro').is_visible() is False and p.locator('.as-avatar .as-gorro').is_visible() is False, 'com o painel aberto, sem o gorro')
         ok('Só leio' not in p.inner_text('.as-painel') and 'só vale quando você confirma' in p.inner_text('.as-painel'), 'a apresentação diz o que ele faz, e que só vale com a confirmação')
 
         print('5. Cada um vê o seu')
         p = pagina(SEXTA_TARDE, email=TH); p.goto(base + 'index.html'); a = pronta(p)
-        ok(a['ola'] == 'Boa tarde, Thalia.' and a['frase'] == 'Faltam 4 tarefas pra fechar o dia.', f'a Thalia: as 4 dela, nenhuma atrasada ("{a["frase"]}")')
-        ok([c['texto'] for c in a['chips']] == ['4 pra hoje'] and a['anel']['pct'] == '0%' and a['anel']['n'] == '0 de 4 feitas' and a['anel']['s'] == 'faltam 4' and not a['anel']['arcoVisivel'],
-           f'um número só, e o anel vazio sem o ponto do começo ({[c["texto"] for c in a["chips"]]}, {a["anel"]["pct"]})')
+        ok(a['ola'] == 'Boa tarde, Thalia.' and [c['texto'] for c in a['chips']] == ['4 pra hoje'], f'a Thalia: as 4 dela, nenhuma atrasada, um número só ({[c["texto"] for c in a["chips"]]})')
         p.close()
         p = pagina(SEXTA_TARDE, email=DI); p.goto(base + 'index.html'); a = pronta(p)
-        ok(a['ola'] == 'Boa tarde, Diego.' and a['frase'] == 'Nada marcado pra hoje e nenhuma atrasada. Dia livre pra adiantar a semana.', f'o Diego, sem nada ("{a["frase"]}")')
-        ok(a['chips'] == [] and not a['chipsVisiveis'] and a['anel']['pct'] == '—' and a['anel']['n'] == 'Nada marcado' and a['anel']['s'] == 'pra hoje', f'sem números, e o anel com o traço ({a["anel"]})')
+        ok(a['ola'] == 'Boa tarde, Diego.' and a['chips'] == [] and not a['chipsVisiveis'] and a['frase'] is None, f'o Diego, sem nada: sem números ({a["chips"]})')
         ok(a['agenda'] == {'texto': 'Em dia', 'classe': 'badge card-status st-clear', 'b': None}, f'o card da Agenda em dia ({a["agenda"]})')
         p.close()
 
@@ -223,10 +210,10 @@ def main():
         p = pagina(SEXTA_TARDE, extra="sessionStorage.setItem('mock_auth', %s)" % json.dumps(json.dumps(conta)))
         p.goto(base + 'index.html'); a = pronta(p)
         ok(a['nome'] == '<img' and a['ola'] == 'Boa tarde, <img.' and not p.query_selector('#pnOla img') and not p.evaluate('() => window.__xss'), f'o nome da conta entra como texto ("{a["ola"]}")')
-        ok(a['frase'] == 'Tudo do escritório num lugar só.' and a['chips'] == [] and a['anel'] is None and a['agenda']['texto'] == '—', f'sem números pra quem não é da equipe ("{a["frase"]}", {a["agenda"]})')
+        ok(a['frase'] is None and a['chips'] == [] and a['agenda']['texto'] == '—', f'sem números pra quem não é da equipe ({a["agenda"]})')
         p.close()
         p = pagina(SEXTA_TARDE, extra="window.__mockErroTabela = { rotinas: 'fora do ar' }"); p.goto(base + 'index.html'); a = pronta(p)
-        ok(a['ola'] == 'Boa tarde, Samuel.' and a['frase'] == 'Tudo do escritório num lugar só.' and a['anel'] is None and a['chips'] == [], f'a leitura falhou: a frase de sempre, sem número e sem anel ("{a["frase"]}")')
+        ok(a['ola'] == 'Boa tarde, Samuel.' and a['frase'] is None and a['chips'] == [], f'a leitura falhou: a saudação, sem número nenhum ({a["chips"]})')
         p.close()
 
         print('7. Os cards, nos dois temas')
@@ -248,13 +235,13 @@ def main():
         ok(all(c['desc'] and c['linhas'] <= 2 for c in cards), 'a descrição em até duas linhas, inteira no title')
         tema = p.evaluate(CORES_DA_ABERTURA)
         ok(tema['tema'] != 'light' and tema['sol'].upper() == '#E9C39C' and tema['nome'] == 'rgb(233, 195, 156)', f'no tema escuro, o nome em champanhe ({tema["sol"]}, {tema["nome"]})')
-        ok(min(tema['data'], tema['frase'], *tema['chips']) >= 4.5, f'a data, a frase e os números leem no escuro ({tema["data"]:.1f}, {tema["frase"]:.1f} e {[round(c, 1) for c in tema["chips"]]} pra 1)')
+        ok(min(tema['data'], *tema['chips']) >= 4.5, f'a data e os números leem no escuro ({tema["data"]:.1f} e {[round(c, 1) for c in tema["chips"]]} pra 1)')
         p.evaluate("() => localStorage.setItem('mr_tema', 'claro')")
         p.goto(base + 'index.html'); a = pronta(p)
         claro = p.evaluate(CORES_DA_ABERTURA)
         ok(claro['tema'] == 'light' and claro['sol'].upper() == '#8C5A26' and claro['nome'] == 'rgb(140, 90, 38)', f'no tema claro, o nome no bronze da logo ({claro["sol"]}, {claro["nome"]})')
-        ok(min(claro['data'], claro['frase'], *claro['chips']) >= 4.5, f'a data, a frase e os números leem no claro ({claro["data"]:.1f}, {claro["frase"]:.1f} e {[round(c, 1) for c in claro["chips"]]} pra 1)')
-        ok(a['ola'] == 'Boa tarde, Samuel.' and a['anel']['pct'] == '40%' and len(claro['chips']) == 2, 'e a abertura é a mesma')
+        ok(min(claro['data'], *claro['chips']) >= 4.5, f'a data e os números leem no claro ({claro["data"]:.1f} e {[round(c, 1) for c in claro["chips"]]} pra 1)')
+        ok(a['ola'] == 'Boa tarde, Samuel.' and len(claro['chips']) == 2, 'e a abertura é a mesma')
         p.evaluate("() => localStorage.removeItem('mr_tema')")
         p.goto(base + 'fiscal.html')
         p.wait_for_function("() => { const e = document.querySelector('.card-status[data-mod=\"fiscal-tarefas.html\"]'); return e && !e.classList.contains('st-load'); }", timeout=8000)

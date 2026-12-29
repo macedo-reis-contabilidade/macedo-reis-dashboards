@@ -353,7 +353,6 @@ supabase.todasLinhas = async function (montar) { const tudo = []; for (let i = 0
 export async function getCurrentUser(){ return comNomeDaEquipe(AUTH_LIGADO() ? quemAgora().data.user : { email: EMAIL() }); }
 export async function signOut(){}
 // o assistente do escritório (assets/js/assistente-escritorio.js) mostra um recado do dia na primeira tela: nos testes de
-// tela ele ficaria por cima dos cliques — aqui fica quieto, salvo no teste dele (window.__assistenteRecados = true); a semana
-// fechada (semana-fechada.js, de sexta às 15h até segunda) também, salvo no teste dela (window.__semanaFechada = true); e o
-// recado das novidades da Ajuda (novidades.js, a leva já contada lá na frente), salvo no teste dele (window.__novidadesAviso)
-(() => { const g = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { const s = String(k); if (!window.__assistenteRecados && s.startsWith('mr_assistente_dia:')) return '1'; if (!window.__semanaFechada && s.startsWith('mr_semana_fechada:')) return '1'; if (!window.__novidadesAviso && s.startsWith('mr_novidades_avisadas:')) return '{"dia":"2999-12-31","n":999}'; return g.call(this, k); }; })();
+// tela ele ficaria por cima dos cliques — aqui fica quieto, salvo no teste dele (window.__assistenteRecados = true); e o recado
+// das novidades da Ajuda (novidades.js, a leva já contada lá na frente) também, salvo no teste dele (window.__novidadesAviso)
+(() => { const g = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { const s = String(k); if (!window.__assistenteRecados && s.startsWith('mr_assistente_dia:')) return '1'; if (!window.__novidadesAviso && s.startsWith('mr_novidades_avisadas:')) return '{"dia":"2999-12-31","n":999}'; return g.call(this, k); }; })();

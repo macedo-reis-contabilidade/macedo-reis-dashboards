@@ -135,8 +135,8 @@ def main():
             ok(not p.is_visible('#dProvaWrap'), '2. a linha da prova da Receita segue só dela')
 
             # 3. o lote
-            p.goto(base + 'agenda.html'); p.wait_for_selector('.fa-focus-card[data-foco="hoje"]', timeout=8000); p.wait_for_timeout(600)
-            p.click('.fa-focus-card[data-foco="hoje"]'); p.wait_for_selector('#agLotePrazo', timeout=5000)
+            p.goto(base + 'agenda.html'); p.wait_for_selector('.ag-view-btn[data-view="lista"]', timeout=8000); p.wait_for_timeout(600)
+            p.click('.ag-view-btn[data-view="lista"]'); p.click('#agFoco [data-foco="hoje"]'); p.wait_for_selector('#agLotePrazo', timeout=5000)
             for i in ('e1', 'e2', 'r1', 'd1'): p.check(f'.ag-lote-ck[data-lote="{i}"]')
             p.click('#agLotePrazo'); p.wait_for_selector('#lpOverlay.is-open', timeout=5000)
             lp = lambda: p.inner_text('#lpLegal') if p.is_visible('#lpLegal') else None

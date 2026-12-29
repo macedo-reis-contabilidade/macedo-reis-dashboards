@@ -1,18 +1,16 @@
-"""O que mudou na Agenda, num tour curto (20/12/2026, as melhorias da tarde, e 21/12/2026, o painel do dia): quem já tinha
-visto o tour da Agenda vê uma vez só as novidades — o painel, a lupa e a Nova tarefa; e, se ainda não viu as de 20/12, o
-painel e a lupa com elas (anotar direto, as que ficaram pra trás, arrastar pra outro dia, a sequência e a semana, buscar e
-anotar de qualquer tela) —; quem nunca viu vê o tour inteiro, que já as mostra, e não as vê de novo depois. Sem login e sem
-banco: o mock do conferir.py, entrando como a Thalia, com o relógio parado numa terça-feira (22/12/2026).
+"""O que mudou na Agenda, num tour curto (o calendário e a visão Lista, 29/12/2026): quem já tinha visto o tour da Agenda vê
+uma vez só o que mudou; quem nunca viu vê o tour inteiro, que já mostra, e não o vê de novo depois. Sem login e sem banco: o
+mock do conferir.py, entrando como a Thalia, com o relógio parado numa terça-feira (22/12/2026).
 
     python tests/harness/agenda-novidades.py
 
 Confere:
-  1. quem já viu o tour inteiro e não as novidades de 20/12: os 7 passos na ordem ("1 de 7" no primeiro), e o Concluir grava
-     que viu as duas levas; quem já viu as de 20/12: só os 3 do painel, e na tela estreita, sem o painel, 2;
-  2. o "Rever o tour desta página" (o "?" do canto) é o tour inteiro, não o das novidades;
+  1. quem já viu o tour inteiro: os 2 passos ("1 de 2" no primeiro), e o Concluir grava que viu; na tela estreita, sem o
+     calendário, o primeiro passo cai nos dias da semana;
+  2. o "Rever o tour desta tela" (o menu do nome) é o tour inteiro, não o das novidades;
   3. de novo na tela, nenhum tour;
-  4. quem nunca viu: o tour inteiro, com o anotar no segundo passo, e as novidades ficam como vistas;
-  5. sem as atrasadas, o passo delas fica de fora (6 passos);
+  4. quem nunca viu: o tour inteiro, com o calendário e a Lista, e as novidades ficam como vistas;
+  5. sem as atrasadas, o passo delas fica de fora do tour inteiro;
 e nenhum erro de JavaScript. Termina com código 1 se alguma checagem falhar.
 Pré-requisito: pip install playwright e python -m playwright install chromium
 """
@@ -27,8 +25,7 @@ TERCA = '2026-12-22T10:00:00'
 HOJE = '2026-12-22'
 EMAIL = 'fiscal@macedoereis.com.br'
 CHAVE_V2 = 'mr_tour_agenda_v2::' + EMAIL
-CHAVE_NOV = 'mr_tour_agenda_novidades_2012::' + EMAIL
-CHAVE_PAINEL = 'mr_tour_agenda_painel_2112::' + EMAIL
+CHAVE_NOV = 'mr_tour_agenda_lista_2912::' + EMAIL
 
 def T(id, titulo, prazo, **extra):
     t = {'id': id, 'titulo': titulo, 'setor': 'fiscal', 'responsavel': 'Thalia', 'prazo': prazo, 'status': 'pendente', 'prioridade': 'media',
@@ -53,10 +50,8 @@ SEMEAR = """
 def semear(sem_atras=False):
     return SEMEAR % (EMAIL, json.dumps(TAREFAS, ensure_ascii=False), 'true' if sem_atras else 'false', HOJE, HOJE, HOJE)
 VIU_INTEIRO = "try { localStorage.setItem('%s', 'ok'); } catch (e) {}" % CHAVE_V2
-VIU_2012 = VIU_INTEIRO + "try { localStorage.setItem('%s', 'ok'); } catch (e) {}" % CHAVE_NOV
 
-PAINEL = ['O dia num painel só', 'A busca virou a lupa', 'A Nova tarefa mora aqui']
-NOVIDADES = PAINEL[:2] + ['Anote direto aqui', 'Ficaram pra trás', 'Arraste pra outro dia', 'A sua sequência e a sua semana', 'Buscar e anotar de qualquer tela']
+NOVIDADES = ['O calendário', 'As listas de todas as datas']
 
 falhas = 0
 def ok(cond, msg):
@@ -95,8 +90,8 @@ def main():
         p.goto(base + 'agenda.html')
         p.wait_for_selector('.mrt-box h4', timeout=15000)
         titulos, primeiro = passos(p)
-        ok(titulos == NOVIDADES and primeiro == '1 de 7', f'1. os 7 passos das novidades, na ordem ({titulos}, {primeiro!r})')
-        ok(guardado(p, CHAVE_NOV) == 'ok' and guardado(p, CHAVE_PAINEL) == 'ok', '1. o Concluir grava que viu as novidades (as duas levas)')
+        ok(titulos == NOVIDADES and primeiro == '1 de 2', f'1. os 2 passos do que mudou, na ordem ({titulos}, {primeiro!r})')
+        ok(guardado(p, CHAVE_NOV) == 'ok', '1. o Concluir grava que viu')
 
         print('2. O "Rever o tour" é o inteiro')
         p.click('.topbar .user-chip')
@@ -105,7 +100,7 @@ def main():
         t1 = p.text_content('.mrt-box h4')
         p.click('.mrt-box [data-a="prox"]'); p.wait_for_timeout(150)
         t2 = p.text_content('.mrt-box h4')
-        ok(t1 == 'A semana num olhar' and t2 == 'Anote direto aqui', f'2. o tour inteiro, com o anotar no segundo passo ({t1!r}, {t2!r})')
+        ok(t1 == 'O calendário' and t2 == 'Anote direto aqui', f'2. o tour inteiro, com o anotar no segundo passo ({t1!r}, {t2!r})')
         p.keyboard.press('Escape')
         p.wait_for_timeout(200)
 
@@ -116,22 +111,12 @@ def main():
         ok(not p.query_selector('.mrt-box'), '3. nenhum tour')
         p.close()
 
-        print('3b. Quem já viu as novidades de 20/12: só o painel')
-        p = pagina(semear(), VIU_2012)
+        print('3b. Na tela estreita, sem o calendário')
+        p = pagina(semear(), VIU_INTEIRO, largura=1100)
         p.goto(base + 'agenda.html')
         p.wait_for_selector('.mrt-box h4', timeout=15000)
         titulos, primeiro = passos(p)
-        ok(titulos == PAINEL and primeiro == '1 de 3' and guardado(p, CHAVE_PAINEL) == 'ok', f'3b. os 3 passos do painel, uma vez ({titulos}, {primeiro!r})')
-        p.reload()
-        p.wait_for_selector('.ag-dia-col', timeout=10000)
-        p.wait_for_timeout(2500)
-        ok(not p.query_selector('.mrt-box'), '3b. de novo na tela, nenhum tour')
-        p.close()
-        p = pagina(semear(), VIU_2012, largura=1100)
-        p.goto(base + 'agenda.html')
-        p.wait_for_selector('.mrt-box h4', timeout=15000)
-        titulos, primeiro = passos(p)
-        ok(titulos == PAINEL[1:] and primeiro == '1 de 2', f'3b. na tela estreita, sem o painel, os outros dois ({titulos}, {primeiro!r})')
+        ok(titulos == NOVIDADES and primeiro == '1 de 2' and p.is_hidden('#agCal') and p.is_visible('#agSemana'), f'3b. os mesmos 2, nos dias da semana ({titulos}, {primeiro!r})')
         p.close()
 
         print('4. Quem nunca viu: o tour inteiro')
@@ -139,9 +124,10 @@ def main():
         p.goto(base + 'agenda.html')
         p.wait_for_selector('.mrt-box h4', timeout=15000)
         titulos, primeiro = passos(p)
-        ok(titulos[:2] == ['A semana num olhar', 'Anote direto aqui'] and 'Ficaram pra trás' in titulos and titulos[-1] == 'Buscar e anotar de qualquer tela'
-           and 'Arraste pra outro dia' not in titulos, f'4. o tour inteiro, com as novidades no meio ({titulos})')
-        ok(guardado(p, CHAVE_NOV) == 'ok' and guardado(p, CHAVE_PAINEL) == 'ok' and guardado(p, CHAVE_V2) == 'ok', '4. as novidades ficam como vistas, e o tour inteiro também')
+        ok(titulos[:2] == ['O calendário', 'Anote direto aqui'] and 'Ficaram pra trás' in titulos and 'As listas de todas as datas' in titulos and titulos[-1] == 'Buscar e anotar de qualquer tela',
+           f'4. o tour inteiro, com o calendário e a Lista ({titulos})')
+        ok(guardado(p, CHAVE_NOV) == 'ok' and guardado(p, CHAVE_V2) == 'ok', '4. as novidades ficam como vistas, e o tour inteiro também')
+        com_atras = titulos
         p.reload()
         p.wait_for_selector('.ag-dia-col', timeout=10000)
         p.wait_for_timeout(2500)
@@ -149,11 +135,11 @@ def main():
         p.close()
 
         print('5. Sem as atrasadas')
-        p = pagina(semear(sem_atras=True), VIU_INTEIRO)
+        p = pagina(semear(sem_atras=True))
         p.goto(base + 'agenda.html')
         p.wait_for_selector('.mrt-box h4', timeout=15000)
         titulos, primeiro = passos(p)
-        ok(titulos == [t for t in NOVIDADES if t != 'Ficaram pra trás'] and primeiro == '1 de 6', f'5. o passo das atrasadas fica de fora ({titulos}, {primeiro!r})')
+        ok(titulos == [t for t in com_atras if t != 'Ficaram pra trás'], f'5. o passo das atrasadas fica de fora ({titulos}, {primeiro!r})')
         p.close()
 
         ok(not erros, 'nenhum erro de JavaScript' + (f' ({erros})' if erros else ''))

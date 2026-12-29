@@ -1052,8 +1052,8 @@
     document.getElementById('edCancelar').addEventListener('click', () => ovTarefa.classList.remove('aberto'));
     // Salvar a tarefa. Concluir vai pela regra de todas as telas (concluirTarefas): o dia, quem concluiu e a linha no
     // histórico; reabrir apaga os dois. Até 23/12/2026 a conclusão feita aqui não dizia quem concluiu nem ia pro histórico,
-    // e não contava no placar da semana, no "Por quem" dos relatórios nem no resumo do dia. A situação e o setor que mudam
-    // também ganham a linha, como na Agenda
+    // e não contava no "Por quem" dos relatórios nem no resumo do dia. A situação e o setor que mudam também ganham a
+    // linha, como na Agenda
     const SITUACAO_LBL = { pendente: 'Pendente', em_andamento: 'Em andamento', aguardando: 'Aguardando terceiro', bloqueada: 'Bloqueada' };
     const setorLbl = s => SETORES.find(z => z[0] === s)?.[1] || s || 'Geral';
     document.getElementById('edSalvar').addEventListener('click', async () => {

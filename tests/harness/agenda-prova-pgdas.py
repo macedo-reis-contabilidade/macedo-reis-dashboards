@@ -89,13 +89,14 @@ def main():
         ok(etiqueta(p, '#agResto [data-taskid="pg2"]') == '', '1. a do PGDAS sem a transmissão, não')
         ok(etiqueta(p, '#agResto [data-taskid="ef1"]') == '', '1. a de outra obrigação da mesma empresa, não')
 
-        print('2. A lista "vencem hoje"')
-        p.click('.fa-focus-card[data-foco="hoje"]')
+        print('2. A visão Lista, em Hoje')
+        p.click('.ag-view-btn[data-view="lista"]')
+        p.click('#agFoco [data-foco="hoje"]')
         p.wait_for_selector('#agConteudo [data-bstask="pg1"]', timeout=5000)
         e2 = etiqueta(p, '#agConteudo [data-bstask="pg1"]')
         ok(e2 and e2['t'] == '✓ Receita: transmitido 18/12', f'2. a mesma etiqueta na lista ({e2})')
         ok(etiqueta(p, '#agConteudo [data-bstask="pg2"]') == '', '2. e nada na sem transmissão')
-        p.click('.fa-focus-card[data-foco="hoje"]')
+        p.click('.ag-view-btn[data-view="dia"]')
 
         print('3. O editor')
         p.evaluate("() => document.querySelector('#agResto [data-taskid=\"pg1\"] [data-abrir], #agResto [data-taskid=\"pg1\"]').click()")

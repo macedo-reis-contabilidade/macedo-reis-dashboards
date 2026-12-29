@@ -120,7 +120,7 @@ def main():
             ok(p.input_value('#fResp') == 'Thalia', 'antes: entrou como a Thalia, com o filtro dela')
 
             # 1. o lote em "Vencem hoje"
-            p.click('.fa-focus-card[data-foco="hoje"]'); p.wait_for_selector('#agLotePrazo', timeout=5000)
+            p.click('.ag-view-btn[data-view="lista"]'); p.click('#agFoco [data-foco="hoje"]'); p.wait_for_selector('#agLotePrazo', timeout=5000)
             bt = p.locator('#agLotePrazo')
             ok(bt.inner_text() == '📅 Mudar prazo' and bt.is_disabled(), '1. o "📅 Mudar prazo" está na barra do lote, apagado sem nada marcado')
             for i in ('s1', 's2', 's3', 'a1'): p.check(f'.ag-lote-ck[data-lote="{i}"]')
@@ -181,7 +181,7 @@ def main():
             ok(p.locator('[data-bstask="s1"]').count() == 1, '4. as SEDIF voltaram pra lista de hoje')
 
             # 5. as iguais no editor da tarefa (visão Dia)
-            p.click('#agFocoLimpar'); p.wait_for_selector('.ag-card[data-taskid="s1"]', timeout=5000)
+            p.click('.ag-view-btn[data-view="dia"]'); p.wait_for_selector('.ag-card[data-taskid="s1"]', timeout=5000)
             p.click('.ag-card[data-taskid="s1"] .ag-card-titulo'); p.wait_for_selector('#dIrmas[style*="block"]', timeout=5000)
             ok(p.inner_text('#dIrmasLink') == '📅 Mudar o prazo das 3 iguais a esta de uma vez' and p.inner_text('#dIrmasNota') == f'· mesmo título, prazo {BR(H)}',
                f'5. a SEDIF mostra as 3 iguais da Thalia ({p.inner_text("#dIrmasLink")!r})')
@@ -221,7 +221,7 @@ def main():
             # 7. as atrasadas: a janela começa em hoje (a data de antes, no passado, nunca é a escolhida)
             antes = {i: tarefa_(i)['prazo'] for i in ('x1', 'x2')}
             p.fill('#agBusca', ''); p.wait_for_timeout(400)
-            p.click('.fa-focus-card[data-foco="atrasadas"]'); p.wait_for_selector('.ag-lote-ck[data-lote="x1"]', timeout=5000)
+            p.click('.ag-view-btn[data-view="lista"]'); p.click('#agFoco [data-foco="atrasadas"]'); p.wait_for_selector('.ag-lote-ck[data-lote="x1"]', timeout=5000)
             for i in ('x1', 'x2'): p.check(f'.ag-lote-ck[data-lote="{i}"]')
             p.click('#agLotePrazo'); p.wait_for_selector('#lpOverlay.is-open', timeout=5000)
             at = p.evaluate(ATALHOS)
