@@ -62,7 +62,10 @@ NOTAS = [
     N('n1', 'saida', '2026-11-16', '2026-10-30', 1234.5), N('n1', 'saida', '2026-10-16', '2026-09-30', 900),
 ]
 # a DELTA não tem a procuração da NFS-e: sem leitura
-LEITURAS = [{'cliente_id': 'c-' + c, 'situacao': 'ok', 'via': 'escritorio', 'lido_em': '2026-12-22T10:20:00Z'} for c in ('d1', 'd2', 'd3', 'r1', 'f1', 'n1')] + \
+# as de dezembro (f1 e n1) com a leitura de antes de o portal mudar a chave das notas, na noite de 08/12: a de depois não vale
+# pra dezembro até a ponte nova (semOPortal, tests/nfse-prova.test.mjs)
+LEITURAS = [{'cliente_id': 'c-' + c, 'situacao': 'ok', 'via': 'escritorio', 'lido_em': d + 'T10:20:00Z'}
+            for c, d in (('d1', '2026-12-22'), ('d2', '2026-12-22'), ('d3', '2026-12-22'), ('r1', '2026-12-22'), ('f1', '2026-12-08'), ('n1', '2026-12-08'))] + \
            [{'cliente_id': 'c-d4', 'situacao': 'sem_procuracao', 'via': None, 'lido_em': None}]
 CLIENTES = [{'id': 'c-r1', 'nome_principal': 'ÉPSILON (teste) LTDA', 'regime_tributario': 'Simples Nacional'}, {'id': 'c-f1', 'nome_principal': 'ZETA (teste) LTDA', 'regime_tributario': 'Lucro Presumido'}]
 SEMEAR = """

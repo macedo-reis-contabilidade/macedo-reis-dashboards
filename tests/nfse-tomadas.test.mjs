@@ -5,7 +5,7 @@ import { TIPOS_PCC, QUEM_RETEVE_ISS, FOCOS, mesValido, competenciaPadrao, limite
   emitidaDepois, retencoes, retidoDaNota, temRetencao, textoDoIss, textoDoPcc, conta, resumoDaEmpresa, situacaoDaLeitura, dataHora,
   dia, brl, nomeDaEmpresa, prestador, porEmpresa, noFoco, contarFocos, filtrar, idDoDrive, linkDoArquivo, linkDaPasta, xmlDaNota,
   temPastaNoCadastro, driveDaEmpresa, textoDoDrive, CAMINHO_DO_XML, TELAS, telaDe, caminhoDoXml, contraparte, naoLidos,
-  leituraCobre } from '../assets/js/nfse-tomadas.js';
+  leituraCobre, semOPortal } from '../assets/js/nfse-tomadas.js';
 
 let falhas = 0;
 const chk = (nome, cond, extra) => { if (!cond) falhas++; console.log((cond ? '  ✓ ' : '  ✗ ') + nome + (!cond && extra !== undefined ? ' → ' + JSON.stringify(extra) : '')); };
@@ -69,6 +69,11 @@ chk('o que a ponte não soube ler: quantos, até quando e por quê', JSON.string
 chk('a leitura vale pro mês que começa depois do último documento sem leitura; pros de antes, não', leituraCobre(inc, '2027-01') && !leituraCobre(inc, '2026-12')
   && !leituraCobre(inc, '2026-10') && !leituraCobre(inc) && !leituraCobre({ ...inc, erro: 'não lidos: 2' }, '2027-01')
   && leituraCobre({ situacao: 'ok' }) && !leituraCobre({ situacao: 'erro' }, '2027-01') && !leituraCobre(null, '2027-01'));
+const em = d => ({ situacao: 'ok', lido_em: d });
+chk('a leitura sem as notas do site do portal: de 08/12 à noite até a ponte nova, de dezembro em diante', semOPortal(em('2026-12-29T10:18:26.170436+00:00'), '2026-12')
+  && semOPortal(em('2026-12-29T10:18:26Z'), '2027-01') && semOPortal({ situacao: 'ok', consultado_em: '2026-12-09T10:00:00Z' }, '2026-12')
+  && !semOPortal(em('2026-12-29T10:18:26Z'), '2026-11') && !semOPortal(em('2026-12-29T10:18:26Z')) && !semOPortal(em('2026-12-08T10:05:00Z'), '2026-12')
+  && !semOPortal(em('2027-01-04T13:00:00Z'), '2026-12') && !semOPortal({ situacao: 'erro', lido_em: '2026-12-29T10:18:26Z' }, '2026-12') && !semOPortal(null, '2026-12') && !semOPortal(em(null), '2026-12'));
 const im = situacaoDaLeitura(inc, '2026-12'), i1 = situacaoDaLeitura({ ...inc, erro: 'não lidos: 1 até 2026-12-10' }, '2026-12');
 chk('em palavras: o que falta e onde conferir', im.chave === 'incompleta' && im.texto === 'lida pelo certificado do escritório em 29/12/2026, 07:05, menos 2 documentos que o sistema não soube ler (o último, de 10/12/2026): confira no Emissor Nacional'
   && i1.texto === 'lida pelo certificado do escritório em 29/12/2026, 07:05, menos um documento que o sistema não soube ler (de 10/12/2026): confira no Emissor Nacional'

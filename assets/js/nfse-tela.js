@@ -14,7 +14,7 @@ import { hojeLocal, formatDocumento } from './utils.js';
 import { avisoDaLeitura, ouvirTentar, semRejeitar } from './leitura-falha.js';
 import { focosDe, mesValido, competenciaPadrao, limitesDoMes, mesVizinho, mesPorExtenso, porEmpresa, contarFocos, filtrar,
   retencoes, textoDoIss, textoDoPcc, emitidaDepois, competenciaDa, conta, temRetencao, nomeDaEmpresa, contraparte,
-  dataHora, dia, brl, xmlDaNota, textoDoDrive, caminhoDoXml, telaDe, leituraCobre } from './nfse-tomadas.js';
+  dataHora, dia, brl, xmlDaNota, textoDoDrive, caminhoDoXml, telaDe, leituraCobre, semOPortal } from './nfse-tomadas.js';
 import { servicosNoDominio, contraODominio, difereDoDominio, prazoDoPgdas, conferirRetencoes, inicioDasRetencoes, TRIBUTOS, DESDE } from './nfse-conferencia.js';
 import { plural } from './plural.js';
 
@@ -295,7 +295,11 @@ export async function initNfse({ tipo = 'tomadas' } = {}) {
     }
     const ultima = leituras.map(l => l.consultado_em).filter(Boolean).sort().pop();
     const ok = leituras.filter(l => leituraCobre(l, mes)).length;
-    el.textContent = `Última leitura do Ambiente Nacional: ${dataHora(ultima)}. ${ok} de ${leituras.length} empresas lidas; as outras estão em "Sem a leitura".` + xml;
+    // as emitidas no site do portal desde 08/12/2026 só entram com a ponte nova: um aviso só, no alto, até a primeira leitura dela
+    const portal = leituras.some(l => semOPortal(l, mes))
+      ? ' Faltam as notas emitidas no site do portal desde 08/12: elas entram na leitura de 04/01. Até lá, confira as de dezembro no Emissor Nacional.' : '';
+    if (portal) el.classList.add('nt-warn');
+    el.textContent = `Última leitura do Ambiente Nacional: ${dataHora(ultima)}. ${ok} de ${leituras.length} empresas lidas; as outras estão em "Sem a leitura".` + portal + xml;
   }
 
   // ---------- o desenho ----------

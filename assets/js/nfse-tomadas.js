@@ -171,6 +171,14 @@ export function leituraCobre(cob, comp = null) {
   return !nl || (!!nl.ate && mesValido(comp) && nl.ate < comp + '-01');
 }
 
+/** A leitura feita depois que o portal mudou a chave das notas (a noite de 08/12/2026) e antes da ponte que lê a chave nova: as
+ *  notas emitidas no site do portal não vieram nela, e de dezembro em diante ela não diz tudo. A primeira leitura de 2027 já vale. */
+const SEM_A_CHAVE_NOVA = { de: Date.parse('2026-12-08T20:00:00-03:00'), ate: Date.parse('2026-12-30T00:00:00-03:00'), mes: '2026-12' };
+export function semOPortal(cob, comp) {
+  const lida = cob && cob.situacao === 'ok' ? Date.parse(cob.lido_em || cob.consultado_em || '') : NaN;
+  return mesValido(comp) && comp >= SEM_A_CHAVE_NOVA.mes && lida >= SEM_A_CHAVE_NOVA.de && lida < SEM_A_CHAVE_NOVA.ate;
+}
+
 /** A leitura da empresa no Ambiente Nacional (a linha de nfse_empresas), em palavras; com o mês da tela, o documento sem leitura
  *  que não pode ser dele não conta.
  *  → { chave: 'ok' | 'sem_procuracao' | 'erro' | 'nunca', texto } */

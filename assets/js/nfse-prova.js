@@ -18,7 +18,7 @@
 // Testes: tests/nfse-prova.test.mjs e tests/harness/agenda-prova-nfse.py.
 // ============================================================
 import { competenciaDaReceita, diaBr } from './receita-prova.js';
-import { brl, competenciaDa, conta, leituraCobre, limitesDoMes, mesPorExtenso, mesVizinho } from './nfse-tomadas.js';
+import { brl, competenciaDa, conta, leituraCobre, limitesDoMes, mesPorExtenso, mesVizinho, semOPortal } from './nfse-tomadas.js';
 import { doSimples } from './nfse-conferencia.js';
 
 const semAcento = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
@@ -61,7 +61,7 @@ export function tarefasDaNfse(tarefas) {
  */
 export function provaDaTarefa(t, notas, leitura, { regime = '' } = {}) {
   const tipo = tipoDaTarefa(t), mes = competenciaDaReceita(t && t.competencia_fiscal);
-  if (!tipo || !mes || !leituraCobre(leitura, mes) || !leitura.lido_em) return null;
+  if (!tipo || !mes || !leituraCobre(leitura, mes) || semOPortal(leitura, mes) || !leitura.lido_em) return null;
   const validas = (notas || []).filter(conta), base = { tipo, mes, lidoEm: leitura.lido_em };
   if (tipo === 'emissao') {
     const emitidas = validas.filter(n => n.tipo === 'saida' && mesDe(n.data_emissao)).sort((a, b) => String(b.data_emissao).localeCompare(String(a.data_emissao)));
