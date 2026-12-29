@@ -17,6 +17,8 @@
 // não dar: a entrada no Simples pra 2027 fechou em 15/10/2026; a saída do Simples comunicada depois de 31/12 só vale pro ano
 // seguinte; o faturamento que passa do limite; o cadastro que impede o Simples; a troca entre o Presumido e o Real depois
 // do primeiro pagamento do IRPJ do ano. Aí a imagem diz quanto ele sairia mais barato e por que não dá.
+// A empresa excluída do Simples (a marca do estudo, comparativo-sem-simples.js) tem a apresentação dela, que não recomenda
+// regime: comparativo-como-fica.js. Aqui a marca só vale na apresentação de várias empresas, em que uma delas é a excluída.
 // Nas imagens, o recomendado é o champanhe (a cor do "Recomendado pra você" dos planos do MEI) e os outros, o cinza-azulado.
 // Duas ou mais empresas numa apresentação só: comparativo-apresentacao-grupo.js, que junta as daqui (23/12/2026).
 // ============================================================================
@@ -96,6 +98,7 @@ export const limiteProjetado = conta => !!(conta && conta.situacao && !conta.sit
 // por que não dá pra adotar o regime no ano (null = dá). hoje: 'AAAA-MM-DD' (sem ele, as datas não contam)
 function impedimento(g, { atual, ano, hoje, rDec, conta }) {
   const x = rDec[g];
+  if (x && x.semOpcao) return 'a empresa foi excluída do Simples Nacional';   // a marca do estudo (comparativo-sem-simples.js)
   const proj = limiteProjetado(conta);
   if (!x || !x.disponivel || x.total == null) return g === 'simples' ? (proj ? 'pela projeção, ' : '') + 'o faturamento passa do limite do Simples (R$ 4,8 milhões por ano)' : 'fica fora desta comparação';
   // a empresa do Simples pode seguir nele (sem o limite e sem o impedimento do cadastro): sair é escolha, com prazo. O Simples
@@ -114,12 +117,14 @@ function impedimento(g, { atual, ano, hoje, rDec, conta }) {
 }
 
 // ---------- os próximos passos ----------
-function proximosPassos({ atual, rec, ano, anos, naoDa, exObr, situacao }) {
+function proximosPassos({ atual, rec, ano, anos, naoDa, exObr, situacao, semSimples = null }) {
   const out = [];
   const quandoIrpj = g => (g === 'real' ? 'Fevereiro ou abril de ' + ano : 'Abril de ' + ano);
   const prazoIrpj = g => (g === 'real' ? 'no fim de fevereiro, no Real anual, ou no fim de abril, no trimestral' : 'a quota do 1º trimestre, que vence no fim de abril');
   if (atual === 'simples') {
-    if (exObr) {
+    // a empresa excluída do Simples: não há saída a comunicar, e sim o regime a confirmar e, depois, a volta
+    if (semSimples) { /* o passo do IRPJ, embaixo */ }
+    else if (exObr) {
       const grupo = situacao && (situacao.porEmpresa || []).length > 1;
       out.push(situacao.jaPassou
         ? { quando: 'Até ' + fmtData(exObr.ate), titulo: 'Comunicar a saída obrigatória do Simples',
@@ -145,6 +150,9 @@ function proximosPassos({ atual, rec, ano, anos, naoDa, exObr, situacao }) {
   const seguinte = anos.find(a => a.ano === ano + 1);
   if (naoDa && naoDa.id === 'simples' && /fechou/.test(naoDa.porque || '') && seguinte && seguinte.melhor === 'simples')
     out.push({ quando: 'De ' + janelaDaEntrada(ano + 1), titulo: 'A entrada no Simples para ' + (ano + 1), texto: 'Se os números seguirem assim, o Simples fica mais barato em ' + (ano + 1) + ': a opção vai de ' + janelaDaEntrada(ano + 1) + '.' });
+  const volta = semSimples && semSimples.volta;
+  if (volta && volta.simples != null && volta.regime != null && volta.simples < volta.regime)
+    out.push({ quando: 'De ' + volta.janela, titulo: 'Pedir a volta ao Simples Nacional', texto: 'Com as pendências que levaram à exclusão regularizadas até lá. O pedido aceito vale a partir de janeiro de ' + volta.ano + '.' });
   out.push({ quando: 'Fim de ' + ano, titulo: 'Rever o estudo', texto: 'Com os números do ano, para conferir se o regime segue sendo o que custa menos em ' + (ano + 1) + '.' });
   return out;
 }
@@ -220,7 +228,7 @@ export function apresentacaoDoEstudo({ conta, empresa = '', hoje = null, serie =
     rotulo: r.k === 0 ? 'Últimos 12 meses' : String(r.ano),
     sub: r.k === 0 ? 'pelas regras de ' + r.ano : r.ano >= 2027 ? 'com a reforma tributária' : '',
     melhor: r.melhor || null,
-    valores: regs.map(g => ({ id: g, total: r[g] && r[g].disponivel && r[g].total != null ? r[g].total : null }))
+    valores: regs.map(g => ({ id: g, total: r[g] && r[g].disponivel && r[g].total != null ? r[g].total : null, ...(r[g] && r[g].semOpcao ? { porque: r.ano === ano ? 'não é opção: a empresa foi excluída' : 'só se voltar ao Simples' } : {}) }))
   }));
 
   // pra onde vai o imposto, no ano da decisão (o recomendado primeiro)
@@ -280,7 +288,7 @@ export function apresentacaoDoEstudo({ conta, empresa = '', hoje = null, serie =
   // outras empresas dos mesmos sócios
   let limite = null;
   const s = conta.situacao;
-  const importaSimples = regs.includes('simples') && (rec.id === 'simples' || atual === 'simples' || (!!naoDa && naoDa.id === 'simples'));
+  const importaSimples = !conta.semSimples && regs.includes('simples') && (rec.id === 'simples' || atual === 'simples' || (!!naoDa && naoDa.id === 'simples'));
   if (importaSimples && s && s.limite > 0 && s.ate) {
     const grupo = (s.porEmpresa || []).length > 1;
     const perto = !!s.passaEm || s.projecao >= PERTO_DO_LIMITE * s.limite;
@@ -304,8 +312,8 @@ export function apresentacaoDoEstudo({ conta, empresa = '', hoje = null, serie =
   }
 
   // os próximos passos
-  const exObr = atual === 'simples' && regs.includes('simples') && s ? exclusaoObrigatoria(s) : null;
-  const passos = proximosPassos({ atual, rec: rec.id, ano, anos, naoDa, exObr, situacao: s });
+  const exObr = !conta.semSimples && atual === 'simples' && regs.includes('simples') && s ? exclusaoObrigatoria(s) : null;
+  const passos = proximosPassos({ atual, rec: rec.id, ano, anos, naoDa, exObr, situacao: s, semSimples: conta.semSimples || null });
 
   // de quando são os números
   const j = janelaDaReceita(serie);
@@ -386,9 +394,9 @@ function nomeLimpo(t) {
 }
 export function nomeDoArquivo(a, i, n) {
   const nm = nomeLimpo(a && a.empresa);
-  return `${TITULO}${nm ? ' - ' + nm : ''} (${i + 1} de ${n}).png`;
+  return `${(a && a.arquivo) || TITULO}${nm ? ' - ' + nm : ''} (${i + 1} de ${n}).png`;
 }
 export function nomeDoPdf(a) {
   const nm = nomeLimpo(a && a.empresa);
-  return `${TITULO}${nm ? ' - ' + nm : ''}.pdf`;
+  return `${(a && a.arquivo) || TITULO}${nm ? ' - ' + nm : ''}.pdf`;
 }

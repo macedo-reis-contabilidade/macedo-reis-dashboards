@@ -53,7 +53,9 @@ function porQueNao(barradas, n) {
   if (!barradas.length) return null;
   const porMotivo = new Map();
   barradas.forEach(b => { if (!porMotivo.has(b.motivo)) porMotivo.set(b.motivo, []); porMotivo.get(b.motivo).push(b.nome); });
-  return [...porMotivo].map(([m, nomes]) => (nomes.length === n ? m.replace('a empresa passa', 'as empresas, somadas, passam') : m + ' (' + juntar(nomes) + ')')).join('; ');
+  // a excluída do Simples vai pelo nome dela
+  const excluida = (m, nomes) => /^a empresa foi excluída do Simples/.test(m) && (nomes.length === n ? 'as empresas foram' : juntar(nomes) + (nomes.length === 1 ? ' foi' : ' foram')) + (nomes.length === 1 ? ' excluída' : ' excluídas') + ' do Simples Nacional';
+  return [...porMotivo].map(([m, nomes]) => excluida(m, nomes) || (nomes.length === n ? m.replace('a empresa passa', 'as empresas, somadas, passam') : m + ' (' + juntar(nomes) + ')')).join('; ');
 }
 
 // quando é cada passo, pra pôr em ordem os de várias empresas: "Até 31/12/2026", "Abril de 2027", "De 01 a 30/09/2027"
@@ -145,7 +147,9 @@ export function apresentacaoDoGrupo({ itens = [], nome = '', hoje = null } = {})
   // o ano a ano, somado; o "cada uma no seu" é a mesma escolha nos três cenários
   const anos = p0.anos.map((a0, k) => {
     const de = (x, g) => { const v = x.ap.anos[k].valores.find(z => z.id === g); return v ? v.total : null; };
-    const valores = regs.map(g => ({ id: g, rotulo: R[g], total: soma(x => de(x, g)) }));
+    // o Simples de quem foi excluída: o porquê é dela, não o limite
+    const semOpcao = g => lista.filter(x => (x.ap.anos[k].valores.find(z => z.id === g) || {}).porque).map(x => x.nome);
+    const valores = regs.map(g => { const fora = semOpcao(g), total = soma(x => de(x, g)); return { id: g, rotulo: R[g], total, ...(total == null && fora.length ? { porque: 'não é opção: ' + (fora.length === n ? 'as empresas foram excluídas' : juntar(fora) + (fora.length === 1 ? ' foi excluída' : ' foram excluídas')) } : {}) }; });
     if (!igual) valores.push({ id: MISTO, rotulo: 'Cada uma no seu', total: soma(x => de(x, x.ap.resposta.regime)) });
     const menor = valores.filter(v => v.total != null).sort((a, b) => a.total - b.total)[0];
     return { ano: a0.ano, base: a0.base, rotulo: a0.rotulo, sub: a0.sub, melhor: menor ? menor.id : null, valores };
