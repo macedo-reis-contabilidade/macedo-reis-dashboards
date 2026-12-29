@@ -30,10 +30,10 @@ export const COR_REC = COR.champ;
 export const COR_OUTRO = '#C8D3DF';
 export const MARINHO = '#1E3554';
 export const BRONZE = '#8A6327';
-const OURO_CLARO = '#F1D3A8';           // o texto pequeno sobre o marinho (8,6:1)
-const BRANCO = '#FFFFFF';
-const SUAVE = '#F6F8FB';                // o fundo do quadro da conclusão e da régua do limite
-const FIO = COR.linha;                  // os fios
+export const OURO_CLARO = '#F1D3A8';           // o texto pequeno sobre o marinho (8,6:1)
+export const BRANCO = '#FFFFFF';
+export const SUAVE = '#F6F8FB';                // o fundo do quadro da conclusão e da régua do limite
+export const FIO = COR.linha;                  // os fios
 const TRILHO = '#C9D6E4';               // o ritmo do ano, na régua do limite
 // as faixas da régua da margem (claras: são blocos grandes, com o nome escrito dentro)
 const ZONA_REC = '#F6E3C9', ZONA_OUTRO = '#E8EDF3';
@@ -45,7 +45,7 @@ const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julh
 
 // ---------- os desenhos pequenos ----------
 // a barra: reta no começo (a linha de base), com a ponta do valor levemente arredondada
-function barra(ctx, x, y, w, h, cor) {
+export function barra(ctx, x, y, w, h, cor) {
   const r = Math.max(0, Math.min(4, h / 2, w / 2));
   ctx.beginPath();
   ctx.moveTo(x, y); ctx.lineTo(x + w - r, y); ctx.arcTo(x + w, y, x + w, y + r, r);
@@ -147,6 +147,11 @@ export function icone(ctx, tipo, cx, cy, r, { traco = MARINHO, aro = null, fundo
     // a guia com o código de barras
     caixa(ctx, cx - 5.2 * u, cy - 3.8 * u, 10.4 * u, 7.6 * u, 1.2 * u); ctx.stroke();
     [[-3.6, 0.6], [-2.5, 1.1], [-0.9, 0.5], [0.2, 1.2], [1.9, 0.6], [3.0, 0.8]].forEach(([dx, ww]) => { ctx.beginPath(); ctx.rect(cx + dx * u, cy - 2.2 * u, ww * u, 4.4 * u); ctx.fill(); });
+  } else if (tipo === 'lista') {
+    // a prancheta das declarações: a folha com o prendedor e as linhas marcadas
+    caixa(ctx, cx - 4 * u, cy - 4.4 * u, 8 * u, 9.6 * u, 0.8 * u); ctx.stroke();
+    caixa(ctx, cx - 1.7 * u, cy - 5.6 * u, 3.4 * u, 2 * u, 0.5 * u); ctx.fill();
+    [-1.6, 0.8, 3.2].forEach(dy => { ctx.beginPath(); ctx.arc(cx - 2.2 * u, cy + dy * u, 0.55 * u, 0, Math.PI * 2); ctx.fill(); linha(cx - 0.8 * u, cy + dy * u, cx + 2.4 * u, cy + dy * u); });
   } else if (tipo === 'predio') {
     // o prédio da empresa
     ctx.beginPath(); ctx.rect(cx - 3.4 * u, cy - 5 * u, 6.8 * u, 9.6 * u); ctx.stroke();
@@ -183,10 +188,10 @@ export function balanca(ctx, cx, cy, s) {
 }
 
 // ---------- o que toda imagem tem ----------
-function fundo(ctx, o) { ctx.fillStyle = BRANCO; ctx.fillRect(0, 0, LARGURA, o.altura || 6000); }
+export function fundo(ctx, o) { ctx.fillStyle = BRANCO; ctx.fillRect(0, 0, LARGURA, o.altura || 6000); }
 // o cabeçalho: a logo e o nome (a base), o carimbo do estudo preliminar à direita e o fio azul-marinho embaixo; devolve onde
 // o conteúdo começa
-function topo(ctx, o) {
+export function topo(ctx, o) {
   const f = o.fontes;
   const y = cabecalho(ctx, 56, o.logo, f, null);
   if (o.ap.preliminar) carimbo(ctx, 'Estudo preliminar', LARGURA - M, 56 + 18, f);
@@ -194,7 +199,7 @@ function topo(ctx, o) {
   return y + 26 + 2 + 40;
 }
 // o título da página, em azul-marinho, e a frase de baixo; devolve onde terminou
-function tituloDaPagina(ctx, t, sub, y, f) {
+export function tituloDaPagina(ctx, t, sub, y, f) {
   ctx.fillStyle = MARINHO; fonte(ctx, 600, 54, f.titulo);
   y = escrever(ctx, quebrar(ctx, t, W), M, y, 54, 62) + 8;
   if (!sub) return y;
@@ -203,7 +208,7 @@ function tituloDaPagina(ctx, t, sub, y, f) {
 }
 // o rodapé: o fio, o escritório com o registro no CRC e o número da página. Logo depois do conteúdo, quando mede; no pé da
 // imagem, quando pinta com a altura de todas
-function fim(ctx, o, y) {
+export function fim(ctx, o, y) {
   const f = o.fontes;
   const yr = o.altura ? o.altura - RODAPE : y + 36;
   ctx.fillStyle = FIO; ctx.fillRect(M, yr, W, 2);
@@ -219,7 +224,7 @@ function fim(ctx, o, y) {
 // a sobra de cada vão entre os blocos: quando pinta, a altura que a imagem tem a mais (a maior das cinco dá a altura de
 // todas) vai para os n vãos, até teto em cada um (FOLGA_MAX); quando mede, nenhuma. Nunca logo depois do título: o conteúdo
 // começa na mesma altura em todas
-function folga(o, n, teto = FOLGA_MAX) {
+export function folga(o, n, teto = FOLGA_MAX) {
   if (!o.altura || !o.medida || n < 1) return 0;
   return Math.min(teto, Math.max(0, (o.altura - o.medida) / n));
 }
@@ -350,7 +355,7 @@ function pintarAnos(ctx, o) {
       ctx.fillText(v.rotulo || ROTULO_REGIME[v.id], M, y + 26);
       if (v.total == null) {
         ctx.fillStyle = COR.cinza; fonte(ctx, 500, 23, f.texto);
-        ctx.fillText(a.limiteProjetado ? 'não entra: pela projeção, passa do limite' : 'não entra: o faturamento passa do limite', x0, y + 26);
+        ctx.fillText(v.porque || (a.limiteProjetado ? 'não entra: pela projeção, passa do limite' : 'não entra: o faturamento passa do limite'), x0, y + 26);
         y += 46;
         return;
       }
@@ -558,12 +563,12 @@ function pintarDecide(ctx, o) {
 }
 
 // ---------- 5. os próximos passos ----------
-function pintarPassos(ctx, o) {
+export function pintarPassos(ctx, o) {
   const f = o.fontes, a = o.ap;
   const ex = folga(o, a.passos.length - 1, FOLGA_PASSOS);
   fundo(ctx, o);
   let y = topo(ctx, o);
-  y = tituloDaPagina(ctx, 'Próximos passos', (a.resposta.fica ? 'Para seguir pagando menos em ' : 'Para pagar menos em ') + a.ano + '.', y, f) + 36;
+  y = tituloDaPagina(ctx, 'Próximos passos', a.comoFica ? 'Para começar ' + a.ano + ' com os impostos em ordem.' : (a.resposta.fica ? 'Para seguir pagando menos em ' : 'Para pagar menos em ') + a.ano + '.', y, f) + 36;
   const R = 26, cx = M + R, x0 = M + 2 * R + 28, lt = M + W - x0;
   const centros = [];
   a.passos.forEach((p, i) => {
@@ -658,11 +663,12 @@ export const PINTORES = [pintarResposta, pintarAnos, pintarComposicao, pintarDec
 export const PINTORES_DO_GRUPO = [pintarResposta, pintarEmpresas, pintarAnos, pintarComposicao, pintarDecide, pintarPassos];
 
 // as imagens da apresentação, na ordem de mandar (canvas de 1080 px de largura, todos da mesma altura). ap: o que
-// apresentacaoDoEstudo (ou apresentacaoDoGrupo) devolve; opc: { logo (Image carregada), fontes }
+// apresentacaoDoEstudo (ou apresentacaoDoGrupo) devolve; opc: { logo (Image carregada), fontes, pintores (as imagens de outra
+// apresentação com o mesmo papel: a de como ficam os impostos fora do Simples, comparativo-como-fica-imagem.js) }
 export async function imagensDaApresentacao(ap, opc = {}, doc = document) {
   await carregarFontes(doc);
   const o = { ...opc, ap, fontes: opc.fontes || FONTES };
-  const pintores = ap.grupo ? PINTORES_DO_GRUPO : PINTORES;   // duas ou mais empresas: com a imagem "cada empresa"
+  const pintores = opc.pintores || (ap.grupo ? PINTORES_DO_GRUPO : PINTORES);   // duas ou mais empresas: com a imagem "cada empresa"
   const n = pintores.length;
   const pagina = i => ({ n: i + 1, total: n });
   // a primeira passada mede cada uma (num rascunho); a segunda pinta todas com a altura da maior, e cada uma reparte a
