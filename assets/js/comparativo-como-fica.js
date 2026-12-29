@@ -16,7 +16,7 @@
 // ============================================================================
 import { REGIMES, ROTULO_REGIME, TIPOS } from './comparativo-motor.js';
 import { janelaDaReceita, rotuloComp } from './comparativo-dados.js';
-import { reais, porcento, dataPorExtenso, grupoDoTributo, aberturaDaMensagem } from './comparativo-apresentacao.js';
+import { reais, dataPorExtenso, grupoDoTributo, aberturaDaMensagem } from './comparativo-apresentacao.js';
 import { isoValida } from './rescisao-datas.js';
 import { RT_COBRANCA } from './rt-prazos.js';
 
@@ -38,7 +38,7 @@ const TRIBUTOS = [
   { re: /^IBS$/, nome: 'IBS', desc: 'estadual e municipal; em 2027, só 0,1%' },
   { re: /^PIS$/, nome: 'PIS', desc: 'federal, sobre as vendas' },
   { re: /^Cofins$/, nome: 'Cofins', desc: 'federal, sobre as vendas' },
-  { re: /^IPI$/, nome: 'IPI', desc: 'federal, sobre os produtos fabricados' },
+  { re: /^IPI$/, nome: 'IPI', desc: 'federal, sobre os produtos da indústria' },
   { re: /^INSS sobre o pró-labore/, nome: 'INSS sobre o pró-labore', desc: 'a parte da empresa' },
   { re: /^INSS/, nome: 'INSS sobre a folha', desc: 'a parte da empresa' },
   { re: /^CPRB/, nome: 'Contribuição sobre a receita (CPRB)', desc: 'no lugar de parte do INSS da folha' },

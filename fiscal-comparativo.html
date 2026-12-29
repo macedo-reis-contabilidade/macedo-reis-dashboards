@@ -215,6 +215,12 @@
     .ct-vedado small { color:var(--text-muted); }
     .ct-vedado p { margin:6px 0 0; font-size:12.5px; color:var(--text-muted); }
     .ct-escolha { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; font-size:14px; color:var(--brand-pale); margin:0; }
+    /* a empresa excluída do Simples (29/12/2026): a marca que faz o estudo mostrar como fica, e não qual regime é melhor */
+    .ct-exc { margin-top:12px; padding-top:12px; border-top:1px solid var(--border); font-size:13.5px; line-height:1.5; }
+    .ct-exc label { display:flex; align-items:baseline; gap:9px; cursor:pointer; color:var(--text); font-weight:600; }
+    .ct-exc input { flex:none; transform:translateY(1px); }
+    .ct-exc small { display:block; margin:2px 0 0 25px; font-size:12.5px; color:var(--text-muted); max-width:86ch; }
+    .ct-exc small.ct-alerta { color:var(--warn); }
     .ct-escolha b { color:var(--text); }
     .ct-precisao { border:1px solid var(--line); border-radius:12px; background:var(--surface); padding:10px 14px; margin:0 0 12px; }
     .ct-precisao h3 { margin:0; font-size:13.5px; color:var(--text); }
@@ -312,8 +318,10 @@
     import { aplicarRelatorios, FONTES, rotuloComp, mesclarSerie, pareceFolha, cnpjsDoCabecalho, juntarFolha, folhaDoAno, aplicarFolha, doRegimeGeral, simplesNoEstudo, textoDaOrigem,
       periodoDaDre, dreSugerida, janelaDaReceita, mesesDeAte, lucroDaPonte, aplicarLucroDaPonte } from './assets/js/comparativo-dados.js';
     // o estudo (o gravado ou os números do sistema, as empresas dos sócios) e a conta: a mesma regra do assistente do escritório
-    import { PADRAO_ATIV, comPadroes, ORIGENS_PADRAO, CAMPOS, rotuloDoCampo, erroSemTabela, carregarEstudo, contaDoEstudo, situacaoComGrupo, resumoParaGravar, opcoesDeObjetivo,
+    import { PADRAO_ATIV, comPadroes, ORIGENS_PADRAO, CAMPOS, rotuloDoCampo, erroSemTabela, carregarEstudo, situacaoComGrupo, opcoesDeObjetivo,
       perguntaDaConfirmacao, pedirConfirmacao, METODO_DO_SISTEMA } from './assets/js/comparativo-estudo.js';
+    // a empresa excluída do Simples (29/12/2026): a marca do estudo, a conta com ela e o que a Receita mostra
+    import { contaDaTela, anoDaEscolha, podeFicarSemSimples, marcadoSemSimples, fimDoSimples, textoDoFim, fraseSemSimples, resumoDaTela, comprasComSt, NIVEL_DO_VALOR, PESO_DO_VALOR } from './assets/js/comparativo-sem-simples.js';
     import { oQueConferiu } from './assets/js/simples-vedacoes.js';
     import { PESO_DA_PRECISAO, NIVEL_DA_PRECISAO } from './assets/js/comparativo-roteiro.js';
     import { textoDoInss } from './assets/js/comparativo-folha.js';
@@ -431,7 +439,7 @@
       await gravarPendente();
       st.cliente = null; st.nome = nome; st.estudoId = null; st.gravadoEm = null; st.gravadoPor = null; st.rels = []; st.conferencia = null;
       st.serie = null; st.serieRel = null; st.folhaRel = null; st.grupoSeries = []; st.grupoFora = []; st.socios = null; st.faseVista = null; st.jornada = { inicial: true, feitas: new Set(), fases: new Set() };
-      st.vedacoes = null; st.contabil = null; st.atividade = null; st.resultadoPonte = null; st.trocando = false; st.avisoContabil = null;
+      st.vedacoes = null; st.contabil = null; st.atividade = null; st.resultadoPonte = null; st.trocando = false; st.avisoContabil = null; st.fimSimples = null; st.compras = null;
       st.entrada = comPadroes({ atividades: [{ tipo: 'comercio', receita: 0 }], grupo: [] });
       st.origens = { ...ORIGENS_PADRAO, 'atividades.0.receita': { fonte: 'padrao', texto: 'digite a receita dos 12 meses' }, 'atividades.0.tipo': { fonte: 'padrao' },
         compras: { fonte: 'padrao', texto: 'digite ou solte os relatórios' }, folha: { fonte: 'padrao', texto: 'digite os 12 meses', dica: 'salários, 13º e férias' }, proLabore: { fonte: 'padrao', texto: 'digite' },
@@ -474,7 +482,9 @@
       st.atividade = est.atividade || null;
       // o resultado da contabilidade mês a mês pela ponte do Domínio (a versão 5): a missão do lucro oferece o de hoje
       st.resultadoPonte = est.resultadoPonte || null;
+      st.fimSimples = null; st.compras = null;
       renderEmpresa(); renderPergunta(); renderForm(); calcular();
+      lerFimDoSimples(c);
       // o estudo gravado que ganhou da ponte o que ainda não tinha (o lucro da contabilidade, a alíquota zero): grava de novo
       if (st.estudoId && est.pelaPonte && est.pelaPonte.length && st.entrada.objetivo) { clearTimeout(tGravar); tGravar = setTimeout(gravar, 1500); }
       if (st.estudoId) $('gravado').textContent = 'Estudo gravado em ' + new Date(st.gravadoEm).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) + (st.gravadoPor ? ' por ' + (nomePorEmail(st.gravadoPor) || st.gravadoPor) : '') + '.';
@@ -496,8 +506,8 @@
       $('regimeAtual').addEventListener('change', e => { st.entrada.regimeAtual = e.target.value || null; renderPergunta(); mudou(); });
       if ($('recomecar')) $('recomecar').addEventListener('click', async () => {
         if (!(await perguntar('Trocar os números deste estudo pelos que o sistema tem hoje? O que foi digitado se perde.', { sim: 'Trocar pelos do sistema', perigo: true }))) return;
-        const objetivo = st.entrada.objetivo;   // o comparativo escolhido fica
-        st.entrada = comPadroes({ ...st.sistema.entrada, ...(objetivo ? { objetivo } : {}) }); st.origens = { ...ORIGENS_PADRAO, ...st.sistema.origens }; st.conferencia = st.sistema.conferencia;
+        const { objetivo, semSimples } = st.entrada;   // o comparativo escolhido e a marca da excluída do Simples ficam
+        st.entrada = comPadroes({ ...st.sistema.entrada, ...(objetivo ? { objetivo } : {}), ...(semSimples ? { semSimples } : {}) }); st.origens = { ...ORIGENS_PADRAO, ...st.sistema.origens }; st.conferencia = st.sistema.conferencia;
         st.serie = st.sistema.serie || null; st.serieRel = null; st.folhaRel = null;
         renderForm(); mudou();
       });
@@ -532,6 +542,43 @@
       return '<div class="ct-vedado" id="vedado"><b>O Simples está vedado pra ela hoje.</b><ul>' + v.impedimentos.map(item).join('') + '</ul>' +
         (v.conferir.length ? '<p>A conferir: ' + v.conferir.map(i => esc(i.texto) + ' (' + esc(i.base) + ')').join('; ') + '.</p>' : '') + '</div>';
     }
+    // ---------- a empresa excluída do Simples (29/12/2026, o caso que a Thalia trouxe, pelo Samuel) ----------
+    // "o objetivo nesse caso específico é mostrar como vai ficar e não qual opção é melhor": com a marca, o estudo e a
+    // apresentação mostram o ano fora do Simples (comparativo-sem-simples.js), e o Simples só aparece como o que ela paga
+    // hoje e como a volta. Quem marca é a pessoa; o que a Receita mostra (st.fimSimples) só avisa.
+    function textoSemSimples() {
+      if (marcadoSemSimples(st.entrada)) return { txt: 'O estudo e a apresentação mostram como ficam os impostos fora dele, sem dizer qual regime é melhor.' + (st.fimSimples ? ' ' + textoDoFim(st.fimSimples) : ''), alerta: false };
+      if (st.fimSimples) return { txt: textoDoFim(st.fimSimples) + ' Se a exclusão vale, marque: senão, o resultado sugere um regime que ela não pode escolher.', alerta: true };
+      return { txt: 'Marque nesse caso: o estudo e a apresentação passam a mostrar como ficam os impostos fora dele, sem dizer qual regime é melhor.', alerta: false };
+    }
+    function blocoSemSimples() {
+      if (!podeFicarSemSimples(st.entrada)) return '';
+      const t = textoSemSimples();
+      return '<div class="ct-exc" id="foraDoSimples"><label><input type="checkbox" id="semSimples"' + (marcadoSemSimples(st.entrada) ? ' checked' : '') + ' aria-describedby="semSimplesTxt"> <span>A empresa foi excluída do Simples: em ' + anoDaEscolha(st.entrada) +
+        ' ele não é opção</span></label><small id="semSimplesTxt"' + (t.alerta ? ' class="ct-alerta"' : '') + '>' + esc(t.txt) + '</small></div>';
+    }
+    // marca ou desmarca: outra conta, outro caminho — o roteiro recomeça a contar, como na troca do comparativo
+    function marcarSemSimples(sim) {
+      if (sim) st.entrada.semSimples = anoDaEscolha(st.entrada); else delete st.entrada.semSimples;
+      st.faseVista = null; st.jornada = { inicial: true, feitas: new Set(), fases: new Set() };
+      renderPergunta(); renderForm(); calcular();
+      clearTimeout(tGravar); tGravar = setTimeout(gravar, 1500);
+      assistente.atualizar();
+    }
+    // o que só serve pra excluída do Simples vem depois de o estudo aparecer: o último período do Simples no relatório de
+    // situação fiscal mais novo que o sistema leu (receita_debitos) e quanto das compras veio com ICMS-ST (a ponte do Domínio),
+    // que diz se o ICMS das vendas no padrão pede conferência. A leitura que falha não diz nada
+    const lerCompras = async id => { const r = await semRejeitar(lerDoBanco('dominio_mensal', { cols: 'competencia, compras, compras_st', eq: { cliente_id: id }, ordem: { coluna: 'competencia', desc: true }, limite: 60 })); return r.error ? null : r.data || []; };
+    async function lerFimDoSimples(c) {
+      const [r, compras] = await Promise.all([
+        semRejeitar(lerDoBanco('receita_debitos', { cols: 'relatorio_em, simples:dados->simples', eq: { cliente_id: c.id, situacao: 'ok' }, ordem: { coluna: 'relatorio_em', desc: true }, limite: 1 })), lerCompras(c.id)]);
+      if (st.cliente !== c || !st.entrada) return;
+      st.fimSimples = r.error ? null : fimDoSimples((r.data || [])[0], anoDaEscolha(st.entrada));
+      st.compras = compras;
+      const el = $('semSimplesTxt');
+      if (el) { const t = textoSemSimples(); el.textContent = t.txt; el.classList.toggle('ct-alerta', t.alerta); }
+      if (marcadoSemSimples(st.entrada) && st.entrada.objetivo) calcular();
+    }
     // os relatórios que a caixa lê: o PGDAS só é assunto com o Simples no estudo
     const ajudaDoDrop = comSimples => 'Faturamento, ' + (comSimples ? 'Simples Nacional (PGDAS), ' : '') + 'acompanhamento de entradas, de saídas e de serviços e o resumo da folha — em PDF ou planilha. Os números deles entram no lugar dos de baixo.';
     function renderPergunta() {
@@ -550,7 +597,7 @@
             ROTULO_REGIME[st.entrada.regimeAtual] && !noComparativo(atual, st.entrada.regimeAtual) ? 'O ' + ROTULO_REGIME[st.entrada.regimeAtual] + ', o regime de hoje, ficou fora desta comparação.' : ''].filter(Boolean).join(' ');
         box.innerHTML = '<h2 id="tPergunta" class="ct-so-leitor">Qual comparativo</h2>' +
           '<p class="ct-escolha"><span>Comparativo: <b id="objetivoAtual">' + esc(OBJETIVOS[atual].rotulo) + '</b></span>' + (nota ? '<span>' + esc(nota) + '</span>' : '') +
-          '<button type="button" class="btn btn-ghost btn-sm" id="trocarObjetivo">Trocar</button></p>' + (comSimples ? blocoVedacoes() : '');
+          '<button type="button" class="btn btn-ghost btn-sm" id="trocarObjetivo">Trocar</button></p>' + (comSimples ? blocoVedacoes() : '') + blocoSemSimples();
         return;
       }
       const ops = opcoesDeObjetivo(st.entrada.regimeAtual, st.vedacoes);
@@ -578,6 +625,12 @@
       clearTimeout(tGravar); tGravar = setTimeout(gravar, 1500);
       assistente.atualizar();   // as perguntas prontas seguem o comparativo
       const t = $('trocarObjetivo'); if (t) t.focus();
+    });
+
+    $('pergunta').addEventListener('change', e => {
+      if (e.target.id !== 'semSimples') return;
+      marcarSemSimples(e.target.checked);
+      const cx = $('semSimples'); if (cx) cx.focus();
     });
 
     // ---------- o formulário ----------
@@ -759,7 +812,7 @@
           campo('crescimentoReceita') + campo('crescimentoFolha') +
           (comPresumido ? '<label class="ct-campo"><span><input type="checkbox" data-campo="semLc224"' + (e.semLc224 ? ' checked' : '') + '> Empresa com liminar contra o aumento do Presumido (LC 224/2025)</span><small class="ct-orig">o aumento vale na parte da receita acima de R$ 5 milhões por ano</small></label>' : '') +
           // a opção da Reforma no Simples: a do caso da campanha já vem marcada, com a origem; a equipe marca ou desmarca
-          (geral ? '' : '<label class="ct-campo"><span><input type="checkbox" id="f_porFora" data-campo="porFora"' + (e.porFora ? ' checked' : '') + '> No Simples, pagar a CBS e o IBS por fora do DAS, de 2027 em diante</span>' + tagPorFora() + '</label>') +
+          (geral || marcadoSemSimples(e) ? '' : '<label class="ct-campo"><span><input type="checkbox" id="f_porFora" data-campo="porFora"' + (e.porFora ? ' checked' : '') + '> No Simples, pagar a CBS e o IBS por fora do DAS, de 2027 em diante</span>' + tagPorFora() + '</label>') +
         '</div></fieldset>' +
         '<details class="ct-mais"><summary>Reforma (2027): as alíquotas das vendas e o crédito das compras</summary><div class="ct-campos">' +
           campo('mix.cheia') + campo('mix.red60') + campo('mix.red30') + campo('mix.red40') + campo('mix.zero') + campo('pctComprasComCredito') + campo('pctImpostoEmbutido') +
@@ -875,7 +928,7 @@
       clearTimeout(tGravar); tGravar = setTimeout(gravar, 1500);
     }
     let ultimo = null;
-    // a última conta inteira (contaDoEstudo), pra apresentação pro cliente
+    // a última conta inteira (contaDaTela), pra apresentação pro cliente e pro que fica gravado
     let ultimaConta = null;
     function calcular() {
       calcPendente = false;
@@ -885,10 +938,11 @@
       if ($('grupoSit')) { const tg = textoGrupo(); $('grupoSit').textContent = tg.txt; $('grupoSit').classList.toggle('ct-alerta', tg.alerta); }
       // a conta do INSS acompanha o RAT, o FAP, os terceiros, a CPRB e o regime de hoje
       if ($('folhaInss')) $('folhaInss').innerHTML = htmlDoInss();
-      // a conta inteira (a mesma do assistente do escritório): comparar, as premissas, o roteiro, os prazos, o que muda e os avisos
-      const conta = contaDoEstudo({ entrada: st.entrada, origens: st.origens, conferencia: st.conferencia, notas: st.notas, notasSimples: st.notasSimples, serie: st.serie,
+      // a conta inteira (a mesma do assistente do escritório): comparar, as premissas, o roteiro, os prazos, o que muda e os
+      // avisos — e, com a empresa excluída do Simples, a de como fica fora dele (contaDaTela)
+      const conta = contaDaTela({ entrada: st.entrada, origens: st.origens, conferencia: st.conferencia, notas: st.notas, notasSimples: st.notasSimples, serie: st.serie,
         grupoSeries: st.grupoSeries, grupoFora: st.grupoFora, socios: st.socios, aliq2027, hoje: hojeLocal(), vedacoes: st.vedacoes, contabil: st.contabil, atividade: st.atividade,
-        resultadoPonte: st.resultadoPonte });
+        resultadoPonte: st.resultadoPonte, comprasSt: comprasComSt(st.compras, st.serie) });
       ultimaConta = conta.comparacao ? conta : null;
       $('btnApresentacao').hidden = !ultimaConta;
       if (!conta.comparacao) {
@@ -910,11 +964,13 @@
       const cab = '<tr><th>Regime</th>' + anos.map(r => '<th>' + (r.k === 0 ? 'Últimos 12 meses<br><small>regras de ' + r.ano + '</small>' : r.ano) + '</th>').join('') + '</tr>';
       const linhaRec = '<tr class="ct-rec"><td>Receita</td>' + anos.map(r => '<td>' + esc(brl(r.receita)) + '</td>').join('') + '</tr>';
       // só os regimes do comparativo escolhido
-      const regs = REGIMES.filter(g => conta.regimes.includes(g));
+      const regs = REGIMES.filter(g => conta.regimes.includes(g)), fora = conta.semSimples;
       const linhas = regs.map(g => '<tr><td>' + esc(ROTULO_REGIME[g]) + (g === atual ? '<span class="ct-hoje">(hoje)</span>' : '') + '</td>' + anos.map(r => {
         const x = r[g];
+        // a excluída do Simples: no ano da mudança, ele não é opção; no seguinte, só se ela voltar
+        if (x.semOpcao) return '<td class="ct-indisp" title="' + esc(x.motivo || '') + '">' + (r.k === 1 || x.seria == null ? 'não é opção' : 'se voltar: ' + esc(brl(x.seria))) + '</td>';
         if (!x.disponivel) return '<td class="ct-indisp" title="' + esc(x.motivo || '') + '">fora do limite</td>';
-        const melhor = r.melhor === g;
+        const melhor = r.melhor === g && !(fora && (fora.um || r.k === 0));   // sem escolha, não há "mais barato"
         return '<td' + (melhor ? ' class="ct-melhor"' : '') + '><b>' + esc(brl(x.total)) + '</b>' + (melhor ? '<span class="ct-tag">mais barato</span>' : '') + '<small>' + esc(pct(x.aliquota * 100, 2)) + '% da receita</small></td>';
       }).join('') + '</tr>').join('');
       // por tributo
@@ -941,15 +997,15 @@
       const { muda, avisos, prazos } = conta;
       // a precisão do estudo: o que já está na conta (e como chegou) e o que falta, o que decide primeiro, com o efeito de cada item
       const pr = conta.precisao;
-      const PESO = PESO_DA_PRECISAO, NIVEL = NIVEL_DA_PRECISAO;
+      const PESO = fora && fora.um ? PESO_DO_VALOR : PESO_DA_PRECISAO, NIVEL = fora && fora.um ? NIVEL_DO_VALOR : NIVEL_DA_PRECISAO;
       const precisao = '<div class="ct-precisao" id="precisao" data-nivel="' + esc(pr.nivel) + '"><h3>Precisão do estudo: ' + esc(NIVEL[pr.nivel]) + '</h3>' +
         (pr.falta.length ? '<ul>' + pr.falta.map(x => '<li data-id="' + esc(x.id) + '" data-peso="' + esc(x.peso) + '"><b>' + esc(x.titulo) + '</b><span class="ct-peso">' + esc(PESO[x.peso]) + '</span>' + (x.efeito ? ' ' + esc(x.efeito) + '.' : '') + '</li>').join('') + '</ul>' : '') +
         (pr.tem.length ? '<p class="ct-tem">Já está na conta: ' + esc(pr.tem.map(x => x.titulo.charAt(0).toLowerCase() + x.titulo.slice(1) + ' (' + x.como + ')').join(' · ')) + '.</p>' : '') + '</div>';
       box.innerHTML =
         // com o Simples na comparação e vedado pelo cadastro, a linha dele é simulação: o aviso vem antes da frase do mais barato
         (conta.vedado ? '<p class="ct-sub ct-alerta" id="alertaVedado">' + esc(conta.vedado) + '</p>' : '') +
-        '<p class="ct-frase">' + (rot.provisorio ? '<span class="ct-prov-tag">Provisório</span>' : rot.pronto ? '<span class="ct-pronto-tag">Pronto pra apresentar</span>' : '') + esc(fraseDaDecisao(c)) + '</p>' +
-        (rot.provisorio ? '<p class="ct-sub ct-alerta">Ainda pode virar. ' + (decidem.length === 1 ? 'Missão que falta: ' : 'Missões que faltam: ') + esc(decidem.map(p => p.curto || p.titulo).join('; ')) + ' (veja "Por onde começar").</p>' : '') +
+        '<p class="ct-frase">' + (rot.provisorio ? '<span class="ct-prov-tag">Provisório</span>' : rot.pronto ? '<span class="ct-pronto-tag">Pronto pra apresentar</span>' : '') + esc(fora ? fraseSemSimples(conta) : fraseDaDecisao(c)) + '</p>' +
+        (rot.provisorio ? '<p class="ct-sub ct-alerta">' + (fora && fora.um ? 'O valor ainda pode mudar. Falta conferir: ' : 'Ainda pode virar. ' + (decidem.length === 1 ? 'Missão que falta: ' : 'Missões que faltam: ')) + esc(decidem.map(p => p.curto || p.titulo).join('; ')) + ' (veja "Por onde começar").</p>' : '') +
         precisao +
         // o ano de agora já passou (ou passa, no ritmo de hoje) do limite: a saída do Simples cobre o ano da decisão
         (conta.limite ? '<p class="ct-sub ct-alerta" id="alertaLimite">' + esc(conta.limite) + '</p>' : '') +
@@ -957,9 +1013,9 @@
         '<div class="ct-tab"><table class="ct" aria-label="Tributos por regime e por ano">' + cab + linhaRec + linhas + '</table></div>' +
         '<details class="ct-det"><summary>Por tributo</summary>' + det + '</details>' +
         (muda.length ? '<div class="ct-bloco"><h3>O que muda o resultado</h3><ul>' + muda.map(m => '<li' + (m.alerta ? ' class="ct-muda"' : '') + '>' + esc(m.txt) + '</li>').join('') + '</ul></div>' : '') +
-        (prazos.length ? '<div class="ct-bloco ct-prazos"><h3>Prazos pra decidir</h3><ul>' + prazos.map(p => '<li><b>' + esc(p.titulo) + ':</b> ' + esc(p.texto) + '</li>').join('') + '</ul></div>' : '') +
+        (prazos.length ? '<div class="ct-bloco ct-prazos"><h3>' + (fora ? 'Prazos' : 'Prazos pra decidir') + '</h3><ul>' + prazos.map(p => '<li><b>' + esc(p.titulo) + ':</b> ' + esc(p.texto) + '</li>').join('') + '</ul></div>' : '') +
         '<div class="ct-bloco"><h3>Premissas e avisos</h3><ul>' +
-          (conta.regimes.includes('simples')
+          (conta.regimes.includes('simples') && !fora
             ? doComparativo('<li>Todo tributo é calculado sobre a receita de hoje e conta como custo da empresa. Em 2027, a CBS/IBS do Presumido e do Real vai destacada na nota e o cliente empresa do regime regular credita tudo; no Simples por dentro, ele credita só a fatia de CBS/IBS do DAS — essa diferença pro cliente não entra na conta. A opção do Simples por fora está na <a href="fiscal-reforma.html">Reforma Tributária</a>.</li>')
             : '<li>Todo tributo é calculado sobre a receita de hoje e conta como custo da empresa. Em 2027, a CBS/IBS vai destacada na nota e o cliente empresa do regime regular credita tudo.</li>') +
           '<li>CBS de 2027: referência de ' + esc(pct((aliq2027 && aliq2027.cbs) || 10.5, 2)) + '%, a fixada pelo Senado (Resolução nº 61/2026), menos 0,1 ponto; IBS de 0,1%. Fora da conta: ' +
@@ -1165,8 +1221,7 @@
       if (!st.entrada || !st.entrada.objetivo || (!st.cliente && !st.nome)) return;
       if (st.semTabela) { $('gravado').textContent = 'Os estudos ainda não ficam gravados: a gravação não foi liberada no banco.'; return; }
       if (gravando) { await gravando.catch(() => {}); }
-      const c = ultimo;
-      const resultado = resumoParaGravar(c);
+      const resultado = resumoDaTela(ultimaConta);
       const agora = new Date().toISOString();
       const linha = { cliente_id: st.cliente ? st.cliente.id : null, nome: st.cliente ? null : st.nome,
         entrada: { v: 1, metodo: METODO_DO_SISTEMA, entrada: st.entrada, origens: st.origens, conferencia: st.conferencia, ...(st.serieRel ? { serieRel: st.serieRel } : {}), ...(st.folhaRel ? { folhaRel: st.folhaRel } : {}) }, resultado, atualizado_por: usuario, atualizado_em: agora };
@@ -1298,8 +1353,8 @@
     // a pergunta leva a empresa (e o estudo, que pode ser de empresa sem cadastro) e sai depois da gravação que estava
     // marcada: o assistente lê o estudo como está na tela e faz a mesma conta (a ferramenta comparativo da função assistente)
     const assistente = assistenteDaTela({
-      recadoContexto: c => ({ texto: 'Dúvida no estudo de ' + c.nome + '? Eu explico o resultado e faço o "e se" com outros números.', exemplos: ['Por que este regime sai mais barato?'] }),
-      exemplos: c => (c ? ['Por que este regime sai mais barato?', 'O que falta pra fechar o estudo?', 'E se a folha for R$ 30 mil por mês?']
+      recadoContexto: c => ({ texto: 'Dúvida no estudo de ' + c.nome + '? Eu explico o resultado e faço o "e se" com outros números.', exemplos: [marcadoSemSimples(st.entrada) ? 'O que falta pra fechar o estudo?' : 'Por que este regime sai mais barato?'] }),
+      exemplos: c => (c ? [...(marcadoSemSimples(st.entrada) ? [] : ['Por que este regime sai mais barato?']), 'O que falta pra fechar o estudo?', 'E se a folha for R$ 30 mil por mês?']
         : ['Quais empresas já têm estudo no comparativo?', 'O que o comparativo leva em conta?']),
       seguintes: c => (c ? [temRegime('real') ? 'A partir de que lucro o Real compensa?' : 'Até quando dá pra mudar de regime?', 'E se a receita crescer 15% ao ano?'] : []),
       contexto: c => (c ? { ...(c.clienteId ? { cliente_id: c.clienteId } : {}), ...(st.estudoId ? { comparativo_id: st.estudoId } : {}) } : {}),
@@ -1327,7 +1382,8 @@
       if (!c) return null;
       const objetivo = st.entrada.objetivo;
       const est = await carregarEstudo({ ler: lerDoBanco, chamar: chamarBanco, cliente: c, cadastroDe: async ids => new Map(clientes.filter(k => ids.includes(k.id)).map(k => [k.id, k])) });
-      const conta = contaDoEstudo({ entrada: { ...est.entrada, objetivo }, origens: est.origens, conferencia: est.conferencia, notas: est.notas, notasSimples: est.notasSimples || [], serie: est.serie,
+      const sem = marcadoSemSimples(est.entrada) ? await lerCompras(c.id) : null;
+      const conta = contaDaTela({ comprasSt: comprasComSt(sem, est.serie), entrada: { ...est.entrada, objetivo }, origens: est.origens, conferencia: est.conferencia, notas: est.notas, notasSimples: est.notasSimples || [], serie: est.serie,
         grupoSeries: est.grupoSeries, grupoFora: est.grupoFora || [], socios: est.socios, aliq2027, hoje: hojeLocal(), vedacoes: est.vedacoes || null, contabil: est.contabil || null, atividade: est.atividade || null,
         resultadoPonte: est.resultadoPonte || null });
       return { conta, empresa: nomeCurto(c), serie: est.serie, gravadoEm: est.estudoId ? est.gravadoEm : null };
@@ -1341,7 +1397,10 @@
       try {
         const { abrirApresentacao: abrir } = await import('./assets/js/comparativo-apresentacao-janela.js');
         await abrir({ conta, empresa: c ? nomeCurto(c) : st.nome, hoje: hojeLocal(), serie: st.serie, quem: usuario ? nomePorEmail(usuario) || '' : '',
-          clienteId: c ? c.id : null, outras: dosMesmosSocios(), lerOutra, supabase });
+          clienteId: c ? c.id : null, outras: dosMesmosSocios(), lerOutra, supabase,
+          // a marca da excluída do Simples também está na janela: muda aqui, refaz a conta e devolve a nova
+          semSimples: podeFicarSemSimples(st.entrada) ? { ano: anoDaEscolha(st.entrada), aviso: st.fimSimples ? textoDoFim(st.fimSimples) : '',
+            marcar: sim => { marcarSemSimples(sim); return ultimaConta; } } : null });
       } catch (e) {
         $('apErro').textContent = 'Não deu pra abrir a apresentação agora: recarregue a página e tente de novo.';
         $('apErro').hidden = false;

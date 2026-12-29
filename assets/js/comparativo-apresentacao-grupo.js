@@ -198,7 +198,7 @@ export function apresentacaoDoGrupo({ itens = [], nome = '', hoje = null } = {})
     grupo: {
       n, todas, nas, misto: !igual,
       empresas: lista.map(x => ({ nome: x.nome, receita: num(doAno(x).receita), regimeAtual: x.ap.regimeAtual ? R[x.ap.regimeAtual] : null, recomendado: x.ap.resposta.rotulo,
-        fica: x.ap.resposta.fica, total: x.ap.resposta.total, frase: fraseDaEmpresa(x.ap) }))
+        fica: x.ap.resposta.fica, total: x.ap.resposta.total, frase: fraseDaEmpresa(x.ap), excluida: !!(x.conta && x.conta.semSimples) }))
     }
   };
 }
@@ -221,6 +221,11 @@ export function mensagemDoGrupo(a, { cliente = '', quem = '' } = {}) {
   }
   L.push(r);
   if (a.naoDa) L.push(`Com ${g.todas} no ${a.naoDa.rotulo}, sairia ${reais(a.naoDa.diferenca)} mais barato, mas ${a.naoDa.porque}.`);
+  // quem foi excluída do Simples (a marca do estudo dela): a mensagem diz, quando o "mas" de cima já não disse
+  else {
+    const fora = g.empresas.filter(x => x.excluida).map(x => x.nome);
+    if (fora.length) L.push(fora.length === g.n ? `As empresas foram excluídas do Simples Nacional: em ${a.ano}, ele não é opção.` : `${juntar(fora)} ${fora.length === 1 ? 'foi excluída' : 'foram excluídas'} do Simples Nacional: em ${a.ano}, ele não é opção pra ela${fora.length === 1 ? '' : 's'}.`);
+  }
   const p = a.passos[0];
   if (p && p.quando && /^Até /.test(p.quando)) L.push(`O primeiro passo tem prazo: ${p.titulo.charAt(0).toLowerCase() + p.titulo.slice(1)} ${p.quando.charAt(0).toLowerCase() + p.quando.slice(1)}.`);
   L.push('');
