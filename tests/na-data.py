@@ -13,6 +13,7 @@ import datetime
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -52,7 +53,7 @@ def main():
         except subprocess.TimeoutExpired as e:
             saida, cod = e.stdout or b'', 'tempo'
         (saidas / (p.name + '.txt')).write_bytes(saida)
-        subprocess.run(['git', 'clean', '-fdxq', env['HARNESS_SITE']], cwd=str(RAIZ), capture_output=True)
+        shutil.rmtree(RAIZ / env['HARNESS_SITE'], ignore_errors=True)
         nota = '' if cod == 0 else f'   ver .harness/na-data/{p.name}.txt'
         print(f"  {p.name.ljust(38)} {'ok' if cod == 0 else 'FALHOU'}  ({round(time.monotonic() - t0)}s){nota}", flush=True)
         return cod == 0
