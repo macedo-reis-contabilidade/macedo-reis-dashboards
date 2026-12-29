@@ -553,7 +553,7 @@ function ligarVida() {
     const t = ev && ev.detail && ev.detail.recado && ev.detail.texto;
     if (t) api.avisar({ texto: String(t).slice(0, 240), ms: 7000 });
   });
-  // a Agenda pede a revisão das atrasadas (o "Revisar com o assistente" da coluna Seu dia): de quem está no filtro, senão
+  // a Agenda pede a revisão das atrasadas (o "Revisar com o assistente", junto delas): de quem está no filtro, senão
   // de quem entrou. Marca "atendido" pra Agenda não cair na lista dela
   // a busca geral pergunta (20/12/2026: o Ctrl+K com "quais boletos vencem amanhã?", ou a ação "Perguntar ao assistente"):
   // o balão abre na aba do assistente e, com a pergunta, manda; com outra no ar, ela fica na caixa, pra mandar depois.

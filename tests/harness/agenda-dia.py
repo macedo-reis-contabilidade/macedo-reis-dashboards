@@ -130,7 +130,7 @@ def main():
         ok('☐ Conta bancária' in tarefa(p, 'l1')['descricao'], '1. marcar um item grava na descrição (☑ Documentos da empresa), e o resto fica')
 
         print('2. O resto do dia')
-        grupos = p.eval_on_selector_all('#agResto .ag-grupo', "xs => xs.map(x => [x.dataset.grupo, x.textContent.trim()])")
+        grupos = p.eval_on_selector_all('#agResto .ag-grupo', "xs => xs.map(x => [x.dataset.grupo, x.querySelector('.ag-grupo-cab').textContent.trim()])")
         esperado = p.evaluate("""() => { const h = new Date(), hs = h.getFullYear() + '-' + String(h.getMonth() + 1).padStart(2, '0') + '-' + String(h.getDate()).padStart(2, '0');
           const ab = window.__mockDb.tarefas.filter(t => t.prazo === hs && t.status !== 'concluida' && ['samuel', 'ambos'].includes(String(t.responsavel).toLowerCase()) && t.id !== 'l1');
           return ['alta', 'media', 'baixa'].filter(pr => ab.some(t => t.prioridade === pr)); }""")
@@ -168,7 +168,8 @@ def main():
         ok(tarefa(p, 't32')['status'] == 'pendente' and tarefa(p, 't32')['concluida_por'] is None, '3. "Desfazer": voltou pra lista, e pendente no banco')
         p.click('[data-concluir="o1"]')
         t = toast(p)
-        ok(t == 'Concluída: SEDIF/DESTDA (teste)' and lote(p, 'SEDIF/DESTDA (teste)')['prog'] == '2 de 3', f'3. a de um grupo também ("{t}", {lote(p, "SEDIF/DESTDA (teste)")["prog"]})')
+        s = lote(p, 'SEDIF/DESTDA (teste)')
+        ok(t == 'Concluída: SEDIF/DESTDA (teste)' and s and s['tag'] == '1 empresa' and [i['t'] for i in s['itens']] == ['EMPRESA EXEMPLO LTDA'], f'3. a de um grupo também, e ele fica só com a que falta ("{t}", {s and [s["tag"], s["itens"]]})')
         desfazer(p)
         p.wait_for_function("() => document.querySelector('#agToast span') && document.querySelector('#agToast span').textContent === 'Voltou pra lista.'", timeout=5000)
 

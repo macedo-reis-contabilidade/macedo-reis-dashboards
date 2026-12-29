@@ -8,12 +8,12 @@ Antes, a leitura que voltava com erro virava uma lista vazia, e a tela dizia "Na
 
 Confere:
   1. as tarefas que não chegam: o aviso "Não consegui ler a Agenda agora." com o "Tentar de novo", e nada de
-     "Nada marcado" nem "Dia zerado"; as listas de todas as datas com o traço, não com zero; a frase do alto diz que não
-     conseguiu e a tira dos dias sai; a lista das atrasadas diz o mesmo, não "Nada aqui";
-  2. "Tentar de novo" com o banco de volta: as tarefas aparecem, o aviso some e os números voltam;
+     "Nada marcado" nem de "está feito"; o calendário sem os pontos e sem o "Pela frente"; a visão Lista diz o mesmo, não
+     "Nenhuma atrasada";
+  2. "Tentar de novo" com o banco de volta: as tarefas aparecem, o aviso some e os pontos do calendário voltam;
   3. a releitura que falha depois (o assistente mudou tarefas): as tarefas que estavam ficam, com o aviso "Não consegui
      atualizar a Agenda agora."; com o banco de volta, o "Tentar de novo" tira o aviso;
-  4. as rotinas que não chegam com as tarefas do dia feitas: nada de "Dia zerado", e o aviso;
+  4. as rotinas que não chegam com as tarefas do dia feitas: nada de "O que era de hoje está feito", e o aviso;
   5. a busca que falha diz que falhou, e não "nada encontrado"; com o banco de volta, o "Tentar de novo" busca de novo;
   6. a internet que volta (o evento "online") tenta de novo sozinha;
   7. o Painel central e a tela Setores: sem as tarefas, os cards ficam com o traço, nunca com o "Em dia";
@@ -137,8 +137,11 @@ def conteudo(p):
 def esperar_conteudo(p, trecho, timeout=6000):
     p.wait_for_function("t => (document.getElementById('agConteudo').textContent || '').includes(t)", arg=trecho, timeout=timeout)
 
-def focos(p):
-    return [texto(p, '#' + i) for i in ('fcAtras', 'fcHoje', 'fc7', 'fcMes')]
+# os dias do calendário com tarefa aberta, e o "Pela frente" (os dois vêm das tarefas lidas)
+def painel(p):
+    return p.evaluate("() => ({ dias: [...document.querySelectorAll('#agCalDias .tem')].map(e => e.dataset.sddia), frente: !!document.querySelector('#sdProximos') && document.querySelector('#sdProximos').offsetParent !== null })")
+def lista(p, foco):
+    p.click('.ag-view-btn[data-view="lista"]'); p.click(f'#agFoco [data-foco="{foco}"]'); p.wait_for_timeout(200)
 
 def main():
     from playwright.sync_api import sync_playwright
@@ -154,15 +157,11 @@ def main():
         c = conteudo(p)
         ok(p.is_visible('.ag-falha [data-ag-tentar]'), '1. o aviso com o "Tentar de novo"')
         ok(p.get_attribute('.ag-falha', 'role') == 'alert', '1. o aviso é lido pelo leitor de tela (role="alert")')
-        ok('Nada marcado' not in c and 'Dia zerado' not in c, f'1. nem "Nada marcado" nem "Dia zerado" ({c[:120]})')
-        ok(focos(p) == ['–', '–', '–', '–'], f'1. as listas de todas as datas com o traço, não com zero ({focos(p)})')
-        ok('Não consegui ler a Agenda agora.' in texto(p, '#agFrase'), f'1. a frase do alto diz que não conseguiu ("{texto(p, "#agFrase")}")')
-        ok(p.eval_on_selector('#agSemana', 'el => el.hidden'), '1. a tira dos dias sai (os números seriam zero)')
-        p.click('#agFoco [data-foco="atrasadas"]')
-        p.wait_for_timeout(200)
-        c = conteudo(p)
-        ok('Não consegui ler a Agenda agora.' in c and 'Nada aqui' not in c, f'1. a lista das atrasadas diz que não conseguiu, não "Nada aqui" ({c[:100]})')
-        p.click('#agFoco [data-foco="atrasadas"]')   # volta ao dia
+        ok('Nada marcado' not in c and 'está feito' not in c and 'Nenhuma tarefa' not in c, f'1. nem "Nada marcado" nem "O que era de hoje está feito" ({c[:120]})')
+        ok(painel(p) == {'dias': [], 'frente': False}, f'1. o calendário sem os pontos, e o painel sem o "Pela frente" ({painel(p)})')
+        c = conteudo(p); p.click('.ag-view-btn[data-view="lista"]'); p.wait_for_timeout(200); c = conteudo(p)
+        ok('Não consegui ler a Agenda agora.' in c and 'Nenhuma' not in c, f'1. a visão Lista diz que não conseguiu, não "Nenhuma atrasada" ({c[:100]})')
+        p.click('.ag-view-btn[data-view="dia"]')
         p.wait_for_timeout(150)
 
         print('2. "Tentar de novo" com o banco de volta')
@@ -172,10 +171,9 @@ def main():
         c = conteudo(p)
         ok(not p.query_selector('.ag-falha'), '2. o aviso some')
         ok('Mandar a guia do ISS (teste)' in c, '2. as tarefas do dia aparecem')
-        n = focos(p)
-        ok(all(x.isdigit() for x in n) and int(n[0]) >= 1, f'2. os números voltam, com a atrasada ({n})')
-        ok(not p.eval_on_selector('#agSemana', 'el => el.hidden'), '2. a tira dos dias volta')
-        ok('Não consegui' not in texto(p, '#agFrase'), f'2. a frase do alto volta ao normal ("{texto(p, "#agFrase")}")')
+        n = painel(p)
+        hj = p.evaluate("() => document.querySelector('#agCalDias .hoje').dataset.sddia")
+        ok(hj in n['dias'], f'2. os pontos do calendário voltam ({n})')
 
         print('3. A releitura que falha depois')
         p.evaluate("() => { window.__mockErroTabela = { tarefas: 'sem rede (teste)' }; window.dispatchEvent(new CustomEvent('mr:tarefas-mudaram')); }")
@@ -183,8 +181,8 @@ def main():
         c = conteudo(p)
         ok('Conferir a folha do mês (teste)' in c and 'Mandar a guia do ISS (teste)' in c, '3. as tarefas que estavam ficam na tela')
         ok('O que está na tela pode estar desatualizado.' in c, '3. e o aviso diz que podem estar desatualizadas')
-        n2 = focos(p)
-        ok(n2 == n, f'3. os números de antes ficam, sem zerar ({n2})')
+        n2 = painel(p)
+        ok(n2 == n, f'3. o calendário e o "Pela frente" de antes ficam ({n2})')
         p.evaluate('() => { window.__mockErroTabela = null; }')
         p.click('.ag-falha [data-ag-tentar]')
         p.wait_for_function("() => !document.querySelector('.ag-falha')", timeout=6000)
@@ -196,7 +194,7 @@ def main():
         p.goto(base + 'agenda.html')
         esperar_conteudo(p, 'Não consegui ler a Agenda agora.')
         c = conteudo(p)
-        ok('Dia zerado' not in c and 'Dia zerado' not in texto(p, '#agFrase'), f'4. nada de "Dia zerado" ({c[:100]})')
+        ok('está feito' not in c and 'estão feitas' not in c, f'4. nada de "O que era de hoje está feito" ({c[:100]})')
         ok(not p.evaluate('() => window.__eventos.length'), '4. e a carinha não comemora')
         p.evaluate('() => { window.__mockErroTabela = null; }')
         p.click('.ag-falha [data-ag-tentar]')
@@ -631,12 +629,12 @@ def main():
         num = lambda t: int(''.join(c for c in t if c.isdigit()) or 0)
         q = nova_pagina(b); q.add_init_script(MUITAS)
         q.goto(base + 'agenda.html')
-        q.wait_for_function("() => /^[0-9]+$/.test((document.getElementById('fcHoje').textContent || '').trim())", timeout=15000)
-        n = num(texto(q, '#fcHoje'))
-        ok(n >= 1202, f'27. a Agenda conta todas as que vencem hoje, não as mil primeiras ({n})')
-        q.wait_for_function("() => /Faltam [0-9]+ tarefas/.test(document.getElementById('agFrase').textContent || '')", timeout=15000)
-        fr = texto(q, '#agFrase')
-        ok(num(fr.split('tarefas')[0]) >= 1202, f'27. e a frase do dia também ("{fr}")')
+        q.wait_for_selector('#agResto [data-taskid]', timeout=15000)
+        n = q.evaluate("() => new Set([...document.querySelectorAll('#agConteudo [data-taskid]')].map(e => e.dataset.taskid)).size")
+        ok(n >= 1202, f'27. o dia da Agenda mostra todas as que vencem hoje, não as mil primeiras ({n})')
+        lista(q, 'hoje'); q.wait_for_selector('.ag-lote-ck[data-lote]', timeout=15000)
+        n = q.evaluate("() => new Set([...document.querySelectorAll('.ag-lote-ck[data-lote]')].map(e => e.dataset.lote)).size")
+        ok(n >= 1202, f'27. e a visão Lista também ({n})')
         q.close()
         q = nova_pagina(b); q.add_init_script(MUITAS)
         q.goto(base + 'dp-tarefas.html')

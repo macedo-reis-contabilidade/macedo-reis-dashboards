@@ -101,9 +101,10 @@ def main():
 
         print('3. O Painel e os Setores')
         p = nova(b); p.goto(base + 'index.html')
-        p.wait_for_function("() => /rotinas/.test(document.querySelector('.pn-anel')?.textContent || '')", timeout=10000)
-        anel = ' '.join(p.text_content('.pn-anel').split())
-        ok('rotinas 0 de 2' in anel, f'3. o anel do Painel conta a que ficou pra trás e a diária ({anel})')
+        p.wait_for_function("() => document.querySelector('#pnHoje b')", timeout=10000)
+        n = int(p.text_content('#pnHoje b'))
+        ts = p.evaluate("""() => window.__mockDb.tarefas.filter(t => t.prazo === '2026-12-22' && t.status !== 'concluida' && /^(samuel|ambos)$/i.test(t.responsavel || '')).length""")
+        ok(n == ts + 2, f'3. o "pra hoje" do Painel conta a que ficou pra trás e a diária ({n}, {ts} tarefas)')
         p.close()
         p = nova(b); p.goto(base + 'setores.html')
         p.wait_for_selector('.dashboard-card[data-painel="administracao.html"] .badge-hoje', timeout=10000)

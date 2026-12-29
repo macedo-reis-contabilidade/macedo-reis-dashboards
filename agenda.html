@@ -2760,7 +2760,7 @@
       const id = btn.dataset.rotid, estaFeita = btn.dataset.feita === '1';
       const daCache = () => cacheRotinas.find(x => String(x.id) === String(id)), tinha = daCache();
       document.querySelectorAll(`.ag-rot-check[data-rotid="${CSS.escape(id)}"]`).forEach(b => { b.disabled = true; });
-      const novo = estaFeita ? { ultima_execucao: null, ultima_por: null, adiada_para: null, ...rotinaAntes.get(id) } : { ultima_execucao: ymd(estado.cursor), ultima_por: nomePorEmail(usuarioEmail) || null, adiada_para: null };
+      const novo = estaFeita ? { ultima_execucao: null, ultima_por: null, adiada_para: null, ...rotinaAntes.get(id) } : { ultima_execucao: diaAberto(), ultima_por: nomePorEmail(usuarioEmail) || null, adiada_para: null };
       const guardar = tinha ? { ultima_execucao: tinha.ultima_execucao || null, ultima_por: tinha.ultima_por || null, adiada_para: tinha.adiada_para || null } : null;
       const { error } = await supabase.from('rotinas').update(novo).eq('id', id);
       document.querySelectorAll(`.ag-rot-check[data-rotid="${CSS.escape(id)}"]`).forEach(b => { b.disabled = false; });
@@ -3082,7 +3082,7 @@
           if (x.lote) { const g = atributosDoGrupoNaGrade(x, d); return itemFeito(g.attrs, g.tit, g.n); }
           const g = atributosDaTarefaNaGrade(x.t, d);
           return itemFeito(g.attrs, g.nome + (g.emp ? ', ' + g.emp : ''));
-        }).join('')}${resto ? `<div class="ag-wk-mais">+${resto} ${resto === 1 ? 'feita' : 'feitas'}</div>` : ''}</div>`;
+        }).join('')}${resto ? `<div class="ag-wk-mais">+${resto} mais</div>` : ''}</div>`;
         html += `</div>`;
       });
       return html + '</div>';
