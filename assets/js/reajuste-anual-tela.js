@@ -376,7 +376,7 @@ export function montarReajuste(op) {
   }
   function htmlDaLinha(x) {
     const c = x.l.cliente, ult = textoDoUltimo(x), pg = st.pag.get(x.id);
-    const sinais = porquesDaLinha(x).map(p => '<span class="ra-pq' + (p.id === 'emissoes' || p.id === 'parcelamentos' ? ' faz' : p.sobe ? '' : ' desce') + '" title="' + esc(p.detalhe) + '">' + esc(p.texto) + '</span>');
+    const sinais = porquesDaLinha(x).map(p => '<span class="ra-pq' + (p.id === 'emissoes' ? ' faz' : p.sobe ? '' : ' desce') + '" title="' + esc(p.detalhe) + '">' + esc(p.texto) + '</span>');
     if (pg) sinais.push('<span class="ra-pg ' + pg.tom + '" title="' + esc(pg.longo) + '">' + esc(pg.curto) + '</span>');
     return '<article class="ra-linha" data-id="' + esc(x.id) + '" data-estado="' + x.estado + '" aria-label="' + esc(x.nome) + '"><div class="ra-emp">'
       + '<div class="ra-nome"><a href="clientes/editar.html?id=' + encodeURIComponent(x.id) + '" title="Abrir a ficha da empresa">' + esc(x.nome) + '</a>' + (REGIME[c.regime_tributario] ? '<span class="chip">' + REGIME[c.regime_tributario] + '</span>' : '') + '</div>'

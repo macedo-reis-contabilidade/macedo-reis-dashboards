@@ -250,25 +250,11 @@ export function linhaDoReajuste(l, { vigencia, indice = null, teto = TETO_PADRAO
 const reais = v => 'R$ ' + Math.round(Number(v)).toLocaleString('pt-BR');
 const mil = v => { const x = Number(v); return x >= 999500 ? 'R$ ' + (x / 1e6).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' milh' + (x < 1.95e6 ? 'ão' : 'ões') : 'R$ ' + Math.round(x / 1000).toLocaleString('pt-BR') + ' mil'; };
 const por100 = p => Math.round(p * 100).toLocaleString('pt-BR') + '%';
-// As guias de parcelamento que o escritório emite todo mês pela empresa (28/12/2026): as obrigações ligadas com PARCELAMENTO no
-// nome. É trabalho que quase sempre veio depois do contrato e que o cliente não vê como serviço; o motor já conta cada uma.
-const DE_ONDE = [[/SIMPLES/, 'do Simples Nacional'], [/\bMEI\b/, 'do MEI'], [/\bICMS\b/, 'do ICMS'], [/E-?CAC/, 'da Receita (e-CAC)'], [/PGFN|REGULARIZE/, 'da dívida ativa (PGFN)']];
-export function porqueDosParcelamentos(obrigacoes, { valor = null } = {}) {
-  const ps = [...new Set((obrigacoes || []).map(o => String(o == null ? '' : o).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim()))].filter(o => /PARCELAMENTO/.test(o));
-  if (!ps.length) return null;
-  const n = ps.length, v = num(valor), quais = DE_ONDE.filter(([rx]) => ps.some(o => rx.test(o))).map(q => q[1]);
-  const lista = quais.length > 1 ? quais.slice(0, -1).join(', ') + ' e ' + quais[quais.length - 1] : quais[0] || '';
-  return { id: 'parcelamentos', sobe: true, texto: 'Emitimos ' + (n === 1 ? '1 guia' : n + ' guias') + ' de parcelamento por mês',
-    detalhe: (lista ? lista[0].toUpperCase() + lista.slice(1) + ': são ' : 'São ') + n * 12 + ' guias por ano.'
-      + (v > 0 ? ' O motor já conta cada parcelamento: ' + v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }).replace(/\u00a0/g, ' ') + ' por mês, antes dos ajustes.' : '') };
-}
 export function porquesDaLinha(x) {
   const out = [], c = x.cresceu || {};
   // as notas que o escritório emite sem cobrar à parte vêm primeiro: é trabalho que a mensalidade não conta (22/12/2026)
   const emitimos = porqueDasNotas(x.l && x.l.emissoes, { preco: x.l && x.l.precoDaNota });
   if (emitimos) out.push(emitimos);
-  const guias = porqueDosParcelamentos(x.l && x.l.obrigacoes, { valor: x.l && x.l.valorDoParcelamento });
-  if (guias) out.push(guias);
   if (c.vendas && Math.abs(c.vendas.pct) >= 0.05) {
     out.push({ id: 'vendas', sobe: c.vendas.pct > 0, texto: (c.vendas.pct > 0 ? 'Vendas +' : 'Vendas −') + por100(Math.abs(c.vendas.pct)), detalhe: 'De ' + mil(c.vendas.antes) + ' pra ' + mil(c.vendas.agora) + ' em 12 meses, até ' + mesBR(c.vendas.ate) + ' (o RBT12 do Domínio).' });
   }
