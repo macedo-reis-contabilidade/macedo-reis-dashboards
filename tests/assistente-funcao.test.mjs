@@ -1018,7 +1018,7 @@ console.log('O comparativo tributário (a mesma conta da tela, com o "e se"):');
   chk('o "e se": o que mudou, nada gravado, o resultado com a mudança e o de antes', /— E SE\nSó nesta conta: nada foi gravado\. Pra valer, a pessoa muda o campo na tela Comparativo tributário\./.test(es)
     && /- Folha \(salários, 13º e férias\): R\$\s?0,00 → R\$\s?480\.000,00/.test(es) && /pra o lucro do Real antes do IR dar 6% da receita em 2027/.test(es)
     && /RESULTADO COM A MUDANÇA/.test(es) && /SEM A MUDANÇA \(o estudo\), em 2027: Simples Nacional R\$/.test(es) && /2027 R\$\s?144\.300,00/.test(es), es.slice(0, 900));
-  chk('o "e se" só lê', log.slice(nEscritas).every(x => /^(clientes|rt_casos|fr_empresas|fr_lancamentos|receita_pgdas|comparativos|socios|rt_parametros|dominio_mensal|dominio_andamento|receita_empresas|contabil_empresas|contabil_meses)\?/.test(x.caminho)), log.slice(nEscritas).map(x => x.caminho.split('?')[0]).join());
+  chk('o "e se" só lê', log.slice(nEscritas).every(x => /^(clientes|rt_casos|fr_empresas|fr_lancamentos|receita_pgdas|comparativos|socios|rt_parametros|dominio_mensal|dominio_andamento|receita_empresas|receita_debitos|contabil_empresas|contabil_meses)\?/.test(x.caminho)), log.slice(nEscritas).map(x => x.caminho.split('?')[0]).join());
   chk('a leitura do cadastro pede os CNAEs secundários e a natureza jurídica (os impedimentos do Simples), e nunca as credenciais', log.some(x => /^clientes\?select=[^&]*cnae_principal,cnaes_secundarios,natureza_juridica/.test(x.caminho)) && !log.some(x => /credenciais/.test(x.caminho)));
   const fsP = criarFerramentas({ banco, hoje: '2026-11-01', contexto: {}, usuario: { socio: true } });
   const gr = await fsP.comparativo({ empresa: ID_P });
@@ -1291,6 +1291,81 @@ console.log('O comparativo tributário (a mesma conta da tela, com o "e se"):');
   chk('o "e se" com os produtos na Cesta Básica Nacional: a alíquota zero segue, e o PIS e a Cofins do Presumido zeram', def.input_schema.properties.e_se.properties.aliquota_zero_da_cesta_basica.type === 'boolean'
     && /; PIS 0,00 · — · —; Cofins 0,00 · — · —/.test(tc) && /\n- Alíquota zero de PIS\/Cofins: os produtos são da Cesta Básica Nacional: não \(10% da alíquota desde abril de 2026\) → sim \(seguem com zero\)/.test(tc)
     && !/Alíquota zero de PIS\/Cofins fora da Cesta Básica Nacional: desde/.test(tc), (tc.match(/- Lucro Presumido: IRPJ[^\n]{0,160}/) || [''])[0] + ' | ' + (tc.match(/[^\n]*Cesta Básica Nacional[^\n]{0,200}/) || [''])[0]);
+}
+{
+  // a empresa excluída do Simples (29/12/2026, o caso que a Thalia trouxe, pelo Samuel: "o objetivo nesse caso específico é
+  // mostrar como vai ficar e não qual opção é melhor"): a loja e os números são inventados
+  const ID_X = '66666666-6666-4666-8666-666666666666', COMPS = Array.from({ length: 12 }, (_, i) => { const d = new Date(Date.UTC(2025, 11 + i, 1)); return d.toISOString().slice(0, 7); });
+  const digitado = { fonte: 'digitado', texto: 'digitado' };
+  const entrada = o => ({ atividades: [{ tipo: 'comercio', receita: 480000, aliqIcms: 17, pctST: 0 }], compras: 240000, folha: 72000, proLabore: 18000, regimeAtual: 'simples', objetivo: 'simples_presumido', ...o });
+  const estudo = o => ({ id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', cliente_id: ID_X, nome: null, entrada: { v: 1, metodo: 2, entrada: entrada(o), origens: { 'atividades.0.receita': digitado, compras: digitado, folha: digitado, proLabore: digitado } },
+    resultado: null, atualizado_em: '2026-12-29T13:00:00Z', atualizado_por: 'fiscal@macedoereis.com.br' });
+  const montar = (o, x = {}) => bancoFalso({ extras: {
+    clientes: [...CLIENTES, { id: ID_X, nome_principal: 'LOJA QUE SAIU LTDA', nome_fantasia: null, documento: '66666666000166', tipo_pessoa: 'PJ', regime_tributario: 'Simples Nacional', status: 'ativo', cnae_principal: '4789-0/99', natureza_juridica: '2062 - Sociedade Empresária Limitada', cidade: 'Igrejinha', uf: 'RS' }],
+    socios: [], rt_casos: [], fr_empresas: [], fr_lancamentos: [], receita_pgdas: [], rt_parametros: [], comparativos: [estudo(o)],
+    dominio_empresas: [{ codigo: 900, cliente_id: ID_X, ativa: true }],
+    dominio_mensal: COMPS.map(c => ({ codigo: 900, cliente_id: ID_X, competencia: c, receita_bruta: 40000, receita_mercadorias: 40000, compras: 20000, compras_st: 18000 })),
+    receita_debitos: [{ cliente_id: ID_X, situacao: 'ok', relatorio_em: '2026-12-07', simples: [{ de: '2019-01-01', ate: '2026-12-31' }] }], ...x } });
+  const perguntar = async (b, arg = {}) => criarFerramentas({ banco: b.banco, hoje: '2026-12-29', contexto: { cliente_id: ID_X }, usuario: { email: 'fiscal@macedoereis.com.br', nome: 'Thalia', socio: false } }).comparativo(arg);
+  const linha = (t, comeco) => t.split('\n').find(l => l.startsWith(comeco)) || '';
+
+  // sem a marca: a conta de sempre, com a dica do relatório da Receita
+  const b0 = montar({}), t0 = await perguntar(b0);
+  chk('sem a marca: a conta com o Simples, e a dica do último período dele no relatório da Receita (a mesma da tela)', /A decisão \(2027\): Em 2027, o Simples Nacional/.test(t0)
+    && linha(t0, 'ATENÇÃO, O FIM DO SIMPLES') === 'ATENÇÃO, O FIM DO SIMPLES: A Receita mostra o Simples dela só até 31/12/2026, no relatório de 07/12/2026. O relatório lido antes dessa data não diz se a opção de 2027 foi aceita: se ela não foi, o Simples não é opção, e a conta é outra chamada, com excluida_do_simples true (na tela, a caixa "A empresa foi excluída do Simples").',
+    linha(t0, 'ATENÇÃO, O FIM DO SIMPLES'));
+  chk('a leitura do relatório pede só o dia e os períodos do Simples, do mais novo', b0.log.some(x => x.caminho === 'receita_debitos?select=relatorio_em,simples:dados->simples&cliente_id=eq.' + ID_X + '&situacao=eq.ok&order=relatorio_em.desc&limit=1'));
+  chk('com o Simples aberto na Receita, ou sem a leitura, nenhuma dica', !/O FIM DO SIMPLES/.test(await perguntar(montar({}, { receita_debitos: [{ cliente_id: ID_X, situacao: 'ok', relatorio_em: '2026-12-07', simples: [{ de: '2019-01-01', ate: null }] }] })))
+    && !/O FIM DO SIMPLES/.test(await perguntar(montar({}, { receita_debitos: [] }))));
+
+  // dito na pergunta
+  const t1 = await perguntar(b0, { excluida_do_simples: true });
+  chk('dito na pergunta: a linha de cima diz de onde veio e que a caixa da tela está desmarcada', linha(t1, 'A EMPRESA FOI EXCLUÍDA') === 'A EMPRESA FOI EXCLUÍDA DO SIMPLES (dito nesta pergunta; na tela, a caixa "A empresa foi excluída do Simples" ainda está desmarcada): em 2027 o Simples não é opção. O que este estudo responde é como ficam os impostos, não qual regime é melhor.'
+    && /Diga também que na tela é a caixa "A empresa foi excluída do Simples" que troca a conta e a apresentação pro cliente: ela ainda está desmarcada\./.test(t1), linha(t1, 'A EMPRESA FOI EXCLUÍDA'));
+  const hoje = linha(t1, '- O que ela paga hoje, no Simples: '), pres = linha(t1, '- Lucro Presumido: 2027'), volta = linha(t1, '- A volta ao Simples: ');
+  chk('o resultado: o que ela paga hoje, o Presumido de 2027 e 2028 e a volta', /^- O que ela paga hoje, no Simples: R\$\s?[\d.]+,\d\d nos últimos 12 meses \([\d,]+% da receita\), R\$\s?[\d.]+,\d\d por mês em média$/.test(hoje)
+    && /^- Lucro Presumido: 2027 R\$\s?[\d.]+,\d\d \([\d,]+% da receita\) · 2028 R\$\s?[\d.]+,\d\d \([\d,]+% da receita\)$/.test(pres)
+    && /^- A volta ao Simples: em 2028, com o pedido de 01 a 30\/09\/2027 e as pendências que levaram à exclusão regularizadas\. Voltando, o ano de 2028 fica em R\$\s?[\d.]+,\d\d, contra R\$\s?[\d.]+,\d\d no Lucro Presumido\.$/.test(volta), [hoje, pres, volta].join(' | '));
+  // o ano do Presumido é a soma dos tributos dele
+  const numero = x => Number(x.replace(/\./g, '').replace(',', '.')), tributos = linha(t1, '- Lucro Presumido: IRPJ').replace(/^- Lucro Presumido: /, '').split('; ').map(x => x.split(' · ')[1]).filter(x => x && x !== '—').map(numero);
+  chk('o valor de 2027 é a soma dos tributos', Math.abs(tributos.reduce((a, x) => a + x, 0) - numero(pres.match(/2027 R\$\s?([\d.]+,\d\d)/)[1])) < 0.05 && tributos.length >= 5, tributos.join('+') + ' | ' + pres);
+  // nada no texto recomenda regime nem fala da saída do Simples; "o mais barato" não aparece nem na instrução
+  chk('nenhum "mais barato" como resposta, nem a decisão, a saída do Simples ou o limite', !/o mais barato|A decisão|← |Sair do Simples|LIMITE DO SIMPLES|EMPRESAS DOS MESMOS SÓCIOS|vira[r]? o resultado|decide o resultado|sai do Simples/.test(t1)
+    && /\nComo fica \(2027\): Em 2027, fora do Simples, a empresa fica no Lucro Presumido: /.test(t1) && /Não trate o Simples como opção de 2027 nem diga que ele sai mais barato\./.test(t1),
+    (t1.match(/[^\n]*(o mais barato|A decisão|← |Sair do Simples|LIMITE DO SIMPLES|EMPRESAS DOS MESMOS|vira[r]? o resultado|decide o resultado|sai do Simples)[^\n]*/) || [''])[0].slice(0, 300));
+  chk('os prazos: o Presumido e a volta, e o cadastro só pra volta', /\nPRAZOS\n- Lucro Presumido em 2027: /.test(t1) && /\n- Voltar ao Simples em 2028: O pedido vai de 01 a 30\/09\/2027/.test(t1) && /\nPRA VOLTAR AO SIMPLES: pelo cadastro, nada mais impede além das pendências que levaram à exclusão\./.test(t1));
+  // o que muda o valor: o ICMS das vendas no padrão, com as compras quase todas em ICMS-ST pelo Domínio (90%)
+  chk('o que falta conferir muda o valor: o ICMS das vendas, com quanto das compras vem com ICMS-ST', /\nPRELIMINAR, o valor ainda pode mudar — falta conferir: [^\n]*o ICMS das vendas \(muda os impostos de 2027 em até R\$ [\d.]+ \(\d+%\)\)/.test(t1)
+    && /\[a conferir · muda o valor\] O ICMS das vendas: [^\n]*E, pelo Domínio, 90% das compras de mercadoria vêm com ICMS-ST/.test(t1) && /\nPRECISÃO DO ESTUDO: falta conferir o que muda o valor/.test(t1) && /\nSituação: PRELIMINAR: falta conferir o que muda o valor — /.test(t1),
+    linha(t1, 'PRELIMINAR'));
+
+  // marcada no estudo
+  const b2 = montar({ semSimples: 2027 }), t2 = await perguntar(b2);
+  chk('marcada no estudo: a mesma conta, sem mandar marcar a caixa', linha(t2, 'A EMPRESA FOI EXCLUÍDA').startsWith('A EMPRESA FOI EXCLUÍDA DO SIMPLES (marcado no estudo, a caixa "A empresa foi excluída do Simples" da tela): em 2027')
+    && linha(t2, '- Lucro Presumido: 2027') === pres && linha(t2, 'Como fica (2027)') === linha(t1, 'Como fica (2027)') && !/desmarcada/.test(t2), linha(t2, 'A EMPRESA FOI EXCLUÍDA'));
+  chk('marcada, com excluida_do_simples false: a conta com o Simples como opção', /A decisão \(2027\): Em 2027, o Simples Nacional/.test(await perguntar(b2, { excluida_do_simples: false })));
+  chk('a marca de um ano que passou não vale', /A decisão \(2027\)/.test(await perguntar(montar({ semSimples: 2026 }))));
+
+  // o Presumido contra o Real: a escolha é entre os dois que ela pode ter
+  const t3 = await perguntar(b2, { objetivo: 'presumido_real' });
+  chk('com o Presumido e o Real: qual dos dois sai mais barato, e o lucro que decide', /^- Lucro (Presumido|Real): 2027 [^\n]* ← o mais barato dos dois/m.test(t3) && /\nComo fica \(2027\): Em 2027, fora do Simples, a empresa fica no Lucro (Presumido|Real): [^\n]*É o mais barato dos dois que ela pode ter: no Lucro (Presumido|Real) seriam /.test(t3)
+    && /Entre o Presumido e o Real, que são os dois que ela pode ter, diga qual sai mais barato: diga o lucro em que os dois empatam/.test(t3) && !/Fora desta comparação/.test(t3), linha(t3, 'Como fica'));
+
+  // o "e se"
+  const t4 = await perguntar(b2, { e_se: { icms_vendas: 12 } });
+  chk('o "e se" na excluída: como fica antes e depois, sem o mais barato', /\nRESULTADO COM A MUDANÇA\n/.test(t4) && /- ICMS das vendas: 17% → 12%/.test(t4) && /\nComo fica \(2027\): Em 2027, fora do Simples/.test(t4) && t4.includes('SEM A MUDANÇA (o estudo), em 2027: ' + linha(t2, 'Como fica (2027): ').replace('Como fica (2027): ', ''))
+    && /Na resposta: quanto muda nos impostos de 2027 com o "e se" \(no ano e por mês, antes e depois\), sem refazer conta e sem dizer qual regime é melhor/.test(t4) && !/o mais barato/.test(t4), t4.slice(0, 900));
+
+  // a empresa que não é do Simples: o argumento não faz nada
+  const t5 = await perguntar(montar({ regimeAtual: 'presumido', objetivo: 'presumido_real' }), { excluida_do_simples: true });
+  chk('na empresa que não é do Simples, o argumento não muda a conta', !/EXCLUÍDA/.test(t5) && /A decisão \(2027\)/.test(t5));
+  chk('o resumo gravado: excluída, e o que ela paga no regime que sobra (com os dois, os dois)',
+    /^excluída do Simples: em 2027 fica no Lucro Presumido, R\$\s?100\.000,00 de tributos no ano$/.test(resumoDoResultado({ anoDecisao: 2027, melhor: 'presumido', semSimples: 2027, regimes: ['simples', 'presumido'], totais: { 2027: { simples: null, presumido: 100000, real: null } } }))
+    && /^excluída do Simples: em 2027 fica no Lucro Real, R\$\s?90\.000,00 de tributos no ano \(o mais barato dos dois que ela pode ter: Lucro Presumido R\$\s?100\.000,00 · Lucro Real R\$\s?90\.000,00\)$/.test(resumoDoResultado({ anoDecisao: 2027, melhor: 'real', semSimples: 2027, totais: { 2027: { simples: null, presumido: 100000, real: 90000 } } })));
+  const defX = DEFINICOES.find(d => d.name === 'comparativo');
+  chk('a definição e o prompt: quando a empresa foi excluída, e a caixa da tela', defX.input_schema.properties.excluida_do_simples.type === 'boolean' && /chame com excluida_do_simples true, e diga que na tela é a caixa "A empresa foi excluída do Simples"/.test(INSTRUCOES)
+    && /a caixa "A empresa foi excluída do Simples", com que o estudo e a apresentação dizem como ficam os impostos fora dele/.test(montarSistema()[0].text));
+  chk('o mapa das telas: a Agenda como ela é (o calendário, as rotinas, o que vem pela frente e a Lista)', /Agenda \(agenda\.html\): [^\n]*o calendário do mês [^\n]*as rotinas, o que vem pela frente [^\n]*a visão Lista/.test(montarSistema()[0].text) && !/coluna Seu dia/.test(montarSistema()[0].text));
 }
 {
   // o servidor: o estudo da tela vira a empresa aberta (ou, sem cadastro, vai pelo nome no preâmbulo)

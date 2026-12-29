@@ -12,13 +12,16 @@
 // impedimentos, nem o anexo) — só uma linha pra quando perguntarem. Com a versão 5 da ponte do Domínio (11/11/2026), o
 // lucro da contabilidade que ela traz (o resultado mês a mês, até onde o Controle dá a contabilidade como feita): de onde
 // veio o do estudo e o que o Domínio tem hoje. Desde 28/12/2026, também o Simples contra um só dos outros dois
-// (simples_presumido, simples_real): o texto traz só o que é dos dois, e diz pra não falar do que ficou de fora. Testado em
-// tests/assistente-funcao.test.mjs.
+// (simples_presumido, simples_real): o texto traz só o que é dos dois, e diz pra não falar do que ficou de fora. Desde
+// 29/12/2026, a empresa excluída do Simples (a caixa da tela, entrada.semSimples, ou excluida_do_simples na pergunta): a
+// conta é a da tela com a marca (contaDaTela, de comparativo-sem-simples.js), e o texto diz como ficam os impostos fora do
+// Simples, sem dizer qual regime é melhor. Testado em tests/assistente-funcao.test.mjs.
 // ============================================================
 
 import { REGIMES, ROTULO_REGIME, TIPOS, OBJETIVOS, fraseDaDecisao, rotuloDoTipo, soDosRegimes } from '../../../assets/js/comparativo-motor.js';
 import { FONTES, rotuloComp, objetivoValido, porQueDoObjetivo, simplesNoEstudo, textoDaOrigem } from '../../../assets/js/comparativo-dados.js';
-import { CAMPOS, rotuloDoCampo, carregarEstudo, estudoGravado, contaDoEstudo, aplicarESe } from '../../../assets/js/comparativo-estudo.js';
+import { CAMPOS, rotuloDoCampo, carregarEstudo, estudoGravado, aplicarESe } from '../../../assets/js/comparativo-estudo.js';
+import { contaDaTela, anoDaEscolha, podeFicarSemSimples, marcadoSemSimples, fimDoSimples, textoDoFim, comprasComSt, fraseSemSimples, NIVEL_DO_VALOR, PESO_DO_VALOR } from '../../../assets/js/comparativo-sem-simples.js';
 import { NIVEL_DA_PRECISAO, PESO_DA_PRECISAO, lucroDoEstudo } from '../../../assets/js/comparativo-roteiro.js';
 import { NAO_CONFERE, oQueConferiu, resumoDasVedacoes } from '../../../assets/js/simples-vedacoes.js';
 import { nomePorEmail } from '../../../assets/js/equipe.js';
@@ -85,6 +88,26 @@ export async function estudoDaPergunta({ banco, termo, contexto = {}, acharEmpre
   return { erro: a.erro };
 }
 
+// a marca da empresa excluída do Simples: a do estudo (a caixa da tela) ou a da pergunta (excluida: true ou false; sem ela,
+// null). Com a marca, vai junto quanto das compras veio com ICMS-ST (a tela confere o ICMS das vendas por ele); sem ela, o
+// último período do Simples no relatório de situação fiscal mais novo, que é só a dica. A leitura que falha não diz nada
+export async function comAExclusao(banco, estudo, excluida = null) {
+  const e = estudo && estudo.entrada;
+  if (!podeFicarSemSimples(e)) return estudo;
+  const naTela = marcadoSemSimples(e), marcado = typeof excluida === 'boolean' ? excluida : naTela, ano = anoDaEscolha(e);
+  const out = { ...estudo, entrada: marcado === naTela ? e : { ...e, semSimples: marcado ? ano : null }, exclusao: { ano, marcado, naTela, fim: null } };
+  const id = estudo.cliente && estudo.cliente.id, ler = lerDoBanco(banco);
+  if (!id) return out;
+  if (marcado) {
+    const { data } = await ler('dominio_mensal', { cols: 'competencia, compras, compras_st', eq: { cliente_id: id }, ordem: { coluna: 'competencia', desc: true }, limite: 60 });
+    out.comprasSt = comprasComSt(data || [], estudo.serie);
+  } else {
+    const { data } = await ler('receita_debitos', { cols: 'relatorio_em, simples:dados->simples', eq: { cliente_id: id, situacao: 'ok' }, ordem: { coluna: 'relatorio_em', desc: true }, limite: 1 });
+    out.exclusao.fim = fimDoSimples((data || [])[0], ano);
+  }
+  return out;
+}
+
 // ---------- o texto ----------
 const rotAno = r => (r.k === 0 ? 'últimos 12 meses' : String(r.ano));
 const origemDe = (origens, k) => { const o = origens && origens[k]; return o ? (o.texto || FONTES[o.fonte] || o.fonte) : FONTES.padrao; };
@@ -93,7 +116,33 @@ const tributoDe = a => a.tributo || (TIPOS[a.tipo] || TIPOS.comercio).tributo;
 // os regimes do comparativo escolhido (sem a conta dizer, os três)
 const regimesDe = conta => REGIMES.filter(g => !conta || !conta.regimes || conta.regimes.includes(g));
 const lucroDoReal = c => (c.anos.some(r => r.real.lucroInformado) ? 'lucro antes do IR, o da contabilidade com os tributos de hoje trocados pelos do Real' : 'lucro antes do IR estimado (a receita menos as compras, a folha e as despesas)');
+// a linha de cima da empresa excluída do Simples: de onde veio a marca; sem a marca, a dica da Receita
+const CAIXA = 'a caixa "A empresa foi excluída do Simples"';
+function linhaDaExclusao(estudo, conta) {
+  const x = estudo.exclusao, s = conta && conta.semSimples;
+  if (s) return ['A EMPRESA FOI EXCLUÍDA DO SIMPLES (' + (x && !x.naTela ? 'dito nesta pergunta; na tela, ' + CAIXA + ' ainda está desmarcada' : 'marcado no estudo, ' + CAIXA + ' da tela') + '): em ' + s.ano
+    + ' o Simples não é opção. O que este estudo responde é como ficam os impostos, não qual regime é melhor.'];
+  if (x && x.fim) return ['ATENÇÃO, O FIM DO SIMPLES: ' + textoDoFim(x.fim) + ' O relatório lido antes dessa data não diz se a opção de ' + x.ano + ' foi aceita: se ela não foi, o Simples não é opção, e a conta é outra chamada, com excluida_do_simples true (na tela, ' + CAIXA + ').'];
+  return [];
+}
+// o resultado da excluída: o que ela paga hoje, o que vai pagar no regime que sobra (ou nos dois) e a volta
+function blocoSemSimples(c, conta) {
+  const s = conta.semSimples, sobram = regimesDe(conta).filter(g => g !== 'simples');
+  const linhas = [
+    '- Receita: ' + c.anos.map(r => rotAno(r) + ' ' + brl(r.receita)).join(' · '),
+    ...(s.hoje.total != null ? ['- O que ela paga hoje, no Simples: ' + brl(s.hoje.total) + ' nos últimos 12 meses (' + pct(s.hoje.aliquota * 100) + '% da receita), ' + brl(s.hoje.total / 12) + ' por mês em média'] : []),
+    ...sobram.map(g => '- ' + ROTULO_REGIME[g] + ': ' + c.anos.filter(r => r.k > 0).map(r => rotAno(r) + ' ' + brl(r[g].total) + ' (' + pct(r[g].aliquota * 100) + '% da receita)' + (sobram.length > 1 && r.melhor === g ? ' ← o mais barato dos dois' : '')).join(' · ')
+      + (g === 'real' ? ' — ' + lucroDoReal(c) + ': ' + c.anos.map(r => rotAno(r) + ' ' + brl(r.real.lucro)).join(' · ') : ''))];
+  const v = s.volta;
+  if (v) linhas.push('- A volta ao Simples: em ' + v.ano + ', com o pedido de ' + v.janela + ' e as pendências que levaram à exclusão regularizadas'
+    + (v.simples != null && v.regime != null ? '. Voltando, o ano de ' + v.ano + ' fica em ' + brl(v.simples) + ', contra ' + brl(v.regime) + ' no ' + ROTULO_REGIME[s.regime] : '')
+    + (v.impedida ? '. Antes, é preciso tirar os impedimentos do cadastro' : '') + '.');
+  return linhas;
+}
+// a frase do ano da decisão: a de sempre ou, na excluída, como fica
+const fraseDoAno = conta => (conta.semSimples ? fraseSemSimples(conta) : fraseDaDecisao(conta.comparacao));
 function blocoResultado(c, conta) {
+  if (conta.semSimples) return blocoSemSimples(c, conta);
   const out = [];
   out.push('- Receita: ' + c.anos.map(r => rotAno(r) + ' ' + brl(r.receita)).join(' · '));
   const motivos = [];
@@ -245,10 +294,11 @@ function blocoNumeros(estudo, conta = null) {
   return out;
 }
 // o "Por onde começar" da tela: as fases e as missões (fontes: false tira as linhas do "O que usar nesta fase")
-function blocoFases(rot, { fontes = true } = {}) {
+// valor: na empresa excluída do Simples, o que falta não vira o resultado, muda o valor (as palavras da tela com a marca)
+function blocoFases(rot, { fontes = true, valor = false } = {}) {
   const sit = rot.pronto ? 'PRONTO PRA APRESENTAR: as missões que decidem estão cumpridas.'
-    : rot.provisorio ? 'PROVISÓRIO: faltam missões que podem virar o resultado — ' + rot.passos.filter(p => p.estado !== 'feito' && p.peso === 'decide').map(p => p.curto || p.titulo).join('; ') + '.'
-    : 'QUASE LÁ: o que falta não vira o resultado.';
+    : rot.provisorio ? (valor ? 'PRELIMINAR: falta conferir o que muda o valor — ' : 'PROVISÓRIO: faltam missões que podem virar o resultado — ') + rot.passos.filter(p => p.estado !== 'feito' && p.peso === 'decide').map(p => p.curto || p.titulo).join('; ') + '.'
+    : valor ? 'QUASE LÁ: o que falta muda pouco o valor.' : 'QUASE LÁ: o que falta não vira o resultado.';
   const out = ['O ESTUDO (o "Por onde começar" da tela, em fases e missões)', 'Situação: ' + sit,
     'Missões: ' + rot.feitas + ' de ' + rot.total + (rot.extras ? ' (extras, que não seguram a fase: ' + rot.extrasFeitas + ' de ' + rot.extras + ')' : '') + '.'];
   rot.fases.forEach((f, i) => {
@@ -262,7 +312,7 @@ function blocoFases(rot, { fontes = true } = {}) {
         m.conferir ? 'marcar "' + (m.conferirRotulo || 'Está certo') + '"' : null].filter(Boolean);
       return jeitos.length ? ' (na tela: ' + jeitos.join(', ou ') + ')' : '';
     };
-    f.missoes.forEach(m => out.push('   - [' + (m.estado === 'feita' ? 'cumprida' + (m.como ? ': ' + m.como : '') : (m.falta ? 'falta' : 'a conferir') + ' · ' + (m.peso === 'decide' ? 'decide o resultado' : m.peso === 'detalhe' ? 'extra' : 'importa'))
+    f.missoes.forEach(m => out.push('   - [' + (m.estado === 'feita' ? 'cumprida' + (m.como ? ': ' + m.como : '') : (m.falta ? 'falta' : 'a conferir') + ' · ' + (m.peso === 'decide' ? (valor ? PESO_DO_VALOR.decide : 'decide o resultado') : m.peso === 'detalhe' ? 'extra' : 'importa'))
       + '] ' + m.titulo + ': ' + m.texto + comoCumprir(m)));
     // o que usar na fase: onde buscar cada informação hoje e o que vai chegar sozinho pelas pontes
     if (fontes) (f.fontes || []).forEach(x => out.push('   - Fonte: ' + x.info + ' [' + (x.situacao || x.rotuloEstado) + '] — onde buscar: ' + x.onde + (x.auto ? ' ' + x.auto : '')));
@@ -310,6 +360,12 @@ function linhaDoObjetivo(estudo, conta, pedido) {
 function blocoVedacoes(estudo, conta = null) {
   const v = estudo.vedacoes;
   const regime = estudo.entrada && estudo.entrada.regimeAtual;
+  // a excluída: o Simples já não é opção do ano, e o cadastro só interessa pra volta
+  if (conta && conta.semSimples) {
+    const conferir = v && v.conferir.length ? ['- A conferir: ' + v.conferir.map(i => i.texto + ' (' + i.base + ')').join('; ') + '.'] : [];
+    return v && v.vedado ? ['PRA VOLTAR AO SIMPLES, O CADASTRO TEM IMPEDIMENTO, além das pendências que levaram à exclusão', ...v.impedimentos.map(i => '- ' + i.texto + ' (' + i.base + ')' + (i.remedio ? ' ' + i.remedio : '')), ...conferir]
+      : ['PRA VOLTAR AO SIMPLES: ' + (v ? 'pelo cadastro, nada mais impede além das pendências que levaram à exclusão.' : 'o cadastro não foi conferido.'), ...conferir];
+  }
   if (conta && !simplesNoEstudo(conta.objetivo, regime)) {
     return ['O SIMPLES NÃO ENTRA NESTE ESTUDO (empresa do ' + ROTULO_REGIME[regime] + ', só o Presumido contra o Real): não fale dele na resposta, nem dos impedimentos. Só se perguntarem: '
       + (!v ? 'sem cadastro, o sistema não confere os impedimentos' : v.vedado ? 'hoje o cadastro veda o Simples pra ela (' + resumoDasVedacoes(v, { comBase: false }) + ')' : 'pelo cadastro, nada veda o Simples')
@@ -328,15 +384,17 @@ function blocoVedacoes(estudo, conta = null) {
 function blocoPrecisao(conta) {
   const p = conta.precisao;
   if (!p) return [];
-  const out = ['PRECISÃO DO ESTUDO: ' + NIVEL_DA_PRECISAO[p.nivel]];
-  if (p.falta.length) out.push('Falta, pra ficar mais preciso (o que decide primeiro):', ...p.falta.map(x => '- ' + x.titulo + ' [' + PESO_DA_PRECISAO[x.peso] + ']' + (x.efeito ? ': ' + x.efeito : '') + '.'));
+  const [nivel, peso] = conta.semSimples ? [NIVEL_DO_VALOR, PESO_DO_VALOR] : [NIVEL_DA_PRECISAO, PESO_DA_PRECISAO];
+  const out = ['PRECISÃO DO ESTUDO: ' + nivel[p.nivel]];
+  if (p.falta.length) out.push('Falta, pra ficar mais preciso (o que decide primeiro):', ...p.falta.map(x => '- ' + x.titulo + ' [' + peso[x.peso] + ']' + (x.efeito ? ': ' + x.efeito : '') + '.'));
   else out.push('Nada falta: as missões estão todas cumpridas.');
   if (p.tem.length) out.push('Já está na conta: ' + p.tem.map(x => x.titulo.charAt(0).toLowerCase() + x.titulo.slice(1) + ' (' + x.como + ')').join(' · ') + '.');
   return out;
 }
 // a decisão provisória: as missões que decidem e ainda faltam (a linha "Ainda pode virar" da tela)
-function aindaPodeVirar(rot) {
+function aindaPodeVirar(rot, valor = false) {
   const decidem = rot && rot.provisorio ? rot.passos.filter(p => p.estado !== 'feito' && p.peso === 'decide') : [];
+  if (valor) return decidem.length ? ['PRELIMINAR, o valor ainda pode mudar — falta conferir: ' + decidem.map(p => (p.curto || p.titulo) + (p.efeito ? ' (' + p.efeito + ')' : '')).join('; ') + '.'] : [];
   return decidem.length ? ['PROVISÓRIO, ainda pode virar — ' + (decidem.length === 1 ? 'missão que falta: ' : 'missões que faltam: ') + decidem.map(p => p.curto || p.titulo).join('; ') + '.'] : [];
 }
 function cabecalho(estudo) {
@@ -365,6 +423,16 @@ const doPar = conta => {
   return ' O comparativo é só ' + OBJETIVOS[conta.objetivo].rotulo + ': não fale do ' + ROTULO_REGIME[fora[0]] + ', a não ser que perguntem.'
     + (regimesDe(conta).includes('real') ? ' Entre o Simples e o Real, o que decide é o lucro da empresa (no Simples, ele não entra na conta): ' + DO_LUCRO : '');
 };
+// a empresa excluída do Simples: a resposta é quanto ela vai pagar, contra o que paga hoje, sem recomendar regime
+const fimDaExcluida = (conta, naTela) => {
+  const s = conta.semSimples;
+  return 'Na resposta: a empresa foi excluída do Simples, e a pergunta é como ficam os impostos, não qual regime é melhor. Diga quanto ela vai pagar em ' + s.ano + ' no ' + ROTULO_REGIME[s.regime]
+    + ', no ano e por mês em média, contra o que paga hoje no Simples; os tributos que mais pesam nessa diferença (no Simples vinham numa guia só); e quando dá pra pedir a volta. Não trate o Simples como opção de ' + s.ano
+    + ' nem diga que ele sai mais barato. Se ainda falta conferir algo que muda o valor, diga o quê e quanto muda.'
+    + (s.um ? '' : ' Entre o Presumido e o Real, que são os dois que ela pode ter, diga qual sai mais barato: ' + DO_LUCRO)
+    + (naTela ? '' : ' Diga também que na tela é ' + CAIXA + ' que troca a conta e a apresentação pro cliente: ela ainda está desmarcada.')
+    + ' Perguntaram o que falta pra o estudo ficar mais preciso: a precisão do estudo, com o efeito de cada item, o que decide primeiro. Use os números daqui, sem refazer conta: outro cenário é outra chamada, com e_se. Mudar o estudo é na tela Comparativo tributário.';
+};
 const fim = conta => 'Na resposta: ' + (conta.limite ? limitePrimeiro(conta) : conta.vedado ? VEDADO_PRIMEIRO : '') + 'o resultado em uma ou duas frases (o mais barato no ano da decisão e quanto), o porquê pelos tributos que mais pesam e, se ainda pode virar, o quê (as missões que decidem, as premissas no padrão — diga que são padrão a conferir).'
   + (conta.regimes && !conta.regimes.includes('simples') ? GERAL : '') + doPar(conta) + ' Perguntaram o que falta pra o estudo ficar mais preciso: a precisão do estudo, com o efeito de cada item, o que decide primeiro. Use os números daqui, sem refazer conta: outro cenário é outra chamada, com e_se. Mudar o estudo é na tela Comparativo tributário.';
 
@@ -381,7 +449,8 @@ export function textoDoComparativo({ estudo, conta, pedido = null, limite = LIMI
   return inteiro.length <= limite ? inteiro : montarTexto({ estudo, conta, pedido, fontes: false });
 }
 function montarTexto({ estudo, conta, pedido = null, fontes = true }) {
-  const out = [...cabecalho(estudo), ...linhaDoObjetivo(estudo, conta, pedido)];
+  const sem = !!conta.semSimples;
+  const out = [...cabecalho(estudo), ...linhaDoObjetivo(estudo, conta, pedido), ...linhaDaExclusao(estudo, conta)];
   const comSimples = regimesDe(conta).includes('simples');
   if (!conta.comparacao) {
     out.push('A CONTA NÃO RODA: ' + conta.erro);
@@ -391,21 +460,21 @@ function montarTexto({ estudo, conta, pedido = null, fontes = true }) {
   }
   const c = conta.comparacao;
   out.push('', 'RESULTADO — os tributos a recolher no ano, a mesma conta da tela (os últimos 12 meses com as regras de ' + c.anos[0].ano + '; ' + c.anos.slice(1).map(r => r.ano).join(' e ') + ' projetados)',
-    ...blocoResultado(c, conta), 'A decisão (' + c.anoDecisao + '): ' + fraseDaDecisao(c), ...aindaPodeVirar(conta.roteiro), ...(conta.limite ? ['ATENÇÃO, O LIMITE DO SIMPLES: ' + conta.limite] : []),
+    ...blocoResultado(c, conta), (sem ? 'Como fica (' : 'A decisão (') + c.anoDecisao + '): ' + fraseDoAno(conta), ...aindaPodeVirar(conta.roteiro, sem), ...(conta.limite ? ['ATENÇÃO, O LIMITE DO SIMPLES: ' + conta.limite] : []),
     ...(conta.vedado ? ['ATENÇÃO, OS IMPEDIMENTOS DO SIMPLES: ' + conta.vedado] : []), ...blocoConferencia(estudo, c));
   out.push('', ...blocoPrecisao(conta));
   out.push('', 'POR TRIBUTO (R$ no ano: ' + c.anos.map(rotAno).join(' · ') + ')', ...blocoTributos(c, conta));
   if (conta.muda.length) out.push('', 'O QUE MUDA O RESULTADO', ...conta.muda.map(linhaDoQueMuda));
   out.push('', ...blocoVedacoes(estudo, conta));
   // o limite do Simples com as empresas dos sócios só interessa com o Simples na comparação
-  if (comSimples) out.push('', ...blocoGrupo(estudo, conta));
+  if (comSimples && !sem) out.push('', ...blocoGrupo(estudo, conta));
   out.push('', ...blocoNumeros(estudo, conta));
-  out.push('', ...blocoFases(conta.roteiro, { fontes }));
-  if (conta.prazos.length) out.push('', 'PRAZOS PRA DECIDIR', ...conta.prazos.map(p => '- ' + p.titulo + ': ' + p.texto));
+  out.push('', ...blocoFases(conta.roteiro, { fontes, valor: sem }));
+  if (conta.prazos.length) out.push('', sem ? 'PRAZOS' : 'PRAZOS PRA DECIDIR', ...conta.prazos.map(p => '- ' + p.titulo + ': ' + p.texto));
   if (conta.avisos.length) out.push('', 'AVISOS DA CONTA', ...conta.avisos.map(a => '- ' + a));
   const hoje = blocoSistemaHoje(estudo);
   if (hoje.length) out.push('', ...hoje);
-  out.push('', fim(conta));
+  out.push('', sem ? fimDaExcluida(conta, !estudo.exclusao || estudo.exclusao.naTela) : fim(conta));
   return out.join('\n');
 }
 
@@ -413,7 +482,8 @@ function montarTexto({ estudo, conta, pedido = null, fontes = true }) {
 const valorMud = (v, un) => (typeof v === 'string' ? v : !fin(v) ? '—' : un === 'R$' ? brl(v) : pct(v) + (un ? (un.startsWith('%') ? un : ' ' + un) : ''));
 export function textoDoESe({ estudo, conta, eSe, contaESe, pedido = null }) {
   const c0 = conta.comparacao;
-  const out = [cabecalho(estudo)[0] + ' — E SE', 'Só nesta conta: nada foi gravado. Pra valer, a pessoa muda o campo na tela Comparativo tributário.', ...linhaDoObjetivo(estudo, contaESe, pedido)];
+  const out = [cabecalho(estudo)[0] + ' — E SE', 'Só nesta conta: nada foi gravado. Pra valer, a pessoa muda o campo na tela Comparativo tributário.', ...linhaDoObjetivo(estudo, contaESe, pedido), ...linhaDaExclusao(estudo, contaESe)];
+  const sem = !!contaESe.semSimples;
   out.push('O que mudou:', ...(eSe.mudancas.length ? eSe.mudancas.map(m => '- ' + m.rotulo + ': ' + valorMud(m.antes, m.un) + ' → ' + valorMud(m.depois, m.un)) : ['- nada (nenhum número válido no e_se)']));
   if (eSe.avisos.length) out.push(...eSe.avisos.map(a => '- Atenção: ' + a));
   // o lucro só faz a conta do Real: no Simples contra o Presumido, a mudança não mexe em nada
@@ -422,11 +492,12 @@ export function textoDoESe({ estudo, conta, eSe, contaESe, pedido = null }) {
   out.push(estudo.estudoId ? 'Os outros números são os do estudo gravado.' : 'Os outros números são os do sistema (não há estudo gravado).');
   if (!contaESe.comparacao) { out.push('', 'COM A MUDANÇA, A CONTA NÃO RODA: ' + contaESe.erro); return out.join('\n'); }
   const c = contaESe.comparacao;
-  out.push('', 'RESULTADO COM A MUDANÇA', ...blocoResultado(c, contaESe), 'A decisão (' + c.anoDecisao + '): ' + fraseDaDecisao(c),
+  out.push('', 'RESULTADO COM A MUDANÇA', ...blocoResultado(c, contaESe), (sem ? 'Como fica (' : 'A decisão (') + c.anoDecisao + '): ' + fraseDoAno(contaESe),
     ...(contaESe.limite ? ['ATENÇÃO, O LIMITE DO SIMPLES: ' + contaESe.limite] : []), ...(contaESe.vedado ? ['ATENÇÃO, OS IMPEDIMENTOS DO SIMPLES: ' + contaESe.vedado] : []));
   out.push('', 'POR TRIBUTO, COM A MUDANÇA (R$ no ano: ' + c.anos.map(rotAno).join(' · ') + ')', ...blocoTributos(c, contaESe));
   if (contaESe.muda.length) out.push('', 'O QUE MUDA O RESULTADO, COM A MUDANÇA', ...contaESe.muda.map(linhaDoQueMuda));
-  if (c0) {
+  if (c0 && conta.semSimples) out.push('', 'SEM A MUDANÇA (o estudo), em ' + c0.anoDecisao + ': ' + fraseSemSimples(conta));
+  else if (c0) {
     const r0 = c0.anos.find(r => r.ano === c0.anoDecisao) || c0.anos[0];
     out.push('', 'SEM A MUDANÇA (o estudo), em ' + r0.ano + ': ' + regimesDe(conta).map(g => ROTULO_REGIME[g] + ' ' + (r0[g].disponivel ? brl(r0[g].total) : 'fora')).join(' · ')
       + ' — o mais barato: ' + (ROTULO_REGIME[r0.melhor] || '—') + '. ' + fraseDaDecisao(c0));
@@ -434,26 +505,28 @@ export function textoDoESe({ estudo, conta, eSe, contaESe, pedido = null }) {
   const rot = conta.roteiro;
   out.push('O estudo em si (sem a mudança): ' + (rot.pronto ? 'pronto pra apresentar.' : rot.provisorio ? 'provisório — faltam ' + rot.passos.filter(p => p.estado !== 'feito' && p.peso === 'decide').map(p => p.curto || p.titulo).join('; ') + '.' : 'quase lá.'));
   if (contaESe.avisos.length) out.push('', 'AVISOS DA CONTA, COM A MUDANÇA', ...contaESe.avisos.map(a => '- ' + a));
-  out.push('', 'Na resposta: ' + (contaESe.limite ? limitePrimeiro(contaESe) : contaESe.vedado ? VEDADO_PRIMEIRO : '') + 'o que muda com o "e se" (o mais barato antes e depois, e a diferença), sem refazer conta, e que nada foi gravado.');
+  if (sem) out.push('', 'Na resposta: quanto muda nos impostos de ' + c.anoDecisao + ' com o "e se" (no ano e por mês, antes e depois), sem refazer conta e sem dizer qual regime é melhor (a empresa foi excluída do Simples), e que nada foi gravado.');
+  else out.push('', 'Na resposta: ' + (contaESe.limite ? limitePrimeiro(contaESe) : contaESe.vedado ? VEDADO_PRIMEIRO : '') + 'o que muda com o "e se" (o mais barato antes e depois, e a diferença), sem refazer conta, e que nada foi gravado.');
   return out.join('\n');
 }
 
 // a ferramenta inteira: o estudo, a conta e o texto (com o "e se", os dois)
 // objetivo: o comparativo pedido na pergunta (um dos OBJETIVOS); sem ele, o escolhido na tela e, sem escolha,
-// o que o sistema sugere pelo regime de hoje e pelo que o cadastro veda no Simples
-export async function comparativoDaEmpresa({ banco, termo, eSe = null, objetivo = null, contexto = {}, acharEmpresa, hoje }) {
+// o que o sistema sugere pelo regime de hoje e pelo que o cadastro veda no Simples. excluida: a empresa foi (true) ou não
+// foi (false) excluída do Simples, dito na pergunta; sem isso, vale a caixa da tela
+export async function comparativoDaEmpresa({ banco, termo, eSe = null, objetivo = null, excluida = null, contexto = {}, acharEmpresa, hoje }) {
   const r = await estudoDaPergunta({ banco, termo, contexto, acharEmpresa });
   if (r.erro) return r.erro;
-  const estudo = r.estudo;
+  const estudo = await comAExclusao(banco, r.estudo, excluida);
   const { linhas: par } = await banco.ler('rt_parametros?select=valor&chave=eq.aliq_ref_2027').catch(() => ({ linhas: [] }));
   const aliq2027 = par[0] && par[0].valor ? par[0].valor : null;
   const pedido = objetivoValido(objetivo);
-  const conta = contaDoEstudo({ ...estudo, aliq2027, hoje, objetivo: pedido });
+  const conta = contaDaTela({ ...estudo, aliq2027, hoje, objetivo: pedido });
   const troca = eSe && typeof eSe === 'object' && Object.keys(eSe).length ? eSe : null;
   if (!troca) return textoDoComparativo({ estudo, conta, pedido });
   const e2 = aplicarESe(estudo.entrada, estudo.origens, troca, { aliq2027, serie: estudo.serie });
   // o "e se" fica no mesmo comparativo da conta de antes (trocar o regime de hoje não troca o caminho no meio)
-  const contaESe = contaDoEstudo({ ...estudo, entrada: e2.entrada, origens: e2.origens, aliq2027, hoje, objetivo: conta.objetivo });
+  const contaESe = contaDaTela({ ...estudo, entrada: e2.entrada, origens: e2.origens, aliq2027, hoje, objetivo: conta.objetivo });
   return textoDoESe({ estudo, conta, eSe: e2, contaESe, pedido });
 }
 
@@ -463,6 +536,12 @@ export function resumoDoResultado(res) {
   const t = (res.totais && res.totais[String(res.anoDecisao)]) || {};
   // os regimes do comparativo do estudo (o gravado antes de 11/11/2026 não diz: os três)
   const regs = Array.isArray(res.regimes) && res.regimes.length ? REGIMES.filter(g => res.regimes.includes(g)) : REGIMES;
+  // a excluída do Simples (a marca do estudo, 29/12/2026): como fica, sem o mais barato
+  if (res.semSimples) {
+    const dois = regs.filter(g => g !== 'simples' && fin(t[g]));
+    return 'excluída do Simples: em ' + res.anoDecisao + ' fica no ' + (ROTULO_REGIME[res.melhor] || res.melhor) + (fin(t[res.melhor]) ? ', ' + brl(t[res.melhor]) + ' de tributos no ano' : '')
+      + (dois.length > 1 ? ' (o mais barato dos dois que ela pode ter: ' + dois.map(g => ROTULO_REGIME[g] + ' ' + brl(t[g])).join(' · ') + ')' : '');
+  }
   return 'em ' + res.anoDecisao + ' o mais barato é o ' + (ROTULO_REGIME[res.melhor] || res.melhor) + ' (' + regs.map(g => ROTULO_REGIME[g] + ' ' + (fin(t[g]) ? brl(t[g]) : 'fora')).join(' · ') + ')'
     + (fin(res.diferenca) ? ', ' + brl(res.diferenca) + ' a menos que o segundo' : '');
 }

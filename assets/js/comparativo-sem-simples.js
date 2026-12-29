@@ -15,7 +15,8 @@
 // ano da escolha aparece na tela (fimDoSimples). É só a dica: o relatório lido antes do fim do período não diz se a opção do
 // ano seguinte foi aceita, e quem marca é a pessoa.
 // A conta é a mesma de sempre (contaDoEstudo), lida por cima: os módulos dela (comparativo-motor, -estudo, -roteiro e
-// -dados) vão junto na função `assistente` num commit fixado, e nada aqui muda neles. Só a página e a janela importam daqui.
+// -dados) vão junto na função `assistente` num commit fixado, e nada aqui muda neles. Este arquivo também vai (desde a mesma
+// tarde, o assistente responde com a marca, comparativoDaEmpresa): mudou aqui, fixe o commit novo e reimplante a função.
 // ============================================================================
 import { REGIMES, ROTULO_REGIME, resumoDaDecisao } from './comparativo-motor.js';
 import { contaDoEstudo, avisosDoEstudo, resumoParaGravar } from './comparativo-estudo.js';
@@ -222,9 +223,13 @@ function comOQueMexe(rot, mexe, entrada, ano, total) {
 // os textos das fases com a marca: a primeira não pergunta mais se ela pode ficar no Simples, e o veredito é como fica
 function comOsTextos(rot, conta) {
   const ano = conta.semSimples.ano, s = t => (typeof t === 'string' ? t.replace(/o Presumido parece mais barato( do que é)?/g, 'os impostos saem menores do que são') : t);
-  const daFolha = m => (m && m.id === 'folha' ? { ...m, texto: s(m.texto), efeito: s(m.efeito) } : m);
+  const daFolha = m => (m && m.id === 'folha' ? { ...m, texto: s(m.texto), efeito: s(m.efeito) }
+    : m && m.id === 'crescimento' ? { ...m, texto: m.texto.replace(/ Perto do limite, o crescimento decide quando ela sai do Simples\.$/, ''), efeito: m.efeito && 'muda as contas de ' + ano + ' e ' + (ano + 1) } : m);
+  // o que se conversa com o cliente: a opção da Reforma dentro do Simples não é dela
+  const OPCAO = 'o Simples por dentro ou por fora na Reforma';
+  const semAOpcao = x => ({ ...x, onde: String(x.onde || '').replace(' e as escolhas — ' + OPCAO + '.', '.').replace('— ' + OPCAO + ' e ', '— ').replace(', ' + OPCAO + ' e ', ' e ').replace(' e ' + OPCAO, '') });
   return { ...rot, passos: rot.passos.map(daFolha), proximo: daFolha(rot.proximo), fases: rot.fases.map(f0 => {
-    const f = { ...f0, missoes: f0.missoes.map(daFolha) };
+    const f = { ...f0, missoes: f0.missoes.map(daFolha), ...(f0.fontes ? { fontes: f0.fontes.map(semAOpcao) } : {}) };
     if (f.id === 'simples') return { ...f, titulo: 'A receita e o Simples', objetivo: 'A receita dos 12 meses. O Simples não é opção em ' + ano + ': ele fica só como o que a empresa paga hoje.',
       conquista: f.concluida ? 'O Simples não é opção em ' + ano + ': a empresa foi excluída.' : f.conquista, alerta: f.concluida };
     if (f.id === 'premissas' && f.concluida && conta.semSimples.um) return { ...f, conquista: 'O que ficou no padrão está conferido.' };
